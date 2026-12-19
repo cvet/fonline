@@ -91,6 +91,12 @@ deliberately tracked at a branch).
    `INTERFACE_INCLUDE_DIRECTORIES`, mark that target `SYSTEM` too; otherwise its
    transitive path can take precedence over a direct system path and let
    dependency-header warnings bypass third-party warning policy.
+   A library update that renames an output file also reaches tools that link
+   it by that name: rebuild the Effekseer editor
+   (`BuildTools/buildtools.py build-auxiliary effekseer-editor <Config>`) on an
+   MSVC host, since `ThirdParty/Effekseer/CMakeLists.txt` names zlib's import
+   library per platform, and run
+   `python -m pytest BuildTools/tests/test_effekseer_zlib_library_names.py`.
    A dependency-owned copy outside `ThirdParty/` changes in the same commit:
    SDL's Android Java glue under `BuildTools/android-project/` must match the
    linked SDL exactly or JNI registration can abort in `System.loadLibrary`.
@@ -203,3 +209,5 @@ option(ZLIB_BUILD_SHARED "Enable zlib shared library" OFF) # (FOnline Patch) eng
 
 Avoid reformatting large upstream files just to add the marker. Keep the local
 delta small enough that the next update can reapply it by inspection.
+
+Removing upstream trailing whitespace, which `git diff --check` rejects in a changed line, is not a local edit: such a file carries no marker. The marker is reserved for differences that change what the upstream code does.

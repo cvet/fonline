@@ -5,7 +5,7 @@ locale: ru
 document_id: font-format-guide
 permalink: /Docs/ru/how-to/content/font-format.html
 ---
-<!-- docs-translation: {"document_id":"font-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/font-format.md","source_sha256":"03b81e1ed4a29ade2e152a94776b1725ff706ee4a7c2a459411d48b309466979"} -->
+<!-- docs-translation: {"document_id":"font-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/font-format.md","source_sha256":"07c6a427748b709ac270e1e8e86caa22028098385ee83dba240065de5be80dc4"} -->
 # Форматы шрифтов и компоновка текста
 
 FOnline рисует текст только TrueType-лицами. Клиент растеризует лица во время
@@ -284,6 +284,9 @@ bitmap-источники лиц, которые поставляет Engine, х
 | Core | `Fonts/FOnline-Numbers.ttf` (цветное) | 17 | `Fonts/Numbers.fofnt` |
 | Core | `Fonts/FOnline-BigNumbers.ttf` (цветное) | 24 | `Fonts/BigNumbers.fofnt` |
 | Core | `Fonts/FOnline-SandNumbers.ttf` (цветное) | 13 | `Fonts/SandNumbers.fofnt` |
+
+В FOnline Fat буквы `Ё` и `ё` есть в контурах TrueType и в растровом наборе родного размера.
+Оба глифа сохраняют ширину шага букв `Е` и `е`.
 
 Прежние файлы BMFont `CourierNewSmall` и `DefaultExt` удалены без преобразования.
 Лица несут пиксельные дизайны Engine; проекту, которому нужна другая типографика,

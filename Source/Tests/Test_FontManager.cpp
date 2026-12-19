@@ -91,7 +91,7 @@ TrueTypeFontRig::TrueTypeFontRig() :
     _timer {&_settings},
     _effects {&_settings, &_resources, GetApp()->MainWindow.GetRender()},
     _sprites {&_settings, &GetApp()->MainWindow, &_timer, &_effects, &_hashes},
-    _assets {&_resources, &_sprites},
+    _assets {&_resources, &_sprites, nullptr},
     _fonts {&_sprites, &_assets}
 {
     _assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&_sprites, &_assets));

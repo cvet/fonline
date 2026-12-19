@@ -187,14 +187,14 @@ Prefer state owned by the engine instance or a project manager reachable from it
 
 Do not use file-scope mutable statics for per-engine registries, sessions, caches, or extension state. Multiple engine instances can run in one process. A process-wide service is acceptable only when its semantics are genuinely process-wide, lifecycle hooks own initialization/shutdown, and tests can isolate or disable it.
 
-A project AiControl listener is a representative lifetime-sensitive extension:
-the socket thread may parse and copy plain values, but the owning client loop
-must publish observations and drain commands. Stop accepting, close sockets,
-wake and join the thread, fail accepted unfinished commands, and unregister
-callbacks before engine-instance state is released. The reusable envelope and
-security policy are documented in [AiControl Protocol](ai-control-protocol.md);
-the game's observations, actions, MCP tools, compile gate, and runtime tests stay
-project-owned.
+Native tools on the Engine agent host are a representative lifetime-sensitive
+case: an `immediate` handler runs on a connection thread and may touch only
+thread-safe state, a `mainLoop` handler runs on the owning client frame or server
+worker job, and a long `worker` handler must observe cancellation. A handler must
+not capture state that is released before the host stops. The host, its wire
+protocol, and its security policy are documented in [Agent Protocol](agent-protocol.md)
+and the [agent host guide](project/agent-host.md); the game's tools, resources,
+and runtime tests stay project-owned.
 
 Use the engine pointer vocabulary:
 
@@ -260,5 +260,5 @@ Treat an Engine gitlink change as an extension compatibility event:
 - [Nullability](../contributing/coding-contracts/nullability.md) - native/script nullability boundary.
 - [Exception Safety](../contributing/coding-contracts/exception-safety.md) - lifecycle and mutation exception contracts.
 - [Project-Local Dependencies](native-extensions/project-dependencies.md) - project-local library/SDK ownership, role linking, platform/package delivery, and maintenance.
-- [AiControl Protocol](ai-control-protocol.md) - project-neutral AI-control envelope, loopback threat boundary, command lifecycle, and native/MCP ownership split.
+- [Agent Protocol](agent-protocol.md) - Engine agent host, wire protocol, tokens and scopes, operation lifecycle, and the native/script/MCP ownership split.
 - [ThirdParty Maintenance](../contributing/third-party/index.md) - engine-vendored dependency policy.

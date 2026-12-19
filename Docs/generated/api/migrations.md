@@ -19,20 +19,11 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 <a id="symbol-migration-property-item-blocklines-30e02aef8c"></a>
 - [`symbol-migration-property-item-blocklines-30e02aef8c`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-blocklines-30e02aef8c)
 
-<a id="symbol-migration-property-critter-cond-0d6aaf7b9e"></a>
-- [`symbol-migration-property-critter-cond-0d6aaf7b9e`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-cond-0d6aaf7b9e)
-
 <a id="symbol-migration-property-item-critid-945e69cf64"></a>
 - [`symbol-migration-property-item-critid-945e69cf64`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-critid-945e69cf64)
 
 <a id="symbol-migration-property-item-critslot-310bece15f"></a>
 - [`symbol-migration-property-item-critslot-310bece15f`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-critslot-310bece15f)
-
-<a id="symbol-migration-property-map-curdaytime-d2a86d2a26"></a>
-- [`symbol-migration-property-map-curdaytime-d2a86d2a26`](../../en/reference/script-api/migrations.md#symbol-migration-property-map-curdaytime-d2a86d2a26)
-
-<a id="symbol-migration-property-map-daytime-dfb063d2cd"></a>
-- [`symbol-migration-property-map-daytime-dfb063d2cd`](../../en/reference/script-api/migrations.md#symbol-migration-property-map-daytime-dfb063d2cd)
 
 <a id="symbol-migration-property-item-iscolorize-5edb6124c0"></a>
 - [`symbol-migration-property-item-iscolorize-5edb6124c0`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-iscolorize-5edb6124c0)
@@ -58,9 +49,6 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 <a id="symbol-migration-property-item-isnoblock-bec75eef3d"></a>
 - [`symbol-migration-property-item-isnoblock-bec75eef3d`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-isnoblock-bec75eef3d)
 
-<a id="symbol-migration-property-item-isnohighlight-e86515f912"></a>
-- [`symbol-migration-property-item-isnohighlight-e86515f912`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-isnohighlight-e86515f912)
-
 <a id="symbol-migration-property-item-isnolightinfluence-ec0ee923d6"></a>
 - [`symbol-migration-property-item-isnolightinfluence-ec0ee923d6`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-isnolightinfluence-ec0ee923d6)
 
@@ -84,6 +72,15 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 
 <a id="symbol-migration-property-map-scriptid-78be913261"></a>
 - [`symbol-migration-property-map-scriptid-78be913261`](../../en/reference/script-api/migrations.md#symbol-migration-property-map-scriptid-78be913261)
+
+<a id="symbol-migration-property-critter-remove-showcritterdist1-e1ccabee06"></a>
+- [`symbol-migration-property-critter-remove-showcritterdist1-e1ccabee06`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-remove-showcritterdist1-e1ccabee06)
+
+<a id="symbol-migration-property-critter-remove-showcritterdist2-c1d26f9710"></a>
+- [`symbol-migration-property-critter-remove-showcritterdist2-c1d26f9710`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-remove-showcritterdist2-c1d26f9710)
+
+<a id="symbol-migration-property-critter-remove-showcritterdist3-dec965beb3"></a>
+- [`symbol-migration-property-critter-remove-showcritterdist3-dec965beb3`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-remove-showcritterdist3-dec965beb3)
 
 <a id="symbol-migration-property-item-slot-c6f49a1b48"></a>
 - [`symbol-migration-property-item-slot-c6f49a1b48`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-slot-c6f49a1b48)

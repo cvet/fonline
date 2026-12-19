@@ -6,6 +6,7 @@ build. When updating from upstream, replace freetype/ with the new release and
 remove these paths again; paths below are relative to freetype/.
 
 Removed paths:
+- .clang-format
 - builds/
 - devel/
 - objs/
@@ -19,6 +20,7 @@ Removed paths:
 - src/dlg/
 - src/gxvalid/
 - src/gzip/
+- src/hvf/
 - src/lzw/
 - src/otvalid/
 - src/pcf/
@@ -39,6 +41,7 @@ Removed paths:
 - Makefile
 - meson.build
 - meson_options.txt
+- mkfile
 - modules.cfg
 - MSBuild.rsp
 - MSBuild.sln

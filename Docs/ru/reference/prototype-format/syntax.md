@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-prototype-format-syntax","locale":"ru","source_path":"Docs/en/reference/prototype-format/syntax.md","source_sha256":"ae0c6cbc8f7777b6a27bb4af429611b747cde29119cd351d7699c7702a385ae6"} -->
+<!-- docs-translation: {"document_id":"generated-prototype-format-syntax","locale":"ru","source_path":"Docs/en/reference/prototype-format/syntax.md","source_sha256":"93273d5373c6d20295669c2c20abd6f2297dac6eb0e04a35ffe2c8c3a37ff2f4"} -->
 
 # Синтаксис файлов прототипов
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильный ID | Синтаксис | Разрешение | Значение |
 | --- | --- | --- | --- |
 | <a id="entry-prototype-format-section-proto-entity-2782eabb8e"></a><code>prototype-format.section.proto-entity</code> | <code>[Proto&lt;Type&gt;]</code> | Метаданные сущности типа &lt;Type&gt; с HasProtos | Объявляет прототип встроенного или проектного типа сущности, в метаданных которого включены прототипы. |
-| <a id="entry-prototype-format-section-fixed-type-12fc343b51"></a><code>prototype-format.section.fixed-type</code> | <code>[&lt;FixedType&gt;]</code> | Тип метаданных, объявленный через ///@ FixedType | Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта. |
+| <a id="entry-prototype-format-section-fixed-type-12fc343b51"></a><code>prototype-format.section.fixed-type</code> | <code>[&lt;FixedType&gt;]</code> | Тип метаданных, объявленный через ///@ FixedType | Объявляет подобное прототипу фиксированное значение, заданное метаданными встраивающего проекта. Секция типа, объявленного только для других сторон, пропускается в pack этой стороны; тип, который не объявляет ни одна сторона, отклоняется. |
 | <a id="entry-prototype-format-section-fomap-proto-map-88acc25d02"></a><code>prototype-format.section.fomap-proto-map</code> | <code>[ProtoMap]</code> | Map | Каждая верхнеуровневая секция ProtoMap объявляет прототип Map. Вложенные секции размещения $Name/Item и $Name/Critter пропускаются ProtoBaker и обрабатываются MapBaker. |
 
 ## Управляющие директивы

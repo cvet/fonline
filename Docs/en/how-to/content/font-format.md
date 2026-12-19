@@ -273,6 +273,9 @@ and run `--check` against the source in its validation.
 | Core | `Fonts/FOnline-BigNumbers.ttf` (colored) | 24 | `Fonts/BigNumbers.fofnt` |
 | Core | `Fonts/FOnline-SandNumbers.ttf` (colored) | 13 | `Fonts/SandNumbers.fofnt` |
 
+FOnline Fat includes `Ё` and `ё` in its TrueType outlines and native bitmap strike.
+Both glyphs retain the spacing of their base letters `Е` and `е`.
+
 The former `CourierNewSmall` and `DefaultExt` BMFont files were removed without
 conversion. The faces carry the Engine's pixel designs; a project that needs
 other typography ships its own TrueType faces.

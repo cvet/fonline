@@ -24,5 +24,6 @@
     <Compile Include="../CoreScripts/ScriptTask.cs" Link="ScriptTask.cs" />
     <Compile Include="../CoreScripts/TimePlace.cs" Link="TimePlace.cs" />
     <Compile Include="../CoreScripts/ScriptEntryNames.cs" Link="ScriptEntryNames.cs" />
+    <Compile Include="../CoreScripts/AgentTools.cs" Link="AgentTools.cs" />
   </ItemGroup>
 </Project>

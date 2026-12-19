@@ -686,7 +686,7 @@ auto FileSystem::FilterFiles(string_view ext, string_view dir, bool recursive) c
     return FileCollection(std::move(files));
 }
 
-static auto MatchResourcePathGlob(string_view path, string_view pattern) -> bool
+auto MatchResourcePathGlob(string_view path, string_view pattern) -> bool
 {
     size_t path_length {path.length()};
     size_t pattern_length {pattern.length()};

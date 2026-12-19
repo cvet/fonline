@@ -54,8 +54,8 @@ class DocumentationMetadataTests(unittest.TestCase):
         match = re.search(r"constexpr uint16_t METADATA_FILE_VERSION \{(\d+)\};", header)
         self.assertIsNotNone(match)
         self.assertEqual(docs_metadata.METADATA_FILE_VERSION, int(match.group(1)))
-        # Name/type-only Setting records changed the section token layout
-        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 6)
+        # Per-argument RemoteCall limits replaced the call-level Limits trailer
+        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 7)
 
     def test_paired_remote_calls_decode_to_deterministic_json_and_markdown(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -68,14 +68,25 @@ class DocumentationMetadataTests(unittest.TestCase):
                     "int32",
                     "",
                     "amount",
+                    "0",
                     "string",
                     "?",
                     "note",
-                    "Limits",
+                    "1",
+                    "MaxBytes",
                     "4096",
+                    "string [ ]",
+                    "",
+                    "lines",
+                    "3",
+                    "MaxBytes",
+                    "Coverage.MaxBytes",
+                    "MaxCount",
                     "32",
+                    "Item.MaxBytes",
+                    "256",
                 ],
-                ["ClientCoverage", "Coverage.fos", "Out", "Limits", "0", "0"],
+                ["ClientCoverage", "Coverage.fos", "Out"],
             ]
             client_calls = [
                 [
@@ -85,14 +96,25 @@ class DocumentationMetadataTests(unittest.TestCase):
                     "int32",
                     "",
                     "amount",
+                    "0",
                     "string",
                     "?",
                     "note",
-                    "Limits",
+                    "1",
+                    "MaxBytes",
                     "4096",
+                    "string [ ]",
+                    "",
+                    "lines",
+                    "3",
+                    "MaxBytes",
+                    "Coverage.MaxBytes",
+                    "MaxCount",
                     "32",
+                    "Item.MaxBytes",
+                    "256",
                 ],
-                ["ClientCoverage", "Coverage.fos", "In", "Limits", "0", "0"],
+                ["ClientCoverage", "Coverage.fos", "In"],
             ]
             server_path = _write_metadata(root, "Server", server_calls)
             client_path = _write_metadata(root, "Client", client_calls)
@@ -105,25 +127,42 @@ class DocumentationMetadataTests(unittest.TestCase):
 
             server_call = next(symbol for symbol in first["symbols"] if symbol["target"] == "server")
             self.assertEqual(server_call["id"], "script.remote-call.server.CoverageCall")
-            self.assertEqual(server_call["arguments"][1], {"name": "note", "type": "string?", "nullable": True})
+            self.assertEqual(
+                server_call["arguments"][1],
+                {
+                    "name": "note",
+                    "type": "string?",
+                    "nullable": True,
+                    "limits": {"MaxBytes": 4096},
+                },
+            )
+            self.assertEqual(
+                server_call["arguments"][2]["limits"],
+                {"MaxBytes": "Coverage.MaxBytes", "MaxCount": 32, "Item.MaxBytes": 256},
+            )
+            self.assertEqual(
+                server_call["signature"],
+                "remote server CoverageCall(int32 amount, [MaxBytes 4096] string? note, "
+                "[MaxBytes Coverage.MaxBytes, MaxCount 32, Item.MaxBytes 256] string [ ] lines)",
+            )
+            self.assertNotIn("limits", server_call)
             self.assertEqual(server_call["handler_attribute"], "ServerRemoteCall")
             self.assertEqual(server_call["handler_attribute_syntax"], "[[ServerRemoteCall]]")
             self.assertEqual(server_call["script_backend"], "angelscript")
-            self.assertEqual(server_call["limits"], {"max_bytes": 4096, "max_collection_size": 32})
             self.assertEqual(
                 server_call["handler_signature"],
-                "void Coverage::CoverageCall(Player player, int32 amount, string? note)",
+                "void Coverage::CoverageCall(Player player, int32 amount, string? note, string [ ] lines)",
             )
             self.assertEqual(
                 server_call["caller_surfaces"],
-                ["Player.ServerCall.CoverageCall(int32 amount, string? note)"],
+                ["Player.ServerCall.CoverageCall(int32 amount, string? note, string [ ] lines)"],
             )
 
             markdown = docs_metadata.render_remote_call_markdown(first)
             self.assertIn("script.remote-call.server.CoverageCall", markdown)
             self.assertIn("client/out, server/in", markdown)
             self.assertIn("MetadataBaker output", markdown)
-            self.assertIn("MaxBytes 4096; MaxCollectionSize 32", markdown)
+            self.assertIn("[MaxBytes Coverage.MaxBytes, MaxCount 32, Item.MaxBytes 256] string [ ] lines", markdown)
 
     def test_managed_handler_display_does_not_fabricate_declaring_type_or_return(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -131,12 +170,12 @@ class DocumentationMetadataTests(unittest.TestCase):
             server_path = _write_metadata(
                 root,
                 "Server",
-                [["ManagedCoverage", "Coverage.Part.cs", "In", "int32", "", "amount", "Limits", "0", "0"]],
+                [["ManagedCoverage", "cs", "In", "int32", "", "amount", "0"]],
             )
             client_path = _write_metadata(
                 root,
                 "Client",
-                [["ManagedCoverage", "Coverage.Part.cs", "Out", "int32", "", "amount", "Limits", "0", "0"]],
+                [["ManagedCoverage", "cs", "Out", "int32", "", "amount", "0"]],
             )
 
             model = docs_metadata.generate_remote_call_model(root, [server_path, client_path])
@@ -147,7 +186,15 @@ class DocumentationMetadataTests(unittest.TestCase):
 
             markdown = docs_metadata.render_remote_call_markdown(model)
             self.assertIn("[ServerRemoteCall]", markdown)
-            self.assertNotIn("Coverage.Part::ManagedCoverage", markdown)
+            self.assertNotIn("cs::ManagedCoverage", markdown)
+
+    def test_unknown_subsystem_hint_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            server_path = _write_metadata(root, "Server", [["Legacy", "Coverage.Part.cs", "In", "int32", "", "amount", "0"]])
+
+            with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "unsupported script extension"):
+                docs_metadata.generate_remote_call_model(root, [server_path], require_paired=False)
 
     def test_mismatched_or_unpaired_metadata_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -155,12 +202,12 @@ class DocumentationMetadataTests(unittest.TestCase):
             server_path = _write_metadata(
                 root,
                 "Server",
-                [["CoverageCall", "Coverage.fos", "In", "int32", "", "value", "Limits", "1024", "8"]],
+                [["CoverageCall", "Coverage.fos", "In", "string", "", "value", "1", "MaxBytes", "1024"]],
             )
             client_path = _write_metadata(
                 root,
                 "Client",
-                [["CoverageCall", "Coverage.fos", "Out", "bool", "", "value", "Limits", "1024", "8"]],
+                [["CoverageCall", "Coverage.fos", "Out", "string", "", "value", "1", "MaxBytes", "512"]],
             )
 
             with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "differs between baked inputs"):
@@ -171,14 +218,20 @@ class DocumentationMetadataTests(unittest.TestCase):
             partial = docs_metadata.generate_remote_call_model(root, [server_path], require_paired=False)
             self.assertEqual(partial["summary"]["paired_remote_call_count"], 0)
 
-    def test_remote_call_limits_trailer_is_required_and_validated(self) -> None:
+    def test_remote_call_argument_limits_are_required_and_validated(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             invalid_entries = [
-                ["CoverageCall", "Coverage.fos", "In"],
-                ["CoverageCall", "Coverage.fos", "In", "Limit", "1", "2"],
-                ["CoverageCall", "Coverage.fos", "In", "Limits", "many", "2"],
-                ["CoverageCall", "Coverage.fos", "In", "Limits", "1", "-2"],
+                ["CoverageCall", "Coverage.fos"],
+                ["CoverageCall", "Coverage.fos", "In", "Limits", "0", "0"],
+                ["CoverageCall", "Coverage.fos", "In", "int32", "", "value"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "many"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "2", "MaxBytes", "8"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "1", "MaxCollectionSize", "8"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "2", "MaxBytes", "8", "MaxBytes", "9"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "1", "MaxBytes", "0"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "1", "MaxBytes", "-2"],
+                ["CoverageCall", "Coverage.fos", "In", "string", "", "value", "1", "MaxBytes", "Coverage."],
             ]
             for entry in invalid_entries:
                 with self.subTest(entry=entry):
@@ -216,10 +269,10 @@ class DocumentationMetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             server_path = _write_metadata(
-                root, "Server", [["CoverageCall", "Coverage.fos", "In", "Limits", "0", "0"]]
+                root, "Server", [["CoverageCall", "Coverage.fos", "In"]]
             )
             client_path = _write_metadata(
-                root, "Client", [["CoverageCall", "Coverage.fos", "Out", "Limits", "0", "0"]]
+                root, "Client", [["CoverageCall", "Coverage.fos", "Out"]]
             )
             args = [
                 "--root",

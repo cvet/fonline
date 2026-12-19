@@ -13,7 +13,7 @@ hash_storage::hash_storage(hash_func func) :
 
 auto hash_storage::default_hash(const_span<uint8_t> data) noexcept -> uint64_t
 {
-    return hashing_ex::hash(data.data(), data.size());
+    return hashing::detail::hash_bytes(data.data(), data.size());
 }
 
 auto hash_storage::check_hashed_string(string_view s) const noexcept -> bool

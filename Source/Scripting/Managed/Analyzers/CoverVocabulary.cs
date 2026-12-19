@@ -184,7 +184,13 @@ internal sealed class CoverVocabulary
 
     public bool HasProvidesCoverOnReturn(IMethodSymbol method)
     {
-        return ProvidesCoverAttribute != null && HasAttribute(method.GetReturnTypeAttributes(), ProvidesCoverAttribute);
+        return ProvidesCoverAttribute != null && HasAttribute(ReturnAttributes(method), ProvidesCoverAttribute);
+    }
+
+    // A reduced extension call `receiver.Method()` binds a symbol without the return attributes of its declaration
+    public static ImmutableArray<AttributeData> ReturnAttributes(IMethodSymbol method)
+    {
+        return (method.ReducedFrom ?? method).GetReturnTypeAttributes();
     }
 
     public bool HasPreservesCover(IMethodSymbol method)
@@ -200,13 +206,12 @@ internal sealed class CoverVocabulary
 
     public bool ReturnsParent(IMethodSymbol method)
     {
-        return ReturnsParentAttribute != null && HasAttribute(method.GetReturnTypeAttributes(), ReturnsParentAttribute);
+        return ReturnsParentAttribute != null && HasAttribute(ReturnAttributes(method), ReturnsParentAttribute);
     }
 
     public bool ReturnsAncestor(IMethodSymbol method)
     {
-        return ReturnsAncestorAttribute != null &&
-               HasAttribute(method.GetReturnTypeAttributes(), ReturnsAncestorAttribute);
+        return ReturnsAncestorAttribute != null && HasAttribute(ReturnAttributes(method), ReturnsAncestorAttribute);
     }
 
     // A script helper declared as an acquisition: it establishes cover through Sync for entities it names itself

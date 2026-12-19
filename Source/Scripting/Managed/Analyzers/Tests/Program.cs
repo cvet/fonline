@@ -1548,6 +1548,37 @@ namespace LastFrontier
     }
 }");
 
+        // An extension method takes its receiver on the first parameter of the declaration: the reduced `map.Living()`
+        // form keeps the receiver's obligation, the provided result and the pass-through
+        CheckDetailed(failures,
+                      "a reduced extension call keeps the cover contract of its declaration",
+                      @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Collections.Generic;
+    public static class Probe
+    {
+        public static void Scan(Map map)
+        {
+            List<Critter> found = map.Living();
+            Needs(found[0]);
+
+            foreach (Critter other in Roster.Nearby(map)) {
+                Needs(other.Same());
+            }
+        }
+
+        [return: ProvidesCover]
+        static List<Critter> Living([RequiresCover] this Map map) { return map.GetCritters(); }
+
+        static Critter Same([PassesCover] this Critter cr) { return cr; }
+
+        static void Needs([RequiresCover] Critter cr) { }
+    }
+}",
+                      new Expected("FOSYNC002", "map"));
+
         Check(failures, "a collection parameter declaring it passes it on", @"
 namespace LastFrontier
 {

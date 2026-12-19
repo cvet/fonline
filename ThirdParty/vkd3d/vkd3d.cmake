@@ -4,7 +4,7 @@ SetValue(FO_VKD3D_SHADER_SOURCE
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-common/debug.c"
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-common/error.c"
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-common/memory.c"
-    "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-common/utf8.c"
+    "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-common/string.c"
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-shader/checksum.c"
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-shader/d3d_asm.c"
     "${FO_VKD3D_DIR}/vkd3d/libs/vkd3d-shader/d3dbc.c"

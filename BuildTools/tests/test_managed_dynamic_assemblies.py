@@ -174,6 +174,12 @@ namespace FOnline
     }
     public static class ScriptFuncRegistration { public static void RegisterEngineAttributeFuncs() { } }
     public static class RemoteCallScriptFuncs { public static void RegisterRemoteCalls() { } }
+    public static class AgentTools
+    {
+        public sealed class DeclaredTool { }
+        internal static System.Collections.Generic.List<DeclaredTool> CollectDeclaredTools(System.Reflection.Assembly assembly) => new();
+        internal static void RegisterDeclaredTools(System.Collections.Generic.List<DeclaredTool> tools) { }
+    }
 
     public enum EventResult { ContinueChain, StopChain }
     public readonly struct hstring

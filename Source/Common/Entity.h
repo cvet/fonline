@@ -15,7 +15,7 @@ FO_BEGIN_NAMESPACE
 ///@ ExportEntity Player Player PlayerView HasTimeEvents // Player account and connection-session entity, distinct from the Critter it may control; clients receive its replicated PlayerView.
 ///@ ExportEntity Location Location LocationView HasProtos HasTimeEvents // Prototype-backed world-location entity that owns instantiated maps on the server and is represented by LocationView on clients.
 ///@ ExportEntity Map Map MapView HasProtos HasTimeEvents // Prototype-backed instantiated map entity containing runtime critters and items; clients operate on its replicated MapView.
-///@ ExportEntity Critter Critter CritterView HasProtos HasTimeEvents // Prototype-backed character entity used for player bodies and NPCs, with inventory, movement, and map or global-map state.
+///@ ExportEntity Critter Critter CritterView HasProtos HasTimeEvents // Prototype-backed character entity used for player bodies and NPCs, with inventory, movement, and map or off-map group state.
 ///@ ExportEntity Item Item ItemView HasProtos HasStatics HasAbstract HasTimeEvents // Prototype-backed item entity that can belong to a map, critter inventory, container, or custom holder and also exposes static and abstract variants.
 
 #define FO_ENTITY_PROPERTY(prop_type, prop) \
@@ -190,6 +190,9 @@ public:
     [[nodiscard]] auto GetTimeEvents() noexcept -> nptr<TimeEventList> { return _timeEvents ? make_nptr(&*_timeEvents) : nullptr; }
     [[nodiscard]] auto HasTimeEvents() const noexcept -> bool;
     [[nodiscard]] auto GetRefCount() const noexcept -> int32_t { return _refCounter.load(); }
+#if FO_MANAGED_SCRIPTING
+    [[nodiscard]] auto GetScriptRefCount() const noexcept -> int32_t { return _scriptRefCounter.load(std::memory_order_acquire); }
+#endif
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
@@ -212,6 +215,15 @@ public:
     void AddRef() const noexcept;
     auto TryAddRef() const noexcept -> bool;
     void Release() const noexcept;
+
+#if FO_MANAGED_SCRIPTING
+    // How many managed wrappers hold the entity; the managed backend keeps one native reference for all of them
+    auto TryAddHeldScriptRef() const noexcept -> bool;
+    auto TryReleaseSharedScriptRef() const noexcept -> bool;
+    auto AddScriptRef() const noexcept -> bool;
+    auto ReleaseScriptRef() const noexcept -> bool;
+    auto TakeScriptRefs() const noexcept -> int32_t;
+#endif
 
     virtual void ValidateAccess() const { }
     virtual void LockForPropertyAccess() { }
@@ -244,6 +256,9 @@ private:
     std::atomic_bool _isDestroying {};
     std::atomic_bool _isDestroyed {};
     mutable std::atomic_int _refCounter {1};
+#if FO_MANAGED_SCRIPTING
+    mutable std::atomic_int _scriptRefCounter {};
+#endif
 };
 
 class EntityEvent

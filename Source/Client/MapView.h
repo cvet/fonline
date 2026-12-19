@@ -9,6 +9,7 @@
 #include "CritterHexView.h"
 #include "EntityProperties.h"
 #include "EntityProtos.h"
+#include "FileSystem.h"
 #include "FogOfWar.h"
 #include "Geometry.h"
 #include "ItemHexView.h"
@@ -178,11 +179,12 @@ public:
     [[nodiscard]] auto IsShowMapperOverlay() const noexcept -> bool { return _isShowMapperOverlay; }
     [[nodiscard]] auto IsShowMapperHiddenSprites() const noexcept -> bool { return _isShowMapperHiddenSprites; }
     [[nodiscard]] auto IsScrollCheck() const noexcept -> bool { return _scrollCheckEnabled; }
+    [[nodiscard]] auto IsDeparted() const noexcept -> bool { return _departed; }
+    [[nodiscard]] auto IsStaticDataLoading() const noexcept -> bool { return _staticDataReader.has_value(); }
     [[nodiscard]] auto GetScreenSize() const noexcept -> isize32 { return _screenSize; }
     [[nodiscard]] auto GetField(mpos hex) noexcept -> const Field& { return _hexField->GetCellForReading(hex); }
     [[nodiscard]] auto IsHexToDraw(mpos hex) const noexcept -> bool { return _hexField->GetCellForReading(hex).IsView; }
-    [[nodiscard]] auto IsManualScrolling() const noexcept -> bool { return _manualScroll != ScrollDirection::None; }
-    [[nodiscard]] auto GetManualScroll() const noexcept -> ScrollDirection { return _manualScroll; }
+    [[nodiscard]] auto IsManualScrolling() const noexcept -> bool { return GetManualScroll() != ScrollDirection::None; }
     [[nodiscard]] auto GetVisibleLayers() const noexcept -> MapLayers { return _visibleLayers; }
     [[nodiscard]] auto IsLayerVisible(MapLayers layer) const noexcept -> bool { return is_enum_set(_visibleLayers, layer); }
     [[nodiscard]] auto IsAutoScrolling() const noexcept -> bool { return _autoScrollActive; }
@@ -200,8 +202,11 @@ public:
 
     void EnableMapperMode();
     void SetScrollCheck(bool enabled);
+    void MarkDeparted();
     void LoadFromFile(string_view map_name, string_view file_name, const string& str);
-    void LoadStaticData();
+    void StartStaticDataLoading();
+    // Creates static items until the deadline passes, at least one per call; true once the map holds all of them
+    auto ContinueStaticDataLoading(optional<nanotime> deadline) -> bool;
     void ApplyStaticItemRemovals();
     auto LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, int64_t id_offset) -> vector<ident_t>;
     auto LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, mpos source_hex, msize source_size, int64_t id_offset) -> vector<ident_t>;
@@ -244,7 +249,6 @@ public:
     void ScrollToHex(mpos hex, ipos16 hex_offset, int32_t speed, bool can_stop);
     void ApplyScrollOffset(ipos32 offset, int32_t speed, bool can_stop);
     void SetExtraScrollOffset(fpos32 offset);
-    void SetManualScroll(ScrollDirection dirs) noexcept { _manualScroll = dirs; }
     void InstantScroll(fpos32 scroll);
     void InstantScrollTo(mpos center_hex);
     void SetViewArea(mpos hex, int32_t radius);
@@ -255,7 +259,6 @@ public:
     auto AddReceivedCritter(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<CritterHexView>;
     auto AddMapperCritter(hstring pid, mpos hex, mdir dir, nptr<const Properties> props, ident_t id = {}) -> ptr<CritterHexView>;
     auto GetCritter(ident_t id) -> nptr<CritterHexView>;
-    auto GetNonDeadCritter(mpos hex) -> nptr<CritterHexView>;
     auto GetCrittersOnHex(mpos hex, CritterFindType find_type) -> vector<ptr<CritterHexView>>;
     auto GetCrittersOnHex(mpos hex, CritterFindType find_type) const -> vector<ptr<const CritterHexView>>;
     auto GetCrittersInRadius(mpos hex, int32_t radius, CritterFindType find_type) -> vector<ptr<CritterHexView>>;
@@ -264,7 +267,7 @@ public:
     void DestroyCritter(ptr<CritterHexView> cr);
 
     // Items
-    auto AddReceivedItem(ident_t id, hstring pid, mpos hex, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>;
+    auto AddReceivedItem(ident_t id, hstring pid, mpos hex, mdir dir, const vector<vector<uint8_t>>& data, bool fade_in) -> ptr<ItemHexView>;
     auto AddMapperItem(hstring pid, mpos hex, nptr<const Properties> props, ident_t id = {}) -> ptr<ItemHexView>;
     auto AddMapperTile(hstring pid, mpos hex, uint8_t layer, bool is_roof) -> ptr<ItemHexView>;
     auto AddLocalItem(hstring pid, mpos hex) -> ptr<ItemHexView>;
@@ -281,7 +284,8 @@ public:
 
     auto GetHexAtScreen(ipos32 screen_pos, mpos& hex, nptr<ipos32> hex_offset) const -> bool;
     auto GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_range, bool check_transparent, bool ignore_transparent_egg = false) -> pair<nptr<ItemHexView>, nptr<const MapSprite>>;
-    auto GetCritterAtScreen(ipos32 screen_pos, bool ignore_dead_and_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>;
+    auto GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>;
+    auto GetCrittersAtScreen(ipos32 screen_pos, int32_t extra_range) -> vector<ptr<CritterHexView>>;
     auto GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool check_transparent, bool ignore_transparent_egg = false) -> pair<nptr<ClientEntity>, nptr<const MapSprite>>;
 
     void UpdateCritterLightSource(ptr<const CritterHexView> cr);
@@ -334,6 +338,7 @@ private:
     void RemoveCritterFromField(ptr<CritterHexView> cr);
     void SetMultihexCritter(ptr<CritterHexView> cr, bool set);
     void DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex);
+    auto IsCritterHit(ptr<CritterHexView> cr, ipos32 pos, int32_t extra_range, bool check_transparent) -> bool;
 
     auto AddItemInternal(ptr<ItemHexView> item) -> ptr<ItemHexView>;
     void AddItemToField(ptr<ItemHexView> item);
@@ -358,6 +363,7 @@ private:
     void InitView();
 
     void AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr);
+    void AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden);
     void InvalidateSpriteChain(ptr<Field> field);
 
     auto HasFogLayers() const noexcept -> bool;
@@ -391,7 +397,12 @@ private:
     EventUnsubscriber _eventUnsubscriber {};
 
     bool _mapperMode {};
+    bool _departed {};
     bool _mapLoading {};
+    File _staticDataFile {};
+    optional<data_reader> _staticDataReader {};
+    uint32_t _staticItemsLeft {};
+    unordered_set<ident_t> _removedStaticItemIds {};
     msize _mapSize {};
     ident_t _workEntityId {};
     map<string, string> _headerExtraFields {};
@@ -420,7 +431,6 @@ private:
     fpos32 _extraScrollOffset {};
     timespan _scrollDtAccum {};
 
-    ScrollDirection _manualScroll {};
     MapLayers _visibleLayers {MapLayers::All};
     bool _autoScrollActive {};
     bool _autoScrollCanStop {};

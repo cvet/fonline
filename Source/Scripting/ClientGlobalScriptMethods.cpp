@@ -95,6 +95,36 @@ FO_SCRIPT_API ptr<MapView> Client_Game_CurMap(ptr<ClientEngine> client)
     return cur_map;
 }
 
+///@ ApiContract script.method.client.Game.HasDepartedMap experimental Since=2026.1.220-dev
+// Returns whether the client still processes the map the player has just left; see View.DepartedMapRetainTime
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API bool Client_Game_HasDepartedMap(ptr<ClientEngine> client)
+{
+    return !!client->GetDepartedMap();
+}
+
+///@ ApiContract script.method.client.Game.DepartedMap experimental Since=2026.1.220-dev
+// Returns the map the player has just left, or throws when none is retained; check HasDepartedMap first
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API ptr<MapView> Client_Game_DepartedMap(ptr<ClientEngine> client)
+{
+    auto departed_map {client->GetDepartedMap()};
+
+    if (!departed_map) {
+        throw ScriptException("No departed map (check HasDepartedMap first)");
+    }
+
+    return departed_map;
+}
+
+///@ ApiContract script.method.client.Game.ReleaseDepartedMap experimental Since=2026.1.220-dev
+// Ends the retention of the departed map before its retain time; the map is destroyed before its next processing
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_ReleaseDepartedMap(ptr<ClientEngine> client)
+{
+    client->ReleaseDepartedMap();
+}
+
 // Returns the latest mouse position processed by the client input pipeline
 ///@ ExportMethod Getter
 FO_SCRIPT_API ipos32 Client_Game_MousePos(ptr<ClientEngine> client)
@@ -172,9 +202,58 @@ FO_SCRIPT_API bool Client_Game_IsConnected(ptr<ClientEngine> client)
     return client->IsConnected();
 }
 
-// Returns edge-to-edge hex distance between two critters on the same map after subtracting both multihex radii; throws for off-map or different-map inputs
+// Distance and the hexes it is measured between, the first hex belongs to the first entity
+struct ContactResult
+{
+    int32_t Distance {};
+    mpos First {};
+    mpos Second {};
+};
+
+// Shrinks a distance by the critter multihex radius, keeping the arithmetic of the distance queries
+static auto ReduceByMultihex(int32_t dist, int32_t multihex) -> int32_t
+{
+    return multihex < dist ? dist - multihex : 0;
+}
+
+// Critter body to any hex, the body hex is the one nearest to the target
+static auto MeasureCritterToHex(ptr<const CritterHexView> cr, mpos hex) -> ContactResult
+{
+    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), hex)};
+    mpos body_hex {GeometryHelper::GetBodyContactHex(cr->GetHex(), cr->GetMultihex(), hex)};
+
+    return {ReduceByMultihex(dist, cr->GetMultihex()), body_hex, hex};
+}
+
+// Critter body to the nearest hex of a footprint
+static auto MeasureCritterToFootprint(ptr<const CritterHexView> cr, const_span<mpos> footprint) -> ContactResult
+{
+    mpos footprint_hex {GeometryHelper::FindNearestHexes(vector<mpos> {cr->GetHex()}, footprint).second};
+
+    return MeasureCritterToHex(cr, footprint_hex);
+}
+
+// Nearest hex of a footprint to any hex
+static auto MeasureFootprintToHex(const_span<mpos> footprint, mpos hex) -> ContactResult
+{
+    mpos footprint_hex {GeometryHelper::FindNearestHexes(footprint, vector<mpos> {hex}).first};
+
+    return {GeometryHelper::GetDistance(footprint_hex, hex), footprint_hex, hex};
+}
+
+// Only contact queries refuse a hex outside the map, the distance queries accept any hex
+static void ValidateContactHex(ptr<const MapView> map, mpos hex)
+{
+    msize map_size {map->GetSize()};
+
+    if (!map_size.is_valid_pos(hex)) {
+        throw ScriptException("Hex is outside the map", hex);
+    }
+}
+
+// Returns edge-to-edge hex distance between two critters on the same map after subtracting both multihex radii and writes the hexes of their bodies it is measured between; throws for off-map or different-map inputs
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<CritterView> cr1, ptr<CritterView> cr2)
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<CritterView> cr1, ptr<CritterView> cr2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(client);
 
@@ -190,13 +269,17 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
     }
 
     int32_t dist {GeometryHelper::GetDistance(hex_cr1->GetHex(), hex_cr2->GetHex())};
-    int32_t multihex {cr1->GetMultihex() + cr2->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    mpos cr1_hex {GeometryHelper::GetBodyContactHex(hex_cr1->GetHex(), hex_cr1->GetMultihex(), hex_cr2->GetHex())};
+    mpos cr2_hex {GeometryHelper::GetBodyContactHex(hex_cr2->GetHex(), hex_cr2->GetMultihex(), cr1_hex)};
+
+    hex1 = cr1_hex;
+    hex2 = cr2_hex;
+    return ReduceByMultihex(dist, hex_cr1->GetMultihex() + hex_cr2->GetMultihex());
 }
 
-// Returns center-to-center hex distance between two items on the same map; throws for off-map or different-map inputs
+// Returns hex distance between the nearest footprint hexes of two items on the same map and writes those hexes; throws for off-map or different-map inputs
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2)
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(client);
 
@@ -211,51 +294,151 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Item
         throw ScriptException("Items not on map");
     }
 
-    return GeometryHelper::GetDistance(hex_item1->GetHex(), hex_item2->GetHex());
+    auto nearest {GeometryHelper::FindNearestHexes(hex_item1->GetFootprintHexes(), hex_item2->GetFootprintHexes())};
+
+    hex1 = nearest.first;
+    hex2 = nearest.second;
+    return GeometryHelper::GetDistance(nearest.first, nearest.second);
 }
 
-// Returns edge-to-center hex distance from a critter to an item on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
+// Returns hex distance from a critter to the nearest footprint hex of an item on the same map after subtracting the critter multihex radius and writes the contact hexes; throws for off-map or different-map inputs
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<CritterView> cr, ptr<ItemView> item, mpos& crHex, mpos& itemHex)
+{
+    ignore_unused(client);
+
+    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
+    auto hex_item {item.dyn_cast<const ItemHexView>()};
+
+    if (!hex_cr || !hex_item) {
+        throw ScriptException("Critter/Item not on map");
+    }
+
+    if (hex_cr->GetMapId() != hex_item->GetMapId()) {
+        throw ScriptException("Critter/Item not on map");
+    }
+
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
+
+    crHex = contacts.First;
+    itemHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Returns hex distance from the nearest footprint hex of an item to a critter on the same map after subtracting the critter multihex radius and writes the contact hexes; throws for off-map or different-map inputs
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item, ptr<CritterView> cr, mpos& itemHex, mpos& crHex)
+{
+    ignore_unused(client);
+
+    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
+    auto hex_item {item.dyn_cast<const ItemHexView>()};
+
+    if (!hex_cr || !hex_item) {
+        throw ScriptException("Item/Critter not on map");
+    }
+
+    if (hex_cr->GetMapId() != hex_item->GetMapId()) {
+        throw ScriptException("Item/Critter not on map");
+    }
+
+    auto contacts {MeasureCritterToFootprint(hex_cr, hex_item->GetFootprintHexes())};
+
+    crHex = contacts.First;
+    itemHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Returns edge-to-center hex distance from an on-map critter to a hex of its map after subtracting its multihex radius and writes the contact hexes; throws when the critter is off map or the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<CritterView> cr, mpos hex, mpos& crHex, mpos& targetHex)
+{
+    ignore_unused(client);
+
+    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
+
+    if (!hex_cr) {
+        throw ScriptException("Critter not on map");
+    }
+
+    ValidateContactHex(hex_cr->GetMap(), hex);
+
+    auto contacts {MeasureCritterToHex(hex_cr, hex)};
+
+    crHex = contacts.First;
+    targetHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Returns center-to-edge hex distance from a hex of the map to an on-map critter after subtracting its multihex radius and writes the contact hexes; throws when the critter is off map or the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, mpos hex, ptr<CritterView> cr, mpos& targetHex, mpos& crHex)
+{
+    return Client_Game_GetContactHexes(client, cr, hex, crHex, targetHex);
+}
+
+// Returns hex distance from a hex of the map to the nearest footprint hex of an on-map item and writes the contact hexes; throws when the item is off map or the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item, mpos& targetHex, mpos& itemHex)
+{
+    ignore_unused(client);
+
+    auto hex_item {item.dyn_cast<const ItemHexView>()};
+
+    if (!hex_item) {
+        throw ScriptException("Item not on map");
+    }
+
+    ValidateContactHex(hex_item->GetMap(), hex);
+
+    auto contacts {MeasureFootprintToHex(hex_item->GetFootprintHexes(), hex)};
+
+    itemHex = contacts.First;
+    targetHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Returns hex distance from the nearest footprint hex of an on-map item to a hex of the map and writes the contact hexes; throws when the item is off map or the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetContactHexes(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex, mpos& itemHex, mpos& targetHex)
+{
+    return Client_Game_GetContactHexes(client, hex, item, targetHex, itemHex);
+}
+
+// Returns edge-to-edge hex distance between two critters on the same map after subtracting both multihex radii; throws for off-map or different-map inputs
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<CritterView> cr1, ptr<CritterView> cr2)
+{
+    mpos hex1 {};
+    mpos hex2 {};
+    return Client_Game_GetContactHexes(client, cr1, cr2, hex1, hex2);
+}
+
+// Returns hex distance between the nearest footprint hexes of two items on the same map; throws for off-map or different-map inputs
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item1, ptr<ItemView> item2)
+{
+    mpos hex1 {};
+    mpos hex2 {};
+    return Client_Game_GetContactHexes(client, item1, item2, hex1, hex2);
+}
+
+// Returns hex distance from a critter to the nearest footprint hex of an item on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<CritterView> cr, ptr<ItemView> item)
 {
-    ignore_unused(client);
-
-    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
-    auto hex_item {item.dyn_cast<const ItemHexView>()};
-
-    if (!hex_cr || !hex_item) {
-        throw ScriptException("Critter/Item not on map");
-    }
-
-    if (hex_cr->GetMapId() != hex_item->GetMapId()) {
-        throw ScriptException("Critter/Item not on map");
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex_item->GetHex())};
-    int32_t multihex {hex_cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    mpos cr_hex {};
+    mpos item_hex {};
+    return Client_Game_GetContactHexes(client, cr, item, cr_hex, item_hex);
 }
 
-// Returns center-to-edge hex distance from an item to a critter on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
+// Returns hex distance from the nearest footprint hex of an item to a critter on the same map after subtracting the critter multihex radius; throws for off-map or different-map inputs
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, ptr<CritterView> cr)
 {
-    ignore_unused(client);
-
-    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
-    auto hex_item {item.dyn_cast<const ItemHexView>()};
-
-    if (!hex_cr || !hex_item) {
-        throw ScriptException("Item/Critter not on map");
-    }
-
-    if (hex_cr->GetMapId() != hex_item->GetMapId()) {
-        throw ScriptException("Item/Critter not on map");
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex_item->GetHex())};
-    int32_t multihex {hex_cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    mpos item_hex {};
+    mpos cr_hex {};
+    return Client_Game_GetContactHexes(client, item, cr, item_hex, cr_hex);
 }
 
 // Returns edge-to-center hex distance from an on-map critter to a hex after subtracting its multihex radius; throws when the critter is off map
@@ -270,29 +453,17 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<Crit
         throw ScriptException("Critter not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex)};
-    int32_t multihex {hex_cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    return MeasureCritterToHex(hex_cr, hex).Distance;
 }
 
 // Returns center-to-edge hex distance from a hex to an on-map critter after subtracting its multihex radius; throws when the critter is off map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex, ptr<CritterView> cr)
 {
-    ignore_unused(client);
-
-    auto hex_cr {cr.dyn_cast<const CritterHexView>()};
-
-    if (!hex_cr) {
-        throw ScriptException("Critter not on map");
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(hex_cr->GetHex(), hex)};
-    int32_t multihex {hex_cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    return Client_Game_GetDistance(client, cr, hex);
 }
 
-// Returns center-to-center hex distance from a hex to an on-map item; throws when the item is off map
+// Returns hex distance from a hex to the nearest footprint hex of an on-map item; throws when the item is off map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex, ptr<ItemView> item)
 {
@@ -304,22 +475,14 @@ FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, mpos hex
         throw ScriptException("Item not on map");
     }
 
-    return GeometryHelper::GetDistance(hex_item->GetHex(), hex);
+    return MeasureFootprintToHex(hex_item->GetFootprintHexes(), hex).Distance;
 }
 
-// Returns center-to-center hex distance from an on-map item to a hex; throws when the item is off map
+// Returns hex distance from the nearest footprint hex of an on-map item to a hex; throws when the item is off map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetDistance(ptr<ClientEngine> client, ptr<ItemView> item, mpos hex)
 {
-    ignore_unused(client);
-
-    auto hex_item {item.dyn_cast<const ItemHexView>()};
-
-    if (!hex_item) {
-        throw ScriptException("Item not on map");
-    }
-
-    return GeometryHelper::GetDistance(hex_item->GetHex(), hex);
+    return Client_Game_GetDistance(client, hex, item);
 }
 
 // Writes every current texture atlas to a timestamped diagnostic PNG directory whose name includes total atlas memory use
@@ -338,13 +501,6 @@ FO_SCRIPT_API void Client_Game_SetResolution(ptr<ClientEngine> client, int32_t w
     if (!client->SprMngr.GetWindow()->IsVirtual()) {
         client->SprMngr.SetWindowSize({width, height});
     }
-}
-
-// Prepares or refreshes the current local-map minimap for the supplied zoom and rectangle, then draws its line primitives
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_DrawMiniMap(ptr<ClientEngine> client, int32_t zoom, int32_t x, int32_t y, int32_t w, int32_t h)
-{
-    client->DrawMiniMap(zoom, x, y, w, h);
 }
 
 // Reports whether the client window currently stays above other windows
@@ -410,7 +566,7 @@ FO_SCRIPT_API int32_t Client_Game_GetPing(ptr<ClientEngine> client)
     return client->GetConnection()->GetPing();
 }
 
-// Finds a live item by nonzero id, searching the chosen inventory first and then visible map/global-map items and critter inventories; returns null when absent or destroyed
+// Finds a live item by nonzero id, searching the chosen inventory first and then visible map/off-map items and critter inventories; returns null when absent or destroyed
 ///@ ExportMethod
 FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident_t itemId)
 {
@@ -453,10 +609,10 @@ FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident
     }
     else {
         if (!item) {
-            span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+            span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (!cr->GetIsChosen()) {
                     item = cr->GetInvItem(itemId);
@@ -480,7 +636,7 @@ FO_SCRIPT_API nptr<ItemView> Client_Game_GetItem(ptr<ClientEngine> client, ident
     return item;
 }
 
-// Finds a critter by id on the current local map, or among global-map critters when no local map is loaded; returns null for zero, absent, or destroying local-map entries
+// Finds a critter by id on the current local map, or among off-map group critters when no local map is loaded; returns null for zero, absent, or destroying local-map entries
 ///@ ExportMethod
 FO_SCRIPT_API nptr<CritterView> Client_Game_GetCritter(ptr<ClientEngine> client, ident_t crId)
 {
@@ -502,12 +658,12 @@ FO_SCRIPT_API nptr<CritterView> Client_Game_GetCritter(ptr<ClientEngine> client,
         return cr;
     }
     else {
-        auto cr {client->GetGlobalMapCritter(crId)};
+        auto cr {client->GetOffMapCritter(crId)};
         return cr;
     }
 }
 
-// Returns current local-map or global-map critters that satisfy the requested CritterFindType filter
+// Returns current local-map or off-map group critters that satisfy the requested CritterFindType filter
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, CritterFindType findType)
 {
@@ -526,11 +682,11 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
-        critters.reserve(gmap_critters.size());
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
+        critters.reserve(off_map_critters.size());
 
-        for (size_t i {0}; i < gmap_critters.size(); i++) {
-            auto cr {gmap_critters[i].as_ptr()};
+        for (size_t i {0}; i < off_map_critters.size(); i++) {
+            auto cr {off_map_critters[i].as_ptr()};
 
             if (cr->CheckFind(findType)) {
                 critters.emplace_back(cr);
@@ -541,7 +697,7 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
     return critters;
 }
 
-// Returns current local-map or global-map critters that match the optional prototype id and requested CritterFindType filter; an empty id matches every prototype
+// Returns current local-map or off-map group critters that match the optional prototype id and requested CritterFindType filter; an empty id matches every prototype
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, hstring pid, CritterFindType findType)
 {
@@ -570,11 +726,11 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
         if (!pid) {
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (cr->CheckFind(findType)) {
                     critters.emplace_back(cr);
@@ -582,8 +738,8 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
             }
         }
         else {
-            for (size_t i {0}; i < gmap_critters.size(); i++) {
-                auto cr {gmap_critters[i].as_ptr()};
+            for (size_t i {0}; i < off_map_critters.size(); i++) {
+                auto cr {off_map_critters[i].as_ptr()};
 
                 if (cr->GetProtoId() == pid && cr->CheckFind(findType)) {
                     critters.emplace_back(cr);
@@ -595,7 +751,7 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
     return critters;
 }
 
-// Returns current local-map or global-map critters whose prototype id matches the supplied prototype and that satisfy the requested CritterFindType filter
+// Returns current local-map or off-map group critters whose prototype id matches the supplied prototype and that satisfy the requested CritterFindType filter
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine> client, ptr<ProtoCritter> proto, CritterFindType findType)
 {
@@ -613,10 +769,10 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_GetCritters(ptr<ClientEngine>
         }
     }
     else {
-        span<refcount_ptr<CritterView>> gmap_critters {client->GetGlobalMapCritters()};
+        span<refcount_ptr<CritterView>> off_map_critters {client->GetOffMapCritters()};
 
-        for (size_t i {0}; i < gmap_critters.size(); i++) {
-            auto cr {gmap_critters[i].as_ptr()};
+        for (size_t i {0}; i < off_map_critters.size(); i++) {
+            auto cr {off_map_critters[i].as_ptr()};
 
             if (cr->GetProtoId() == proto->GetProtoId() && cr->CheckFind(findType)) {
                 critters.emplace_back(cr);
@@ -700,6 +856,27 @@ FO_SCRIPT_API bool Client_Game_UpdateSound(ptr<ClientEngine> client, uint32_t so
     return client->AudioMngr.UpdateSound(soundId, attenuation, pan);
 }
 
+// Starts a continuous sound effect and returns its lifetime handle, or zero when no sound starts
+///@ ExportMethod
+FO_SCRIPT_API uint32_t Client_Game_PlaySoundLoop(ptr<ClientEngine> client, string_view soundName)
+{
+    return client->AudioMngr.PlaySoundLoop(soundName);
+}
+
+// Stops the sound effect with the supplied handle and reports whether it was still playing
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_StopSound(ptr<ClientEngine> client, uint32_t soundId)
+{
+    return client->AudioMngr.StopSound(soundId);
+}
+
+// Reports whether the mixer still holds a music track, regardless of its volume
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_IsMusicPlaying(ptr<ClientEngine> client)
+{
+    return client->AudioMngr.IsMusicPlaying();
+}
+
 // Starts named music with the supplied repeat delay and returns whether playback was accepted; an empty name stops current music and returns true
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Game_PlayMusic(ptr<ClientEngine> client, string_view musicName, timespan repeatTime)
@@ -780,18 +957,22 @@ FO_SCRIPT_API void Client_Game_DrawVideoPlayback(ptr<ClientEngine> client, nptr<
     }
 }
 
-// Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs
+// Returns a uniformly random text variant from the requested language pack, using the current pack for an empty or current language name and caching other loaded packs; texts the server delivers exist only in the current language
 ///@ ExportMethod
 FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, string_view langName, TextPackKey textKey)
 {
+    if (langName.empty() || langName == client->GetCurLangName()) {
+        return string(client->GetCurLangPack(textKey).GetText(textKey));
+    }
+
     return string(client->GetLangPack(langName).GetText(textKey));
 }
 
-// Returns a uniformly random current-language text variant for a key
+// Returns a uniformly random current-language text variant for a key, from the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return string(client->GetCurLang().GetText(textKey));
+    return string(client->GetCurLangPack(textKey).GetText(textKey));
 }
 
 // Returns the zero-based current-language text variant for a key; an out-of-range index yields an empty string and a negative index throws
@@ -802,21 +983,21 @@ FO_SCRIPT_API string Client_Game_GetText(ptr<ClientEngine> client, TextPackKey t
         throw ScriptException("Text index arg must not be negative", textIndex);
     }
 
-    return string(client->GetCurLang().GetText(textKey, numeric_cast<size_t>(textIndex)));
+    return string(client->GetCurLangPack(textKey).GetText(textKey, numeric_cast<size_t>(textIndex)));
 }
 
-// Returns the number of current-language text variants registered for a key
+// Returns the number of current-language text variants registered for a key, in the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetTextCount(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return numeric_cast<int32_t>(client->GetCurLang().GetTextCount(textKey));
+    return numeric_cast<int32_t>(client->GetCurLangPack(textKey).GetTextCount(textKey));
 }
 
-// Returns whether the current language pack contains the supplied text key
+// Returns whether the current language holds the supplied text key, in the baked packs or the texts the server delivered
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Game_IsTextPresent(ptr<ClientEngine> client, TextPackKey textKey)
 {
-    return client->GetCurLang().IsTextPresent(textKey);
+    return client->GetCurLangPack(textKey).IsTextPresent(textKey);
 }
 
 // Returns a copy of text with occurrences of the supplied substring replaced by another string
@@ -862,7 +1043,8 @@ FO_SCRIPT_API void Client_Game_BindFont(ptr<ClientEngine> client, FontType font,
     client->FontMngr.BindTrueTypeFont(font, faceFnames, pixelSize, options, preloadRanges, AtlasType::IfaceSprites);
 }
 
-// Rebinds effect slots selected by EffectType to an effect resource; subtype selects entity, font, or offscreen instances where that effect class requires one
+// Rebinds effect slots selected by EffectType to an effect resource; subtype selects font or offscreen instances where that effect class requires one.
+// The sprite classes rebind only their shared slot with subtype 0, one item picks its own effect through Item.SpriteEffect
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath)
 {
@@ -1073,6 +1255,14 @@ FO_SCRIPT_API uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, strin
 FO_SCRIPT_API uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash)
 {
     return client->AnimLoad(nameHash, AtlasType::MapSprites);
+}
+
+// Loads the sprite-geometry angle of a picture map resource that serves the direction into the map-sprite atlas, starts its default animation, and returns a client-local handle, or zero when unresolved.
+// Only Map.DrawMapSprite applies the screen shift of that angle on top of the holder offset, as for a placed item; screen-space draws (Game.DrawSprite, DrawSpritePattern, ImGui image draws) draw the sprite unshifted, and a picture without geometry ignores the direction
+///@ ExportMethod
+FO_SCRIPT_API uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash, mdir dir)
+{
+    return client->AnimLoad(nameHash, AtlasType::MapSprites, dir);
 }
 
 // Loads a named sprite as a separate one-image texture, starts its default animation, and returns a client-local handle, or zero when unresolved
@@ -1286,6 +1476,24 @@ FO_SCRIPT_API bool Client_Game_SetParticleScale(ptr<ClientEngine> client, uint32
 
     particle_sprite->GetParticle()->SetScale(scale);
     return true;
+}
+
+// Sets the wind that drifts particles already left in the world by effects listed in Render.ParticleWindResponses, in map world units per second: +X screen right, +Y up, +Z toward the camera; throws for a non-finite component
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetParticleWind(ptr<ClientEngine> client, float32_t x, float32_t y, float32_t z)
+{
+    vec3 wind {x, y, z};
+    auto particle_factory {client->ResMngr.GetSpriteFactory(typeid(ParticleSpriteFactory)).dyn_cast<ParticleSpriteFactory>()};
+    FO_VERIFY_AND_THROW(particle_factory, "Missing particle sprite factory");
+
+    particle_factory->GetParticleMngr()->SetWind(wind);
+
+#if FO_ENABLE_3D
+    auto model_factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    FO_VERIFY_AND_THROW(model_factory, "Missing model sprite factory");
+
+    model_factory->GetModelMngr()->GetParticleMngr()->SetWind(wind);
+#endif
 }
 
 // Starts the named animation on a client-local sprite with the requested looping and reverse flags; unknown handles are ignored
@@ -1826,75 +2034,6 @@ FO_SCRIPT_API void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client,
     client->SprMngr.DrawRenderTarget(rt, true, &from, &to);
 }
 
-static auto ReadScreenPixels(ptr<ClientEngine> client, isize32& size) -> vector<ucolor>
-{
-    auto main_rt {client->SprMngr.GetMainRenderTarget()};
-
-    if (!main_rt) {
-        throw ScriptException("SpriteManager has no main render target (FO_DIRECT_SPRITES_DRAW build?)");
-    }
-
-    auto texture {main_rt->GetTexture()};
-    isize32 texture_size {texture->Size};
-    auto pixels {texture->GetTextureRegion({0, 0}, texture_size)};
-
-    if (texture->FlippedHeight) {
-        auto width {numeric_cast<size_t>(texture_size.width)};
-
-        if (width != 0) {
-            vector<ucolor> row_buf {vector<ucolor>(width)};
-            size_t row_bytes {width * sizeof(ucolor)};
-
-            auto row_buf_data {make_nptr(row_buf.data())};
-            FO_VERIFY_AND_THROW(row_buf_data, "Row buffer data is null");
-            auto pixels_data {make_nptr(pixels.data())};
-            FO_VERIFY_AND_THROW(pixels_data, "Pixel data is null");
-
-            for (int32_t y {0}; y < texture_size.height / 2; y++) {
-                auto top {numeric_cast<size_t>(y) * width};
-                auto bottom {numeric_cast<size_t>(texture_size.height - 1 - y) * width};
-                memory::copy(row_buf_data, pixels_data.get() + top, row_bytes);
-                memory::copy(pixels_data.get() + top, pixels_data.get() + bottom, row_bytes);
-                memory::copy(pixels_data.get() + bottom, row_buf_data, row_bytes);
-            }
-        }
-    }
-
-    size = texture_size;
-    return pixels;
-}
-
-// Averages every factor x factor block into one pixel; edge blocks average only the pixels that exist
-static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>
-{
-    vector<ucolor> result {vector<ucolor>(numeric_cast<size_t>(result_size.width) * numeric_cast<size_t>(result_size.height))};
-
-    for (int32_t y {0}; y < result_size.height; y++) {
-        for (int32_t x {0}; x < result_size.width; x++) {
-            uint32_t r {0};
-            uint32_t g {0};
-            uint32_t b {0};
-            uint32_t a {0};
-            uint32_t count {0};
-
-            for (int32_t sy {y * factor}; sy < std::min((y + 1) * factor, size.height); sy++) {
-                for (int32_t sx {x * factor}; sx < std::min((x + 1) * factor, size.width); sx++) {
-                    ucolor pixel {pixels[numeric_cast<size_t>(sy) * numeric_cast<size_t>(size.width) + numeric_cast<size_t>(sx)]};
-                    r += pixel.comp.r;
-                    g += pixel.comp.g;
-                    b += pixel.comp.b;
-                    a += pixel.comp.a;
-                    count++;
-                }
-            }
-
-            result[numeric_cast<size_t>(y) * numeric_cast<size_t>(result_size.width) + numeric_cast<size_t>(x)] = ucolor {numeric_cast<uint8_t>(r / count), numeric_cast<uint8_t>(g / count), numeric_cast<uint8_t>(b / count), numeric_cast<uint8_t>(a / count)};
-        }
-    }
-
-    return result;
-}
-
 // Reads the last main render target, corrects backend vertical flipping, and writes a PNG to a required nonempty path
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SaveScreenshot(ptr<ClientEngine> client, string_view filePath)
@@ -1904,7 +2043,7 @@ FO_SCRIPT_API void Client_Game_SaveScreenshot(ptr<ClientEngine> client, string_v
     }
 
     isize32 size {};
-    vector<ucolor> pixels {ReadScreenPixels(client, size)};
+    vector<ucolor> pixels {client->CaptureScreen(0, size)};
 
     string path {fs::make_writable_path(client->Settings->Common.UserWritablePath, strex(filePath).format_path())};
     string dir {strex(path).extract_dir().str()};
@@ -1930,15 +2069,7 @@ FO_SCRIPT_API vector<uint8_t> Client_Game_CaptureScreenshot(ptr<ClientEngine> cl
     }
 
     isize32 size {};
-    vector<ucolor> pixels {ReadScreenPixels(client, size)};
-    int32_t longest_side {std::max(size.width, size.height)};
-
-    if (maxSide != 0 && longest_side > maxSide) {
-        int32_t factor {(longest_side + maxSide - 1) / maxSide};
-        isize32 scaled_size {(size.width + factor - 1) / factor, (size.height + factor - 1) / factor};
-        pixels = DownscalePixels(pixels, size, factor, scaled_size);
-        size = scaled_size;
-    }
+    vector<ucolor> pixels {client->CaptureScreen(maxSide, size)};
 
     return ImageWriter::EncodeCompactPng(size, pixels);
 }
@@ -2074,6 +2205,14 @@ FO_SCRIPT_API void Client_Game_ClearForcedMousePos(ptr<ClientEngine> client)
     client->HasForcedMousePos = false;
 }
 
+///@ ApiContract script.method.client.Game.SetMouseGrab experimental Since=2026.1.176-dev
+// Keeps the mouse cursor confined to the focused client window until disabled; the client also grabs it while the map scrolls manually
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable)
+{
+    client->MouseGrabRequested = enable;
+}
+
 // Loads the named language pack and makes it current without changing the configured startup language
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_ChangeLanguage(ptr<ClientEngine> client, string_view langName)
@@ -2111,157 +2250,171 @@ FO_SCRIPT_API void Client_Game_SetScreenKeyboard(ptr<ClientEngine> client, bool 
     client->SprMngr.GetInput()->SetScreenKeyboardEnabled(enabled);
 }
 
-#if FO_HAVE_AI_CONTROL
-static auto GetAiControlListener(ptr<ClientEngine> client) -> ptr<AiControlListener>
+#if FO_HAVE_AGENT_CLIENT
+static auto GetClientAgentHost(ptr<ClientEngine> client) -> ptr<AgentHost>
 {
-    auto listener {client->GetAiControl()};
+    auto host {client->GetAgentHost()};
 
-    if (!listener) {
-        throw AiControlException("AiControl listener is already released by client shutdown");
+    if (!host) {
+        throw AgentInterfaceException("Agent host is not enabled in this application (Agent.Enabled) or is already released by client shutdown");
     }
 
-    return listener;
+    return host;
 }
 #endif
 
-// Returns whether this build compiled the development AiControl listener (FO_AI_CONTROL on a desktop platform)
+// Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set
 ///@ ExportMethod GlobalGetter
-FO_SCRIPT_API bool Client_Game_AiControlAvailable(ptr<ClientEngine> client)
+FO_SCRIPT_API bool Client_Game_AgentAvailable(ptr<ClientEngine> client)
 {
-    ignore_unused(client);
-
-#if FO_HAVE_AI_CONTROL
-    return true;
-#else
-    return false;
-#endif
-}
-
-// Starts the AiControl listener with project-supplied endpoint, token and bounds; throws when the build excludes it, it already runs, or the configuration is unsafe
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlStart(ptr<ClientEngine> client, string_view host, int32_t port, string_view token, int32_t maxQueuedCommands, int32_t maxEvents)
-{
-#if FO_HAVE_AI_CONTROL
-    if (port <= 0 || port > std::numeric_limits<uint16_t>::max()) {
-        throw AiControlException("Invalid AiControl port", port);
-    }
-
-    AiControlListenerConfig config {};
-    config.Host = string {host};
-    config.Port = numeric_cast<uint16_t>(port);
-    config.Token = string {token};
-    config.MaxQueuedCommands = maxQueuedCommands;
-    config.MaxEvents = maxEvents;
-
-    GetAiControlListener(client)->Start(config);
-#else
-    ignore_unused(client, host, port, token, maxQueuedCommands, maxEvents);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Stops the AiControl listener, closes its connection and fails still queued commands; does nothing when it is not running
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlStop(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    if (auto listener {client->GetAiControl()}) {
-        listener->Stop();
-    }
-#else
-    ignore_unused(client);
-#endif
-}
-
-// Returns whether the AiControl listener thread is accepting connections
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Game_AiControlIsRunning(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    auto listener {client->GetAiControl()};
-    return listener && listener->IsRunning();
+#if FO_HAVE_AGENT_CLIENT
+    return !!client->GetAgentHost();
 #else
     ignore_unused(client);
     return false;
 #endif
 }
 
-// Takes the next queued command when no native handler claims it and returns false otherwise; claimed commands run in the per-frame dispatch before OnLoop, outside script calls; paramsJson keeps the complete act params object
+// Registers a project tool; the handler runs on the client loop with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later
 ///@ ExportMethod
-FO_SCRIPT_API bool Client_Game_AiControlPullCommand(ptr<ClientEngine> client, uint32_t& commandSeq, string& type, ident_t& targetId, ident_t& itemId, ident_t& auxId, int32_t& x, int32_t& y, int32_t& screenX, int32_t& screenY, int32_t& intArg, string& stringArg, bool& append, string& paramsJson)
+FO_SCRIPT_API void Client_Game_AgentRegisterTool(ptr<ClientEngine> client, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler)
 {
-    AiControlCommand command {};
+#if FO_HAVE_AGENT_CLIENT
+    auto host {GetClientAgentHost(client)};
+    AgentToolDesc desc {ParseAgentToolDesc(name, descriptorJson, AgentExecution::MainLoop)};
+    auto script_handler {safe_alloc::make_shared<ScriptFunc<void, uint64_t, string>>(std::move(handler))};
 
-#if FO_HAVE_AI_CONTROL
-    auto listener {client->GetAiControl()};
-    bool pulled {listener && listener->TryPullCommand(command)};
+    host->RegisterTool(std::move(desc), [script_handler](const AgentCall& call) mutable -> optional<AgentToolResult> {
+        // A failed handler has already reported its exception; an operation it completed before failing stays as completed
+        if (!script_handler->Call(call.OperationId, call.ArgumentsJson)) {
+            return AgentToolResult {.Success = false, .ResultJson = {}, .Error = "Script tool handler failed"};
+        }
+
+        return std::nullopt;
+    });
+#else
+    ignore_unused(client, name, descriptorJson, handler);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Declares a project resource readable through resources/read; its content comes from AgentPublishResource
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentRegisterResource(ptr<ClientEngine> client, string_view uri, string_view descriptorJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->RegisterResource(ParseAgentResourceDesc(uri, descriptorJson));
+#else
+    ignore_unused(client, uri, descriptorJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Replaces the content of a registered resource with a complete JSON document
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentPublishResource(ptr<ClientEngine> client, string_view uri, string_view json)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->PublishResource(uri, json);
+#else
+    ignore_unused(client, uri, json);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Appends one event with a project topic and JSON data to the bounded event history
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentPushEvent(ptr<ClientEngine> client, string_view topic, string_view dataJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->PushEvent(topic, dataJson);
+#else
+    ignore_unused(client, topic, dataJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Reports the progress of a running operation as a fraction from 0 to 1 with a short message
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentReportProgress(ptr<ClientEngine> client, uint64_t operationId, float32_t progress, string_view message)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->ReportProgress(operationId, progress, message);
+#else
+    ignore_unused(client, operationId, progress, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Completes a running operation successfully with any JSON value as its result; empty text means null
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentCompleteOperation(ptr<ClientEngine> client, uint64_t operationId, string_view resultJson)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->CompleteOperation(operationId, AgentToolResult {.Success = true, .ResultJson = string {resultJson}, .Error = {}});
+#else
+    ignore_unused(client, operationId, resultJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Fails a running operation with an error message for the agent
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentFailOperation(ptr<ClientEngine> client, uint64_t operationId, string_view error)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->CompleteOperation(operationId, AgentToolResult {.Success = false, .ResultJson = {}, .Error = string {error}});
+#else
+    ignore_unused(client, operationId, error);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Game_AgentIsCancelRequested(ptr<ClientEngine> client, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->IsCancelRequested(operationId);
+#else
+    ignore_unused(client, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun
+///@ ExportMethod
+FO_SCRIPT_API string Client_Game_AgentGetCallInfo(ptr<ClientEngine> client, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->GetCallInfoJson(operationId);
+#else
+    ignore_unused(client, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_AgentSetReady(ptr<ClientEngine> client, bool ready, string_view detail)
+{
+#if FO_HAVE_AGENT_CLIENT
+    GetClientAgentHost(client)->SetReady(ready, detail);
+#else
+    ignore_unused(client, ready, detail);
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
+#endif
+}
+
+// Returns the host status object served by app.status as JSON text
+///@ ExportMethod
+FO_SCRIPT_API string Client_Game_AgentGetStatus(ptr<ClientEngine> client)
+{
+#if FO_HAVE_AGENT_CLIENT
+    return GetClientAgentHost(client)->GetStatusJson();
 #else
     ignore_unused(client);
-    bool pulled {false};
-#endif
-
-    commandSeq = command.Seq;
-    type = std::move(command.Type);
-    targetId = command.TargetId;
-    itemId = command.ItemId;
-    auxId = command.AuxId;
-    x = command.X;
-    y = command.Y;
-    screenX = command.ScreenX;
-    screenY = command.ScreenY;
-    intArg = command.IntArg;
-    stringArg = std::move(command.StringArg);
-    append = command.Append;
-    paramsJson = std::move(command.ParamsJson);
-
-    return pulled;
-}
-
-// Replaces the published observation with a complete JSON object snapshot; throws for invalid JSON, a non-object or an oversized snapshot
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlSetObservation(ptr<ClientEngine> client, string_view observationJson)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->SetObservation(observationJson);
-#else
-    ignore_unused(client, observationJson);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Appends one project event object to the bounded AiControl event history
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlPushEvent(ptr<ClientEngine> client, string_view eventJson)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->PushEvent(eventJson);
-#else
-    ignore_unused(client, eventJson);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Appends the terminal command_completed event for a pulled command
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_AiControlCompleteCommand(ptr<ClientEngine> client, uint32_t commandSeq, bool success, string_view message)
-{
-#if FO_HAVE_AI_CONTROL
-    GetAiControlListener(client)->CompleteCommand(commandSeq, success, message);
-#else
-    ignore_unused(client, commandSeq, success, message);
-    throw AiControlException("AiControl listener is not compiled into this build");
-#endif
-}
-
-// Returns the listener status object served by the status method as JSON text
-///@ ExportMethod
-FO_SCRIPT_API string Client_Game_AiControlGetStatus(ptr<ClientEngine> client)
-{
-#if FO_HAVE_AI_CONTROL
-    return GetAiControlListener(client)->GetStatusJson();
-#else
-    ignore_unused(client);
-    throw AiControlException("AiControl listener is not compiled into this build");
+    throw AgentInterfaceException("Agent interface is not compiled into the client role of this build");
 #endif
 }
 

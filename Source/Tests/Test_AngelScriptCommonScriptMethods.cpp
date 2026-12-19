@@ -634,30 +634,30 @@ namespace CommonMethods
 
     int TestScriptEnumAnyConversions()
     {
-        any deadAny = CritterCondition::Dead;
-        string deadText = deadAny;
-        if (deadText != "CritterCondition::Dead") return -1;
-        CritterCondition dead = deadAny;
-        if (dead != CritterCondition::Dead) return -2;
+        any containerAny = ItemOwnership::ItemContainer;
+        string containerText = containerAny;
+        if (containerText != "ItemOwnership::ItemContainer") return -1;
+        ItemOwnership container = containerAny;
+        if (container != ItemOwnership::ItemContainer) return -2;
 
         any assigned;
-        assigned = CritterCondition::Knockout;
+        assigned = ItemOwnership::CritterInventory;
         string assignedText = assigned;
-        if (assignedText != "CritterCondition::Knockout") return -3;
-        CritterCondition knockout = assigned;
-        if (knockout != CritterCondition::Knockout) return -4;
+        if (assignedText != "ItemOwnership::CritterInventory") return -3;
+        ItemOwnership inventory = assigned;
+        if (inventory != ItemOwnership::CritterInventory) return -4;
 
-        any fullAlive = "CritterCondition::Alive";
-        CritterCondition alive = fullAlive;
-        if (alive != CritterCondition::Alive) return -5;
+        any fullMapHex = "ItemOwnership::MapHex";
+        ItemOwnership mapHex = fullMapHex;
+        if (mapHex != ItemOwnership::MapHex) return -5;
 
-        any shortAlive = "Alive";
-        CritterCondition shortParsed = shortAlive;
-        if (shortParsed != CritterCondition::Alive) return -6;
+        any shortMapHex = "MapHex";
+        ItemOwnership shortParsed = shortMapHex;
+        if (shortParsed != ItemOwnership::MapHex) return -6;
 
-        any fullDead = "CritterCondition::Dead";
-        int deadValue = fullDead;
-        if (deadValue != 2) return -7;
+        any fullContainer = "ItemOwnership::ItemContainer";
+        int containerValue = fullContainer;
+        if (containerValue != 2) return -7;
 
         return 0;
     }
@@ -665,18 +665,18 @@ namespace CommonMethods
     void TestScriptEnumAnyWrongTypeThrows()
     {
         any invalid = CritterActionAnim::None;
-        CritterCondition parsed = invalid;
+        ItemOwnership parsed = invalid;
     }
 
     void TestScriptEnumAnyWrongValueThrows()
     {
-        any invalid = "CritterCondition::Missing";
-        CritterCondition parsed = invalid;
+        any invalid = "ItemOwnership::Missing";
+        ItemOwnership parsed = invalid;
     }
 
     void TestScriptEnumAnyInvalidConstructThrows()
     {
-        CritterCondition invalid = CritterCondition(99);
+        ItemOwnership invalid = ItemOwnership(99);
         any value = invalid;
     }
 
@@ -1242,10 +1242,10 @@ namespace CommonMethods
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
-        // NPC has no player, GetPlayerOfflineTime should throw
-        // Just verify the critter was created successfully
-        bool isAlive = cr.IsAlive();
-        if (!isAlive) return -2;
+        // An NPC has no player link to lose, so it is never offline
+        timespan offlineTime = cr.GetPlayerOfflineTime();
+        if (offlineTime.nanoseconds != 0) return -2;
+        if (cr.IsPlayerOffline) return -3;
 
         Game.DestroyCritter(cr);
         return 0;

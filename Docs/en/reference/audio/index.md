@@ -20,7 +20,7 @@ This reference describes Engine-owned audio resource delivery, decoding, playbac
 | Stability | <code>experimental</code> |
 | Support policy | Authored WAV and native Ogg inputs, the baked Ogg payload, sound handles, placement updates, and client playback behavior are revision-pinned by focused baker and mixer tests. |
 | Source manifest | [BuildTools/AudioInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/AudioInterface.json) |
-| Contract digest | <code>add3cbdbf5b38db7defdbf90322c5006f94b71a94597dc177185e4a2043e7641</code> |
+| Contract digest | <code>96a8282cbeff48f842bfa855a1f0c00f7b85b6819005251381c95b3060644454</code> |
 | Runtime formats | <code>.ogg</code> |
 | Missing-suffix fallback | no |
 | Runtime side | <code>client</code> |
@@ -31,7 +31,7 @@ This reference describes Engine-owned audio resource delivery, decoding, playbac
 | [Formats](formats.md) | 3 | Accepted containers/codecs and source roles. |
 | [Delivery](delivery.md) | 5 | Audio baking, authored paths, indexing, and payload rules. |
 | [Decoding](decoding.md) | 8 | Format restrictions, streaming, conversion, and mixing. |
-| [Playback](playback.md) | 10 | Script methods, sound handles, placement, music, repeat, and volume. |
+| [Playback](playback.md) | 12 | Script methods, sound handles, placement, music, repeat, and volume. |
 | [Validation](validation.md) | 7 | Failure behavior and verification boundaries. |
 
 ## Boundary
@@ -41,7 +41,7 @@ Included:
 - WAV authoring and Ogg Vorbis native resource inputs accepted by AudioBaker
 - AudioBaker delivery and AudioManager resource-path indexing
 - AudioManager decoding, conversion, streaming, mixing, placement, repeat, and stop behavior
-- Game.PlaySound, Game.UpdateSound, and Game.PlayMusic client script entry points
+- Client script playback, lifetime and placement methods for sounds and music
 - Audio settings, headless behavior, diagnostics, and project validation boundaries
 
 Excluded:

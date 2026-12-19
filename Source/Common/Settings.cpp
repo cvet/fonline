@@ -8,6 +8,7 @@
 #include "ConfigFile.h"
 #include "FileSystem.h"
 #include "ImGuiStuff.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -163,10 +164,10 @@ auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<
 {
     FO_TRACE_ZONE(FileSystem);
 
-    auto configs {resources.FilterFiles("fomain-server")};
+    auto configs {resources.FilterFiles(ResourceExtensions::FomainServer)};
 
     if (configs.GetFilesCount() == 0) {
-        configs = resources.FilterFiles("fomain-client");
+        configs = resources.FilterFiles(ResourceExtensions::FomainClient);
     }
 
     FO_VERIFY_AND_THROW(configs.GetFilesCount() <= 1, "Resource pack contains multiple configurations", configs.GetFilesCount());
@@ -1018,6 +1019,26 @@ auto GlobalSettings::Save() const -> map<string, string>
     return result;
 }
 
+auto GlobalSettings::CollectSettingTexts() const -> map<string, string>
+{
+    FO_TRACE_ZONE(Core);
+
+    map<string, string> result {};
+
+    for (auto&& [key, value] : _customSettings) {
+        result.emplace(key, IsSecretSettingName(key) ? string("***") : string(value));
+    }
+
+    auto add_setting {[&](string_view name, const auto& value) { result.emplace(name, IsSecretSettingName(name) ? string("***") : strex("{}", value).str()); }};
+
+#define SETTING(type, group, name, ...) add_setting(SettingNames::group##_##name, group.name)
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#include "Settings.inc"
+
+    return result;
+}
+
 void GlobalSettings::Draw(bool editable)
 {
     FO_TRACE_ZONE(Gui);
@@ -1104,8 +1125,12 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
     return _resourcePacks;
 }
 
-bool GlobalSettings::IsSecretSettingName(string_view name) const
+auto GlobalSettings::IsSecretSettingName(string_view name) const -> bool
 {
+    if (name == SettingNames::Server_DbStorage) {
+        return true;
+    }
+
     string lower_name {strex(name).lower().str()};
 
     for (const auto& token : Common.SecretSettingTokens) {

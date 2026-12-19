@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -45,10 +46,21 @@ int main(void)
     return tmp_path
 
 
+def knows_format_signedness(compiler: str) -> bool:
+    """Whether Clang accepts -Wformat-signedness, which versions before 20 reject as an unknown option"""
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "probe.c"
+        source.write_text('extern int printf(const char*, ...);\nvoid probe(unsigned value) { printf("%d", value); }\n')
+        command = [compiler, "-target", "aarch64-linux-android21", "-fsyntax-only", "-Werror", "-Wformat-signedness", str(source)]
+        return "unknown warning option" not in subprocess.run(command, capture_output=True, text=True).stderr
+
+
 @pytest.mark.skipif(not (shutil.which("clang-20") or shutil.which("clang")), reason="Clang is required")
 @pytest.mark.parametrize("target", ["armv7-none-linux-androideabi21", "aarch64-linux-android21", "i686-linux-android21"])
 def test_android_curve_diagnostic_matches_variadic_argument(runtime: Path, target: str) -> None:
     compiler = shutil.which("clang-20") or shutil.which("clang")
+    if not knows_format_signedness(compiler):
+        pytest.skip("Clang with -Wformat-signedness is required")
     source = runtime / "src/native/libs/System.Security.Cryptography.Native.Android/pal_ecc_import_export.c"
     command = [compiler, "-target", target, "-fsyntax-only", "-Werror", "-Wformat-signedness", str(source)]
     before = subprocess.run(command, capture_output=True, text=True)

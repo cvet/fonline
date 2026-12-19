@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/testing/gameplay-and-integration.html
 ---
 
 # Gameplay- и integration-тестирование
-<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"48be85a5aa01297f40b55b441d0f1de3786c4af24690765d36c1626a89205623"} -->
+<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"a4c0d90a66a54b654f538579e00c614653882694143eece657eb30ef091f1ce9"} -->
 > Документация принадлежит движку. Руководство задает переиспользуемые правила
 > выбора test boundary, детерминированных fixtures, process runner, markers,
 > deadline, cleanup и evidence для игр на FOnline.
@@ -219,12 +219,12 @@ Project-specific orchestration является evidence, а не Engine API. Pr
 продвигается в движок только с Engine-owned implementation, deterministic tests,
 independent guide и real public example.
 
-AiControl/MCP adapter может дать semantic observations/actions внутри project
-smoke, но не заменяет deadline, cleanup, marker и report contracts runner-а.
-Endpoint schemas и gameplay tools остаются проектными; общий wire lifecycle
-описан в [протоколе AiControl](../ai-control-protocol.md). Protocol-only Python
-sample не доказывает, что native FOnline client выполнил command или game server
-применил normal authority.
+Agent host или его MCP gateway может дать semantic observations/actions внутри
+project smoke, но не заменяет deadline, cleanup, marker и report contracts
+runner-а. Словари tools и gameplay tools остаются проектными; общий
+wire-протокол и operation lifecycle описаны в [Agent Protocol](../agent-protocol.md).
+Protocol-only Python sample не доказывает, что приложение FOnline выполнило tool
+или game server применил normal authority.
 
 ## Проверенные исходные пути
 

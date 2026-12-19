@@ -1492,7 +1492,7 @@ void UpdaterBackend::ProcessContentUpdateSourceReport(ptr<Player> player, int64_
         .WindowMilliseconds = numeric_cast<int64_t>(window_seconds) * 1000,
     };
     const string_view reporter_host = connection->GetHost();
-    const uint64_t reporter_id = hashing_ex::hash(reporter_host.data(), reporter_host.size());
+    const uint64_t reporter_id = hashing::detail::hash_bytes(reporter_host.data(), reporter_host.size());
     (void)ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session_id, result, reporter_id, current_synchronized_time_ms, policy);
 }
 
@@ -1533,8 +1533,8 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
     }
 
     uint64_t update_portion_limit {numeric_cast<uint64_t>(update_file_max_portion_size)};
-    uint64_t remaining_size {requested_size};
-    uint64_t update_portion {std::min(update_portion_limit, remaining_size)};
+    uint64_t update_portion {connection->TakeUpdatePortionSize(requested_size, update_portion_limit, nanotime::now())};
+    size_t max_portion_size {numeric_cast<size_t>(update_portion_limit)};
     size_t update_portion_size {numeric_cast<size_t>(update_portion)};
 
     // Disk-backed files are read into a temporary buffer; in-memory packs are pushed directly to avoid a per-portion copy
@@ -1565,7 +1565,15 @@ void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_m
         }
     }
 
-    player->Send_UpdateFileData(update_data);
+    bool output_queued {player->Send_UpdateFileData(update_data, max_portion_size)};
+
+    if (!output_queued) {
+        logging::write(logging::type::warning, "Update output queue limit exceeded, client host '{}'", connection->GetHost());
+        connection->HardDisconnect(DisconnectReason::UpdaterError);
+        return;
+    }
+
+    connection->RegisterUpdateFileProgress(file_index, start_offset, update_portion, nanotime::now());
 }
 
 auto UpdaterBackend::ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_index, vector<uint8_t>& data, uint64_t& chunk_hash) const -> bool

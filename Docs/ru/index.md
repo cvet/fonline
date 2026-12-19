@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"e57db376479fa2b99e2c8efc4a212c6abee0eda016ae7de96823dd564a9e131b"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"b9c61a0bb17e2fc2abbdc95130daff663c92fb0ece383610643386c61d97a828"} -->
 # Документация движка FOnline
 
 [Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
@@ -63,8 +63,9 @@ FOnline. Она предназначена для разработчиков и�
 - [Подготовка рабочей станции](how-to/project/workstation-setup.md),
   [создание игрового репозитория](how-to/project/create-repository.md) и
   [устранение проблем настройки](troubleshooting/setup.md) охватывают первый день.
-- [Выбор бэкенда скриптов](explanation/scripting-runtime/choosing-a-backend.md) и
-  [выбор представления игровых данных](explanation/entity-and-property-model/choosing-a-representation.md)
+- [Выбор бэкенда скриптов](explanation/scripting-runtime/choosing-a-backend.md),
+  [выбор представления игровых данных](explanation/entity-and-property-model/choosing-a-representation.md) и
+  [выбор способа построения предметов карты](explanation/content-pipeline/choosing-item-presentation.md)
   помогают принять ранние проектные решения.
 - [Рабочее пространство VS Code](how-to/project/vscode-workspace.md) описывает
   расширения FOnline Tools и отладчик AngelScript из Engine и граф задач, который
@@ -94,6 +95,8 @@ FOnline. Она предназначена для разработчиков и�
   [анимация моделей](how-to/content/model-animation.md)
 - [Форматы изображений и спрайтов](how-to/content/image-format.md) и
   [корневое движение спрайтов](how-to/content/sprite-root-motion.md)
+- [Выбор способа построения предметов карты](explanation/content-pipeline/choosing-item-presentation.md)
+  сравнивает предметы без геометрии спрайта и с ней
 - [Текст и локализация](how-to/content/text-and-localization.md)
 - [Формат эффектов](how-to/content/effect-format.md)
 - [Формат и runtime частиц](how-to/content/particle-format.md)
@@ -145,10 +148,10 @@ FOnline. Она предназначена для разработчиков и�
   [отладка](troubleshooting/debugging.md) и
   [профилирование](how-to/quality/profiling.md) помогают выбрать достаточные
   доказательства для изменения.
-- [Протокол AiControl](how-to/ai-control-protocol.md) и
-  [исполняемый пример протокола](../../Examples/AiControlSample/README.ru.md)
-  определяют нейтральный к проекту транспорт автоматизации и его границу
-  безопасности.
+- [Agent Protocol](how-to/agent-protocol.md),
+  [исполняемый пример протокола](../../Examples/AgentSample/README.ru.md) и
+  [MCP gateway](how-to/project/agent-mcp.md) определяют интерфейс агентов
+  движка для автоматизации и ИИ-клиентов и его границу безопасности.
 
 ## Справочники
 

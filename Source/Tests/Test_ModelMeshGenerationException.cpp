@@ -197,7 +197,7 @@ TEST_CASE("ModelMeshGenerationStaticUploadControls", "[model-mesh-generation]")
 {
     REQUIRE(IsNonInteractiveMode());
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     GraphProbeRender render {&client->SprMngr.GetRender()};
     EffectManager effects {&settings, &client->Resources, &render};

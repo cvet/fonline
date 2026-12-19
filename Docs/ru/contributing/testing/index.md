@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"0c93e47581d4e2720ee7db420b96c1f1d71b70fa64818975ef1c64c37001cbba"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"48aea367d01fbb27c13053b654c7cc3cd5b3b686ab59388cd86b6d088191a3dc"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -245,6 +245,8 @@ entity cover под quiescence сервера. Это стоимость native 
 
 Та же джоба выполняет регрессии подготовки managed runtime из `test_managed_runtime_ready_validation.py`, `test_managed_runtime_workspace_cache.py`, `test_buildtools_prebuilt_managed_runtime.py` и `test_managed_runtime_byproducts.py`. Файловые фикстуры покрывают обязательные входы Windows, Linux, Web, Android и Apple независимо от хоста; список архивов сверяется выполнением реального блока выбора входов линковки CMake. Отсутствующие/пустые файлы должны вызывать восстановление либо явный отказ, а комплектные деревья — сохранять ключ кэша и готовые выходы исходной сборки. Небольшим пробам producer Ninja нужны POSIX CMake, Ninja и C toolchain; эти тесты устанавливают поведение setup, а не native-сборку runtime каждой платформы.
 
+Джоба `buildtools-regressions` выполняет каждый файл `BuildTools/tests/test_*.py`, который не назван в группах выше: инструментарий managed, исходники runtime и платформ, упаковка и сборка, инструментарий документации. Ей нужны только `python3-pytest`, CMake, Ninja и SDK .NET; тест, для которого нет нужного инструмента, пропускает себя. Добавляйте новый файл теста в одну из её групп, чтобы workflow продолжал покрывать весь каталог.
+
 `Test_ClientEntityLifetime.cpp` проверяет повторную выгрузку карт с удерживаемыми handles, отложенных владельцев предметов, ошибку конструктора и очистку atlas с занятыми/пустыми pages. `Test_MapSprite.cpp` закрепляет отсоединение holders и повторное использование после `Clear()`; `Test_ResourceIndex.cpp` — передачу владения decoded vector. Предел памяти уничтоженных карт требует debug/profiling allocator statistics. Headless проверки владения не являются приёмкой памяти физического GPU, working-set trends или долгого сеанса с OOM на целевой платформе.
 
 `MapViewItemHitTesting*` и `TransparentEgg*` проверяют native sprite picking и
@@ -287,7 +289,10 @@ diagnostic evidence, а cleanup ограничен artifacts с доказанн
 
 При любом generator `RunUnitTests` запускает test executable через
 `BuildTools/cmake/RunTestExecutable.cmake`. Скрипт запускает executable в
-каталоге исходников проекта, пишет его stdout и stderr в
+каталоге исходников проекта с `XDG_DATA_HOME`, указывающим на
+`<build-dir>/Testing/UserData`, поэтому одновременные прогоны одного
+пользователя на одном хосте не делят пользовательские хранилища настроек
+инструментов, пишет его stdout и stderr в
 `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log` и считает запуск
 успешным, только если процесс завершился с кодом 0, а output содержит сводку
 Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Output уходит
@@ -403,7 +408,7 @@ Coverage зависит от platform и environment. Sources, не скомпи
 
 - **Общие baker fixtures:** header-only `Test_*Helpers.h` не входят в `FO_TESTS_SOURCE`. `TestRig` настоящих bakers из `Test_BakerHelpers.h` через `AddBakedScriptBytecode` копирует выходы трёх ролей в `BakedFiles` до очистки `Outputs` методом `MakeContext`. Дисковые AS fixtures включают Metadata до Proto.
 
-- **Неинтерактивные ошибки:** каждый скрытый случай `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage` и `ApplicationHeadlessException` запускается по точному имени в отдельном процессе сгенерированного unit-test приложения. Состояние quit необратимо; общий тег нельзя запускать одним набором. Headless-случаи сохраняют `Common.NonInteractive = False`, а прямое сообщение проверяет сохранение статуса ошибки после позднего успешного запроса quit. Эти случаи проверяют headless-реализацию; для графического frontend и ошибки до создания приложения нужны отдельные process smoke с проверками лога/trace, exit status и тайм-аута.
+- **Неинтерактивные ошибки:** каждый скрытый случай `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` и `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` запускается по точному имени в отдельном процессе сгенерированного unit-test приложения. Состояние quit необратимо; общий тег нельзя запускать одним набором. Headless-случаи сохраняют `Common.NonInteractive = False`. Случаи с исключением ставят `Common.FatalOnReportedError = True` и проверяют, что записанное исключение запрашивает завершение с ошибкой. Два случая по умолчанию оставляют `False` и проверяют, что записанное нефатальное исключение оставляет процесс работать, а фатальный отчёт по-прежнему запрашивает завершение с ошибкой. Прямое сообщение проверяет сохранение статуса ошибки после позднего успешного запроса quit. Эти случаи проверяют headless-реализацию; для графического frontend и ошибки до создания приложения нужны отдельные process smoke с проверками лога/trace, exit status и тайм-аута.
 
 - **Отсоединение при уничтожении:** `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` использует автономный сервер при любом scripting backend. Он проверяет обычное отсоединение и уничтожение любого конца связи, считает native-отчёты через штатный callback исключений с сохранением прежнего обработчика и декодирует пакет `CritterAttachments` игрока, управляющего оставшимся существом. `ClientCritterFinalizationDropsAttachmentIds` в `Test_ClientEntityLifetime.cpp` проверяет финализацию представления с кешированными attachment IDs и живым peer. Одного конечного состояния недостаточно: после пойманного native-исключения повторная попытка может завершить удаление.
 
@@ -413,7 +418,7 @@ Coverage зависит от platform и environment. Sources, не скомпи
 - **Crash reporting:** non-terminating crash stream проверяется через private log file с последующим возвратом на `NUL` или `/dev/null`. Terminating reporters запускаются вне процесса через `DiagnosticSelfTest`; `main_basic_strong_assert`, `main_fatal_exit` и `main_failure_exit` различают ранний fatal report и raw status-only exit.
 - **Fonts без assets:** предоставьте TrueType-фикстуру в памяти (`BakerTests::MakeDefaultTestFont`, прямоугольники из `BuildTools/generate_test_fonts.py`), добавьте её как `FontDefaults::Default` через `AddDefaultFont()`, чтобы стенды client, Mapper и updater могли привязать шрифт по умолчанию, а другие лица привязывайте перегрузкой `Game.BindFont` со списком лиц. `SplitLines` выдаёт pages размером с rect, поэтому для нескольких outputs нужен короткий rectangle.
 - **Logged-in client/server:** login remote calls объявляются в обоих metadata blobs в противоположных направлениях с правильным subsystem/namespace. До login insertion добавьте хотя бы одно project-owned persistent `Player` property, затем создайте и переключите critter и перенесите его в location/map. Оба `.fomap-bin-*` blob начинаются с `BAKED_MAP_FILE_MAGIC` и `BAKED_MAP_FILE_VERSION`; после header client layout заканчивается после counts hash table и static items.
-- **World reload:** используйте file-backed JSON, отметьте ожидаемые entities persistent, остановите один server и запустите второй на том же каталоге. Critter восстанавливается через owning map или global-map membership; off-map runtime critter не reload-ится.
+- **World reload:** используйте file-backed JSON, отметьте ожидаемые entities persistent, остановите один server и запустите второй на том же каталоге. Critter восстанавливается через owning map или членство в группе вне карты; runtime critter вне обоих не reload-ится.
 - **Headless 3D:** запеките недегенеративный triangle, создайте description настоящим `ModelInfoBaker`, предоставьте source и baked mesh, `Metadata.fometa-client` и `ModelAnimationInfo.foinfo`, затем создайте instance через null renderer. Fixture metadata создавайте через `BakerTests::MakeMetadataBlob` или `MakeEmptyMetadataBlob`: registration отклоняет blob без обязательной metadata version.
 - **Static maps и disk writes Mapper:** сначала запишите baked-map format header, затем настоящий payload `Properties::StoreAllData()` для server map records; zero length недопустим. Server payload продолжается hashes, critters и items, а более короткий client payload содержит hashes и static items. Mapper save tests требуют настоящий Maps root через `InputDirs` с reference `.fomap`; предпочитайте `SaveMapToDir`, потому что plain `SaveMap` иначе может записать в working directory процесса. Удаление статического предмета на карте наблюдаемо от начала до конца только тогда, когда *один и тот же* id статического предмета есть в обоих payload — серверу он нужен в `StaticItemsById`, чтобы удалить, а клиенту нужен построенный из него view, чтобы убрать, — поэтому `Test_ClientServerIntegration` держит такой предмет в обоих map blobs.
 
@@ -453,6 +458,7 @@ location/entity management.
 
 ### Scripting и script-visible API
 
+- `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, ресурс и события, зарегистрированные из AngelScript на работающем агентском host сервера и клиента и вызванные через протокол.
 - `Source/Tests/Test_AngelScriptDocumentMigrations.cpp` — миграции документов через скомпилированный байткод на настоящем сервере: отклонение сигнатур, типизированные отделённые значения/контекст, условные домены имён, идемпотентность, атомарность при исключении и цепочки/значения прототипов.
 
 AngelScript compiler/runtime, bytecode, calls, attributes, builtins, entities и native script methods покрывают `Test_AngelScript*`, `Test_AngelScriptBuiltins`, `Test_AngelScriptEntityOps`, `Test_AngelScriptCommonScriptMethods` и `Test_AngelScriptServerScriptMethods`.

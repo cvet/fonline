@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/content/model-animation.html
 ---
 
 # Метаданные и длительность анимаций моделей
-<!-- docs-translation: {"document_id":"model-animation","locale":"ru","source_path":"Docs/en/how-to/content/model-animation.md","source_sha256":"8e838f89e0576e050057a5979865a3317a0bd7f88f011b7e9db1359cc1076b0a"} -->
-Это руководство описывает переиспользуемый контракт FOnline, который преобразует исходные анимации моделей и пары `(state, action)` в клиентский runtime rig и общие метаданные эффективного цикла. Оно следует текущим реализациям source loader, converter, `ModelInfoBaker`, клиентского lookup, регистрации общих метаданных, script exports и тестов движка. Подключающий проект может определять свои имена моделей, правила использования animation enum, игровое время и fallback policy, но не должен повторно реализовывать lookup движка или разбирать приватные baked payloads.
+<!-- docs-translation: {"document_id":"model-animation","locale":"ru","source_path":"Docs/en/how-to/content/model-animation.md","source_sha256":"93f10e61d47ee988151529b422289c89d0e723b08afd98abc7ec7518874cad0a"} -->
+Это руководство описывает переиспользуемый контракт FOnline, который преобразует исходные анимации моделей, события их клипов и пары `(state, action)` в клиентский runtime rig и общие метаданные эффективного цикла. Оно следует текущим реализациям source loader, converter, `ModelInfoBaker`, клиентского lookup, регистрации общих метаданных, script exports и тестов движка. Подключающий проект может определять свои имена моделей, правила использования animation enum, игровое время и fallback policy, но не должен повторно реализовывать lookup движка или разбирать приватные baked payloads.
 
 ## Статус контракта
 
@@ -20,7 +20,7 @@ permalink: /Docs/ru/how-to/content/model-animation.html
 
 Контрактом владеют:
 
-- `Source/Tools/ModelSourceLoader.*`: извлечение source skeleton/TRS/clips, валидация и single-flight cache на один bake;
+- `Source/Tools/ModelSourceLoader.*`: извлечение source skeleton/TRS/clips/events, валидация и single-flight cache на один bake;
 - `Source/Tools/ModelAnimationConverter.*` и `Source/Common/ModelAnimationData.*`: анализ canonical compatibility, Ozz conversion и versioned wire contract runtime rig;
 - `Source/Tools/ModelInfoBaker.cpp`: animation tokens `.fo3d`, проверка dependencies и geometry, расчёт effective duration, materialization aliases, выходы `LFMODINF`/`LFOZZRIG` и `ModelAnimationInfo.foinfo`;
 - `Source/Client/ModelInformation.*`, `ModelAnimation.*` и `ModelInstance.*`: строгая загрузка rig, одношаговый alias lookup, владение timeline/sampling/pose и duration query загруженного instance;
@@ -44,6 +44,28 @@ Native-перечисления `CritterStateAnim` и `CritterActionAnim` объ
 
 `Animation.PreviewStateAnim` и `Animation.PreviewActionAnim` по умолчанию равны 0/0. Mapper и AnimationViewer используют именно эту пару. `ModelInfoBaker` предпочитает её bounds, затем bounds первого доступного клипа (или статические bounds при отсутствии клипов); ни одна числовая пара не считается позой покоя. Отчёт baking считает точные совпадения в `viewBoundsPreview`. Проект должен явно настроить нужную пару предпросмотра.
 
+## Авторские события клипа
+
+Клип анимации может нести именованные моменты: касание земли стопой, вспышку у ствола, звуковой ориентир. Они
+принадлежат клипу, поэтому каждая пара state/action, которая его играет, любая скорость проигрывания и обратная
+привязка встречают их на нужной позе без констант на модель в скриптах.
+
+Источник — пользовательское строковое свойство `AnimationEvents` стека анимации FBX. Его значение перечисляет
+записи `Имя[:Кость]@Секунды` через `;`; секунды отсчитываются от начала стека. Имя и необязательная кость —
+UTF-8-токены без пробелов, управляющих символов и разделителей `:`, `@`, `;` и `|`. Кость называет узел, который
+задаёт точку события, и должна существовать в том же исходном файле; событие без кости точки не имеет. Пробелы
+вокруг записей и пустые записи игнорируются, записи сортируются по времени.
+
+```text
+FootstepL:L_Toes@0.4;FootstepR:R_Toes@0.833;Shot@0.25
+```
+
+`ModelSourceLoader` отклоняет искажённую запись, время вне `[0, duration]` и неизвестную кость. Конвертер хранит
+события вместе с клипом в runtime-риге (схема 2 `LFOZZRIG`), а `ModelInfoBaker` пишет события каждой
+материализованной пары в `ModelAnimationInfo.foinfo` как долю цикла пары в порядке проигрывания. Обратная
+привязка (`~clip`) встречает авторское время `t` на `duration - t`; `AnimSpeed` меняет длительность пары, но не
+долю. Как проект пишет это свойство, решает его конвейер экспорта.
+
 ## Runtime-таймлиния и фазовые callbacks
 
 При неотрицательном шаге каждый включённый трек контроллера продвигается на
@@ -62,17 +84,28 @@ Native-перечисления `CritterStateAnim` и `CritterActionAnim` объ
 нормализованным временем 1 выбирает именно этот конец. Режим цикличности каждого
 трека сохраняется при переходах и передаётся в runtime pose.
 
-Callbacks используют интервал строго после предыдущей позиции до новой позиции
-включительно. Выбор позднего начала не повторяет более ранние фазы. Завершённое
-одноразовое действие может вызвать фазу 1, но не вызывает фазу 0 как новый цикл.
-Повторное построение неизменившейся позы не повторяет callbacks. Callback
-циклического трека вызывается один раз за отображаемое продвижение при
-пересечении его фазы, даже если шаг проходит несколько циклов; отдельные вызовы
-за каждый пропущенный цикл не создаются.
+События клипа используют интервал строго после предыдущей позиции до новой
+позиции включительно. Выбор позднего начала не повторяет более ранние события.
+Завершённое одноразовое действие может дойти до события в своём конце, но не
+доходит до события на времени 0 как в новом цикле. Повторное построение
+неизменившейся позы не повторяет события. Событие циклического трека срабатывает
+один раз за отображаемое продвижение при пересечении его времени, даже если шаг
+проходит несколько циклов; отдельные вызовы за каждый пропущенный цикл не
+создаются.
+
+До событий доходит только текущий трек контроллера; трек, затухающий при
+переходе, их не испускает, поэтому смена клипа не повторяет событие. Пока играет
+movement-слой (модель с `RotationBone`), событие с костью из `Render.LegBones`
+приходит от трека передвижения, потому что ноги следуют его позе; остальные
+события приходят от трека тела. Поэтому то же событие ноги в клипе тела не
+повторяется, а шаг приходит и тогда, когда тело играет другое действие. Экземпляр
+модели сообщает о достигнутых событиях своих клипов через callback событий
+анимации; клиент передаёт события моделей криттеров в скриптовое событие
+`OnCritterAnimationEvent`.
 
 Отрицательный шаг сохраняет прежний обратный ход часов и вычисление событий
-на конечной точке; удалённые события не восстанавливаются, а прямые фазовые
-callbacks не вызываются. Время дорожек и часов сохраняет точность наносекунд;
+на конечной точке; удалённые события не восстанавливаются, а события клипа не
+достигаются. Время дорожек и часов сохраняет точность наносекунд;
 некорректное продвижение не изменяет дорожки и часы событий. Эти контракты
 презентации не определяют серверное время атаки, урон или правила видимости.
 
@@ -165,7 +198,7 @@ ActionAnimEqual 4 6
 4. materializes input tuples по одношаговым правилам aliases;
 5. записывает model sections в детерминированном порядке source paths.
 
-Generated metadata file содержит по одной section на каждый конкретный model path. Параллельные массивы `StateAnimations`, `ActionAnimations` и `DurationsMs` хранят effective durations. Bounds schema version 2 также хранит aggregate model bounds, project-selected preview view bounds и параллельные per-animation bounds arrays. И это представление, и byte streams model-info/rig являются приватными baker/runtime contracts. Game scripts должны использовать typed engine methods, а не читать их.
+Generated metadata file содержит по одной section на каждый конкретный model path. Параллельные массивы `StateAnimations`, `ActionAnimations` и `DurationsMs` хранят effective durations, а `Events` — события клипа каждой пары с долями её цикла. Bounds schema version 2 также хранит aggregate model bounds, project-selected preview view bounds и параллельные per-animation bounds arrays. И это представление, и byte streams model-info/rig являются приватными baker/runtime contracts. Game scripts должны использовать typed engine methods, а не читать их.
 
 Поведение не ветвится по resource `PackName`: любой resource pack, выбирающий `ModelInfo`, может создать таблицу. Размещайте результирующий pack на каждой runtime side, вызывающей общий duration API. Распространённая конфигурация отправляет metadata моделей серверу и клиенту, но оставляет mesh, texture и rendering assets только в client packs.
 
@@ -175,11 +208,11 @@ Generated metadata file содержит по одной section на кажды
 
 `ModelInformation` строго загружает один immutable canonical skeleton, clip set, binding table, remaps, presence/nearest data и rest-pose contract из обязательного rig payload. Старые unversioned model-info data, missing/partial rigs, identity mismatches, malformed counts и trailing data отклоняются; fallback на legacy pose evaluator отсутствует. `ModelAnimation` скрывает Ozz objects за принадлежащим Engine runtime interface, а каждый `ModelInstance` владеет mutable controller timelines, sampled pose buffers, world matrices, linked children и procedural overrides. Shared `ModelHierarchy` остаётся physical mesh topology и никогда не получает mutable pose output.
 
-Длительности, позиции и события контроллера, а также прошедшее время инстанса используют `timespan`. До мутации проверяются все треки; порядок применения событий и скорости в конце шага сохранён. Callback проверяет циклы двух концов интервала и вызывается не более одного раза за update, без воспроизведения пропущенных промежуточных циклов. DTO клипов/Ozz и GPU получают секунды на границах. Запрос инстанса сохраняет наносекунды; общая baked-таблица остаётся в целых миллисекундах.
+Длительности, позиции и события контроллера, а также прошедшее время инстанса используют `timespan`. До мутации проверяются все треки; порядок применения событий и скорости в конце шага сохранён. Событие клипа проверяет циклы двух концов интервала и срабатывает не более одного раза за update, без воспроизведения пропущенных промежуточных циклов. DTO клипов/Ozz и GPU получают секунды на границах. Запрос инстанса сохраняет наносекунды; общая baked-таблица остаётся в целых миллисекундах.
 
 На границе сэмплирования позиция трека сохраняет двойную точность до расчёта остатка внутри цикла. Только полученное время сэмпла переводится в float для Ozz. Поэтому замороженная позиция непосредственно перед концом клипа не округляется до полного цикла и не возвращается в первую позу.
 
-`BaseEngine` регистрирует `ModelAnimationInfo.foinfo` при startup после prototypes и до завершения регистрации metadata. Регистрация проверяет versioned duration/bounds payload, уникальность model sections и tuples. Path каждой section регистрируется в hash storage движка и становится model key, используемым scripts.
+`BaseEngine` регистрирует `ModelAnimationInfo.foinfo` при startup после prototypes и до завершения регистрации metadata. Регистрация проверяет versioned duration/event/bounds payload, уникальность model sections и tuples; событие должно принадлежать паре с длительностью, а его доля — лежать в `[0, 1]` и идти по порядку. Path каждой section регистрируется в hash storage движка и становится model key, используемым scripts.
 
 Общий API доступен в server, client и mapper runtimes:
 
@@ -191,6 +224,14 @@ timespan cycle = Game.GetModelAnimDuration(
 ```
 
 Метод возвращает baked effective duration для exact input tuple после materialization aliases. Нулевой `timespan` возвращается, если metadata file, model или tuple отсутствуют. Игра, использующая это значение для authoritative timing, должна определить и протестировать явный zero-duration fallback.
+
+`Game.GetModelAnimEventPhases(modelName, state, action, eventName)` возвращает доли цикла, на которых та же
+запечённая пара доходит до событий одного имени, в порядке проигрывания, — так сервер может вести свою логику по
+авторским моментам. Метод возвращает пустой список, если нет метаданных, модели, пары или события.
+
+На клиенте `Game.OnCritterAnimationEvent(cr, eventName, boneName)` срабатывает, когда отрисованная модель криттера
+доходит до авторского события; `boneName` пуст у события без точки. Положение события даёт `Critter.GetBonePos` с этой
+костью, направление отрисованного тела — `Critter.GetBodyAngle`, который уже учитывает разворот модели, идущей спиной.
 
 Доступный только в client/mapper метод `Critter.GetModelAnimDuration(state, action)` относится к другой границе. Он обращается к текущему загруженному 3D model instance, использует converted runtime clip/controller metadata и может продолжить lookup через настроенный на клиенте cross-model animation substitute path. Метод возвращает ноль для non-model critter или unresolved animation и выбрасывает исключение, если 3D support не собран. Используйте общий метод `Game`, когда серверу и клиенту нужна одинаковая baked duration локальной модели; используйте метод `Critter`, когда коду нужен именно результат rendered instance на клиенте.
 
@@ -218,6 +259,7 @@ timespan cycle = Game.GetModelAnimDuration(
 | Внешний animation source содержит drawable geometry | Model bake завершается ошибкой, если exact selected source не имеет временной строки `AllowAnimationGeometry`. |
 | Geometry exception является duplicate, невыбранным, duplicate-resolved или устаревшим | Model bake завершается ошибкой; сузьте или удалите исключение. |
 | Source clip duration неположительна или не является конечной | Source/model validation завершается ошибкой до output. |
+| Запись `AnimationEvents` искажена, лежит вне клипа или называет кость, которой нет в её исходнике | Source validation завершается ошибкой до output. |
 | Alias expansion создаёт duplicate output tuple | Model bake завершается ошибкой. |
 | Нет concrete model или положительного tuple | File или model section пропускается. |
 | `ModelAnimationInfo.foinfo` отсутствует при startup | Engine пишет informational message; общие lookups возвращают ноль. |
@@ -261,6 +303,7 @@ Engine владеет token parsing, проверкой source/dependencies и c
 - source loading, skeleton compatibility, Ozz conversion, wire contracts rig или model-info;
 - one-step alias lookup, materialization duration, bounds output, pack distribution или startup registration;
 - `Game.GetModelAnimDuration`, `Critter.GetModelAnimDuration`, substitutions или zero-result behavior;
+- грамматика `AnimationEvents`, хранение событий в rig или metadata, испускание событий или `OnCritterAnimationEvent`;
 - pinned revision Last Frontier или TLA, меняющая cited evidence files.
 
 До редактирования prose заново запускайте source-derived checks. Входящий project commit может быть evidence практики или потребности миграции, но сам по себе никогда не является достаточным доказательством behavior Engine.

@@ -203,6 +203,33 @@ TEST_CASE("CommonHelpers")
         CHECK(second.RefCount == 0);
     }
 
+    SECTION("CopyHoldRefPreservesPointerUnorderedContainers")
+    {
+        TestRefCounter first {};
+        TestRefCounter second {};
+        unordered_set<refcount_ptr<TestRefCounter>> set_refs {};
+        set_refs.emplace(refcount_ptr<TestRefCounter>::from_addref(&first));
+        unordered_map<int32_t, refcount_ptr<TestRefCounter>> map_refs {};
+        map_refs.emplace(1, refcount_ptr<TestRefCounter>::from_addref(&second));
+
+        {
+            auto set_held {copy_hold_ref(set_refs)};
+            auto map_held {copy_hold_ref(map_refs)};
+
+            STATIC_REQUIRE(std::same_as<decltype(set_held), ref_hold_vector<ptr<TestRefCounter>>>);
+            STATIC_REQUIRE(std::same_as<decltype(map_held), ref_hold_vector<ptr<TestRefCounter>>>);
+            CHECK(set_held.size() == 1);
+            CHECK(map_held.size() == 1);
+            CHECK(first.RefCount == 2);
+            CHECK(second.RefCount == 2);
+        }
+
+        CHECK(set_refs.size() == 1);
+        CHECK(map_refs.size() == 1);
+        CHECK(first.RefCount == 1);
+        CHECK(second.RefCount == 1);
+    }
+
     SECTION("ScopedInitClearNormalExit")
     {
         int32_t initialized {0};

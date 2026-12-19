@@ -875,6 +875,8 @@ auto IsAppInitialized() noexcept -> bool;
 auto IsNonInteractiveMode() -> bool;
 auto IsPackaged() noexcept -> bool;
 auto GetPackagedRuntimeName() noexcept -> string_view;
+// An absent setting denotes startup, when even a non-fatal report follows the fatal dialog policy
+auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool;
 auto GetApp() noexcept -> ptr<Application>;
 void ResetApp() noexcept;
 auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None) -> GlobalSettings;

@@ -14,6 +14,31 @@
 
 FO_BEGIN_NAMESPACE
 
+TEST_CASE("ClientUpdaterSplashLayoutKeepsTheRequestedGeometry", "[updater]")
+{
+    isize32 source {400, 200};
+    isize32 viewport {600, 400};
+
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Fit) == frect32 {0, 50, 600, 300}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Stretch) == frect32 {0, 0, 600, 400}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Fill) == frect32 {-100, 0, 800, 400}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Center) == frect32 {100, 100, 400, 200}));
+    CHECK((GetUpdaterSplashRect(source, {300, 100}, UpdaterSplashLayout::Center) == frect32 {-50, -50, 400, 200}));
+    CHECK((GetUpdaterSplashRect({3, 5}, {8, 8}, UpdaterSplashLayout::Fill) == frect32 {0, -3, 8, 14}));
+    CHECK((GetUpdaterSplashRect({0, 200}, viewport, UpdaterSplashLayout::Fit) == frect32 {}));
+    CHECK((GetUpdaterSplashRect(source, {600, 0}, UpdaterSplashLayout::Fill) == frect32 {}));
+}
+
+TEST_CASE("ClientUpdaterSplashLayoutUsesCanonicalSettingValues", "[updater]")
+{
+    CHECK(ParseUpdaterSplashLayout("Fit") == UpdaterSplashLayout::Fit);
+    CHECK(ParseUpdaterSplashLayout("Stretch") == UpdaterSplashLayout::Stretch);
+    CHECK(ParseUpdaterSplashLayout("Fill") == UpdaterSplashLayout::Fill);
+    CHECK(ParseUpdaterSplashLayout("Center") == UpdaterSplashLayout::Center);
+    CHECK_FALSE(ParseUpdaterSplashLayout("fill").has_value());
+    CHECK_FALSE(ParseUpdaterSplashLayout("").has_value());
+}
+
 namespace TestClientUpdater
 {
     // Candidates stay away from other suites; editors and unrelated processes may still own one

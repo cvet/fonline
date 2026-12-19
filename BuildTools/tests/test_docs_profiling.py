@@ -71,11 +71,11 @@ class ProfilingDocumentationTests(unittest.TestCase):
         values = {
             name: int(value)
             for name, value in re.findall(
-                r"enum \{ (Major|Minor|Patch) = (\d+) \};", version
+                r"constexpr int (Major|Minor|Patch) = (\d+);", version
             )
         }
 
-        self.assertEqual(values, {"Major": 0, "Minor": 13, "Patch": 1})
+        self.assertEqual(values, {"Major": 0, "Minor": 15, "Patch": 0})
         self.assertFalse((ENGINE_ROOT / "ThirdParty/tracy/capture").exists())
         self.assertFalse((ENGINE_ROOT / "ThirdParty/tracy/csvexport").exists())
 
@@ -83,16 +83,16 @@ class ProfilingDocumentationTests(unittest.TestCase):
             ENGINE_ROOT / "Docs/en/how-to/quality/profiling.md"
         ).read_text(encoding="utf-8")
         normalized_guide = " ".join(guide.split())
-        self.assertIn("vendors Tracy `0.13.1`", guide)
-        self.assertIn("--branch v0.13.1", guide)
+        self.assertIn("vendors Tracy `0.15.0`", guide)
+        self.assertIn("--branch v0.15.0", guide)
         self.assertIn("intentionally pruned", normalized_guide)
         self.assertIn("capture protocol must match", normalized_guide)
         self.assertIn(
-            "https://github.com/wolfpld/tracy/blob/v0.13.1/capture/src/capture.cpp",
+            "https://github.com/wolfpld/tracy/blob/v0.15.0/capture/src/capture.cpp",
             guide,
         )
         self.assertIn(
-            "https://github.com/wolfpld/tracy/blob/v0.13.1/csvexport/src/csvexport.cpp",
+            "https://github.com/wolfpld/tracy/blob/v0.15.0/csvexport/src/csvexport.cpp",
             guide,
         )
 

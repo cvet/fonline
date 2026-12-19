@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/engine-contract-analyzers.html
 ---
 
 # Анализаторы контрактов движка для проектов на Managed C#
-<!-- docs-translation: {"document_id":"project-engine-contract-analyzers","locale":"ru","source_path":"Docs/en/how-to/project/engine-contract-analyzers.md","source_sha256":"047d4b737d98b7ebc5c374e6ef0428abb86214bcc24785a7c10c72132ae0459b"} -->
+<!-- docs-translation: {"document_id":"project-engine-contract-analyzers","locale":"ru","source_path":"Docs/en/how-to/project/engine-contract-analyzers.md","source_sha256":"7cba6d9a8ccedba5b8d070fe308c7acbe7a9327cbb6edf2bed0b2344d0241056"} -->
 `FOnline.Analyzers` проверяет исходники скриптов Managed C# на соответствие контрактам, которыми владеет движок: как вызываются точки входа с атрибутами, как пишутся вызовы помощников `Invariant` и какие статические поля может очистить проход при остановке. На этой странице перечислены эти правила и показано, как встраивающий игровой проект включает и настраивает их и как держит собственные правила стиля и именования в отдельном анализаторе рядом с ними. Правила покрытия сущностей (`FOSYNC*`) находятся в той же сборке и описаны в [Managed C# Scripting](../scripting/managed-csharp.md#серверная-синхронизация-сущностей).
 
 ## Проверенные пути исходников
@@ -48,7 +48,7 @@ permalink: /Docs/ru/how-to/project/engine-contract-analyzers.html
 
 ### Точки входа: FOENTRY001 и FOENTRY002
 
-Атрибуты диспетчеризации: `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[AnimCallback]`, `[ScriptFuncRegistrar]` и каждый атрибут, класс которого несёт `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, три маркера удалённых вызовов, `[ItemInit]`, `[ItemTrigger]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`. Прямой вызов пропускает контекст, который готовит диспетчер, и лишает смысла объявление `[RequiresCover]` у точки входа, на которое опирается `FOSYNC003`. Подписка группой методов остаётся способом регистрации и не сообщается.
+Атрибуты диспетчеризации: `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[ScriptFuncRegistrar]` и каждый атрибут, класс которого несёт `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, три маркера удалённых вызовов, `[ItemInit]`, `[ItemTrigger]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`. Прямой вызов пропускает контекст, который готовит диспетчер, и лишает смысла объявление `[RequiresCover]` у точки входа, на которое опирается `FOSYNC003`. Подписка группой методов остаётся способом регистрации и не сообщается.
 
 Атрибуты регистрации: `[CallableByName]`, `[CallableFromNative]`, `[CallableByEngine]`, `[PropertyMigrator]` и `[ProtoMigrator]`. Обычный вызов такого метода из C# допустим; проверяется только его уровень доступа.
 

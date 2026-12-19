@@ -100,6 +100,10 @@ public:
     [[nodiscard]] auto GetPackagedRuntimeName() const noexcept -> const string& { return _packagedRuntimeName; }
     [[nodiscard]] auto HasEngineSettingsChanges(const GlobalSettings& other) const -> bool;
     [[nodiscard]] auto HasCompleteConfig() const noexcept -> bool { return _setupState == SetupState::Complete; }
+    // Names matching Server.DbStorage or Common.SecretSettingTokens, case-insensitively
+    [[nodiscard]] auto IsSecretSettingName(string_view name) const -> bool;
+    // Current text of every engine and custom setting, with secret values replaced by ***
+    [[nodiscard]] auto CollectSettingTexts() const -> map<string, string>;
 
     void SetupConfigAtPath(string_view config_name, string_view config_dir);
     void SetupInternalConfig();
@@ -129,7 +133,6 @@ private:
     };
 
     void VerifyFreshSettings() const;
-    bool IsSecretSettingName(string_view name) const;
     void SetValue(const string& setting_name, const string& setting_value, string_view config_dir = "");
     void AddResourcePacks(const vector<ptr<map<string_view, string_view>>>& res_packs, string_view config_dir);
     void AddSubConfigs(const vector<ptr<map<string_view, string_view>>>& sub_configs, string_view config_dir);

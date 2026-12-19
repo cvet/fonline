@@ -317,6 +317,138 @@ TEST_CASE("ServerConnectionRecordsWhyItWasDisconnected")
     }
 }
 
+TEST_CASE("ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime first_progress {timespan {std::chrono::milliseconds {1050}}};
+    nanotime replay_time {timespan {std::chrono::milliseconds {1075}}};
+    nanotime overlap_progress {timespan {std::chrono::milliseconds {1100}}};
+    nanotime late_replay_time {timespan {std::chrono::milliseconds {1125}}};
+    nanotime disjoint_progress {timespan {std::chrono::milliseconds {1150}}};
+    nanotime next_file_progress {timespan {std::chrono::milliseconds {1200}}};
+    nanotime timeout_time {timespan {std::chrono::milliseconds {1300}}};
+
+    // The progress clock starts when the transport is created
+    nanotime initial_time {connection->GetDiagnostics().LastLoginProgressTime};
+
+    connection->RegisterUpdateFileProgress(1, 10, 0, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == initial_time);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, first_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 10, replay_time);
+    connection->RegisterUpdateFileProgress(1, 12, 3, replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == first_progress);
+
+    connection->RegisterUpdateFileProgress(1, 15, 10, overlap_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 10, 15, late_replay_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == overlap_progress);
+
+    connection->RegisterUpdateFileProgress(1, 30, 5, disjoint_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == disjoint_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, next_file_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+
+    connection->RegisterUpdateFileProgress(2, 10, 10, timeout_time);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == next_file_progress);
+    CHECK(connection->IsLoginTimedOut(timeout_time));
+}
+
+TEST_CASE("ServerConnectionBoundsServedUpdateRanges")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime base_time {timespan {std::chrono::seconds {10}}};
+
+    // Disjoint one-byte ranges at even offsets fill the tracked set
+    for (int32_t i {0}; i < 1024; i++) {
+        nanotime time {base_time + std::chrono::milliseconds {i}};
+        connection->RegisterUpdateFileProgress(1, numeric_cast<uint64_t>(i) * 2, 1, time);
+        REQUIRE(connection->GetDiagnostics().LastLoginProgressTime == time);
+    }
+
+    nanotime capped_progress {base_time + std::chrono::seconds {2}};
+    nanotime gap_replay {base_time + std::chrono::seconds {3}};
+    nanotime old_gap_replay {base_time + std::chrono::seconds {4}};
+
+    // Past the limit a new byte still counts, but absorbs the gap to its neighbour instead of adding a range
+    connection->RegisterUpdateFileProgress(1, 2048, 1, capped_progress);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == capped_progress);
+
+    connection->RegisterUpdateFileProgress(1, 2047, 1, gap_replay);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == capped_progress);
+
+    // Gaps below the absorbed one stay unserved
+    connection->RegisterUpdateFileProgress(1, 1, 1, old_gap_replay);
+    CHECK(connection->GetDiagnostics().LastLoginProgressTime == old_gap_replay);
+}
+
+TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    // A response is sized to drain within a quarter of the ping interval, one second here
+    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    constexpr uint64_t probe_size {ServerConnection::UPDATE_PORTION_PROBE_SIZE};
+    constexpr uint64_t max_size {64 * probe_size};
+    constexpr uint64_t file_size {1024 * probe_size};
+    nanotime time {timespan {std::chrono::seconds {10}}};
+
+    // The client asks again once the previous response has arrived, so the pause is its delivery time
+    auto request {[&](uint64_t requested_size, int32_t delivery_ms) {
+        time = time + std::chrono::milliseconds {delivery_ms};
+        return connection->TakeUpdatePortionSize(requested_size, max_size, time);
+    }};
+
+    // Nothing is known about the link yet
+    CHECK(request(file_size, 0) == probe_size);
+
+    // The probe took a quarter of the share, so four times as much fits, and a fast link reaches the maximum
+    CHECK(request(file_size, 250) == 4 * probe_size);
+    CHECK(request(file_size, 10) == max_size);
+    CHECK(request(file_size, 1000) == max_size);
+
+    // The link slows down: a response that took four times the share is followed by a quarter of it
+    CHECK(request(file_size, 4000) == max_size / 4);
+
+    // A short tail that arrives in time says nothing about the link
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 50) == max_size / 4);
+
+    // A late tail does, and the size never drops below the probe
+    CHECK(request(100, 1000) == 100);
+    CHECK(request(file_size, 2000) == probe_size);
+    CHECK(request(file_size, 8000) == probe_size);
+
+    // A request smaller than the limit is served whole, and an empty response measures nothing
+    CHECK(request(10, 500) == 10);
+    CHECK(request(0, 100) == 0);
+    CHECK(request(file_size, 60000) == 2 * probe_size);
+
+    // A configured maximum below the probe bounds the probe too
+    auto small_connection {safe_alloc::make_unique<ServerConnection>(&settings, safe_alloc::make_shared<SendProbeConnection>(&settings), identity)};
+    CHECK(small_connection->TakeUpdatePortionSize(file_size, 1000, time) == 1000);
+}
+
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -340,6 +472,107 @@ TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
     CHECK_NOTHROW(net_connection->Receive(sealed_flood));
     CHECK(connection->IsInputRejected());
     CHECK(connection->GetDisconnectReason() == DisconnectReason::None);
+}
+
+TEST_CASE("ServerConnectionBoundsHashReportLogs")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+
+    // Reports of delivered and never-sent hashes share one budget, so neither kind floods the log from one peer
+    for (int32_t i {0}; i < 4; i++) {
+        CHECK(connection->TryRegisterHashReportLog());
+    }
+
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+    CHECK_FALSE(connection->TryRegisterHashReportLog());
+}
+
+TEST_CASE("ServerConnectionBoundsQueuedUpdaterOutput")
+{
+    auto settings {MakeServerNetworkSettings()};
+
+    BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    unique_ptr<SecureChannel> client_channel {EstablishClientChannel(*net_connection, identity.GetPublicKey())};
+    vector<uint8_t> update_data {vector<uint8_t>(2 * ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE, uint8_t {0xAB})};
+
+    REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
+    vector<uint8_t> active_batch {net_connection->SendCallback()};
+    REQUIRE_FALSE(active_batch.empty());
+
+    // A ping answer waiting in the same queue must not make the next full response look like an overflow
+    CHECK_NOTHROW([&] {
+        ServerConnection::OutBufAccessor control_out_buf {make_ptr(connection.get()), NetMessage::Ping};
+        control_out_buf->Push(vector<uint8_t>(64, uint8_t {0xEF}));
+    }());
+
+    REQUIRE(connection->QueueUpdateFileData(update_data, update_data.size()));
+    CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    CHECK_THROWS_AS(
+        [&] {
+            ServerConnection::OutBufAccessor rejected_out_buf(make_ptr(connection.get()), NetMessage::Ping);
+            rejected_out_buf->Push(vector<uint8_t>(ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE + 1, uint8_t {0xCD}));
+        }(),
+        NetBufferException);
+    CHECK_FALSE(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    vector<uint8_t> plaintext {};
+    client_channel->Receive(active_batch, plaintext);
+
+    NetInBuffer response {plaintext.size()};
+    response.AddData(plaintext);
+    REQUIRE(response.NeedProcess());
+    REQUIRE(response.ReadMsg() == NetMessage::UpdateFileData);
+    REQUIRE(response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
+
+    vector<uint8_t> received_data {};
+    received_data.resize(update_data.size());
+    response.Pop(received_data.data(), received_data.size());
+    CHECK(received_data == update_data);
+
+    vector<uint8_t> next_batch {net_connection->SendCallback()};
+    REQUIRE_FALSE(next_batch.empty());
+
+    plaintext.clear();
+    client_channel->Receive(next_batch, plaintext);
+
+    NetInBuffer next_response {plaintext.size()};
+    next_response.AddData(plaintext);
+
+    // The ping answer was queued before the second response, so it leaves first
+    REQUIRE(next_response.NeedProcess());
+    REQUIRE(next_response.ReadMsg() == NetMessage::Ping);
+
+    vector<uint8_t> control_payload {};
+    control_payload.resize(next_response.GetUnreadSize());
+    next_response.Pop(control_payload.data(), control_payload.size());
+    CHECK(control_payload == vector<uint8_t>(64, uint8_t {0xEF}));
+
+    REQUIRE(next_response.NeedProcess());
+    REQUIRE(next_response.ReadMsg() == NetMessage::UpdateFileData);
+    REQUIRE(next_response.Read<int32_t>() == numeric_cast<int32_t>(update_data.size()));
+
+    vector<uint8_t> next_received_data {};
+    next_received_data.resize(update_data.size());
+    next_response.Pop(next_received_data.data(), next_received_data.size());
+    CHECK(next_received_data == update_data);
+
+    CHECK(connection->QueueUpdateFileData(update_data, update_data.size()));
+
+    connection->ClearUpdateOutputLimit();
+
+    CHECK_NOTHROW([&] {
+        ServerConnection::OutBufAccessor out_buf {make_ptr(connection.get()), NetMessage::Ping};
+        out_buf->Push(vector<uint8_t>(128, uint8_t {0xCD}));
+    }());
 }
 
 TEST_CASE("ServerConnectionDestructionWaitsForRunningNetworkCallback")
@@ -464,6 +697,88 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
         connection->RegisterPingAnswer(nanotime {timespan {std::chrono::milliseconds {1040}}});
         CHECK_FALSE(connection->HasPendingPing());
         CHECK(connection->GetRoundTrip() == timespan {std::chrono::milliseconds {40}});
+    }
+}
+
+TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 100);
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    nanotime transport_time {net_connection->GetConnectionTime()};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime after_deadline {transport_time + std::chrono::seconds {1}};
+
+    connection->RegisterLoginProgress(after_deadline);
+
+    CHECK(connection->IsHandshakeTimedOut(after_deadline));
+
+    connection->MarkHandshakeComplete();
+
+    CHECK_FALSE(connection->IsHandshakeTimedOut(after_deadline));
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 0);
+    auto unlimited_net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
+
+    CHECK_FALSE(unlimited_connection->IsHandshakeTimedOut(after_deadline));
+}
+
+TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
+{
+    auto settings {MakeServerNetworkSettings()};
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime start {timespan {std::chrono::seconds {10}}};
+    vector<string> languages {"russ", "engl"};
+
+    SECTION("nothing requested changes nothing")
+    {
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request in force spends no budget")
+    {
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start) == optional<string> {"russ"});
+
+        connection->RequestLanguage("russ");
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+        CHECK_FALSE(connection->TakeLanguageChange(start).has_value());
+    }
+
+    SECTION("a request over the budget waits for the next window, and a later one replaces it")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        // The tenth change left "engl" in force
+        connection->RequestLanguage("ru18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+
+        connection->RequestLanguage("en18");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {59}).has_value());
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"en18"});
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+    }
+
+    SECTION("a waiting request that returns to the language in force is dropped")
+    {
+        for (size_t i {0}; i != 10; ++i) {
+            connection->RequestLanguage(languages[i % 2]);
+            CHECK(connection->TakeLanguageChange(start) == optional<string> {languages[i % 2]});
+        }
+
+        connection->RequestLanguage("russ");
+        connection->RequestLanguage("engl");
+        CHECK_FALSE(connection->TakeLanguageChange(start + std::chrono::seconds {60}).has_value());
+
+        connection->RequestLanguage("russ");
+        CHECK(connection->TakeLanguageChange(start + std::chrono::seconds {60}) == optional<string> {"russ"});
     }
 }
 
@@ -1021,6 +1336,94 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
     if (client_thread.joinable()) {
         client_thread.join();
     }
+}
+
+// A client that does not request the binary subprotocol must be refused with a handshake response, not by an
+// exception unwinding the server io loop, and must never reach the connection callback
+TEST_CASE("NetworkServerWebSocketsRejectsHandshakeWithoutRequestedSubprotocol")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+
+    std::atomic_int accepted_count {};
+
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+    string startup_error {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestServerPort.fetch_add(1);
+        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
+
+        try {
+            server = NetworkServer::StartWebSocketsServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) {
+                ignore_unused(conn);
+                accepted_count.fetch_add(1);
+            });
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    websocketpp::client<websocketpp::config::asio_client> client {};
+    client.clear_access_channels(websocketpp::log::alevel::all);
+    client.clear_error_channels(websocketpp::log::elevel::all);
+    client.init_asio();
+
+    std::atomic_int open_count {};
+    std::atomic_int fail_count {};
+    std::atomic_int response_code {};
+
+    client.set_open_handler([&open_count](const websocketpp::connection_hdl& hdl) {
+        ignore_unused(hdl);
+        open_count.fetch_add(1);
+    });
+    client.set_fail_handler([&client, &fail_count, &response_code](const websocketpp::connection_hdl& hdl) {
+        std::error_code get_error {};
+        auto failed_connection {client.get_con_from_hdl(hdl, get_error)};
+
+        if (!get_error) {
+            response_code.store(static_cast<int32_t>(failed_connection->get_response_code()));
+        }
+
+        fail_count.fetch_add(1);
+    });
+
+    std::error_code connect_error {};
+    auto connection {client.get_connection("ws://127.0.0.1:" + std::to_string(port), connect_error)};
+    REQUIRE_FALSE(connect_error);
+
+    client.connect(connection);
+
+    std::thread client_thread {[&client] {
+        try {
+            client.run();
+        }
+        catch (...) {
+        }
+    }};
+    auto stop_client {scope_exit([&client, &client_thread]() noexcept {
+        safe_call([&client] { client.stop(); });
+        safe_call([&client_thread] {
+            if (client_thread.joinable()) {
+                client_thread.join();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForCondition([&fail_count] { return fail_count.load() >= 1; }, std::chrono::milliseconds {5000}));
+
+    CHECK(response_code.load() == static_cast<int32_t>(websocketpp::http::status_code::bad_request));
+    CHECK(open_count.load() == 0);
+    CHECK(accepted_count.load() == 0);
 }
 
 // A real client abort overlapping repeated engine-thread teardown must report the disconnect exactly once, and a

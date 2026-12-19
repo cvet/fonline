@@ -499,7 +499,8 @@ void TimeEventManager::PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::
     }
     else {
         if (!execution->CallResult && te->RepeatDuration) {
-            logging::write("Time event {}{} stopped due to exception", te->FuncName.first, te->FuncName.second != 0 ? " (delegate)" : "");
+            // The event is gone until a restart, so the owner and the period are what finds the dead subsystem later
+            logging::write(logging::type::warning, "Time event {}{} stopped due to exception (entity type {} id {}, repeat period {})", te->FuncName.first, te->FuncName.second != 0 ? " (delegate)" : "", entity->GetTypeName(), entity->GetId(), te->RepeatDuration);
         }
 
         remove_event();

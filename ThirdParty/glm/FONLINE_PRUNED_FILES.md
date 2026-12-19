@@ -12,3 +12,8 @@ Removed paths:
 - util/autoexp.vc2010.dat
 - util/usertype.dat
 
+Local patches:
+- `glm/detail/type_half.inl`: `detail::overflow()` reads its volatile once per
+  statement (marked `(FOnline Patch)`); `f = f * f` is an unsequenced volatile
+  access that current Clang reports in every translation unit that includes the header.
+

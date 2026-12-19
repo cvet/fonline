@@ -132,6 +132,9 @@ class DebuggingDocumentationTests(unittest.TestCase):
         self.assertIn("asEP_BUILD_WITHOUT_LINE_CUES, !_settings->AngelScript.DebuggerEnabled", backend)
         self.assertIn("asEP_OPTIMIZE_BYTECODE, !_settings->AngelScript.DebuggerEnabled", backend)
 
+        self.assertIn('_bindHost = "127.0.0.1";', endpoint)
+        self.assertNotIn('_bindHost = "0.0.0.0";', endpoint)
+
         for contract in (
             "ANGELSCRIPT_DEBUGGER_TCP_PORT_SPAN {2000}",
             "ANGELSCRIPT_DEBUGGER_DISCOVERY_PORT {43001}",

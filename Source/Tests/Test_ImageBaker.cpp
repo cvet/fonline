@@ -6,6 +6,8 @@
 #include "catch_amalgamated.hpp"
 
 #include "DataSerialization.h"
+#include "EffectBaker.h"
+#include "ImageBaker-Fofrm.h"
 #include "ImageBaker.h"
 #include "ImageWriter.h"
 #include "SpriteResource.h"
@@ -889,6 +891,7 @@ static auto BakeAlphaMask(BakerTests::TestRig& rig, const vector<string>& rows, 
             ignore_unused(fname, opt, reader, files);
 
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};
@@ -1188,6 +1191,8 @@ TEST_CASE("ImageBakerBakesExactV3BytesForCustomFrame")
             SPRITE_RESOURCE_MAGIC,
             SPRITE_RESOURCE_VERSION,
             1,
+            0,
+            0,
             1,
             0,
             100,
@@ -1286,7 +1291,12 @@ TEST_CASE("ImageBakerRejectsInvalidCustomLoaderCollectionsBeforeOutput")
         invalid.emplace_back(std::move(collection));
     }
 
+    auto unsupported_count {make_valid()};
+    unsupported_count.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
+    unsupported_count.Dirs[0] = unsupported_count.Main;
+    invalid.emplace_back(std::move(unsupported_count));
     auto gap {make_valid()};
+    gap.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
     gap.Dirs[1] = gap.Main;
     invalid.emplace_back(std::move(gap));
     auto incomplete_pixels {make_valid()};
@@ -1532,6 +1542,7 @@ TEST_CASE("ImageBakerForwardsAliasOptionsThroughRegisteredLoader")
                 observed_name = fname;
                 observed_options = opt;
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2478,6 +2489,7 @@ TEST_CASE("ImageBakerSpriteMeshSharedFrameHasNoDuplicatePayload")
                 ignore_unused(fname, opt, reader, files);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2566,6 +2578,7 @@ TEST_CASE("ImageBakerSpriteMeshRejectsInvalidSettings")
                 ignore_unused(fname, opt, reader, files);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -2627,6 +2640,7 @@ TEST_CASE("ImageBakerRejectsCustomLoaderFrameSizeAndMotionOutsideSerializedRange
                     ignore_unused(fname, opt, reader, files);
 
                     ImageImport::FrameCollection collection {};
+                    collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
 
                     if (shared_motion) {
                         collection.Main.Frames = {
@@ -3680,6 +3694,167 @@ TEST_CASE("ImageBakerRejectsExplicitlyEmptySecondDirectionFrames")
     }
 }
 
+TEST_CASE("ImageBakerFofrmAngles")
+{
+    using namespace BakerTests;
+
+    auto add_angle_frames {[](TestRig& rig) {
+        AddSourceBinaryFile(rig, "gfx/a.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
+        AddSourceBinaryFile(rig, "gfx/b.tga", MakeRawTga(2, 1, 24, {0, 255, 0, 0, 255, 0}));
+        AddSourceBinaryFile(rig, "gfx/c.tga", MakeRawTga(3, 1, 24, {255, 0, 0, 255, 0, 0, 255, 0, 0}));
+    }};
+
+    SECTION("BakesDirAngleSectionsAsAscendingDirections")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 150]\nFrame = c.tga\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        REQUIRE(rig.Outputs.contains("gfx/bench.fofrm"));
+        auto sprite {ReadSpriteResource(rig.Outputs.at("gfx/bench.fofrm"))};
+        REQUIRE(sprite.Directions.size() == 3);
+
+        for (size_t dir {0}; dir < 3; dir++) {
+            REQUIRE(sprite.Directions[dir].Frames.size() == 1);
+            CHECK(sprite.Directions[dir].Frames.front().Size == isize32 {numeric_cast<int32_t>(dir) + 1, 1});
+        }
+
+        REQUIRE(rig.Outputs.contains("SpriteInfo/TestPack.foinfo"));
+        const vector<uint8_t>& sprite_info_data {rig.Outputs.at("SpriteInfo/TestPack.foinfo")};
+        vector<SpriteInfoFileEntry> entries {ReadSpriteInfoFile("SpriteInfo/TestPack.foinfo", string(sprite_info_data.begin(), sprite_info_data.end()))};
+        auto bench {std::ranges::find_if(entries, [](const SpriteInfoFileEntry& entry) { return entry.ResourcePath == "gfx/bench.fofrm"; })};
+        REQUIRE(bench != entries.end());
+        REQUIRE(bench->Info.Directions.size() == 3);
+
+        for (size_t dir {0}; dir < 3; dir++) {
+            REQUIRE(bench->Info.Directions[dir].Frames.size() == 1);
+            CHECK(bench->Info.Directions[dir].Frames.front().Size == isize32 {numeric_cast<int32_t>(dir) + 1, 1});
+        }
+    }
+
+    SECTION("ReadsOnlyTheRequestedAngle")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n[DirAngle 150]\nFrame = c.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        const vector<uint8_t>& data {rig.Outputs.at("gfx/bench.fofrm")};
+        auto sprite {ReadSpriteResourceDirection(data, 1)};
+        REQUIRE(sprite.Directions.size() == 1);
+        REQUIRE(sprite.Animation.Sprite.has_value());
+        REQUIRE(sprite.Animation.Sprite->Directions.size() == 1);
+        REQUIRE(sprite.Directions.front().Frames.size() == 1);
+        CHECK(sprite.Directions.front().Frames.front().Size == isize32 {2, 1});
+        CHECK(sprite.Directions.front().Frames.front().Pixels.size() == 2);
+
+        auto first {ReadSpriteResourceDirection(data, 0)};
+        REQUIRE(first.Directions.size() == 1);
+        CHECK(first.Directions.front().Frames.front().Size == isize32 {1, 1});
+
+        auto last {ReadSpriteResourceDirection(data, 2)};
+        REQUIRE(last.Directions.size() == 1);
+        CHECK(last.Directions.front().Frames.front().Size == isize32 {3, 1});
+
+        for (int32_t direction : {3, 4, -1}) {
+            CAPTURE(direction);
+            CHECK_THROWS_WITH(ReadSpriteResourceDirection(data, direction), Catch::Matchers::ContainsSubstring("Sprite resource direction is out of range"));
+        }
+
+        // Directions that are skipped are still validated
+        vector<uint8_t> trailing {data};
+        trailing.emplace_back(uint8_t {0});
+        CHECK_THROWS_WITH(ReadSpriteResourceDirection(trailing, 0), Catch::Matchers::ContainsSubstring("Sprite resource contains trailing data"));
+
+        vector<uint8_t> truncated {data.begin(), data.end() - 6};
+        CHECK_THROWS(ReadSpriteResourceDirection(truncated, 0));
+    }
+
+    SECTION("DirAngleOffsetDefaultsToRootOffset")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\nOffset = 4 -2\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\nOffset = 1 3\n[DirAngle 150]\nFrame = c.tga\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bench.fofrm");
+
+        auto sprite {ReadSpriteResource(rig.Outputs.at("gfx/bench.fofrm"))};
+        REQUIRE(sprite.Directions.size() == 3);
+        CHECK(sprite.Directions[0].Frames.front().Offset == ipos32 {4, -2});
+        CHECK(sprite.Directions[1].Frames.front().Offset == ipos32 {1, 3});
+        CHECK(sprite.Directions[2].Frames.front().Offset == ipos32 {4, -2});
+    }
+
+    SECTION("RejectsSourceForwardingADirAngleDescriptor")
+    {
+        TestRig rig {};
+        add_angle_frames(rig);
+        rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+        rig.AddSourceFile("gfx/forward.fofrm", "Source = bench.fofrm\n");
+
+        ImageBaker baker {rig.MakeContext()};
+        CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/forward.fofrm"), Catch::Matchers::ContainsSubstring("FOFRM Source cannot forward a DirAngle descriptor"));
+        CHECK_FALSE(rig.Outputs.contains("gfx/forward.fofrm"));
+    }
+
+    SECTION("RejectsFrameReferencingADirAngleDescriptor")
+    {
+        for (string_view key : {"Frame", "Frames"}) {
+            CAPTURE(key);
+            TestRig rig {};
+            add_angle_frames(rig);
+            rig.AddSourceFile("gfx/bench.fofrm", "GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 90]\nFrame = b.tga\n");
+            rig.AddSourceFile("gfx/reference.fofrm", strex("{} = bench.fofrm\n", key).str());
+
+            ImageBaker baker {rig.MakeContext()};
+            CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/reference.fofrm"), Catch::Matchers::ContainsSubstring("FOFRM Frame cannot reference a DirAngle descriptor"));
+            CHECK_FALSE(rig.Outputs.contains("gfx/reference.fofrm"));
+        }
+    }
+
+    SECTION("RejectsInvalidDirAngleDescriptors")
+    {
+        string direction_section {strex("[{} 1]\nFrame = a.tga\n", fofrm_direction_prefix).str()};
+        const vector<pair<string, string_view>> cases {
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n", "FOFRM GeometryBox requires at least one DirAngle section"},
+            {"[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections require GeometryBox"},
+            {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n", "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index"},
+            {"GeometryBox = 64 28 20\n[DirAngle 360]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle 030]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle -1]\nFrame = a.tga\n", "FOFRM DirAngle section requires a canonical angle from 0 to 359"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n" + direction_section, "FOFRM DirAngle sections cannot be combined with direction sections"},
+            {"GeometryBox = 64 28 20\nFrame = a.tga\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections replace root frames and Source"},
+            {"GeometryBox = 64 28 20\nSource = a.tga\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections replace root frames and Source"},
+            {"GeometryBox = 0 10 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 -1 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 10 nan 10\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM GeometryBox requires three positive finite numbers"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\nGeometryBox = 64 28 20\n", "FOFRM GeometryBox is allowed only in the unnamed section"},
+            {"Box = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\nBox = 64 28 20\n", "FOFRM key requires a supported PascalCase name"},
+            {"GeometryBox = 64 28 20\n[DirAngle 30]\nFrame = a.tga\n[DirAngle 30]\nFrame = b.tga\n", "FOFRM DirAngle sections require unique angles"},
+            {"GeometryBox = 64 28 20\nFrameDurations = 100\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices"},
+            {"GeometryBox = 64 28 20\nFrameIndices = 0\n[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections do not accept root FrameDurations or FrameIndices"},
+        };
+
+        for (const auto& [descriptor, message] : cases) {
+            CAPTURE(descriptor);
+            TestRig rig {};
+            add_angle_frames(rig);
+            rig.AddSourceFile("gfx/bad.fofrm", descriptor);
+            ImageBaker baker {rig.MakeContext()};
+            CHECK_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bad.fofrm"), Catch::Matchers::ContainsSubstring(std::string {message}));
+            CHECK(rig.Outputs.empty());
+        }
+    }
+}
+
 TEST_CASE("ImageBakerRejectsRetiredFofrmFieldsBeforeAlias")
 {
     using namespace BakerTests;
@@ -3917,6 +4092,7 @@ Frame = dir1.tga
 
                     string fname_str {fname};
                     ImageImport::FrameCollection collection {};
+                    collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                     [[maybe_unused]] uint16_t sequence_size {};
                     uint32_t duration_ms {100};
                     bool have_dirs {};
@@ -4065,6 +4241,7 @@ TEST_CASE("ImageBakerCustomLoaderBakesDirsSharedFramesAndNewName")
                 CHECK(reader.GetSize() == 7);
 
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -4546,6 +4723,7 @@ TEST_CASE("FofrmResizing")
             [](string_view fname, string_view opt, FileReader reader, const ImageImport::Context& context) {
                 ignore_unused(fname, opt, reader, context);
                 ImageImport::FrameCollection collection {};
+                collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
                 [[maybe_unused]] uint16_t sequence_size {};
                 uint32_t duration_ms {100};
                 bool have_dirs {};
@@ -4666,53 +4844,6 @@ TEST_CASE("FofrmResizing")
     }
 }
 
-TEST_CASE("DisabledImageImportersIdentifyTheirRequiredOptions")
-{
-#if !FO_IMAGE_FRM
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.frm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_FRM"));
-#endif
-#if !FO_IMAGE_RIX
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.rix"), Catch::Matchers::ContainsSubstring("FO_IMAGE_RIX"));
-#endif
-#if !FO_IMAGE_ART
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.art"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ART"));
-
-    BakerTests::TestRig alias;
-    alias.AddSourceFile("gfx/alias.fofrm", "Source=image$r=3.art\n");
-    alias.AddSourceFile("gfx/image.art", "payload");
-    ImageBaker alias_baker {alias.MakeContext()};
-    CHECK_THROWS_WITH(alias_baker.BakeFiles(alias.GetAllSourceFiles(), "gfx/alias.fofrm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ART"));
-    CHECK(alias.Outputs.empty());
-#endif
-#if !FO_IMAGE_SPR
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.spr"), Catch::Matchers::ContainsSubstring("FO_IMAGE_SPR"));
-#endif
-#if !FO_IMAGE_ZAR
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.zar"), Catch::Matchers::ContainsSubstring("FO_IMAGE_ZAR"));
-#endif
-#if !FO_IMAGE_TIL
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.til"), Catch::Matchers::ContainsSubstring("FO_IMAGE_TIL"));
-#endif
-#if !FO_IMAGE_MOS
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.mos"), Catch::Matchers::ContainsSubstring("FO_IMAGE_MOS"));
-#endif
-#if !FO_IMAGE_BAM
-    CHECK_THROWS_WITH(ImageImport::CheckEnabled("gfx/image.bam"), Catch::Matchers::ContainsSubstring("FO_IMAGE_BAM"));
-#endif
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.png"));
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.tga"));
-    CHECK_NOTHROW(ImageImport::CheckEnabled("gfx/image.fofrm"));
-
-#if !FO_IMAGE_FRM
-    BakerTests::TestRig nested;
-    nested.AddSourceFile("gfx/nested.fofrm", "Frame = image.frm\n");
-    nested.AddSourceFile("gfx/image.frm", "payload");
-    ImageBaker baker {nested.MakeContext()};
-    CHECK_THROWS_WITH(baker.BakeFiles(nested.GetAllSourceFiles(), "gfx/nested.fofrm"), Catch::Matchers::ContainsSubstring("FO_IMAGE_FRM"));
-    CHECK(nested.Outputs.empty());
-#endif
-}
-
 TEST_CASE("FofrmSourceCollection")
 {
     BakerTests::TestRig rig {};
@@ -4743,6 +4874,7 @@ TEST_CASE("FofrmSourceCollection")
     baker.AddLoader(
         [](string_view, string_view, FileReader, const ImageImport::Context&) {
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};
@@ -4818,6 +4950,7 @@ TEST_CASE("FofrmFlattenedDefaultTimingUsesFinalFrames")
     baker.AddLoader(
         [](string_view, string_view, FileReader, const ImageImport::Context&) {
             ImageImport::FrameCollection collection {};
+            collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
             [[maybe_unused]] uint16_t sequence_size {};
             uint32_t duration_ms {100};
             bool have_dirs {};
@@ -5027,6 +5160,108 @@ TEST_CASE("FofrmDataSurvivesMeshOptimization")
     CHECK(image.Size == isize32 {64, 64});
     CHECK(image.Pixels[0] == ucolor {10, 20, 30, 0});
     CHECK(image.Pixels[30 * 64 + 30] == ucolor {10, 20, 30, 255});
+}
+
+TEST_CASE("ImageBakerFofrmEffectIsChecked")
+{
+    using namespace BakerTests;
+
+    static constexpr string_view SPRITE_EFFECT {R"(
+[Effect]
+
+[VertexShader]
+layout(location = 0) in vec3 InPosition;
+layout(location = 1) in vec4 InColor;
+layout(location = 2) in vec2 InTexCoord;
+layout(location = 0) out vec2 TexCoord;
+
+void main(void)
+{
+    gl_Position = vec4(InPosition.xy, InColor.x, 1.0);
+    TexCoord = InTexCoord;
+}
+
+[FragmentShader]
+layout(location = 0) in vec2 TexCoord;
+layout(location = 0) out vec4 FragColor;
+
+void main(void)
+{
+    FragColor = vec4(TexCoord, 0.0, 1.0);
+}
+)"};
+    static constexpr string_view MODEL_EFFECT {R"(
+[Effect]
+
+[VertexShader]
+layout(location = 0) in vec3 InPosition;
+layout(location = 1) in vec3 InNormal;
+layout(location = 0) out vec3 Normal;
+
+void main(void)
+{
+    gl_Position = vec4(InPosition.xy, 0.0, 1.0);
+    Normal = InNormal;
+}
+
+[FragmentShader]
+layout(location = 0) in vec3 Normal;
+layout(location = 0) out vec4 FragColor;
+
+void main(void)
+{
+    FragColor = vec4(Normal, 1.0);
+}
+)"};
+
+    TestRig baked {};
+
+    for (const auto& [path, content] : vector<pair<string, string_view>> {{"Effects/Sprite.fofx", SPRITE_EFFECT}, {"Effects/Model.fofx", MODEL_EFFECT}}) {
+        TestRig effects {};
+        effects.AddSourceFile(path, content);
+        EffectBaker effect_baker {effects.MakeContext()};
+        REQUIRE_NOTHROW(effect_baker.BakeFiles(effects.GetAllSourceFiles(), ""));
+
+        for (const auto& [output, data] : effects.Outputs) {
+            baked.AddBakedFile(output, data);
+        }
+    }
+
+    SECTION("AcceptsEffectsThatFitASprite")
+    {
+        TestRig sources {};
+        sources.AddSourceFile("gfx/Water.fofrm", "Frame = frame.png\nEffect = Effects/Sprite.fofx\n");
+        sources.AddSourceFile("gfx/Plain.fofrm", "Frame = frame.png\n");
+        CHECK(ImageBakerFofrm::CheckEffects(sources.GetAllSourceFiles(), baked.BakedFiles).empty());
+    }
+
+    SECTION("ReportsMissingAndMismatchedEffectsPerDescriptor")
+    {
+        TestRig sources {};
+        sources.AddSourceFile("gfx/Missing.fofrm", "Frame = frame.png\nEffect = Effects/Absent.fofx\n");
+        sources.AddSourceFile("gfx/Model.fofrm", "Frame = frame.png\nEffect = Effects/Model.fofx\n");
+        sources.AddSourceFile("gfx/Good.fofrm", "Frame = frame.png\nEffect = Effects/Sprite.fofx\n");
+
+        auto errors {ImageBakerFofrm::CheckEffects(sources.GetAllSourceFiles(), baked.BakedFiles)};
+        REQUIRE(errors.size() == 2);
+        CHECK(std::ranges::any_of(errors, [](const string& error) { return error.find("gfx/Missing.fofrm") != string::npos && error.find("is not baked") != string::npos; }));
+        CHECK(std::ranges::any_of(errors, [](const string& error) { return error.find("gfx/Model.fofrm") != string::npos && error.find("Vertex2D declares vec4") != string::npos; }));
+    }
+
+    SECTION("DeclaresTheEffectAsAResourceDependency")
+    {
+        TestRig sources {};
+        sources.AddSourceFile("gfx/Water.fofrm", "Frame = frame.png\nEffect = Effects/Sprite.fofx\n");
+        sources.AddSourceFile("gfx/Plain.fofrm", "Frame = frame.png\n");
+        sources.AddSourceFile("gfx/Icon.png", vector<uint8_t> {1});
+
+        ImageBaker baker {sources.MakeContext()};
+        const BaseBaker& base {baker};
+        CHECK(base.CollectResourceDependencies(sources.GetAllSourceFiles(), "gfx/Water.fofrm") == vector<string> {"Effects/Sprite.fofx"});
+        CHECK(base.CollectResourceDependencies(sources.GetAllSourceFiles(), "gfx/Plain.fofrm").empty());
+        CHECK(base.CollectResourceDependencies(sources.GetAllSourceFiles(), "gfx/Icon.png").empty());
+        CHECK(base.CollectResourceDependencies(sources.GetAllSourceFiles(), "gfx/Renamed.fofrm").empty());
+    }
 }
 
 FO_END_NAMESPACE

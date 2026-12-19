@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"8fd42a86aaf36bf27e300f3001d6d9be3ae17abf92dd0923c57249a9ba3dbe6d"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"a993ef51cc377f5c671f6ed9a2cf54030049f2a29d6c26253483f67f6c69e033"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -151,6 +151,19 @@ overlay inputs делают captures сравнимыми, но не обеща�
 повторную нормализацию и сохранение с перезагрузкой без изменения физического
 покрытия и начала спрайта.
 
+Слияние, разбиение и сканирование слияния берут линии футпринта каждого предмета
+из `ItemFootprint::GetLines` по `Dir` предмета: его собственные `MultihexLines`
+либо линии угла геометрии спрайта, который обслуживает `Dir`. Поэтому предметы,
+чья картинка имеет геометрию, сливаются по футпринту, а предметы с разным `Dir`
+не сливаются никогда, ведь слитый меш имеет один `Dir`. `SetEntityProperty` для
+`Dir` или `PicMap` обновляет анимацию предмета и заново регистрирует его
+футпринт, как правка в Inspector. Поворот, направление размещения и слои
+геометрии интерактивного Mapper описаны в
+[интерактивном руководстве](mapper-interactive.md#предметы-с-геометрией-спрайта).
+Предметы, построенные без геометрии, сливаются по своему ручному футпринту
+`MultihexLines`, как любые другие; [выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+сравнивает два способа.
+
 Не помещайте авторитетную игровую политику в автоматизацию Mapper. Mapper
 создаёт сериализованные входные данные, а авторитет времени выполнения и
 персистентность остаются на сервере. См. [серверное время выполнения](../../explanation/runtime/server.md),
@@ -242,6 +255,16 @@ root, draw-frame и wireframe. Частицы прямой сцены показ
 Полный процесс проверки частиц и границу между просмотром запечённого ресурса,
 размещением в Mapper и игровой проверкой описывает
 [руководство по AnimationViewer и ParticleViewer](animation-particle-viewers.md).
+
+### Просмотрщик геометрии
+
+Откройте **Windows -> Geometry viewer** в Mapper, нажмите кнопку **Open in
+Geometry Viewer** в палитре или в Inspector либо запустите автономную цель
+`<DevName>_GeometryViewer`. Он перечисляет картинки с запечённой геометрией
+спрайтов и использующие их прототипы предметов, рисует бокс, футпринт, полосы и
+предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с
+Mapper, и предлагает примерку другого бокса и порога покрытия без записи файлов.
+См. [процесс проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
 
 ## API вида и захвата
 
@@ -374,6 +397,8 @@ Script method непосредственно создаёт PNG. Конвейе�
 ## Проверенные пути исходников
 
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`
@@ -416,7 +441,7 @@ Script method непосредственно создаёт PNG. Конвейе�
   рабочего процесса человека.
 - [Инструменты создания частиц](particle-authoring.md) для работы Particle
   Preview и редактора исходников.
-- [AnimationViewer и ParticleViewer](animation-particle-viewers.md) для
+- [AnimationViewer, ParticleViewer и GeometryViewer](animation-particle-viewers.md) для
   специализированных просмотрщиков.
 - [Формат карт](../content/map-format.md) для синтаксиса контейнеров,
   размещения, владения, round-trip Mapper и запекания карт.
@@ -424,6 +449,8 @@ Script method непосредственно создаёт PNG. Конвейе�
   runtime-поведения частиц.
 - [Карты и перемещение](../../explanation/maps-and-movement.md) для координат
   и геометрии игровой области.
+- [Выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+  для построения предметов карты без геометрии спрайта и с ней.
 - [Frontend и рендеринг](../../explanation/rendering/) для владения render
   target, атласами, мешами спрайтов и frontend.
 - [Скриптовая среда](../../explanation/scripting-runtime/) для регистрации

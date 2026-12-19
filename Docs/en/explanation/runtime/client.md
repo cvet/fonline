@@ -183,9 +183,9 @@ existing semantics (`Test_ClientEntityLifetime.cpp`).
 
 Script GUI `ItemView` widgets cache the item handles bound to their cells. `Resort()` drops destroyed handles returned by a stale supplier, keeps a cell only when the source returns the same live handle instance, and rebinds a replacement clone with the same entity id so item draw callbacks observe its current count and other projected properties.
 
-`Net_OnCritterMoveItem()` applies the chosen critter's live inventory slots before refreshing its view and firing `OnCritterAction`. A move into a single-item slot also moves the displaced item to the previous slot; multi-item slots retain their other items. The detached action-context item describes the received destination slot, while the action argument carries the previous slot. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
+`Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
 
-For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and action callbacks; moving or hiding the last public item therefore clears its old equipment view. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
+For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
 
 ## 3D model runtime architecture
 
@@ -329,8 +329,8 @@ Moving 2D critters keep logical path/hex progress in `MovingContext` while `Crit
 
 `MapView` is the largest client view class because it bridges several subsystems:
 
-- map file/static-data loading through `LoadFromFile()` and `LoadStaticData()`;
-- per-instance static item removal, skipped in `LoadStaticData()` and applied live by `ApplyStaticItemRemovals()`, driven by the map's `RemovedStaticItemIds` property; removal is one-way and never reversed on a loaded map — see [Maps and Movement](../maps-and-movement.md#static-item-removal);
+- map file/static-data loading through `LoadFromFile()`, `StartStaticDataLoading()` and `ContinueStaticDataLoading()`;
+- per-instance static item removal, skipped in `ContinueStaticDataLoading()` and applied live by `ApplyStaticItemRemovals()`, driven by the map's `RemovedStaticItemIds` property; removal is one-way and never reversed on a loaded map — see [Maps and Movement](../maps-and-movement.md#static-item-removal);
 - map processing through `Process()`;
 - map rendering through `DrawMap()` and staged render events on `ClientEngine`;
 - field indexes for items and critters;
@@ -359,7 +359,13 @@ valid, nonhidden sprite represents it at the requested occupied hex. This
 includes drawn multihex copies whose primary sprite is hidden or outside the
 viewport. The requested hex must be inside the bounded view area; the item's
 origin may be outside it. Zero IDs and invalid hexes throw; unknown IDs, hidden
-or invalid copies, physical-only mesh cells and removed items return null.
+or invalid copies, physical-only mesh cells and removed items return null. An
+item drawn as [strips](../rendering/index.md#strips-of-items-with-sprite-geometry)
+counts as having a visible sprite at each hex of its strips, the strip being that
+sprite, so the query and `item.GetSpriteMapAnchor` accept those hexes too.
+With a manual `MultihexLines` footprint on an item with geometry, the strips keep following the box lines while the
+field footprint follows the manual footprint, so the query returns null at a strip hex
+outside it, where `item.GetSpriteMapAnchor` still accepts it.
 `item.GetSpriteMapAnchor(hex, localOffset, mapOffset, depthOffset)` uses the
 item's owning map and the same exact-copy visibility rule. It returns a logical
 pixel offset and depth correction for an independent map holder on that bitmap
@@ -434,13 +440,25 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 
 ### Map unload and native storage lifetime
 
-`ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
+`ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
 
 All three manager-owned map targets are retired at unload, and failed construction releases any already-created targets. Queued draws are flushed before teardown and matching cached indoor-mask borrows are cleared before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite-cache eviction also deletes empty atlas pages and their targets while preserving live allocations. Model mesh/animation definitions remain a separate resource-identity cache, not owners of retired maps.
 
-`CritterView::OnDestroySelf()` clears this view’s attachment IDs and inventory without destroying passengers or a successor sharing its entity ID. Map/global removal use it; `ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease` tests delayed release and successor registration.
+`CritterView::OnDestroySelf()` clears this view’s attachment IDs and inventory without destroying passengers or a successor sharing its entity ID. Map and off-map removal use it; `ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease` tests delayed release and successor registration.
 
 `Test_ClientEntityLifetime.cpp` covers retained handles, pending item owners, construction failure and empty/live atlas pages. Its retained-storage bound runs only when debug/profiling allocator statistics are available. Process private bytes and working set also include allocator, managed-runtime and renderer/driver caches; a remaining high-water mark alone is not proof of a loaded map, and headless target counts do not qualify hardware memory behavior.
+
+#### Departed map
+
+With a positive `View.DepartedMapRetainTime`, a map change (`Net_OnLoadMap`) keeps the map being left as the departed map instead of destroying it, so a script transition can show that map still living. `OnMapUnload` fires first and still sees it as the current map. `ClientEngine::DepartMap()` then freezes its camera: auto and manual scrolling stop, the zoom target becomes the current zoom, and `MapView::MarkDeparted()` suppresses `OnScreenScroll` for it. The chosen critter on that map starts the ordinary `HexView::Finish()` fade, and `_chosen` is cleared, so the next map's `AddCritter` registers the successor under the same entity ID. The departed map keeps its entities, which go on moving along their received paths and playing animations. It receives no further network updates and sends none: a walk that ends on it, the departed copy of the chosen critter included, is not reported to the server, which has already moved that critter away.
+
+`MainLoop()` processes the departed map after the current one. The engine, not a script, decides when the departed map ends. It ends when `View.DepartedMapRetainTime` has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown. Scripts read it through `Game.HasDepartedMap` and `Game.DepartedMap`, tell it and its critters from the current ones with `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`, and may end it early with `Game.ReleaseDepartedMap()`. A release only moves the deadline to the current frame. The destruction then happens at the start of the next departed-map processing, outside any script call, so a handler raised by that map's entities never sees its map destroyed. Map critter views borrow frames from `CritterFramesCache`, so `CleanupSpriteCache()` trims that cache only while neither a current nor a departed map is alive. With the default `0`, map changes destroy the map at once as before. `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` covers retention, the fading chosen critter, timer and script release, replacement by the next departure, disconnect and the disabled setting; `ClientDoesNotReportAWalkEndingOnTheDepartedMap` covers a walk ending there after a move to the global map or to another map.
+
+#### Map arrival budget
+
+A map change constructs the new `MapView` inside `Net_OnLoadMap`, but `MapView::StartStaticDataLoading()` only reads the baked map file there. `ClientEngine::ContinueMapArrival()` then creates the static items with `MapView::ContinueStaticDataLoading()`, which stops at a deadline after at least one item and ends with the roof numbering and `RebuildMapNow()`. Gameplay messages after the map change wait in the connection's input buffer until the map holds every static item. Only then do `OnMapLoad` and the `Start load map` log follow. Until `PlaceToGameComplete` the rest of the arrival messages are dispatched under the same per-frame deadline, set through `ClientConnection::SetInboundDeadline()`, and later frames continue it before `ClientConnection::Process()`. Receiving and sending continue. Once the handshake is complete, ping requests and replies can pass deferred messages even after the deadline. The client examines only complete frames and leaves the other messages in their original order. A stalled main loop that cannot service the connection can still time out. The custom entities of the location and the map are read with the map-change message, before its static items.
+
+`View.MapArrivalFrameBudget` sets the least deadline in milliseconds per frame. A frame slower than that gives the arrival as long as the rest of the previous frame took, so a low frame rate costs the arrival at most about half of each frame instead of stretching it out. With a positive value, an arrival that takes longer than a frame is spread over several frames, so the departed map, the interface and script transitions keep animating instead of freezing for the whole load. Scripts see `Game.CurMap` as the arriving map from `OnPreLoadMap` on, without a chosen critter and with only part of its static items until `OnMapLoad`. With the default `0`, the whole arrival happens in the frame that received it, as before. The retaining variant of `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` travels with a positive budget and checks that the arrived map holds its static item.
 
 The client resource path starts with a `FileSystem` from `GetClientResources()` and is organized by runtime managers:
 
@@ -520,7 +538,7 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
 - `FontManager` loads fonts and formats/draws text, including inline color tags.
 - `RenderTargetManager` creates, resizes, pushes, pops, reads, clears, dumps, and deletes offscreen render targets.
 
-For 3D critter views, idle refresh plays alive-state animations from the beginning. Dead condition idles freeze on their final frame. Other non-alive condition idles freeze on their first frame, so embedding projects should author that first frame as the intended resting pose for the condition.
+For 3D critter views, idle refresh plays the identifiers, start position and flags that `OnCritterAnimationPlaybackInit` selects. A selection with `CritterAnimationFlags::Freeze` holds the pose at its `normalizedPosition` instead of playing, so embedding projects express resting poses of their own critter states, such as the last frame of a death animation, through that selection.
 
 These managers are renderer-facing but not renderer-specific. They talk through `IAppRender` / `Renderer` abstractions, so the same client logic can run against OpenGL, Direct3D, or the null renderer depending on platform/build configuration.
 

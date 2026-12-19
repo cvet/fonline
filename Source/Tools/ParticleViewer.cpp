@@ -3,10 +3,17 @@
 
 #include "ParticleViewer.h"
 
+#include "AgentHost.h"
 #include "Application.h"
 #include "ImGuiStuff.h"
 #include "ParticleSprites.h"
 #include "VisualParticles.h"
+
+#if FO_HAVE_AGENT_VIEWERS
+FO_DISABLE_WARNINGS_PUSH()
+#include <json.hpp>
+FO_DISABLE_WARNINGS_POP()
+#endif
 
 FO_BEGIN_NAMESPACE
 
@@ -560,5 +567,109 @@ void ParticleViewer::DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float3
         _sprMngr->DrawPoints(lines, RenderPrimitiveType::LineList);
     }
 }
+
+#if FO_HAVE_AGENT_VIEWERS
+auto ParticleViewer::GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>
+{
+    return _renderTarget.as_nptr();
+}
+
+void ParticleViewer::RegisterAgentTools(AgentHost& host)
+{
+    FO_TRACE_ZONE(Editor);
+
+    AgentToolDesc state {};
+    state.Name = "viewer.state";
+    state.Title = "Particle viewer state";
+    state.Description = "Selected particle resource and its load error, facing, zoom, seed, loop and prewarm modes; includeResources adds every particle resource the sprite factory can play";
+    state.Group = "viewer";
+    state.InputSchemaJson = R"({"type":"object","properties":{"includeResources":{"type":"boolean"}},"additionalProperties":false})";
+    state.Scope = AgentScope::Observe;
+    state.Execution = AgentExecution::MainLoop;
+    state.ReadOnly = true;
+    state.Idempotent = true;
+
+    host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeResources", false)), .Error = {}};
+    });
+
+    if (!IsAgentScopeSubset(AgentScope::Control, host.GetBuildScopeCap())) {
+        return;
+    }
+
+    AgentToolDesc select {};
+    select.Name = "viewer.select";
+    select.Title = "Particle viewer selection";
+    select.Description = "Selects a particle resource by path, then applies facing (degrees), zoom (0.25-8), seed, loop and prewarm modes";
+    select.Group = "viewer";
+    select.InputSchemaJson = R"({"type":"object","properties":{"path":{"type":"string"},"dirAngle":{"type":"number"},"zoom":{"type":"number","minimum":0.25,"maximum":8},"seed":{"type":"integer"},"looped":{"type":"boolean"},"prewarm":{"type":"boolean"}},"additionalProperties":false})";
+    select.Scope = AgentScope::Control;
+    select.Execution = AgentExecution::MainLoop;
+    select.Idempotent = true;
+
+    host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+
+        if (args.contains("seed")) {
+            _seed = args["seed"].get<int32_t>();
+        }
+
+        if (args.contains("looped")) {
+            _looped = args["looped"].get<bool>();
+        }
+
+        if (args.contains("prewarm")) {
+            _prewarm = args["prewarm"].get<bool>();
+        }
+
+        if (args.contains("zoom")) {
+            _zoom = std::clamp(args["zoom"].get<float32_t>(), MIN_ZOOM, MAX_ZOOM);
+        }
+
+        if (args.contains("dirAngle")) {
+            float32_t angle {args["dirAngle"].get<float32_t>()};
+            _dirAngle = angle - std::floor(angle / 360.0f) * 360.0f;
+            ApplyDirection();
+        }
+
+        if (args.contains("path")) {
+            string path {args["path"].get<string>()};
+            RefreshResourceList();
+
+            if (std::ranges::find(_resourcePaths, path) == _resourcePaths.end()) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Particle resource {} is not available", path).str()};
+            }
+
+            SelectParticle(path);
+        }
+
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(false), .Error = {}};
+    });
+}
+
+auto ParticleViewer::BuildAgentStateJson(bool include_list) const -> string
+{
+    nlohmann::json result {};
+    result["viewer"] = "particle";
+    result["path"] = _selectedPath.empty() ? nlohmann::json() : nlohmann::json(_selectedPath);
+    result["error"] = _selectionError;
+    result["loaded"] = !!_previewSprite;
+    result["dirAngle"] = _dirAngle;
+    result["zoom"] = _zoom;
+    result["seed"] = _seed;
+    result["looped"] = _looped;
+    result["prewarm"] = _prewarm;
+
+    if (include_list) {
+        result["resources"] = _resourcePaths;
+        result["resourcesIndexed"] = _resourcesIndexed;
+    }
+
+    return string {result.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)};
+}
+#endif
 
 FO_END_NAMESPACE

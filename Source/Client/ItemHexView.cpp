@@ -4,7 +4,9 @@
 #include "ItemHexView.h"
 
 #include "Client.h"
+#include "DefaultSprites.h"
 #include "EffectManager.h"
+#include "ItemFootprint.h"
 #include "MapSprite.h"
 #include "MapView.h"
 
@@ -38,15 +40,24 @@ void ItemHexView::Init()
         SetDrawEffect(_engine->EffectMngr.Effects.Generic);
     }
 
+    RefreshDrawEffect();
     RefreshAnim();
     RefreshAlpha();
+}
+
+void ItemHexView::RefreshDrawEffect()
+{
+    hstring sprite_effect {GetSpriteEffect()};
+
+    // The map sprites borrow the override slot, so a changed effect reaches them without rebuilding the sprite
+    SetDrawEffectOverride(sprite_effect ? nptr<RenderEffect> {_engine->EffectMngr.ResolveEffect(GetDrawEffect(), sprite_effect.as_str())} : nptr<RenderEffect> {});
 }
 
 void ItemHexView::SetupSprite(ptr<MapSprite> mspr)
 {
     HexView::SetupSprite(mspr);
 
-    mspr->SetElevation(GetIsTile() && GetIsRoofTile() ? numeric_cast<int16_t>(_engine->Settings->Geometry.MapRoofElevation) : GetElevation());
+    mspr->SetElevation(GetDrawElevation());
     mspr->SetColor(GetColorize() ? GetColorizeColor() : ucolor::clear);
     mspr->SetEggAppearence(GetEggType());
     mspr->SetEggStructure(GetIsWall() || (GetIsTile() && GetIsRoofTile()));
@@ -127,7 +138,9 @@ void ItemHexView::MoveToHex(mpos hex, float32_t speed)
     _moveStepOffset = GeometryHelper::GetStepsCoords({}, pos_offset);
     _moveWholeDist = fpos32(pos_offset).dist();
 
-    _moveStartOffset = fpos32(_sprOffset);
+    // The authored screen shift is re-applied by every offset refresh, so the movement starts without it
+    ipos32 screen_shift {GetGeometryScreenShift()};
+    _moveStartOffset = fpos32(ipos32 {_sprOffset.x - screen_shift.x, _sprOffset.y - screen_shift.y});
     _moveCurOffset = _moveStartOffset;
     _moveDir = mdir(iround<int32_t>(GeometryHelper::GetDirAngle(cur_hex, hex)));
     _moveUpdateLastTime = _engine->GameTime.GetFrameTime();
@@ -178,13 +191,31 @@ void ItemHexView::SetAnimDir(mdir dir)
     }
 }
 
+void ItemHexView::SetAnimSpeed(float32_t speed)
+{
+    _animSpeed = speed;
+
+    if (_anim) {
+        _anim->SetSpeed(_animSpeed);
+    }
+}
+
+void ItemHexView::SetAnimWeight(float32_t weight)
+{
+    _animWeight = weight;
+
+    if (_anim) {
+        _anim->SetWeight(_animWeight);
+    }
+}
+
 void ItemHexView::RefreshAnim()
 {
     bool is_anim_init {!_anim};
     auto pic_name {GetPicMap()};
 
     if (pic_name) {
-        _anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites);
+        _anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites, GetDir());
     }
     else {
         _anim = nullptr;
@@ -196,9 +227,13 @@ void ItemHexView::RefreshAnim()
             _anim->SetPhase(0.0f);
         }
         else if (is_anim_init) {
+            _anim->SetSpeed(_animSpeed);
+            _anim->SetWeight(_animWeight);
             _anim->PlayDefault();
         }
         else {
+            _anim->SetSpeed(_animSpeed);
+            _anim->SetWeight(_animWeight);
             _anim->SetPhase(_animPhase);
             _anim->SetDirection(_animDir);
 
@@ -243,10 +278,47 @@ void ItemHexView::RefreshOffs()
     _sprOffset = ipos32 {offset.x, offset.y};
     _rootOffset = ipos32 {offset.x, offset.y};
 
+    // The shift places the visual only: the root offset stays on the logical root of the object for depth sorting
+    ipos32 screen_shift {GetGeometryScreenShift()};
+    _sprOffset = ipos32 {_sprOffset.x + screen_shift.x, _sprOffset.y + screen_shift.y};
+
     if (_isMoving) {
         _sprOffset.x += iround<int32_t>(_moveCurOffset.x);
         _sprOffset.y += iround<int32_t>(_moveCurOffset.y);
     }
+}
+
+auto ItemHexView::GetGeometryScreenShift() const -> ipos32
+{
+    auto angle {ItemFootprint::GetAngle(*_engine, GetPicMap(), GetDir())};
+
+    return angle ? angle->ScreenShift : ipos32 {};
+}
+
+auto ItemHexView::GetStrips(mpos hex) const -> vector<ItemStrip>
+{
+    // A sprite that cannot draw a region would be drawn whole once per strip
+    if (!ItemFootprint::IsCutIntoStrips(*this) || !AtlasSprite::FindRegionDrawable(GetSprite())) {
+        return {};
+    }
+
+    return ItemFootprint::GetStrips(*_engine, GetPicMap(), hex, GetDir(), _map->GetSize());
+}
+
+auto ItemHexView::GetDrawElevation() const -> int16_t
+{
+    return GetIsTile() && GetIsRoofTile() ? numeric_cast<int16_t>(_engine->Settings->Geometry.MapRoofElevation) : GetElevation();
+}
+
+auto ItemHexView::GetFootprintHexes() const -> vector<mpos>
+{
+    vector<mpos> hexes {GetHex()};
+
+    if (_multihexEntries) {
+        hexes.insert(hexes.end(), _multihexEntries->begin(), _multihexEntries->end());
+    }
+
+    return hexes;
 }
 
 void ItemHexView::SetMultihexEntries(vector<mpos> entries)

@@ -3,7 +3,9 @@
 
 #include "AnimationViewer.h"
 
+#include "AgentHost.h"
 #include "Application.h"
+#include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
 
@@ -12,6 +14,12 @@
 #include "ModelInformation.h"
 #include "ModelInstance.h"
 #include "ModelSprites.h"
+
+#if FO_HAVE_AGENT_VIEWERS
+FO_DISABLE_WARNINGS_PUSH()
+#include <json.hpp>
+FO_DISABLE_WARNINGS_POP()
+#endif
 #endif
 
 FO_BEGIN_NAMESPACE
@@ -35,11 +43,13 @@ static constexpr ucolor VIEW_RECT_COLOR {235, 90, 220, 200}; // visual (view) re
 static constexpr ucolor PARTICLE_ATTACH_COLOR {80, 220, 235, 230}; // where an attached particle effect emits from
 static constexpr ucolor MODEL_ATTACH_COLOR {240, 175, 70, 230}; // where a bone-attached child model hangs
 static constexpr int32_t OVERLAY_CROSS_HALF {5}; // marker cross arm length, screen pixels
+#if FO_ENABLE_3D
 static constexpr ucolor AXIS_X_COLOR {235, 70, 70, 235}; // joint local X
 static constexpr ucolor AXIS_Y_COLOR {80, 215, 90, 235}; // joint local Y: the direction an attached effect emits along
 static constexpr ucolor AXIS_Z_COLOR {80, 130, 255, 235}; // joint local Z
 static constexpr float32_t ARROW_HEAD_LENGTH {7.0f}; // screen pixels
 static constexpr float32_t ARROW_HEAD_HALF_WIDTH {3.5f}; // screen pixels
+#endif
 
 // Distinct bright colours cycled by bone-name hash so a bone's tree entry and
 // its viewport marker share the same colour
@@ -81,6 +91,22 @@ static auto InputBufferView(const array<char, Size>& buffer) -> string_view
     return {buffer.data(), numeric_cast<size_t>(std::distance(buffer.begin(), end))};
 }
 
+// One-pixel aliased segments keep the diagnostic geometry on exact preview pixels
+static void DrawOverlayLines(fpos32 origin, const_span<PrimitivePoint> lines)
+{
+    auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
+    ImDrawFlags flags {draw_list->Flags};
+    draw_list->Flags &= ~ImDrawFlags_AALines;
+
+    for (size_t i {0}; i + 1 < lines.size(); i += 2) {
+        ImVec2 from {origin.x + numeric_cast<float32_t>(lines[i].PointPos.x), origin.y + numeric_cast<float32_t>(lines[i].PointPos.y)};
+        ImVec2 to {origin.x + numeric_cast<float32_t>(lines[i + 1].PointPos.x), origin.y + numeric_cast<float32_t>(lines[i + 1].PointPos.y)};
+        draw_list->AddLine(from, to, ToImU32(lines[i].PointColor));
+    }
+
+    draw_list->Flags = flags;
+}
+
 AnimationViewer::AnimationViewer(ptr<BaseEngine> engine, ptr<SpriteManager> spr_mngr, ptr<ResourceManager> res_mngr, ptr<CritterFramesCache> critter_frames, ptr<GameTimer> game_time) :
     _engine {engine},
     _sprMngr {spr_mngr},
@@ -102,6 +128,7 @@ void AnimationViewer::LoadSettings()
     _dirAngle = numeric_cast<float32_t>(_settings.GetFloat("DirAngle", _dirAngle));
     _directDraw = _settings.GetBool("DirectDraw", _directDraw);
     _looped = _settings.GetBool("Looped", _looped);
+    _sortAnimations = _settings.GetBool("SortAnimations", _sortAnimations);
     _drawRoot = _settings.GetBool("DrawRoot", _drawRoot);
     _drawNameLevel = _settings.GetBool("DrawNameLevel", _drawNameLevel);
     _drawRenderRect = _settings.GetBool("DrawRenderRect", _drawRenderRect);
@@ -137,6 +164,7 @@ void AnimationViewer::SaveSettings()
     _settings.SetFloat("DirAngle", _dirAngle);
     _settings.SetBool("DirectDraw", _directDraw);
     _settings.SetBool("Looped", _looped);
+    _settings.SetBool("SortAnimations", _sortAnimations);
     _settings.SetBool("DrawRoot", _drawRoot);
     _settings.SetBool("DrawNameLevel", _drawNameLevel);
     _settings.SetBool("DrawRenderRect", _drawRenderRect);
@@ -283,20 +311,11 @@ void AnimationViewer::DrawPreview()
 
     DrawDebugToggles();
 
-    RenderPreview();
+    // The image is the next item; its screen position anchors the overlays drawn around it
+    ImVec2 image_pos {ImGui::GetCursorScreenPos()};
+    RenderPreview({image_pos.x, image_pos.y});
 
     if (_renderTarget) {
-        auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
-        ImVec2 pos {ImGui::GetCursorScreenPos()};
-        ImVec2 end {pos.x + numeric_cast<float32_t>(PREVIEW_SIZE.width), pos.y + numeric_cast<float32_t>(PREVIEW_SIZE.height)};
-
-        if (GetApp()->Render.IsRenderTargetFlipped()) {
-            draw_list->AddImage(_renderTarget.get(), pos, end, {0.0f, 1.0f}, {1.0f, 0.0f});
-        }
-        else {
-            draw_list->AddImage(_renderTarget.get(), pos, end, {0.0f, 0.0f}, {1.0f, 1.0f});
-        }
-
         // Invisible button over the image so the preview captures the mouse:
         // held-left drag turns the critter, held-right drag pans, wheel zooms
         ImGui::InvisibleButton("PreviewArea", {numeric_cast<float32_t>(PREVIEW_SIZE.width), numeric_cast<float32_t>(PREVIEW_SIZE.height)}, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -360,6 +379,10 @@ void AnimationViewer::DrawAnimationList()
         PlayIdle();
     }
 
+    ImGui::Checkbox("Sort by name", &_sortAnimations);
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputTextWithHint("##AnimationSearch", "Search", _animationSearchBuf.data(), _animationSearchBuf.size());
+
     ImGui::Separator();
 
     if (_animations.empty()) {
@@ -367,15 +390,43 @@ void AnimationViewer::DrawAnimationList()
         return;
     }
 
-    for (size_t i {0}; i < _animations.size(); i++) {
-        const auto& entry {_animations[i]};
-        bool playing {numeric_cast<int32_t>(i) == _playingIndex};
+    // Rows keep their index in the collected table, so the playing mark and the click target stay valid under any
+    // order or search
+    vector<int32_t> order {MakeAnimationListOrder(_animationLowerLabels, _sortAnimations, InputBufferView(_animationSearchBuf))};
+
+    if (order.empty()) {
+        ImGui::TextUnformatted("No animations match");
+        return;
+    }
+
+    for (int32_t index : order) {
+        const auto& entry {_animations[numeric_cast<size_t>(index)]};
+        bool playing {index == _playingIndex};
 
         if (ImGui::Selectable(entry.Label.c_str(), playing)) {
-            _playingIndex = numeric_cast<int32_t>(i);
+            _playingIndex = index;
             PlayAnimation(entry, _looped);
         }
     }
+}
+
+auto AnimationViewer::MakeAnimationListOrder(const vector<string>& lower_labels, bool sort_by_name, string_view search) -> vector<int32_t>
+{
+    string needle {strex(search).trim().lower().str()};
+    vector<int32_t> order {};
+    order.reserve(lower_labels.size());
+
+    for (size_t i {0}; i < lower_labels.size(); i++) {
+        if (needle.empty() || lower_labels[i].find(needle) != string::npos) {
+            order.emplace_back(numeric_cast<int32_t>(i));
+        }
+    }
+
+    if (sort_by_name) {
+        std::ranges::stable_sort(order, [&lower_labels](int32_t left, int32_t right) { return lower_labels[numeric_cast<size_t>(left)] < lower_labels[numeric_cast<size_t>(right)]; });
+    }
+
+    return order;
 }
 
 void AnimationViewer::SelectCritter(hstring proto_id)
@@ -385,6 +436,7 @@ void AnimationViewer::SelectCritter(hstring proto_id)
     _selectedProtoId = proto_id;
     _selectionError.clear();
     _animations.clear();
+    _animationLowerLabels.clear();
     _enabledBones.clear();
     _enabledAttachments.clear();
     _appliedModelScale = 0.0f;
@@ -419,7 +471,7 @@ void AnimationViewer::SelectCritter(hstring proto_id)
         return;
     }
 
-    CollectModelLayers(proto);
+    _modelLayers = CritterPreviewSprite::GetModelLayers(*_engine, *proto);
     ApplyDir();
 
     CollectAnimations();
@@ -447,60 +499,12 @@ void AnimationViewer::ApplyDir()
 #endif
 }
 
-void AnimationViewer::CollectModelLayers(ptr<const ProtoCritter> proto)
-{
-    _modelLayers.clear();
-
-    // Which critter property feeds which model layer is game-specific, so `Render.ModelLayerProperties`
-    // declares the mapping and a prototype is dressed here without game knowledge in the engine
-    const auto& mapping {_engine->Settings->Render.ModelLayerProperties};
-
-    if (mapping.empty()) {
-        return;
-    }
-
-    auto registrar {proto->GetProperties()->GetRegistrar()};
-
-    for (const auto& pair_text : mapping) {
-        auto sep {pair_text.find('=')};
-
-        if (sep == string::npos) {
-            logging::write("Animation viewer: bad Render.ModelLayerProperties entry, expected <PropertyName>=<LayerIndex>: {}", pair_text);
-            continue;
-        }
-
-        string prop_name {string(strvex(string_view(pair_text).substr(0, sep)).trim())};
-        string index_text {string(strvex(string_view(pair_text).substr(sep + 1)).trim())};
-        auto prop {registrar->FindProperty(prop_name)};
-
-        if (!prop || prop->IsDisabled()) {
-            continue;
-        }
-
-        if (!strex(index_text).is_number()) {
-            logging::write("Animation viewer: bad layer index in Render.ModelLayerProperties: {}", pair_text);
-            continue;
-        }
-
-        int32_t layer_index {strex(index_text).to_int32()};
-
-        if (layer_index < 0) {
-            continue;
-        }
-
-        if (numeric_cast<size_t>(layer_index) >= _modelLayers.size()) {
-            _modelLayers.resize(numeric_cast<size_t>(layer_index) + 1);
-        }
-
-        _modelLayers[numeric_cast<size_t>(layer_index)] = proto->GetValueAsInt(prop.get());
-    }
-}
-
 void AnimationViewer::CollectAnimations()
 {
     FO_TRACE_ZONE(Editor);
 
     _animations.clear();
+    _animationLowerLabels.clear();
 
     if (!_previewSprite) {
         return;
@@ -513,7 +517,9 @@ void AnimationViewer::CollectAnimations()
         auto model {model_spr->GetModel()};
 
         for (const auto& [state_anim, action_anim] : model->GetInformation()->GetAvailableAnimations()) {
-            _animations.emplace_back(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = MakeAnimationLabel(state_anim, action_anim)});
+            string label {MakeAnimationLabel(state_anim, action_anim)};
+            _animationLowerLabels.emplace_back(strex(label).lower().str());
+            _animations.emplace_back(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = std::move(label)});
         }
 
         return;
@@ -528,7 +534,9 @@ void AnimationViewer::CollectAnimations()
             auto action_value {static_cast<CritterActionAnim>(action_anim)};
 
             if (_critterFrames->GetCritterAnimFrames(_selectedProtoId ? _engine->GetProtoCritter(_selectedProtoId)->GetModelName() : hstring(), state_value, action_value, mdir(iround<int32_t>(_dirAngle)))) {
-                _animations.emplace_back(AnimationEntry {.StateAnim = state_value, .ActionAnim = action_value, .Label = MakeAnimationLabel(state_value, action_value)});
+                string label {MakeAnimationLabel(state_value, action_value)};
+                _animationLowerLabels.emplace_back(strex(label).lower().str());
+                _animations.emplace_back(AnimationEntry {.StateAnim = state_value, .ActionAnim = action_value, .Label = std::move(label)});
             }
         }
     }
@@ -595,7 +603,7 @@ void AnimationViewer::PrewarmModel()
     _previewSprite->Prewarm();
 }
 
-void AnimationViewer::RenderPreview()
+void AnimationViewer::RenderPreview(fpos32 image_pos)
 {
     FO_TRACE_ZONE(Editor);
 
@@ -659,12 +667,6 @@ void AnimationViewer::RenderPreview()
     // Camera pan shifts the whole view (model + crosshair + overlays) together
     ipos32 anchor {ROOT_ANCHOR.x + iround<int32_t>(_pan.x), ROOT_ANCHOR.y + iround<int32_t>(_pan.y)};
 
-    // Background crosshair through the (panned) root anchor, drawn first so it
-    // reads as a ground reference behind the model
-    if (_drawRoot) {
-        DrawRootCrosshair(anchor);
-    }
-
     // Anchored by the root — the hex ground point critters stand on, as MapSprite::GetSpriteRootOffset
     // computes it — rather than by the bounds, so the preview holds still while a clip changes the shape
     isize32 sprite_size {_previewSprite->GetSize()};
@@ -677,9 +679,7 @@ void AnimationViewer::RenderPreview()
 
     if (direct) {
 #if FO_ENABLE_3D
-        // Clear depth again so the crosshair cannot occlude the model, and widen the ortho range so a
-        // scaled-up model is not clipped by the near/far planes
-        GetApp()->Render.ClearRenderTarget(std::nullopt, true);
+        // Widen the ortho range so a scaled-up model is not clipped by the near/far planes
         float32_t depth_half {std::max(64.0f, _appliedModelScale * 64.0f)};
         GetApp()->Render.SetOrthoDepthRange(-depth_half, depth_half);
         auto restore_depth {scope_exit([]() noexcept { GetApp()->Render.SetOrthoDepthRange(ORTHO_DEPTH_DEFAULT_NEAR, ORTHO_DEPTH_DEFAULT_FAR); })};
@@ -688,20 +688,39 @@ void AnimationViewer::RenderPreview()
     }
     else {
         isize32 scaled {iround<int32_t>(numeric_cast<float32_t>(sprite_size.width) * draw_scale), iround<int32_t>(numeric_cast<float32_t>(sprite_size.height) * draw_scale)};
-        _sprMngr->DrawSpriteSize(_previewSprite.get(), pos, scaled, true, false, Color::Neutral);
-        _sprMngr->Flush();
+        // The frame replaces the target's pixels, so the window blends the sprite's own alpha over itself as the game blends it over the map
+        _sprMngr->DrawSpriteSizeUnblended(_previewSprite.get(), pos, scaled, Color::Neutral);
     }
 
-    // Diagnostic overlays go on top of the model so they stay readable
-    DrawOverlays(pos, sprite_size, draw_scale);
-
     GetApp()->Render.SetRenderTarget(prev_rt);
+
+    auto draw_list {make_ptr(ImGui::GetWindowDrawList())};
+    ImVec2 corner {image_pos.x, image_pos.y};
+    ImVec2 end {corner.x + numeric_cast<float32_t>(PREVIEW_SIZE.width), corner.y + numeric_cast<float32_t>(PREVIEW_SIZE.height)};
+
+    // The crosshair, the image and the overlays stay inside the image rect
+    draw_list->PushClipRect(corner, end, true);
+
+    // The crosshair precedes the image, so it reads as a ground reference behind the model and shows through whatever the frame leaves transparent
+    if (_drawRoot) {
+        DrawRootCrosshair(image_pos, anchor);
+    }
+
+    if (GetApp()->Render.IsRenderTargetFlipped()) {
+        draw_list->AddImage(_renderTarget.get(), corner, end, {0.0f, 1.0f}, {1.0f, 0.0f});
+    }
+    else {
+        draw_list->AddImage(_renderTarget.get(), corner, end, {0.0f, 0.0f}, {1.0f, 1.0f});
+    }
+
+    // Diagnostic overlays follow the image, so they stay on top of it
+    DrawOverlays(image_pos, pos, sprite_size, draw_scale);
+    draw_list->PopClipRect();
 }
 
-void AnimationViewer::DrawRootCrosshair(ipos32 anchor)
+void AnimationViewer::DrawRootCrosshair(fpos32 origin, ipos32 anchor)
 {
-    // Two full-span segments (LineList draws consecutive point pairs), crossing
-    // at the anchor to mark the root the same way for every clip
+    // Two full-span segments crossing at the anchor mark the root the same way for every clip
     array<PrimitivePoint, 4> lines {
         PrimitivePoint {.PointPos = {anchor.x, 0}, .PointColor = ROOT_CROSSHAIR_COLOR},
         PrimitivePoint {.PointPos = {anchor.x, PREVIEW_SIZE.height}, .PointColor = ROOT_CROSSHAIR_COLOR},
@@ -709,10 +728,10 @@ void AnimationViewer::DrawRootCrosshair(ipos32 anchor)
         PrimitivePoint {.PointPos = {PREVIEW_SIZE.width, anchor.y}, .PointColor = ROOT_CROSSHAIR_COLOR},
     };
 
-    _sprMngr->DrawPoints(lines, RenderPrimitiveType::LineList);
+    DrawOverlayLines(origin, lines);
 }
 
-void AnimationViewer::DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float32_t draw_scale)
+void AnimationViewer::DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 sprite_size, float32_t draw_scale)
 {
     // Map a sprite-local pixel to the preview render target (same transform the
     // model draw uses: top-left at sprite_pos, scaled by the residual draw scale;
@@ -742,6 +761,7 @@ void AnimationViewer::DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float
         add_segment({c.x - OVERLAY_CROSS_HALF, c.y}, {c.x + OVERLAY_CROSS_HALF, c.y}, color);
         add_segment({c.x, c.y - OVERLAY_CROSS_HALF}, {c.x, c.y + OVERLAY_CROSS_HALF}, color);
     }};
+#if FO_ENABLE_3D
     // A shaft with a two-barb head at the tip; an axis seen end-on projects to almost nothing and is drawn as the cross alone
     auto add_arrow {[&](ipos32 from, ipos32 to, ucolor color, bool bold) {
         float32_t dx {numeric_cast<float32_t>(to.x - from.x)};
@@ -769,11 +789,12 @@ void AnimationViewer::DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float
     }};
     // The joint frame as three arrows from its origin: X red, Y green, Z blue; `main_color` re-colours the Y axis of an attachment
     auto add_axes {[&](const ModelAxisTips& axes, optional<ucolor> main_color) {
-        ipos32 origin {to_screen(axes.Origin)};
-        add_arrow(origin, to_screen(axes.X), AXIS_X_COLOR, false);
-        add_arrow(origin, to_screen(axes.Z), AXIS_Z_COLOR, false);
-        add_arrow(origin, to_screen(axes.Y), main_color.value_or(AXIS_Y_COLOR), true);
+        ipos32 axes_origin {to_screen(axes.Origin)};
+        add_arrow(axes_origin, to_screen(axes.X), AXIS_X_COLOR, false);
+        add_arrow(axes_origin, to_screen(axes.Z), AXIS_Z_COLOR, false);
+        add_arrow(axes_origin, to_screen(axes.Y), main_color.value_or(AXIS_Y_COLOR), true);
     }};
+#endif
 
     if (_drawRenderRect) {
         // The draw rect is the maximal area the model rasterizes into, larger than the cropped sprite
@@ -852,7 +873,7 @@ void AnimationViewer::DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float
 #endif
 
     if (!lines.empty()) {
-        _sprMngr->DrawPoints(lines, RenderPrimitiveType::LineList);
+        DrawOverlayLines(origin, lines);
     }
 }
 
@@ -862,7 +883,7 @@ static void CollectBoneNames(ptr<const ModelBone> bone, unordered_set<hstring>& 
     names.insert(bone->Name);
 
     for (const auto& child : bone->Children) {
-        CollectBoneNames(child.as_ptr(), names);
+        CollectBoneNames(child, names);
     }
 }
 #endif
@@ -1022,7 +1043,7 @@ void AnimationViewer::DrawHierarchyNode(ptr<const ModelBone> bone, const vector<
         }
 
         for (const auto& child : bone->Children) {
-            DrawHierarchyNode(child.as_ptr(), attach_points);
+            DrawHierarchyNode(child, attach_points);
         }
 
         ImGui::TreePop();
@@ -1131,5 +1152,129 @@ auto AnimationViewer::MakeAnimationLabel(CritterStateAnim state_anim, CritterAct
 
     return strex("{} / {}", state_label, action_label).str();
 }
+
+#if FO_HAVE_AGENT_VIEWERS
+auto AnimationViewer::GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>
+{
+    return _renderTarget.as_nptr();
+}
+
+void AnimationViewer::RegisterAgentTools(AgentHost& host)
+{
+    FO_TRACE_ZONE(Editor);
+
+    AgentToolDesc state {};
+    state.Name = "viewer.state";
+    state.Title = "Animation viewer state";
+    state.Description = "Selected critter prototype and model, its animation labels and the playing one, facing, zoom and loop mode; includeCritters adds every critter prototype";
+    state.Group = "viewer";
+    state.InputSchemaJson = R"({"type":"object","properties":{"includeCritters":{"type":"boolean"}},"additionalProperties":false})";
+    state.Scope = AgentScope::Observe;
+    state.Execution = AgentExecution::MainLoop;
+    state.ReadOnly = true;
+    state.Idempotent = true;
+
+    host.RegisterTool(std::move(state), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(args.value("includeCritters", false)), .Error = {}};
+    });
+
+    if (!IsAgentScopeSubset(AgentScope::Control, host.GetBuildScopeCap())) {
+        return;
+    }
+
+    AgentToolDesc select {};
+    select.Name = "viewer.select";
+    select.Title = "Animation viewer selection";
+    select.Description = "Selects a critter prototype, then applies facing (degrees, 210 faces front), zoom (0.25-8), loop mode and plays an animation by label or the idle pose";
+    select.Group = "viewer";
+    select.InputSchemaJson = R"({"type":"object","properties":{"critter":{"type":"string"},"dirAngle":{"type":"number"},"zoom":{"type":"number","minimum":0.25,"maximum":8},"looped":{"type":"boolean"},"animation":{"type":"string"},"idle":{"type":"boolean"}},"additionalProperties":false})";
+    select.Scope = AgentScope::Control;
+    select.Execution = AgentExecution::MainLoop;
+    select.Idempotent = true;
+
+    host.RegisterTool(std::move(select), [this](const AgentCall& call) -> optional<AgentToolResult> {
+        nlohmann::json args {};
+        args = nlohmann::json::parse(call.ArgumentsJson.empty() ? string_view {"{}"} : string_view {call.ArgumentsJson});
+
+        if (args.contains("critter")) {
+            string critter_name {args["critter"].get<string>()};
+            hstring proto_id {_engine->Hashes.to_hashed_string(critter_name)};
+
+            if (!_engine->GetProtoCritter(proto_id)) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Critter prototype {} is unknown", critter_name).str()};
+            }
+
+            SelectCritter(proto_id);
+        }
+
+        if (args.contains("dirAngle")) {
+            _dirAngle = NormalizeAngle(args["dirAngle"].get<float32_t>());
+            ApplyDir();
+        }
+
+        if (args.contains("zoom")) {
+            _zoom = std::clamp(args["zoom"].get<float32_t>(), MIN_ZOOM, MAX_ZOOM);
+        }
+
+        if (args.contains("looped")) {
+            _looped = args["looped"].get<bool>();
+        }
+
+        if (args.value("idle", false)) {
+            PlayIdle();
+        }
+
+        if (args.contains("animation")) {
+            string label {args["animation"].get<string>()};
+            auto it {std::ranges::find_if(_animations, [&](const AnimationEntry& entry) { return entry.Label == label; })};
+
+            if (it == _animations.end()) {
+                return AgentToolResult {.Success = false, .ResultJson = {}, .Error = strex("Animation {} is not available for the selected critter", label).str()};
+            }
+
+            _playingIndex = numeric_cast<int32_t>(std::distance(_animations.begin(), it));
+            PlayAnimation(*it, _looped);
+        }
+
+        return AgentToolResult {.Success = true, .ResultJson = BuildAgentStateJson(false), .Error = {}};
+    });
+}
+
+auto AnimationViewer::BuildAgentStateJson(bool include_list) const -> string
+{
+    nlohmann::json animations {};
+    animations = nlohmann::json::array();
+
+    for (const AnimationEntry& entry : _animations) {
+        animations.emplace_back(entry.Label);
+    }
+
+    nlohmann::json result {};
+    result["viewer"] = "animation";
+    result["critter"] = _selectedProtoId ? nlohmann::json(string(_selectedProtoId)) : nlohmann::json();
+    result["model"] = _selectedModelName;
+    result["error"] = _selectionError;
+    result["animations"] = std::move(animations);
+    result["playing"] = _playingIndex >= 0 ? nlohmann::json(_animations[numeric_cast<size_t>(_playingIndex)].Label) : nlohmann::json();
+    result["dirAngle"] = _dirAngle;
+    result["zoom"] = _zoom;
+    result["looped"] = _looped;
+
+    if (include_list) {
+        nlohmann::json critters {};
+        critters = nlohmann::json::array();
+
+        for (const auto& [proto_id, proto] : _engine->GetProtoCritters()) {
+            critters.emplace_back(string(proto_id));
+        }
+
+        result["critters"] = std::move(critters);
+    }
+
+    return string {result.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)};
+}
+#endif
 
 FO_END_NAMESPACE

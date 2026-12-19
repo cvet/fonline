@@ -139,7 +139,6 @@ struct ScriptBytecodeLocation
 static constexpr array DIRECT_CALL_BLOCKING_ATTRIBUTES {
     string_view {"Event"},
     string_view {"TimeEvent"},
-    string_view {"AnimCallback"},
     string_view {"PropertyGetter"},
     string_view {"PropertySetter"},
     string_view {"PropertyMigrator"},
@@ -180,7 +179,6 @@ static constexpr array CALLBACK_ATTRIBUTE_RULES {
     CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "CountTimeEvent", .ObjectTypeSuffix = {}},
     CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "RepeatTimeEvent", .ObjectTypeSuffix = {}},
     CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "SetTimeEventData", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "AnimCallback", .UsageName = "AddAnimCallback", .MethodName = "AddAnimCallback", .ObjectTypeSuffix = {}},
     CallbackAttributeRule {.AttributeName = "PropertyGetter", .UsageName = "property getter APIs (SetPropertyGetter)", .MethodName = "SetPropertyGetter", .ObjectTypeSuffix = {}},
     CallbackAttributeRule {.AttributeName = "PropertySetter", .UsageName = "property setter API (AddPropertySetter)", .MethodName = "AddPropertySetter", .ObjectTypeSuffix = {}},
 };

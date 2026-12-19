@@ -61,9 +61,9 @@ Generated files are build artifacts. Document the source annotations, templates,
 - `BuildTools/VideoInterface.json`
 - `BuildTools/docs_video.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/docs_ai_control_protocol.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/docs_agent_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/docs_metadata.py`
 - `BuildTools/docs_public_api.py`
 - `BuildTools/tests/test_docs_public_api.py`
@@ -153,8 +153,8 @@ Generated files are build artifacts. Document the source annotations, templates,
 - `Docs/generated/video.json`
 - `Docs/en/reference/video/*.md`
 - `Docs/generated/video/*.md` (legacy routes)
-- `Docs/generated/ai-control-protocol.json`
-- `Docs/en/reference/ai-control-protocol/*.md`
+- `Docs/generated/agent-protocol.json`
+- `Docs/en/reference/agent-protocol/*.md`
 - `Examples/PublicRepositories.json`
 - `Examples/PublicRepositoryTemplate/`
 - `Docs/generated/public-examples.json`
@@ -387,7 +387,7 @@ The focused test compares generated top-level help with the executable `buildtoo
 
 The generator also scans `BuildTools/**/*.py` with Python's AST. A new top-level `create_parser()` must be included in the helper manifest or explicitly excluded because another canonical model owns it; otherwise generation fails. This keeps the main `buildtools.py` and `package.py` surfaces separate while preventing a new executable helper from bypassing documentation.
 
-Every helper, argument, and subcommand has a stable `helper-cli.*` ID. The current model covers code generation, Mono script compilation, coverage collection/reporting, gameplay process tests, the AiControl protocol client, Windows 7 PE-import validation, Android device control, the packaged local web server, and MSI creation. It records exact 80-column help, parser type/default/choice/cardinality data, source, ownership, audience, and invocation context. The scope is `internal` and revision-pinned; publishing exact syntax does not promise cross-revision compatibility.
+Every helper, argument, and subcommand has a stable `helper-cli.*` ID. The current model covers code generation, Mono script compilation, coverage collection/reporting, gameplay process tests, the agent protocol client, the agent MCP gateway, Windows 7 PE-import validation, Android device control, the packaged local web server, and MSI creation. It records exact 80-column help, parser type/default/choice/cardinality data, source, ownership, audience, and invocation context. The scope is `internal` and revision-pinned; publishing exact syntax does not promise cross-revision compatibility.
 
 Regenerate and verify from the engine root:
 
@@ -469,8 +469,8 @@ projection of raw `.fotxt` syntax, ordered language normalization, prototype
 `$Text`, runtime lookup, renderer color tags, and validation.
 `BuildTools/TextFormatInterface.json` owns stable rule and method records;
 `BuildTools/docs_text_format.py` validates their live source anchors, derives
-the Engine defaults for `Baking.BakeLanguages` and `Client.Language`, verifies
-the five prototype output packs against `ProtoTextBaker`, and emits
+the Engine defaults for `Baking.BakeLanguages`, `Baking.ProtoTextPacks` and
+`Client.Language`, and emits
 [generated/text-format.json](../../../generated/text-format.json) plus six Markdown
 pages.
 
@@ -644,7 +644,7 @@ acceptance.
 
 [the generated package reference](../packages/index.md) is the human entry point for package declarations and payloads. `BuildTools/PackageInterface.json` models the current `DefinePackage`/`package.py` capabilities for documentation and validation; it is not read by the packager. `BuildTools/docs_package.py` also calls the executable `package.py::create_parser()` and emits [generated/package.json](../../../generated/package.json) plus declaration, matrix, payload/artifact, and CLI pages.
 
-The model gives `DefinePackage`, its two clauses and per-binary `POSTFIX` modifier, six targets, six platforms, nineteen pack tokens, six platform payloads, and thirteen packager arguments stable `package.*` IDs. The target set includes standalone `AnimationViewer` and `ParticleViewer` packages. It distinguishes implemented platforms/packs from explicit unsupported and placeholder entries rather than presenting comments as support. Runtime validation rejects unknown or duplicate packs/architectures, unsupported platforms, incompatible target/platform/pack combinations, missing required `NoRes`, and modifier-only lists before output staging. The Windows matrix includes the `win32-win7` and `win64-win7` selectors and documents their canonical-architecture plus explicit-postfix behavior.
+The model gives `DefinePackage`, its two clauses and per-binary `POSTFIX` modifier, seven targets, six platforms, nineteen pack tokens, six platform payloads, and thirteen packager arguments stable `package.*` IDs. The target set includes standalone `AnimationViewer`, `ParticleViewer`, and `GeometryViewer` packages. It distinguishes implemented platforms/packs from explicit unsupported and placeholder entries rather than presenting comments as support. Runtime validation rejects unknown or duplicate packs/architectures, unsupported platforms, incompatible target/platform/pack combinations, missing required `NoRes`, and modifier-only lists before output staging. The Windows matrix includes the `win32-win7` and `win64-win7` selectors and documents their canonical-architecture plus explicit-postfix behavior.
 
 The package scope is currently `internal` and revision-pinned. It does not import an embedding project's package matrix or release policy, and it excludes project configuration-key schema, secret provisioning, exact resource content, deployment topology, and external signing-tool operation. Those project responsibilities remain documented by the embedding project.
 
@@ -659,33 +659,37 @@ python BuildTools/docs_package.py --check
 
 The focused Python test covers manifest/parser agreement, runtime pack validation, executable help, stable IDs, deterministic escaped Markdown, and stale detection. The structural CMake test executes the real `DefinePackage` macro and verifies `CONFIG`, repeated `BINARY`, per-entry `POSTFIX` storage, and isolation from sibling entries. The standalone validator and documentation CI require both checks and byte-for-byte generated outputs.
 
-## Generated AiControl protocol reference
+## Generated agent protocol reference
 
-[AiControl protocol reference](../../reference/ai-control-protocol/index.md)
-is the human entry point for the experimental project-neutral AI-control
-envelope. `BuildTools/AiControlProtocol.json` owns 49 stable wire, method, error,
-common-command, security, integration, and validation entries.
-`BuildTools/docs_ai_control_protocol.py` verifies those declarations against the
-standard-library reference client and runnable sample, then emits
-[generated/ai-control-protocol.json](../../../generated/ai-control-protocol.json) plus six
+[Agent Protocol reference](../../reference/agent-protocol/index.md)
+is the human entry point for the experimental Engine agent interface.
+`BuildTools/AgentProtocol.json` owns 61 stable wire, method, error, scope,
+shape, event-topic, security, integration, and validation entries.
+`BuildTools/docs_agent_protocol.py` derives the protocol limits from the
+standard-library reference client, cross-checks them and the method dispatch
+against the native host, requires every method, scope, and error code to be
+documented, then emits
+[generated/agent-protocol.json](../../../generated/agent-protocol.json) plus six
 checked reference pages.
 
-The model deliberately excludes project observations, game action names,
-administrator commands, readiness semantics, MCP namespaces, and launch policy.
-`Examples/AiControlSample` proves authorization, request/response framing,
-bounded command/event state, accepted-command correlation, asynchronous
-completion, observation replacement, and event cursors without claiming to be a
-native FOnline client. Project native/script/server-authority and shipping-build
-evidence remains mandatory under [AiControl Protocol](../../how-to/ai-control-protocol.md).
+The model deliberately excludes project tool names, resource documents, event
+topics beyond the built-in ones, readiness conditions, gateway profiles, and
+launch policy. `Examples/AgentSample` proves initialization, tokens and scopes,
+input validation, operations with progress and cancellation, resources, and
+event cursors without claiming to be a native FOnline application; the native
+host has its own unit tests in `Source/Tests/Test_AgentHost.cpp`. Project tool,
+information-policy, and shipping-build evidence remains mandatory under
+[Agent Protocol](../../how-to/agent-protocol.md).
 
 Regenerate and verify from the engine root:
 
 ```bash
-python BuildTools/tests/test_ai_control_protocol.py
-python BuildTools/tests/test_docs_ai_control_protocol.py
-python Examples/AiControlSample/run_protocol_smoke.py
-python BuildTools/docs_ai_control_protocol.py --write
-python BuildTools/docs_ai_control_protocol.py --check
+python BuildTools/tests/test_agent_protocol.py
+python BuildTools/tests/test_docs_agent_protocol.py
+python -m pytest BuildTools/tests/test_agent_mcp.py
+python Examples/AgentSample/run_smoke.py
+python BuildTools/docs_agent_protocol.py --write
+python BuildTools/docs_agent_protocol.py --check
 ```
 
 ## Generated public example repository registry
@@ -798,7 +802,7 @@ The machine-oriented entry layer is generated from the same [documentation-manif
 
 [ai-evaluation.json](../../../ai-evaluation.json) is the reviewed, versioned task source for architecture, scripting, content, debugging, migration, and release questions. `BuildTools/docs_ai_eval.py` validates task ownership and answer-evidence sentinels, runs every retrieval query through the same `docs_site.search_documents` ranking contract used by browser search, and writes [generated/ai-evaluation-report.json](https://fonline.ru/Docs/generated/ai-evaluation-report.json). The deterministic report proves route selection and current evidence only; model-family answer runs remain separately reviewed evidence under [AI Documentation Evaluation](../../contributing/documentation/ai-evaluation.md).
 
-The full-context output deliberately excludes generated detail pages. Their canonical JSON models carry complete method, type, property, setting, CMake, CLI, native-extension, prototype, map, model, text, effect, image, particle, font, audio, video, GUI-runtime, AiControl-protocol, package, and public-example inventories more accurately and compactly. The generated indexes remain in the bundle so an agent can select the correct model and source.
+The full-context output deliberately excludes generated detail pages. Their canonical JSON models carry complete method, type, property, setting, CMake, CLI, native-extension, prototype, map, model, text, effect, image, particle, font, audio, video, agent-protocol, package, and public-example inventories more accurately and compactly. The generated indexes remain in the bundle so an agent can select the correct model and source.
 
 Regenerate and verify from the engine root after any manifest or inventoried Markdown change:
 
@@ -843,7 +847,7 @@ These artifacts describe the current documentation revision and presentation rou
 
 ## Multi-domain diff and change disposition
 
-`BuildTools/docs_contract_diff.py` compares all eighteen canonical generated models with the same paths at a base revision. It delegates native symbols to `BuildTools/docs_api_diff.py`, preserving overload-family and source-owned stability behavior, and compares CMake/CLI/package/helper-CLI/native-extension/prototype-format/map-format/model-format/text-format/effect-format/image-format/particle-format/font-format/audio/video/GUI-runtime/AiControl-protocol entries by their stable IDs.
+`BuildTools/docs_contract_diff.py` compares all eighteen canonical generated models with the same paths at a base revision. It delegates native symbols to `BuildTools/docs_api_diff.py`, preserving overload-family and source-owned stability behavior, and compares CMake/CLI/package/helper-CLI/native-extension/prototype-format/map-format/model-format/text-format/effect-format/image-format/particle-format/font-format/audio/video/agent-protocol entries by their stable IDs.
 
 Breaking changes use baseline stability. A removed or modified `stable`, `experimental`, or `deprecated` entry cannot pass `--enforce` without an exact domain-bound entry in `Docs/contract-change-dispositions.json`; changing the current label to `internal` does not bypass the gate. Model-source, model-scope, and model-level contract changes always require disposition. Internal declaration changes remain visible without becoming accidental compatibility promises.
 
@@ -851,7 +855,7 @@ The aggregate diff writes `Workspace/contract-diff.json` and `.md`; CI uploads t
 
 ## Project remote-call supplement
 
-Remote calls are declared in project script sources (`.fos` for AngelScript or `.cs` for Managed C#) and parsed by `Source/Tools/MetadataBaker.cpp`, so they must not be added to `api.json` by a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes the authoritative `Metadata.fometa-server` and `Metadata.fometa-client` outputs, verifies that both sides agree on signatures and structural limits, and emits a project-owned JSON/Markdown catalog. Backend-specific binding and current type coverage are documented in [Remote Calls](../scripting/remote-calls.md).
+Remote calls are declared in project script sources (`.fos` for AngelScript or `.cs` for Managed C#) and parsed by `Source/Tools/MetadataBaker.cpp`, so they must not be added to `api.json` by a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes the authoritative `Metadata.fometa-server` and `Metadata.fometa-client` outputs, verifies that both sides agree on signatures and argument limits, and emits a project-owned JSON/Markdown catalog. Backend-specific binding and current type coverage are documented in [Remote Calls](../scripting/remote-calls.md).
 
 From an embedding project root:
 
@@ -863,7 +867,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-call `MaxBytes` / `MaxCollectionSize` values, input hashes, and paired direction evidence. Every baked record must contain the `Limits` trailer, including explicit zeroes for declarations without structural limits. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
+Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-argument limits keyed by selector such as `MaxCount` or `Item.MaxBytes`, input hashes, and paired direction evidence. Every baked argument record must end with the count of its declared limits and a selector/value pair for each. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
 
 The complete declaration, runtime, authority, compatibility, and troubleshooting contract is [Remote Calls](../../reference/scripting/remote-calls.md). The engine-owned minimal project validates the decoder against real baker output without making this repository depend on an external game.
 
@@ -1071,7 +1075,7 @@ Relevant tests include:
 - `BuildTools/tests/test_docs_native_extension.py`
 - `BuildTools/tests/test_docs_audio.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/tests/test_docs_public_api.py`
 - `BuildTools/tests/test_docs_metadata.py`
 - `Source/Tests/Test_Properties.cpp`
@@ -1096,7 +1100,7 @@ If a generated script API change is involved, inspect both AngelScript and Manag
 - Audio delivery, decoding, playback, and mixing: `BuildTools/AudioInterface.json`, `BuildTools/docs_audio.py`, and [Audio Resources And Playback](../../how-to/content/audio.md).
 - Ogg/Theora delivery and playback: `BuildTools/VideoInterface.json`, `BuildTools/docs_video.py`, and [Video Resources And Playback](../../how-to/content/video.md).
 - Native GUI render/input exports and the project-ownership boundary: generated script API, [Frontend and Rendering](../../explanation/rendering/), and [GUI Integration Boundary](../../how-to/runtime/gui.md).
-- Project-neutral AI-control envelope and reference client: `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py`, and [AiControl Protocol](../../how-to/ai-control-protocol.md).
+- Engine agent interface, reference client, and MCP gateway: `BuildTools/AgentProtocol.json`, `BuildTools/docs_agent_protocol.py`, and [Agent Protocol](../../how-to/agent-protocol.md).
 - Aggregate human contract routing: `BuildTools/docs_public_api.py` and [Public Contract Index](../../reference/public-contract/index.md).
 - External-project discovery evidence and visual documentation assets: `BuildTools/docs_external_evidence.py`, `BuildTools/docs_diagrams.py`, and `BuildTools/docs_screenshots.py`.
 - Generated-contract revision comparison and dispositions: `BuildTools/docs_contract_diff.py`, its native layer `BuildTools/docs_api_diff.py`, and [Generated Contract Change Management](../../contributing/contract-change-management.md).

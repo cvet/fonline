@@ -165,7 +165,7 @@ the environment:
 |---|---|
 | `FO_DOWNLOAD_MIRROR` | Base URL of a pull-through mirror. `https://host/path` is fetched as `<mirror>/host/path` instead. |
 | `FO_WORKSPACE_CACHE` | Base URL for prepared workspaces. Emscripten is keyed by SDK version, host OS, and architecture; the MSVC SDK tree is keyed by xwin version and contained architectures. Each complete tree is built once and downloaded whole afterwards. |
-| `FO_CI_TOKEN` | Bearer token for the two addresses above. It is sent **only** to their own scheme and host, never to an upstream one. |
+| `FO_CI_TOKEN` | Bearer token for the two addresses above. It is sent **only** to their exact origin (scheme, host and port), never to an upstream one, and a redirect to any other origin drops it. |
 | `FO_CI_CA` | Extra trust anchors, added to the system store rather than replacing it, for a machine whose root store cannot be repaired. |
 
 Unset, every one of them leaves the download path exactly as it was.

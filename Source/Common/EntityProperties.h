@@ -38,12 +38,6 @@ public:
     // Frame count measured during the most recently completed one-second sampling interval
     ///@ ExportProperty Common
     FO_ENTITY_PROPERTY(int32_t, FramesPerSecond);
-    // Last server-assigned identifier for a global-map trip
-    ///@ ExportProperty Server
-    FO_ENTITY_PROPERTY(uint32_t, LastGlobalMapTripId);
-    // Current position of the global day-light cycle, measured in minutes and controlled by game scripts
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(int32_t, GlobalDayTime);
 };
 
 class PlayerProperties : public EntityProperties
@@ -136,6 +130,9 @@ public:
     // Disables transparent-foreground egg processing for the item's map sprite
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DisableEgg);
+    // Facing angle of the map item; sprite geometry resolves it to the nearest authored angle
+    ///@ ExportProperty Common Persistent
+    FO_ENTITY_PROPERTY(mdir, Dir);
     // Maps the legacy Item property name BlockLines to MultihexLines during Engine migration lookup
     ///@ MigrationRule Property Item Rename BlockLines MultihexLines
     // Direction and step-count pairs that trace additional footprint hexes from each mesh origin
@@ -212,9 +209,6 @@ public:
     // Includes the item in map trigger lookup and movement-trigger processing
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, IsTrigger);
-    // Sprite resource used to present the item in inventory interfaces
-    ///@ ExportProperty Common Mutable PublicSync Persistent Resource
-    FO_ENTITY_PROPERTY(hstring, PicInv);
     // Classifies the item as scenery for Mapper filtering and flat-render lighting rules
     ///@ ExportProperty Common Persistent
     FO_ENTITY_PROPERTY(bool, IsScenery);
@@ -230,6 +224,9 @@ public:
     // Zero-based ground- or roof-tile draw layer selected for a tile item
     ///@ ExportProperty Common Persistent
     FO_ENTITY_PROPERTY(uint8_t, TileLayer);
+    // Effect resource that draws the item's map sprite over its image's own FOFRM effect and its pass effect; empty keeps them
+    ///@ ExportProperty Common Persistent Resource
+    FO_ENTITY_PROPERTY(hstring, SpriteEffect);
     // Maps the legacy Item property name IsFlat to DrawFlatten during Engine migration lookup
     ///@ MigrationRule Property Item Rename IsFlat DrawFlatten
     // Renders the item in a flat map pass instead of the normal depth-sorted item pass
@@ -238,11 +235,6 @@ public:
     // Fine ordering inside the item's primary draw-order layer; synchronized when changed at runtime
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(int8_t, DrawOrderSubLayer);
-    // Maps the legacy Item property name IsNoHighlight to NoHighlight during Engine migration lookup
-    ///@ MigrationRule Property Item Rename IsNoHighlight NoHighlight
-    // Prevents the client from applying normal item highlight presentation
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(bool, NoHighlight);
     // Maps the legacy Item property name IsNoLightInfluence to NoLightInfluence during Engine migration lookup
     ///@ MigrationRule Property Item Rename IsNoLightInfluence NoLightInfluence
     // Prevents ambient map lighting from tinting the item's sprite
@@ -273,23 +265,20 @@ public:
     // Server initialization function called after the critter-init event for a newly created or restored critter
     ///@ ExportProperty Server Mutable Persistent ScriptFuncType = CritterInit
     FO_ENTITY_PROPERTY(hstring, InitScript);
-    // Identifier of the map currently containing the critter; zero while it is on the global map
+    // Identifier of the map currently containing the critter; zero while it is off the map in an off-map group
     ///@ ExportProperty Common Persistent
     FO_ENTITY_PROPERTY(ident_t, MapId);
-    // Server-assigned identifier shared by members of the same current global-map trip
-    ///@ ExportProperty Server
-    FO_ENTITY_PROPERTY(uint32_t, GlobalMapTripId);
     // Origin hex currently occupied by the critter on its map
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(mpos, Hex);
     // Sub-hex map-space offset used by movement interpolation and rendering
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(ipos16, HexOffset);
     // Vertical rendering elevation of the critter
-    ///@ ExportProperty Common Mutable PublicSync Persistent
+    ///@ ExportProperty Common Mutable PublicSync Persistent CritterPosition
     FO_ENTITY_PROPERTY(int16_t, Elevation);
     // Current facing direction on the map grid
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(mdir, Dir);
     // Persistent identifiers of the items directly held in the critter's inventory
     ///@ ExportProperty Server Persistent
@@ -303,15 +292,12 @@ public:
     // 3D model scale in thousandths; zero selects the default scale of 1000
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(int32_t, ScaleFactor);
-    // Optional first visibility-event distance in hexes; zero disables this distance group
-    ///@ ExportProperty Server Mutable Persistent
-    FO_ENTITY_PROPERTY(int32_t, ShowCritterDist1);
-    // Optional second visibility-event distance in hexes; zero disables this distance group
-    ///@ ExportProperty Server Mutable Persistent
-    FO_ENTITY_PROPERTY(int32_t, ShowCritterDist2);
-    // Optional third visibility-event distance in hexes; zero disables this distance group
-    ///@ ExportProperty Server Mutable Persistent
-    FO_ENTITY_PROPERTY(int32_t, ShowCritterDist3);
+    // Drops the stored first distance-tier visibility setting, which has no reader
+    ///@ MigrationRule Property Critter Remove ShowCritterDist1
+    // Drops the stored second distance-tier visibility setting, which has no reader
+    ///@ MigrationRule Property Critter Remove ShowCritterDist2
+    // Drops the stored third distance-tier visibility setting, which has no reader
+    ///@ MigrationRule Property Critter Remove ShowCritterDist3
     // Fixed-size client values passed to the 3D model layer and animation resolver
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(vector<int32_t>, ModelLayers);
@@ -323,8 +309,8 @@ public:
     // Reports that this critter is the locally chosen critter on the current client
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(bool, IsChosen);
-    // Client-side connection state reported for a player-controlled critter
-    ///@ ExportProperty Client
+    // Set by the server while a player-controlled critter has no attached player
+    ///@ ExportProperty Common PublicSync
     FO_ENTITY_PROPERTY(bool, IsPlayerOffline);
     // Reports that this critter currently follows another critter as an attachment
     ///@ ExportProperty Common
@@ -341,15 +327,10 @@ public:
     // Visibility detail mode assigned to this critter from the current client's viewpoint
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(CritterVisibilityMode, VisibilityMode);
-    // Maps the legacy Critter property name Cond to Condition during Engine migration lookup
-    ///@ MigrationRule Property Critter Rename Cond Condition
-    // Current life-state condition used by filtering and project gameplay queries
-    ///@ ExportProperty Common Persistent
-    FO_ENTITY_PROPERTY(CritterCondition, Condition);
-    // Makes this critter a pathfinding detour independently of its life condition
+    // Makes this critter a pathfinding detour
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, PathfindingObstacle);
-    // Selects flat critter rendering independently of its life condition
+    // Selects flat critter rendering
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DrawFlatten);
     // Vertical pixel adjustment applied to the critter name label
@@ -426,19 +407,6 @@ public:
     // Target zoom factor toward which the client map view is interpolating
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(float32_t, SpritesZoomTarget);
-    // Maps the legacy Map property name CurDayTime to FixedDayTime during Engine migration lookup
-    ///@ MigrationRule Property Map Rename CurDayTime FixedDayTime
-    // Map-local day-time override value, conventionally expressed in minutes and interpreted by game scripts
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(int32_t, FixedDayTime);
-    // Maps the legacy Map property name DayTime to DayColorTime during Engine migration lookup
-    ///@ MigrationRule Property Map Rename DayTime DayColorTime
-    // Map-specific daylight color keyframe times expressed in minutes of the day cycle
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(vector<int32_t>, DayColorTime);
-    // Channel-major RGB values for the map's corresponding daylight color keyframes
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(vector<uint8_t>, DayColor);
     // Current client-side map tint supplied through SetDayColors and consumed by map rendering
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(ucolor, MapDayColor);
@@ -451,6 +419,14 @@ public:
     // Current daylight capacity percentage for light sources flagged as global, clamped to 0 through 100
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(int32_t, GlobalDayLightCapacity);
+    ///@ ApiContract script.property.Map.ManualScroll experimental Since=2026.1.180-dev
+    // Manual-scroll directions the client map view follows each frame; input decides them and the view only consumes them
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(ScrollDirection, ManualScroll);
+    ///@ ApiContract script.property.Map.ManualScrollSpeed experimental Since=2026.1.180-dev
+    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling
+    ///@ ExportProperty Client Mutable
+    FO_ENTITY_PROPERTY(int32_t, ManualScrollSpeed);
 };
 
 class LocationProperties : public EntityProperties

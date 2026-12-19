@@ -21,7 +21,7 @@ struct ProjectedLayoutBounds
 static auto IsFinite(const mat44& value) -> bool;
 static auto CalculateHarmonicRange(float32_t value_0, float32_t value_90, float32_t value_180) -> optional<pair<float32_t, float32_t>>;
 static void IncludeProjectedRange(ProjectedLayoutBounds& bounds, const pair<float32_t, float32_t>& x_range, const pair<float32_t, float32_t>& y_range);
-static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool;
+static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, float32_t shadow_margin, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool;
 static auto RoundFrameDimension(uint64_t value, bool clamp_to_max, uint64_t max_value) -> optional<int32_t>;
 
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame, isize32 max_logical_frame) -> optional<isize32>
@@ -175,9 +175,57 @@ auto ClampModelSpriteFramePlacement(ModelSpriteFramePlacement placement, isize32
     return placement;
 }
 
-auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, bool include_shadow, bool clamp_to_max_frame, isize32 max_logical_frame) -> optional<ModelSpriteLayout>
+auto ResolveModelShadowBlur(float32_t blur) noexcept -> float32_t
 {
-    if (!std::isfinite(projection_factor) || projection_factor <= 0.0f || !IsFinite(post_direction_transform) || !IsFinite(pre_direction_transform) || !IsValidModelBounds(bounds)) {
+    // A negative or non-finite radius keeps the hard-edged shadow
+    return std::isfinite(blur) ? std::clamp(blur, 0.0f, MODEL_SHADOW_BLUR_MAX) : 0.0f;
+}
+
+auto GetModelShadowBlurMargin(float32_t blur) noexcept -> float32_t
+{
+    return ResolveModelShadowBlur(blur) * MODEL_SHADOW_BLUR_MARGIN_FACTOR;
+}
+
+auto GetModelShadowMaskDownscale(float32_t blur) -> int32_t
+{
+    // The blur radius spans two sigmas, and an integer downscale keeps aligned frames an exact multiple of the mask
+    float32_t sigma {ResolveModelShadowBlur(blur) * 0.5f};
+
+    return std::max(iround<int32_t>(std::ceil(sigma / MODEL_SHADOW_MASK_MAX_SIGMA)), 1);
+}
+
+auto CalculateModelShadowMaskSize(isize32 logical_frame_size, float32_t blur) -> isize32
+{
+    int32_t downscale {GetModelShadowMaskDownscale(blur)};
+
+    return {std::max((logical_frame_size.width + downscale - 1) / downscale, 1), std::max((logical_frame_size.height + downscale - 1) / downscale, 1)};
+}
+
+auto CalculateModelShadowBlurKernel(float32_t blur) -> ModelShadowBlurKernel
+{
+    float32_t sigma {ResolveModelShadowBlur(blur) * 0.5f / numeric_cast<float32_t>(GetModelShadowMaskDownscale(blur))};
+    array<float32_t, 5> texel_weights {};
+
+    for (size_t texel {0}; texel < texel_weights.size(); texel++) {
+        float32_t distance {numeric_cast<float32_t>(texel)};
+        texel_weights[texel] = sigma > 0.0f ? std::exp(-distance * distance / (2.0f * sigma * sigma)) : (texel == 0 ? 1.0f : 0.0f);
+    }
+
+    // A pair whose weights underflow keeps a fetch inside the pair; its zero weight drops the fetch from the sum
+    float32_t near_weight {texel_weights[1] + texel_weights[2]};
+    float32_t far_weight {texel_weights[3] + texel_weights[4]};
+    float32_t total_weight {texel_weights[0] + 2.0f * (near_weight + far_weight)};
+    ModelShadowBlurKernel kernel {};
+    kernel.PairOffsets[0] = near_weight > 0.0f ? (texel_weights[1] + 2.0f * texel_weights[2]) / near_weight : 1.0f;
+    kernel.PairOffsets[1] = far_weight > 0.0f ? (3.0f * texel_weights[3] + 4.0f * texel_weights[4]) / far_weight : 3.0f;
+    kernel.Weights = {texel_weights[0] / total_weight, near_weight / total_weight, far_weight / total_weight};
+
+    return kernel;
+}
+
+auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_direction_transform, const mat44& pre_direction_transform, float32_t projection_factor, bool include_shadow, bool clamp_to_max_frame, isize32 max_logical_frame, float32_t shadow_blur) -> optional<ModelSpriteLayout>
+{
+    if (!std::isfinite(projection_factor) || projection_factor <= 0.0f || !std::isfinite(shadow_blur) || shadow_blur < 0.0f || !IsFinite(post_direction_transform) || !IsFinite(pre_direction_transform) || !IsValidModelBounds(bounds)) {
         return std::nullopt;
     }
 
@@ -188,6 +236,7 @@ auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_d
     }
 
     vec3 ground_pos {ground};
+    float32_t shadow_margin {shadow_blur * MODEL_SHADOW_BLUR_MARGIN_FACTOR};
     ProjectedLayoutBounds body_bounds {};
     ProjectedLayoutBounds draw_bounds {};
 
@@ -203,7 +252,7 @@ auto CalculateModelSpriteLayout(const ModelBounds3D& bounds, const mat44& post_d
             return std::nullopt;
         }
 
-        if (!IncludeProjectedCorner(vec3 {transformed}, post_direction_transform, projection_factor, include_shadow, ground_pos, body_bounds, draw_bounds)) {
+        if (!IncludeProjectedCorner(vec3 {transformed}, post_direction_transform, projection_factor, include_shadow, shadow_margin, ground_pos, body_bounds, draw_bounds)) {
             return std::nullopt;
         }
     }
@@ -306,7 +355,7 @@ static void IncludeProjectedRange(ProjectedLayoutBounds& bounds, const pair<floa
     }
 }
 
-static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool
+static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, float32_t shadow_margin, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool
 {
     array<vec3, 3> world_points {};
     constexpr array<float32_t, 3> angles {0.0f, 90.0f, 180.0f};
@@ -356,7 +405,8 @@ static auto IncludeProjectedCorner(const vec3& point, const mat44& post_directio
         return false;
     }
 
-    IncludeProjectedRange(draw_bounds, *shadow_x_range, *shadow_y_range);
+    // The margin reaches 2.5 sigma of the kernel, so the blurred shadow fades out before the frame ends
+    IncludeProjectedRange(draw_bounds, {shadow_x_range->first - shadow_margin, shadow_x_range->second + shadow_margin}, {shadow_y_range->first - shadow_margin, shadow_y_range->second + shadow_margin});
     return true;
 }
 

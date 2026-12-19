@@ -7,12 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b24e4c23e931a80248fcc5083cfb2a427720f2aaffe0eaf4014c79d7079d5ae9"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1f1fc896a5fbb4eb94c0270830fafca19d8eac89e0ba860bfe52e6f994446335"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-11-28
+## Current - 2026-12-19
 
 ### Добавлено
 
@@ -20,7 +20,1347 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
-- Для интеграции updater пересоберите все нативные роли и расширения, регенерируйте скриптовые привязки и выполните согласованный bake ресурсов. Протокол updater 6, формат манифеста 5 и `MigrationRule Version 0 0 91` требуют одновременного обновления клиента и сервера. Production-развёртывания с `Network.UpdateManifestSignatureRequired` должны настроить доверенные открытые ключи и серверный ключ подписи до раздачи обновлений. Миграция сохранённых данных сущностей не требуется.
+- Для интеграции updater пересоберите все нативные роли и расширения, регенерируйте скриптовые привязки и выполните согласованный bake ресурсов. Протокол updater 6, формат манифеста 5 и `MigrationRule Version 0 0 99` требуют одновременного обновления клиента и сервера. Production-развёртывания с `Network.UpdateManifestSignatureRequired` должны настроить доверенные открытые ключи и серверный ключ подписи до раздачи обновлений. Миграция сохранённых данных сущностей не требуется.
+
+## 2026.1.231-dev - 2026-12-18
+
+### Добавлено
+
+- `Common.ReportedErrorDialog` (`bool`, по умолчанию `true`) позволяет отключить системное окно при нефатальной ошибке в работающем интерактивном приложении. Запись в журнал и вызов обработчиков исключений сохраняются. При значении по умолчанию для показа окна по-прежнему нужен флаг `AppInitFlags::ShowMessageOnException`. При фатальной ошибке и до создания приложения окно открывается, если включён флаг или приложение не упаковано. Настройка не влияет на неинтерактивные процессы и прямые вызовы `Application::ShowErrorMessage`.
+
+### Миграция
+
+- Миграция данных и API проекта не требуется. Каждый основной конфиг с перечнем настроек `Common`, как в поставляемых примерах, должен добавить `Common.ReportedErrorDialog` после `Common.FatalOnReportedError`: выпечка конфига отклоняет конфиг с неинициализированной экспортируемой настройкой сообщением `Uninitialized server setting Common.ReportedErrorDialog`. Значение по умолчанию сохраняет окно для любого приложения; клиент, которому нельзя останавливаться на пережитой ошибке, задаёт в своём поставляемом профиле `Common.ReportedErrorDialog = False`. Имя настройки входит в генерируемую версию совместимости, поэтому клиент, собранный до этого изменения, отклоняется как устаревший и получает новую сборку через обновлялку; ручной маркер совместимости в `Common.h` не меняется.
+
+## 2026.1.230-dev - 2026-12-17
+
+### Изменено
+
+- Строки лога о превышениях времени script агрегируются по entry. Первое превышение entry по-прежнему записывается сразу как `Script execution overrun` / `Script lock wait overrun`; его повторы подсчитываются и записываются одной строкой `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)`, когда закрывается их окно. Окно начинается с одной минуты и удваивается после каждой сводки entry, которое продолжает превышать порог, до пятнадцати минут, а окно без повторов возвращает entry к немедленной записи. `BaseEngine::ReportScriptOverrun(entry, execution, lockWait, total, reportTime)` владеет строкой лога для обоих script backend, а `BaseEngine::FlushScriptOverrunLog()` двигает окна из `FrameAdvance`. Буфер и событие `OnScriptOverrun` не изменились.
+- Handler серверного удалённого вызова, бросивший исключение, записывается вместе со stack trace handler после строки ошибки `Remote call '<name>' handler failed for caller '<caller>': <exception>`.
+- Периодический time event, callback которого бросил исключение, записывается предупреждением `Time event <name> stopped due to exception (entity type <type> id <ident>, repeat period <period>)`; event по-прежнему удаляется.
+- `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` несёт id игрока, причину отключения и адрес соединения.
+- Загрузка карты клиентом называет карту: `Start load map <pid> <ident>` и `Map loaded <pid> <ident>`.
+- `Connected client ... has outdated compatibility version ...` записывается на уровне warning; `Critical database failure` и `Database is not in valid state ...` — на уровне error.
+
+### Миграция
+
+- Инструмент, считающий превышения по строкам лога, теперь видит первое вхождение и одну строку сводки на окно; чтобы сохранять число вхождений, прибавляйте значение `repeats:` строк `Script overrun repeats`. Синтаксический анализатор, ожидающий имя игрока в конце строки `Disconnected player`, должен игнорировать добавленные поля в скобках.
+
+## 2026.1.229-dev - 2026-12-17
+
+### Исправлено
+
+- Сборка через Xcode выпускает архивы LibreSSL. `libcrypto.a`, `libssl.a` и `libtls.a` собираются только из входов object-библиотек, а генератор Xcode архивирует статическую библиотеку, лишь когда её цель сама компилирует исходник, поэтому серверное приложение macOS (`LF_ServerDaemon`) не линковалось: не находились `ThirdParty/LibreSSL/{crypto,ssl,tls}/Release/lib*.a`. С генератором Xcode `BuildTools/cmake/stages/ThirdParty.cmake` теперь даёт каждой из трёх целей однострочный исходник-якорь в каталоге сборки. Остальные генераторы не затронуты.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только проект Xcode, создаваемый для сборок серверной библиотеки macOS и iOS; за пределами каталога сборки ничего не пишется.
+
+## 2026.1.228-dev - 2026-12-17
+
+### Исправлено
+
+- Запуск модульных тестов даёт каждому прогону собственный корень пользовательских данных. `BuildTools/cmake/RunTestExecutable.cmake` направляет `XDG_DATA_HOME` для test executable в `<build-dir>/Testing/UserData`, поэтому хранилища настроек `<name>.Tests` (например, `GeometryViewer.Tests`) больше не делятся между одновременными прогонами тестов одного пользователя на одном хосте. Раньше два sanitizer-задания на собственной машине оба переписывали `~/.local/share/<product>/GeometryViewer.Tests`, и в каждом из них `GeometryViewerKeepsItsViewAndLastSelectionInTheSettingsStore` падал, когда сохранённый вид перезаписывали между сохранением и восстановлением. Windows сохраняет реестровое хранилище, которое это изменение не изолирует.
+
+### Миграция
+
+- Миграция проекта не требуется. Меняется только запуск test executable командой `RunUnitTests`; за пределами каталога сборки ничего не пишется, а данные в прежнем пользовательском тестовом хранилище остаются неиспользуемыми.
+
+## 2026.1.227-dev - 2026-12-17
+
+### Исправлено
+
+- Тесты документации ожидают текущие размеры перечней: 2641 явный контрактный символ в модели движка (`BuildTools/tests/test_docs_api.py`), 5557 сгенерированных описаний всего и 2644 в домене `api` (`BuildTools/tests/test_docs_description_translations.py`). Подстраиваемая повторная отправка UDP заменила одну настройку двумя и добавила их описания, поэтому проверка документации падала на старых числах. Изменены только тесты; поведение движка не меняется.
+
+### Миграция
+
+- Миграция проекта не требуется. Изменились только тесты документации.
+
+## 2026.1.226-dev - 2026-12-16
+
+### Изменено
+
+- Надёжный канал UDP ждёт перед повторной отправкой столько, сколько нужно измеренному каналу, а не фиксированные 150 мс. `UdpOrderedChannel` берёт замер круговой задержки из каждого подтверждения, которое снимает пакет, отправленный один раз, пропускает повторно отправленные пакеты (правило Карна) и сглаживает замеры как в RFC 6298. Пакет отправляется повторно через сглаженную круговую задержку плюс четыре разброса, но не раньше, чем через `Network.UdpResendMargin` сверх сглаженной задержки, и не позже `Network.UdpMaxResendTimeout`; каждая следующая повторная отправка того же пакета удваивает его ожидание вплоть до этого предела, а первое ожидание до замеров равно одной секунде в тех же границах. Раньше на канале, очередь которого держала 64-КиБ окно отправки дольше 150 мс, каждый пакет из очереди отправлялся снова каждые 150 мс, и копии не давали очереди опустеть. В модульной модели канала 10 КБ/с с окном 32 пакета передача 20 КБ занимала в 33 раза больше пакетов и 40,8 с вместо 2,0 с. `Network.UdpResendTimeout` удалена. Нативный API: `UdpTransportOptions::ResendMargin` и `UdpTransportOptions::MaxResendTimeout` заменяют `ResendTimeout`, `UdpOrderedChannel::HandleIncomingPayload()` принимает время прихода, а `ValidateUdpTransportOptions()` отвергает неположительный запас или запас больше предела исключением `NetworkUdpException`; UDP-сервер проверяет границы до начала приёма соединений.
+
+### Миграция
+
+- **Вводящая версия и область.** Подстраиваемая повторная отправка UDP входит в версию, которая заменит заголовок `Current` этой записи, поверх `2026.1.225-dev`. Она затрагивает общие `UdpOrderedChannel`, `UdpTransportOptions` и `ValidateUdpTransportOptions()` (`Source/Common/NetworkUdp.h`), UDP-сервер (`Source/Server/NetworkServer-UdpSockets.cpp`) и UDP-клиент (`Source/Client/NetworkClient-UdpSockets.cpp`) на каждой платформе, которая использует UDP, и общие настройки `Network.UdpResendMargin` и `Network.UdpMaxResendTimeout`, которые заменяют `Network.UdpResendTimeout`. TCP, WebSockets и межпоточный транспорт, рукопожатие UDP, формат пакета и `UDP_PACKET_VERSION` 2, а также остальные настройки UDP не меняются.
+- **`Network.UdpResendTimeout`.** Прежний смысл: число миллисекунд `int32`, по умолчанию `150` (значения меньше `1` считались `1`), которое каждый неподтверждённый пакет ждал перед каждой повторной отправкой. Новый смысл: `Network.UdpResendMargin` (`int32`, миллисекунды, по умолчанию `150`) — наименьшее ожидание сверх сглаженной круговой задержки, а `Network.UdpMaxResendTimeout` (`int32`, миллисекунды, по умолчанию `5000`) ограничивает каждое ожидание, включая удвоенные ожидания пакета, отправляемого снова, и односекундное ожидание до первого замера. Единица измерения, надёжный порядок, окно отправки, `Network.UdpRedundancy` и формат подтверждений сохраняют смысл. Равные значения двух настроек закрепляют каждое ожидание на этом значении, то есть дают прежний фиксированный таймер.
+- **Обнаружение.** Основной конфиг, который инициализирует каждую экспортируемую настройку, как это делают поставляемые примеры, проваливает запекание конфига с `Uninitialized server setting Network.UdpResendMargin`, такой же строкой для `Network.UdpMaxResendTimeout` и соответствующими строками `Uninitialized client setting`. Оставшаяся `Network.UdpResendTimeout` появляется в журнале запекания только как `Unknown setting`, а нативный или скриптовый код, читающий `Settings.Network.UdpResendTimeout`, больше не компилируется. Неположительный запас или запас больше предела останавливает запуск сервера исключением `NetworkUdpException` (`UDP resend margin must be positive and not exceed the maximum resend timeout`); клиент сообщает о том же исключении и подключается по TCP. Найдите `UdpResendTimeout` в основном конфиге, профилях, подконфигах, командных строках запуска и скриптах, чтобы доказать, что больше нигде она не используется.
+- **Шаги.** В каждом конфиге, профиле, подконфиге и командной строке, где задана `Network.UdpResendTimeout = <значение>`, напишите `Network.UdpResendMargin = <значение>` и добавьте `Network.UdpMaxResendTimeout = 5000`; основной конфиг, сохранявший значение по умолчанию, пишет `Network.UdpResendMargin = 150` и `Network.UdpMaxResendTimeout = 5000`, как четыре конфига примеров. Чтобы сохранить прежний фиксированный таймер, задайте обеим настройкам прежнее значение. Нативный код, который собирает `UdpTransportOptions`, задаёт `ResendMargin` и `MaxResendTimeout` вместо `ResendTimeout` и передаёт время прихода в `UdpOrderedChannel::HandleIncomingPayload()`. Пересоберите сервер и каждый клиент, затем перезапеките конфиги и ресурсы, чтобы у сервера и клиентов была общая новая версия совместимости.
+- **Данные, сеть и откат.** Сохранённые данные, `MigrationRule`, идентичность Managed ABI, протокол обновлятора и формат ресурсов не меняются. Имена настроек входят в генерируемую версию совместимости, поэтому клиент, собранный до этого изменения, отклоняется как устаревший и получает новую сборку через обновлятор; ручной маркер совместимости в `Common.h` не меняется, потому что формат UDP на проводе тот же. Откат движка требует вернуть в конфиги `Network.UdpResendTimeout` вместо двух новых настроек.
+- **Приёмка.** `NetworkUdp::AdaptiveResend` проверяет тайм-аут после первого замера, запас сверх устойчивой и быстрой круговой задержки, правило Карна, удвоение для отдельного пакета вплоть до предела, отказ для неверных границ и передачу через узкое место, которая отправляет каждый пакет один раз, тогда как равные границы отправляют очередь повторно. `NetworkUdp::OrderedChannel` покрывает односекундное ожидание до первого замера, а интеграционные тесты UDP-клиента и сервера работают на новых настройках.
+
+## 2026.1.225-dev - 2026-12-16
+
+### Исправлено
+
+- Сервер подбирает размер каждого ответа обновлятора по тому, как быстро до клиента дошёл предыдущий, чтобы ответ уходил за четверть `ServerNetwork.ClientPingTime`. Раньше каждый ответ занимал весь `Network.UpdateFileMaxPortionSize`; на канале, который не успевал доставить такой ответ за интервал пинга, пинг сервера ждал за ним, и сервер отключал скачивающего клиента по `PingTimeout`. Первый ответ соединения проверяет канал размером 16 КиБ (`ServerConnection::UPDATE_PORTION_PROBE_SIZE`), а ограничение размера остаётся между этим размером и `Network.UpdateFileMaxPortionSize`. Нативный API: `ServerConnection::TakeUpdatePortionSize()`.
+
+### Миграция
+
+- Миграция проекта не требуется. Сообщения протокола и настройки не изменились, а клиент и раньше дозапрашивал остаток диапазона после более короткого ответа, поэтому уже установленные клиенты скачивают обновление через исправленный сервер без обновления клиента. `Network.UpdateFileMaxPortionSize` остаётся верхней границей ответа; на быстром канале ответы достигают её за несколько запросов.
+
+## 2026.1.224-dev - 2026-12-16
+
+### Исправлено
+
+- При загрузке карты по кадрам клиент отвечает на пинги и обрабатывает ответы даже за отложенными игровыми сообщениями. Загрузка дольше интервала пинга не обрывает соединение, пока клиент продолжает обслуживать сеть.
+
+### Миграция
+
+- Миграция проекта не требуется. Формат сообщений, настройки тайм-аутов и порядок игровых сообщений не изменились.
+
+## 2026.1.223-dev - 2026-12-16
+
+### Исправлено
+
+- `Client.Language`, сохранённый в локальном конфиге (`LocalSettings.focfg`), применяется, только если его объявляет `Baking.BakeLanguages`. Раньше клиент принимал любой сохранённый код без проверки, поэтому код, которого нет в сборке (например, переименованный в проекте), запускал клиент вообще без текстов. Теперь клиент пишет в лог `Saved language '<code>' is not baked, using '<code>'` и переходит на первый язык `Baking.BakeLanguages`. Значение `--Client.Language` из командной строки по-прежнему переопределяет локальный конфиг и не проверяется.
+
+### Миграция
+
+- Миграция проекта не требуется: сохранённый язык, который собирает сборка, применяется как раньше. Проект, переименовывающий или убирающий код языка, по-прежнему переписывает сохранённый код в своём стартовом хуке, чтобы сохранить выбор игрока; без этого игрок получает первый язык `Baking.BakeLanguages`.
+
+## 2026.1.222-dev - 2026-12-16
+
+### Добавлено
+
+- Клиентская настройка `View.DepartedMapRetainTime` (миллисекунды, по умолчанию `0`). При положительном значении смена карты не уничтожает покидаемую карту, а сохраняет её как покинутую: её сущности продолжают двигаться по полученным путям и проигрывать анимации, камера остаётся там, где её последний раз видел игрок, `OnScreenScroll` для неё не вызывается, а выбранный персонаж на ней начинает обычное затухание. Движок уничтожает её, когда после `PlaceToGameComplete` истекает время удержания, при следующей смене карты, при отключении и при завершении работы.
+- Клиентские `Game.HasDepartedMap`, `Game.DepartedMap`, `Game.ReleaseDepartedMap()`, `Map.IsDeparted()` и `Critter.IsOnDepartedMap()`. Обработчик отличает покинутую карту и её существ от текущих, даже если у них один ID сущности, а скрипт рисует покинутую карту через `Map.DrawMap()` для живого перехода и может завершить удержание раньше; карта уничтожается перед своей следующей обработкой, вне скриптового вызова. Нативный API: `ClientEngine::GetDepartedMap()`, `ClientEngine::ReleaseDepartedMap()`, `MapView::MarkDeparted()` и `MapView::IsDeparted()`.
+- Клиентская настройка `View.MapArrivalFrameBudget` (миллисекунды на кадр, по умолчанию `0`). При положительном значении клиент создаёт статические предметы прибывающей карты и разбирает сообщения до её `PlaceToGameComplete` с этим сроком на кадр или столько, сколько занял остаток более медленного кадра, поэтому долгая загрузка карты распределяется на несколько кадров, а покинутая карта и интерфейс продолжают анимироваться. Сообщения после смены карты ждут, пока карта не получит все статические предметы, и после этого срабатывает `OnMapLoad`. Нативный API: `MapView::StartStaticDataLoading()`, `MapView::ContinueStaticDataLoading()`, `MapView::IsStaticDataLoading()` и `ClientConnection::SetInboundDeadline()`.
+- Документация: руководство по клиентскому runtime описывает [покинутую карту](../explanation/runtime/client.md#покинутая-карта) и [бюджет прибытия на карту](../explanation/runtime/client.md#бюджет-прибытия-на-карту).
+
+### Изменено
+
+- `ClientEngine::CleanupSpriteCache()` чистит `CritterFramesCache`, только когда нет ни текущей, ни покинутой карты, потому что представления существ на карте заимствуют из него кадры.
+- `MapView::LoadStaticData()` заменён на `StartStaticDataLoading()` и `ContinueStaticDataLoading()`. `Net_OnLoadMap` теперь читает пользовательские сущности локации и карты до создания статических предметов, а `OnMapLoad` в любом случае срабатывает после статических предметов.
+
+### Исправлено
+
+- Ход, завершившийся на покинутой карте, больше не сообщает серверу о прибытии. Если выбранный персонаж шёл в момент ухода с карты на глобальную, конец этого хода на удерживаемой карте вызывал `No current map` в `ClientEngine::Net_SendMoveFinished`, а после перехода на другую карту называл существо покинутой карты на новой.
+
+### Миграция
+
+- Изменения контента, скриптов и сохранённых данных не требуются: при значении по умолчанию `View.DepartedMapRetainTime = 0` смена карты, как и прежде, сразу уничтожает карту. Проект, включающий удержание, проверяет свои обработчики событий отрисовки карты, событий анимации существ и обратных вызовов сущностей карты: теперь они вызываются и для покинутой карты и её существ, пока `Game.CurMap` уже новая карта; покинутая копия выбранного персонажа имеет тот же ID сущности, что и новый выбранный персонаж.
+- Нативный код, вызывавший `MapView::LoadStaticData()`, вызывает `StartStaticDataLoading()`, а затем `ContinueStaticDataLoading(std::nullopt)`. Проект, включающий `View.MapArrivalFrameBudget`, проверяет свои покадровые обработчики на `Game.CurMap` без выбранного персонажа и с частью статических предметов между `OnPreLoadMap` и `OnMapLoad`.
+
+## 2026.1.221-dev - 2026-12-15
+
+### Исправлено
+
+- Тест прогресса серверного агента ждёт, пока скрипт сообщит прогресс: операция становится выполняемой чуть раньше сообщения, и проверка падала на медленном раннере. Тест пакетного агента объявляет пустой пакет ресурсов: сборка с отладочным выводом AngelScript читает список пакетов до первого этапа.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.220-dev - 2026-12-15
+
+### Исправлено
+
+- Исходники интерфейса агентов из `2026.1.218-dev` приведены к форматированию репозитория, и проверка форматирования проходит.
+- Значения JSON, созданные из другого значения JSON, объявляются пустыми скобками и присваиваются. Фигурные скобки давали массив из одного элемента на Clang 20 и новее, из-за чего `app.info` и тесты инструментов агента падали. Управляемые пробы build-tools подменяют `AgentTools`, а охранник настроек тестов viewer очищает и `ListWidth`.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.219-dev - 2026-12-15
+
+### Исправлено
+
+- `AgentHost::RegisterTool` регистрирует инструмент без схемы входа на любом компиляторе. Схема по умолчанию — пустой объект, которому добавляется ключ `type`; прежняя инициализация фигурными скобками давала массив на libstdc++ и отклоняла `app.info`.
+- Страница выведенного из эксплуатации русского маршрута `Examples/AiControlSample/README.ru.md` удалена: язык её отрисовки не мог совпасть с локалью маршрута, и проверка отрисованной документации падала.
+
+### Миграция
+
+- Изменений в проектах, контенте и сохранённых данных не требуется.
+
+## 2026.1.218-dev - 2026-12-13
+
+### Добавлено
+
+- Интерфейс агентов для каждой включённой роли приложения ([ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md)). Agent host, принадлежащий движку (`Source/Common/AgentHost.h/.cpp`, класс `AgentHost`), говорит на FOnline Agent Protocol `fonline-agent/1`: NDJSON JSON-RPC 2.0 поверх TCP на loopback с handshake `initialize`, `ping`, `status`, `tools/list`, `tools/call`, `operations/get`, `operations/cancel`, `resources/list`, `resources/read` и `events/read`. Tools объявляют один scope (`observe`, `control`, `develop`, `operate`) и контекст выполнения (`Immediate`, `MainLoop`, `Worker`); вызовы становятся операциями с прогрессом, отменой и событиями завершения; вызовы `develop` и `operate` аудируются до выполнения, вызовы `operate` требуют причину и ограничены по частоте для каждой метки токена (`-32006`), а нативная политика вызовов (`AgentHost::SetCallPolicy`, тип `AgentCallPolicy`) может отклонить любой вызов с причиной (`-32003`) до аудита и выполнения. Встроенные tools: `app.info`, `app.status` и `app.log` (последние 256 строк лога) на каждом host; `app.settings` (текущие значения, `Server.DbStorage` и имена, похожие на секретные, замаскированы) и деструктивный `app.quit` с `dryRun` на host каждого приложения, `control` у клиентов, mapper и viewers (кроме встроенных клиентов) и `operate` у сервера, без него, если маска сборки не содержит этот scope; `frontend.capture` (PNG цели отрисовки сцены, а во viewers — цели предпросмотра, inline или под `Common.UserWritablePath`), `frontend.window` и `frontend.window_set` на host клиента, mapper и viewers; `client.state` на host клиента и mapper и `frontend.input` (упорядоченные события мыши, колеса, клавиш и текста через `ClientEngine::ProcessInputEvent`) на host клиента; `mapper.maps`, `mapper.open`, `mapper.select`, `mapper.place`, `mapper.delete` и `mapper.save` у mapper; `viewer.state` и `viewer.select` у viewers анимаций, частиц и геометрии; `baker.status` и `baker.cancel` у Baker; `server.status`, `server.players`, `server.maps` и `server.entity` на сервере. Канонический контракт — `BuildTools/AgentProtocol.json`, из которого `BuildTools/docs_agent_protocol.py` генерирует [справочник Agent Protocol](agent-protocol/index.md). Руководства: [Agent Protocol](../how-to/agent-protocol.md), [Встраивание agent host в приложения движка](../how-to/project/agent-host.md) и [Подключение ИИ-клиентов через MCP gateway агентов](../how-to/project/agent-mcp.md).
+- Параметр CMake `FO_AGENT_INTERFACE_ROLES` (строка, по умолчанию пустая) с записями `Role[:scopes]`, разделёнными пробелами или точками с запятой, по ролям `Client`, `Server`, `Mapper`, `Viewers` и `Baker`. На Windows, Linux и macOS он устанавливает `FO_HAVE_AGENT_INTERFACE`, `FO_HAVE_AGENT_<ROLE>` и `FO_AGENT_<ROLE>_SCOPES` (observe `1`, control `2`, develop `4`, operate `8`; `observe` добавляется всегда) и линкует новую `AgentLib` в перечисленные клиентскую, серверную и baker-библиотеки. `Mapper` и `Viewers` требуют `Client`; неизвестная роль или scope либо роль, указанная дважды, прерывают конфигурацию. `Baker` охватывает Baker, ASCompiler и ManagedScriptBaker.
+- Группа настроек `Agent` в наборах настроек клиента и сервера: `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.EmbeddedIndex` (только для чтения), `Agent.EndpointDir`, `Agent.Tokens`, `Agent.Scopes`, `Agent.AuditFile`, `Agent.AuditEveryCall`, `Agent.OperateCallsPerMinute`, `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` и `Agent.ReportFile`.
+- Клиентские и серверные скриптовые методы `Game.AgentAvailable`, `Game.AgentRegisterTool`, `Game.AgentRegisterResource`, `Game.AgentPublishResource`, `Game.AgentPushEvent`, `Game.AgentReportProgress`, `Game.AgentCompleteOperation`, `Game.AgentFailOperation`, `Game.AgentIsCancelRequested`, `Game.AgentGetCallInfo`, `Game.AgentSetReady` и `Game.AgentGetStatus` (`Client_Game_Agent*` и `Server_Game_Agent*`).
+- Agent host сервера: `ServerEngine::GetAgentHost()`, создаётся в конструкторе, запускается в `InitDoneJob`, останавливается в `Shutdown` до `OnFinish` и освобождается после него. Вызовы main loop выполняются в задаче пула воркеров нового типа `WorkerJobType::Agent`, которую пул никогда не удерживает, поэтому агенты продолжают работать, пока симуляция на паузе. `server.status` возвращает `sessionState`, `simulationPaused` и статистику, снимаемую раз в секунду; `server.players`, `server.maps` и `server.entity` читают игроков без сетевых адресов, карты с их счётчиками и нестандартные текстовые свойства одной сущности, маскируя значения свойств с именами по `Common.SecretSettingTokens`, и сами берут покрытие каждой сущности в задаче агента.
+- Agent host клиента: `ClientEngine::GetAgentHost()`, создаётся до инициализации клиентских модулей, запускается после неё, обслуживается раз в кадр перед `OnLoop` и освобождается после `OnFinish`. Mapper создаёт свой host с ролью `Mapper` и обслуживает вызовы main loop в `MapperEngine::MapperMainLoop` перед `OnLoop`. Viewers анимаций, частиц и геометрии создают движок с новым `ClientAgentRole::Viewer`, поэтому их скрипты не видят host, и запускают host роли `Viewers` через `ClientEngine::StartViewerAgentHost`, когда viewer создан; каждый кадр обслуживает вызовы main loop до отрисовки. Без роли `Viewers` они выбрасывают `AgentInterfaceException` (`Agent.Enabled is set, but this build does not compile the agent interface into the viewers role`) при запуске, если установлен `Agent.Enabled`. Серверные приложения дают каждому встроенному клиенту `Agent.EmbeddedIndex`, начиная с единицы; фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`.
+- Декларативные tools Managed C# в CoreScripts (`Source/Scripting/Managed/CoreScripts/AgentTools.cs`): `AgentToolAttribute` и `AgentToolScope` превращают статический метод сборки роли в tool, схема входа которого строится из параметров, `AgentToolArgAttribute` описывает и сужает один аргумент, параметр `AgentToolCall` получает вызов, возвращаемое значение сериализуется с именами членов в camelCase, а `AgentToolException` завершает операцию ошибкой как ожидаемый исход. `Initializator.Initialize` проверяет объявления до инициализаторов модулей и регистрирует их после них, если `Game.AgentAvailable` равно `true`; неверное объявление останавливает инициализацию с `InvalidOperationException`. См. [Объявление tools атрибутами в Managed C#](../how-to/project/agent-host.md#объявление-tools-атрибутами-в-managed-c).
+- `RegisterAgentAppTools` (`AgentHost.h`) регистрирует `app.settings` и `app.quit` на host приложения; `GlobalSettings::IsSecretSettingName` стал публичным, а `GlobalSettings::CollectSettingTexts` возвращает все настройки текстом с замаскированными секретными значениями; `ClientEngine::CaptureScreen` возвращает последний завершённый кадр, усреднённый до максимальной стороны, и обслуживает `Game.SaveScreenshot` и `Game.CaptureScreenshot`; `ClientEngine::CaptureTexture` делает то же для любой текстуры отрисовки.
+- Пакетные приложения роли `Baker` ([руководство](../how-to/project/agent-host.md#пакетные-приложения)): при заданном `Agent.ReportFile` Baker, ASCompiler и ManagedScriptBaker пишут отчёт о запуске в формате JSON lines (заголовок `report`, строки `event` в форме событий host, одна строка `result` со `status` `succeeded`, `failed` или `cancelled`, счётчиками диагностик и сводкой), сбрасывая его на диск построчно; строки компиляторов вида `file(line[,column]): error|warning [code]: text` становятся событиями `diagnostic`. Baker с `Agent.Enabled` поднимает живой host с `baker.status`, `baker.cancel` (разрушительный, `dryRun`) и событиями `baker.progress` и `baker.finished`. Сборка без роли `Baker` выбрасывает `AgentInterfaceException`, когда какая-либо из этих настроек его запрашивает. Новый native API: `AgentReport`, `ParseAgentDiagnostic` и `MakeAgentLogEvent` (`AgentHost.h`), `BatchAppAgent` (`Source/Tools/BatchAppAgent.h`), а также `MasterBaker::SetProgressCallback` с `MasterBakerProgress`, `MasterBaker::RequestCancel` и `MasterBaker::GetFailureMessage`. Шлюз добавляет `fo_report` для отчётов о запуске и стандартную роль запуска `baker`.
+- Защита релиза `BuildTools/agent_release_guard.py`: `config --cmake-cache <file> --allow <roles|none>` отвергает конфигурацию, чей `FO_AGENT_INTERFACE_ROLES` превышает разрешённые роли и scopes, а `binaries <paths> --expect <roles|none>` отвергает упакованные бинарники, чей маркер сборки агентов отличается от ожидаемых ролей, или любой host в поставляемом клиенте; пути без единого бинарника тоже не проходят. Каждый бинарник, который линкует host, несёт маркер `FONLINE-AGENT-INTERFACE roles=<Role>=<mask>+...;`, который идентичность host также сообщает как `buildMarker`. См. [Host вне поставляемых клиентов](../how-to/project/agent-host.md#host-вне-поставляемых-клиентов).
+- `AgentInterfaceException`, объявленное в каждой сборке, и `tcp_server::local_port()`, который сообщает привязанный порт, включая выбранный системой после прослушивания порта `0`.
+- `BuildTools/agent_client.py` (эталонный клиент), `BuildTools/agent_mcp` (MCP gateway, который создаёт по одному MCP tool на каждый tool приложения и запускает каждую роль приложения), `Examples/AgentSample` (нейтральный к проекту пример host и smoke), домен contract diff `agent-protocol` и их тесты.
+- Решение записано в [ADR-0007](../contributing/decisions/0007-agent-interface-for-engine-applications.md).
+
+### Изменено
+
+- Серверное чтение изображений (`Game.LoadImage`, `ServerImage.GetSize`, `ServerImage.GetColor`) описано в разделе [Чтение собранных изображений на сервере](../how-to/content/image-format.md#read-baked-images-on-the-server); поведение не изменилось.
+- Описание `Common.FatalOnReportedError` называет запуски под управлением агентов вместо запусков AI-control; сама настройка не изменилась.
+- Инвентарь native-codegen `ApiContract` меняется с `SymbolCount=2603` на `2633` с новым `InventorySha256` (добавлены 24 скриптовых метода агентов и 15 настроек `Agent.*`, удалены 9 скриптовых методов AiControl).
+- `MasterBaker` больше не перемещается конструктором, потому что хранит флаг отмены; создавайте его на месте.
+
+### Исправлено
+
+- WebSocket-сервер отклоняет рукопожатие клиента, который не запросил подпротокол `binary`. `NetworkServer_WebSockets::OnValidate` выбирает подпротокол перегрузкой с `error_code` и возвращает `false` с предупреждением, где указан адрес клиента, поэтому клиент получает ответ HTTP 400, а `OnFail` сообщает об отклонённом рукопожатии. Раньше бросающая перегрузка выбрасывала `Selected subprotocol was not requested by the client` из `_server.run()`, и `Run()` через `report_and_continue` перезапускал весь цикл ввода-вывода на каждого такого клиента, не записывая его адрес. Клиенты, запросившие `binary`, принимаются как прежде. Маркер совместимости не менялся: соответствующий клиент ведёт себя так же.
+
+### Удалено
+
+- Клиентский listener и протокол AiControl: параметр CMake `FO_AI_CONTROL`, определение компиляции `FO_HAVE_AI_CONTROL`, `Source/Client/AiControlListener.h/.cpp` (`AiControlListener`, `AiControlListenerConfig`, `AiControlCommand`, `AiControlCommandResult`, `AiControlCommandHandler`, `AiControlException`), `ClientEngine::GetAiControl()`, клиентские скриптовые методы `Game.AiControlAvailable`, `Game.AiControlStart`, `Game.AiControlStop`, `Game.AiControlIsRunning`, `Game.AiControlPullCommand`, `Game.AiControlSetObservation`, `Game.AiControlPushEvent`, `Game.AiControlCompleteCommand` и `Game.AiControlGetStatus`, а также модульные тесты `AiControlListener*`.
+- Инструменты AiControl: `BuildTools/ai_control_client.py`, `BuildTools/ai_control_mcp`, `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py`, `Docs/generated/ai-control-protocol.json`, домен contract diff `ai-control-protocol` и исполняемые файлы `Examples/AiControlSample`. Старые адреса документации остаются указателями legacy route.
+
+### Миграция
+
+Записи ниже относятся к каждому проекту, который использовал что-либо, появившееся вместе с AiControl listener в `2026.1.133-dev` или позже, начиная с этой версии и до текущей. Они заменяют поверхность за один шаг: старых имён не остаётся, и каждое старое использование падает при конфигурации, компиляции, запекании или подключении. Маркер сетевой совместимости не меняется (`FO_COMPATIBILITY_VERSION` прежний), сохранённые данные не меняются и `MigrationRule` не нужен, форматы ресурсов не меняются; метаданные каждой роли меняются, поэтому пересоберите все роли и перезапеките все ресурсы и конфиги из одной ревизии. Проекту, который никогда не использовал AiControl, нужно лишь объявить группу настроек `Agent` (запись 5) и пересобраться.
+
+- **1. Параметр CMake `FO_AI_CONTROL` и определение `FO_HAVE_AI_CONTROL` → `FO_AGENT_INTERFACE_ROLES` и определения ролей.**
+  - Было: `FO_AI_CONTROL` (`BOOL`, по умолчанию `OFF`) компилировал listener в клиентские сборки и сборки Mapper для Windows, Linux и macOS и устанавливал `FO_HAVE_AI_CONTROL=1`. Стало: `FO_AGENT_INTERFACE_ROLES` перечисляет роли; `FO_AI_CONTROL=ON` соответствует `Client Mapper` со всеми scopes, а `OFF` — пустому значению. Поставляемые клиенты по-прежнему ничего не несут: не включайте в их значение `Client`. Сервер и другие роли — новый выбор, а не перевод старого параметра.
+  - До: `SetOption(FO_AI_CONTROL ${PROJECT_AI_CONTROL})`. После: `if(PROJECT_AGENT_INTERFACE)` + `SetOption(FO_AGENT_INTERFACE_ROLES "Client Mapper Server")` + `endif()` или передача строкового параметра проекта. Native-проверки меняются с `#if FO_HAVE_AI_CONTROL` на `#if FO_HAVE_AGENT_CLIENT` (или `FO_HAVE_AGENT_SERVER`, `FO_HAVE_AGENT_MAPPER`).
+  - Обнаружение: `git grep -nE "FO_AI_CONTROL|FO_HAVE_AI_CONTROL"` по файлам CMake, presets, CI workflows и native-исходникам. `SetOption` и `SetOptionValues` останавливают конфигурацию сообщением `SetOption: FO_AI_CONTROL was removed. List the roles that carry the agent host in FO_AGENT_INTERFACE_ROLES as Role[:scopes] entries, for example Client; leave Client out of shipping clients` (или в форме `SetOptionValues:`). Не перечисляйте `Viewers` или `Baker` ради замены чего-либо: `Viewers` добавляет host только viewers, а `Baker` добавляет только отчёты пакетных запусков и host Baker. Запись кеша `-DFO_AI_CONTROL=ON` не отклоняется; CMake лишь перечисляет её под `Manually-specified variables were not used by the project`. `#if FO_HAVE_AI_CONTROL` молча компилируется как ложь, потому что неопределённый макрос равен `0`, поэтому для него единственное средство обнаружения — grep.
+- **2. Native API listener → `AgentHost`.**
+  - Было: `ClientEngine::GetAiControl()` возвращал `AiControlListener`; `RegisterCommandHandler(type, handler)` со слотами `AiControlCommand` (`TargetId`, `ItemId`, `AuxId`, `X`, `Y`, `ScreenX`, `ScreenY`, `IntArg`, `StringArg`, `Append`, `ParamsJson`) и `AiControlCommandResult {Success, Message}`; пустой тип был запасным обработчиком; обработчики выполнялись раз в кадр перед `OnLoop`. Стало: `ClientEngine::GetAgentHost()` или `ServerEngine::GetAgentHost()` возвращает `nptr<AgentHost>`, равный null, пока `Agent.Enabled` выключен. Каждый тип команды становится одним tool: `AgentToolDesc` (имя, заголовок, описание, группа, JSON-схема входа, один scope, контекст выполнения, флаги) и `AgentToolHandler`, который получает `AgentCall` (`OperationId`, `ToolName`, `ArgumentsJson`, `ActorJson`, `Reason`, `TokenLabel`, `DryRun`) и возвращает `optional<AgentToolResult>` (`Success`, `ResultJson`, `Error`); пустой результат оставляет операцию выполняющейся до `CompleteOperation`. Запасного tool нет: неизвестное имя tool host отклоняет с `-32004` (`Tool not found: <name>`). Tools `MainLoop` сохраняют прежний момент выполнения раз в кадр перед `OnLoop`. `AiControlException` становится `AgentInterfaceException`. Полный пример `ClientInitHook` есть в [руководстве по agent host](../how-to/project/agent-host.md#register-tools-natively).
+  - Обнаружение: `git grep -nE "AiControl(Listener|ListenerConfig|Command|CommandResult|CommandHandler|Exception)|GetAiControl\(|AiControlListener\.h"` по `SourceExt/` и другому native-коду. Компилятор останавливается на отсутствующем заголовке `AiControlListener.h` или отсутствующем члене `GetAiControl` (MSVC `C1083`/`C2039`, Clang `file not found`/`no member named 'GetAiControl'`).
+- **3. Клиентские скриптовые методы `Game.AiControl*` → `Game.Agent*`.**
+  - `Game.AiControlAvailable` → `Game.AgentAvailable` (теперь `true` только когда роль скомпилирована и `Agent.Enabled` запустил host, а не просто при компиляции). `Game.AiControlStart(host, port, token, maxQueuedCommands, maxEvents)` и `Game.AiControlStop()` → удалены; движок запускает и останавливает host по настройкам `Agent.*` (запись 5). `Game.AiControlIsRunning()` → `Game.AgentAvailable`. `Game.AiControlSetObservation(json)` → один раз `Game.AgentRegisterResource(uri, descriptorJson)`, затем `Game.AgentPublishResource(uri, json)` с полным документом. `Game.AiControlPushEvent(json)` → `Game.AgentPushEvent(topic, dataJson)` с явной темой через точку. `Game.AiControlPullCommand(...)` и `Game.AiControlCompleteCommand(commandSeq, success, message)` → по одному `Game.AgentRegisterTool(name, descriptorJson, handler)` на тип команды, чей `handler(uint64 operationId, string argumentsJson)` завершает вызов через `Game.AgentCompleteOperation(operationId, resultJson)` или `Game.AgentFailOperation(operationId, error)`. `Game.AiControlGetStatus()` → `Game.AgentGetStatus()`.
+  - Инварианты: обработчики по-прежнему выполняются в потоке клиентского цикла между вызовами скриптов; наблюдения и события по-прежнему JSON-объекты; каждая принятая команда или вызов по-прежнему завершается ровно один раз. Изменилось: слоты команд больше не декодируются, поэтому tool объявляет свои аргументы в `inputSchema`, а host проверяет их до вызова обработчика; прежняя последовательность команды `uint32` становится id операции `uint64`.
+  - Серверная роль получает те же методы (`Server_Game_Agent*`).
+  - Обнаружение: `git grep -nE "Game\.AiControl[A-Za-z]+"` по скриптам AngelScript и Managed C#. Компиляция AngelScript останавливается с `No matching symbol '<name>'` или `'<name>' is not a member of '<type>'`; Managed C# — с `CS0117` (`'Game' does not contain a definition for 'AiControlStart'`). Полный скриптовый tool есть в [руководстве по agent host](../how-to/project/agent-host.md#register-tools-from-scripts).
+- **4. Строковый протокол AiControl → `fonline-agent/1`.**
+  - Старые методы → новые: `auth` → `initialize` с `protocolVersion` `fonline-agent/1`, запрошенными `scopes` и секретом в `params.token` (один раз на соединение); `ping` → `ping`; `status` → `status` или tool `app.status`; `observe` → `resources/read` ресурса проекта, заменившего наблюдение; `events` → `events/read` с курсором последовательности, фильтрами тем и `waitMs`; `act` → `tools/call` tool проекта, заменившего тип команды, затем `operations/get` или события `operation.*`. События `command_completed` → результаты операций и `operation.completed`; события `runtime_exception` → `app.log`. Порт по умолчанию `43011` убран: `Agent.Port = 0` выбирает свободный порт, о котором сообщает endpoint-файл в `Agent.EndpointDir`. Алиасов нет: старый клиент получает ошибки JSON-RPC, потому что первым должен идти `initialize`.
+  - Обнаружение: `git grep -nE "\"method\"\s*:\s*\"(auth|observe|act)\"|43011|FONLINE_AI_TOKEN"` по инструментам и тестам проекта. Подробности wire: [методы Agent Protocol](agent-protocol/methods.md).
+- **5. Проектные настройки `AiControl.*` → группа движка `Agent`.**
+  - Проекты объявляли собственные настройки (`///@ Setting` с именами вроде `AiControl.Enabled`, `Host`, `Port`, `PortStride`, `Token`, `MaxQueuedCommands`, `MaxEvents`, `ObservationInterval`) и передавали их в `Game.AiControlStart`. Сопоставьте их с `Agent.Enabled`, `Agent.Host`, `Agent.Port`, `Agent.PortStride`, `Agent.Tokens` (`label:scope,scope:secret`; храните секрет в `$TARGET_ENV{NAME}` или `$TARGET_FILE{path}`), `Agent.MaxQueuedOperations` и `Agent.MaxEvents`; интервал наблюдения остаётся выбором проекта, когда вызывать `Game.AgentPublishResource`. Затем удалите проектные объявления и их ключи в конфигах.
+  - Каждый главный конфиг, перечисляющий настройки, должен объявить всю группу, с этими значениями по умолчанию, если проект не выбрал другие:
+
+    ```ini
+    Agent.Enabled = False
+    Agent.Host = 127.0.0.1
+    Agent.Port = 0
+    Agent.PortStride = 1
+    Agent.EmbeddedIndex = 0
+    Agent.EndpointDir =
+    Agent.Tokens =
+    Agent.Scopes = observe control develop operate
+    Agent.AuditFile =
+    Agent.AuditEveryCall = False
+    Agent.OperateCallsPerMinute = 30
+    Agent.MaxConnections = 4
+    Agent.MaxQueuedOperations = 64
+    Agent.MaxEvents = 2048
+    Agent.ReportFile =
+    ```
+
+  - Обнаружение: config baker пишет `Uninitialized server setting Agent.<Name>` и `Uninitialized client setting Agent.<Name>` для каждого отсутствующего ключа и завершается ошибкой `Main config baking error`. Оставшиеся ключи удалённой проектной настройки записываются в лог как `Unknown setting AiControl.<Name> = <value>`; найдите их через `git grep -nE "^\s*AiControl\." -- "*.fomain"`.
+- **6. Порты агентов встроенных клиентов переходят в движок.**
+  - Было: проектный `ClientStartupSettingsHook` вычислял порт для каждого встроенного клиента (например, базовый порт плюс индекс клиента) для `Game.AiControlStart`. Стало: сервер задаёт `Agent.EmbeddedIndex`, начиная с единицы, до вызова hook, а фиксированный `Agent.Port` смещается на `Agent.EmbeddedIndex * Agent.PortStride`; с `Agent.Port = 0` каждый host пишет `client-<pid>-<index>.json`. Удалите проектное вычисление портов; hook не должен записывать `Agent.EmbeddedIndex`. Держите `Agent.Enabled` выключенным в настройках viewers анимаций, частиц и геометрии, которые отклоняют его при запуске. Настройки и auth identity, которые hook задаёт для других целей, не затрагиваются.
+  - Обнаружение: проверьте `ClientStartupSettingsHook` на вычисление портов из `client_index`.
+- **7. Переименования BuildTools и примера.**
+  - `BuildTools/ai_control_client.py` → `BuildTools/agent_client.py`: команды `ping`, `status`, `observe`, `events`, `act` → `ping`, `status`, `read <uri>`, `events`, `call <tool> --arguments <json>`, а также `endpoints`, `info`, `tools`, `operation`, `cancel` и `resources`; переменная токена — `FONLINE_AGENT_TOKEN` (`--token-env` остаётся).
+  - `BuildTools/ai_control_mcp` → `BuildTools/agent_mcp`: запуск `python3 Engine/BuildTools/agent_mcp --project-root . ...`; проектные модули импортируют `agent_mcp.registry` и `agent_mcp.schemas` вместо `ai_control_mcp.*`; `context.observe`/`context.act` становятся `context.read_resource`/`context.call`/`context.call_result`; tools приложений генерируются из каждого host, а профили, готовность и launch-рецепты задаются вызовами registry. См. [руководство по gateway](../how-to/project/agent-mcp.md), раздел «Проектные модули».
+  - `BuildTools/AiControlProtocol.json` → `BuildTools/AgentProtocol.json`; `BuildTools/docs_ai_control_protocol.py` → `BuildTools/docs_agent_protocol.py`; `Docs/generated/ai-control-protocol.json` → `Docs/generated/agent-protocol.json`; страницы справочника в `Docs/en/reference/agent-protocol/`; домен contract diff `ai-control-protocol` → `agent-protocol`; `Examples/AiControlSample` → `Examples/AgentSample` (`agent_sample.py`, `run_smoke.py`, `validate.py`).
+  - Обнаружение: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` по инструментам, задачам и CI проекта. Python падает с `No such file or directory` или `ModuleNotFoundError: No module named 'ai_control_mcp'`.
+- **8. Порядок и приёмка.** Обновите значение CMake (запись 1), перегенерируйте и пересоберите каждую роль, перенесите native-код (запись 2) и скрипты (запись 3), объявите группу `Agent` (запись 5), перезапеките конфиги и ресурсы, затем переведите инструменты (записи 4 и 7). Приёмка: конфигурация с `FO_AI_CONTROL` падает с сообщением выше; шаблоны grep ничего не находят; каждая роль компилируется и запекается; сборка для разработки отвечает на `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` для каждой включённой роли и каждого tool проекта; конфигурация поставляемого клиента без `Client` сообщает `Game.AgentAvailable == false`. Откат — полный возврат к предыдущей ревизии движка с её конфигами и сборками; смешанные наборы ресурсов не поддерживаются.
+- Менять проект, контент и сохранённые данные не нужно. Собственный WebSocket-клиент обязан указывать `binary` среди запрашиваемых подпротоколов.
+
+
+## 2026.1.217-dev - 2026-12-12
+
+### Изменено
+
+- Плоские существа и плоские динамические предметы рисуются полосами земли. `MapView` режет такую картинку на горизонтальные полосы, по одной на строку земли текущего кадра, и сортирует каждую полосу вместе со стоящими спрайтами строки, которую она покрывает. Поэтому часть трупа или добычи, лежащая перед стеной, статуей или аркой, больше не закрывается частями их картинки, нависающими над строками перед их гексом, а труп, упавший от камеры, по-прежнему не закрывает существ, стоящих на покрытых им строках. Новые `DrawOrderType::GroundCritter` (`20`) и `GroundItem` (`21`) сортируются в группе стоящих спрайтов перед стоящими предметами своей строки, а добыча лежит поверх трупа своей строки. `MapView::DrawHexCritter` рисует плоское существо полосами `GroundCritter` вместо одного спрайта `FlatCritter`, а `MapSpriteList::GetItemDrawOrder` называет `GroundItem` для динамического плоского предмета, а `MapView::DrawHexItem` рисует его, включая его копии `DrawMultihexLines` и `DrawMultihexMesh`, полосами `GroundItem`. Каждая полоса сохраняет исходный гекс, поэтому свет, опорная глубина, скрытие и запросы гекса сущности остаются как у целой картинки. Правило полос задают `MapSprite::SetGroundBand`, `GetClipY`, `GetClipMapY`, `IsClipYOrigin`, `GetGroundBandShifts` и `MapSpriteList::IsGroundBandDrawOrder`. `SpriteManager::DrawSprites` пересекает вертикальное отсечение с горизонтальным, пишет для полосы постоянную глубину и рисует картинку, которую нельзя резать, один раз через полосу в центре гекса. `MapView::GetItemAtScreen` учитывает вертикальное отсечение, а `MapView::GetCritterAtScreen` сравнивает плоское существо через полосу под указателем. Статичные плоские предметы, скриптовые спрайты `MapSpriteHolder` и значения существующих элементов `DrawOrderType` не меняются. Маркер совместимости не меняется: порядок — только клиентское представление.
+- Документация: руководство по рендерингу описывает [полосы земли плоских спрайтов](../explanation/rendering/index.md#полосы-земли-плоских-спрайтов), а руководства по представлению предметов и формату прототипов описывают динамический предмет с `DrawFlatten` как полосы земли.
+- Примеры задают наборы текстов прототипов. В MinimalMultiplayer клиент получает общедоступную коллекцию Items для названия сигнального контейнера. Исправлены переходы к разделам об отрисовке и временной совместимости.
+
+### Миграция
+
+- Изменения контента, скриптов и сохранённых данных не требуются. Проверьте видимый порядок: часть трупа или динамического плоского предмета на ближней экранной строке теперь рисуется поверх стоящего спрайта дальней строки, картинка которого нависает над ней, как это делает стоящий спрайт той ближней строки. Слой тумана, добавленный на `FlatCritter` или `FlatItemAfterLight`, рисуется до полос земли, поэтому трупы и добыча теперь ложатся поверх него; добавьте его на более поздний порядок, если он должен их покрывать. Нативный код, сравнивавший порядок рисования спрайта карты существа или предмета с `FlatCritter` или `FlatItemAfterLight`, теперь получает `GroundCritter` или `GroundItem`, а код, обходящий спрайты карты такой сущности, находит по спрайту на полосу через `HexView::GetExtraMapSprites`.
+
+- При обновлении конфигурации примера укажите Baking.ProtoTextPacks для используемых типов прототипов. Добавляйте Items в Baking.ClientTextCollections только при открытом содержимом всех записей. Пересоберите ресурсы сервера и клиента вместе. Миграция сохранений и протокола не нужна.
+
+## 2026.1.216-dev - 2026-12-11
+
+### Добавлено
+
+- Серверный `Critter.ObserversClientCall.<Name>(args...)` отправляет вызов `///@ RemoteCall Client` каждому наблюдателю существа: игрокам, чьи существа сейчас его видят, и зрителям его карты. Собственный игрок существа никогда не считается наблюдателем, участники его группы вне карты наблюдателями не являются, а существо без наблюдателей ничего не отправляет. AngelScript регистрирует его как `CritterObserversRemoteCaller`; Managed C# генерирует `ObserversClientCall => new RemoteCaller(this, true)` рядом с `PlayerClientCall`. В нативном коде `BaseEngine::SendRemoteCall` и `HandleOutboundRemoteCall` принимают `RemoteCallAudience` (`Owner` или `Observers`, `Source/Common/Common.h`), сервер доставляет `Observers` через новый `Critter::Broadcast_RemoteCall`, а аудитория наблюдателей без существа в роли вызывающей стороны выбрасывает `Observer remote call requires a critter caller`. Движок не фильтрует payload.
+- Серверный `Item.IsPublic()` сообщает `Item::CanSendItem(true)`: предмет не скрыт и лежит на гексе карты или в слоте существа, у которого записи `Critter.CritterSlotEnabled` и `Critter.CritterSlotSendData` равны `true`. Проект решает с его помощью, может ли payload для наблюдателей называть предмет.
+- Клиентское событие `Game.OnCritterItemMoved(Critter cr, Item? item, CritterItemSlot fromSlot, CritterItemSlot toSlot, bool localCall)`. `Net_OnCritterMoveItem` вызывает его после применения смены слота, о которой сообщил сервер, с `item`, равным null, когда этот клиент не может видеть предмет, и после этого снова обновляет представление существа; обновление публичного инвентаря его не вызывает. `Critter.MoveItemLocally` вызывает его один раз для перемещённого предмета с установленным `localCall`, а для предсказанного выбрасывания — с `toSlot`, равным `Outside`, пока предмет ещё находится в инвентаре.
+- Клиентский `Critter.FadeUp()` перезапускает появление существа на карте с полной прозрачности; для существа вне представления карты он ничего не делает.
+- Клиентский `Map.GetCrittersAtScreenPos(ipos pos, int32 extraRange)` возвращает каждое видимое существо карты, чей прямоугольник представления, расширенный на `extraRange`, содержит экранную позицию, сверху вниз и включая выбранное существо. Отрицательный `extraRange` выбрасывает `Extra range arg is negative`. Нативно: `MapView::GetCrittersAtScreen` и `MapView::IsCritterHit`.
+- Серверный нативный `MapManager::NextOffMapGroupRevision` берёт ревизии групп вне карты из одного монотонного счётчика движка.
+- Посаженные седоки: описание модели объявляет `Seat <bone>` и `SeatIk <seat> <chain> <target>`, тело седока — `IkChain <name> <start> <mid> <end>`, а клиентские скрипты вызывают `Critter.MountCritter(rider, seatBone)` / `Critter.UnmountCritter(rider)`, чтобы нарисовать собственную модель прикреплённого криттера на месте в том же кадре атласа и с той же тенью. Седок сохраняет анимацию, слои и колбэки; перечисленные конечности сгибаются к целям места двухкостным IK из ozz. `Critter.IsMounted()` сообщает состояние. Посадка кончается вместе с прикреплением.
+- `SteerBone <bone> <axis> <max-degrees>` поворачивает до шести костей вокруг собственной оси на угол руления, выведенный из курса, который модели ещё нужно довернуть; `Critter.GetSteerAngle()` сообщает его. `ModelAnimationRuntimePose` получает процедурные повороты в пространстве сустава, `SolveTwoBoneIk` и предел в восемь процедурных поворотов.
+- CMake-опция `FO_PERSISTENT_CRITTER_POSITION` (по умолчанию `ON`). При `OFF` сервер не хранит `Hex`, `HexOffset`, `Elevation` и `Dir` существа в базе данных и игнорирует ранее сохранённые значения при загрузке, поэтому движение существа больше не пишет обновление в базу на каждом шаге. Свойства остаются `Persistent`, поэтому загрузка текста и карт не меняется.
+- Флаг свойства `NoDataBase`: `Persistent`-свойство, которое документы базы данных и запись post-setter пропускают, а текст и карты по-прежнему его содержат (`Property::IsDataBaseStored`). Флаг тега `///@ ExportProperty` `CritterPosition` превращается в него по определению `FO_PERSISTENT_CRITTER_POSITION` при кодогенерации.
+
+### Изменено
+
+- Глобальная карта стала нейтральной группой вне карты. Переименования в скриптах: `Critter.TransferToGlobal()` в `TransferOffMap()`, `TransferToGlobalWithGroup(Critter[] group)` в `TransferOffMapWithGroup(Critter[] group)`, `TransferToGlobalGroup(Critter globalCr)` в `TransferToOffMapGroup(Critter groupCr)`, `GetGlobalMapCritterIds(uint64& revision)` в `GetOffMapGroupIds(uint64& revision)`, `SendGlobalMapGroupInfo()` в `SendOffMapGroupInfo()`, а серверные события `Game.OnGlobalMapCritterIn(Critter cr)` и `Game.OnGlobalMapCritterOut(Critter cr)` в `Game.OnOffMapCritterIn` и `Game.OnOffMapCritterOut`. Переименования Managed `Sync`: `WidenCritterWithGlobalMapGroup` в `WidenCritterWithOffMapGroup`, `WidenForTransferToGlobalBatch` в `WidenForTransferOffMapBatch` и `WidenForTransferToGlobalGroup` в `WidenForTransferToOffMapGroup` (каждый с обеими перегрузками), а `IsGlobalMapGroupSnapshotCurrent(cr, tripId, revision, memberIds)` в `IsOffMapGroupSnapshotCurrent(cr, revision, memberIds)`. Нативные переименования: `GlobalMapGroup` в `OffMapGroup`, `Critter::GetGlobalMapGroup`, `GetGlobalMapGroupIds` и `GetRawGlobalMapGroup` в `GetOffMapGroup`, `GetOffMapGroupIds` и `GetRawOffMapGroup`, `MapManager::TransferToGlobal` и `RegroupOnGlobalMap` в `TransferOffMap` и `RegroupOffMap`, клиентские `ClientEngine::GetGlobalMapCritter(s)` в `GetOffMapCritter(s)`. В остальном поведение переноса, перегруппировки, доставки и покрытия не меняется.
+- У группы вне карты нет идентификатора поездки. `OffMapGroup::AddMember(cr, revision)` и `RemoveMember(cr, revision)` принимают ревизию, которую `MapManager` берёт из монотонного счётчика движка, поэтому ревизия группы меняется при каждом изменении состава и никогда не равна ревизии, сообщённой ранее для этой или любой другой группы; неизменная ревизия `GetOffMapGroupIds` поэтому доказывает ту же группу с тем же составом. Существо без группы сообщает ревизию `0`. Переносы вне карты больше ничего не выделяют в singleton `Game`. Скриптовые исключения `Critter is not on global map` и `Global critter is not on global map` теперь звучат как `Critter is on a map` (`SendOffMapGroupInfo`) и `Group critter is on a map` (`TransferToOffMapGroup`), а нативные проверки называют `off-map group`, например `Critter has no off-map group`.
+- Серверный `Map.GetCritterOnHex(mpos hex, CritterFindType findType)` требует тип поиска и возвращает первое подходящее существо. Удалённый `Map.GetCritterOnHex(mpos hex)` предпочитал живое существо и при его отсутствии возвращал мёртвое.
+- Клиентский `Map.GetCritterAtScreenPos(pos, extraRange)` сохраняет точное попадание по пикселю; его повтор с расширенным диапазоном теперь пропускает только выбранное существо, потому что в движке нет состояния жизни, по которому можно пропускать мёртвых.
+- `Critter.IsPlayerOffline` — свойство `Common PublicSync`, не `Mutable`, которое поддерживает сервер: `true`, пока у управляемого игроком существа нет присоединённого игрока (`MarkIsForPlayer`, а также `DetachPlayer` после разрыва связи), и `false`, когда игрок присоединяется (`AttachPlayer` до установки связи) и когда `UnmarkIsForPlayer` снимает флаг игрока. Раньше это было клиентское свойство, которое устанавливали `AddCritter` и действия `Connect`/`Disconnect`. Клиентский `Critter.IsOffline()` сохраняет смысл.
+- Сообщение `CritterMoveItem` передаёт прежний и текущий слоты и id перемещённого предмета вместо действия и снимка предмета. Id равен нулю, когда получатель не владелец, а предмет не публичный; наблюдатель также получает публичный инвентарь существа. Совпадающие слоты обозначают обновление, которое сервер отправляет, когда предмет в слоте, отличном от `Inventory`, добавляется, удаляется или скрывается. Нативные `Critter::SendAndBroadcast_MoveItem(item, prevSlot)`, `Critter::Send_MoveItem(fromCr, item, prevSlot)` и `Player::Send_MoveItem(fromCr, movedItem, prevSlot)` теряют аргумент действия.
+- `AddCritter` больше не передаёт байт состояния и флаг отключения; клиент читает `IsPlayerOffline` из синхронизируемых свойств.
+- `CritterItemSlot` называет только `Inventory = 0` и `Outside = 255`. Настройки слотов `Critter.CritterSlotEnabled` (`true true`), `Critter.CritterSlotSendData` (`false true`) и `Critter.CritterSlotMultiItem` (`true false`) сохраняют значения по умолчанию и по-прежнему включают слот `1`, который проекты теперь называют сами.
+- `CritterFindType` стал обычным перечислением взаимоисключающих значений `Any = 0`, `Players = 1` и `NonPlayers = 2` вместо флагов `0x10` и `0x20`; `NonPlayers` — переименованный `Npc`, и каждый запрос существ фильтрует только по принадлежности игроку.
+- `EngineInfoMessage` сохраняет `None = 0` и `NetLoginScriptFail = 1048` — единственное значение, которое отправляет движок. Проекты объявляют значения, которые используют.
+- Сгенерированные enum свойств перенумерованы там, где удалённые свойства стояли перед другими значениями: 27 значений `CritterProperty` (например `Dir` с `10` на `9`, `ControlledByPlayer` с `19` на `15`, `VisualOffset` с `37` на `32`), 11 значений `ItemProperty` (например `TileLayer` с `45` на `44`, `DrawFlatten` с `47` на `46`, `Colorize` с `52` на `50`) и 6 значений `MapProperty` (от `MapDayColor` с `19` на `16` до `ManualScroll` с `23` на `20`). Значения `GameProperty`, `LocationProperty` и `PlayerProperty` сохраняют номера.
+- Mapper отказывается ставить существо на гекс, где у любого существа задано `PathfindingObstacle`, с ошибкой `Hex is already occupied by a critter that blocks pathfinding`; раньше он отказывал для гекса с любым немёртвым существом.
+- GUI сервера больше не показывает состояние существа в подписях и строке `Condition`.
+- Маркер совместимости меняется с `0 0 97` на `0 0 98`: меняются форматы `AddCritter` и `CritterMoveItem`, удаляется сообщение `CritterAction` и меняются enum свойств.
+- Анализатор sync-cover для Managed читает объявление extension method и для сокращённой формы вызова `receiver.Method()`: `[RequiresCover]` на параметре `this` требует покрытия получателя, `[PassesCover]` на `this` возвращает получателя, а `[return: ProvidesCover]`, `[return: ReturnsParent]` и `[return: ReturnsAncestor]` применяются к сокращённому вызову. Для сокращённой формы эти объявления игнорировались, поэтому её результаты считались непокрытыми. `[ProvidesCover]` на `this` по-прежнему учитывается только в статической форме `Helper(receiver)`. Это покрывает самопроверка анализатора `a reduced extension call keeps the cover contract of its declaration`.
+- Документация: страницы о runtime, сети, модели сущностей, картах и движении, рендеринге, безопасности исключений, тестировании, жизненном цикле, Managed C#, удалённых вызовах, формате карт, интерактивном Mapper и sync-cover описывают группы вне карты, удалённые вызовы наблюдателям, `OnCritterItemMoved`, `IsPlayerOffline` и отсутствие состояния жизни в движке. Страница клиентского runtime описывает idle-проигрывание 3D как выбор `OnCritterAnimationPlaybackInit` с `CritterAnimationFlags::Freeze`, что и делает исходный код; прежде она описывала заморозку по состоянию, которую исходный код уже не реализовал. Рецепты equip-slot и long-action и их исходники в `Examples/MechanicsSandbox` объявляют `CritterItemSlot::Main` и проектное свойство `Incapacitated`.
+
+### Удалено
+
+- Действия существ: `enum CritterAction` (`None = 0`, `MoveItem = 2`, `SwapItems = 3`, `DropItem = 5`, `Knockout = 16`, `StandUp = 17`, `Dead = 19`, `Connect = 20`, `Disconnect = 21`, `Respawn = 22`, `Refresh = 23`), серверный `Critter.Action(CritterAction action, int32 actionData, AbstractItem? contextItem)`, клиентский `Game.OnCritterAction(bool localCall, Critter cr, CritterAction action, int32 actionData, AbstractItem? contextItem)`, `NetMessage::CritterAction` (`91`) и нативные `Critter::Send_Action`, `Broadcast_Action`, `SendAndBroadcast_Action`, `Player::Send_Action`, `CritterHexView::Action` и `ClientEngine::Net_OnCritterAction` вместе с клиентским сбросом представления после смерти.
+- Состояние жизни: `enum CritterCondition` (`Alive = 0`, `Knockout = 1`, `Dead = 2`), свойство `Critter.Condition` и его правило `Property Critter Rename Cond Condition`, серверный `Critter.SetCondition(CritterCondition cond, CritterActionAnim actionAnim, AbstractItem? contextItem)`, серверные и клиентские `Critter.IsAlive()`, `IsKnockout()` и `IsDead()`, значения `CritterFindType` `NonDead = 0x01`, `Dead = 0x02`, `NonDeadPlayers = 0x11`, `DeadPlayers = 0x12`, `NonDeadNpc = 0x21` и `DeadNpc = 0x22`, `MovingState::NotAlive = 12` и нативный `MapView::GetNonDeadCritter`.
+- `CritterItemSlot::Main = 1`.
+- Идентификаторы поездок: `Critter.GlobalMapTripId` и `Game.LastGlobalMapTripId`.
+- Время суток: `Game.GlobalDayTime`, `Map.FixedDayTime`, `Map.DayColorTime` и `Map.DayColor`, правила `Property Map Rename CurDayTime FixedDayTime` и `Property Map Rename DayTime DayColorTime` и элементы управления временем суток в Mapper (numpad `+` и `-`, строка `Time` и кнопки `Time +1h` и `Time -1h` в Controls, `MapperEngine::ShiftDayTimeWithWrap`).
+- Данные представления предметов: `Item.PicInv`, `Item.NoHighlight` и правило `Property Item Rename IsNoHighlight NoHighlight`.
+- Уровни дистанции: `Critter.ShowCritterDist1`, `ShowCritterDist2` и `ShowCritterDist3`, события с `Critter.OnCritterAppearedDist1` по `OnCritterAppearedDist3` и с `Critter.OnCritterDisappearedDist1` по `OnCritterDisappearedDist3` и нативные группы видимости (`Critter::AddCrIntoVisGroup1`–`3`, `RemoveCrFromVisGroup1`–`3`).
+- 33 значения `EngineInfoMessage`: `NetWrongLogin = 1001`, `NetWrongPass = 1002`, `NetPlayerAlready = 1003`, `NetPlayerInGame = 1004`, `NetConnection = 1007`, `NetConnError = 1008`, `NetConnSuccess = 1010`, `NetHexesBusy = 1012`, `NetDisconnByDemand = 1013`, `NetConnFail = 1018`, `NetStartLocFail = 1020`, `NetStartMapFail = 1021`, `NetStartCoordFail = 1022`, `NetBdError = 1023`, `NetWrongNetProto = 1024`, `NetDataTransErr = 1025`, `NetNetMsgErr = 1026`, `NetSetProtoErr = 1027`, `NetLoginOk = 1028`, `NetDifferentLang = 1030`, `NetManySymbols = 1031`, `NetBeginEndSpaces = 1032`, `NetTwoSpace = 1033`, `NetBanned = 1034`, `NetNameWrongChars = 1035`, `NetPassWrongChars = 1036`, `NetFailToLoadIface = 1037`, `NetFailRunStartScript = 1038`, `NetLanguageNotSupported = 1039`, `NetKnockKnock = 1041`, `NetBannedIp = 1043`, `NetTimeLeft = 1045`, `NetBan = 1046`, `NetBanReason = 1047`, `KickedFromGame = 5000` и `ServerLog = 5001`.
+- Клиентский `Game.DrawMiniMap(int32 zoom, int32 x, int32 y, int32 w, int32 h)` и его нативные `ClientEngine::DrawMiniMap` и `LmapPrepareMap`.
+
+### Миграция
+
+- Область и порядок. Каждая запись ниже действует с этой версии, первой после `2026.1.215-dev`, и относится к backend AngelScript и Managed C# и к ролям сервера, клиента и Mapper на всех платформах; нативные расширения, вызывающие изменённые функции движка, затронуты там, где это указано. Сначала выполните записи о скриптах, метаданных и контенте, затем один раз для всех — запись о регенерации, пересборке и пересборке ресурсов. Старое использование каждого удалённого или переименованного скриптового символа не компилируется: AngelScript сообщает `'<Name>' is not a member of '<Type>'` для удалённого свойства или события (например `'Condition' is not a member of 'Critter'`), `No matching symbol '<Name>'` для удалённого метода или значения enum и `Identifier '<Enum>' is not a data type` для удалённого типа enum в объявлении; Managed C# сообщает `CS1061` или `CS0117` (`'<Type>' does not contain a definition for '<Name>'`) и `CS0246` для удалённых типов enum. Нативные вызовы не компилируются. Удалённые ключи свойств в авторских прототипах и картах прерывают сборку ресурсов или загрузку с `Failed to load unknown property <Key>` и затем `Failed to parse properties`, если проект не объявил такое свойство. Ключ сохранённого документа без свойства при загрузке игнорируется, поэтому сохранённые данные переживают обновление только через объявление проекта с тем же именем, типом и именами значений enum.
+- Описания моделей `LFMODINF` переходят на схему 6, маркер совместимости — на 0.0.97: пересоберите бейкер и runtime вместе и принудительно перезапеките все описания моделей. Правки существующих описаний не нужны; файлы схемы 5 отклоняются с `Unsupported baked model description schema`.
+- `Critter.GetBonePos` у модели, нарисованной внутри другой модели, проецирует через рисующий корень; смысл существующих вызовов не меняется, потому что так вложены только посаженные модели.
+- При значении по умолчанию `ON` миграция не требуется: хранение не меняется. Проект, выключивший опцию, не должен полагаться на позицию восстановленных существ карты; они загружаются в позиции по умолчанию, и проект размещает их явно.
+- Действия существ. Найдите использования по чувствительному к регистру шаблону `\bCritterAction\b` (он не совпадает с `CritterActionAnim`), а также `OnCritterAction`, `.Action(` у серверных существ, `Send_Action`, `Broadcast_Action` и `NetMessage::CritterAction` в скриптах и нативных расширениях. `Critter.Action(action, data, item)` был серверной рассылкой, вызывавшей клиентский `OnCritterAction` у собственного игрока существа и у каждого наблюдателя; сам движок также отправлял `MoveItem`, `SwapItems`, `DropItem` и `Refresh` при смене слотов, `Knockout`, `StandUp`, `Dead` и `Respawn` из `SetCondition` и `Connect` и `Disconnect` для игроков. Замените каждое проектное действие объявленным клиентским удалённым вызовом и отправьте его обеим аудиториям, до которых доходила рассылка, передавая id существа, потому что вызывающая сторона не сериализуется: объявите `///@ RemoteCall Client CritterActed(ident crId, int32 action, int32 actionData)`, замените `cr.Action(action, data, null);` на `cr.PlayerClientCall.CritterActed(cr.Id, action, data); cr.ObserversClientCall.CritterActed(cr.Id, action, data);` и перенесите тело обработчика `OnCritterAction` в `[[ClientRemoteCall]] void CritterActed(ident crId, int32 action, int32 actionData)` (Managed: `[ClientRemoteCall] internal static void CritterActed(ident crId, int action, int actionData)`), который начинается с `Critter? cr = Game.GetCritter(crId);` и завершается, если результат равен null. Сохраните номера действий как константы проекта или enum проекта (`///@ Enum <ProjectEnum> <Name> = <Value>`). Замените контекстный предмет его id и отправляйте его наблюдателям, только если для него `Item.IsPublic()` истинно, как делал движок; владелец может получить любой id. Клиентский обработчик больше не получает `localCall`: локально предсказанное действие — прямой вызов той же функции проекта. Действия со слотами переходят в `Game.OnCritterItemMoved` (запись ниже), а `Connect`/`Disconnect` — в `IsPlayerOffline` (запись ниже). Сброса представления после смерти больше нет: проект, который делал труп плоским после анимации смерти, задаёт `Critter.DrawFlatten` на сервере, а клиентский callback этого свойства пересортирует спрайт существа, либо вызывает `Critter.RefreshView()` на клиенте; появление при возрождении — это `Critter.FadeUp()`, а затем `Critter.RefreshView()`.
+- Состояние жизни. Найдите `CritterCondition`, `.Condition`, `SetCondition`, `IsAlive`, `IsDead`, `IsKnockout`, `NonDead`, `DeadNpc`, `DeadPlayers`, `CritterFindType::Dead`, `CritterFindType.Dead`, `NotAlive`, `GetNonDeadCritter` и ключ `Condition` в исходниках `.fopro`, `.foproto` и `.fomap`. У движка больше нет состояния жизни: поиск пути (`PathfindingObstacle`), плоская отрисовка (`DrawFlatten`), движение и видимость от него никогда не зависели, а `MovingState::NotAlive` никогда не выдавался, поэтому удалите ветви сравнения с ним. Проект, сохраняющий это состояние, объявляет его со старыми именами, что сохраняет и записанные значения, потому что значения enum хранятся по имени: `///@ Enum CritterCondition Alive = 0`, `///@ Enum CritterCondition Knockout = 1`, `///@ Enum CritterCondition Dead = 2` и `///@ Property Critter Common CritterCondition Condition Mutable Persistent PublicSync` (свойство движка было `Common Persistent` и доходило до клиентов в `AddCritter`; `PublicSync` заменяет этот путь). Базам, где ещё есть ключ `Cond`, нужно также `///@ MigrationRule Property Critter Rename Cond Condition`. Замените `cr.SetCondition(CritterCondition::Dead, anim, item);` на `cr.Condition = CritterCondition::Dead;` плюс уведомление проекта из предыдущей записи; запись уже имеющегося значения по-прежнему ничего не меняет. Замените `cr.IsAlive()`, `cr.IsKnockout()` и `cr.IsDead()` сравнениями со свойством проекта на обеих сторонах. Проект, которому не нужно сохранённое состояние, может объявить вместо этого любое другое свойство, как рецепт long-action делает с `///@ Property Critter Server bool Incapacitated Mutable`.
+- Типы поиска существ. `CritterFindType` сохраняет `Any` и `Players` и переименовывает `Npc` в `NonPlayers`; `Players` становится `1`, `NonPlayers` равно `2`, а удалённые значения сочетали их с фильтром жизни. Замените `CritterFindType::Npc` и `CritterFindType.Npc` на `NonPlayers`; проект, хранящий значение по имени, добавляет `///@ MigrationRule Enum CritterFindType Npc NonPlayers`. Обращайтесь к значениям по имени: сырые `16` и `32` или побитовое сочетание значений больше ничего не отбирают и сообщают `Unknown critter find type`. Замените `NonDead` на `Any`, `NonDeadPlayers` на `Players` и `NonDeadNpc` на `NonPlayers`, а также `Dead`, `DeadPlayers` и `DeadNpc`, затем отфильтруйте результат по свойству проекта, например `map.GetCritters(CritterFindType::Any)` с пропуском существ, у которых `Condition` равно `Dead`. Это относится к каждому запросу с `findType`: серверным `Critter.GetCritters`, `Game.GetCritters`, `Map.GetCritter`, `GetCritterOnHex`, `GetCritters`, `GetCrittersInPath`, `GetCrittersInRadius`, `GetCrittersOnHex`, `GetCrittersWhoSeeHex` и `GetCrittersWhoSeePath`, клиентским `Game.GetCritters`, `Map.GetCritterInRadius`, `GetCritterOnHex`, `GetCritters`, `GetCrittersInPath`, `GetCrittersInRadius`, `GetCrittersOnHex` и `GetCrittersWithBlockInPath` и к `Game.GetCritterOnHex` и `GetCrittersOnHex` в Mapper. Найдите типы поиска, построенные из чисел (приведения `CritterFindType(`, `0x01`, `0x02`, `0x11`, `0x12`, `0x21`, `0x22`): компилятор их принимает, но движок принимает только именованные значения, поэтому замените каждое именованным значением и фильтром проекта.
+- `Map.GetCritterOnHex`. Замените серверный `map.GetCritterOnHex(hex)` на `map.GetCritterOnHex(hex, CritterFindType::Any)`, если подходит любое существо. Чтобы сохранить прежнее предпочтение живого существа, возьмите `map.GetCrittersOnHex(hex, CritterFindType::Any)` и выберите первое существо, не мёртвое по свойству проекта, а иначе первое. Старые вызовы не компилируются с `No matching signatures to 'Map::GetCritterOnHex(mpos)'` в AngelScript и `CS7036` в Managed C#.
+- Выбор на экране. `Map.GetCritterAtScreenPos(pos, extraRange)` сохраняет сигнатуру; его повтор теперь возвращает мёртвое существо там, где раньше пропускал его, поэтому результаты меняются только для попадания расширенным диапазоном в существо, которое проект считает мёртвым. Чтобы по-прежнему пропускать такие существа, вызовите `Map.GetCritterAtScreenPos(pos)` для точного попадания и, если он вернул null, переберите `Map.GetCrittersAtScreenPos(pos, extraRange)` сверху и возьмите первое существо, которое не является `Game.Chosen` и не мёртво по свойству проекта.
+- `CritterItemSlot::Main`. Найдите `CritterItemSlot::Main`, `CritterItemSlot.Main`, значение `Main` у ключей `CritterSlot` в авторском контенте и нативные использования. Объявите `///@ Enum CritterItemSlot Main = 1` один раз в скриптовых метаданных проекта (в исходнике AngelScript или Managed C# пакетов сервера, клиента и Mapper; это показывает рецепт EquipSlot в `Examples/MechanicsSandbox`), после чего код и контент компилируются и собираются без изменений. Без объявления скрипты не компилируются, авторское `CritterSlot = Main` прерывается с `Error parsing property CritterSlot`, а сохранённый предмет в слоте `Main` не загружается с `Unable to load property CritterSlot`, потому что значения enum хранятся по имени. Нативный код использует локальную константу, например `constexpr CritterItemSlot MAIN_SLOT {static_cast<CritterItemSlot>(1)};`. Номер `1`, настройки слотов и поведение экипировки не меняются; не придавайте номеру `1` другой смысл.
+- Группы вне карты. Переименуйте каждое использование по парам из раздела «Изменено» в скриптах (`TransferToGlobal`, `TransferToGlobalWithGroup`, `TransferToGlobalGroup`, `GetGlobalMapCritterIds`, `SendGlobalMapGroupInfo`, `OnGlobalMapCritterIn`, `OnGlobalMapCritterOut`), в вызовах Managed `Sync` (`WidenCritterWithGlobalMapGroup`, `WidenForTransferToGlobalBatch`, `WidenForTransferToGlobalGroup`, `IsGlobalMapGroupSnapshotCurrent`) и в нативных расширениях (`GlobalMapGroup`, `GetGlobalMapGroup`, `GetRawGlobalMapGroup`, `GetGlobalMapCritter`, `RegroupOnGlobalMap`); аргументы, требования покрытия и результаты не меняются. Удалите аргумент `tripId` у `IsGlobalMapGroupSnapshotCurrent` и каждое чтение `Critter.GlobalMapTripId` и `Game.LastGlobalMapTripId`, которые были только серверными и никогда не сохранялись. Код, сравнивавший идентификаторы поездок, чтобы доказать ту же поездку, сравнивает вместо этого снимки ревизий: два существа находятся в одной группе ровно тогда, когда `GetOffMapGroupIds` сообщает для обоих одну и ту же ненулевую ревизию, а у группы с неизменной ревизией тот же состав. Обновите тесты и инструменты, сверяющие тексты исключений из раздела «Изменено». Преобразование данных не требуется.
+- Время суток. Найдите `GlobalDayTime`, `FixedDayTime`, `DayColorTime` и `DayColor` (но не `MapDayColor` и `GlobalDayColor`, которые остаются) и ключи `DayTime`, `CurDayTime`, `FixedDayTime`, `DayColorTime` и `DayColor` в `[ProtoMap]` и секциях карт. Движок никогда не интерпретировал эти значения; только Mapper сдвигал `GlobalDayTime`. Проект, который их использует, объявляет их со старыми именами, типами и флагами, что сохраняет и записанные значения: `///@ Property Game Common int32 GlobalDayTime Mutable PublicSync Persistent`, `///@ Property Map Common int32 FixedDayTime Mutable PublicSync Persistent`, `///@ Property Map Common int32[] DayColorTime Mutable PublicSync Persistent` и `///@ Property Map Common uint8[] DayColor Mutable PublicSync Persistent`, а также `///@ MigrationRule Property Map Rename CurDayTime FixedDayTime` и `///@ MigrationRule Property Map Rename DayTime DayColorTime`, если карты или базы ещё используют старые ключи. Цвета суток по-прежнему применяются через клиентский `Map.SetDayColors`. Проект, которому нужны удалённые элементы управления Mapper, предоставляет их своими скриптами Mapper.
+- `Item.PicInv` и `Item.NoHighlight`. Движок никогда не читал эти свойства. Проект, который их использует, объявляет `///@ Property Item Common hstring PicInv Mutable PublicSync Persistent Resource` и `///@ Property Item Common bool NoHighlight Mutable PublicSync Persistent`, а также `///@ MigrationRule Property Item Rename IsNoHighlight NoHighlight` для контента или данных, где ещё используется `IsNoHighlight`; иначе удалите эти ключи из прототипов и карт.
+- Уровни дистанции. Найдите `ShowCritterDist`, `OnCritterAppearedDist` и `OnCritterDisappearedDist`. Правила движка `///@ MigrationRule Property Critter Remove ShowCritterDist1`, `2` и `3` отбрасывают сохранённые значения и авторские ключи при загрузке, поэтому преобразование данных не требуется, а значения не сохраняются. Заменяющего события нет: проект, которому нужны уровни дистанции, сохраняет подписчиков `Critter.OnCritterAppeared` и `OnCritterDisappeared` и заново оценивает `Game.GetDistance(watcher, other)` для отслеживаемых существ из `Game.OnCritterMoved`, храня свои пороги в свойствах с другими именами.
+- `EngineInfoMessage`. Каждое удалённое значение, которое проект ещё отправляет или принимает, объявите в метаданных проекта с прежним номером, например `///@ Enum EngineInfoMessage NetWrongLogin = 1001`; транспорт остаётся непрозрачным, а номера сохраняют смысл. Никогда не придавайте удалённому номеру другой смысл.
+- `Game.DrawMiniMap`. Замены нет. Проект рисует собственный обзор, например через `Game.DrawPrimitive` по `Map.IsHexMovable` и позициям существ.
+- `IsPlayerOffline` и действия соединения. Клиентский код, реагировавший на действия `Connect` и `Disconnect`, регистрирует клиентский обработчик свойства `CritterProperty::IsPlayerOffline` или читает `Critter.IsOffline()`. Серверные скрипты теперь могут читать `Critter.IsPlayerOffline`; оно не `Mutable`, поэтому присваивание не компилируется. `IsPlayerOffline` не сохраняется и не требует преобразования.
+- Перемещение предметов. Клиентские обработчики действий `MoveItem`, `SwapItems`, `DropItem` и `Refresh` переходят в `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, localCall)`: `fromSlot` — прежний `actionData` у `MoveItem`, `toSlot` заменяет чтение слота предмета, обмен сообщает только о перемещённом предмете (вытесненный предмет теперь находится в `fromSlot`), предсказанное выбрасывание сообщает `toSlot`, равный `Outside`, а обновление публичного инвентаря событие не вызывает, поэтому работу, нужную только при обновлении, держите в callback свойств или коде представления. Нативные вызовы `SendAndBroadcast_MoveItem`, `Critter::Send_MoveItem` и `Player::Send_MoveItem` убирают аргумент действия и для обновления передают `item->GetCritterSlot()` как прежний слот.
+- Анализатор sync-cover. Проекты, вызывающие в сокращённой форме extension methods, у которых параметр `this` несёт `[RequiresCover]`, теперь могут получить `FOSYNC002` для непокрытого получателя; покройте получателя, как любой другой аргумент с `[RequiresCover]`. Результаты сокращённых вызовов extension methods с `[return: ProvidesCover]`, `[return: ReturnsParent]` или `[return: ReturnsAncestor]` либо с получателем `[PassesCover]` теперь считаются покрытыми, что может снять диагностики. `[ProvidesCover]` на `this` по-прежнему требует статической формы вызова. Поведение во время выполнения не меняется.
+- Нативный API. Расширения, вызывающие `BaseEngine::SendRemoteCall` или переопределяющие `HandleOutboundRemoteCall`, добавляют аргумент `RemoteCallAudience` (`RemoteCallAudience::Owner` сохраняет прежнюю маршрутизацию). Код, использовавший перечисленные выше удалённые нативные функции, заменяет их так, как описывают скриптовые записи; `MapView::GetCritterAtScreen` принимает `ignore_chosen` вместо `ignore_dead_and_chosen`. Удалённые и добавленные символы меняют инвентарь `ApiContract` native-codegen с `SymbolCount=2692` на `2595` с новым `InventorySha256`.
+- Номера enum свойств. Обращайтесь к значениям `CritterProperty`, `ItemProperty` и `MapProperty` по имени. Найдите в скриптах, инструментах и авторских данных числовые значения этих enum, например приведения из целых или числа в таблицах проекта, и замените каждое именем; собранные прототипы и карты пересоздаёт полная пересборка ресурсов.
+- Регенерация, совместимость и откат. После записей о скриптах и контенте перегенерируйте нативную кодогенерацию и скриптовый API, пересоберите каждую нативную роль (сервер, клиент, Mapper и инструменты), пересоберите оба скриптовых backend, перегенерируйте метаданные проекта и выполните принудительную полную пересборку каждого пакета ресурсов. Маркер совместимости меняется с `0 0 97` на `0 0 98`, поэтому клиенты, серверы и собранные ресурсы по разные стороны границы отвергают друг друга; разворачивайте и откатывайте согласованные бинарные файлы и ресурсы вместе. Сохранённые данные не требуют преобразования сверх названных выше объявлений проекта: идентичности, оставшиеся числовые значения enum, номера `Item.CritterSlot` и имена сохранённых свойств не меняются. Сделайте резервную копию базы перед первым запуском новой сборки и храните её для отката на предыдущую.
+- Приёмка. Старое использование отказывает до начала игры: скрипты с удалённым или переименованным символом не компилируются, а авторские удалённые ключи прерывают сборку ресурсов. Незатронутое использование сохраняет результаты: запросы `Any`, `Players` и `Npc`, настройки слотов, переносы, перегруппировка и удалённые вызовы владельцу ведут себя как прежде. Новое использование покрывают модульные тесты движка для удалённых вызовов наблюдателям, `Item.IsPublic`, `OnCritterItemMoved`, выбора на экране, `IsPlayerOffline`, ревизий групп вне карты (`OffMapGroupRevisionsChangeWithMembershipAndNeverRepeat`) и отката переноса, сценарии equip-slot и long-action в `Examples/MechanicsSandbox` и самопроверки анализатора. Проект подтверждает миграцию сохранением предыдущей сборки с экипированными предметами в `Main` и всеми объявленными свойствами проекта, которое новая сборка загружает и сохраняет снова.
+
+## 2026.1.215-dev - 2026-12-11
+
+### Изменено
+
+- Исходные текстовые пакеты `.fotxt` используют синтаксис конфигурации движка вместо синтаксиса фигурных скобок `{Key1}{Key2}{Text}`: текстовый файл — обычный `ConfigFile` без секций, читаемый с `ConfigFileOption::CollectEntries`, а каждая логическая строка — запись `Key1 [Key2 [Key3]] = "Text"`. Части ключа разделяются пробелами, допускается не больше трёх частей, и часть не может содержать `"` или табуляцию (`#` начинает комментарий). Значение в кавычках продолжается до первой неэкранированной кавычки, которая должна завершать логическую строку, не считая комментария, и сохраняет начальные и конечные пробелы; значение без кавычек продолжается до неэкранированного `#` и обрезается по краям. Текст никогда не пересекает физический перевод строки: перевод строки внутри текста записывается как `\n`, а длинная запись переносится продолжением `ConfigFile` — конечным ` \`, который соединяет обрезанные строки одним пробелом. Значения декодируют escape-последовательности `$Text` прототипов через `StringEscaping::DecodeString` (`\n`, `\"`, `\\`; `\r` отбрасывается; прочие остаются буквальными). Пустые строки и строки, первый непробельный символ которых `#`, являются комментариями, метка порядка байтов пропускается, а возврат каретки в конце строки отбрасывается. Повторяющиеся ключи остаются упорядоченными вариантами в порядке файла и не заменяют друг друга. Заголовок `[Section]` (`Text file declares a section, text files have no sections`), дописывание `Key += Value` (`Text entry appends with '+=', write the whole text in one entry`), строка, не являющаяся записью ключ-значение (`Text entry is not a 'Key1 Key2 Key3 = "Text"' line`), и буквальный перевод строки внутри кавычек (`Quoted text value is not closed, a line break inside a text is written as \n`) проваливают запекание. Новая свободная функция `ParseFotxt(source, source_name)` в `Source/Common/TextPack.h` возвращает записи `FotxtEntry` (`Key1`, `Key2`, `Key3`, декодированное `Value`, `Line`) и на первой некорректной записи бросает `TextPackException` с именем файла и строкой записи; тогда файл не добавляет ни одной записи. `TextPack::LoadFromString(const string&, string_view) -> bool` заменён на `TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)`, который бросает исключение вместо возврата `false`.
+- Текстовые пакеты прототипов задаёт новая настройка `Baking.ProtoTextPacks` (`vector<string>` из элементов `Type:Pack`, по умолчанию `Item:Items Critter:Critters Map:Maps Location:Locations`) вместо зашитой маршрутизации: Item, Critter, Map и Location в `Items`, `Critters`, `Maps` и `Locations`, а любой другой неэкспортируемый тип сущности с прототипами в `Protos`. `ProtoTextBaker` запекает тексты прототипа в пакет его типа и создаёт для каждого языка ровно названные пакеты, поэтому `Protos` больше не создаётся, если проект не направил в него какой-либо тип. Несколько типов могут делить один пакет. Запасного пакета нет: прототип сущности с собственными или унаследованными текстами, для типа которого сопоставление не задано, проваливает запекание. Новая статическая функция `ProtoTextBaker::ParseTextPacks(declarations) -> map<string, string>` разбирает настройку, деля каждый элемент по первому `=` и обрезая обе стороны.
+- `ProtoTextBaker` объединяет поля `$Text` прототипов с записями каждого исходного файла `<Pack>.<Language>.fotxt` своего ресурсного пакета, которые привязчик исходных записей проекта привязывает к прототипам: такая запись становится собственным текстом привязанного прототипа (после переименований proto `MigrationRule`) для языка файла, где привязанные `Key2` и `Key3` служат подключами `$Text`, где бы ни лежал файл. Она наследуется по `$Parent` так же, как `$Text`, повтор ключа добавляет вариант, а запечённый ключ не меняется: `{Pack}{Proto}{Key2}{Key3}` с пакетом, который `Baking.ProtoTextPacks` задаёт для типа. Остальные записи файла, чей пакет входит в названные пакеты, добавляются в этот пакет без изменений; остальные записи прочих файлов остаются за `TextBaker`. Время изменения исходных файлов участвует в инкрементальной проверке выходов. Запись, привязанная к прототипу, который исключает `Baking.ExcludeContent`, не попадает ни в один пакет и ошибкой не является. Своего соглашения о ключах у Engine нет: без привязчика ни одна исходная запись не является текстом прототипа.
+- `ParseFotxt` принимает до четырёх частей ключа, чтобы соглашение проекта могло назвать прототип перед его `Key2` и `Key3`; `FotxtEntry` получает `Key4`. Новая функция `TextPack::LoadFromFotxtEntries(vector<FotxtEntry>, collection, source_name)` загружает разобранные записи, и она, и `LoadFromFotxt` отклоняют четвёртую часть с `Text entry key has more than three parts`, поэтому её может иметь только запись, которую привязчик привязывает к прототипу или отбрасывает; пять и больше частей отклоняет `ParseFotxt` с `Text entry key has more than four parts`.
+- Когда один ресурсный пакет запрашивает и `Text`, и `ProtoText`, `TextBaker` пропускает исходные файлы пакетов `Baking.ProtoTextPacks`, которые пишет только `ProtoTextBaker`, и оставляет `ProtoTextBaker` записи всех остальных файлов, которые привязчик привязывает к прототипам. Без `ProtoText` в ресурсном пакете `TextBaker` запекает эти пакеты как обычные исходные пакеты, а запись, привязанная к прототипу, проваливает запекание с `Prototype text needs the ProtoText baker in the same resource pack`, если прототип не исключён. Оба бейкера не берут записи, которые привязчик отбрасывает. `BakingContextOptions::RequestedBakers` и `BakingContext::IsBakerRequested` открывают бейкерам список запрошенных бейкеров.
+- `BuildTools/fo_formats.py` переносит `ParseFotxt`, `Baking.ProtoTextPacks`, правила запекания текстов и слияние привязанных записей. `parse_fotxt` читает файл через существующий порт `ConfigFile` (`iter_config_lines`, `parse_config_key_value`) с не более чем четырьмя частями ключа, `parse_text_pack` и `load_fotxt_entries` принимают три, как `LoadFromFotxt`, а каждая некорректная запись сообщается как `MALFORMED_ENTRY` с диагностикой движка, при этом корректные записи всё равно возвращаются; `TextEntry` получает `key3` и `key4`. Сопоставление читают `parse_proto_text_packs`, `project_proto_text_packs` и `ENGINE_SETTING_DEFAULTS['Baking.ProtoTextPacks']`. `TextBakingRules`, `RawTextBinding`, `TextPackOutput` и `load_text_rules(path)` повторяют нативные правила: функция `register_text_rules(rules)` модуля проекта регистрирует те же привязчик и фильтры, что и его `SetupBakersHook`, а `protos --text-rules MODULE.py` загружает этот модуль. Тексты прототипов вынесены из `ResolvedPrototype`: `collect_prototype_texts(prototypes, raw_packs, languages, text_packs=..., rules=..., migrations=...)`, `load_project_prototype_texts` и `project_prototype_text_packs` (каждый исходный файл из двух частей имени в пакетах ProtoText) собирают `$Text` и привязанные записи, `prototype_text_entries(prototype, texts, languages)` разрешает их с наследованием, а `bake_prototype_text_packs` объединяет пакеты с проверками пересечений. `project_text_packs` оставляет пакеты `Baking.ProtoTextPacks` функции `project_prototype_text_packs` в ресурсном пакете, который также запрашивает `ProtoText`, а `project_text_baker_packs` и `text_baker_entries` применяют отбор записей `TextBaker` через правила. Команда `protos` выводит `texts` по языкам как списки `{key2, key3, text, path, line}` и добавляет `warnings`; команда `text` читает файл так же, как `ParseFotxt`, и выводит `key3` и `key4`.
+- `BuildTools/check_text_packs.py` читает файлы через `fo_formats.parse_fotxt`, поэтому его находки `parse-error` содержат диагностику движка, и записывает ключи в строках отчёта, выводе JSON и baseline так же, как в файле: `Key1 [Key2 [Key3 [Key4]]]` через одиночные пробелы вместо `{Key1}{Key2}`, причём четвёртая часть встречается только в записях, которые соглашение проекта привязывает к прототипам.
+- `Baking.ServerTextCollections` заменена на `Baking.ClientTextCollections` с обратным смыслом. Настройка (`vector<string>`, по умолчанию пустая) перечисляет коллекции текстов, которые записываются в клиентские пакеты `<ResourcePack>.<Collection>.<Language>.fotxt-bin`; каждая не перечисленная коллекция запекается только для сервера как `.fotxt-bin-server` (`BakingContext::IsServerOnlyTextCollection`, его используют `GetTextOutputName` и `WriteTextPack`), поэтому новая коллекция не попадает к клиентам, пока проект её не перечислит, а пустой список по умолчанию не отдаёт ни одной. Сервер больше не читает список: `Server` берёт имена своих коллекций текстов из запечённых файлов `*.fotxt-bin-server`, загружает эти пакеты для каждого языка бейка рядом с клиентскими, поэтому знает все тексты, и сливает язык по умолчанию в свой стартовый пакет. Доставка `NetMessage::TextList` серверной записи перед первым сообщением, несущим её типизированный `TextPackKey`, `NetMessage::SendLanguage` и `OnServerTextsReplaced` работают как прежде. `MasterBaker` записывает `ClientTextCollections` в выбор содержимого, поэтому смена списка перезапекает все пакеты. Четыре примера конфигурации, руководство по текстам, пояснение об авторитете и сети, пояснение о запекании, контракт text-format и справочник API следуют новой настройке.
+
+### Добавлено
+
+- `ConfigFileOption::CollectEntries` и `ConfigFile::GetEntries()` в `Source/Common/ConfigFile.h`. С этой опцией `ConfigFile` дополнительно записывает каждую логическую строку сохраняемой секции в порядке файла как пассивную запись `ConfigFileEntry` (`Section`, `Key`, `Value`, `Line`, `Kind`), где `ConfigFileEntryKind` — `KeyValue`, `AppendValue` или `Malformed`. В отличие от карт ключей записи сохраняют каждый повторённый ключ. Некорректная строка (без ключа или `=`, либо заголовок без `]` или с пустым именем) имеет пустой ключ и всю обрезанную строку в качестве значения, `Line` — первая физическая строка продолженной строки, строки из одного комментария записями не являются, а записи пропущенных вложенных секций отбрасываются. `GetEntries()` бросает исключение, если опция не задана. Без опции разбор и карты ключей не меняются.
+- `BuildTools/convert_fotxt_syntax.py` конвертирует исходные файлы `.fotxt` с синтаксиса фигурных скобок в однострочные записи, а с `--check` перечисляет файлы, которые всё ещё его используют. Его покрывают справочник вспомогательных CLI, workflow validate и `BuildTools/tests/test_convert_fotxt_syntax.py`.
+- Ошибки запекания для текстов прототипов в исходных файлах: привязанная к прототипу запись, повторяющая язык, `Key2` и `Key3` поля `$Text` того же прототипа, проваливает запекание с `Text file <file> line <n> repeats text <language> <Key2> <Key3> already declared by prototype <name> as $Text`; привязка к типу, которому `Baking.ProtoTextPacks` не задаёт пакета, — с `Text file <file> line <n> binds to prototype type <Type> that Baking.ProtoTextPacks maps to no text pack`; привязка без загруженного прототипа своего типа — с `Text file <file> line <n> binds to unknown prototype <Type> <Name>`, если прототип не исключён; другая запись пакета текстов прототипов, повторяющая ключ текста прототипа, — с `Raw text entries of pack <Pack> language <language> repeat prototype text keys`; прототип сущности с текстами, для типа которого нет пакета, — с `Prototype <Type> <Name> has texts but Baking.ProtoTextPacks names no text pack for its type`; а элемент `Baking.ProtoTextPacks` не в виде `Type:Pack`, повторно названный тип или тип, не являющийся типом сущности с прототипами, — с `Baking.ProtoTextPacks entry is not Type:Pack`, `Baking.ProtoTextPacks names a type twice` или `Baking.ProtoTextPacks names a type that is not an entity type with prototypes`. Исходный файл на языке вне `Baking.BakeLanguages` пропускается с предупреждением `Unsupported language <language> in text file <file>`.
+- `ExcludedContent` в `Source/Tools/ExcludedContent.h`: `MasterBaker` собирает то, что `Baking.ExcludeContent` исключает из каждого ресурсного пакета, файлы по имени без расширения и прототипы, которые объявляют их файлы `Baking.ProtoFileExtensions`, по типу и имени, а также по одному имени в `ProtoNames` (`CollectExcludedContent`, `IsProtoExcluded`, `IsProtoNameExcluded`), и передаёт это каждому бейкеру (`BaseBaker::SetExcludedContent`); так же поступает `BakerDataSource` по требованию, а проверка замыкания исключённого содержимого читает ту же коллекцию. `TextBaker` и `ProtoTextBaker` не пускают запись, привязанную к исключённому прототипу, ни в один пакет без ошибки. `BakingContext::GetExcludedContentWriteTime()` возвращает самое позднее время изменения исключённого файла, которое участвует в проверках текстовых выходов `TextBaker`, `ProtoTextBaker` и проектных бейкеров текстов.
+- Правила запекания текстов в `Source/Tools/TextBakingRules.h`. Проект решает в коде, какие исходные записи являются текстами прототипов и какие записанные записи пакет не берёт; он регистрирует правила на `BakingContext::GetTextRules()`, обычно в `SetupBakersHook`, и все контексты бейкеров ресурсного пакета делят их. `TextBakingRules::SetRawTextBinder(RawTextBinder)` задаёт единственный привязчик, который отвечает на каждую `FotxtEntry` с её `RawTextSource` (`Pack`, `Language`, `Path`) значением `RawTextBinding`: `RawTextKind::PackText` (запись своего пакета), `RawTextKind::ProtoText` с `ProtoType`, `ProtoName`, `Key2` и `Key3` или `RawTextKind::Dropped`. `TextBakingRules::AddTextFilter(name, TextFilter)` добавляет именованный фильтр, который получает `TextPackOutput` (`Collection`, `Language`, `ServerOnly`, `Excluded`), `TextPackKey` записи и её текст и возвращает `false`, чтобы запись не попала в пакет. Пустой или второй привязчик, пустой фильтр, повторное имя фильтра и привязка к прототипу без типа или имени бросают `TextBakingRulesException`. Новая `BakingContext::WriteTextPack(collection, language, pack)` — единая точка, через которую каждый бейкер текстов (`TextBaker`, `ProtoTextBaker` и проектные бейкеры текстов) записывает пакет, называя его через `GetTextOutputName`; она применяет все фильтры к каждому записываемому языковому пакету, добавляет число убранных каждым фильтром записей в счётчик отчёта запекания `TextFilter.<Name>.<Collection>.<Language>` и пишет об этом в лог. `TextPack::EraseIf(predicate)` убирает записи, которые выбирает предикат, и возвращает их число.
+- Руководство по текстам описывает [исходный синтаксис](../how-to/content/text-and-localization.md#raw-fotxt-syntax), его диагностику, `Baking.ProtoTextPacks`, привязчик исходных записей и контракт слияния привязанных записей, а также [исключённое содержимое и фильтры текстов](../how-to/content/text-and-localization.md#исключённое-содержимое-и-фильтры-текстов), а справочник формата текстов фиксирует новые правила синтаксиса, маршрутизации пакетов, привязчика, слияния, исключённого содержимого и проверки.
+- Индекс назначений движения на серверной карте. `Map.IsMoveDestination(hex, findType, ignoreCr)` отвечает, не идёт ли к гексу другое существо карты, не обходя её существ: существо занимает конечный гекс активного движения, который регистрирует `Critter::SetMoving` и освобождает `Critter::StopMoving`, и один необязательный скриптовый резерв, который ставит `Critter.ReserveMoveDestination(hex)` и снимает `Critter.ClearMoveDestinationReservation()`. `Map::AddCritter` и `Map::RemoveCritter` держат индекс точным при переходах, телепортах и уничтожении; у индекса своя блокировка, потому что назначения меняются под покрытием одного только занимающего существа. См. [индекс назначений движения](../explanation/maps-and-movement.md#индекс-назначений-движения).
+
+### Миграция
+
+- **Вводящая версия и область.** Изменение входит в версию, которая заменит заголовок `Current` этой записи, поверх `2026.1.213-dev`. Оно затрагивает роль `Baker` (`TextBaker`, `ProtoTextBaker`, `MasterBaker`, `BakingContext`, новые `ExcludedContent` и `TextBakingRules`), общий читатель `TextPack`, которым пользуется каждый инструмент, загружающий исходные `.fotxt`, общий парсер `ConfigFile` (одна дополнительная опция), загрузку текстовых пакетов в `Server`, новую настройку запекания `Baking.ProtoTextPacks`, настройку запекания `Baking.ClientTextCollections`, которая заменяет `Baking.ServerTextCollections`, и модули BuildTools `fo_formats.py` и `check_text_packs.py`. Формат запечённого `.fotxt-bin`, поиск текста и ключи во время выполнения, клиент и бэкенды скриптов, протокол доставки текстов и сохранённые данные не меняются; какие пакеты создаёт `ProtoTextBaker`, определяет настройка.
+- **Синтаксис исходного `.fotxt`.** Прежний смысл: `{Key1}{Key2}{Text}`, где строка без `{` пропускалась, синтаксиса комментариев не было, текст продолжался до первой `}` без экранирования `}`, его переводы строк (включая возвраты каретки CRLF) сохранялись, а текст не декодировался. Новый смысл: `Key1 Key2 = "Text"`, как описано выше. Кортеж ключей, имя коллекции, порядок записей, порядок вариантов и запечённый текст для конвертированного файла не меняются с одним исключением: многострочный текст файла с CRLF раньше сохранял `\r\n` внутри запечённого значения, а теперь запекается с `\n`, потому что возврат каретки в конце строки отбрасывается, а `\r` декодируется в пустоту. Обнаружение: `python Engine/BuildTools/convert_fotxt_syntax.py --check <каталоги или файлы>` перечисляет каждый неконвертированный файл и завершается с кодом 1; запекание прерывается на первой неконвертированной записи с `Text entry uses the removed brace syntax, write it as 'Key1 Key2 Key3 = "Text"'`. Преобразование: запустите `python Engine/BuildTools/convert_fotxt_syntax.py <каталоги или файлы>` для каждого каталога с исходными `.fotxt`, включая пакеты текстов прототипов и любой файл с текстами прототипов. До: `{Greeting}{}{Hello "friend"}` и `{Quest}{Short}{Line one` / `line two}`; после: `Greeting = "Hello \"friend\""` и `Quest Short = "Line one\nline two"`. Конвертер выдаёт однострочные записи: он экранирует `\` и `"`, записывает каждый перевод строки многострочного текста двумя символами `\n` и отбрасывает возвраты каретки внутри него, поэтому литеральная `\n` в старом значении становится `\\n` и по-прежнему запекается как обратная косая черта и `n`. Сохранённые строки комментариев копируются без изменений, кроме завершающей обратной косой черты продолжения: конвертер её удаляет и сообщает об этом, потому что такой комментарий теперь поглотил бы следующую запись. Строки, которые старый парсер пропускал, становятся комментариями `#`, а текст вне скобок записи, который старый парсер игнорировал, удаляется; о том и другом сообщается построчно. Ключ с пробелом, табуляцией, `"`, `#` или `=`, пустой первый ключ, незакрытое поле и отсутствующее второе поле или текст останавливают конвертацию этого файла с ошибкой и оставляют его без изменений; перепишите такие записи вручную. Конвертированный файл не меняется, поэтому команда идемпотентна. Отсутствие старого синтаксиса доказывают `--check` с кодом 0 и запекание, загружающее каждый пакет.
+- **Записи `.fotxt`, написанные вручную.** Текстовый файл следует грамматике `ConfigFile`, поэтому запись — одна логическая строка. Перевод строки внутри текста записывайте как `\n`; буквальный перевод строки внутри кавычек завершается ошибкой `Quoted text value is not closed, a line break inside a text is written as \n`. Длинную запись переносите конечным ` \`, который соединяет строки одним пробелом и не добавляет перевода строки. Заголовок `[Section]` и строка `Key += Value` проваливают запекание; пишите текст целиком в одной записи, а полный ключ повторяйте только для добавления варианта.
+- **`TextPack::LoadFromString`.** Удалён. Нативный код, загружавший исходный текст, вызывает `text_pack.LoadFromFotxt(source, collection, source_name)` вместо `if (!text_pack.LoadFromString(source, collection)) { ... }`; имя коллекции теперь обязательно (пустое имя бросает `Text pack collection name is empty`), а ошибка бросает `TextPackException` вместо возврата `false`. Код, которому нужны записи без `TextPack`, вызывает `ParseFotxt`. Обнаружение: `git grep -n "LoadFromString"` в `Source/`, `SourceExt/` и нативных расширениях; старый вызов больше не компилируется. `LoadFromBinaryData`, `LoadFromMap` и `LoadFromResources` не меняются.
+- **Текстовые пакеты прототипов.** Прежний смысл: прототипы Item, Critter, Map и Location запекали `$Text` в `Items`, `Critters`, `Maps` и `Locations`, любой другой неэкспортируемый тип сущности с прототипами — в `Protos`, и `Protos` создавался всегда. Новый смысл: `Baking.ProtoTextPacks` задаёт пакет каждого типа, значение движка по умолчанию охватывает только четыре встроенных типа, и создаются только названные пакеты. Проект, чьи собственные типы сущностей имеют `$Text` и полагались на запасной `Protos`, добавляет их в свою основную конфигурацию, сохраняя прежнее имя пакета, чтобы ключи и поиск во время выполнения остались прежними: `Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations Gizmo:Protos`, по одному элементу `Type:Protos` на каждый такой тип. Обнаружение: запекание проваливается с `Prototype <Type> <Name> has texts but Baking.ProtoTextPacks names no text pack for its type`, а `fo_formats.py protos` сообщает `MISSING_TEXT_PACK`. Проекту, чьи собственные типы не имеют текстов, ничего менять не нужно; если ни один тип не направлен в `Protos`, пустой пакет `Protos` больше не запекается.
+- **Тексты прототипов в исходных файлах.** Новая возможность; существующие исходные файлы сохраняют смысл, потому что без привязчика каждая исходная запись остаётся в пакете, который называет её файл. Проект, которому нужны тексты прототипов в исходных файлах, выбирает своё соглашение о ключах и регистрирует привязчик в `SetupBakersHook`: `ctx->GetTextRules().SetRawTextBinder(...)`, возвращающий `RawTextKind::ProtoText` с типом, именем, `Key2` и `Key3`, которые он читает из записи, например из `Item Knife Desc = "..."`. Привязанная запись может лежать в любом исходном текстовом файле ресурсного пакета, который запекает прототипы; её ключ во время выполнения не меняется. Остальные записи файла пакета `Baking.ProtoTextPacks` остаются вспомогательными ключами пакета; такая запись, повторяющая ключ текста прототипа, проваливает запекание с `Raw text entries of pack <Pack> language <language> repeat prototype text keys` и должна быть привязана (или удалена). Привязанная запись, повторяющая язык, `Key2` и `Key3` поля `$Text` того же прототипа, проваливает запекание: удалите одно из двух объявлений, а унаследованное значение родителя переопределяйте у потомка. Привязанная запись в ресурсном пакете без `ProtoText` проваливает запекание; перенесите её к прототипам. После изменения одного лишь привязчика запустите принудительное запекание (`Baking.ForceBaking`), потому что инкрементальная проверка видит время изменения файлов, а не код правил. Поиск: `fo_formats.py protos --text-rules <module>` с модулем, повторяющим привязчик, сообщает `TEXT_COLLISION`, `UNMAPPED_TEXT_TYPE`, `UNKNOWN_TEXT_PROTO`, `RAW_TEXT_INTERSECTION` и `MALFORMED_ENTRY` в `issues`.
+- **API `fo_formats.py`.** `ResolvedPrototype.texts` и `ResolvedPrototype.text_sources` удалены; один раз вызовите `load_project_prototype_texts(config, prototypes)` (или `collect_prototype_texts(prototypes, raw_packs, languages, text_packs=parse_proto_text_packs(...), rules=load_text_rules(...))` над пакетами `parse_fotxt`; передавайте `rules=` в обе функции, когда проект привязывает исходные записи к прототипам), а затем `prototype_text_entries(prototype, texts, languages)` для каждого разрешённого прототипа или `bake_prototype_text_packs(resolved, texts, languages)` для объединённых пакетов и их замечаний. `PROTO_TEXT_PACKS`, `PROTO_TEXT_FALLBACK_PACK`, `PROTO_TEXT_PACK_NAMES` и код `AMBIGUOUS_TEXT_PROTO` удалены: читайте сопоставление через `project_proto_text_packs(config)` или `parse_proto_text_packs(declarations)`; `proto_text_pack(source, text_packs)` принимает сопоставление. `TextEntry` получает `key3` и `key4` (передавайте `text`, `path` и `line` по имени), `TextPack` — `path`, а некорректные записи сообщаются с кодом `MALFORMED_ENTRY` и диагностикой движка. Инструменты, читающие JSON `protos`, должны читать `texts[<language>]` как список `{key2, key3, text, path, line}` и могут читать `warnings`; записи JSON `text` добавляют `key4`. Обнаружение: `git grep -n "\.texts\b\|text_sources\|prototype_text_entries\|PROTO_TEXT_\|AMBIGUOUS_TEXT_PROTO"` в инструментах проекта.
+- **Ключи `check_text_packs.py`.** Baseline и инструменты, сопоставляющие ключи находок, должны переписать `{Key1}{Key2}` как `Key1 Key2` (а `{Key1}{}` — как `Key1`); иначе старые записи больше не подавляют свои находки, и о каждой сообщается как о `stale-exemption`. Имена правил и номера строк не меняются.
+- **Потребители `ConfigFile`.** Миграция не нужна: `ConfigFileOption::CollectEntries` включается явно, а существующие опции, секции и карты ключей сохраняют смысл.
+- **Порядок регенерации и запекания.** Конвертируйте все исходные `.fotxt` и обновите baseline `check_text_packs.py`, если он есть, пересоберите `Baker` и каждого нативного потребителя `TextPack`, запустите `python Engine/BuildTools/check_text_packs.py`, если проект его использует, затем перезапеките все ресурсные пакеты с текстами или прототипами. Время изменения исходных файлов инвалидирует затронутые текстовые пакеты и пакеты прототипов, поэтому ручная очистка кэша не нужна.
+- **Данные, сеть и откат.** Сохранённые данные, `MigrationRule`, сохранения, маркер сетевой совместимости, идентичность Managed ABI, апдейтер и схема ресурсов не меняются; запечённые текстовые пакеты сохраняют двоичный формат и, для конвертированного ввода без новых пересечений, содержимое. Смешение версий важно только при запекании: старый бейкер не читает конвертированные файлы, а новый отвергает файлы с фигурными скобками. Откат — восстановление прежней ревизии Engine вместе с исходными файлами до конвертации.
+- **`Baking.ClientTextCollections`.** Прежний смысл: `Baking.ServerTextCollections = A B` перечисляла коллекции, запекаемые только для сервера, а любая другая коллекция шла в клиентские пакеты. Новый смысл: `Baking.ClientTextCollections = X Y` перечисляет коллекции, записываемые в клиентские пакеты, а каждая другая запекается только для сервера; пустой список не отправляет клиентам ни одной коллекции, что безопасно для новой коллекции. Обнаружение: главная конфигурация без `Baking.ClientTextCollections` роняет bake сообщением `Uninitialized server setting Baking.ClientTextCollections`, оставшийся `Baking.ServerTextCollections` попадает в журнал только как `Unknown setting`, а управляемый скрипт, читающий `Settings.Baking.ServerTextCollections`, больше не компилируется. Шаги: в главном конфиге и каждом профиле замените ключ на `Baking.ClientTextCollections` со всеми коллекциями, которые клиентские скрипты, GUI или маппер ищут в клиентских пакетах (прежний клиентский набор — это все коллекции проекта за вычетом прежнего серверного списка); в управляемом коде проверяйте `Settings.Baking.ClientTextCollections.Contains(collection)` с обратной полярностью; перезапеките все пакеты ресурсов, потому что список входит в выбор бейка; неперечисленная коллекция работает у игрока только через типизированный `TextPackKey`, который доставляет сервер, поэтому перечислите коллекцию, которую клиент читает по ключу, собранному им самим. Данные, сеть и откат: сохранённые данные, `MigrationRule`, маркер сетевой совместимости, идентичность Managed ABI и формат запечённых файлов не меняются; старые клиент и сервер обмениваются тем же `NetMessage::TextList`; откат конфигурации и Engine возвращает прежнее разделение.
+- **Исключённое содержимое и фильтры текстов.** Прежний смысл: каждый текстовый пакет запекал каждую запись, в том числе записи с ключом содержимого, которое `Baking.ExcludeContent` исключает из профиля. Новый смысл: запись, которую привязчик привязывает к исключённому прототипу, не попадает ни в один пакет и ошибкой не является, а фильтры текстов, которые проект добавляет через `TextBakingRules::AddTextFilter`, не пускают отвергнутые ими записи в каждый пакет, записываемый через `BakingContext::WriteTextPack`; `IsProtoNameExcluded(*output.Excluded, key.Key1.as_str())` проверяет первую часть ключа по исключённым прототипам и записям любого типа. Без фильтров ничего не убирается, поэтому менять проект не обязательно. Обнаружение: проектный бейкер текстов, который записывает пакеты через `WriteData(GetTextOutputName(...))`, а не через `WriteTextPack`, фильтры обходит. Шаги: добавьте фильтр для каждого пакета, первая часть ключа которого называет запись-владельца, чьи тексты должны уходить вместе с ней; записывайте проектные текстовые пакеты через `WriteTextPack`; перезапеките затронутые пакеты. Данные, сеть и откат: сохранённые данные, `MigrationRule`, маркер сетевой совместимости, идентичность Managed ABI и формат запечённых файлов не меняются; записи не пускаются только при запекании, а откат правил проекта и Engine возвращает прежние пакеты.
+- **Приёмка.** Неконвертированный файл должен проваливать запекание с диагностикой удалённого синтаксиса фигурных скобок, буквальный перевод строки внутри кавычек, заголовок секции и строка `+=` должны проваливать его со своей диагностикой, конвертированные пакеты должны запекаться в те же тексты, что и раньше (кроме исключения для многострочных текстов с CRLF), запись, которую привязчик проекта привязывает к прототипу, должна доходить до названного прототипа и его потомков на каждом настроенном языке под неизменным ключом времени выполнения, что проверяется поиском текста проекта или в видимом клиенте, каждый тип проекта с текстами должен быть назван в `Baking.ProtoTextPacks`, а запекание профиля с `Baking.ExcludeContent` должно не пускать ни в один пакет привязанные записи исключённых прототипов без ошибки запекания и не пускать записи, которые отвергают фильтры текстов проекта, что показывают счётчики отчёта `TextFilter.*`, а когда `Baking.ClientTextCollections` перечисляет лишь часть коллекций, неперечисленные должны запекаться как `.fotxt-bin-server`, не попадать в клиентские пакеты и клиентский набор ресурсов и всё равно доходить до игрока через типизированную доставку `TextPackKey` сервером.
+- Проектам миграция не нужна: методы новые, существующие движение, сохранение и сетевые форматы не меняются, а резерв — состояние времени выполнения, которое не сохраняется. Скрипты, которые обходили `Map.GetCritters` ради конечных гексов чужого движения, могут перейти на `Map.IsMoveDestination`; планировщик, учитывавший ещё и свои поставленные в очередь назначения, резервирует их через `Critter.ReserveMoveDestination`. Новые экспорты входят в `FO_COMPATIBILITY_VERSION`, поэтому сервер и клиент пересобираются из этой ревизии Engine вместе; существующие имена в скриптах, идентификаторы и сохранённые данные сохраняют смысл.
+
+## 2026.1.214-dev - 2026-12-10
+
+### Исправлено
+
+- Проверка push для `2026.1.212-dev` остановилась на двух проверках, которые всё ещё ждали прежние формы `RemoteCall`. Дымовая проверка учебного примера `MinimalMultiplayer` и стартовая проверка `MinimalProject` считали некорректной каждую запечённую запись метаданных `RemoteCall`, потому что ожидали аргументы из трёх полей; теперь они принимают записи `type, nullable, name, limit count` с парами селектора и значения. `BuildTools/tests/test_docs_scripting_foundations.py` ждал отдельные сообщения `Negative array size` и `Negative dict size`, теперь ждёт проверку `Negative collection size` из `ClientDataValidation.cpp`.
+- В baseline безопасности исключений не было строк для двух вспомогательных функций ветра частиц из `2026.1.213-dev`, поэтому `exception-safety --require-classified` падал с двумя ошибками markerless. `ApplyEffekseerExternalVelocity` классифицирована как `NoThrow` (простой установщик на живом дескрипторе), `ParticleSystem::ApplyWind` — как `Strong` (бэкенд проверяет скорость до сохранения).
+- В сгенерированных конфигурациях примеров `MinimalMultiplayer`, `ContentShowcase`, `PackagingMatrix` и `MechanicsSandbox` не хватало настройки `Render.ParticleWindResponses`, добавленной в `2026.1.213-dev`; они перегенерированы, а закреплённые числа в `test_docs_api.py` (2694 явных контрактных символа) и `test_docs_description_translations.py` (5480 записей) обновлены под новую настройку.
+- Руководство по текстам и справочник формата текстов утверждали, что секции fixed type с `HasProtos` дают тексты `Protos`. `ProtoTextBaker` не регистрирует fixed type для текстов прототипов ни до, ни после этого изменения, поэтому такие секции текста не дают; документация теперь говорит об этом, и `fo_formats` этому соответствует.
+
+### Миграция
+
+- Меняются только дымовые скрипты примеров, сгенерированные конфигурации примеров, тесты build-tools и baseline безопасности исключений; API, форматы и ресурсы Engine остаются прежними, миграция проектов не нужна.
+
+## 2026.1.213-dev - 2026-12-09
+
+### Добавлено
+
+- Ветер частиц. `ParticleManager::SetWind(velocity)` задаёт ветер в мировых единицах карты в секунду (+X — вправо по экрану, +Y — вверх, +Z — к камере); клиентские скрипты задают его сразу для частиц спрайтов и моделей через `Game.SetParticleWind(float32 x, float32 y, float32 z)`, неконечная компонента вызывает исключение. Новая настройка `Render.ParticleWindResponses` перечисляет затронутые эффекты записями `path,response`, где response — конечная неотрицательная доля ветра; ошибочные или повторные записи прерывают создание менеджера частиц. Частицы такого эффекта, уже живущие в мире, сносятся на `wind * response` поверх собственного движения, а новые по-прежнему рождаются у эмиттера; в штиль снос прекращается без возврата частиц. `ParticleSystem::SetWindTransform` переводит ветер в пространство размещения системы, а частицы модели получают пространство позы корня с наклоном камеры атласа и масштабом позы.
+- `ParticleRuntimeSystem::SetExternalVelocity(velocity)` сносит частицы в мировом пространстве в единицах размещения в секунду. Effekseer применяет её через новый `(FOnline Patch)` `Manager::SetExternalVelocity`: скорость прибавляется к глобальному смещению частиц с привязкой `NotBind`, `NotBind_Root` или `WhenCreating`, поэтому привязанные к родителю частицы движутся только с ним; SPARK сдвигает живые частицы перед каждым шагом симуляции.
+
+### Миграция
+
+- Проектам миграция не нужна: `Render.ParticleWindResponses` по умолчанию пуста, ветер начинается с нуля, поэтому частицы ведут себя как раньше. Собственный backend `ParticleRuntimeSystem` должен реализовать новый чисто виртуальный `SetExternalVelocity`. Код, создающий `ParticleSystem`, проходит через `ParticleManager::CreateParticle`, сигнатура которого не изменилась.
+
+## 2026.1.212-dev - 2026-12-09
+
+### Изменено
+
+- Структурные пределы `///@ RemoteCall` перенесены с вызова целиком на части его аргументов. Аргумент может начинаться со списка пределов в квадратных скобках; каждый — `MaxCount N` (число элементов коллекции) или `MaxBytes N` (сериализованный размер в байтах вместе с 4-байтовым префиксом длины или количества), при необходимости после узла: `Item.` — каждый элемент массива, `Key.` и `Value.` — каждый ключ и значение словаря, `Value.Item.` — каждый элемент вложенного массива; например `[MaxCount 256, Item.MaxBytes 4096] string[] entries` или `[MaxCount 16, Key.MaxBytes 64, Value.MaxCount 8, Value.Item.MaxBytes 128] string=>string[] tags`. Предел без узла ограничивает сам аргумент, а у коллекции его `MaxBytes` сужает предел, который дают количества. Узел должен существовать в типе аргумента и содержать значение переменного размера. Вызов `Server` должен ограничивать каждый уровень: каждая коллекция и вложенный массив объявляют своё количество, а каждое значение-строка или ref type — собственный `MaxBytes`, поэтому у каждого вызова, который отправляет клиент, есть предел тела; вызов `Client` может оставлять узлы без предела. Значение — положительное целое число или `Group.Name` целочисленной настройки движка либо `///@ Setting`, доступной принимающей стороне; получатель читает эту настройку из своей конфигурации выполнения, поэтому подконфигурации и переопределения из командной строки действуют. Сервер выводит из этих пределов предел тела вызова и проверяет его до выделения памяти вместе с `ServerNetwork.MaxRemoteCallPayloadSize`; validator и оба scripting decoder проверяют каждое количество и размер каждого ключа, значения, элемента и вложенного массива. Сервер проверяет пределы-настройки всех входящих вызовов в `InitNetworkingJob`, клиент — в конструкторе своего движка; настройка, в которой нет положительного целого, останавливает запуск с `SettingsException`.
+- Native API: `RemoteCallDesc::MaxPayloadSize` и `RemoteCallDesc::MaxCollectionSize` заменены на `RemoteCallDesc::ArgLimits` — по одной записи `RemoteCallArgLimits` на аргумент с `RemoteCallNodeLimits` `Arg`, `Key`, `Value` и `Item`, каждая из которых содержит `MaxBytes` и `MaxCount` — записи `RemoteCallLimit` с числом `Value` или `SettingName`. Типы и функции удалённых вызовов переходят из `Common.h` и `EngineBase.h` в модуль `RemoteCall.h`, который заменяет `RemoteCallWire.h`; его функции находятся в `namespace RemoteCall`. Добавлены `RemoteCall::ResolveLimit`, `RemoteCall::ResolveArgLimits` (в `RemoteCallArgBounds`), `RemoteCall::GetMaxPayloadSize`, `RemoteCall::FindLimit`, `RemoteCall::IsArgBounded`, `RemoteCall::HasFixedWireSize`, `RemoteCall::ParseLimitValue`, `RemoteCall::LIMIT_SELECTORS` и `BaseEngine::VerifyInboundRemoteCallLimits`; `GetRemoteCallSimpleValueMinWireSize`, `WriteRemoteCallSimple` и `ReadRemoteCallSimple` становятся `RemoteCall::GetSimpleValueMinWireSize`, `RemoteCall::WriteSimple` и `RemoteCall::ReadSimple`; `ValidateInboundRemoteCallData` принимает `GlobalSettings` принимающей стороны.
+- Метаданные: запись каждого аргумента `RemoteCall` — `type, nullable, name, limit count`, за которыми идёт пара `selector, value` на каждый объявленный предел, например `Item.MaxBytes 4096`; trailer `Limits` уровня вызова удалён. `METADATA_FILE_VERSION` равна 7, маркер совместимости увеличен. `BuildTools/docs_metadata.py` выдаёт схему версии 4: каждый элемент `arguments[]` содержит `limits` — объект из объявленного selector в целое число или имя настройки, объект `limits` уровня вызова и колонка `Limits` в Markdown удалены, а объявление записывает пределы аргументов в квадратных скобках.
+
+### Исправлено
+
+- `BuildTools/docs_metadata.py` отказывал на каждом удалённом вызове Managed C# с `RemoteCall subsystem hint has an unsupported script extension: cs`. Начиная с `2026.1.196-dev` baker сохраняет для объявления Managed только backend `cs` вместо имени исходного файла, а декодер по-прежнему узнавал вызовы Managed по суффиксу файла `.cs`. Теперь подсказка `cs` означает Managed C#, имя файла `.fos` — AngelScript; любая другая подсказка по-прежнему отклоняется.
+
+### Миграция
+
+1. Появилось в этой версии, после `2026.1.211-dev`. Затрагивает каждое объявление `///@ RemoteCall` с `MaxBytes` или `MaxCollectionSize` после `)` и каждое объявление `///@ RemoteCall Server` с аргументом-строкой, ref type или коллекцией в исходниках AngelScript и Managed C#, native-код, который читает `RemoteCallDesc::MaxPayloadSize` / `MaxCollectionSize`, собирает `RemoteCallDesc` или вызывает `ValidateInboundRemoteCallData`, записанные вручную записи метаданных `RemoteCall` в тестах и потребителей сгенерированного JSON `project-remote-calls`.
+2. Прежний смысл: `MaxBytes N` ограничивал всё сериализованное тело, а `MaxCollectionSize N` — число элементов каждого уровня каждой коллекции вызова; `0` или отсутствие означали отсутствие предела. Новый смысл: каждый предел ограничивает один узел одного аргумента. `MaxBytes` всего аргумента сохраняет единицу измерения (сериализованные байты вместе с префиксами длины и количества); `MaxCount` заменяет `MaxCollectionSize` и ограничивает только названный уровень, поэтому внешний словарь и его вложенные массивы получают отдельные количества (`MaxCount`, `Value.MaxCount`); `Key.MaxBytes`, `Value.MaxBytes`, `Item.MaxBytes` и `Value.Item.MaxBytes` ограничивают каждый ключ, значение или элемент отдельно. Кодирование на проводе не меняется. У вызова `Client` отсутствие по-прежнему означает отсутствие предела, но вызов `Server` больше не может оставить ни один уровень без предела, `MaxBytes` всего аргумента больше не ограничивает коллекцию вызова `Server`, а `0` в исходнике отклоняется. Вызов, все аргументы которого имеют фиксированный размер, теперь ограничен своим точным размером без объявлений. Форма уровня вызова и общее количество удалены, потому что общий бюджет позволял короткому полю занимать запас длинного и было неясно, относится предел к коллекции или к каждому её элементу.
+3. Обнаружение: `grep -rnE '///@ RemoteCall .*(\) *(MaxBytes|MaxCollectionSize)|MaxCollectionSize)'` по всем каталогам скриптовых исходников, включая сгенерированные и тестовые. Предел после `)` проваливает запекание с `Invalid RemoteCall codegen tag: unexpected tokens after ')', declare limits per argument as [MaxCount N, Item.MaxBytes N] before its type`; `MaxCollectionSize` — с `unknown argument limit`; предел у узла, которого нет в типе или у которого фиксированный размер, — с `names no value of variable size or collection`. Вызов `Server` с неограниченным уровнем проваливает запекание с `Invalid RemoteCall codegen tag: a Server remote call needs MaxCount on every collection level and MaxBytes on every string or ref-type value` и называет вызов и первый такой аргумент; кандидатов перечисляет `grep -rnE '///@ RemoteCall Server .*(string|any|\[\]|=>)'`. Native-потребители не компилируются из-за удалённых полей, а метаданные, запечённые прежним Engine, отклоняются с `Baked metadata file version does not match the engine, resources must be rebaked`. Проект без совпадений и без native-кода удалённых вызовов затрагивает только перезапекание.
+4. Преобразование: удалите options после `)`. Переименуйте `MaxCollectionSize` в `MaxCount` у каждого аргумента-коллекции, который он должен был ограничивать; у словаря массивов добавьте `Value.MaxCount` для вложенных массивов. Разделите прежний бюджет `MaxBytes` между аргументами по наибольшему допустимому сериализованному размеру каждого и уберите его, если все аргументы имеют фиксированный размер. Задайте каждому значению-строке или ref type вызова `Server` собственный `MaxBytes`: `[MaxBytes N]` у аргумента-строки, `Item.MaxBytes` у элементов `string[]` или массива ref type, `Key.MaxBytes` / `Value.MaxBytes` у ключей и значений словаря, `Value.Item.MaxBytes` у элементов вложенных массивов; размер строки считайте в байтах UTF-8 плюс 4-байтовый префикс длины, а не в символах. Например, `///@ RemoteCall Server Submit(int64 id, string[] lines) MaxBytes 65536 MaxCollectionSize 256` становится `///@ RemoteCall Server Submit(int64 id, [MaxCount 256, Item.MaxBytes 4096, MaxBytes 65528] string[] lines)`, `///@ RemoteCall Server Ping(int32 id) MaxBytes 4` — `///@ RemoteCall Server Ping(int32 id)`, а неограниченный `///@ RemoteCall Server Say(string text)` — `///@ RemoteCall Server Say([MaxBytes 4096] string text)`. Если предел повторяет настроенное значение, укажите настройку: `[MaxCount Batch.MaxEntries, Item.MaxBytes 4096] string[] lines`; это должна быть целочисленная настройка движка или `///@ Setting` с целью `Common` либо принимающей стороной. Native-код: подключайте `RemoteCall.h` вместо `RemoteCallWire.h` и вызывайте `RemoteCall::WriteSimple`, `RemoteCall::ReadSimple` и `RemoteCall::GetSimpleValueMinWireSize` вместо `WriteRemoteCallSimple`, `ReadRemoteCallSimple` и `GetRemoteCallSimpleValueMinWireSize`; замените `call.MaxPayloadSize` на `RemoteCall::GetMaxPayloadSize(call, settings)`, где пустой результат означает отсутствие предела; читайте пределы аргумента через `RemoteCall::ResolveArgLimits(call.ArgLimits[i], settings)`, у результата которого `Arg.MaxBytes`, `Arg.MaxCount`, `Key.MaxBytes`, `Value.MaxBytes`, `Value.MaxCount` и `Item.MaxBytes` равны `0`, если предела нет; давайте каждому собранному вручную `RemoteCallDesc` ровно одну запись `ArgLimits` на аргумент; передавайте настройки принимающей стороны новым последним аргументом `ValidateInboundRemoteCallData`. Записанные вручную записи метаданных теряют хвост `"Limits", "0", "0"` и получают после типа, nullability и имени каждого аргумента число пределов и их пары, например `"0"` или `"1", "MaxCount", "8"`. Инструменты, читающие сгенерированный каталог, читают `arguments[].limits` по selector вместо `limits` уровня вызова.
+5. Пересоберите Engine и baker, перезапеките серверные и клиентские метаданные из одних исходников, перегенерируйте каталог удалённых вызовов командой `python Engine/BuildTools/docs_metadata.py --root . --metadata <server .fometa> --metadata <client .fometa> --write`, затем скомпилируйте оба scripting backend и все роли.
+6. Сохранённые данные не меняются; миграция данных и `MigrationRule` не нужны.
+7. Раскладка метаданных изменилась и маркер совместимости увеличен, поэтому сервер и клиент должны быть из одной revision Engine и одного запекания и разворачиваются вместе. Имена вызовов, порядок, типы и nullability аргументов и их кодирование на проводе не меняются. Откат — прежний Engine с прежними объявлениями и запеканием.
+8. Приёмка: старый синтаксис и вызов `Server` с неограниченным уровнем проваливают запекание; количество, ключ, значение, элемент, вложенный массив или аргумент сверх своего предела отклоняются с `ClientDataValidationException` и отключают только своего отправителя; предел-настройка следует конфигурации выполнения; настройка без положительного целого останавливает запуск сервера и клиента.
+
+## 2026.1.211-dev - 2026-12-09
+
+### Исправлено
+
+- Любой запрос update-файла и любой remote call обновляли часы прогресса до входа для `ServerNetwork.LoginTimeout`, поэтому peer мог бессрочно удерживать неаутентифицированное место, повторяя один дешёвый диапазон updater или неудачный вызов аутентификации. Теперь прогрессом считаются только рукопожатие и байты update-файлов, которые соединению ещё не передавались; успешная аутентификация по-прежнему завершает отслеживание до входа. `ServerConnection::RegisterUpdateFileProgress()` хранит переданные диапазоны соединения упорядоченным ограниченным набором: после 1024 несмежных диапазонов новый поглощает промежуток до соседа, поэтому выбранные пиром смещения не увеличивают ни память, ни стоимость запроса. Это покрывают `ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress` и `ServerConnectionBoundsServedUpdateRanges`.
+
+### Миграция
+
+- Миграция проектов не требуется. Сценарий до входа, который держит соединение повторными remote call, например несколькими неудачными попытками аутентификации, теперь должен завершиться в пределах `ServerNetwork.LoginTimeout` от рукопожатия или последних новых данных обновления; увеличьте настройку, если экран входа проекта держит соединение дольше.
+
+## 2026.1.210-dev - 2026-12-09
+
+### Исправлено
+
+- Проверка публикации предыдущего шага остановилась ещё на двух проверках, которые идут после уже исправленных. `Check formatting` нашла два файла, которые `clang-format` переписывает (лямбда `log_stale_update` в `ServerEngine::Process_Property()` и пустая строка в `Test_ModelAnimationPoseProcedural.cpp`), а `Validate documentation` запустила `validate_project_interface.cmake`, который всё ещё ждал 64 опции CMake вместо 65, которые даёт `FO_PERSISTENT_CRITTER_POSITION`. Оба места исправлены; baseline безопасности исключений сохраняет прежние хеши, потому что аудит не учитывает разметку.
+
+### Миграция
+
+- Меняются только форматирование и тест инструментов сборки; API, форматы и ресурсы движка остаются прежними, поэтому проектам миграция не нужна.
+
+## 2026.1.209-dev - 2026-12-09
+
+### Изменено
+
+- Обновлена зависимость `glob` инструмента `BuildTools/angelscript-debugger` (Dependabot #262). Обновление было влито отдельным коммитом без шага версии, поэтому проверка публикации master (`master must increment minor by one`) на нём падала; этот шаг несёт приращение версии.
+
+### Исправлено
+
+- `Validate documentation` падала на тесте формата моделей после добавления описаний `Seat`, `SeatIk`, `IkChain` и `SteerBone`: тест всё ещё закреплял 33 группы токенов и 60 токенов парсера. Теперь он ожидает 37 и 64.
+- Проверка раскладки нативных исходников отклоняла трёхстрочный комментарий в `Source/Tests/Test_PathFinding.cpp`; он сокращён до предела в две строки.
+- Нативные аудиты остановились на шаге с седоками: `exception-safety --require-classified` нашёл 31 неклассифицированное или изменённое тело, а аудит умных указателей — сравнение двух обёрток через `.get()` в `ModelInstance::UnmountModel`. Строки базовой линии пересчитаны для функций посадки, IK, рулёжки и цены пути, сравнение использует сами обёртки.
+- Аудит умных указателей отклонил `ServerEngine::Process_Property()` после шага проверки прав на запись свойств: `target_cr = controlled_cr` читался как присваивание сырого указателя в `refcount_nptr`, потому что `controlled_cr` был объявлен через `auto`. Теперь тип `refcount_nptr<Critter>` указан явно, а строка `Process_Property` в baseline безопасности исключений несёт новый хеш тела с прежним уровнем `Basic`.
+- `test_docs_api.py` и `test_docs_description_translations.py` закрепляли число символов API и сгенерированных описаний (2690 явных контрактных символов, 5475 записей); ограничения предавторизационных сессий предыдущего шага доводят их до 2692 и 5477, а опция CMake шага о постоянной позиции существа поднимает инвентарь описаний до 5478 (88 записей CMake), а `test_docs_cmake.py` — до 65 опций.
+
+### Миграция
+
+- Меняются только модульные тесты, базовые линии аудитов и зависимость инструмента разработчика; API, форматы и ресурсы движка остаются прежними, поэтому проектам миграция не нужна.
+
+## 2026.1.208-dev - 2026-12-09
+
+### Исправлено
+
+- `Process_Property()` записывал клиентское свойство в криттера, предмет, карту или локацию, которые задание игрока не покрывало: задание удерживает только игрока и его управляемого криттера, поэтому запись в другого криттера, предмет, карту или локацию гонялась с worker, владевшим ими. Теперь обработчик синхронизирует игрока вместе с целью и картой и локацией, к которым цель относится, и заново проверяет заявленную связь перед записью; цель, изменившаяся за это время, становится записанным в журнал и игнорируемым устаревшим обновлением.
+- Запись `MapItem` принимала любой предмет по идентификатору, в том числе предмет в инвентаре криттера или скрытый от игроков, поэтому клиент, узнавший идентификатор чужого предмета, мог менять его свойства `ModifiableByAnyClient`. Теперь предмет должен быть видимым предметом на гексе своей карты.
+- Проверки метаданных свойства (отключено, виртуальное, не синхронизируется, не public sync, недоступно клиенту для записи) теперь выполняются до поиска цели, поэтому запрещённая запись отклоняется, даже если её цели уже нет.
+
+### Миграция
+
+- Миграция проектов не требуется. Клиент, который записывал свойства `ModifiableByAnyClient` предметов на карте через идентификатор предмета из инвентаря или в скрытые предметы на карте, теперь видит, что такие записи игнорируются и записываются в журнал как устаревшие обновления.
+
+## 2026.1.207-dev - 2026-12-08
+
+### Добавлено
+
+- `ServerNetwork.HandshakeTimeout` (по умолчанию 15000 мс) задаёт абсолютный срок от создания транспорта до завершения рукопожатий защищённого канала и приложения. Ничто его не продлевает, поэтому peer, так и не завершивший рукопожатие, освобождает место до входа за секунды, а не за минуты, которые `LoginTimeout` допускает между шагами аутентификации и обновления. Истечение записывает `DisconnectReason::LoginTimeout`; ноль отключает срок. Его покрывает `ServerConnectionHandshakeTimeoutIsAbsolute`.
+- `ServerNetwork.MaxPreLoginConnections` (по умолчанию 100) ограничивает сессии, ещё не выполнившие вход. Сверх лимита новое соединение отклоняется при accept, до выделения `ServerConnection`, RPC state, `Player` и worker job, поэтому неаутентифицированные peer не занимают ёмкость, оставленную для вошедших игроков. Строка журнала об отказе теперь сообщает также число соединений до входа и лимит.
+
+### Изменено
+
+- Значения допуска сервера по умолчанию ограничены: `ServerNetwork.InactivityDisconnectTime` 0 → 60000 мс, `LoginTimeout` 0 → 300000 мс, `MaxConnections` 0 → 1000, `MaxPlayers` 0 → 900 и `NewConnectionRatePerSec` 0 → 20. Раньше сервер с настройками по умолчанию бессрочно держал любое число молчащих сокетов до входа. Ноль по-прежнему выбирает политику без ограничения для каждой настройки.
+- `ServerEngine::ShouldAcceptConnection` принимает текущее число соединений до входа и лимит до входа после прежних аргументов соединений и игроков.
+- Часы активности и прогресса входа соединения стартуют при создании его транспорта, а не при первом проходе worker.
+
+### Исправлено
+
+- Таблица частоты подключений по источникам ничего не отклоняла при заполнении: после удаления окон прошедших секунд она всё равно вставляла каждый новый источник, поэтому различные источники в пределах одной секунды увеличивали её без ограничения. При фиксированной ёмкости 50000 источников она теперь отклоняет новые identities источников до смены их окна; известные источники сохраняют свои окна.
+
+### Миграция
+
+- Проекты, полагавшиеся на неограниченные значения по умолчанию, явно задают нужные значения в конфигурации; `0` возвращает прежнее поведение без ограничения для каждой настройки. Проверьте серверы, рассчитанные на более чем 900 игроков или 1000 соединений, нагрузочные тесты и фермы ботов, открывающие более 20 соединений в секунду или более 100 сессий до входа с одного хоста, и клиентов, чьё рукопожатие может длиться дольше 15 секунд.
+- Обработчики `DisconnectReason::LoginTimeout` теперь видят и истёкший срок рукопожатия; значение и его номер не изменились.
+- Вызывающие `ServerEngine::ShouldAcceptConnection` передают число соединений до входа и `ServerNetwork.MaxPreLoginConnections`.
+
+## 2026.1.206-dev - 2026-12-08
+
+### Исправлено
+
+- Подключённый клиент мог заполнить журнал сервера через `NetMessage::UnresolvedHash`. Каждый отчёт о хеше, который соединение могло разрешить, писал предупреждение `could not resolve delivered hash`, а к таким хешам относится всё, что запечено в пакеты клиента, поэтому повтор одного значения писал строку на каждое сообщение без ограничения. Отчёты о хешах, которые сервер никогда не отправлял, уже ограничивались 1000 различных значений на сервер, но одно соединение могло заполнить этот набор в одиночку. Теперь `ServerConnection::TryRegisterHashReportLog` даёт каждому соединению четыре предупреждения об отчётах, общие для обоих видов; последующие отчёты по-прежнему обрабатываются, а на доставленный хеш по-прежнему приходит его строка, но в журнал они ничего не пишут. Бюджет покрывают `ServerConnectionBoundsHashReportLogs` и `ServerBoundsUnresolvableHashReportsPerConnection`.
+- `ServerConnectionBoundsQueuedUpdaterOutput` ожидал второй ответ апдейтера в начале следующей пачки транспорта, но ответ на пинг, поставленный в очередь раньше, уходит первым, поэтому тест всегда падал на идентификаторе сообщения. Теперь он сначала читает этот ответ на пинг.
+
+### Миграция
+
+- Миграция проектов не требуется: протокол и ответы не изменились, отбрасываются только повторные предупреждения об отчётах одного соединения. При диагностике доставки, потерявшей хеш, смотрите первые предупреждения соединения.
+
+## 2026.1.205-dev - 2026-12-08
+
+### Добавлено
+
+- Скорость воспроизведения и вес позы для анимаций спрайтов. `Sprite::SetSpeed(speed)` задаёт множитель темпа (конечный, `>= 0`; `1` сохраняет авторский темп, `0` держит позу), который сохраняется и для следующих вызовов `Play`; `SpriteSheet` умножает на него прошедшее время кадров. `Sprite::SetWeight(weight)` задаёт долю `0..1` позы клипа поверх позы покоя для спрайтов, у которых она есть, например скелетных спрайтов проекта; базовая реализация и `SpriteSheet` его игнорируют. Оба значения по умолчанию равны `1`.
+- Клиентские `Item.SetAnimSpeed(float32 speed)` и `Item.SetAnimWeight(float32 weight)` передают значения спрайту предмета на карте и сохраняют их при смене картинки, как `ItemHexView` уже сохраняет фазу и направление; скриптовая ошибка отклоняет неконечную или отрицательную скорость и вес вне `0..1`. Предметы вне вида карты оба вызова игнорируют.
+
+### Миграция
+
+- Проектам миграция не нужна: существующие спрайты сохраняют скорость и вес `1`, поэтому воспроизведение не меняется. Фабрика спрайтов проекта может переопределить `SetSpeed`/`SetWeight`, чтобы их поддержать.
+
+## 2026.1.204-dev - 2026-12-08
+
+### Изменено
+
+- Провайдер SQLite в `Server.DbStorage` называется `SQLite` вместо `DbSQLite`, как и `JSON`, `Mongo` и `Memory`: файловая база SQLite настраивается как `SQLite <directory>`. `DbSQLite <directory>` больше не распознаётся и завершается ошибкой `Wrong storage options`.
+
+### Исправлено
+
+- Учётные данные MongoDB больше не попадают в стартовую диагностику. `Server.DbStorage` содержит всю строку подключения (`Mongo mongodb://user:password@host/... <database>`), и её могли напечатать три пути: журнал переопределений командной строки писал `Set Server.DbStorage to <value>`, `ConnectToDataBase` журналировал первое слово любого значения как провайдер и помещал всё значение в исключение `Wrong storage options`, а `DbMongo` копировал в `DbMongo Failed to parse URI` сообщение драйвера о разборе, которое может цитировать хост и значения параметров. `Common.SecretSettingTokens` теперь включает `dbstorage`, а `GlobalSettings::IsSecretSettingName` маскирует `Server.DbStorage`, даже если проект заменяет этот список. `ConnectToDataBase` журналирует только известные имена провайдеров `JSON`, `SQLite`, `Mongo` и `Memory` и бросает `Wrong storage options` без значения. Ошибка разбора URI Mongo несёт только домен и код ошибки драйвера. Юнит-тесты проводят canary-учётные данные через каждый путь и проверяют, что они не попадают ни в журнал, ни в сообщение исключения.
+
+### Миграция
+
+- Замените `DbSQLite <directory>` на `SQLite <directory>` в каждом значении `Server.DbStorage`: в конфигах, sub-config, командных строках и запусках тестов и инструментов. Каталог хранилища и его `Storage.sqlite` остаются как есть и не требуют преобразования.
+- Маскирование не требует миграции. Проект, который задаёт собственный `Common.SecretSettingTokens`, сохраняет маскирование `Server.DbStorage`, не перечисляя его. Отклонённую строку хранилища диагностируйте по её настроенному значению, а не по журналу; ошибка разбора URI Mongo сообщает домен и код ошибки libmongoc.
+
+## 2026.1.203-dev - 2026-12-07
+
+### Исправлено
+
+- Штатный клиент updater мог быть отключён с `UpdaterError`, когда в очереди его соединения ещё ждал ответ на ping в момент записи полноразмерного ответа `UpdateFileData`. Потолок исходящей очереди до входа в игру, введённый вместе с ограничением очереди, фиксировался ровно на уровне уже ожидающих байт плюс один максимальный ответ, но ответ на `Ping` и `TimeSync`, которые сервер пишет в ту же plaintext-очередь, учитываются в нём, поэтому ответ полного размера порции выходил за потолок на несколько десятков байт, если транспорт ещё не запечатал их (интеграционный тест `ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheNextRun` падал на медленных раннерах). Теперь потолок оставляет ещё `ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE` (1024 байта) под такие служебные сообщения; клиент, который продолжает писать служебные сообщения сверх запаса, и второй ответ, который не помещается, по-прежнему отключаются. Юнит-тест ограничения очереди проверяет обе стороны: ожидающее служебное сообщение рядом с полным ответом принимается, а превышающее запас отклоняется.
+
+### Миграция
+
+- Миграция проектов не требуется: протокол, настройки и сохранённые данные не изменились, потолок только до входа в игру становится на 1024 байта больше.
+
+## 2026.1.202-dev - 2026-12-07
+
+### Исправлено
+
+- `validate_package_interface.cmake` всё ещё ожидал шесть целей пакета, но изменение геометрии спрайтов добавило в `PackageInterface.json` цель `GeometryViewer`, и `Validate documentation` падал с `Unexpected package interface dimensions`. Проверка теперь ожидает семь целей.
+
+### Миграция
+
+- Меняется только тест сборки; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.201-dev - 2026-12-07
+
+### Исправлено
+
+- Клиент мог заставить сервер удерживать неограниченный объём памяти до входа в игру, отправляя запросы обновления и не читая ответы: каждый ответ `UpdateFileData` размером до `Network.UpdateFileMaxPortionSize` байт добавлялся в plaintext-буфер вывода соединения без потолка. Теперь первый ответ фиксирует потолок такого соединения до входа на уровне уже ожидающих байт плюс один максимальный ответ (`ServerConnection::QueueUpdateFileData`), транспорт может держать ещё одну запечатанную пачку, пока ждёт, а ответ, который не помещается, пишет предупреждение и закрывает соединение с `UpdaterError`, а не увеличивает буфер. `NetOutBuffer` получил необязательную максимальную длину, которая проверяется до любого роста, а успешный вход снимает потолок, действующий только для обновления, до записи состояния игрока. Это же изменение не оставляет в буфере вывода наполовину записанный заголовок сообщения, отклонённого в самом начале: `OutBufAccessor` откатывает его, и следующее сообщение этого соединения начинается чисто.
+
+### Миграция
+
+- Миграция проектов не требуется: протокол, настройки и сохранённые данные не изменились. Клиент, который запрашивает следующую порцию только после получения предыдущей, как штатный updater, потолка не достигает. Код, вызывающий `Player::Send_UpdateFileData` напрямую, теперь передаёт предел порции и обязан обработать результат `bool`: он равен `false`, когда ответ не поместился.
+
+## 2026.1.200-dev - 2026-12-07
+
+### Исправлено
+
+- Unity-сборка юнит-тестов падала на неоднозначном `MakeClientEngine`: `Test_AngelScriptClientServerIntegration.cpp` и `Test_ClientServerIntegration.cpp` подключают `TestClientServerIntegration` в область файла, и когда unity-пакеты сгруппировали их перед тестами клиентского движка, неквалифицированный однопараметрический вызов в `Test_ClientEngine.cpp`, `Test_ModelMeshGenerationException.cpp` и `Test_AngelScriptClientEngine.cpp` подходил под оба помощника. Вызовы теперь квалифицированы `ClientEngineTests::`, как это уже делают интеграционные тесты.
+- Тест инвентаря переводов описаний всё ещё ожидал число записей до документов и записей API геометрии спрайтов; теперь он ожидает 5461 запись (`api` 2687, `image-format` 255, `map-format` 224, `package` 71, `prototype-format` 202).
+- Тесты документации отстали от документации геометрии спрайтов: устаревшие маршруты `Docs/FrontendAndRendering.md`, `Docs/BakingPipeline.md`, `Docs/MapperManual.md` и `Docs/MapperTools.md` теперь содержат новые разделы (Single-angle sprite loading, Strips of items with sprite geometry, Sprite geometry index, Sprite geometry items с подразделами, Geometry viewer), которых требуют их тесты маршрутов; тест модели API ожидает 2684 явных контрактных символа (2683 experimental, 1 internal), а тест кэша формата изображений сверяет переформулированную фразу о ключе кэша (хешированный путь, `AtlasType` и индекс запечённого направления).
+- В сгенерированных конфигах примеров Minimal Multiplayer, Content Showcase, Packaging Matrix и Mechanics Sandbox не хватало нового параметра `Baking.FootprintCoverage`, поэтому их `generate_config.py --check` считал их устаревшими. Они пересозданы собственными генераторами.
+- `CritterPreviewSprite.cpp` задавал размер набора слоёв через `MODEL_LAYERS_COUNT`, который `Rendering.h` объявлял только в сборках с 3D-моделями, поэтому пример со сборкой `FO_ENABLE_3D=0` (Linux-проверки Minimal Multiplayer и Mechanics Sandbox) останавливался на `ClientLib`. Теперь константа берётся из всегда определённого `FO_MODEL_LAYERS_COUNT` и объявлена в любой сборке; ограничения только для моделей остались под `FO_ENABLE_3D`.
+- Пять нативных файлов, оставшихся неотформатированными после изменения геометрии спрайтов (`Test_Mapper.cpp`, `Test_ServerMapOperations.cpp`, `Test_SpriteGeometry.cpp`, `GeometryViewer.h`, `Mapper.cpp`), отформатированы через `format-source`, и `Check formatting` не видит расхождений.
+
+### Миграция
+
+- Меняются юнит-тесты, форматирование нативных файлов, конфиги примеров, устаревшие маршруты документации и одна константа только для сборки; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.199-dev - 2026-12-07
+
+### Добавлено
+
+- Геометрия объектов для спрайтов `.fofrm`. Корневой `GeometryBox = Width Depth Height` в мировых единицах карты, хотя бы с одной секцией `[DirAngle N]` (градусы `0..359` в терминах `mdir`, до 255 на дескриптор), выпекается в один спрайт, направления которого — углы по возрастанию. Новый baker `SpriteGeometry` считает футпринт карты для каждого угла и пишет один индекс `SpriteGeometry/<PackName>.foinfo` на пак ресурсов. `Baking.FootprintCoverage` (по умолчанию `50`, допустимо `1..100`) — процент площади клетки карты, который должно покрыть основание бокса, чтобы клетка вошла в футпринт.
+- Необязательный yaw бокса fofrm: `GeometryBox = Width Depth Height [Yaw]`. `Yaw` — конечный угол в градусах в конвенции `mdir` (по часовой стрелке, по умолчанию `0`), нормализуемый в диапазон от `0` включительно до `360` исключительно. Это постоянный поворот основания бокса относительно направления взгляда, поэтому рисунки, у которых земной прямоугольник стоит криво, сохраняют ключи углов, равные направлению: основание `[DirAngle A]` стоит под углом `A + Yaw`, и эту основу используют поиск футпринта, покрытие, полосы, слои бокса и футпринта в Mapper и предупреждения Mapper, а Inspector Mapper показывает строку `Box yaw` для повёрнутого бокса. `SpriteGeometryBox` получает `Yaw`, а `SpriteGeometryHelper` — `NormalizeBoxYaw`; индекс `SpriteGeometry` хранит yaw необязательным четвёртым числом `GeometryBox`, записываемым только когда он не равен `0`.
+- Направленный `Game.LoadMapSprite(hstring picMap, mdir dir)` на клиенте. Для картинки с геометрией спрайта он грузит угол, обслуживающий `dir`, по тому же правилу ближайшего угла, что и у предмета, так что скриптовое превью показывает угол направления, а не ближайший к 0. `Map.DrawMapSprite` добавляет экранный сдвиг этого угла к `Offset` holder, как `ItemHexView` для размещённого предмета, поэтому призрак, нарисованный на гексе, совпадает с предметом. Картинка без геометрии игнорирует `dir`. Native: `ClientEngine::AnimLoad(name, atlas, dir)` и `ClientEngine::AnimGetScreenShift(animId)`.
+- `Item.Dir` — сохраняемое направление `mdir` предметов карты со значением по умолчанию из прототипа. Для скриптов оно только читается: меняется лишь через `Map.AddItem(hex, dir, ...)` и `Game.MoveItem(item, map, hex, dir)` — новые перегрузки. Сообщение `AddItemOnMap` несёт направление.
+- Скриптовое API футпринта: `Item.GetFootprintHexes()` (сервер и клиент), `Map.GetItemFootprintHexes(proto, hex, dir)` (сервер и клиент), `Map.GetStaticItemFootprintHexes(staticItem)` (сервер), `Game.GetSpriteAngles(picMap)` и `Game.ResolveSpriteAngle(picMap, dir)` (все стороны) и серверные перегрузки `Game.GetDistance` для существа и `StaticItem` в обоих порядках. Native `GeometryHelper::GetDistanceToHexes` возвращает дистанцию до ближайшего гекса набора.
+- Серверный `Item.GetFootprintHexes()` отдаёт футпринт и статического предмета, в том числе предмета из `Game.GetStaticItemsForProtoMap` без живой карты, потому что загрузка статической карты назначает футпринт до регистрации предмета. В Managed C# `StaticItem` наследует метод от `AbstractItem`: нового метода нет и скрипты менять не нужно; у `StaticItem` в AngelScript методов нет, он читает футпринт через `Map.GetStaticItemFootprintHexes`. Изменилось только описание метода.
+- `Game.GetContactHexes(a, b, aHex, bHex)` для тех же пар аргументов, что у `GetDistance`, на сервере и клиенте. Метод возвращает значение `GetDistance` и два гекса, между которыми оно измерено: гекс футпринта или гекс тела существа, ближайший к другой стороне, либо один общий гекс при пересечении сущностей. `GetDistance` считается по тем же контактам. Опираются на него native `GeometryHelper::FindNearestHexes` и `GeometryHelper::GetBodyContactHex`.
+- Native `ItemFootprint` разрешает футпринт предмета для сервера, клиента и загрузки статических карт. `ResourceManager::LoadSprite(path, atlas, dir)` загружает один угол спрайта с геометрией.
+- Полосовая отрисовка стоящих предметов с геометрией спрайта. `ItemFootprint::GetStrips(metadata, picMap, hex, dir, mapSize)` возвращает по одному `ItemStrip {Hex, Left, Right}` на каждую выпеченную полосу (ничего без геометрии или для угла с одной полосой), `ItemHexView::GetStrips(hex)` применяет его только к стоящим предметам с пригодным для региона спрайтом (не к тайлам, крышам, предметам с `DrawFlatten`, моделям и direct-draw спрайтам; правило тайлов и плоских предметов — `ItemFootprint::IsCutIntoStrips`), а `MapView::DrawHexItem` создаёт по одному отсечённому map sprite на полосу на экранной позиции исходного поля; сортировка, свет и прозрачное «яйцо» работают по собственному гексу полосы. `MapSprite::SetClipX`, `GetClipX`, `GetClipMapX` и `ResetClipX` хранят диапазон `[left, right)` пикселей карты от центра гекса. `SpriteManager::DrawSprites` рисует его одним квадом региона текущего кадра через новую перегрузку `AtlasSprite::FillRegionData` с цветами левого и правого краёв, `AtlasSprite::FindAtlasFrame` разрешает спрайт-лист в его текущий атласный кадр, `AtlasSprite::FindRegionDrawable` добавляет решение по `IsRegionDrawable`, которым пользуются путь отсечения карты и полосы, модели, direct-draw спрайты и другие спрайты, непригодные для региона (`AtlasSprite::IsRegionDrawable`), не получают полос и игнорируют диапазон, а `MapView::GetItemAtScreen` отбрасывает пиксели вне диапазона. `SpriteGeometryHelper::GetWalkOrder` стал публичным.
+- Поворот предметов с геометрией спрайта в Mapper. `R` и `Shift+R` и кнопка Rotate в Controls переводят выбранные предметы на следующий или предыдущий выпеченный угол одной записью отмены, которая воспроизводит ровно повёрнутые предметы, а в режиме размещения выбирают `Dir` размещаемого предмета (`MapperEngine::RotateSelectedItems`, `CanRotateItems`, `PlaceItemDir`).
+- Слои геометрии спрайтов в Mapper. `SpriteGeometryOverlay` строит слои бокса, футпринта (проценты покрытия; занятые, задетые гексы и гексы за пределами карты), полос и разнесённых полос (`SpriteGeometryLayer`); они включаются в меню View и в Controls и рисуются между картой и интерфейсом; их подписи ImGui рисуются поверх скриптового интерфейса. Inspector показывает выпеченные, заданный и действующий углы, источник футпринта и сдвиг, предупреждает о ручном футпринте `MultihexLines` (подпись `Manual MultihexLines`) и о спрайте, выходящем за проекцию бокса более чем на 25% (одна строка консоли для одного выбранного предмета, одна сводка для группового выбора, если предупреждения есть больше чем у одного предмета, включая `Game.SelectEntities`; сводка печатается, когда заканчивается внешняя пачка), а палитра показывает каждый угол активного прототипа. Вместе сделанные выборы образуют пачку (`MapperEngine::BeginSelectionBatch`, `EndSelectionBatch`; пачки вкладываются). `RunSelectionBatch(body)` выполняет тело как одну пачку и при успехе завершает её явно, поэтому ошибки распространяются, а упавшее тело не оставляет ожидающего состояния. `SpriteGeometryOverlay::BuildAngle` строит те же слои для угла прототипа без карты.
+- Переиспользуемый API геометрии спрайтов для инструментов. `SpriteGeometryOverlay` живёт в клиентской библиотеке (`Source/Client/SpriteGeometryOverlay.*`), поэтому Mapper и GeometryViewer пользуются одной реализацией. `BuildPicture(metadata, picture, angleIndex, boxOverride, coverageOverride, layers)` строит слои угла картинки без предмета и без карты, а переопределение пересчитывает угол алгоритмом бейкера (`SpriteGeometryHelper::ComputeAngle` для бокса и процента `Baking.FootprintCoverage`); `ResolvePicture` возвращает всю `SpriteGeometry` картинки с каждым углом, пересчитанным так же. `BuildProto` добавляет ручной футпринт `MultihexLines` прототипа и правило полос для тайла и плоского предмета (`ItemFootprint::IsCutIntoStrips`); `GetProtoWarnings`, `GetProtoInfoRows` и `GetProtoSpriteOffset` описывают прототип с его `Offset` и сдвигом угла, а строки сведений добавляют строки `Offset` и `Strips`. `EngineMetadata::GetSpriteGeometries` перечисляет зарегистрированные геометрии, отсортированные по имени картинки. `ItemFootprint::GetAngleStrips(picMap, angle, hex, mapSize)` возвращает полосы явного угла, и `GetStrips` теперь передаёт ему выпеченный угол. `SpriteGeometryHelper::GetBoxError(box)` — единое правило допустимости `GeometryBox`: им пользуются парсер fofrm, переопределения наложения и примерка, а `SpriteGeometryHelper::NormalizeBoxYaw` приводит yaw в диапазон. Недопустимое переопределение выбрасывается из `BuildPicture` и `ResolvePicture` и не доходит до бейкера.
+- GeometryViewer — программа и окно Mapper, показывающие геометрию спрайта картинки или прототипа предмета. Он перечисляет картинки с `GeometryBox` и прототипы, `PicMap` которых его имеет, рисует слои бокса, футпринта с покрытием, полос и разнесённых полос на сетке гексов с масштабом, перемещением и переключением углов, вписывает показанную геометрию в вид при выборе и по `Reset view`, показывает покрытие гекса по щелчку, а для прототипа применяет его `Dir`, `Offset`, ручной футпринт `MultihexLines` и правило полос и показывает предупреждения, которые вызывает игра. Режим примерки пересчитывает каждый угол для другого `Width`, `Depth`, `Height`, `Yaw` и порога покрытия, показывает разницу футпринта с запечённым (действующий футпринт прототипа с ручным футпринтом `MultihexLines`, поэтому такой прототип разницы не даёт), печатает строку `GeometryBox =` для fofrm и копирует её, а также возвращает запечённые значения; файлы он не пишет. Автономная цель `<DevName>_GeometryViewer` создаётся с `FO_BUILD_MAPPER` рядом с остальными viewer, пишет в `Binaries/GeometryViewer-<platform>/` и имеет цель пакета `GeometryViewer` (`NoRes`, Windows и Linux). Mapper владеет `GeometryViewer`, показывает его в `Windows -> Geometry viewer` и передаёт выбор кнопкой **Open in Geometry Viewer** для активного прототипа палитры с направлением размещения и для выбранного предмета с его `Dir` (предмет со своим `PicMap` сохраняет правила прототипа). Слои, масштаб, вкладка, ширина списка и последний выбор сохраняются в хранилище настроек `GeometryViewer`. Его описывают руководство по просмотру анимации и частиц, руководства по Mapper и руководство по формату изображений.
+- Фигура GeometryViewer. На гекс сетки viewer можно поставить настоящего криттера, чтобы увидеть, как он перекрывается со спрайтом предмета в игре: показывается только порядок отрисовки, без прозрачного «яйца». Прототип криттера выбирается из списка с фильтром и показывается так, как его показывает Animation Viewer (`CritterPreviewSprite::LoadIdle`: слои модели из `Render.ModelLayerProperties`, пара покоя `Animation.PreviewStateAnim`/`PreviewActionAnim`, смещение спрайта), а криттер без арта заменяется силуэтом. Фигура смотрит в одну из шести сторон и берётся по проверке попадания её нарисованного спрайта обычным нажатием левой кнопки (силуэт, по его форме; без `Ctrl`), а пока кнопка зажата, идёт за мышью. Как у криттера, у неё есть пиксельное смещение внутри гекса: перетаскивание сначала меняет смещение, а за границей гекса (16 пикселей в ширину, 8 вверх или вниз) фигура переходит в соседний гекс, и смещение сохраняет остаток по `GeometryHelper::NormalizeHexOffset`. Кнопки `Move` и клавиши `Q E A D Z C` двигают её по гексам в центр гекса (`Shift` поворачивает). Гекс фигуры внутри действующего футпринта предмета, где криттер стоять не может, обводится красным и перечёркивается. Пока фигура показана, viewer рисует полосы предмета и фигуру, отсортированные ключом клиента `MapSpriteList::MakeDrawOrderPos` (`GeometryViewer::BuildDrawOrder`; новый `MapSpriteList::GetItemDrawOrder` даёт слот порядка отрисовки предмета, им пользуется и `MapView`), поэтому тайлы и плоские предметы остаются под криттером. Видимость, криттер, направление, гекс и смещение (`FigureOffsetX`, `FigureOffsetY`, при загрузке нормализуются) сохраняются в хранилище настроек `GeometryViewer`. Конструктор `GeometryViewer` принимает `CritterFramesCache`; `CritterPreviewSprite::GetModelLayers` — единственное место чтения `Render.ModelLayerProperties`.
+- `SettingsStorage` ведёт отдельное хранилище `<name>.Tests`, пока выполняются модульные тесты (`IsTestingInProgress`), поэтому ни один модульный тест viewer, Mapper или самого хранилища не читает и не перезаписывает то, что сохранили инструменты разработчика.
+- Документация: [выбор способа построения предметов карты](../explanation/content-pipeline/choosing-item-presentation.md) сравнивает два поддерживаемых способа построить предмет карты, без геометрии спрайта и с ней, по осям картинки и стороны, футпринта, сортировки и перекрытия, дистанции и взаимодействия, поддержки в Mapper и вьюверах, цены авторинга и перехода между способами. Руководство по [формату прототипов](../how-to/content/prototype-format.md#свойства-представления-предмета) теперь описывает свойства предмета `PicMap`, `Offset`, `Dir`, `MultihexLines` с кодированием значения, `MultihexMesh`, `DrawFlatten` и нарисованные копии футпринта, а также как собрать многосторонний предмет без геометрии. Руководства по изображениям, рендерингу, картам, Mapper и вьюверам называют ручной футпринт ручным футпринтом `MultihexLines` и описывают картинку без геометрии как полноценный способ; Mapper и GeometryViewer показывают такой футпринт строкой `Footprint source`: `Manual MultihexLines`, а их предупреждение называет его ручным футпринтом `MultihexLines`.
+
+### Изменено
+
+- Футпринт предмета карты — начальный гекс, развёрнутые от него линии и гексы `MultihexMesh` с теми же линиями. Линии берутся из `MultihexLines` предмета, если он непуст, иначе из угла геометрии спрайта, ближайшего к `Dir`. Гексы за краем карты пропускаются. Движок ставит предмет на любой допустимый гекс и больше не судит о размещении.
+- Поворот предмета — перестановка: `Game.MoveItem` с другим `dir` на тот же или другой гекс убирает предмет и добавляет его снова с обычными событиями ухода и появления. Футпринт регистрируется заново при смене `PicMap` или `MultihexLines` на сервере и при смене `PicMap` на клиенте; сервер пропускает это, пока карта уничтожается.
+- `GetDistance` с предметом меряет от ближайшего гекса футпринта, а не от начального гекса, — намеренное изменение смысла при неизменных сигнатурах. Радиус multihex существа по-прежнему вычитается.
+- Клиент декодирует и загружает только направление разрешённого угла, кэширует спрайты по пути, атласу и направлению и добавляет экранный сдвиг угла только к отрисовываемому offset.
+- `ImageImport::FrameCollection::Dirs` теперь вектор с флагом, отмечающим дескрипторы DirAngle, поэтому коллекция вмещает до 255 направлений. `ResourceManager` получает `EngineMetadata`, а `MapView::AddReceivedItem`, `ItemManager::CreateItemOnHex`, `ItemManager::MoveItem` и `Map::AddItem` принимают направление.
+- Маркер совместимости — `0 0 96`: формат `AddItemOnMap` и новое свойство `Item.Dir` меняют сетевой контракт и metadata.
+- Одинаковые соприкасающиеся триггеры карты, которые действуют как один триггер, при сравнении данных теперь игнорируют и `Dir`: направление — часть размещения, как `Hex` и `MultihexMesh`. Два одинаковых триггера с разным направлением объединяются, а соприкосновение проверяется по их футпринтам.
+- `HexView::GetVisibleMapSpriteAtHex` и `IsMapSpriteVisibleAtHex` возвращают полосу предмета, нарисованного полосами, на гексе этой полосы, поэтому `Map.GetVisibleItemOnHex` и `Item.GetSpriteMapAnchor` принимают такие гексы. При ручном футпринте `MultihexLines` полосы по-прежнему следуют линиям бокса, а футпринт поля следует ему, поэтому `GetVisibleItemOnHex` возвращает null на гексе полосы вне этого футпринта, а `GetSpriteMapAnchor` его всё же принимает. Предметы без геометрии, тайлы, крыши и плоские предметы рисуются как раньше.
+- Mapper обновляет анимацию предмета и заново регистрирует футпринт после правки `Dir` или `PicMap`. Слияние, разбиение и сканирование слияния мультигексов читают линии футпринта по `Dir` предмета через `ItemFootprint::GetLines`, а предметы с разным `Dir` никогда не сливаются. Предпросмотр палитры кэшируется по картинке и углу, а `MapperEngine::GetPreviewSprite`, `CreateItem` и `ApplyEntityPropertyText` получили направление и аргументы соседей, нужные новым инструментам.
+- Поворот в Mapper (`R`, `Shift+R`, кнопка Rotate) пропускает тайлы, как и режим размещения, потому что движок не может разместить тайл под углом. Щелчок по полосе предмета выбирает предмет на его собственном гексе и никогда не отделяет часть меша на гексе полосы.
+- Руководство по рендерингу описывает стоящий ключ сортировки `MapSpriteList::MakeDrawOrderPos` как `[group 6][row 24][layer 4][sub-layer 8][hex X 22]`, что и строит код.
+- `ImageBaker` и `SpriteGeometryBaker` регистрируют индекс `SpriteInfo/<PackName>.foinfo` и `SpriteGeometry/<PackName>.foinfo` пака без подходящих исходников со временем записи `NO_SOURCES_INPUT_WRITE_TIME` (`1`) вместо `0`. `BakerDataSource` считает `0` недоступным временем записи, поэтому открытие такого пустого индекса, например пака Embedded без единой картинки, падало с `Baked output file write time is not available` и останавливало Mapper и остальные инструменты, читающие выпеченные ресурсы по требованию. Пустой индекс по-прежнему публикуется и выпекается один раз, а существующий остаётся актуальным. `SpriteGeometryBaker` также больше не читает прежний индекс через общие выпеченные файлы при выпечке по требованию: это чтение разрешало тот самый индекс, который выпекался, и рекурсия доходила до переполнения стека, когда выход отсутствовал или устарел. Прежний индекс сравнивается только из выхода пака при полной выпечке. Изменений в проектах не требуется.
+- Animation Viewer читает `Render.ModelLayerProperties` через `CritterPreviewSprite::GetModelLayers`. Он передаёт модели полный набор слоёв (раньше передавалось ровно столько значений, сколько требовал наибольший индекс, и модель читала за концом набора), а индекс вне слоёв модели записывается в журнал и пропускается. Проект с корректным сопоставлением разницы не увидит.
+
+### Удалено
+
+- `Map.CheckPlaceForItem` в обеих перегрузках, `(mpos, hstring)` и `(mpos, ProtoItem)`, и native `Map::IsValidPlaceForItem`.
+
+### Миграция
+
+- `Map.CheckPlaceForItem` удалён из серверного скриптового API обоих backend в обеих перегрузках, `(mpos hex, hstring pid)` и `(mpos hex, ProtoItem proto)`. Ищите использования в скриптах по `CheckPlaceForItem`. Диагностика компиляции — обычная ошибка отсутствующего члена каждого backend: AngelScript сообщает `No matching signatures to 'Map::CheckPlaceForItem(...)'` с типами аргументов вызова, Managed C# — `CS1061` (`'Map' does not contain a definition for 'CheckPlaceForItem'`). Native-код, вызывающий `Map::IsValidPlaceForItem`, не компилируется. Удалённая проверка возвращала `true`, когда выполнялось `IsHexMovable(hex)` и на клетках `MultihexLines` прототипа, пройденных от `hex` (сам начальный гекс и клетки за краем карты исключены), не стояло существ любого типа поиска; она не учитывала `MultihexMesh`, геометрию спрайта и направление. Перегрузка с `hstring` бросала исключение для неизвестного id прототипа, как `Game.GetProtoItem(pid)`. Преобразуйте каждый вызов в три шага. Сначала для перегрузки с `hstring` получите `ProtoItem proto = Game.GetProtoItem(pid)`; перегрузке с `ProtoItem` разрешение не нужно. Затем передайте направление, в котором предмет будет стоять, обычно собственный `proto.Dir` прототипа. Затем замените проверку. До: `map.CheckPlaceForItem(hex, pid)`. После, эквивалентно удалённой проверке для прототипа без `MultihexMesh` и без геометрии спрайта, где футпринт за пределами начального гекса — ровно его клетки линий, в AngelScript: `mpos[] fp = map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]); for (uint i = 1; ok && i < fp.length(); i++) { ok = map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }`, а в Managed C#: `List<mpos> fp = map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]); for (int i = 1; ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i], CritterFindType.Any).Count == 0; }`. Для прототипа с mesh или геометрией клетки за начальным гексом включают и их, поэтому тот же код строже — это новый футпринт. Отдельный более строгий вариант, не эквивалентный старой проверке, дополнительно требует `map.IsHexMovable(fp[i])` для каждого гекса футпринта. Native-код использует `ItemFootprint::GetHexes(*engine, *proto, hex, dir, map->GetSize())` с теми же проверками. Удаление проверки не меняет сохранённые данные.
+- `Map.AddItem(hex, dir, protoId)`, `Map.AddItem(hex, dir, proto)` и `Game.MoveItem(item, map, hex, dir)` — новые перегрузки, существующие вызовы сохраняют смысл. `Map.AddItem` без `dir` использует `Dir` прототипа (перегрузки с картой свойств — `Dir` итоговых свойств), а `Game.MoveItem(item, map, hex)` сохраняет текущий `Dir` предмета. Передавайте направление, когда от него зависит футпринт, и поворачивайте через `Game.MoveItem(item, map, sameHex, newDir)`. Native-вызовы `Map::AddItem`, `ItemManager::CreateItemOnHex` и `ItemManager::MoveItem` добавляют аргумент `mdir`, а `MapView::AddReceivedItem` принимает `dir` после `hex`; компилятор отклоняет каждый старый вызов.
+- `GetDistance` с предметом теперь меряет от ближайшего гекса футпринта. Сигнатуры не меняются, поэтому ни ошибка компиляции, бейка или загрузки не укажет на затронутый код; это намеренное изменение смысла существующих вызовов. Результаты существующих вызовов меняются для каждого предмета с `MultihexLines`, `MultihexMesh` или выпеченной геометрией спрайта: существо у края широкого предмета теперь близко там, где дистанция до начального гекса была большой. У предмета без всего этого в футпринте только начальный гекс, поэтому его результаты не меняются. Затронуты перегрузки предмет—предмет, существо—предмет, предмет—существо, гекс—предмет и предмет—гекс в `Game.GetDistance` и клиентских аналогах; радиус multihex существа по-прежнему вычитается. Найдите затронутые вызовы поиском по скриптам `GetDistance(` и оставьте те, где аргумент — `Item` или `StaticItem`; затем выясните, у каких прототипов и предметов карт непустой `MultihexLines` или `MultihexMesh` либо у `PicMap` есть `GeometryBox`. Пересмотрите проверки досягаемости, дальности, взаимодействия и ИИ, использующие эти результаты. Сохранённые данные не меняются.
+- `Item.Dir` — новое сохраняемое свойство `Common` со значением по умолчанию из прототипа. Сохранённые предметы без него загружаются со значением по умолчанию, поэтому конвертация данных и операции `MigrationRule` сверх центрального маркера не нужны. Перегенерируйте скриптовые bindings и metadata и пересоберите все роли.
+- `Item.Dir` получает ординал `19` сгенерированного enum `ItemProperty`, поэтому каждое значение `ItemProperty`, начиная с прежнего `19`, растёт на единицу (например, `AlwaysHideSprite` с `26` до `27`, `TriggerScript` с `37` до `38`). Ссылайтесь на свойства предметов по сгенерированным именам. Найдите в скриптах, инструментах и авторском контенте сырые числовые значения `ItemProperty`, например приведения из целых или числа в пользовательских таблицах, и замените каждое именем enum. Выпеченные прототипы и карты пересобирает полный перебейк; маркер совместимости разделяет старые бинарники и ресурсы.
+- fofrm `GeometryBox` и `[DirAngle N]` аддитивны, дескрипторы без них выпекаются как прежде. Бейк завершается ошибкой с именем дескриптора для: некорректного `GeometryBox` или секции `DirAngle`, дескриптора, смешивающего углы с секциями `HexDir`/`SquareDir`, корневыми кадрами или `Source`, корневых `FrameDurations` или `FrameIndices` рядом с углами и `Source`, `Frame` или `Frames`, разрешающихся в дескриптор с DirAngle. Добавляйте `GeometryBox` и секции `[DirAngle N]` только к картинкам, которые вы решили строить с геометрией, и ссылайтесь на отдельные изображения вместо дескриптора с DirAngle; картинка, построенная без геометрии, изменений не требует.
+- fofrm `GeometryBox` принимает необязательное четвёртое число — yaw. Дескрипторы без него сохраняют смысл и выпекают прежний индекс, а `GeometryVersion` остаётся `1`. Yaw, не являющийся конечным числом, или пятое число завершают бейк ошибкой `FOFRM GeometryBox requires three positive finite numbers and an optional finite yaw` с именем дескриптора. Индекс `SpriteGeometry` с боксом с yaw содержит четыре числа в строке `GeometryBox`, и читатель, собранный до этого изменения, его отклоняет, поэтому перепечите индекс и поставляйте его вместе с бинарниками, которые его читают. Свойства, сообщения и маркер совместимости не меняются, скрипты и карты не требуют конверсии.
+- `Game.LoadMapSprite(hstring, mdir)` — новая перегрузка, а существующие `LoadMapSprite(string)` и `LoadMapSprite(hstring)` сохраняют смысл: они показывают угол, ближайший к 0, и не несут экранного сдвига, поэтому `Map.DrawMapSprite` рисует их дескрипторы ровно как прежде. Переходите на направленную перегрузку там, где скрипт показывает превью картинки с геометрией спрайта, а углы читайте через `Game.GetSpriteAngles`. Кеш освобождённых дескрипторов `ClientEngine` теперь ключуется именем, атласом и индексом угла; тип `_ifaceAnimationsCache` внутренний. Свойства, сообщения, запечённые данные и маркер совместимости не меняются, скрипты не требуют конверсии.
+- `.fofrm` с `GeometryBox` и `[DirAngle N]` должен покрываться индексом `SpriteGeometry` на каждой стороне, которая его загружает: сервере, клиенте и Mapper. Добавьте `SpriteGeometry` в список `Bakers` пака ресурсов над теми же входами и поставляйте этот пак на эти стороны. Он может быть отдельным паком от того, что выпекает изображения, как и `ModelInfo`; это не обязан быть тот же пак. Без индекса загрузчик не знает геометрии пути и читает выпеченный спрайт целиком. Дескриптор, у которого число углов не `1` и не `GameSettings::MAP_DIR_COUNT`, тогда падает при загрузке с `Sprite file direction count is unsupported`, а дескриптор ровно с `GameSettings::MAP_DIR_COUNT` углов молча загружается как hex-направления, так что картинка и футпринт неверны без всякой ошибки. Все стороны должны загружать индексы одного бейка. Смена `Baking.FootprintCoverage` перебейкивает индекс. Проект без `GeometryBox` не имеет геометрии, строит предметы без геометрии и сохраняет поведение обычного спрайта.
+- `ImageImport::FrameCollection::Dirs` меняется с фиксированного массива из `MAX_DIRS_MINUS_ONE` (`7`) последовательностей на `vector<FrameSequence>`, который стартует пустым, а коллекция получает `bool Angular`, по умолчанию `false`. `Main` остаётся направлением ноль, а `Dirs` содержит направления с первого. Старый код компилируется без изменений, в этом и опасность: индексная запись вроде `collection.Dirs[direction - 1] = ...` или `collection.Dirs[n].Frames.emplace_back(...)` в пустой вектор — неопределённое поведение, а индексное чтение отсутствующего направления выходит за границы. Компилятор ничего не сообщает, поэтому сбой проявится при бейке или как порча памяти. Ищите в собственных загрузчиках и расширениях `FrameCollection`, `.Dirs[` и `.Dirs =`. Загрузчик, заполняющий направления по индексу, вызывает `collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE)` до первой индексной записи, как встроенные загрузчики FRM, ART, SPR и FOFRM, либо `resize(count - 1)` для другого числа направлений. Обход диапазоном и `Dirs.size()` работают как прежде. Хвостовые пустые последовательности допустимы, а разрыв перед заполненным направлением завершает бейк ошибкой `Image collection contains a direction gap`. Предел — 254 дополнительных направления, 255 вместе с `Main`; его проверяет `ImageImport::GetDirectionCount` с `Image collection exceeds the direction limit`. `Angular` отмечает коллекцию, собранную из секций `[DirAngle N]`. Только тогда число направлений может отличаться от `1` и `GameSettings::MAP_DIR_COUNT`; все остальные загрузчики оставляют `false`, поэтому другое число падает с `Image collection direction count is unsupported`. FOFRM `Source`, `Frame` или `Frames`, разрешающиеся в `Angular`-коллекцию, отклоняются. Перекомпилируйте собственные загрузчики с выбранными заголовками и прогоните каждый на многонаправленном входе в тестах бейка: только прогон выявит пропущенный `resize`. `ResourceManager` получает `EngineMetadata` (или `nullptr`, когда его нет) и может вызывать `LoadSprite(path, atlas, dir)`. Сохранённые данные не меняются.
+- Маркер совместимости растёт с `0 0 94` до `0 0 96`. Пересоберите все native-роли, перегенерируйте скриптовые metadata и принудительно перебейте ресурсы целиком; не смешивайте клиент, сервер и выпеченные ресурсы по разные стороны границы. Откатывайте совпадающие бинарники и ресурсы вместе. Сообщение `AddItemOnMap` получило направление, поэтому клиент и сервер по разные стороны границы не общаются. Контейнер спрайтов сохраняет layout и версию `4` предыдущего шага; у нового индекса своя `GeometryVersion`, сейчас `1`.
+- Приёмка. Старое использование падает до игры: скрипты с `Map.CheckPlaceForItem` не компилируются, а некорректные дескрипторы не выпекаются. Нетронутое использование сохраняет результаты: предметы без геометрии сохраняют футпринт и дистанции. Новое использование покрыто целевыми тестами baker, индекса, разрешения футпринта, поворота как перестановки, дистанций и загрузки одного угла, а также полным набором native-тестов.
+- GeometryViewer, общий API `SpriteGeometryOverlay` (`BuildPicture`, `ResolvePicture`, `BuildProto`, `GetProtoWarnings`, `GetProtoInfoRows`, `EngineMetadata::GetSpriteGeometries`, `ItemFootprint::GetAngleStrips`, `SpriteGeometryHelper::GetBoxError`) и тестовое хранилище `SettingsStorage` аддитивны и не требуют миграции проекта. `SpriteGeometryOverlay` добавлен в этом же шаге под именем `MapperGeometryOverlay` до любого опубликованного релиза, поэтому ни одно опубликованное имя не меняется и переименовывать нечего. Свойства, сообщения, сериализованные и запечённые данные и маркер совместимости не меняются. Проект, собираемый с `FO_BUILD_MAPPER`, теперь собирает и `<DevName>_GeometryViewer`, а в интерфейсе пакетов появляется ещё одна необязательная цель `GeometryViewer`; существующие вызовы `DefinePackage` сохраняют смысл. Native test rigs, которые читают имя `SettingsStorage` во время прогона тестов, теперь видят пустое хранилище `<name>.Tests`, а не собственные настройки разработчика; тест, зависевший от сохранённого значения разработчика, должен сохранять его сам.
+- Полосовая отрисовка и инструменты Mapper меняют только представление. Свойства, сообщения, сериализованные форматы и выпеченные данные не меняются, кроме индекса `SpriteGeometry`, названного выше; маркер совместимости остаётся `0 0 96`, а скриптам и картам преобразование не нужно. Native-код, вызывающий `MapperEngine::GetPreviewSprite(fname)`, не компилируется, пока не передаст направление (`mdir {}` для картинки без геометрии); `AtlasSprite::FillRegionData` получает дополнительную перегрузку с цветами левого и правого краёв без значений по умолчанию, так что существующие вызовы не меняются, а новые параметры `CreateItem` и `ApplyEntityPropertyText` имеют значения по умолчанию. Найдите вызовы `GetPreviewSprite(` в расширениях Mapper; для вызова с одним аргументом компилятор сообщает `error C2660` (MSVC), `too few arguments to function call, expected 2, have 1` (Clang) или `no matching function for call to 'MapperEngine::GetPreviewSprite(...)'` (GCC), а исправление — передать `proto->GetDir()` (или предпросматриваемое направление) вторым аргументом. Ключ `MapperEngine::PreviewSprites` меняется с `hstring` на `pair<hstring, int32_t>`, то есть картинка и индекс угла направления, поэтому native-код, читающий или заполняющий кэш, должен строить такой ключ. Приёмка: предметы без геометрии рисуются как раньше, а предмет с геометрией рисует ту же картинку полосами, чьи стыки не дают ни зазора, ни нахлёста.
+- Только документация: новое руководство и дополнения формата прототипов не меняют ни свойства, ни сообщения, ни сериализованные и запечённые данные, ни API, ни маркер совместимости, поэтому изменений проекта не требуется. Ни один способ построить предмет карты не обязателен: игра сохраняет способ, который использует для каждого семейства предметов.
+
+## 2026.1.198-dev - 2026-12-06
+
+### Исправлено
+
+- Обработчики смены языка и неразрешённого хеша на сервере в `Server.cpp` получали guard выходного буфера из фабрик `WriteBuf()` и `WriteMsg()` в `auto`-локальных переменных с фигурными скобками; Clang сообщает об этом как об освобождении незахваченной блокировки под `-Werror,-Wthread-safety-analysis`, и все сборки Linux с Clang 20 останавливались на `ServerLib`. Теперь они создают `ServerConnection::OutBufAccessor` напрямую, как остальные отправители и существующая заметка о миграции.
+- Четырнадцать проверок юнит-тестов бейкера падали в сборке покрытия. `Test_BakerSetup.cpp` создавал `nlohmann::json report` через фигурные скобки из значения `nlohmann::json`, что даёт массив из одного элемента, поэтому каждый `report.at(...)` выбрасывал исключение. `Test_ProtoBaker.cpp` передавал `ProtoBaker` метаданные только одной стороны, хотя фильтр секций сторон читает все три, а новый тест фиксированного типа не имел байткода скрипта, который требует серверная выпечка AngelScript. Теперь тесты присваивают отчёт `nlohmann::json`, инициализированному по умолчанию, добавляют метаданные всех трёх сторон и тривиальный серверный скрипт.
+- Списки атрибутов в `engine-contract-analyzers.md`, `style-and-refactoring.md` и `managed-csharp.md` (английском и русском) всё ещё называли удалённый атрибут `AnimCallback`.
+
+### Миграция
+
+- Меняются документация, два файла юнит-тестов и два внутренних вызова в `Server.cpp`; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.197-dev - 2026-12-06
+
+### Добавлено
+
+- Клиентские методы `Game.PlaySoundLoop`, `Game.StopSound` и `Game.IsMusicPlaying` управляют непрерывными звуковыми эффектами и сообщают состояние воспроизведения музыки. См. [Аудио](../how-to/content/audio.md#воспроизведение-эффектов).
+
+### Исправлено
+
+- Непрерывный повтор заполняет текущий буфер микшера и воспроизводит поток Vorbis с первого кадра PCM.
+- В FOnline Fat буквы `Ё` и `ё` есть в контурах TrueType и в растровом наборе родного размера. Оба глифа сохраняют ширину шага исходных букв.
+- Старый адрес руководства по анимации моделей ведёт к разделу о событиях в клипах. Тесты документации учитывают текущие атрибуты AngelScript и полный набор переводов генерируемых описаний.
+
+### Миграция
+
+- Существующие вызовы, форматы ресурсов и сохранённые данные работают с прежними входами. Пересоберите клиент и запеките скрипты, чтобы подключить новые методы звука. Запускайте непрерывный эффект через `Game.PlaySoundLoop` и сохраняйте его дескриптор для `Game.UpdateSound` или `Game.StopSound`. Метод `Game.IsMusicPlaying` проверяет состояние музыкальной дорожки. Для однократного воспроизведения музыки оставьте нулевой интервал, а для паузы между повторами используйте значение больше одной миллисекунды.
+- Запеките и распространите ресурсы, чтобы обновлённый FOnline Fat был доступен по прежнему пути.
+
+## 2026.1.196-dev - 2026-12-06
+
+### Добавлено
+
+- `Baking.ExcludeContent` выбирает контент профиля с точностью до файла. Каждая запись — resource glob, который сопоставляется с путём входного файла относительно конфига, объявившего его pack; совпавший файл не доходит ни до одного baker, и ни одна сторона не получает его outputs. Запись, не совпавшая ни с одним входом, проваливает bake, а после bakers `MasterBaker` падает с `Included content references content the profile excludes`, если строка запечённого server proto или map pack называет исключённый прототип или файл. Поставочная sub-config теперь может оставить тестовый и авторский контент вне поставки, не перенося его в отдельный входной каталог. Bake записывает итоговые входы packs и исключения в `Resources.content-selection` и пересобирает всё с причиной `content_selection_changed`, если следующий запуск выбирает иначе.
+- `ManagedScript.ClientDebugSymbols` (по умолчанию `True`). `False` собирает клиентскую assembly скриптов с отдельным portable PDB, который не попадает ни в один resource pack, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; Server и Mapper сохраняют встроенный PDB. Bake пишет этот PDB и копию assembly в `Assemblies/ClientSymbols-server/` для offline-символизации.
+- `ManagedScript.DefineConstants` перечисляет символы условной компиляции, которые каждая цель скриптов определяет помимо `TRACE` и символа своей роли. Поставочный sub-config может очистить символ, охраняющий инструменты разработки, и тогда этот код не попадёт в assemblies Server, Client и Mapper. Запись, которая не является идентификатором C# или повторяет `TRACE`, `SERVER`, `CLIENT` или `MAPPER`, проваливает bake; managed host этих символов не получает.
+- Stack trace сборки без символов остаётся разрешимым offline. Нативный кадр без символов выглядит как `<module>+0x<offset>`, managed-кадр сборки без отладочной информации — как `<assembly>!0x<token>+IL_0x<offset>`, а таблица `Modules:` после trace перечисляет каждый такой модуль один раз с его CodeView GUID и age, GNU build id или MVID. `stack_trace::has_own_symbols()` сообщает, разрешает ли запущенный binary собственный код; без символов message box ошибки показывает только сообщение, а журнал и exception callback сохраняют trace.
+- `BuildTools/symbolize_stack.py` разрешает такой отчёт по каталогам binaries, PDB и assemblies той же сборки и выводит кадры с функцией, файлом и строкой: нативные — через `llvm-symbolizer`, включая встроенные вызовы, managed — из portable PDB сборки с указанным MVID.
+- Server packages хранят client symbols в `ClientSymbols/`. `ClientSymbols/<entry>/` содержит unstripped binaries и PDB каждой client build entry, которую пакет размещает, а `ClientSymbols/Managed/` — клиентскую assembly и её PDB из `Assemblies/ClientSymbols-server/`. Этот каталог никто не загружает и никакой update channel не раздаёт.
+- `Baking.ServerTextCollections` перечисляет коллекции текстов, которые запекаются только для сервера, например реплики диалогов и сюжетный текст, до которого игрок ещё не дошёл. Перечисленная коллекция записывается как `<ResourcePack>.<TextPack>.<Language>.fotxt-bin-server`, и этот файл не попадает ни в один пакет клиента или маппера. Сервер отправляет клиенту каждую запись прямо перед первым сообщением, аргументы удалённого вызова, синхронизируемые свойства или обновления свойств которого несут её `TextPackKey`, на языке, который сообщил клиент, и один раз за соединение. Клиент читает доставленные записи обычными `Game.GetText`, `GetTextCount` и `IsTextPresent` и вызывает `OnServerTextsReplaced`, когда смена языка заново прислала их. Клиент сообщает язык, на котором закончился кадр, а соединению доступно десять смен в минуту; запрос сверх них ждёт следующей минуты, а не разрывает соединение. Обмен несут `NetMessage::SendLanguage`, `NetMessage::TextList` и `NetTextDelivery`; бейкеры текстов называют выходы через `BakingContext::GetTextOutputName`, а `TextPack::LoadFromResources` принимает загружаемое расширение, по умолчанию `TEXT_PACK_EXT`. Изменение списка пересобирает все ресурсы, как изменение `Baking.ExcludeContent`. См. [серверные коллекции текстов](../how-to/content/text-and-localization.md#серверные-коллекции-текстов).
+
+### Изменено
+
+- `FixedType`, объявленный для одной стороны, держит свои строки на этой стороне. `ProtoBaker` пропускает его секции в pack других сторон, а `ProtoTextBaker` — когда сервер не объявляет тип; секция типа, который не объявляет ни одна сторона, по-прежнему приводит к `Invalid proto section name`. `MetadataBaker` записывает свойство или поле `RefType` объявляющей стороны, ссылающееся на такой тип, в metadata других сторон как `hstring`, поэтому имя типа до них не доходит; свойство `Common` с типом side-only `FixedType` приводит к `property type is not declared for the property side`.
+- Клиентская assembly скриптов больше не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version.
+- Client packages и server-staged payloads `PlatformBinaries` не содержат PDB, а `package.py` снимает символы с каждого ELF client binary через `llvm-strip`, `strip` или инструмент из `FO_STRIP`. Executables и runtime DLL сохраняют CodeView record, который называет их PDB без пути build-машины.
+- Client updater загружает native-файлы только в binaries mode. Он больше не восстанавливает отсутствующий host PDB при resource sync, а native update ничего не размещает рядом с runtime.
+- Символизация на Linux читает только отладочную информацию, поэтому stripped module остаётся `<module>+0x<offset>`, а не получает ближайшее имя из dynamic symbol table; Windows по той же причине отвергает имена DbgHelp из export tables. Linux линкуется с `--build-id`.
+- Удалённый вызов Managed C# записывает в подсказку подсистемы `cs` вместо имени исходного файла, поэтому клиентские metadata больше не перечисляют файл скрипта каждого вызова. Объявления AngelScript сохраняют имя файла, нужное их binder.
+- Клиентские паки больше не несут серверных строк. `ProtoBaker` пишет в клиентский pack только строки значений свойств клиентской стороны, а `MapBaker` не включает в `fomap-bin-client` строки существ, динамических предметов, server-only значений и скрытых статических предметов. Остальные строки доставляет сервер: `OutboundHashCollector` находит hash в синхронизируемых свойствах сущностей, обновлениях свойств и аргументах исходящих удалённых вызовов, а `NetOutBuffer::EndMsg` ставит перед сообщением `NetMessage::HashList` со строками, которых соединение ещё не получало. Каждая строка приходит соединению один раз.
+- На `NetMessage::UnresolvedHash` сервер отвечает только для hash, который сообщившее соединение получило или разрешает само, и отправляет эту одну строку только ему. Hash, который сервер не отправлял, записывается в журнал и остаётся без ответа, поэтому клиент больше не может читать строки сервера, сообщая произвольные hash. Коллекция `HashReports`, её рассылка подключённым клиентам и отправка заявленных строк при рукопожатии удалены.
+- `OutboundHashCollector` принимает серверные коллекции текстов и заполняет `OutboundRefs` — hash и серверные ключи текстов сообщения: `CollectEntityRefs`, `CollectPropertyRefs` и `CollectRemoteCallRefs` заменяют методы `Collect*Hashes`, а `NoteOutboundRefs` отмечает и то и другое в начатом сообщении.
+
+### Исправлено
+
+- Наблюдатель больше не получает предмет, которого не видит на криттере. `Player::Send_MoveItem` и `Player::Send_Action` передают перемещённый или контекстный предмет, только если для него выполняется `Item::CanSendItem(true)`, поэтому быстрые слоты, гаджеты и становящиеся скрытыми предметы не раскрываются через смену слота и действия. Формат сообщения прежний: флаг предмета просто ложен.
+
+### Миграция
+
+- Добавьте в главный конфиг `Baking.ExcludeContent =`, `Baking.ServerTextCollections =`, `ManagedScript.ClientDebugSymbols = True` и `ManagedScript.DefineConstants =`: config baker сообщает о настройке, которую главный конфиг не инициализирует. Пересоберите ресурсы. Проект теперь может объявлять side-only каталоги `FixedType`, на которые ссылаются свойства только своей стороны. Эти настройки не меняют ни ABI, ни форматы ресурсов.
+- Храните каталог `ClientSymbols/` каждого server package, клиенты которого доходят до игроков: их отчёты разрешаются только символами той же сборки. Упаковке Linux и Android клиентов нужен `llvm-strip` или `strip` в `PATH` либо `FO_STRIP`. Чтобы отлаживать упакованный клиент, положите рядом с его binary подходящий PDB из `ClientSymbols/`. Проект, задающий `ManagedScript.ClientDebugSymbols = False`, пересобирает ресурсы; упаковка сама выносит client symbols из всех packs.
+- Маркер совместимости увеличен: сервер и клиенты должны быть из одного bake, потому что клиентский pack без серверных строк рассчитывает на их доставку сервером, а клиент сообщает свой язык через `NetMessage::SendLanguage` и читает серверные тексты из `NetMessage::TextList`. Пересоберите ресурсы. Коллекция базы данных `HashReports` больше не читается, её можно удалить. Проект, объявлявший отправляемые сервером литералы скриптов на клиенте только ради разрешения их hash, может оставить или удалить эти объявления.
+- Прежде чем перечислить коллекцию в `Baking.ServerTextCollections`, сделайте так, чтобы сервер отправлял каждый её ключ типизированным `TextPackKey`: аргументом удалённого вызова, синхронизируемым свойством или значением внутри них. Ключ, который клиент строит из идентификаторов или читает изнутри строки, текста не находит. Если скрипт хранит доставленные тексты дольше смены языка, получите их заново в `OnServerTextsReplaced`. Нативный код, вызывающий `OutboundHashCollector`, передаёт в конструктор серверные коллекции текстов и пользуется методами `Collect*Refs` вместе с `NoteOutboundRefs`.
+
+## 2026.1.195-dev - 2026-12-05
+
+### Добавлено
+
+- Авторские события клипов анимации. Стек анимации FBX может нести пользовательское строковое свойство `AnimationEvents` с записями `Имя[:Кость]@Секунды`; `ModelSourceLoader` проверяет их (грамматику токенов, время внутри клипа, наличие кости в исходнике), runtime-риг хранит их вместе с клипом, а `ModelAnimationInfo.foinfo` хранит события каждой пары как доли цикла в порядке проигрывания, зеркально для обратной привязки. См. [Анимация моделей](../how-to/content/model-animation.md#авторские-события-клипа).
+- Клиентское скриптовое событие `OnCritterAnimationEvent(cr, eventName, boneName)`: отрисованная модель криттера дошла до авторского события клипа. До событий доходит только текущий трек; пока играет movement-слой, событие с костью из `Render.LegBones` приходит от трека передвижения, остальные — от трека тела.
+- Общий скриптовый метод `Game.GetModelAnimEventPhases(modelName, state, action, eventName)`: доли цикла, на которых запечённая пара доходит до событий одного имени.
+
+### Изменено
+
+- `Critter.GetBodyAngle` возвращает угол, под которым отрисована модель, с учётом разворота модели, идущей спиной. Раньше он возвращал направление движения вопреки своему описанию.
+- Runtime-риг (`LFOZZRIG`) переходит на схему 2: каждый клип несёт список событий после архивов анимации и перестановки суставов. Данные model-info схемы 1 отклоняются и требуют перезапекания.
+
+### Удалено
+
+- `Critter.AddAnimCallback`, скриптовый атрибут `AnimCallback` в обоих бэкендах и нативные `ModelAnimationCallback`/`ModelInstance::AddAnimationCallback`/`SetAnimationCallbacks`/`TakeAnimationCallbacks`/`ClearAnimationCallbacks`. Момент, на который реагирует скрипт, принадлежит клипу: разметьте его событием и подпишитесь на `OnCritterAnimationEvent`. Нативный код, которому нужны события одной модели, использует `ModelInstance::SetAnimationEventCallback`. `IsModelAnimationCallbackReached` заменён на `IsModelAnimationTimeReached`, который принимает время события вместо нормализованной доли.
+
+### Миграция
+
+- Перезапеките все ресурсы моделей: файлы model-info, запечённые до этого изменения, отклоняются проверкой схемы.
+- Замените каждый `cr.AddAnimCallback(state, action, normalizedTime, Func)` событием, размеченным в клипе на этом моменте: добавьте `AnimationEvents` в стек анимации FBX (в конвейере Blender — метку Action, которую пишет экспорт), затем подпишитесь на `Game.OnCritterAnimationEvent` и разбирайте событие по имени. Уберите `[AnimCallback]` с бывших колбэков; оставшийся атрибут или вызов не компилируется. Время, заданное на пару state/action, становится временем клипа, который эта пара играет; обратная привязка встречает его на `duration - time` без отдельного значения.
+- Код, который использовал `Critter.GetBodyAngle` как направление движения криттера, идущего спиной, должен сам вернуть разворот (`+180`) или брать направление гекса движения; коду, которому нужен угол отрисованного тела, менять ничего не нужно.
+- Нативные вызовы удалённых методов колбэков `ModelInstance` переходят на `SetAnimationEventCallback(function<void(hstring, hstring)>)`; колбэк получает имя события и кость вместо замыкания на пару state/action.
+
+## 2026.1.194-dev - 2026-12-05
+
+### Исправлено
+
+- Задание `Check formatting` ступени проверки достижимости UDP останавливалось на `git diff --exit-code`: два условия `return` в `TryParseUdpPacket` были перенесены вручную там, где форматтер держит их в одной строке. Теперь они отформатированы, поведение не меняется.
+- `ServerAttachedMasterMovementAuthority` после запроса поворота в покое ждал ровно одно событие направления, но согласование остановки предыдущей остановки запускает то же событие, поэтому счётчик уже был равен одному или двум, и ожидание истекало во всех заданиях юнит-тестов. Теперь поворот ожидается по его действию — мастер принимает запрошенное направление, которого не создаёт ни одно прежнее событие.
+- Шаг, добавивший `Client.UpdaterSplashLayout`, оставил пять проверок красными. База exception-safety не покрывала `GetUpdaterSplashRect` и `Updater::DrawSplash` и хранила старые хеши `Updater::Process` и `Updater::Updater`: две новые строки классифицированы как `Strong` и `Basic`, две обновлённые сохраняют свои уровни. В сгенерированных конфигурациях `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` и `PackagingMatrix` не было нового параметра, они перегенерированы их `generate_config.py`; это же исправляет проверку устаревшей конфигурации в заданиях примеров Windows и Linux, тест матрицы упаковки и тест Mechanics Sandbox. `test_docs_api.py` ожидал на один явный символ контракта и один экспериментальный символ меньше, чем добавляет параметр.
+
+### Миграция
+
+- Меняются одно форматирование нативного кода, юнит-тесты, строки базы аудита и перегенерированные конфигурации примеров; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.193-dev - 2026-12-05
+
+### Добавлено
+
+- `Client.UpdaterSplashLayout` задаёт раскладку заставки при старте и в кадрах прогресса. Допустимые значения с учётом регистра: `Fit`, `Stretch`, `Fill` и `Center`.
+
+### Миграция
+
+- В существующих конфигурациях по умолчанию применяется пропорциональный `Fit`. Чтобы заполнить область просмотра с пропорциональным кадрированием, задайте `Client.UpdaterSplashLayout = Fill`. Форматы сохранений и версии протокола апдейтера сохраняются.
+
+## 2026.1.192-dev - 2026-12-05
+
+### Исправлено
+
+- `FO_CI_TOKEN` мог уйти за пределы CI-зеркала и кэша workspace через перенаправление. `BuildTools/buildtools.py` прикреплял bearer-токен обычным заголовком запроса, а стандартный обработчик перенаправлений urllib копирует такие заголовки на каждый адрес перенаправления, поэтому зеркало или кэш, ответившие перенаправлением на upstream или чужой хост, отправляли токен туда. Теперь токен прикрепляется заголовком, который не переносится при перенаправлении, и только когда origin запроса (схема, хост и порт) совпадает с origin `FO_DOWNLOAD_MIRROR` или `FO_WORKSPACE_CACHE`. Сравнение не учитывает регистр букв и учётные данные в адресе и считает опущенный порт по умолчанию явным, поэтому `https://Mirror:443/` и `https://mirror/` — один origin, а другой порт или схема на том же хосте — нет. Обработчик перенаправлений, который используют все загрузки и выгрузки, убирает `Authorization` из перенаправленного запроса и возвращает его, только если перенаправление остаётся в том же origin. `BuildTools/test_buildtools.py` покрывает сравнение origin и оба случая перенаправления, а workflow validate теперь запускает его вместе с регрессиями инструментов упаковки и сборки; раньше CI его не выполнял. Руководства по сборке, непрерывной интеграции и настройке рабочей станции описывают правило точного origin.
+
+### Миграция
+
+- Миграция не требуется. Зеркало или кэш workspace, которые перенаправляют на другой origin и рассчитывали получить там `FO_CI_TOKEN`, должны принимать запросы без него или отдавать содержимое из собственного origin.
+
+## 2026.1.191-dev - 2026-12-04
+
+### Изменено
+
+- Задания `documentation-site` и `documentation-publish` workflow validate закрепляют каждый внешний action на полном SHA commit с точным release tag в inline comment: `actions/checkout` v6.1.0, `ruby/setup-ruby` v1.348.0, `actions/setup-node` v4.4.0, `actions/upload-artifact` v4.6.2, `actions/upload-pages-artifact` v3.0.1 и `actions/deploy-pages` v4.0.5. Перемещённый upstream tag больше не может подменить код, который собирает и публикует сайт документации с правом записи в Pages. `BuildTools/docs_validate.py` отклоняет action в этих заданиях без полного SHA commit или без комментария с tag `vX.Y.Z`, а руководство по публикации сайта описывает, как брать pin из upstream tag.
+
+### Миграция
+
+- Миграция не требуется: изменились только собственный CI workflow Engine, его валидатор документации и руководство по публикации. Закреплённый action обновляется правкой SHA вместе с комментарием tag.
+
+## 2026.1.190-dev - 2026-12-04
+
+### Исправлено
+
+- Linux-сервер не собирался после проверки достижимости UDP: `NetworkServer_UdpSockets::CanCreateSession` нёс `FO_TSA_REQUIRES(_connectionsLocker)` после замыкающего возвращаемого типа, где Clang разрешает аргумент атрибута до того, как видны члены класса, и сообщает `use of undeclared identifier '_connectionsLocker'`. На этом остановились все задания validate, которые собирают сервер, юнит-тесты и санитайзеры. Теперь объявление возвращает `bool` в ведущей позиции, как у `GenerateSessionId`, а определение сохраняет замыкающий тип.
+- Базовая линия exception-safety следует изменениям, сдвинувшим тела функций без обновления классификации: слиянию привязки к loopback (8583efc091), коммиту вьюера анимаций (eeb5746707), проверке достижимости UDP (9a543c9d17) и ограничению числа потоков Ogg (574006fa18). Первые два опубликованы коммитом c7065a60bd без ступени версии, и эта ступень их записывает. Конструктор отладчика сохраняет `Basic` с прежней причиной: к loopback переехал только литерал резерва. Пять изменённых функций вьюера анимаций сохраняют уровни и причины, а новый `MakeAnimationListOrder` — `Strong`: он строит локальный результат из константных входов, и `numeric_cast` индексов — его единственные точки исключения. В коде UDP семь изменённых тел сохраняют уровни, а новые или сменившие подпись `MakeUdpConnectPacket`, `MakeUdpChallengePacket`, `MakeConnectCookie`, `IsConnectCookieValid`, `CanCreateSession` и конструктор сервера — `Strong`: каждый проверяет входы или строит локальный результат до любой мутации. Два изменённых тела `VideoClip` сохраняют уровни: `DecodePacket` остаётся `Basic`, конструктор — `Strong`.
+- Не хватало записи о влиянии на контракт для маркера совместимости UDP (`MigrationRule Version` с 92 на 93), поэтому шаг `Classify generated contract changes` задания документации блокировался. Теперь `Docs/contract-change-dispositions.json` её содержит.
+- `ServerAttachedMasterMovementAuthority` больше не читает направление и гекс движущегося мастера после события. Проход движения сервера на каждом проходе поворачивает криттера, которым не управляет игрок, вдоль маршрута и ведёт его по маршруту, поэтому под нагрузкой тест читал мастера после следующего прохода: 78 из 2000 прогонов неизменённого теста отказали на этих двух проверках. Поворот теперь запрашивается в покое, значением, которое не совпадает ни с умолчанием, ни с маршрутом, а отказанный отчёт о прибытии подтверждается неизменной ревизией движения.
+
+### Миграция
+
+- Меняются базовая линия аудита, записи о влиянии на контракт, позиция одного атрибута в объявлении и один юнит-тест; API, форматы и ресурсы Engine остаются прежними, проекту миграция не нужна.
+
+## 2026.1.189-dev - 2026-12-04
+
+### Исправлено
+
+- Видеоклип с более чем десятью логическими потоками Ogg завершает создание исключением `VideoClipException` вместо инициализации состояния потока за пределами фиксированной таблицы декодера из десяти записей. Таблица теперь фиксированный массив, состояния потоков освобождаются вместе с клипом, поэтому клип больше не теряет буферы своих логических потоков. `Test_VideoClip.cpp`, первый нативный тест видео, закрепляет отклонение одиннадцатого логического потока и файла без заголовков Theora.
+
+### Миграция
+
+- Миграция не требуется: корректный клип и раньше содержал не более десяти логических потоков. Руководство по видео называет этот предел, а контракт видео перечисляет `Test_VideoClip.cpp` и по-прежнему считает декодирование и воспроизведение не покрытыми нативными тестами.
+
+## 2026.1.188-dev - 2026-12-04
+
+### Изменено
+
+- UDP-транспорт допускает сессию только после проверки достижимости без серверного состояния. Первый `Connect` не содержит cookie, сервер отвечает `Challenge` с 16-байтовым HMAC-cookie, привязанным к хосту и порту источника, client salt и десятисекундному интервалу монотонного времени; клиент возвращает cookie в следующем `Connect`. Сервер принимает текущий и предыдущий интервал и создаёт сессию только после проверки, поэтому поддельный адрес источника больше не создаёт состояние сессии или приложения до входа. Клиент следует за адресом сервера, ответившего на challenge, и принимает `Accept` только от него. Разбор пакета отвергает неизвестные флаги, ненулевое reserved-поле и пакеты `Connect`, `Challenge` и `Accept` с полями, которые их тип не использует. Версия UDP-пакета — 2, маркер совместимости повышен.
+
+- UDP-сервер ограничивает выделение до его начала: не более 4096 сессий (или меньшее положительное `ServerNetwork.MaxConnections`), 256 сессий на один хост источника и 256 датаграмм за один проход приёма. Соединение, отклонённое приложением, не попадает в карты сессий. Эти пределы действуют и при `ServerNetwork.MaxConnections`, равном `0`.
+
+### Миграция
+
+- Пересоберите клиент и сервер вместе: маркер совместимости изменился, а UDP peer с прежней версией пакета дожидается timeout и использует существующий fallback на TCP. Миграция данных, скриптов и настроек не требуется. Сервер, которому нужно более 4096 одновременных UDP-сессий или более 256 с одного хоста источника, например общего адреса NAT, теперь отклоняет лишние.
+
+## 2026.1.187-dev - 2026-12-04
+
+### Исправлено
+
+- Smoke-серверы `Examples/MinimalProject` и `Examples/NativeExtensionSample` падали при запуске на чистом checkout. Неупакованный сервер стартует с нулевыми настройками, а в обеих конфигурациях не было `ServerNetwork.ChannelSecretKey` (он нужен любому серверу, включая внутрипроцессные соединения, даже при `ServerNetwork.DisableNetworking = True`), а также `Server.ProtoMapGridType` и `Server.MapInstanceGridType`, у которых нет допустимого нулевого значения. Теперь обе конфигурации их задают, а цели `ProvisionStarterChannelKey` и `ProvisionNativeExtensionChannelKey` перед каждой выпечкой создают временный локальный ключ канала в игнорируемом `Workspace/`. Их smoke-запускатели останавливаются с подсказкой, если ключа нет.
+- `Examples/MinimalProject/run_starter_smoke.py` декодировал `Metadata.fometa-*`, не пропуская фиксированный заголовок файла, и падал с `truncated metadata while reading section 0 name`. Теперь он проверяет маркер файла и пропускает заголовок перед чтением секций.
+
+### Документация
+
+- Руководство по созданию проекта, обучающий материал первого проекта и README примеров указывают, что неупакованный сервер стартует с нулевыми настройками, перечисляют настройки сеток карт и ключа канала, нужные минимальной конфигурации, описывают локальный ключ канала и отмечают, что в репозитории движка нет `.gitmodules`.
+
+### Миграция
+
+1. Вводится в 2026.1.187-dev; прежний диапазон ревизий — 2026.1.186-dev и ранее. Затрагивает только примеры движка и руководство по созданию проекта; API движка, форматы файлов и поведение во время работы не менялись.
+2. Ничего не удалено и не заменено.
+3. Обнаружение: конфигурация проекта, скопированная из прежних примеров, падает при запуске сервера с `Secure channel key must be 64 hexadecimal digits` (`ServerNetwork.ChannelSecretKey`) или `Unknown server map grid type` (`Server.ProtoMapGridType`).
+4. Преобразование: добавьте `Server.ProtoMapGridType = Dynamic`, `Server.MapInstanceGridType = Dynamic` и `ServerNetwork.ChannelSecretKey = $TARGET_FILE{<файл секрета>}`, а секрет создайте командой `python BuildTools/secure_channel_key.py ensure-pair <файл секрета> <публичный файл>` до первого запуска.
+5. Перепекать и пересобирать сверх обычного не требуется.
+6. Миграция сохранённых данных не нужна.
+7. Маркер сетевой совместимости не меняется.
+8. Приёмка: `python validate.py` в `Examples/MinimalProject`, проверки документации и `BuildTools/tests/test_docs_examples.py`.
+
+## 2026.1.186-dev - 2026-12-04
+
+### Добавлено
+
+- В списке анимаций вьюера появились флажок `Sort by name` и поле `Search`. Сортировка устойчивая, без учёта регистра, по показываемой метке `State / Action`; поиск оставляет анимации, метка которых содержит введённый текст (без учёта регистра, пробелы по краям игнорируются), а если таких нет, показывает `No animations match`. Оба только меняют порядок или скрывают строки: индекс анимации, по которому идёт воспроизведение и подсветка играющей строки, не меняется. Флажок сортировки сохраняется вместе с остальными переключателями вьюера (`SortAnimations`); текст поиска не сохраняется.
+
+### Миграция
+
+- API, форматы и ресурсы Engine не меняются: изменение ограничено инструментом `AnimationViewer`, а в его файле настроек появляется один необязательный ключ, которого в старых файлах просто нет, поэтому проекту миграция не нужна.
+
+
+## 2026.1.185-dev - 2026-12-04
+
+### Исправлено
+
+- Пустое значение `AngelScript.DebuggerBindHost` привязывает endpoint отладчика AngelScript к loopback, а не ко всем интерфейсам. Протокол отладчика не аутентифицирует клиентов, поэтому пустое переопределение больше не открывает TCP endpoint и UDP discovery в сеть. Стандартное значение Engine по-прежнему `127.0.0.1`; все интерфейсы слушает только явное `0.0.0.0` или `*`.
+
+### Миграция
+
+- Проектам со стандартным или явно заданным адресом миграция не требуется. Конфигурация, которая принимала удалённые подключения отладчика через пустой `AngelScript.DebuggerBindHost`, должна явно задать `0.0.0.0` в пределах доверенной сети из руководства по отладке.
+
+## 2026.1.184-dev - 2026-12-04
+
+### Исправлено
+
+- Шлюзы документации приведены к изменению отсечения моделей, после слияния которого остались позади два тестовых модуля инструментов сборки. `test_docs_model_format.py` закреплял счётчики парсера до появления `CutVolume` и `Sever` (32 группы токенов и 59 токенов парсера вместо 33 и 60), не включал снятую директиву `Cut` в удалённые устаревшие директивы и цитировал заголовок `## Cut volumes` и правило о 36 вершинах, которых переписанное руководство больше не содержит. `test_docs_description_translations.py` закреплял опись описаний в 5393 записях с 147 в домене model-format вместо 5396 и 150. На первом из этих тестов остановилось задание `Validate documentation` проверки push.
+
+### Миграция
+
+- API, форматы и ресурсы Engine не меняются: меняются только ожидаемые значения тестов инструментов сборки, поэтому проекту миграция не нужна.
+
+## 2026.1.183-dev - 2026-12-03
+
+### Изменено
+
+- Отсечение моделей перестроено вокруг двух новых директив `.fo3d`. `CutVolume <volume> <layer-list|All> <shape-list|All>` (префикс `~` у layer убирает его из списка, как в `All-~Layers::Backpack`) удаляет геометрию внутри запечённых примитивов: `ModelInfoBaker` определяет каждую выбранную shape как box (все вершины в углах её локальных bounds) или осевой ellipsoid и записывает примитив в запечённое описание, поэтому клиент больше не загружает cut-файлы. `Sever <bone> <layer-list|All>` отделяет skin поддерева кости: вершина принадлежит поддереву, если ему принадлежит не меньше половины её skin weight, пересекающие границу треугольники разрезаются по ней на совпадающие вершины обеих сторон, и каждая вершина сохраняет влияния только своей стороны. Разрезанный mesh остаётся индексированным, получает одну интерполированную вершину на разрезанное ребро, кэшируется по композиции в `ModelManager`, и без back-face culling рисуется только вскрытый batch. Стандартные effects `3D_Skinned` и `3D_NormalMapping` закрашивают обратные грани как внутреннюю сторону и отбрасывают фрагменты тела и тени под плоскостью земли у модели с активным cut или sever (допуск, `0.04` единицы модели, передаётся в `GroundPosition.w`).
+- `MODEL_DESCRIPTION_SCHEMA_VERSION` равен 6: link хранит примитивы cut-объёмов и sever вместо записей cut.
+
+### Исправлено
+
+- Box-формы отсечения никогда ничего не удаляли: bounds считались с перепутанными минимумом и максимумом, одна проверка вершины сравнивала `z > BBoxMax.z`, а transform формы не учитывался. Box, экспортированный с 24 вершинами, считался сферой с радиусом в половину протяжённости по X.
+- Unskin оставлял вершину, все влияния которой лежали на другой стороне, привязанной к этой стороне, потому что ветка переназначения была недостижима; после разделения частей вершина тянулась. Кроме того, он пропускал целый batch без одной из пары костей.
+- Объём, который пересекал лишь середину треугольника, ничего не резал, потому что проверялись только вершины; такой треугольник теперь делится, пока вершина не окажется внутри.
+- Отсечение больше не разворачивает индексы каждого mesh в batch и не умножает число вершин в три-четыре раза.
+
+### Миграция
+
+1. Вводится в 2026.1.183-dev; прежний диапазон ревизий — 2026.1.182-dev и ранее. Затрагивает каждый `.fo3d` с `Cut`, формат запечённого описания модели и клиентские ресурсы, запечённые прежним Engine.
+2. Удалено: `Cut <file> <layers> <shapes> <unskin-bone-1|-> <unskin-bone-2|-> <unskin-shape|~shape|->`. Тип формы брался из числа запечённых вершин (36 вершин — box, любое другое — сфера с радиусом в половину протяжённости по X), а две кости со сферой переносили влияния через границу. Замены: `CutVolume <file> <layers> <shapes>` для удаления геометрии и `Sever <bone> <layers>` для разделения skin. Пути файлов, раскрытие `All` для layers (все layers, кроме объявляющего), списки через дефис и имена shapes сохраняют смысл.
+3. Обнаружение: `rg -n "^\s*(Root\s+)?Cut\s" --glob "*.fo3d"`; непереведённое описание останавливает `BakeResources` в `ModelInfoBaker` как неизвестный token. Shape, которая не box и не ellipsoid, даёт `Cut shape is neither a box nor an ellipsoid`, плоская — `Cut shape is flat along an axis`, skinned — `Cut shape must be a static mesh`, неизвестная кость sever — `Bone for token not found in model`.
+4. Преобразование: `Cut F L S - - -` превращается в `CutVolume F L S`. `Cut F L S B1 B2 U` превращается в `CutVolume F L S` и `Sever <кость поддерева> L`, где кость поддерева — корень части, которую unskin shape уводила прочь; удалите unskin shape из файла объёма или перечислите cut shapes явно, потому что `All` теперь включает все drawable shapes. Перепроверьте box-формы, созданные под прежний путь box: теперь они удаляют геометрию.
+5. Перепеките ресурсы (`BakeResources`); изменение `MODEL_DESCRIPTION_SCHEMA_VERSION` отклоняет прежние запечённые описания с `Unsupported baked model description schema`. Пересоберите клиент.
+6. Миграция сохранённых данных не нужна.
+7. Маркер сетевой совместимости не меняется: сервер и клиент уже требуют ресурсы одной выпечки. Смешанные наборы старого клиента и новых ресурсов отклоняются проверкой схемы.
+8. Приёмка: `RunUnitTests` (`[cut]` и случаи выпекателя моделей), чистый `BakeResources` и видимая проверка каждой анимации отсечения с attachments и без них.
+
+## 2026.1.182-dev - 2026-12-03
+
+### Добавлено
+
+- Добавлен корневой ключ FOFRM `Effect = <путь>.fofx`: картинка несёт собственный эффект отрисовки. Baker записывает путь в ресурс спрайта, а клиент привязывает загруженный эффект к спрайту и ко всем кадрам листа, поэтому картинка рисуется с ним на карте, в Mapper и в GUI. Учитывается только собственный ключ дескриптора; ссылки `Frame`, `Frames` и `Source` приносят пиксели, но не свой эффект. Ключ допустим только в корне и должен указывать путь `.fofx`; отсутствующий файл эффекта даёт ошибку при загрузке спрайта в клиенте.
+- Добавлено ресурсное свойство `Item.SpriteEffect`: явный оверрайд эффекта для спрайта на карте одного предмета. Он сильнее FOFRM `Effect` картинки и эффекта по умолчанию прохода предмета (тайл, крыша, плоский или обычный); пустое значение оставляет их. Клиент разрешает его при создании вида предмета и заново при каждом изменении свойства, поэтому он переживает пересоздание предмета, перезагрузку карты и рантайм-статику, а скрипт может задать или снять его на лету. Отсутствующий ресурс эффекта ломает выпечку, как любое свойство `Resource`.
+
+### Изменено
+
+- Спрайты карты выбирают эффект так: `SpriteEffect` предмета, затем эффект ресурса спрайта, затем эффект прохода сущности. Скриптовые значения эффекта, адресованные сущности, попадают в эффект, которым она действительно рисуется.
+- `Game.SetEffect` больше не перепривязывает эффект отрисовки одного предмета или криттера: `GenericSprite` и `CritterSprite` принимают только общий слот (subtype `0`), любой другой subtype бросает исключение, а не молча ничего не делает для отсутствующей сущности. Предмет выбирает свой эффект через свойство `SpriteEffect`.
+- Ресурсы спрайтов переходят на версию 4: после числа направлений заголовок содержит длину пути эффекта uint16 и его байты. `MigrationRule Version` продвигается с 91 на 92, что заодно пересобирает все эффекты, чтобы их info-артефакт получил `[EffectVertexInputs]`.
+- Запекание теперь проверяет эффекты отрисовки, назначенные ресурсами. После запекания всех паков каждый корневой FOFRM `Effect` авторских дескрипторов должен существовать в выпеченном выводе и читать только вершинные входы `Vertex2D`; значения `Item.SpriteEffect` проверяются так же при валидации прототипов и карт. Несовпадение ломает запекание, называя дескриптор или прототип, эффект и первый неподходящий вход. `EffectBaker` записывает живые вершинные входы каждого прохода в новую секцию `[EffectVertexInputs]` артефакта `.fofx-N-info`, а `Effect` картинки теперь объявленная зависимость ресурса, поэтому `Baking.FilterResources` оставляет эффект в поставляемых паках.
+
+### Исправлено
+
+- Задание регрессий инструментов сборки пропускает проверку формата Android на Clang без `-Wformat-signedness`. Его первый запуск на hosted-раннере остановился в группе runtime: `test_android_curve_diagnostic_matches_variadic_argument` перешёл с закреплённого `clang-20` на Clang 18 раннера, который отвергает сам параметр, поэтому отказали все три цели Android, а группы упаковки и документации не выполнились. Проверка теперь убеждается, что компилятор принимает параметр, и иначе пропускается.
+- Нативные аудиты и шлюзы документации принимают изменение эффекта спрайта. Базовая линия exception-safety несёт 88 заново выведенных тел, девять новых строк и одно изменение уровня и теряет снятую `ImageImport::CheckEnabled`; `AudioBaker::IsBakeableExtension` теперь `NoThrow`, поскольку отказ отключённого импортера убран. Имя сериализатора SPARK снова литерал: аудит аллокатора отвергает построенный для него явный `std::string`; тест снимков и счётчики описи описаний следуют переименованной константе и перегенерированным справочникам.
+
+### Миграция
+
+- Пересоберите baker, клиенты и инструменты вместе и принудительно перепеките все изображения: ресурсы спрайтов версии 3 отклоняются явной ошибкой версии.
+- FOFRM `Effect` больше не отклоняется маркером `FofrmRetiredEffect`. Дескриптор, в котором осталась старая строка `Effect`, теперь применяет этот эффект; уберите строку, если картинка должна рисоваться эффектом потребителя.
+- Замените `Game.SetEffect(EffectType.GenericSprite, itemId, path)` записью `Item.SpriteEffect` (пустое значение возвращает эффект картинки или прохода) и уберите вызовы для отдельных криттеров: у криттеров нет свойства эффекта сущности. Вызов общего слота с subtype `0` не меняется.
+- Для `Item.SpriteEffect` миграция данных не требуется: свойство новое и по умолчанию пустое. Перегенерируйте управляемый API и перепеките ресурсы, чтобы свойство дошло до скриптов и выпеченных прототипов.
+- Базовые линии аудитов, тест инструментов сборки и счётчики документации миграции проекта не требуют.
+
+## 2026.1.181-dev - 2026-12-02
+
+### Изменено
+
+- Неинтерактивный процесс (`Common.NonInteractive` или любое headless-приложение) больше не завершается на каждый записанный отчёт об ошибке. Решает новая настройка `Common.FatalOnReportedError` (`bool`, по умолчанию `false`): при `false` нефатальный отчёт, после которого код продолжает работу, например исключение скриптового обработчика, переданное в `exceptions::report_and_continue`, пишется в лог со стеком и прерывает только вызвавшее его действие, так что одно упавшее действие больше не отключает всех игроков. Фатальная ошибка (`report_and_exit`, `FO_STRONG_ASSERT`, сбой запуска) и любая ошибка до создания приложения по-прежнему завершают процесс. При `true` любой записанный отчёт запрашивает завершение с ошибкой, как раньше для автоматических тестов и запусков AI-control; общий запускатель AiControl ставит её вместе с `Common.NonInteractive`. Прямые вызовы `Application::ShowErrorMessage` не менялись.
+
+### Исправлено
+
+- Снова загружается персонаж, в сохранённом списке владельца которого есть custom-сущность с прототипом, снятым правилом `///@ MigrationRule Proto <Type> Remove <Name>`. `EntityManager::RestoreCustomEntity` считал пустой документ, которым обозначено намеренное удаление, нечитаемой записью, поэтому вся загрузка существа завершалась ошибкой `Critter data base loading error`, а `Game.LoadCritter` бросал исключение при входе. Снятая запись теперь пропускается молча, как снятое существо, предмет, карта или локация: из списка владельца уходит только её id, соседи и сам владелец загружаются как обычно, укороченный список сохраняется. По-настоящему отсутствующая или нечитаемая запись по-прежнему проваливает загрузку и оставляет сохранённые списки владельца без изменений.
+
+### Миграция
+
+- Миграция данных и API не требуется. Сохранение, которое раньше не загружалось из-за снятого прототипа custom-сущности, теперь загружается без этой записи; правило `Proto <Type> Remove` остаётся постоянной меткой. Каждая основная конфигурация, перечисляющая настройки `Common`, как поставляемые примеры, должна добавить `Common.FatalOnReportedError` после `Common.NonInteractive`: бейкер конфигурации отклоняет конфигурацию с неинициализированной экспортируемой настройкой ошибкой `Uninitialized server setting Common.FatalOnReportedError`. Поведение меняется у каждого неинтерактивного процесса, где настройка не задана: записанная нефатальная ошибка его больше не завершает. Проект, чьи автоматические тесты, запуски AI-control или CI рассчитывали на такой выход, должен поставить для них `Common.FatalOnReportedError = True` (общий запускатель AiControl Engine так и делает); `Common.NonInteractive` не менялась. Маркер сетевой совместимости не менялся.
+
+## 2026.1.180-dev - 2026-12-01
+
+### Добавлено
+
+- `Map.ManualScroll` (`ScrollDirection`) и `Map.ManualScrollSpeed` (`int32`) — свойства карты клиента и Mapper (`Client Mutable`): направления ручной прокрутки, которым представление карты следует каждый кадр, и скорость в пикселях в секунду, с которой оно им следует. Новое представление карты начинает с `ManualScroll = None` и `ManualScrollSpeed`, равной настройке `Hex.ScrollSpeed`, поэтому скрипт, не записывающий ни одно из свойств, прокручивает карту как раньше. Ноль останавливает ручную прокрутку, скорость должна быть нулём или больше. Настройки остаются только для чтения, поэтому проект даёт игроку регулируемую скорость прокрутки записью свойства. Ни одно из свойств не сохраняется и не передаётся по сети, оба занимают два последних индекса свойств Map, поэтому номера всех существующих свойств Map не меняются.
+
+### Удалено
+
+- `Map.GetManualScroll()` и `Map.SetManualScroll(ScrollDirection dirs)` заменены свойством `Map.ManualScroll`. Флаги `ScrollDirection`, их покадровое потребление представлением карты и значение по умолчанию `None` сохраняют смысл; доступ изменился только с двух скриптовых методов на одно свойство. Нативные `MapView::GetManualScroll()` и `MapView::SetManualScroll(ScrollDirection)` сохранили имена как методы доступа к свойству, но `SetManualScroll` больше не `noexcept`.
+
+### Миграция
+
+- Затронуты скрипты клиента и Mapper, вызывающие `Map.GetManualScroll()` или `Map.SetManualScroll(...)`: они есть по 2026.1.179-dev включительно и удалены в 2026.1.180-dev. Серверных скриптов это не касается: этих методов у них не было.
+- Обнаружение: найдите в управляемых скриптах `GetManualScroll(` и `SetManualScroll(`. Непереведённый вызов не компилируется в ролях клиента и Mapper с ошибкой `CS1061` (`'Map' does not contain a definition for 'GetManualScroll'`); проекту без таких вызовов ничего менять не нужно.
+- До и после: `map.SetManualScroll(directions);` становится `map.ManualScroll = directions;`, а `ScrollDirection current = map.GetManualScroll();` — `ScrollDirection current = map.ManualScroll;`. Чтобы изменить скорость, присвойте `map.ManualScrollSpeed = pixelsPerSecond;`.
+- Порядок: обновите скрипты, пересоздайте управляемый API, затем пересоберите и перевыпеките клиент и Mapper из одной сборки.
+- Конвертация сохранённых данных, `MigrationRule` и смена сетевого маркера не нужны: оба свойства имеют область `Client`, не сохраняются и не передаются, индексы существующих свойств Map не меняются. Используйте бинарные файлы клиента и Mapper, сгенерированные привязки и выпечку из одной сборки.
+- Приёмка: непереведённый вызов `GetManualScroll` или `SetManualScroll` падает при компиляции, а скрипты, не трогающие ручную прокрутку, сохраняют результаты.
+
+## 2026.1.179-dev - 2026-12-01
+
+### Исправлено
+
+- Оставшиеся регрессионные тесты инструментов сборки выполняются в проверочном workflow. 86 из 205 файлов в `BuildTools/tests/` (инструментарий managed, runtime и платформ, упаковки и сборки, документации; 954 тестов) не были названы ни в одном шаге workflow, поэтому их изменения попадали на master, не выполняясь там. Новое задание `buildtools-regressions` запускает их четырьмя группами `python3 -m pytest -q` на `ubuntu-24.04`; тест, для которого нет нужного инструмента, по-прежнему пропускает себя.
+
+- Юнит-тесты слушателя AiControl снова берут следующий порт, когда другой процесс занял текущий. Повтор сравнивал `what()`, где перед сообщением стоят имя исключения и строки контекста, с голым сообщением, поэтому никогда не срабатывал: занятый тестовый порт валит набор с `Address already in use` вместо перехода к следующему.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только проверочный workflow, его описание в руководстве по тестированию и повтор с новым портом в одном помощнике юнит-тестов движка.
+
+## 2026.1.178-dev - 2026-12-01
+
+### Исправлено
+
+- Спрайт карты с нулевой альфой доступен для явного вызова `Map.DrawEntitySprite` с независимым эффектом и цветом. Обычная отрисовка и запросы видимости считают его невидимым. Явно скрытые спрайты скрыты в обоих проходах, а предметы с выбором скрытого спрайта остаются доступны курсору.
+
+### Миграция
+
+- Миграция данных, API и настроек не требуется. Скрипты с независимым эффектом могут рисовать сущность с нулевой альфой карты, если её спрайт явно не скрыт.
+
+## 2026.1.177-dev - 2026-12-01
+
+### Исправлено
+
+- Отсрочка паники потока коммитера базы данных получила код. 2026.1.147-dev объявил это изменение, но оно не попало на master вместе с теми заметками: коммитер по-прежнему паниковал при первом же пробуждении на отказавшем backend с неактивными коммитами, и ложное пробуждение между отказом и запросом остановки заканчивалось `Database panic shutdown timed out`, что дважды завершало весь прогон юнит-тестов в CI. Коммитер теперь ждёт до десяти миллисекунд запрос остановки или начала периода коммитов и только затем паникует; отказ, который никто не останавливает, по-прежнему приводит к панике. Тихое закрытие закреплено тестом `DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive`.
+
+- Автономный редактор Effekseer снова линкуется с zlib на MSVC. Обновление zlib переименовало статическую импортную библиотеку из `zs.lib` в `libzs.lib` (`libzsd.lib` в Debug), а `ThirdParty/Effekseer/CMakeLists.txt` по-прежнему передавал старые имена libpng и линковке просмотрщика, редактора материалов и рендерера, поэтому сборка редактора завершалась ошибкой `LNK1181: cannot open input file "zs.lib"`. Имена снова соответствуют CMake zlib, а `BuildTools/tests/test_effekseer_zlib_library_names.py` связывает их в проверочном workflow.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только отсрочка паники потока коммитера базы данных при остановке и имена библиотек для линковки вспомогательной сборки редактора Effekseer.
+
+
+## 2026.1.176-dev - 2026-11-30
+
+### Добавлено
+
+- `Game.SetMouseGrab(bool enable)` позволяет скриптам клиента и Mapper запрашивать ограничение курсора, пока у окна есть фокус. Курсор удерживается в видимой области отрисовки, в том числе при наличии чёрных полос. Клиент также удерживает курсор при ручной прокрутке карты. Запрос применяется сразу, изменения окна и фокуса обновляют границы захвата.
+
+### Миграция
+
+- Миграция проекта, изменение ABI, маркера совместимости или формата ресурсов не требуются. Метод дополняет скриптовый API.
+
+## 2026.1.175-dev - 2026-11-30
+
+### Исправлено
+
+- Русское руководство формата модели снова ссылается на раздел русской страницы рендеринга о флаге тени модели. Ссылка несла английский якорь `sprite-and-model-atlas-geometry`, которого на русской странице нет, и `Build documentation site` падал в `docs_site_artifact.py` с `model-format-guide:ru: local fragment is missing`.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Изменился только якорь одной ссылки на русской странице.
+
+## 2026.1.174-dev - 2026-11-30
+
+### Изменено
+
+- Аудит документации в браузере обрезает полностраничные снимки-доказательства до первых 134217728 пикселей устройства, если страница выше, поэтому длинный changelog больше не валит `Build documentation site` ошибкой `Unable to capture screenshot`. Все проверки макета по-прежнему охватывают всю страницу, а отчёт перечисляет каждый обрезанный снимок в `clipped_screenshots`. `npm test` в `BuildTools/docs-browser` теперь проверяет и бюджет снимков.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. В отчёте браузера появилось поле `clipped_screenshots`, а снимок-доказательство страницы выше бюджета показывает только её первые строки.
+
+## 2026.1.173-dev - 2026-11-30
+
+### Изменено
+
+- Нормализация пробелов в вендорном файле больше не несёт маркер `(FOnline Patch)`. Удаление конечных пробелов upstream, которые `git diff --check` отвергает в изменённой строке, не является локальным изменением; маркер остаётся за отличиями, меняющими поведение кода upstream. Файлы SDL, Dear ImGui и glslang с таким маркером теряют его, правило записано в руководстве по сторонним зависимостям.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Строки upstream не меняются, удаляются только комментарии-маркеры. Аудит вендорного дерева относительно upstream принимает отличие в конечных пробелах без маркера.
+
+## 2026.1.172-dev - 2026-11-30
+
+### Изменено
+
+- FreeType обновлён с 2.14.3 до 2.15.0 — последний релиз. Список модулей движка сохраняет смысл, его двенадцать строк параметров заново применены к новому upstream-файлу `ftoption.h`. Релиз добавляет поддержку таблиц Open Font Format Edition 5 (`VARC` — вариативные композиты, шрифты с более чем 65 536 глифами), использует память кучи вместо фиксированного пула для крупных сглаженных глифов и улучшает интерпретатор TrueType версии 40. Вариативные композитные глифы остаются включёнными, как в upstream; оси вариативных шрифтов остаются выключенными. Экспериментальный драйвер HVF из релиза обрезан вместе с `mkfile`; манифест обрезки теперь перечисляет и `.clang-format`, который копия всегда отбрасывала. Релиз содержит исправления CVE-2026-50811 и CVE-2026-95512; движок не собирает ни один из этих путей кода.
+
+### Миграция
+
+- Миграция проекта не требуется. Глифы растеризуются через аллокатор движка, как прежде; крупный сглаженный глиф теперь берёт буфер растеризации из кучи, а не из фиксированного пула.
+
+## 2026.1.171-dev - 2026-11-30
+
+### Изменено
+
+- xwin обновлён с 0.9.0 до 0.10.0 — последний релиз. С 0.9.0 подготовка дерева Windows SDK падает на текущих манифестах Microsoft: splat `x86` останавливался с `unable to find SDK libs for 'x86'`, splat `x86_64` — с `unable to find x86_64 headers for Win11SDK_10.0.26100`. 0.10.0 читает исправленные пути манифестов и завершает оба splat; дополнительно он устанавливает заголовки OneCoreUAP для каждой архитектуры и добавляет символические ссылки для ещё нескольких отладочных библиотек.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace xwin`, чтобы заменить дерево: preparer удаляет прежние каталоги `xwin`, `xwin-tool` и `xwin-extra` и скачивает закреплённый релиз.
+
+## 2026.1.170-dev - 2026-11-30
+
+### Исправлено
+
+- Cross-сборка `win32` через clang-cl падала в `StackTrace.cpp`. `stack_trace::save_resume_point` на x86 — naked-функция, а clang-cl отклоняет оператор C++ перед её блоком ассемблера (`non-ASM statement in naked function is not supported`). В сборках clang этого оператора больше нет; сборка MSVC не меняется.
+
+### Миграция
+
+- Миграция не требуется.
+
+## 2026.1.169-dev - 2026-11-30
+
+### Изменено
+
+- Emscripten обновлён с 6.0.8 до 7.0.1 — последний стабильный релиз. Инструментарий переходит с LLVM 22 на LLVM 23 (libc++ с 22.1.8 на 23.1.3), а минимальные версии браузеров по умолчанию повышаются с Chrome 85, Firefox 79 и Safari 15.0 до Chrome 93, Firefox 92 и Safari 15.4. Движок не задаёт собственного минимума, поэтому Web-клиент с настройками по умолчанию теперь требует эти браузеры; минимальная версия Node.js остаётся 18.3.
+
+### Исправлено
+
+- Два vendored-файла не проходили новый инструментарий. Выровненное выделение памяти в Effekseer выбирало свой fallback для Emscripten в 4.0 и новее, потому что upstream проверяет только `__EMSCRIPTEN_minor__ < 38`, а версии начиная с 4.0 сообщают minor version 0; fallback теперь ограничен Emscripten до 3.38 и объявляет вызываемый `malloc`. `overflow()` полуцелых чисел GLM возводил в квадрат `volatile float` одним выражением — несеквенированный доступ, который Clang теперь отмечает в каждой единице трансляции, включающей заголовок; значение читается один раз на выражение.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace emscripten`, чтобы заменить workspace 6.0.8. Маркер браузерного рантайма не называет SDK, поэтому уже подготовленная Web lane сохраняет managed-рантайм, собранный прежним SDK; удалите её каталог сборки `Workspace/build-web-client-Release` или маркеры `CLONED_*`, `BUILT_*` и `READY_*` в его подкаталоге `dotnet`, чтобы пересобрать рантайм с 7.0.1.
+
+## 2026.1.168-dev - 2026-11-30
+
+### Изменено
+
+- Android NDK обновлён с r29 (29.0.14206865) до r30 (30.0.16248370) — последний LTS-релиз. r30 переводит LLVM с clang-r563880c на clang-r574158c, поднимает максимальный API level sysroot'ов NDK до 37 и приносит исправления компилятора, в том числе segfault рантайма при LTO с вложенными обработчиками исключений, зависание компилятора с `-O3` на ARM и неверную компиляцию с участием ссылок и указателей. Компилятор по-прежнему сообщает clang 21.0.0, native API level движка остаётся 23.
+
+### Исправлено
+
+- Managed-рантайм не собирался для Android с r30. Инструмент смещений Mono в dotnet/runtime разбирает заголовки с Android-target triple без версии API (например, `aarch64---android`), а заголовки r30 отвергают такой target ошибкой `Unversioned target triples are not supported!`. Сборка рантайма теперь патчит инструмент на target'ы обёрток NDK с API level (`aarch64-linux-android21`, `armv7a-linux-androideabi21`, `i686-linux-android21`, `x86_64-linux-android21`) и на явный поиск в sysroot NDK, потому что Android-target сам не добавляет корни включения. Нативные shim рантайта также получали 126 предупреждений о совместимости с C++ от Clang из r30; они остаются кодом на C и освобождены от них через проверяемые опции в собственном списке предупреждений upstream. Маркер Android-рантайма называет эти патчи, поэтому каждая Android lane пересобирает рантайм следующей сборкой.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace android-ndk`, чтобы заменить workspace r29; managed-рантайм каждой Android lane пересобирается следующей сборкой. `setup-mono` теперь удаляет и маркеры своей версии рантайма, записанные для выведенного из оборота набора исходных патчей, поэтому такой маркер больше не заставляет следующую сборку пропустить рантайм.
+
+## 2026.1.167-dev - 2026-11-30
+
+### Изменено
+
+- Android SDK command-line tools обновлены со сборки 15859902 (22.0) до 16111833 (23.0) — новейшего стабильного пакета официального репозитория. Подготовка SDK скачивает `commandlinetools-<host>-16111833_latest.zip` и устанавливает те же `platform-tools`, build-tools 36.0.0 и platform android-35, что и раньше.
+
+### Исправлено
+
+- Подготовка SDK не могла скачать command-line tools на macOS. Начиная со сборки 15859902 архивы публикуются отдельно на каждую архитектуру — `commandlinetools-mac_arm64-<build>_latest.zip` и `commandlinetools-mac_x86_64-<build>_latest.zip`, — а имя архива собиралось с host tag `mac`; теперь tag следует архитектуре хоста.
+
+### Миграция
+
+- Миграция проекта не требуется. Один раз выполните `prepare-workspace android-sdk` — он заменит workspace, подготовленный предыдущей сборкой.
+
+## 2026.1.166-dev - 2026-11-30
+
+### Изменено
+
+- dotnet/runtime обновлён с v10.0.12 до v10.0.15 — исходник managed-рантайма (Mono), который линкуют приложения с managed-скриптингом, и библиотек классов, которые они поставляют. Pin покрывает сервисные релизы 10.0.13, 10.0.14 и 10.0.15 с их исправлениями безопасности и остальными исправлениями .NET. До subset'а этого движка доходят исправление сборки с последним MSVC, беззнаковая обработка 4-ГБ указателей браузерного рантайма, исправление интерпретатора Mono для неверно компилируемого `newobj`, цель которого присваивает через алиасные byref-аргументы, поддержка OpenSSL 4 в криптографическом shim и исправление молчаливых ошибок `fsync` на Unix. Тринадцать исходных патчей движка применяются к новому tag'у без изменений; subset рантайма, аргументы CMake и layout опубликованного дерева остаются прежними. Tag по-прежнему объявляет patch-версию 13, поэтому сборки, собранные из исходников, сообщают в строках версии `10.0.13`.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются; managed-исходники компилируются без изменений. Маркеры рантайма содержат tag, поэтому следующая сборка каждого host/target lane клонирует и собирает v10.0.15 вместо повторного использования дерева, подготовленного из предыдущего tag'а.
+
+## 2026.1.165-dev - 2026-11-30
+
+### Исправлено
+
+- `buildtools.py setup-mono` оставлял в workspace маркеры другой версии рантайма. После смены pin рантайма устаревший ready-маркер предыдущей версии оставался рядом с деревом, опубликованным из нового tag'а, поэтому следующая сборка предыдущей версии сообщала, что рантайм готов, и линковала новое дерево. Теперь команда удаляет маркеры clone, build и ready всех остальных версий до проверки готовности рантайма; файлы, не являющиеся маркерами, не трогаются.
+
+### Миграция
+
+- Миграция проекта не требуется. Workspace, в котором ещё остались маркеры другой версии рантайма, теряет их при следующем запуске `setup-mono` без пересборки.
+
+## 2026.1.164-dev - 2026-11-30
+
+### Безопасность
+
+- zlib обновлён с 1.3.2 до 1.4: исправлены переполнение буфера в `gzwrite` (CVE-2026-85091), уязвимости minizip и переполнение extra-поля Zip64, добавлены исправления память-безопасности после `inflateSync`, `inflatePrime`, `deflatePrime`, `inflateBack` и `gzseek`. Исправление `contrib/infback9` (CVE-2026-4738) вне vendored payload. Движок сохраняет CMake-значения no-tests, static-only и no-install. API, значения по умолчанию и сжатый выход не меняются, сборка по умолчанию остаётся на уровне C89 и не требует флага C11 atomics в MSVC, а `z_off_t` снова по умолчанию `long` — ни один вызов движка и проекта его не использует.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Потоки, архивы и resource packs, созданные предыдущими версиями, декодируются без изменений, поскольку вывод deflate для тех же входных данных и настроек совпадает побайтово. Нативные расширения, которым на native Windows нужны 64-битные смещения `gzseek` и `gztell`, должны определить `_FILE_OFFSET_BITS=64`; в движке такого кода нет.
+
+## 2026.1.163-dev - 2026-11-30
+
+### Изменено
+
+- unordered_dense обновлён с 4.9.2 до 5.3.3. Библиотека переходит на групповой индекс с проверкой SSE2/NEON и ограниченным поиском для неблагоприятных ключей и переименовывает внутренние точки входа хеша: `detail::wyhash::hash` разделён на `detail::hash_bytes` для байтовых диапазонов и `detail::hash_int` для целых. Хеширование движка вызывает их напрямую; внутренний alias `hashing_ex` удалён. Alias'ы `segmented_map` и `segmented_set` получили нетиповой шаблонный параметр, поэтому больше не могут быть template template argument; концепция `map_collection` распознаёт map из unordered_dense через структурное требование. Set и map построены на одном шаблоне класса, поэтому перегрузка для alias'а map может вывести void в качестве mapped type из set; перегрузки `copy_hold_ref` берут тип holder'а из контейнера, что отбрасывает такой вывод. Заголовок в vendored-копии сохраняет совместимый с 4.8.1 байтовый хеш, потому что движок сохраняет и передаёт хеши строк, и сохраняет два исправления предупреждений MSVC, поэтому значения хешей не меняются.
+
+### Исправлено
+
+- Хешеры указательных типов движка (`ptr`, `nptr`, `unique_ptr`, `refcount_ptr`, `shared_ptr` и их nullable- и удаляющие варианты) вызывали `ptr_hash` неполным именем извне пространства имён движка. Вызов находился только через argument-dependent lookup, поэтому хеширование указателя на тип, объявленный вне этого пространства имён (например, в анонимном или проектном), не компилировалось; теперь вызов квалифицирован.
+
+### Миграция
+
+- Миграция данных проекта не требуется: значения хешей, сохранённые хеши `hstring` и хеши в сетевом обмене не меняются. Проба старый/новый по байтовым длинам от 0 до 1000, целым значениям и строковым funnels библиотеки даёт одинаковые результаты, а тесты `HashedString` фиксируют сохранённые значения. Специализации через `FO_DECLARE_TYPE_HASHER` и `FO_DECLARE_TYPE_HASHER_EXT` не требуют изменений. Нативные расширения, вызывавшие `hashing_ex::hash` напрямую, должны использовать `ankerl::unordered_dense::detail::hash_bytes` для байтовых диапазонов и `ankerl::unordered_dense::detail::hash_int` для целых. Upstream удалил `bucket_type::standard`/`big` и седьмой шаблонный параметр `BucketContainer` у `map` и `set`; движок не использует ни то, ни другое.
+
+## 2026.1.162-dev - 2026-11-30
+
+### Изменено
+
+- vkd3d обновлён с 2.1 до 2.2. libvkd3d-shader получает целочисленные выражения в атрибутах HLSL, проход векторизации скалярного произведения, начальную поддержку пространств имён, `isfinite()`, `GetDimensions()` и `.mips[][]`, разбор операндов `this` в tokenized program format, инструкции `texm3x2*` и `texm3x3*`, а также опции компиляции global flags, IEEE 754 и `packoffset` для shader API 2.2. Effect baker по-прежнему запрашивает shader API 2.1. Сохранены исправления импорта/экспорта для статической библиотеки, защита `<unistd.h>` для MSVC и динамической индексации constant buffer; лексер и парсер HLSL перегенерированы, заголовки grammar и IDL теперь берутся из официального release-архива 2.2, а список source движка следует переименованию `utf8.c` в `string.c`.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Движок по-прежнему запрашивает shader API 2.1 и те же цели Direct3D; исходники эффектов, настройки, сохранённые данные и сетевые форматы не меняются. Скомпилированные данные эффектов создаёт resource bake, поэтому после обновления выполните полную выпечку, чтобы обновить выходы Direct3D; тесты `EffectBaker*` и полная выпечка повторно проверяют генерацию bytecode и кода level 9.
+
+## 2026.1.161-dev - 2026-11-30
+
+### Изменено
+
+- glslang и SPIRV-Cross обновлены вместе, как одна граница Vulkan SDK, с 1.4.357.0 до 1.4.363.0. glslang приносит релизы 16.5.0 и 16.6.0: `GL_EXT_split_barrier`, `GL_QCOM_multiple_wait_queues`, `GL_QCOM_image_processing3`, `GL_EXT_function_control_attributes`, `GL_EXT_cooperative_matrix_maintenance1` и `GL_EXT_optional_input_attachment_index`, более строгие проверки аргументов `abortEXT` и `printf`, свёртку bit cast и гиперболических функций, исправления неопределённых сдвигов, рекурсии макросов, нескольких out-of-bounds read и iomapper. SPIRV-Cross приносит поддержку long vector и conservative depth в GLSL, исправления порядка `row_major` у push-constant, объявлений undef-блоков и zero-initializer переменных цикла в HLSL, эмуляцию depth clip в Metal, зарезервированные имена типов и исправление stride массивов структур. Сохранены исправление затенения имени для MSVC `/W4` и CMake-значения no-tests/no-install.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Исходники эффектов, формат эффектов, настройки, сохранённые данные и сетевые форматы не меняются. Скомпилированные данные эффектов создаёт resource bake, поэтому после обновления выполните полную выпечку, чтобы обновить выходы SPIR-V и Direct3D; тесты `EffectBaker*` повторно проверяют генерацию Direct3D bytecode и кода level 9.
+
+## 2026.1.160-dev - 2026-11-30
+
+### Безопасность
+
+- LibreSSL обновлён с 4.3.2 до 4.4.1: исправлены out-of-bounds read при TLSv1.2 renegotiation и совместимость с peers, отправляющими более 32 signature algorithms. Все десять существующих build/platform и const-correctness patches сохранены.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки TLS и Noise, сертификаты и сохранённые данные сохраняют свои значения; secure-channel и реальные network reconnect paths проверяются повторно.
+
+## 2026.1.159-dev - 2026-11-30
+
+### Изменено
+
+- Tracy обновлён с 0.13.1 до 0.15.0: переработка lock events, deadlock detection и улучшения profiling UI. Upstream теперь отключает profiling по умолчанию, поэтому прежний default-off patch удалён.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Profiling остаётся opt-in в текущих presets и отключён по умолчанию. Конфигурации enabled и disabled проверяются раздельно.
+
+## 2026.1.158-dev - 2026-11-30
+
+### Изменено
+
+- Dear ImGui обновлён с 1.92.9b до 1.93.0: новая отрисовка ImDrawList, исправления font/backend и table regressions. Защита от NaN weights в новых таблицах сохранена.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Объявления GUI и настройки сохраняют свои значения. `ImDrawListFlags` слит с `ImDrawFlags`; устаревшие имена недоступны при `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`, которую задаёт конфигурация движка, поэтому потребители custom ImDrawList читают `Flags` как `ImDrawFlags` и заменяют `ImDrawListFlags_AntiAliasedLines` на `ImDrawFlags_AALines`. Линии наложения Animation Viewer переведены в этом же шаге. Потребители custom ImDrawList должны учитывать и документированные half-pixel различия вместо legacy offsets; native GUI и embedded-client проверки повторяются.
+
+## 2026.1.157-dev - 2026-11-30
+
+### Изменено
+
+- SDL обновлён с 3.4.14 до 3.4.20: исправления Windows relative-mouse, Vulkan binding, Android audio/input и контроллеров. Граница Android Java glue сохранена; заголовок ревизии и его шаблон несут ревизию официального release-архива.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки ввода, окон, звука и рендеринга сохраняют свои значения; повторно проверяются нативное клиентское взаимодействие и все клиентские платформенные сборки.
+
+## 2026.1.156-dev - 2026-11-30
+
+### Изменено
+
+- Effekseer обновлён с 1.80.6 до 1.80.8. Source-first Editor, общие zlib/libpng/Ogg/Vorbis, English-only ресурсы и Latin font subset сохранены; upstream `size_t` draw-index offset conversion заменяет прежнее локальное форматирование/cast.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие `.efk` и `.efkproj` сохраняют форматы и значения; повторно проверяются embedded-client effects и standalone Editor.
+
+## 2026.1.155-dev - 2026-11-30
+
+### Безопасность
+
+- mongo-c-driver обновлён с 2.4.0 до 2.5.9, включая CVE-2026-129939: значения URI скрываются в ошибках и журналах. Патчи cross-build, pruning, packaging и protocol consistency сохранены, а upstream handshake grouping заменяет прежний патч против расхода памяти препроцессором MSVC.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Настройки MongoDB и сохранённые записи сохраняют свои значения. Проверка журналов на ранее раскрытые credentials выполняется как обычная security hygiene, а не как миграция данных.
+
+## 2026.1.154-dev - 2026-11-30
+
+### Изменено
+
+- SQLite обновлён с 3.53.4 до официальной amalgamation 3.54.1. Опубликованные SHA3-256 и source id проверены, сохранённые исходники остаются байт-идентичными upstream, а конфигурация аллокатора движка сохраняется в CMake.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие файлы БД, схемы и сохранённые записи сохраняют свои значения; повторно проверяются reconnect, snapshot и persistence tests.
+
+## 2026.1.153-dev - 2026-11-30
+
+### Изменено
+
+- meshoptimizer обновлён с 1.2 до 1.3: стабильный permissive simplification, исправления геометрических границ и оптимизации кодеков. Полное upstream core сохранено, включая новые экспериментальные remesher и генерацию нормалей.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие модели и форматы выпечки сеток сохраняют свои значения; перед принятием повторно проверяются детерминированная выпечка и mesh tests.
+
+## 2026.1.152-dev - 2026-11-30
+
+### Изменено
+
+- Закрепление `llvm-libunwind` обновлено с 23.1.1 до 23.1.6. Сохраняемое содержимое `libunwind/` между этими релизами байт-идентично, поэтому изменения исходников или локальных патчей не требуются.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Поведение stack walking и crash reporting не меняется; нативные потребители пересобираются и тестируются для подтверждения границы зависимости.
+
+## 2026.1.151-dev - 2026-11-30
+
+### Безопасность
+
+- ufbx обновлён с 0.23.0 до 0.23.1: исправлены переполнения буфера и целых чисел, выходы за границы памяти, обработка усечённого DEFLATE и загрузка внешних файлов из XML geometry cache на malformed inputs.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие FBX/model assets и форматы выпечки моделей не меняются; достаточно пересобрать потребителей и модели.
+
+## 2026.1.150-dev - 2026-11-30
+
+### Безопасность
+
+- libpng обновлён с 1.6.58 до 1.6.59: исправлены use-after-free CVE-2026-46675 после неполного zTXt, iTXt или iCCP decompression, а также ошибки выделения памяти и сборки CMake upstream.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Существующие PNG-ресурсы и форматы выпечки не меняются; достаточно пересобрать потребителей и ресурсы.
+
+## 2026.1.149-dev - 2026-11-30
+
+### Изменено
+
+- `earcut.hpp` обновлён с 3.2.3 до 3.2.4. Используемые upstream имена `bMinX` и `diagMinX` заменяют два прежних `(FOnline Patch)` против shadowing в bbox, поэтому поставляемый заголовок теперь совпадает с upstream точно.
+
+### Миграция
+
+- Миграция проекта и изменение совместимости не требуются. Геометрия спрайтовых сеток и детерминированный результат сохраняются, а удалённые локальные патчи больше не содержат смысловых отличий для повторного применения.
+
+## 2026.1.148-dev - 2026-11-30
+
+### Изменено
+
+- В writer версии Engine добавлен режим `--allow-unpublished-baseline` для baseline точного локального `HEAD`, когда `origin/master` является его предком; валидация и проверки опубликованной истории сохраняются без публикации локальной работы.
+
+### Миграция
+
+- Режим локального baseline не требует миграции проекта и не меняет совместимость. Обычная публикация продолжает использовать baseline fetched `origin/master`; локальные коммиты зависимостей могут использовать явный режим без изменения remote refs.
+
+## 2026.1.147-dev - 2026-11-30
+
+### Изменено
+
+- Поставляемый фреймворк тестов Catch2 обновлён с 3.15.3 до официальных release assets 3.16.1.
+
+### Миграция
+
+- Catch2 3.16.1 не требует миграции проекта. Имена и фильтры тестов, интеграция reporter, нативные API, сохранённые данные, маркер совместимости и форматы ресурсов не меняются.
+
+## 2026.1.146-dev - 2026-11-30
+
+### Исправлено
+
+- Оси суставов в Animation Viewer и их константы заключены в `FO_ENABLE_3D`. Стрелки читают `ModelAxisTips`, тип трёхмерной модели, поэтому конфигурация без 3D-моделей не могла собрать просмотрщик.
+- Сборка managed-обёрток сущностей при остановке заканчивается после прохода, который не финализировал ни одной обёртки. Обёртка, которую всё ещё удерживает корень, заставляла выполнять каждый проход сборки, пока не исчерпается пятисекундный бюджет, и backend с большой кучей сообщал `Managed finalizer queue did not drain within the shutdown budget`, хотя очередь финализаторов опустошалась в каждом проходе. Теперь каждое ожидание очереди финализаторов получает бюджет целиком, новый проход не начинается после исчерпания бюджета, а таймаут остаётся для очереди, которая не опустошается.
+- `BuildTools/tests/test_managed_shutdown.py` выполняется в рабочем процессе validate. У регрессий сборки managed-обёрток и очистки статиков не было шага в рабочем процессе, поэтому опубликованный цикл попал в master, не выполнившись там.
+- Согласована таблица exception-safety после #242. У семи функций рядом со строкой текущего тела осталась строка тела, которого больше нет, и у двух изменённых тел не хватало хеша, поэтому `native_safety_audit.py exception-safety --require-classified` сообщал на master девять ошибок и задание «Check formatting» отказывало. Устаревшие строки удалены; хеши колбэков `EndRendering` из `EffekseerExtension.cpp` и функции `AnimationViewer::DrawOverlays` обновлены без изменения уровня и основания.
+- Перегенерированы конфигурация примера, модель API и сгенерированные справочные страницы. Настройка мягкой тени пришла без `Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain`, из-за чего оба валидатора примеров останавливались на `stale generated config`; якоря строк справочника API и якоря с дайджестом контракта страниц формата карты следуют за `Common.h`.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только сборка managed-обёрток сущностей при остановке и условная сборка Animation Viewer. Журнал, который сообщал таймаут вместе с обёртками `still reachable`, после обновления сообщает только эти обёртки. Базовые скрипты компилируются в каждую managed-роль при запекании, поэтому запеките managed-роли заново; условие Animation Viewer касается только сборки без 3D-моделей, её нужно пересобрать. Строки таблицы, конфигурация примера и сгенерированные страницы не меняют API.
+
+## 2026.1.145-dev - 2026-11-30
+
+### Добавлено
+
+- Добавлена настройка `Render.ModelShadowBlur` — радиус размытия проекционной тени 3D-модели в логических пикселях спрайта; по умолчанию `0` сохраняет тень с жёстким краем. При заданном радиусе factory спрайтов модели рисует только теневые проходы в mask target и накладывает mask на scratch frame новым engine-внутренним эффектом `ModelShadow_Blur`, который размывает её в том же draw фиксированной гауссианой 9x9, читаемой 25 билинейными выборками, перед проходами тела. Радиус больше `4` рисует mask в `ceil(radius / 4)` раз грубее вместо расширения ядра, поэтому любой радиус стоит одного дополнительного переключения target и тех же выборок на пиксель frame. `RenderEffect::ShadowPassesOnly` оставляет только отмеченные теневые проходы, а `RenderEffect::IsPassDrawn` — единое правило выбора прохода для всех бэкендов, а сборка без 3D рисует каждый проход; рамки frame и crop спрайта резервируют по `1.25` радиуса вокруг projected shadow. Отрицательный или не конечный радиус означает жёсткий край, радиус ограничен значением `16`.
+
+### Исправлено
+
+- Спрайты моделей и частиц оставляли незаписанной однопиксельную рамку своего места в атласе, поэтому линейно фильтруемый увеличенный спрайт подмешивал то, что прежний occupant этого места там оставил; при зуме это видно как кайма или линия вдоль края спрайта. Обе factory спрайтов теперь копируют кадр на его место одним batch (`SpriteManager::DrawRenderTargetCopies` с `MakeAtlasPlaceCopies`), который заодно повторяет краевые тексели кадра в рамку.
+- Спрайт-режим Animation Viewer рисовал запечённый кадр в render target, который ImGui смешивал второй раз, из-за чего полупрозрачные пиксели — в том числе размытая тень — показывались с квадратом альфы. Теперь кадр заменяет пиксели target (`SpriteManager::DrawSpriteSizeUnblended`) и смешивается один раз; крест корня и диагностические оверлеи рисуются линиями ImGui вокруг изображения.
+- Исправлено падение `BakerDataSource` по запросу (Animation Viewer, Particle Viewer, Mapper) с ошибкой `Baked output file write time is not available` при индексации проекта, в котором у пака с baker'ом `Image` нет ни одной картинки. Поставляемый пак `Embedded` потерял единственную картинку, когда шрифт по умолчанию стал TrueType-гарнитурой, поэтому любой проект с документированной раскладкой `Bakers = Image Effect RawCopy` падал, как только описание модели запрашивало sprite info всех паков. Sprite info пака с `Image` теперь актуален по отпечатку пака, даже если в нём нет картинок; это же перестаёт отдавать устаревшие записи паку, потерявшему последнюю картинку. Выход, актуальный по отпечатку и не имеющий входного времени, сообщает время записи самого файла; выход, актуальность которого зависит от временных меток, по-прежнему требует входное время, а сообщение об ошибке называет путь.
+- Бэкенд Vulkan рисовал все проходы эффекта модели, даже когда draw отключал теневые проходы. Теперь он, как бэкенды Direct3D, OpenGL и SDL GPU, спрашивает `RenderEffect::IsPassDrawn`.
+
+### Миграция
+
+- Рамка атласа и однопроходное размытие тени меняют только рендеринг: настроек, форматов, протокола и ABI это не касается. `Effects/ModelShadow_Blur.fofx` изменён ещё раз, поэтому перезапеките pack `Core` вместе с бинарниками. `SpriteManager::DrawTexture` и `SpriteManager::DrawRenderTarget` сохраняют поведение; нативный код, который пишет отрисованный спрайт на страницу атласа, подаёт `MakeAtlasPlaceCopies` через `DrawRenderTargetCopies`, чтобы рамка была заполнена.
+- Миграция проекта не требуется. Настройка по умолчанию равна `0`, поэтому существующие конфигурации сохраняют тень с жёстким краем; задайте `Render.ModelShadowBlur` в конфигурации проекта и перезапеките ресурсы, чтобы pack `Core` содержал `Effects/ModelShadow_Blur.fofx`. Контракт `ShadowPass` эффектов модели не меняется. В нативном коде `ModelInstance::DrawSpriteFrame` принимает необязательный выбор `ModelSpritePasses`, а `CalculateModelSpriteLayout` — завершающий радиус размытия тени; прежние вызовы сохраняют поведение благодаря аргументам по умолчанию. Тестовые fixtures, заглушающие default effects по имени, должны добавить `ModelShadow_Blur`. Сетевой протокол, маркер `MigrationRule Version`, Managed ABI и схема ресурсов не меняются; в сгенерированной поверхности настроек появляется новая настройка, поэтому перегенерируйте bindings и откатывайте вместе конфигурацию, binaries и bakes.
+
+## 2026.1.144-dev - 2026-11-29
+
+### Исправлено
+
+- Записи ступени 2026.1.143-dev перенесены под её собственную версию и UTC-дату коммита, 2026-11-29. При слиянии #241 они были добавлены к датированным записям, которые были текущими до него, поэтому проверка публикации не могла сопоставить версию и её записи.
+
+### Миграция
+
+- Проектам миграция не нужна: изменились только журналы изменений на английском и русском. Записи о TrueType и Animation Viewer, которые то же слияние поставило второй раз над записями 2026.1.141-dev, там убраны; каждая из них остаётся один раз, в 2026.1.141-dev.
+
+## 2026.1.143-dev - 2026-11-29
+
+### Исправлено
+
+- Движок возвращает нативные ссылки managed-обёрток сущностей при остановке каждого скриптового backend. Ссылки освобождаются, даже если общая куча Mono ещё удерживает managed-объекты. Backend считает обёртки каждой сущности на самой сущности и держит для всех них одну нативную ссылку, поэтому создание или финализация обёртки сущности, которую уже удерживают другие обёртки, стоит одного атомарного обновления и не трогает общий счётчик ссылок сущности, а блокировку backend берут только первая обёртка и последняя финализация.
+- Восстановлены нативные проверки движка: два комментария сокращены до двух строк, цикл по сырым указателям и прямое приведение `.get()` в коде триггеров карты и его тесте заменены, комментарий растеризатора глифов сокращён до двух строк, обновлена таблица exception-safety для изменённых функций триггеров карты, наблюдателей, осей моделей, Animation Viewer, проекта скриптов и закрытия managed, а также для новых и изменённых функций шрифтов FreeType.
+
+### Миграция
+
+- Перегенерируйте и скомпилируйте все managed-роли соответствующим Baker. Повторно выпеките ресурсы и замените нативный runtime вместе с managed-сборками. Загрузчик отклоняет старые entry assemblies с ошибкой `Managed core method not found in entry assembly`, если в них отсутствует обязательный метод жизненного цикла. При откате возвращайте нативный runtime и соответствующую выпечку вместе. Контракты сохранений, сетевой совместимости и форматов выпеченных ресурсов сохраняются.
+- Сгенерированные дескрипторы неглобальных событий теперь удерживают владельца и являются managed-структурами. Получайте дескриптор у сущности в момент подписки или отписки. Если C# выдаёт `CS8377` для дескриптора в generic-коде с ограничением `unmanaged`, храните сущность в managed-коде и получайте дескриптор по мере необходимости. Раскладка дескрипторов глобальных событий сохраняется.
+- Исправления нативных проверок меняют только комментарии, тест и таблицу аудита, поэтому миграция проектов не требуется.
 
 ## 2026.1.142-dev - 2026-11-28
 

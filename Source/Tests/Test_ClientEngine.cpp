@@ -5,8 +5,10 @@
 
 #include "EffekseerCompiler.h"
 #include "EffekseerExtension.h"
+#include "ItemHexView.h"
 #include "MapView.h"
 #include "ParticleSprites.h"
+#include "SpriteGeometry.h"
 #include "Test_ClientEngineHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -14,6 +16,8 @@ FO_BEGIN_NAMESPACE
 using namespace ClientEngineTests;
 
 void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr);
+uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash);
+uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash, mdir dir);
 bool Client_Critter_GetBoneMapAnchor(ptr<CritterView> self, hstring boneName, float32_t moveX, float32_t moveY, float32_t moveZ, ipos32& boneOffset, float32_t& depthOffset);
 bool Client_Critter_GetBoneSpriteMapAnchor(ptr<CritterView> self, hstring boneName, float32_t moveX, float32_t moveY, float32_t moveZ, ipos32& boneOffset, float32_t& depthOffset);
 
@@ -41,6 +45,69 @@ static auto ReadRecordedLayerQuad(const RecordedQuadDraw& draw) -> vector<Vertex
     }
 
     return vertices;
+}
+
+TEST_CASE("SpriteResourceEffectBindsBetweenOverrideAndRoleEffects")
+{
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("Plain.png", BakerTests::MakeMinimalBakedSprite(8, 8));
+    resources.emplace_back("Water.png", BakerTests::MakeMinimalBakedSprite(8, 8, SpriteMeshKind::Quad, {}, "Effects/Test_Water.fofx"));
+    string effect_text {"[Effect]\nPasses = 1\n"};
+    string effect_info {"[EffectInfo]\n"};
+    resources.emplace_back("Effects/Test_Water.fofx", vector<uint8_t>(effect_text.begin(), effect_text.end()));
+    resources.emplace_back("Effects/Test_Water.fofx-1-info", vector<uint8_t>(effect_info.begin(), effect_info.end()));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    auto plain {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("Plain.png"), AtlasType::MapSprites)};
+    auto water {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("Water.png"), AtlasType::MapSprites)};
+    REQUIRE(plain);
+    REQUIRE(water);
+    CHECK_FALSE(plain->GetDrawEffect());
+    REQUIRE(water->GetDrawEffect());
+    CHECK(water->GetDrawEffect() == client->EffectMngr.LoadEffect(EffectUsage::QuadSprite, "Effects/Test_Water.fofx"));
+
+    RecordingQuadEffect pass_effect {};
+    RecordingQuadEffect role_effect {};
+    RecordingQuadEffect resource_effect {};
+    RecordingQuadEffect override_effect {};
+    nptr<RenderEffect> role_slot {&role_effect};
+    nptr<RenderEffect> override_slot {};
+    ipos32 field_offset {100, 100};
+
+    // The recording effect stands in for the loaded one so its draws can be observed
+    water->SetDrawEffect(make_nptr(&resource_effect));
+
+    auto draw {[&](nptr<const Sprite> visual, nptr<RenderEffect*> role) {
+        pass_effect.Draws.clear();
+        role_effect.Draws.clear();
+        resource_effect.Draws.clear();
+        override_effect.Draws.clear();
+
+        MapSpriteList list {};
+        auto sprite {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, ipos32 {12, -17}, &field_offset, visual, nullptr, nullptr, nullptr, nullptr, role, nullptr, 0)};
+        sprite->SetDrawEffectOverride(override_slot.get_pp());
+        client->SprMngr.DrawSprites(list, irect32 {0, 0, 320, 200}, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {255, 255, 255}, &pass_effect);
+    }};
+
+    draw(plain.get(), nullptr);
+    CHECK(pass_effect.Draws.size() == 1);
+
+    draw(plain.get(), role_slot.get_pp());
+    CHECK(role_effect.Draws.size() == 1);
+    CHECK(pass_effect.Draws.empty());
+
+    draw(water.get(), role_slot.get_pp());
+    CHECK(resource_effect.Draws.size() == 1);
+    CHECK(role_effect.Draws.empty());
+
+    override_slot = make_nptr(&override_effect);
+    draw(water.get(), role_slot.get_pp());
+    CHECK(override_effect.Draws.size() == 1);
+    CHECK(resource_effect.Draws.empty());
+
+    water->SetDrawEffect(nullptr);
 }
 
 TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
@@ -190,6 +257,379 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
         rotated->SetAngle(45);
         CHECK_NOTHROW(anchor = client->SprMngr.GetMapSpritePointAnchor(rotated, ipos32 {std::numeric_limits<int32_t>::max(), std::numeric_limits<int32_t>::max()}));
         CHECK_FALSE(anchor.has_value());
+    }
+}
+
+TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
+{
+    class RecordingSceneSprite final : public Sprite
+    {
+    public:
+        explicit RecordingSceneSprite(ptr<SpriteManager> manager) :
+            Sprite(manager, isize32 {8, 8}, ipos32 {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
+
+        auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& position, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(buffer, position, colors);
+            return 0;
+        }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(depth);
+            Calls.emplace_back(position);
+        }
+
+        mutable vector<fpos32> Calls {};
+    };
+
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("ClipWide.png", BakerTests::MakeMinimalBakedSprite(64, 32));
+    resources.emplace_back("ClipOdd.png", BakerTests::MakeMinimalBakedSprite(63, 32));
+    resources.emplace_back("ClipFrameA.png", BakerTests::MakeMinimalBakedSprite(32, 16));
+    resources.emplace_back("ClipFrameB.png", BakerTests::MakeMinimalBakedSprite(48, 16));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    constexpr irect32 draw_area {0, 0, 320, 200};
+    constexpr ipos32 hex_offset {12, -17};
+    ipos32 field_offset {100, 100};
+    constexpr int32_t hex_center_x {112};
+    constexpr float32_t margin {1.0e-4f};
+
+    auto draw {[&](MapSpriteList& list) {
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, draw_area, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {10, 10, 10}, &effect);
+    }};
+    auto load_atlas {[&](string_view name) {
+        auto sprite {client->ResMngr.LoadSpriteAsQuad(client->Hashes.to_hashed_string(name), AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        return sprite;
+    }};
+
+    SECTION("TheRangeAroundTheHexCenterBecomesOneQuadWithTheSameDepth")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        frect32 atlas {sprite->GetAtlasRect()};
+        MapSpriteList plain_list {};
+        plain_list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0);
+        draw(plain_list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto baseline {ReadRecordedLayerQuad(effect.Draws.front())};
+        CHECK(baseline[1].PosX == Catch::Approx(80.0f).margin(margin));
+        CHECK(baseline[2].PosX == Catch::Approx(144.0f).margin(margin));
+
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 8);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        CHECK(quad[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad[0].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad[3].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad[1].TexU == Catch::Approx(atlas.x + atlas.width * 0.375f).margin(margin));
+        CHECK(quad[2].TexU == Catch::Approx(atlas.x + atlas.width * 0.625f).margin(margin));
+
+        for (size_t index {0}; index < quad.size(); index++) {
+            CHECK(quad[index].PosY == Catch::Approx(baseline[index].PosY).margin(margin));
+            CHECK(quad[index].TexV == Catch::Approx(baseline[index].TexV).margin(margin));
+            CHECK(quad[index].PosZ == Catch::Approx(baseline[index].PosZ).margin(margin));
+        }
+    }
+
+    SECTION("ColorsBelongToTheEdgesOfTheDrawnColumns")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        ucolor light {};
+        ucolor light_right {100, 100, 100};
+        ucolor light_left {};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetLight(&light, &light_right, &light_left);
+        mspr->SetClipX(-8, 8);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        CHECK(quad[0].Color == ucolor {10, 10, 10});
+        CHECK(quad[1].Color == ucolor {10, 10, 10});
+        CHECK(quad[2].Color == ucolor {60, 60, 60});
+        CHECK(quad[3].Color == ucolor {60, 60, 60});
+    }
+
+    SECTION("NeighbouringRangesShareTheirEdgeExactly")
+    {
+        for (string_view name : {"ClipWide.png", "ClipOdd.png"}) {
+            auto sprite {load_atlas(name)};
+            int32_t width {sprite->GetSize().width};
+
+            for (int32_t shift {0}; shift < 4; shift++) {
+                CAPTURE(name, shift);
+                ipos32 shifted_field {100 + shift, 100};
+                MapSpriteList list {};
+                auto left {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &shifted_field, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                auto right {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &shifted_field, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                left->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+                right->SetClipX(0, std::numeric_limits<int32_t>::max());
+                draw(list);
+                REQUIRE(effect.Draws.size() == 1);
+
+                const auto& vertices {effect.Draws.front().Vertices};
+                REQUIRE(vertices.size() == 8);
+                float32_t sprite_left {numeric_cast<float32_t>(hex_center_x + shift - width / 2)};
+
+                CHECK(vertices[2].PosX == vertices[5].PosX);
+                CHECK(vertices[3].PosX == vertices[4].PosX);
+                CHECK(vertices[1].PosX == Catch::Approx(sprite_left).margin(margin));
+                CHECK(vertices[6].PosX == Catch::Approx(sprite_left + numeric_cast<float32_t>(width)).margin(margin));
+                CHECK(vertices[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + shift)).margin(margin));
+            }
+        }
+    }
+
+    SECTION("RotationStillTurnsAroundTheWholeSprite")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 24);
+        mspr->SetAngle(180);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad {ReadRecordedLayerQuad(effect.Draws.front())};
+
+        // Columns [104, 136) turned half a circle around the sprite center 112 occupy [88, 120)
+        CHECK(quad[1].PosX == Catch::Approx(120.0f).margin(1.0e-3f));
+        CHECK(quad[2].PosX == Catch::Approx(88.0f).margin(1.0e-3f));
+    }
+
+    SECTION("AnimatedFrameCutsItsOwnColumnsAndBatchesOnItsOwnTexture")
+    {
+        auto frame_a {load_atlas("ClipFrameA.png")};
+        auto frame_b {load_atlas("ClipFrameB.png")};
+        auto sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 2, timespan::zero, 1)};
+        sheet->SetFrame(0, frame_a, ipos32 {}, ipos32 {});
+        sheet->SetFrame(1, frame_b, ipos32 {}, ipos32 {});
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sheet.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        mspr->SetClipX(-8, 8);
+
+        sheet->SetPhase(0.0f);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad_a {ReadRecordedLayerQuad(effect.Draws.front())};
+        frect32 atlas_a {frame_a->GetAtlasRect()};
+        CHECK(effect.Draws.front().CustomTexture == frame_a->GetBatchTexture());
+        CHECK(quad_a[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad_a[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad_a[1].TexU == Catch::Approx(atlas_a.x + atlas_a.width * 0.25f).margin(margin));
+        CHECK(quad_a[2].TexU == Catch::Approx(atlas_a.x + atlas_a.width * 0.75f).margin(margin));
+
+        sheet->SetPhase(1.0f);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        auto quad_b {ReadRecordedLayerQuad(effect.Draws.front())};
+        frect32 atlas_b {frame_b->GetAtlasRect()};
+        CHECK(effect.Draws.front().CustomTexture == frame_b->GetBatchTexture());
+        CHECK(quad_b[1].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x - 8)).margin(margin));
+        CHECK(quad_b[2].PosX == Catch::Approx(numeric_cast<float32_t>(hex_center_x + 8)).margin(margin));
+        CHECK(quad_b[1].TexU == Catch::Approx(atlas_b.x + atlas_b.width * (16.0f / 48.0f)).margin(margin));
+        CHECK(quad_b[2].TexU == Catch::Approx(atlas_b.x + atlas_b.width * (32.0f / 48.0f)).margin(margin));
+    }
+
+    SECTION("RangeOutsideTheSpriteDrawsNothing")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+
+        for (auto [left, right] : {pair<int32_t, int32_t> {100, 140}, pair<int32_t, int32_t> {-140, -100}, pair<int32_t, int32_t> {8, 8}, pair<int32_t, int32_t> {8, -8}}) {
+            CAPTURE(left, right);
+            MapSpriteList list {};
+            auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            mspr->SetClipX(left, right);
+            draw(list);
+            CHECK(effect.Draws.empty());
+        }
+    }
+
+    SECTION("DirectSceneSpriteIgnoresTheRange")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        draw(list);
+        REQUIRE(visual.Calls.size() == 1);
+
+        mspr->SetClipX(1000, 2000);
+        draw(list);
+        REQUIRE(visual.Calls.size() == 2);
+        CHECK(visual.Calls.back() == visual.Calls.front());
+    }
+}
+
+TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
+{
+    class RecordingSceneSprite final : public Sprite
+    {
+    public:
+        explicit RecordingSceneSprite(ptr<SpriteManager> manager) :
+            Sprite(manager, isize32 {8, 8}, ipos32 {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
+
+        auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& position, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(buffer, position, colors);
+            return 0;
+        }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(position, depth);
+            Calls++;
+        }
+
+        mutable int32_t Calls {};
+    };
+
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("GroundBody.png", BakerTests::MakeMinimalBakedSprite(64, 32));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    constexpr irect32 draw_area {0, 0, 320, 200};
+    constexpr ipos32 hex_offset {12, -17};
+    constexpr mpos hex {3, 3};
+    constexpr msize map_size {20, 20};
+    ipos32 field_offset {100, 100};
+    constexpr int32_t center_y {83};
+    constexpr float32_t margin {1.0e-4f};
+
+    auto draw {[&](MapSpriteList& list) {
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, draw_area, 0, false, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, ucolor {10, 10, 10}, &effect);
+    }};
+    auto add_bands {[&](MapSpriteList& list, nptr<const Sprite> sprite) {
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto [first_shift, last_shift] {origin->GetGroundBandShifts(map_size)};
+        origin->SetGroundBand(0, first_shift, last_shift);
+
+        for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
+            if (row_shift != 0) {
+                auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+                band->SetGroundBand(row_shift, first_shift, last_shift);
+            }
+        }
+
+        return pair<int32_t, int32_t> {first_shift, last_shift};
+    }};
+
+    SECTION("BandsJoinIntoTheWholeSpriteWithoutADepthSlope")
+    {
+        auto sprite {client->ResMngr.LoadSpriteAsQuad(client->Hashes.to_hashed_string("GroundBody.png"), AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        MapSpriteList list {};
+        auto [first_shift, last_shift] {add_bands(list, sprite.get())};
+
+        // The picture stands on the hex center and is 32 pixels tall, so it reaches three rows up
+        CHECK(first_shift == -3);
+        CHECK(last_shift == 0);
+
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+        const auto& vertices {effect.Draws.front().Vertices};
+        REQUIRE(vertices.size() == 16);
+
+        float32_t depth {vertices.front().PosZ};
+        float32_t expected_top {numeric_cast<float32_t>(center_y - 32)};
+
+        // Bands come farthest first and each starts where the previous one ended
+        for (size_t band {0}; band < 4; band++) {
+            CAPTURE(band);
+            float32_t top {std::numeric_limits<float32_t>::max()};
+            float32_t bottom {std::numeric_limits<float32_t>::lowest()};
+
+            for (size_t index {band * 4}; index < band * 4 + 4; index++) {
+                top = std::min(top, vertices[index].PosY);
+                bottom = std::max(bottom, vertices[index].PosY);
+                CHECK(vertices[index].PosZ == Catch::Approx(depth).margin(margin));
+            }
+
+            CHECK(top == Catch::Approx(expected_top).margin(margin));
+            expected_top = bottom;
+        }
+
+        CHECK(expected_top == Catch::Approx(numeric_cast<float32_t>(center_y)).margin(margin));
+    }
+
+    SECTION("UncuttableSpriteIsDrawnOnceByTheBandAtTheHexCenter")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetGroundBand(0, -1, 1);
+
+        for (int32_t row_shift : {-1, 1}) {
+            auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            band->SetGroundBand(row_shift, -1, 1);
+        }
+
+        draw(list);
+        CHECK(visual.Calls == 1);
+    }
+}
+
+TEST_CASE("AtlasSpriteRegionColorsFollowTheRequestedRectangle")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    frect32 atlas_rect {0.25f, 0.5f, 0.5f, 0.25f};
+    frect32 pos {100.0f, 200.0f, 100.0f, 40.0f};
+    ucolor color_left {0, 0, 0, 0};
+    ucolor color_right {100, 200, 250, 255};
+
+    SECTION("WholeRegionKeepsTheEdgeColors")
+    {
+        auto sprite {safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {10, 10}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {})};
+        auto draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+
+        REQUIRE(sprite->FillRegionData(draw_buf, {0.0f, 0.0f}, {1.0f, 1.0f}, pos, tuple<ucolor, ucolor> {color_left, color_right}) == 6);
+        REQUIRE(draw_buf->VertCount == 4);
+        CHECK(draw_buf->Vertices[0].Color == color_left);
+        CHECK(draw_buf->Vertices[1].Color == color_left);
+        CHECK(draw_buf->Vertices[2].Color == color_right);
+        CHECK(draw_buf->Vertices[3].Color == color_right);
+    }
+
+    SECTION("FrameCropInterpolatesAcrossTheRequestedRectangle")
+    {
+        SpriteMeshData mesh {};
+        mesh.SourceSize = {10, 10};
+        mesh.SourceOffset = {2, 0};
+        mesh.Vertices = {{0, 0}, {6, 0}, {6, 10}, {0, 10}};
+        mesh.Indices = {0, 1, 2, 0, 2, 3};
+        auto sprite {safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {6, 10}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)})};
+        auto draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+
+        REQUIRE(sprite->FillRegionData(draw_buf, {0.0f, 0.0f}, {1.0f, 1.0f}, pos, tuple<ucolor, ucolor> {color_left, color_right}) == 6);
+        REQUIRE(draw_buf->VertCount == 4);
+
+        // The crop covers columns 2..8 of 10, that is a fifth in from each side
+        CHECK(draw_buf->Vertices[1].PosX == Catch::Approx(120.0f));
+        CHECK(draw_buf->Vertices[2].PosX == Catch::Approx(180.0f));
+        CHECK(draw_buf->Vertices[1].Color == ucolor {20, 40, 50, 51});
+        CHECK(draw_buf->Vertices[2].Color == ucolor {80, 160, 200, 204});
     }
 }
 
@@ -378,6 +818,7 @@ void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effec
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, ipos32 pos, isize32 size, float32_t scriptValue0, float32_t scriptValue1, float32_t scriptValue2, float32_t scriptValue3);
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, int32_t fromX, int32_t fromY, int32_t fromW, int32_t fromH, int32_t toX, int32_t toY, int32_t toW, int32_t toH);
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
+void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable);
 
 TEST_CASE("ClientScriptTextRejectsArithmeticOverflow")
 {
@@ -871,7 +1312,7 @@ f 1 2 3
 #if (FO_ENABLE_3D)
 TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
 {
-    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 5);
+    static_assert(MODEL_DESCRIPTION_SCHEMA_VERSION == 6);
 
     vector<pair<string, vector<uint8_t>>> malformed_resources {};
 
@@ -965,7 +1406,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         vector<uint8_t> data {};
         data_writer writer {data};
         writer.write_bytes({MODEL_DESCRIPTION_MAGIC.data(), MODEL_DESCRIPTION_MAGIC.size()});
-        writer.write<uint16_t>(uint16_t {4});
+        writer.write<uint16_t>(uint16_t {5});
         writer.write<uint16_t>(MODEL_DESCRIPTION_SUPPORTED_FLAGS);
         malformed_resources.emplace_back("Models/DescriptionOldSchema.fo3d", std::move(data));
     }
@@ -1007,6 +1448,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint8_t>(uint8_t {1});
         malformed_resources.emplace_back("Models/DescriptionGeometryFlagMismatch.fo3d", std::move(data));
     }
@@ -1016,6 +1458,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         data_writer writer {data};
         WriteRuntimeModelDescriptionPrefix(writer);
         WriteRuntimeModelDescriptionLinkPrefix(writer);
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
@@ -1129,12 +1572,12 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     for (size_t step_index {0}; step_index < steps.size(); step_index++) {
         INFO("step " << step_index << " (" << steps[step_index].Name << ")");
 
-        steps[step_index].Apply(warm_model.as_ptr());
+        steps[step_index].Apply(warm_model);
         optional<ModelSpriteBounds> warm_bounds {measure(warm_model.as_ptr())};
         auto cold_model {make_model()};
 
         for (size_t applied_index {0}; applied_index <= step_index; applied_index++) {
-            steps[applied_index].Apply(cold_model.as_ptr());
+            steps[applied_index].Apply(cold_model);
         }
 
         optional<ModelSpriteBounds> cold_bounds {measure(cold_model.as_ptr())};
@@ -1155,6 +1598,266 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     CHECK(moved_steps + 1 >= steps.size() - 1);
 }
 #endif
+
+#if (FO_ENABLE_3D)
+TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
+{
+    // A blurred shadow spreads past the hard silhouette, so the sprite crop must reserve the blur margin or the fade
+    // is cut at the frame edge; a disabled shadow reserves nothing
+    constexpr string_view mesh_path {"Models/BlurredShadow.fbx"};
+    constexpr string_view model_path {"Models/BlurredShadow.fo3d"};
+    // The default model effect gains its shadow pass, so the mask draw has a pass to submit alone
+    constexpr string_view shadow_effect {"[Effect]\nPasses = 2\nShadowPass = 1\n"};
+    constexpr string_view effect_info {"[EffectInfo]\n"};
+
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    model_resources.emplace_back(string {mesh_path}, mesh_blob);
+    model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+    model_resources.emplace_back(string {"Effects/3D_Skinned.fofx"}, vector<uint8_t> {shadow_effect.begin(), shadow_effect.end()});
+    model_resources.emplace_back(string {"Effects/3D_Skinned.fofx-2-info"}, vector<uint8_t> {effect_info.begin(), effect_info.end()});
+
+    auto settings {MakeClientTestSettings()};
+
+    // model_path is a constexpr string_view, but a verification message binds it by reference, so it is captured
+    auto make_model {[model_path](ptr<ModelSpriteFactory> factory) -> unique_ptr<ModelInstance> {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        FO_VERIFY_AND_THROW(model, "Skinned test model was not created", model_path);
+        auto owned {model.take_not_null()};
+
+        owned->StartMeshGeneration();
+        owned->PrepareFrameLayout();
+        owned->SetupFrame(owned->GetDrawSize(), owned->GetFramePivot());
+        return owned;
+    }};
+
+    auto measure {[](ptr<ModelInstance> model) -> optional<ModelSpriteBounds> {
+        model->PoseSpriteFrame(false);
+        return model->GetSpriteBounds();
+    }};
+
+    // A crop is frame-relative and the blurred frame starts further out too, so crops compare from the root
+    auto left_of {[](const ModelSpriteBounds& bounds) { return bounds.Rect.x - bounds.Pivot.x; }};
+    auto right_of {[](const ModelSpriteBounds& bounds) { return bounds.Rect.x + bounds.Rect.width - bounds.Pivot.x; }};
+    auto top_of {[](const ModelSpriteBounds& bounds) { return bounds.Rect.y - bounds.Pivot.y; }};
+    auto bottom_of {[](const ModelSpriteBounds& bounds) { return bounds.Rect.y + bounds.Rect.height - bounds.Pivot.y; }};
+
+    optional<ModelSpriteBounds> hard_bounds {};
+    optional<ModelSpriteBounds> shadowless_bounds {};
+
+    {
+        auto client {MakeClientEngine(settings, MakeClientTestResources(model_resources))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+        REQUIRE(factory);
+        auto model {make_model(factory)};
+
+        CHECK(model->GetShadowBlur() == 0.0f);
+        hard_bounds = measure(model.as_ptr());
+
+        model->EnableShadow(false);
+        CHECK(model->GetShadowBlur() == 0.0f);
+        shadowless_bounds = measure(model.as_ptr());
+    }
+
+    REQUIRE(hard_bounds);
+    REQUIRE(shadowless_bounds);
+
+    constexpr float32_t blur {6.0f};
+    BakerTests::OverrideSetting(settings.Render.ModelShadowBlur, blur);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+    auto model {make_model(factory)};
+
+    CHECK(model->GetShadowBlur() == blur);
+    optional<ModelSpriteBounds> blurred_bounds {measure(model.as_ptr())};
+    REQUIRE(blurred_bounds);
+
+    // The shadow keeps the body's x range, so measured from the root both side edges of the crop move out by the
+    // blur margin, give or take the guard and the integer rounding of the frame
+    int32_t margin {iround<int32_t>(blur * MODEL_SHADOW_BLUR_MARGIN_FACTOR)};
+    constexpr int32_t rounding {2};
+
+    INFO("hard rect " << hard_bounds->Rect.x << "," << hard_bounds->Rect.y << " " << hard_bounds->Rect.width << "x" << hard_bounds->Rect.height << " frame " << hard_bounds->RequiredFrameSize.width << "x" << hard_bounds->RequiredFrameSize.height << " pivot " << hard_bounds->Pivot.x << "," << hard_bounds->Pivot.y);
+    INFO("blurred rect " << blurred_bounds->Rect.x << "," << blurred_bounds->Rect.y << " " << blurred_bounds->Rect.width << "x" << blurred_bounds->Rect.height << " frame " << blurred_bounds->RequiredFrameSize.width << "x" << blurred_bounds->RequiredFrameSize.height << " pivot " << blurred_bounds->Pivot.x << "," << blurred_bounds->Pivot.y);
+    CHECK(left_of(*hard_bounds) - left_of(*blurred_bounds) <= margin + rounding);
+    CHECK(left_of(*hard_bounds) - left_of(*blurred_bounds) >= margin - rounding);
+    CHECK(right_of(*blurred_bounds) - right_of(*hard_bounds) <= margin + rounding);
+    CHECK(right_of(*blurred_bounds) - right_of(*hard_bounds) >= margin - rounding);
+
+    // The test mesh reaches below the ground, so the body and not the shadow bounds the top and bottom edges
+    CHECK(top_of(*blurred_bounds) == top_of(*hard_bounds));
+    CHECK(bottom_of(*blurred_bounds) == bottom_of(*hard_bounds));
+    CHECK(blurred_bounds->RequiredFrameSize.width >= hard_bounds->RequiredFrameSize.width);
+    CHECK(blurred_bounds->RequiredFrameSize.height >= hard_bounds->RequiredFrameSize.height);
+
+    // The blur is not a reason to grow anything once the shadow is off
+    model->EnableShadow(false);
+    CHECK(model->GetShadowBlur() == 0.0f);
+    optional<ModelSpriteBounds> blurred_shadowless_bounds {measure(model.as_ptr())};
+    REQUIRE(blurred_shadowless_bounds);
+    CHECK(blurred_shadowless_bounds->Rect == shadowless_bounds->Rect);
+    CHECK(blurred_shadowless_bounds->RequiredFrameSize == shadowless_bounds->RequiredFrameSize);
+    CHECK(blurred_shadowless_bounds->Pivot == shadowless_bounds->Pivot);
+    model->EnableShadow(true);
+
+    // The sprite path runs the whole soft pipeline: a downscaled mask, the blurred composite and the body
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    REQUIRE(model_spr->Update());
+    REQUIRE_NOTHROW(model_spr->DrawToAtlas());
+
+    // A draw cannot both drop the shadow passes and request only them
+    nptr<RenderEffect> model_effect {client->EffectMngr.Effects.SkinnedModel};
+    REQUIRE(static_cast<bool>(model_effect));
+    unique_ptr<RenderDrawBuffer> draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+    model_effect->DisableShadow = true;
+    model_effect->ShadowPassesOnly = true;
+    REQUIRE_THROWS(model_effect->DrawBuffer(draw_buf));
+    model_effect->ShadowPassesOnly = false;
+    REQUIRE_NOTHROW(model_effect->DrawBuffer(draw_buf));
+}
+#endif
+
+TEST_CASE("SpriteManagerTextureCopiesSubmitOneQuadPerCopy")
+{
+    // Rendered frames reach their atlas place as one batch of quads, so every copy must map its own source region to
+    // its own target rect in one draw
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    constexpr isize32 TEXTURE_SIZE {32, 24};
+    unique_ptr<RenderTexture> texture {client->SprMngr.GetRender().CreateTexture(TEXTURE_SIZE, true, true)};
+    ptr<const RenderTexture> texture_ptr {texture.as_nptr()};
+    RecordingQuadEffect effect {};
+    isize32 target {client->SprMngr.GetScreenSize()};
+
+    // The regions a submitted quad maps, read from its corners in the order top-left, bottom-left, bottom-right; the
+    // texture coordinates come back in texels
+    auto quad_of {[&effect](size_t draw, size_t quad) -> TextureCopy {
+        REQUIRE(draw < effect.Draws.size());
+        const RecordedQuadDraw& recorded {effect.Draws[draw]};
+        REQUIRE((quad + 1) * 4 <= recorded.Vertices.size());
+
+        float32_t texel_width {numeric_cast<float32_t>(TEXTURE_SIZE.width)};
+        float32_t texel_height {numeric_cast<float32_t>(TEXTURE_SIZE.height)};
+        const Vertex2D& top_left {recorded.Vertices[quad * 4]};
+        const Vertex2D& bottom_left {recorded.Vertices[quad * 4 + 1]};
+        const Vertex2D& bottom_right {recorded.Vertices[quad * 4 + 2]};
+        return {
+            .From = {top_left.TexU * texel_width, top_left.TexV * texel_height, (bottom_right.TexU - top_left.TexU) * texel_width, (bottom_left.TexV - top_left.TexV) * texel_height},
+            .To = {iround<int32_t>(top_left.PosX), iround<int32_t>(top_left.PosY), iround<int32_t>(bottom_right.PosX - top_left.PosX), iround<int32_t>(bottom_left.PosY - top_left.PosY)},
+        };
+    }};
+
+    SECTION("Regions map one to one and an empty one covers the whole source or target")
+    {
+        array<TextureCopy, 3> copies {
+            TextureCopy {.From = {1.0f, 2.0f, 4.0f, 3.0f}, .To = {10, 20, 4, 3}},
+            TextureCopy {},
+            TextureCopy {.From = {16.0f, 0.0f, 8.0f, 24.0f}, .To = {-2, 30, 2, 6}},
+        };
+        array<TextureCopy, 3> resolved {copies[0], TextureCopy {.From = {0.0f, 0.0f, 32.0f, 24.0f}, .To = {0, 0, target.width, target.height}}, copies[2]};
+
+        client->SprMngr.DrawTextureCopies(texture_ptr, false, copies, &effect);
+
+        REQUIRE(effect.Draws.size() == 1);
+        CHECK(effect.Draws[0].MainTexture == texture_ptr);
+        CHECK(effect.Draws[0].BlendingDisabled);
+        CHECK(effect.Draws[0].Vertices.size() == copies.size() * 4);
+        REQUIRE(effect.Draws[0].Indices.size() == copies.size() * 6);
+
+        for (size_t quad {0}; quad < copies.size(); quad++) {
+            INFO("copy " << quad);
+            CHECK(quad_of(0, quad).From == resolved[quad].From);
+            CHECK(quad_of(0, quad).To == resolved[quad].To);
+
+            // Six indices address the four vertices of their own quad
+            for (size_t index {0}; index < 6; index++) {
+                CHECK(numeric_cast<size_t>(effect.Draws[0].Indices[quad * 6 + index]) / 4 == quad);
+            }
+        }
+    }
+
+    SECTION("An atlas place is written by the sprite and the replicated edge of its padding")
+    {
+        array<TextureCopy, 9> copies {MakeAtlasPlaceCopies({4, 5}, {8, 6}, {16.0f, 12.0f, 16.0f, 12.0f})};
+
+        client->SprMngr.DrawTextureCopies(texture_ptr, false, copies, &effect);
+
+        REQUIRE(effect.Draws.size() == 1);
+        CHECK(effect.Draws[0].Vertices.size() == copies.size() * 4);
+        CHECK(effect.Draws[0].Indices.size() == copies.size() * 6);
+
+        for (size_t quad {0}; quad < copies.size(); quad++) {
+            INFO("copy " << quad);
+            CHECK(quad_of(0, quad).From == copies[quad].From);
+            CHECK(quad_of(0, quad).To == copies[quad].To);
+        }
+    }
+
+    SECTION("A single copy keeps its own quad after a batch")
+    {
+        client->SprMngr.DrawTextureCopies(texture_ptr, false, MakeAtlasPlaceCopies({4, 5}, {8, 6}, {16.0f, 12.0f, 16.0f, 12.0f}), &effect);
+        frect32 region_from {2.0f, 3.0f, 6.0f, 5.0f};
+        irect32 region_to {7, 9, 6, 5};
+        client->SprMngr.DrawTexture(texture_ptr, true, &region_from, &region_to, &effect);
+        // An empty batch submits nothing
+        client->SprMngr.DrawTextureCopies(texture_ptr, false, {}, &effect);
+
+        REQUIRE(effect.Draws.size() == 2);
+        CHECK_FALSE(effect.Draws[1].BlendingDisabled);
+        CHECK(effect.Draws[1].Vertices.size() == 4);
+        CHECK(effect.Draws[1].Indices == vector<vindex_t> {0, 1, 3, 1, 2, 3});
+        CHECK(quad_of(1, 0).From == region_from);
+        CHECK(quad_of(1, 0).To == region_to);
+        CHECK_FALSE(effect.DisableBlending);
+    }
+}
+
+TEST_CASE("SpriteManagerDrawsAnUnblendedSpriteAndRestoresItsEffect")
+{
+    // A target that a consumer blends itself needs the sprite's own alpha, so the sprite replaces the target's pixels instead of blending over them
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back("DepthSprite.png", BakerTests::MakeMinimalBakedSprite(8, 8));
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("DepthSprite.png"), AtlasType::MapSprites)};
+    REQUIRE(sprite);
+    RecordingQuadEffect effect {};
+    sprite->SetDrawEffect(&effect);
+
+    client->SprMngr.DrawSpriteSizeUnblended(sprite.get(), {10, 20}, {32, 32}, Color::Neutral);
+
+    REQUIRE(effect.Draws.size() == 1);
+    CHECK(effect.Draws[0].BlendingDisabled);
+    CHECK(effect.Draws[0].CustomTexture == sprite->GetBatchTexture());
+
+    // The quad is the sprite fitted into the requested size
+    REQUIRE(effect.Draws[0].Vertices.size() == 4);
+    CHECK(iround<int32_t>(effect.Draws[0].Vertices[1].PosX) == 10);
+    CHECK(iround<int32_t>(effect.Draws[0].Vertices[1].PosY) == 20);
+    CHECK(iround<int32_t>(effect.Draws[0].Vertices[2].PosX) == 42);
+    CHECK(iround<int32_t>(effect.Draws[0].Vertices[0].PosY) == 52);
+    CHECK_FALSE(effect.DisableBlending);
+
+    // A sprite queued earlier through the same effect keeps its blending instead of joining the unblended batch
+    effect.Draws.clear();
+    client->SprMngr.DrawSpriteSize(sprite.get(), {0, 0}, {8, 8}, true, false, Color::Neutral);
+    client->SprMngr.DrawSpriteSizeUnblended(sprite.get(), {10, 20}, {32, 32}, Color::Neutral);
+
+    REQUIRE(effect.Draws.size() == 2);
+    CHECK_FALSE(effect.Draws[0].BlendingDisabled);
+    CHECK(effect.Draws[0].Vertices.size() == 4);
+    CHECK(effect.Draws[1].BlendingDisabled);
+    CHECK(effect.Draws[1].Vertices.size() == 4);
+    CHECK_FALSE(effect.DisableBlending);
+}
 
 #if (FO_ENABLE_3D)
 TEST_CASE("ModelDefaultLinkDisablesItsOwnMeshes")
@@ -1730,16 +2433,15 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
         client->GameTime.FrameAdvance(false);
         model->PoseSpriteFrame(true);
 
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback =
-                [&model, particle_path, bone, offset, &callbacks] {
-                    callbacks++;
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        model->SetAnimationEventCallback([&model, particle_path, bone, offset, &callbacks, middle_event](hstring event_name, hstring event_bone) {
+            ignore_unused(event_bone);
 
-                    model->RunParticle(particle_path, bone, offset);
-                },
+            if (event_name == middle_event) {
+                callbacks++;
+
+                model->RunParticle(particle_path, bone, offset);
+            }
         });
         model->SetSpeed(10.0f);
         (void)model->PlayAnim(state, action, nullptr, 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
@@ -2090,7 +2792,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
             CHECK(root_axes->Origin == *root_pos);
         }
 
-        REQUIRE_NOTHROW(model->ClearAnimationCallbacks());
+        REQUIRE_NOTHROW(model->SetAnimationEventCallback({}));
         REQUIRE_NOTHROW(model->SetAnimInitCallback([](CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&) { }));
     }
 
@@ -2203,15 +2905,14 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         model->PoseSpriteFrame(true);
 
         int32_t callbacks {0};
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback =
-                [&model, &callbacks] {
-                    callbacks++;
-                    model->SetDir(mdir {int16_t {90}}, false);
-                },
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        model->SetAnimationEventCallback([&model, &callbacks, middle_event](hstring event_name, hstring event_bone) {
+            ignore_unused(event_bone);
+
+            if (event_name == middle_event) {
+                callbacks++;
+                model->SetDir(mdir {int16_t {90}}, false);
+            }
         });
         model->SetSpeed(10.0f);
         (void)model->PlayAnim(state, action, nullptr, 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
@@ -2353,6 +3054,8 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
 
         // The Null renderer accepts the draw calls, so the mesh combine and submit paths run for real
         REQUIRE_NOTHROW(model->DrawSpriteFrame());
+        REQUIRE_NOTHROW(model->DrawSpriteFrame(ModelSpritePasses::Shadow));
+        REQUIRE_NOTHROW(model->DrawSpriteFrame(ModelSpritePasses::Body));
 
         mat44 proj {client->SprMngr.GetRender().CreateOrthoMatrix(0.0f, 128.0f, 0.0f, 128.0f, -10.0f, 10.0f)};
         REQUIRE_NOTHROW(model->DrawInScene(proj, 1.0f));
@@ -2478,6 +3181,165 @@ TEST_CASE("ModelSpritePreparesItsHitMaskDuringRenderUpdate")
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
+{
+    constexpr string_view MESH_PATH {"Models/ClipModel.fbx"};
+    constexpr string_view MODEL_PATH {"Models/ClipModel.fo3d"};
+
+    vector<uint8_t> mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(MODEL_PATH));
+    model_resources.emplace_back(string {MESH_PATH}, mesh_blob);
+    model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    REQUIRE(model_spr->Update());
+    REQUIRE_FALSE(model_spr->IsDirectDraw());
+    CHECK_FALSE(model_spr->IsRegionDrawable());
+
+    RecordingQuadEffect effect {};
+    ipos32 field_offset {100, 100};
+    auto draw_with_clip {[&](optional<pair<int32_t, int32_t>> clip) {
+        MapSpriteList list {};
+        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, ipos32 {12, -17}, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        if (clip) {
+            mspr->SetClipX(clip->first, clip->second);
+        }
+
+        effect.Draws.clear();
+        client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {255, 255, 255}, &effect);
+    }};
+
+    draw_with_clip(std::nullopt);
+    REQUIRE(effect.Draws.size() == 1);
+    vector<Vertex2D> whole {effect.Draws.front().Vertices};
+    REQUIRE_FALSE(whole.empty());
+    REQUIRE(whole.size() >= 4);
+    CHECK(whole[2].PosX - whole[1].PosX > 2.0f);
+
+    draw_with_clip(pair<int32_t, int32_t> {0, 1});
+    REQUIRE(effect.Draws.size() == 1);
+    const auto& clipped {effect.Draws.front().Vertices};
+    REQUIRE(clipped.size() == whole.size());
+
+    for (size_t index {0}; index < whole.size(); index++) {
+        CHECK(clipped[index].PosX == Catch::Approx(whole[index].PosX));
+        CHECK(clipped[index].PosY == Catch::Approx(whole[index].PosY));
+        CHECK(clipped[index].TexU == Catch::Approx(whole[index].TexU));
+        CHECK(clipped[index].TexV == Catch::Approx(whole[index].TexV));
+    }
+}
+#endif
+
+#if (FO_ENABLE_3D)
+TEST_CASE("SpriteRegionDrawingStillCutsAnAtlasModelSprite")
+{
+    constexpr string_view MESH_PATH {"Models/RegionModel.fbx"};
+    constexpr string_view MODEL_PATH {"Models/RegionModel.fo3d"};
+
+    vector<uint8_t> mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(MODEL_PATH));
+    model_resources.emplace_back(string {MESH_PATH}, mesh_blob);
+    model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    REQUIRE(model_spr->Update());
+    REQUIRE_FALSE(model_spr->IsDirectDraw());
+    REQUIRE_FALSE(model_spr->IsRegionDrawable());
+
+    RecordingQuadEffect effect {};
+    sprite->SetDrawEffect(make_nptr(&effect));
+
+    // Explicit region drawing keeps working on an atlas model sprite, only the map strips need a cuttable frame
+    CHECK(client->SprMngr.DrawSpriteRegion(sprite, {0.0f, 0.0f}, {1.0f, 1.0f}, {50.0f, 60.0f}, {4.0f, 3.0f}, ucolor {255, 255, 255, 255}));
+    client->SprMngr.Flush();
+
+    CHECK_FALSE(effect.Draws.empty());
+
+    // The strip decision refuses the model frame, also through a sheet, while the plain unwrap still finds it
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sprite)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sprite)));
+
+    auto sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
+    sheet->SetFrame(0, sprite, ipos32 {}, ipos32 {});
+
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sheet)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sheet)));
+}
+#endif
+
+TEST_CASE("AtlasSpriteFindsTheFrameThatCanDrawRegions")
+{
+    // A sprite that is not an atlas frame at all
+    class PlainSprite final : public Sprite
+    {
+    public:
+        explicit PlainSprite(ptr<SpriteManager> spr_mngr) :
+            Sprite(spr_mngr, isize32 {4, 4}, ipos32 {})
+        {
+        }
+
+        auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(dbuf, pos, colors);
+
+            return 0;
+        }
+    };
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(BakerTests::MakeAngleSpriteResources()))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH), AtlasType::MapSprites, mdir {30})};
+    REQUIRE(sprite);
+
+    auto frame {AtlasSprite::FindRegionDrawable(sprite)};
+    REQUIRE(frame);
+    CHECK(frame->IsRegionDrawable());
+
+    // A sheet resolves to its current atlas frame
+    if (auto sheet {sprite.dyn_cast<SpriteSheet>()}) {
+        auto current {sheet->GetCurrentSprite().dyn_cast<const AtlasSprite>()};
+        REQUIRE(current);
+        CHECK((frame.as_ptr() == current.as_ptr()));
+    }
+    else {
+        auto atlas {sprite.dyn_cast<AtlasSprite>()};
+        REQUIRE(atlas);
+        CHECK((frame.as_ptr() == make_ptr(atlas.get())));
+    }
+
+    // A sprite that is not an atlas frame, or no sprite at all, has nothing to cut
+    auto empty_sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
+    auto plain_sprite {safe_alloc::make_shared<PlainSprite>(&client->SprMngr)};
+    empty_sheet->SetFrame(0, plain_sprite, ipos32 {}, ipos32 {});
+
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindAtlasFrame(plain_sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindAtlasFrame(empty_sheet)));
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(plain_sprite)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(empty_sheet)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(nptr<const Sprite> {})));
+}
+
+#if (FO_ENABLE_3D)
 TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 {
     // A model sprite has no pixels on the CPU until its atlas picture comes back from the GPU. The null renderer reads
@@ -2550,7 +3412,7 @@ TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 TEST_CASE("ClientEngineStartsAndRegistersEntities")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -2579,10 +3441,31 @@ TEST_CASE("ClientEngineStartsAndRegistersEntities")
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1001})));
 }
 
+TEST_CASE("ClientScriptMouseGrabRequestPersistsUntilWithdrawn")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    CHECK_FALSE(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, true);
+    CHECK(client->MouseGrabRequested);
+
+    // Unlike the grab during manual scrolling, the request is not recomputed per frame
+    client->MainLoop();
+    client->MainLoop();
+    CHECK(client->MouseGrabRequested);
+
+    Client_Game_SetMouseGrab(client, false);
+    CHECK_FALSE(client->MouseGrabRequested);
+}
+
 TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListChanges")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -2627,7 +3510,7 @@ TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListCha
 TEST_CASE("ClientEngineScheduledCallbacksDoNotRunNestedZeroDelayInSamePass")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -2785,10 +3668,228 @@ TEST_CASE("MultiFrameSpritesPlayAndCopy")
     }
 }
 
+TEST_CASE("ClientLoadsOneSpriteAngle")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(BakerTests::MakeAngleSpriteResources()))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    hstring path {client->Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH)};
+    size_t initial_cache_size {client->ResMngr.GetCachedSpriteCount()};
+
+    SECTION("LoadsTheNearestAngleOnly")
+    {
+        auto angle_90 {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(angle_90);
+        CHECK(angle_90->GetSize() == isize32 {6, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+
+        auto angle_150 {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(angle_150);
+        CHECK(angle_150->GetSize() == isize32 {8, 4});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 2);
+
+        // The same angle is served from the cache
+        auto angle_90_again {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {100})};
+        REQUIRE(angle_90_again);
+        CHECK(angle_90_again->GetSize() == isize32 {6, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 2);
+    }
+
+    SECTION("PlainLoadResolvesTheAngleNearestToZero")
+    {
+        auto sprite {client->ResMngr.LoadSprite(path, AtlasType::MapSprites)};
+        REQUIRE(sprite);
+        CHECK(sprite->GetSize() == isize32 {4, 2});
+
+        // The angle distance is circular, so 350 degrees is closest to 30
+        auto wrapped {client->ResMngr.LoadSprite(path, AtlasType::MapSprites, mdir {350})};
+        REQUIRE(wrapped);
+        CHECK(wrapped->GetSize() == isize32 {4, 2});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+    }
+
+    SECTION("SpriteWithoutGeometryIgnoresTheDirection")
+    {
+        hstring plain_path {client->Hashes.to_hashed_string("gfx/plain.png")};
+        auto plain {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites)};
+        REQUIRE(plain);
+        CHECK(plain->GetSize() == isize32 {5, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+
+        auto with_direction {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites, mdir {})};
+        REQUIRE(with_direction);
+        CHECK(with_direction->GetSize() == isize32 {5, 3});
+
+        auto other_direction {client->ResMngr.LoadSprite(plain_path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(other_direction);
+        CHECK(other_direction->GetSize() == isize32 {5, 3});
+        CHECK(client->ResMngr.GetCachedSpriteCount() == initial_cache_size + 1);
+    }
+
+    SECTION("MapItemUsesItsDirectionAndScreenShift")
+    {
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleSpriteMap"), client->GetPropertyRegistrar("Map"))};
+        map_proto->SetSize(msize {32, 32});
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept {
+            safe_call([&map] {
+                if (!map->IsDestroyed()) {
+                    map->DestroySelf();
+                }
+            });
+        })};
+
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleSpriteItem"), client->GetPropertyRegistrar("Item"))};
+        item_proto->SetPicMap(path);
+        item_proto->SetDir(mdir {150});
+        item_proto->SetOffset(ipos16 {10, 20});
+
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
+        item->Init();
+
+        REQUIRE(item->GetSprite());
+        CHECK(item->GetSprite()->GetSize() == isize32 {8, 4});
+        CHECK(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
+
+        item->DestroySelf();
+    }
+
+    SECTION("DirectedAnimationLoadSelectsTheAngleOfTheDirection")
+    {
+        uint32_t angle_90_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(angle_90_id != 0);
+        REQUIRE(client->AnimGetSpr(angle_90_id));
+        CHECK(client->AnimGetSpr(angle_90_id)->GetSize() == isize32 {6, 3});
+        CHECK(client->AnimGetScreenShift(angle_90_id) == ipos32 {5, 3});
+
+        uint32_t angle_150_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(angle_150_id != 0);
+        CHECK(client->AnimGetSpr(angle_150_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(angle_150_id) == ipos32 {-4, 6});
+
+        // The angle distance is circular, so 350 degrees is closest to 30
+        uint32_t wrapped_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {350})};
+        REQUIRE(wrapped_id != 0);
+        CHECK(client->AnimGetSpr(wrapped_id)->GetSize() == isize32 {4, 2});
+        CHECK(client->AnimGetScreenShift(wrapped_id) == ipos32 {2, -1});
+
+        // Each handle owns its own sprite copy
+        CHECK(client->AnimGetSpr(angle_90_id) != client->AnimGetSpr(angle_150_id));
+    }
+
+    SECTION("DirectedAnimationCacheKeepsTheAnglesApart")
+    {
+        uint32_t first_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {95})};
+        REQUIRE(first_id != 0);
+        client->AnimFree(first_id);
+        CHECK_FALSE(client->AnimGetSpr(first_id));
+
+        // A freed handle is reused only for the angle it was loaded for
+        uint32_t other_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(other_id != 0);
+        CHECK(client->AnimGetSpr(other_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(other_id) == ipos32 {-4, 6});
+        client->AnimFree(other_id);
+
+        uint32_t again_id {client->AnimLoad(path, AtlasType::MapSprites, mdir {100})};
+        REQUIRE(again_id != 0);
+        CHECK(client->AnimGetSpr(again_id)->GetSize() == isize32 {6, 3});
+        CHECK(client->AnimGetScreenShift(again_id) == ipos32 {5, 3});
+    }
+
+    SECTION("UndirectedAndPlainAnimationLoadsKeepTheirMeaning")
+    {
+        // Without a direction the angle nearest to zero is shown and no screen shift is carried
+        uint32_t undirected_id {client->AnimLoad(path, AtlasType::MapSprites)};
+        REQUIRE(undirected_id != 0);
+        CHECK(client->AnimGetSpr(undirected_id)->GetSize() == isize32 {4, 2});
+        CHECK(client->AnimGetScreenShift(undirected_id) == ipos32 {});
+
+        // A picture without geometry ignores the direction
+        hstring plain_path {client->Hashes.to_hashed_string("gfx/plain.png")};
+        uint32_t plain_id {client->AnimLoad(plain_path, AtlasType::MapSprites, mdir {150})};
+        REQUIRE(plain_id != 0);
+        CHECK(client->AnimGetSpr(plain_id)->GetSize() == isize32 {5, 3});
+        CHECK(client->AnimGetScreenShift(plain_id) == ipos32 {});
+
+        CHECK(client->AnimGetScreenShift(0) == ipos32 {});
+        CHECK(client->AnimGetScreenShift(plain_id + 1000) == ipos32 {});
+    }
+
+    SECTION("ScriptLoadMapSpriteTakesTheDirection")
+    {
+        uint32_t directed_id {Client_Game_LoadMapSprite(client, path, mdir {150})};
+        REQUIRE(directed_id != 0);
+        CHECK(client->AnimGetSpr(directed_id)->GetSize() == isize32 {8, 4});
+        CHECK(client->AnimGetScreenShift(directed_id) == ipos32 {-4, 6});
+
+        uint32_t undirected_id {Client_Game_LoadMapSprite(client, path)};
+        REQUIRE(undirected_id != 0);
+        CHECK(client->AnimGetSpr(undirected_id)->GetSize() == isize32 {4, 2});
+
+        CHECK(Client_Game_LoadMapSprite(client, client->Hashes.to_hashed_string("gfx/missing.fofrm"), mdir {150}) == 0);
+    }
+
+    SECTION("DrawnDirectedSpriteLinesUpWithAPlacedItem")
+    {
+        auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("AngleGhostMap"), client->GetPropertyRegistrar("Map"))};
+        map_proto->SetSize(msize {32, 32});
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9002}, map_proto.as_ptr(), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept {
+            safe_call([&map] {
+                if (!map->IsDestroyed()) {
+                    map->DestroySelf();
+                }
+            });
+        })};
+
+        map->InstantScrollTo(mpos {16, 16});
+        map->RebuildMap();
+        REQUIRE(map->IsHexToDraw(mpos {16, 16}));
+
+        auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AngleGhostItem"), client->GetPropertyRegistrar("Item"))};
+        item_proto->SetPicMap(path);
+        item_proto->SetDir(mdir {150});
+        item_proto->SetOffset(ipos16 {10, 20});
+
+        auto item {safe_alloc::make_refcounted<ItemHexView>(map, ident_t {}, item_proto.as_ptr())};
+        item->Init();
+        REQUIRE(item->GetSpriteOffset() == ipos32 {10 - 4, 20 + 6});
+
+        // The ghost is drawn with the offset of the placed item, and its sprite carries the shift of the angle
+        MapSpriteHolder ghost {};
+        ghost.SprId = client->AnimLoad(path, AtlasType::MapSprites, mdir {150});
+        ghost.Hex = mpos {16, 16};
+        ghost.Offset = ipos32 {10, 20};
+        REQUIRE(ghost.SprId != 0);
+
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map, &ghost));
+        REQUIRE(ghost.MSpr);
+
+        ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+        CHECK(ghost.MSpr->GetHexOffset() == hex_center + item->GetSpriteOffset());
+
+        // A handle loaded without a direction is drawn exactly where the script put it
+        MapSpriteHolder plain_ghost {};
+        plain_ghost.SprId = client->AnimLoad(path, AtlasType::MapSprites);
+        plain_ghost.Hex = mpos {16, 16};
+        plain_ghost.Offset = ipos32 {10, 20};
+        REQUIRE(plain_ghost.SprId != 0);
+
+        REQUIRE_NOTHROW(Client_Map_DrawMapSprite(map, &plain_ghost));
+        REQUIRE(plain_ghost.MSpr);
+        CHECK(plain_ghost.MSpr->GetHexOffset() == hex_center + ipos32 {10, 20});
+
+        ghost.StopDraw();
+        plain_ghost.StopDraw();
+        item->DestroySelf();
+    }
+}
+
 TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3048,7 +4149,7 @@ TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
 TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3063,8 +4164,8 @@ TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
     cropped_mesh.SourceOffset = {1, -1};
     cropped_mesh.Vertices = {{0, 0}, {3, 0}, {0, 3}};
     cropped_mesh.Indices = {0, 1, 2};
-    static_assert(SPRITE_RESOURCE_VERSION == 3);
-    constexpr size_t mesh_kind_offset {30 + 2 * 2 * sizeof(ucolor)};
+    static_assert(SPRITE_RESOURCE_VERSION == 4);
+    constexpr size_t mesh_kind_offset {32 + 2 * 2 * sizeof(ucolor)};
     constexpr size_t mesh_vertex_count_offset {mesh_kind_offset + 1};
     constexpr size_t mesh_index_count_offset {mesh_vertex_count_offset + sizeof(uint16_t)};
     constexpr size_t mesh_source_size_offset {mesh_index_count_offset + sizeof(uint32_t)};
@@ -3321,7 +4422,7 @@ TEST_CASE("SpriteWireframeRendersThroughPrimitiveOverlay")
 {
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.DrawWireframe, true);
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
 
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3599,7 +4700,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
     SECTION("ActionContextIsRetainedAndDeliveredToBothAnimationEvents")
     {
-        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AnimationContextItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("AnimationContextItem"), client->GetPropertyRegistrar("Item"))};
         int32_t initial_refs {context_proto->GetRefCount()};
         nptr<Entity> playback_context {};
         nptr<Entity> process_context {};
@@ -3784,23 +4885,23 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         int32_t middle_callbacks {0};
         int32_t end_callbacks {0};
 
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.0f,
-            .Callback = [&zero_callbacks] { zero_callbacks++; },
-        });
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 0.5f,
-            .Callback = [&middle_callbacks] { middle_callbacks++; },
-        });
-        model->AddAnimationCallback(ModelAnimationCallback {
-            .StateAnim = state,
-            .ActionAnim = action,
-            .NormalizedTime = 1.0f,
-            .Callback = [&end_callbacks] { end_callbacks++; },
+        hstring start_event {client->Hashes.to_hashed_string("TestStart")};
+        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
+        hstring end_event {client->Hashes.to_hashed_string("TestEnd")};
+        hstring root_bone {client->Hashes.to_hashed_string("Root")};
+        model->SetAnimationEventCallback([&](hstring event_name, hstring event_bone) {
+            if (event_name == start_event) {
+                zero_callbacks++;
+            }
+            else if (event_name == middle_event) {
+                // The authored point travels with its event
+                CHECK(event_bone == root_bone);
+                middle_callbacks++;
+            }
+            else if (event_name == end_event) {
+                CHECK_FALSE(event_bone);
+                end_callbacks++;
+            }
         });
 
         model->SetSpeed(10.0f);
@@ -3830,7 +4931,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(middle_callbacks == expected_middle_callbacks);
         CHECK(end_callbacks == 1);
 
-        model->ClearAnimationCallbacks();
+        model->SetAnimationEventCallback({});
     }
 
     SECTION("TurnSelectionExceptionRecoveryMatchesCleanModel")

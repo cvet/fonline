@@ -41,33 +41,21 @@ FO_SCRIPT_API bool Client_Critter_IsOffline(ptr<CritterView> self)
     return self->GetControlledByPlayer() && self->GetIsPlayerOffline();
 }
 
-// Reports whether the critter's replicated condition is alive
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsAlive(ptr<CritterView> self)
-{
-    return self->IsAlive();
-}
-
-// Reports whether the critter's replicated condition is knockout
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsKnockout(ptr<CritterView> self)
-{
-    return self->IsKnockout();
-}
-
-// Reports whether the critter's replicated condition is dead
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_IsDead(ptr<CritterView> self)
-{
-    return self->IsDead();
-}
-
 // Reports whether this client-side critter view is currently represented on the loaded map
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_IsOnMap(ptr<CritterView> self)
 {
     auto hex_cr {self.dyn_cast<CritterHexView>()};
     return static_cast<bool>(hex_cr);
+}
+
+///@ ApiContract script.method.client.Critter.IsOnDepartedMap experimental Since=2026.1.220-dev
+// Reports whether this critter view belongs to the departed map the player has left rather than to the loaded map
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Critter_IsOnDepartedMap(ptr<CritterView> self)
+{
+    auto hex_cr {self.dyn_cast<CritterHexView>()};
+    return hex_cr && hex_cr->GetMap()->IsDeparted();
 }
 
 // Reports whether this map critter is undergoing client-side movement; throws when the critter is not on the loaded map
@@ -348,37 +336,6 @@ FO_SCRIPT_API void Client_Critter_RunParticle(ptr<CritterView> self, string_view
     }
 }
 
-// Registers a deferred callback at the clamped normalized time of the selected 3D animation tuple; does nothing without a model, skips destroyed critters, and throws off-map
-///@ ExportMethod
-FO_SCRIPT_API void Client_Critter_AddAnimCallback(ptr<CritterView> self, CritterStateAnim stateAnim, CritterActionAnim actionAnim, float32_t normalizedTime, ScriptFunc<void, ptr<CritterView>> animCallback)
-{
-    auto hex_cr {RequireHexCritter(self)};
-
-#if FO_ENABLE_3D
-    if (auto model {hex_cr->GetModel()}; model) {
-        ModelAnimationCallback anim_callback {};
-        anim_callback.StateAnim = stateAnim;
-        anim_callback.ActionAnim = actionAnim;
-        anim_callback.NormalizedTime = std::clamp(normalizedTime, 0.0f, 1.0f);
-        anim_callback.Callback = [self, animCallback = safe_alloc::make_shared<ScriptFunc<void, ptr<CritterView>>>(std::move(animCallback))]() mutable FO_DEFERRED {
-            if (!self->IsDestroyed()) {
-                animCallback->Call(self);
-            }
-        };
-
-        model->AddAnimationCallback(std::move(anim_callback));
-    }
-    else
-#endif
-    {
-        ignore_unused(hex_cr);
-        ignore_unused(stateAnim);
-        ignore_unused(actionAnim);
-        ignore_unused(normalizedTime);
-        ignore_unused(animCallback);
-    }
-}
-
 // Writes the screen-space position of a named bone and returns true; returns false for a 2D critter or missing bone and throws when 3D support is disabled
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_GetBonePos(ptr<CritterView> self, hstring boneName, ipos32& boneOffset)
@@ -448,6 +405,73 @@ FO_SCRIPT_API bool Client_Critter_GetBonePosWithOffset(ptr<CritterView> self, hs
     ignore_unused(moveZ);
 
     return false;
+#endif
+}
+
+// Draws an attached critter's own model on a declared seat bone of this critter's model until the attachment ends.
+// Throws for a critter off map, without a 3D model, not attached to this critter, or for an undeclared seat
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_MountCritter(ptr<CritterView> self, ptr<CritterView> rider, hstring seatBone)
+{
+    auto hex_cr {RequireHexCritter(self)};
+    auto hex_rider {RequireHexCritter(rider)};
+
+#if FO_ENABLE_3D
+    hex_cr->MountCritter(hex_rider, seatBone);
+#else
+    ignore_unused(hex_cr);
+    ignore_unused(hex_rider);
+    ignore_unused(seatBone);
+
+    throw ScriptException("Mounting needs 3D support");
+#endif
+}
+
+// Returns a critter mounted on this critter to its own model; does nothing when it is not mounted here
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_UnmountCritter(ptr<CritterView> self, ptr<CritterView> rider)
+{
+    auto hex_cr {RequireHexCritter(self)};
+    auto hex_rider {RequireHexCritter(rider)};
+
+#if FO_ENABLE_3D
+    hex_cr->UnmountCritter(hex_rider);
+#else
+    ignore_unused(hex_cr);
+    ignore_unused(hex_rider);
+#endif
+}
+
+// Reports whether this critter's model is drawn on a seat of another critter's model
+///@ ExportMethod
+FO_SCRIPT_API bool Client_Critter_IsMounted(ptr<CritterView> self)
+{
+#if FO_ENABLE_3D
+    auto hex_cr {self.dyn_cast<CritterHexView>()};
+    return hex_cr && hex_cr->IsMounted();
+#else
+    ignore_unused(self);
+
+    return false;
+#endif
+}
+
+// Returns the current procedural steering angle of this critter's model in degrees; zero for a 2D critter or a model without steer bones
+///@ ExportMethod
+FO_SCRIPT_API float32_t Client_Critter_GetSteerAngle(ptr<CritterView> self)
+{
+#if FO_ENABLE_3D
+    auto hex_cr {RequireHexCritter(self)};
+
+    if (auto model {hex_cr->GetModel()}; model && !model->GetInformation()->GetSteerJoints().empty()) {
+        return model->GetSteerAngle();
+    }
+
+    return 0.0f;
+#else
+    ignore_unused(self);
+
+    return 0.0f;
 #endif
 }
 
@@ -601,7 +625,7 @@ FO_SCRIPT_API void Client_Critter_StopMove(ptr<CritterView> self)
     engine->CritterMoveTo(hex_cr, mdir {0}, 0);
 }
 
-// Returns the rendered 3D body angle in degrees when a model is available, otherwise the critter's discrete direction angle
+// Returns the rendered 3D body angle in degrees when a model is available, turned around while the model walks backwards, otherwise the critter's discrete direction angle
 ///@ ExportMethod
 FO_SCRIPT_API int16_t Client_Critter_GetBodyAngle(ptr<CritterView> self)
 {
@@ -612,7 +636,7 @@ FO_SCRIPT_API int16_t Client_Critter_GetBodyAngle(ptr<CritterView> self)
         auto model {hex_cr->GetModel()};
 
         if (model) {
-            float32_t a {180.0f - model->GetMoveDirAngle()};
+            float32_t a {180.0f - model->GetBodyDirAngle()};
             a = std::fmod(a, 360.0f);
 
             if (a < 0.0f) {
@@ -660,7 +684,18 @@ FO_SCRIPT_API void Client_Critter_SetAlpha(ptr<CritterView> self, uint8_t alpha)
     }
 }
 
-// Applies a local predicted drop, slot move, or optional slot swap and refreshes map action and lighting visuals; a dropped item leaves the inventory at once with Nowhere ownership and is destroyed at the next frame boundary, outside script calls; it does not send an authoritative server request
+// Restarts the map critter's fade-in from full transparency toward its target alpha; does nothing when the critter is outside the map view
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_FadeUp(ptr<CritterView> self)
+{
+    auto hex_cr {self.dyn_cast<CritterHexView>()};
+
+    if (hex_cr) {
+        hex_cr->FadeUp();
+    }
+}
+
+// Applies a local predicted drop, slot move, or optional slot swap, fires OnCritterItemMoved for the moved item and refreshes map and lighting visuals; a dropped item leaves the inventory at once with Nowhere ownership and is destroyed at the next frame boundary, outside script calls; it does not send an authoritative server request
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t itemId, ident_t swapItemId, CritterItemSlot toSlot)
 {
@@ -678,9 +713,12 @@ FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t
     CritterItemSlot from_slot {item->GetCritterSlot()};
     auto map_cr {self.dyn_cast<CritterHexView>()};
 
+    // A dropped item is still in the inventory while handlers run
     if (toSlot == CritterItemSlot::Outside) {
+        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
+
         if (map_cr) {
-            map_cr->Action(CritterAction::DropItem, static_cast<int32_t>(from_slot), item, true);
+            map_cr->RefreshView();
         }
 
         self->DeleteInvItemDeferred(item);
@@ -692,12 +730,10 @@ FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t
             swap_item->SetCritterSlot(from_slot);
         }
 
-        if (map_cr) {
-            map_cr->Action(CritterAction::MoveItem, static_cast<int32_t>(from_slot), item, true);
+        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
 
-            if (swap_item) {
-                map_cr->Action(CritterAction::SwapItems, static_cast<int32_t>(toSlot), swap_item, true);
-            }
+        if (map_cr) {
+            map_cr->RefreshView();
         }
     }
 

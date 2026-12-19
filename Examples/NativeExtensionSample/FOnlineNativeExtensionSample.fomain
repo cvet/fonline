@@ -10,7 +10,10 @@ Network.WebSocketPort = 4001
 Server.DbStorage = Memory
 Server.EntityStartId = 10000000001
 Server.EntityIdReserveBatch = 1000
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
 ServerNetwork.DisableNetworking = False
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/NativeExtensionChannel.key}
 
 Baking.ForceBaking = False
 Baking.SingleThreadBaking = False

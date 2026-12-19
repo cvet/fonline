@@ -17,6 +17,8 @@ The sample proves:
 - `FONATIVE_NativeExtensionCoreTest` tests the engine-independent fixed-width value boundary;
 - `run_native_extension_smoke.py` proves the lifecycle hook, generated script binding, state read, and clean server shutdown.
 
+The sample config authors the settings an unpackaged server needs from a zero start: `Server.ProtoMapGridType`, `Server.MapInstanceGridType` and `ServerNetwork.ChannelSecretKey`. Every connection runs the secure channel, in-process ones included, so even the smoke sub-config with `ServerNetwork.DisableNetworking = True` needs the key. The `ProvisionNativeExtensionChannelKey` target, which `BakeResources` depends on, keeps a throwaway local pair in the ignored `Workspace/` directory through `Engine/BuildTools/secure_channel_key.py ensure-pair`; it is a test identity, never a production key.
+
 ## Run The Checks
 
 Initialize `Engine/` at the exact revision recorded by the repository, then run:

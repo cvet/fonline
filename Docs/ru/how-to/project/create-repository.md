@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 ---
 
 # Создание репозитория игры на FOnline
-<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"7e814f203ee00b0e51f9fe66ad81d0e820d381eb841817db2ca075f7bc063345"} -->
+<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"980884d53b27f9599c3fff1586646c27f37bb433417280ce11f26da857649156"} -->
 Это руководство ведёт игровую команду от пустого каталога до репозитория,
 который конфигурируется, собирает ресурсы и проходит smoke-запуск на закреплённой
 ревизии движка. Здесь объясняется, чем владеет каждый корневой файл, как
@@ -321,6 +321,10 @@ Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
 Server.DbStorage = Memory
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
+
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
 Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
@@ -353,6 +357,19 @@ InputDirs = Engine/Resources/Core Engine/Resources/Embedded
 IncludePatterns = **
 Bakers = Image Effect RawCopy
 ```
+
+Неупакованный сервер стартует с нулевыми настройками: значения по умолчанию из
+`Settings.inc` не применяются, поэтому конфигурация должна задавать каждую
+настройку, нужную запуску. У `Server.ProtoMapGridType` и
+`Server.MapInstanceGridType` нет допустимого нулевого значения. Любому серверу
+нужен и `ServerNetwork.ChannelSecretKey`: каждое соединение, включая внутри
+процесса, работает через защищённый канал, даже при
+`ServerNetwork.DisableNetworking = True`. Создайте временный локальный ключ до
+первого запуска командой
+`python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub`
+и не добавляйте `Workspace/` в систему контроля версий; `Examples/MinimalProject`
+выполняет ту же команду в цели `ProvisionStarterChannelKey`. Рабочие ключи
+выпускаются по [Безопасности и секретам](../release/security-and-secrets.md).
 
 Создайте `VERSION` с начальным значением, например `0.1.0`, до первой сборки
 ресурсов; `$FILE{VERSION}` читается относительно каталога этого файла. Поля

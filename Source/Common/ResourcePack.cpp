@@ -3,6 +3,8 @@
 
 #include "ResourcePack.h"
 
+#include "ResourceDefaults.h"
+
 #include "minizip/unzip.h"
 
 FO_BEGIN_NAMESPACE
@@ -544,7 +546,7 @@ auto IsResourcePathCanonical(string_view path) noexcept -> bool
 
 auto GetResourcePatchPath(string_view base_path) -> string
 {
-    FO_VERIFY_AND_THROW(base_path.ends_with(".fores"), "Resource base path has no pack extension", base_path);
+    FO_VERIFY_AND_THROW(base_path.ends_with(ResourceSuffixes::Fores), "Resource base path has no pack extension", base_path);
     return strex("{}.patch.fores", base_path.substr(0, base_path.size() - 6)).str();
 }
 

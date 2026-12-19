@@ -14,9 +14,7 @@ using System.Threading.Tasks;
 // attribute type + marker name
 public static class ScriptFuncRegistration
 {
-    // Engine-owned marker attributes resolved by name through the cross-backend registry. (Anim callbacks are a
-    // separate mechanism — a callback handle passed to Critter.AddAnimCallback — not a name lookup, so they are
-    // not registered here.)
+    // Engine-owned marker attributes resolved by name through the cross-backend registry
     internal static void RegisterEngineAttributeFuncs()
     {
         RegisterAttributedScriptFuncs(typeof(ItemTriggerAttribute), "ItemTrigger");

@@ -52,6 +52,8 @@ The writer checks the fetched ref, the version transition, both dated migration 
 
 If the fetched baseline already contains an empty `Current` heading with no release body, an explicit repair may add `--repair-baseline` to `--write-next`. The repair removes only empty `Current` headings from the baseline used for comparison; the candidate and all non-empty historical records still pass the same validation. Ordinary updates do not use this flag.
 
+For an intentionally unpublished series of local commits, `--allow-unpublished-baseline` permits the exact local `HEAD` as the baseline instead of the fetched tip, but only while `origin/master` is an ancestor of that `HEAD`. Other refs, stale `HEAD` values and diverged history are rejected, and the final write rechecks both the fetched tip and `HEAD`. This flag changes no publication or validation gate and publishes nothing.
+
 For a merge of published histories, ancestry alone is not enough for the push history check: the previous master tip must be on the target's first-parent chain. A merge with that tip only as a second parent fails the existing `--history` check even if the tip is an ancestor; preserve published commits and resolve the integration order before publication.
 
 ```bash

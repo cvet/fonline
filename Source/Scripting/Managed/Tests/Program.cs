@@ -29,8 +29,8 @@ internal static class Program
                            "The report must distinguish an account with the same name and id");
                  }
                  finally {
-                     EntityWrapperTracker.Unregister(critterId);
-                     EntityWrapperTracker.Unregister(playerId);
+                     EntityWrapperTracker.Unregister(new IntPtr(1), critterId);
+                     EntityWrapperTracker.Unregister(new IntPtr(2), playerId);
                      GC.KeepAlive(critter);
                      GC.KeepAlive(player);
                  }
@@ -150,6 +150,14 @@ internal static class Program
                  ScriptFunc.Invoke("DispatchProbe::TakeEnum", "CritterProperty::strength");
                  Check(ExampleGame.DispatchProbe.EnumValue == CritterProperty.Strength, "Wrong enum value");
              }),
+            ("agent tool descriptors describe parameters",
+             ExampleGame.AgentToolScenarios.DescriptorsDescribeParameters),
+            ("agent tool invalid declarations are rejected",
+             ExampleGame.AgentToolScenarios.InvalidDeclarationsAreRejected),
+            ("agent tool registration follows host availability",
+             ExampleGame.AgentToolScenarios.RegistrationFollowsHostAvailability),
+            ("agent tool calls complete their operations", ExampleGame.AgentToolScenarios.CallsCompleteTheirOperations),
+            ("agent tool task results complete later", ExampleGame.AgentToolScenarios.TaskResultsCompleteLater),
             ("qualified module", () => ScriptFunc.Invoke("ExampleGame.DispatchProbe::NoArgs")),
             ("nested module type",
              () =>

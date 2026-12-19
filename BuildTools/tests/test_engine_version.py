@@ -528,6 +528,22 @@ class EngineVersionWriterTests(unittest.TestCase):
         docs_engine_version.write_next_master_version(self.root, self.baseline, self.today)
         self.assertEqual(version.stat().st_mode & 0o7777, 0o644)
 
+    def test_writer_allows_only_current_head_as_unpublished_baseline(self) -> None:
+        self.notes(current=False)
+        self.git('commit', '--allow-empty', '-m', 'unpublished local update')
+        local = self.git('rev-parse', 'HEAD')
+        self.assertNotEqual(local, self.baseline)
+        self.notes(current=True)
+
+        rejected = self.run_writer(local)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual((self.root / 'VERSION').read_text(encoding='utf-8'), self.previous + '\n')
+
+        accepted = self.run_writer(local, '--allow-unpublished-baseline')
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual((self.root / 'VERSION').read_text(encoding='utf-8'), self.next + '\n')
+        engine_version.validate_changelogs(self.root)
+
     def test_writer_explicitly_repairs_only_empty_current_baseline_heading(self) -> None:
         self.notes(current=False)
         for relative in engine_version.CHANGELOG_PATHS:

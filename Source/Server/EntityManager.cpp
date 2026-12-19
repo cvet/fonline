@@ -975,7 +975,7 @@ auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, i
 
         auto migrate_document {[&](optional<AnyData::Value> prototype = std::nullopt) {
             AnyData::Document updates {};
-            (void)PropertiesSerializer::MigrateDocument(registrar.as_ptr(), doc, &updates, std::move(prototype));
+            (void)PropertiesSerializer::MigrateDocument(registrar, doc, &updates, std::move(prototype));
 
             for (const auto& [key, value] : updates) {
                 _engine->DbStorage.Update(collection_name, id, key, value);
@@ -1509,7 +1509,7 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
     }
 }
 
-// The holder whose stored ID list restores the entity; locations, global-map and player-controlled critters have none
+// The holder whose stored ID list restores the entity; locations, off-map and player-controlled critters have none
 auto EntityManager::GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>
 {
     if (auto custom_entity {entity.dyn_cast<CustomEntity>()}) {
@@ -1993,9 +1993,8 @@ auto EntityManager::RestoreCustomEntity(ptr<Entity> holder, hstring type_name, i
             FO_VERIFY_AND_THROW(type_it == _allCustomEntities.end() || type_it->second.count(id) == 0, "Custom entity id is already registered for this type while loading from storage", type_name, id);
         }
 
+        // The document loader already flagged an unreadable record, while an entity dropped by a Proto Remove migration rule skips cleanly
         if (doc.Empty()) {
-            logging::write(logging::type::warning, "Custom entity {} with type {} invalid document", id, type_name);
-            is_error = true;
             return nullptr;
         }
 

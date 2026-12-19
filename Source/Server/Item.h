@@ -40,6 +40,7 @@ public:
     [[nodiscard]] auto CanSendItem(bool as_public) const noexcept -> bool;
     [[nodiscard]] auto HasMultihexEntries() const noexcept -> bool;
     [[nodiscard]] auto GetMultihexEntries() const noexcept -> nptr<const vector<mpos>>;
+    [[nodiscard]] auto GetFootprintHexes() const -> vector<mpos>;
     [[nodiscard]] auto GetOwnedLock() noexcept -> ptr<EntityLock>;
     [[nodiscard]] auto IsInsideContainer(ptr<const Item> container) -> bool;
 

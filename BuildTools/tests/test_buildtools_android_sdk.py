@@ -47,3 +47,21 @@ def test_android_sdk_workspace_uses_android_cli(tmp_path: Path, monkeypatch: pyt
             {"cwd": None, "env": ANY},
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "system, machine, tag",
+    [
+        ("win32", "AMD64", "win"),
+        ("linux", "x86_64", "linux"),
+        ("darwin", "arm64", "mac_arm64"),
+        ("darwin", "x86_64", "mac_x86_64"),
+    ],
+)
+def test_android_sdk_archive_names_the_host_architecture_on_macos(monkeypatch: pytest.MonkeyPatch, system: str, machine: str, tag: str) -> None:
+    # Since command-line tools 22.0 the macOS archive is published once per architecture
+    monkeypatch.setattr(_buildtools.os, "name", "nt" if system == "win32" else "posix")
+    monkeypatch.setattr(_buildtools.sys, "platform", system)
+    monkeypatch.setattr(_buildtools.platform, "machine", lambda: machine)
+
+    assert _buildtools.build_android_sdk_archive_name({"FO_ANDROID_SDK_VERSION": "16111833"}) == f"commandlinetools-{tag}-16111833_latest.zip"

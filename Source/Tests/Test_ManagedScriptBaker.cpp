@@ -10,7 +10,9 @@
 #include "Test_BakerHelpers.h"
 
 #if FO_MANAGED_SCRIPTING
+#include "Entity.h"
 #include "ManagedAssemblyReferences.h"
+#include "ManagedEntityReferences.h"
 #include "ManagedInteropAbi.h"
 #include "ManagedRuntime.h"
 #include "ManagedScriptBackend.h"
@@ -18,7 +20,9 @@
 #include "ManagedScripting.h"
 
 FO_DISABLE_WARNINGS_PUSH()
+#include <mono/metadata/class.h>
 #include <mono/metadata/object.h>
+#include <mono/metadata/threads.h>
 FO_DISABLE_WARNINGS_POP()
 #endif
 
@@ -34,6 +38,17 @@ public:
     {
         RegisterSide(EngineSideKind::ServerSide);
     }
+};
+
+class ManagedLifetimeProbeEntity final : public Entity
+{
+public:
+    explicit ManagedLifetimeProbeEntity(ptr<const PropertyRegistrar> registrar) noexcept :
+        Entity(registrar, nullptr, nullptr)
+    {
+    }
+
+    [[nodiscard]] auto GetName() const noexcept -> string_view override { return "ManagedLifetimeProbeEntity"; }
 };
 
 static void SetProcessEnv(string_view name, string_view value)
@@ -689,6 +704,195 @@ TEST_CASE("Managed scripting releases adopted persistent GC handles during backe
 #endif
 }
 
+TEST_CASE("Managed backend begins teardown in every entry assembly", "[.managed-multi-entry]")
+{
+#if FO_MANAGED_SCRIPTING
+    const char* fixture_root {std::getenv("FO_TEST_MANAGED_MULTI_ENTRY_ROOT")};
+    const char* fixture_marker {std::getenv("FO_TEST_MANAGED_MULTI_ENTRY_MARKER")};
+
+    if (fixture_root == nullptr || fixture_marker == nullptr) {
+        SKIP("Set the managed multi-entry fixture paths");
+    }
+
+    ManagedBackendTestMetadata metadata {};
+    FileSystem resources {};
+    bool fail_startup {std::getenv("FO_TEST_MANAGED_MULTI_ENTRY_FAIL_STARTUP") != nullptr};
+
+    {
+        ManagedScriptBackend backend {};
+        backend.RegisterMetadata(&metadata);
+
+        if (fail_startup) {
+            CHECK_THROWS(backend.LoadAssemblies(resources, "Cache", fixture_root));
+        }
+        else {
+            REQUIRE_NOTHROW(backend.LoadAssemblies(resources, "Cache", fixture_root));
+        }
+
+        CHECK(backend.GetImages().size() == 2);
+    }
+
+    optional<string> marker {fs::read_file(fixture_marker)};
+    REQUIRE(marker.has_value());
+    CHECK(marker->find("FixtureA.Server") != string::npos);
+    CHECK(marker->find("FixtureB.Server") != string::npos);
+    CHECK(std::ranges::count(*marker, '\n') == 2);
+#endif
+}
+
+TEST_CASE("Managed backend returns every entry assembly entity reference", "[.managed-multi-entry]")
+{
+#if FO_MANAGED_SCRIPTING
+    const char* fixture_root {std::getenv("FO_TEST_MANAGED_MULTI_ENTRY_ROOT")};
+
+    if (fixture_root == nullptr) {
+        SKIP("Set the managed multi-entry fixture paths");
+    }
+
+    ManagedBackendTestMetadata metadata {};
+    metadata.RegisterEntityType("ManagedLifetimeProbe", true, false, true, false, false);
+    auto registrar {metadata.GetPropertyRegistrar("ManagedLifetimeProbe")};
+    REQUIRE(registrar);
+    auto entity {safe_alloc::make_refcounted<ManagedLifetimeProbeEntity>(registrar)};
+    bool inject_untracked {std::getenv("FO_TEST_MANAGED_MULTI_ENTRY_UNTRACKED") != nullptr};
+
+    if (inject_untracked) {
+        entity->AddRef();
+    }
+
+    FileSystem resources {};
+    MonoThread* attached_thread {nullptr};
+    auto detach_thread {scope_exit([&attached_thread]() noexcept {
+        if (attached_thread != nullptr) {
+            mono_thread_detach(attached_thread);
+        }
+    })};
+
+    {
+        ManagedScriptBackend backend {};
+        backend.RegisterMetadata(&metadata);
+        REQUIRE_NOTHROW(backend.LoadAssemblies(resources, "Cache", fixture_root));
+        REQUIRE(backend.GetImages().size() == 2);
+        attached_thread = mono_thread_attach(static_cast<MonoDomain*>(backend.GetDomain()));
+        REQUIRE(attached_thread != nullptr);
+
+        for (nptr<void> image_ptr : backend.GetImages()) {
+            MonoClass* fixture_class {mono_class_from_name(image_ptr.reinterpret_as<MonoImage>().get(), "FOnline", "FixtureOwnership")};
+            REQUIRE(fixture_class != nullptr);
+            MonoMethod* acquire {mono_class_get_method_from_name(fixture_class, "Acquire", 1)};
+            REQUIRE(acquire != nullptr);
+            void* native_entity {entity.as_ptr().void_cast()};
+            void* args[] {&native_entity};
+            MonoObject* exception {nullptr};
+            (void)mono_runtime_invoke(acquire, nullptr, args, &exception);
+            REQUIRE(exception == nullptr);
+        }
+
+        // Both wrappers share the backend's one native reference
+        CHECK(entity->GetRefCount() == (inject_untracked ? 3 : 2));
+        CHECK(entity->GetScriptRefCount() == 2);
+    }
+
+    CHECK(entity->GetScriptRefCount() == 0);
+
+    int32_t outstanding {entity->GetRefCount() - 1};
+    CHECK(outstanding == (inject_untracked ? 1 : 0));
+
+    // A failing negative control still returns its intentionally retained native references
+    for (int32_t i {0}; i < outstanding; i++) {
+        entity->Release();
+    }
+#endif
+}
+
+TEST_CASE("Managed entity references count wrappers per entity and return the rest when drained")
+{
+#if FO_MANAGED_SCRIPTING
+    ManagedBackendTestMetadata metadata {};
+    metadata.RegisterEntityType("ManagedLifetimeProbe", true, false, true, false, false);
+    auto registrar {metadata.GetPropertyRegistrar("ManagedLifetimeProbe")};
+    REQUIRE(registrar);
+    auto first {safe_alloc::make_refcounted<ManagedLifetimeProbeEntity>(registrar)};
+    auto second {safe_alloc::make_refcounted<ManagedLifetimeProbeEntity>(registrar)};
+
+    ManagedEntityReferences references {};
+
+    SECTION("Only the first and last wrapper of an entity touch its native references and the held set")
+    {
+        references.Acquire(first);
+        CHECK(first->GetRefCount() == 2);
+
+        references.Acquire(first);
+        references.Acquire(second);
+        CHECK(first->GetScriptRefCount() == 2);
+        CHECK(first->GetRefCount() == 2);
+        CHECK(references.GetHeldEntitiesCount() == 2);
+
+        references.Release(first);
+        CHECK(first->GetScriptRefCount() == 1);
+        CHECK(first->GetRefCount() == 2);
+        CHECK(references.GetHeldEntitiesCount() == 2);
+
+        references.Release(first);
+        references.Release(second);
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetRefCount() == 1);
+        CHECK(references.GetHeldEntitiesCount() == 0);
+        CHECK(references.Drain() == 0);
+    }
+
+    SECTION("Drain returns the reference of every entity still held and closes the set")
+    {
+        references.Acquire(first);
+        references.Acquire(first);
+        references.Acquire(second);
+        references.Release(second);
+        references.Acquire(second);
+
+        CHECK(references.Drain() == 3);
+        CHECK(references.IsDrained());
+        CHECK(references.GetHeldEntitiesCount() == 0);
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetRefCount() == 1);
+        CHECK(references.Drain() == 0);
+    }
+
+    SECTION("Concurrent wrappers of shared entities keep both counts balanced")
+    {
+        constexpr int32_t thread_count {8};
+        constexpr int32_t iterations {20000};
+        vector<std::thread> threads {};
+
+        // The second entity keeps one reference throughout, so its count also exercises the lock-free path
+        references.Acquire(second);
+
+        for (int32_t t {0}; t < thread_count; t++) {
+            threads.emplace_back([&references, &first, &second, t] {
+                for (int32_t i {0}; i < iterations; i++) {
+                    ptr<const Entity> entity {(i + t) % 2 == 0 ? first.as_ptr() : second.as_ptr()};
+                    references.Acquire(entity);
+                    references.Release(entity);
+                }
+            });
+        }
+
+        for (auto& thread : threads) {
+            thread.join();
+        }
+
+        CHECK(first->GetScriptRefCount() == 0);
+        CHECK(first->GetRefCount() == 1);
+        CHECK(second->GetScriptRefCount() == 1);
+        CHECK(second->GetRefCount() == 2);
+        CHECK(references.GetHeldEntitiesCount() == 1);
+        CHECK(references.Drain() == 1);
+        CHECK(second->GetRefCount() == 1);
+    }
+#endif
+}
+
 TEST_CASE("Managed ABI native frames align packed slots and copy back only outputs")
 {
 #if FO_MANAGED_SCRIPTING
@@ -828,10 +1032,10 @@ TEST_CASE("ManagedScriptBaker")
             {"EntityHolder", {{"Server", "Critter", "ManagedInner", "ManagedEntry"}, {"Server", "Game", "ManagedGlobal", "ManagedGlobal"}}},
             {"Event", {{"Game", "OnManagedTest", "int32", "", "value"}, {"Critter", "OnManagedTouched", "Critter", "", "other", "int32", "", "power"}, {"Game", "OnManagedArray", "int32 []", "", "values"}, {"Game", "OnManagedDict", "string = > string", "", "values"}, {"Game", "OnManagedMutablePosition", "int32", "", "first", "int32", "", "second", "int32 &", "", "third"}}},
             {"Property",
-                {{"Game", "Server", "string", "ManagedTitle", "Mutable"}, {"Game", "Server", "ManagedRoute", "ManagedRouteValue", "Mutable"}, {"Game", "Server", "int32 []", "ManagedSteps", "Mutable"}, {"Game", "Server", "uint16", "ManagedNarrowLimit", "Mutable"}, {"Critter", "Server", "int16", "ManagedSkill", "Mutable"}, {"Critter", "Server", "int8", "ManagedInt8", "Mutable"}, {"Critter", "Server", "uint8", "ManagedUInt8", "Mutable"}, {"Critter", "Server", "int32", "ManagedInt32", "Mutable"}, {"Critter", "Server", "uint32", "ManagedUInt32", "Mutable"}, {"Critter", "Server", "int64", "ManagedInt64", "Mutable"}, {"Critter", "Server", "uint64", "ManagedUInt64", "Mutable"}, {"Critter", "Server", "float32", "ManagedFloat32", "Mutable"}, {"Critter", "Server", "float64", "ManagedFloat64", "Mutable"}, {"Critter", "Server", "bool", "ManagedBool", "Mutable"}, {"Critter", "Server", "CritterCondition", "ManagedEnum", "Mutable"}, {"Critter", "Server", "bool", "ManagedProbe", "Component"},
+                {{"Game", "Server", "string", "ManagedTitle", "Mutable"}, {"Game", "Server", "ManagedRoute", "ManagedRouteValue", "Mutable"}, {"Game", "Server", "int32 []", "ManagedSteps", "Mutable"}, {"Game", "Server", "uint16", "ManagedNarrowLimit", "Mutable"}, {"Critter", "Server", "int16", "ManagedSkill", "Mutable"}, {"Critter", "Server", "int8", "ManagedInt8", "Mutable"}, {"Critter", "Server", "uint8", "ManagedUInt8", "Mutable"}, {"Critter", "Server", "int32", "ManagedInt32", "Mutable"}, {"Critter", "Server", "uint32", "ManagedUInt32", "Mutable"}, {"Critter", "Server", "int64", "ManagedInt64", "Mutable"}, {"Critter", "Server", "uint64", "ManagedUInt64", "Mutable"}, {"Critter", "Server", "float32", "ManagedFloat32", "Mutable"}, {"Critter", "Server", "float64", "ManagedFloat64", "Mutable"}, {"Critter", "Server", "bool", "ManagedBool", "Mutable"}, {"Critter", "Server", "CritterVisibilityMode", "ManagedEnum", "Mutable"}, {"Critter", "Server", "bool", "ManagedProbe", "Component"},
                     {"Critter", "Server", "int32", "ManagedProbe.Value"}, {"Critter", "Server", "int32", "Managed_Underscore", "Mutable"}, {"Critter", "Server", "mpos", "ManagedHex", "Mutable"}, {"Critter", "Server", "ucolor", "ManagedTint", "Mutable"}, {"Critter", "Server", "hstring=>hstring[]", "ManagedCheckpointEntries", "Mutable"}, {"Critter", "Server", "int32=>string[]", "ManagedTextGroups", "Mutable"}, {"Critter", "Server", "any", "ManagedAnyValue", "Mutable"}, {"Critter", "Server", "any[]", "ManagedAnyList", "Mutable"}}},
             {"RefType", {{"ManagedRoute", "Step", "int32", "0", "Note", "string", "0", "Values", "int32[]", "0", "Checkpoint", "bool", "1", "Component", "Checkpoint.Index", "int32", "0", "Checkpoint.Label", "string", "0"}}},
-            {"RemoteCall", {{"ManagedMoveProbe", "UnitManaged.cs", "In", "int32", "", "step", "mpos", "", "hex", "Limits", "0", "0"}, {"ManagedMoveProbeTwin", "UnitManaged.cs", "In", "int32", "", "step", "mpos", "", "hex", "Limits", "0", "0"}, {"ManagedTextProbe", "UnitManaged.cs", "In", "string", "", "text", "Limits", "0", "0"}}},
+            {"RemoteCall", {{"ManagedMoveProbe", "UnitManaged.cs", "In", "int32", "", "step", "0", "mpos", "", "hex", "0"}, {"ManagedMoveProbeTwin", "UnitManaged.cs", "In", "int32", "", "step", "0", "mpos", "", "hex", "0"}, {"ManagedTextProbe", "UnitManaged.cs", "In", "string", "", "text", "0"}}},
         }));
     rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"Setting", {{"Android.GradleDependency.Sample", "string"}, {"Android.ManifestMetaData.class", "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
@@ -998,31 +1202,31 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("return global::FOnline.Native.GetPropertyValue<ushort>(IntPtr.Zero, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetPropertyValue<ushort>(IntPtr.Zero, ") != string::npos);
     CHECK(server_entities.find("public short ManagedSkill") != string::npos);
-    CHECK(server_entities.find("return (short)global::FOnline.Native.GetEntityValueAsInt(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("short result = (short)global::FOnline.Native.GetEntityValueAsInt(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetEntityValueAsInt(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<bool>(_entityPtr, ") != string::npos);
 
     for (string_view scalar_type : {"sbyte", "byte", "short"}) {
-        CHECK(server_entities.find(strex("return ({})global::FOnline.Native.GetEntityValueAsInt(_entityPtr, ", scalar_type).str()) != string::npos);
+        CHECK(server_entities.find(strex("{} result = ({})global::FOnline.Native.GetEntityValueAsInt(_entityPtr, ", scalar_type, scalar_type).str()) != string::npos);
     }
 
-    for (string_view scalar_type : {"int", "uint", "long", "ulong", "float", "double", "bool", "CritterCondition"}) {
+    for (string_view scalar_type : {"int", "uint", "long", "ulong", "float", "double", "bool", "CritterVisibilityMode"}) {
         CHECK(server_entities.find(strex("global::FOnline.Native.GetPropertyValue<{}>(_entityPtr, ", scalar_type).str()) != string::npos);
     }
 
-    CHECK(server_entities.find("bool HasManagedProbe\n    {\n        get\n        {\n            return global::FOnline.Native.GetPropertyValue<bool>(_entityPtr, ") != string::npos);
-    CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<CritterCondition>(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("bool HasManagedProbe\n    {\n        get\n        {\n            bool result = global::FOnline.Native.GetPropertyValue<bool>(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<CritterVisibilityMode>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<ucolor>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries") != string::npos);
-    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            return (Dictionary<hstring, List<hstring>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            Dictionary<hstring, List<hstring>> result = (Dictionary<hstring, List<hstring>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetProperty(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups") != string::npos);
-    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            return (Dictionary<int, List<string>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            Dictionary<int, List<string>> result = (Dictionary<int, List<string>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
     // `any` is a type of its own on the script surface, not the string the engine stores it as
-    CHECK(server_entities.find("public any ManagedAnyValue\n    {\n        get\n        {\n            return (any)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
-    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            return (List<any>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public any ManagedAnyValue\n    {\n        get\n        {\n            any result = (any)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            List<any> result = (List<any>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public any GetAsAny<TProp>(TProp prop) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public void SetAsAny<TProp>(TProp prop, any value) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public string ManagedAnyValue") == string::npos);
@@ -1281,12 +1485,11 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("private readonly IntPtr _backend;") == string::npos);
     CHECK(server_entities.find("Entity wrapper belongs to a different managed backend") == string::npos);
     CHECK(server_entities.find("        _trackerId = global::FOnline.EntityWrapperTracker.Register(this, entityPtr);\n") != string::npos);
-    CHECK(server_entities.find("            if (global::FOnline.Native.IsBackendAlive) {\n                global::FOnline.Native.ReleaseEntity(_entityPtrValue);\n            }\n") != string::npos);
-    CHECK(server_entities.find("        global::FOnline.EntityWrapperTracker.Unregister(_trackerId);\n") != string::npos);
+    CHECK(server_entities.find("        global::FOnline.EntityWrapperTracker.Unregister(_entityPtrValue, _trackerId);\n") != string::npos);
     CHECK(server_entities.find("return !object.ReferenceEquals(other, null) && _entityPtrValue == other._entityPtrValue;") != string::npos);
     CHECK(server_entities.find("public static bool operator ==(Entity? left, Entity? right)") != string::npos);
     CHECK(server_entities.find("return _entityPtrValue.GetHashCode();") != string::npos);
-    CHECK(server_entities.find("public ident Id\n    {\n        get\n        {\n            return new ident(global::FOnline.Native.GetEntityId(_entityPtr));") != string::npos);
+    CHECK(server_entities.find("ident result = new ident(global::FOnline.Native.GetEntityId(_entityPtr));\n            global::System.GC.KeepAlive(this);\n            return result;") != string::npos);
 
     std::error_code ec {};
     (void)std::filesystem::remove(script_dir / "UnitProject.gen.csproj", ec);
@@ -1588,6 +1791,52 @@ TEST_CASE("ManagedScriptBaker preserves duplicate canonical settings from metada
     CHECK(settings.find("\"Common.GameName\"") != string::npos);
 }
 
+TEST_CASE("ManagedScriptBaker emits the remote caller surface with the server critter observer audience")
+{
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path core_dir {temp_dir.Path() / "CoreScripts"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts"};
+    WriteTextFile(core_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(temp_dir.Path() / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitRemoteCalls");
+    rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"RemoteCall", {{"ManagedObserverProbe", "UnitManaged.cs", "Out", "int32", "", "power", "0"}}}}));
+    rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"RemoteCall", {{"ManagedServerProbe", "UnitManaged.cs", "Out", "int32", "", "step", "0"}}}}));
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+    ManagedScriptBaker baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+    // Every generated call forwards the caller's audience, so one struct serves the own player and the observers
+    string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
+    CHECK(server_entities.find("public readonly struct RemoteCaller\n") != string::npos);
+    CHECK(server_entities.find("private readonly bool _toObservers;") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller(Entity caller, bool toObservers = false)") != string::npos);
+    CHECK(server_entities.find("public void ManagedObserverProbe(int power)") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.SendRemoteCall(_caller, \"ManagedObserverProbe\", new object?[] { power }, _toObservers);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller ClientCall => new RemoteCaller(this);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller PlayerClientCall => new RemoteCaller(this);") != string::npos);
+    CHECK(server_entities.find("public RemoteCaller ObserversClientCall => new RemoteCaller(this, true);") != string::npos);
+
+    // A client caller only reaches its server peer, so the observer audience is server-only
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("global::FOnline.Native.SendRemoteCall(_caller, \"ManagedServerProbe\", new object?[] { step }, _toObservers);") != string::npos);
+    CHECK(client_entities.find("public RemoteCaller ServerCall => new RemoteCaller(this);") != string::npos);
+    CHECK(client_entities.find("ObserversClientCall") == string::npos);
+    CHECK(client_entities.find("PlayerClientCall") == string::npos);
+}
+
 TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources changes")
 {
 #if FO_MANAGED_SCRIPTING
@@ -1802,6 +2051,121 @@ TEST_CASE("ManagedScriptBaker switches script analysis off only on request")
 #endif
 }
 
+TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only on request")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitClientSymbols");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    // Whatever the symbols choice, the client carries no repository links, embedded sources or source revision
+    auto check_client_provenance {[](const string& project) {
+        size_t client_group_pos {project.find("== 'Client|AnyCPU' \">")};
+        size_t mapper_group_pos {project.find("== 'Mapper|AnyCPU' \">")};
+        REQUIRE(client_group_pos != string::npos);
+        REQUIRE(mapper_group_pos != string::npos);
+        string client_group {project.substr(client_group_pos, mapper_group_pos - client_group_pos)};
+        CHECK(client_group.find("<EnableSourceLink>false</EnableSourceLink>") != string::npos);
+        CHECK(client_group.find("<EmbedUntrackedSources>false</EmbedUntrackedSources>") != string::npos);
+        CHECK(client_group.find("<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>") != string::npos);
+        CHECK(project.find("<EnableSourceLink>") == client_group_pos + client_group.find("<EnableSourceLink>"));
+    }};
+
+    ManagedScriptBaker default_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string default_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
+    CHECK(default_project.find("== 'Client|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    check_client_provenance(default_project);
+
+    OverrideSetting(rig.Settings.ManagedScript.ClientDebugSymbols, false);
+    ManagedScriptBaker stripping_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(stripping_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string stripping_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
+    CHECK(stripping_project.find("== 'Client|AnyCPU' \">\n    <DebugType>portable</DebugType>") != string::npos);
+    CHECK(stripping_project.find("== 'Server|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    CHECK(stripping_project.find("== 'Mapper|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
+    check_client_provenance(stripping_project);
+#endif
+}
+
+TEST_CASE("ManagedScriptBaker defines the configured symbols in every script target")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDefines");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    SECTION("SymbolsFollowTheRoleSymbolOfEachTarget")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {" DEVTOOLS ", "", "Extra_2", "DEVTOOLS"});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+        string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
+
+        for (string_view role : {"SERVER", "CLIENT", "MAPPER"}) {
+            CHECK(project.find(strex("<DefineConstants>TRACE;{};DEVTOOLS;Extra_2</DefineConstants>", role).str()) != string::npos);
+        }
+
+        // The host compiles engine-owned source, which no project symbol may change
+        string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
+        CHECK(managed_host_project.find("DEVTOOLS") == string::npos);
+    }
+
+    // A role symbol defined for every target would compile server code into the client and the other way round
+    SECTION("RejectsRoleSymbolsAndNonIdentifiers")
+    {
+        string_view rejected_symbol {GENERATE("CLIENT", "SERVER", "MAPPER", "TRACE", "DEV;TOOLS", "1DEV", "DEV-TOOLS")};
+        OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {string(rejected_symbol)});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed define constant"));
+    }
+#endif
+}
+
 TEST_CASE("ManagedScriptBaker packs helper assemblies")
 {
 #if FO_MANAGED_SCRIPTING
@@ -1940,6 +2304,22 @@ TEST_CASE("ManagedScriptBaker packs helper assemblies")
         CHECK_FALSE(rig.Outputs.contains("ManagedRuntime/lib/netcoreapp/System.Xml.dll"));
         CHECK_FALSE(rig.Outputs.contains("ManagedRuntime/lib/netcoreapp/coreclr.dll"));
         CHECK(rig.GetOutputText("ManagedRuntime/runtime.manifest") == manifest_lines.at("System.Linq") + manifest_lines.at("System.Private.CoreLib") + manifest_lines.at("System.Runtime"));
+    }
+
+    // The symbols of a client built without them stay with the server: a directory no client package carries
+    SECTION("ClientSymbolsStayOnTheServerSide")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.ClientDebugSymbols, false);
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        CHECK(strex(rig.GetOutputText("Assemblies/ClientSymbols-server/TestPack.Client.pdb")).trim().str() == "pdb-Client");
+        CHECK(rig.Outputs.at("Assemblies/ClientSymbols-server/TestPack.Client.dll") == fixture_images.at("ClientAssemblies/TestPack.Client.dll"));
+        CHECK(rig.Outputs.at("Assemblies/ClientSymbols-server/SharedDependency.dll") == fixture_images.at("ClientAssemblies/SharedDependency.dll"));
+        CHECK(rig.Outputs.at("Assemblies/Assemblies-client/TestPack.Client.dll") == fixture_images.at("ClientAssemblies/TestPack.Client.dll"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/ClientSymbols-server/TestPack.Server.pdb"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/ClientSymbols-server/TestPack.Server.dll"));
+        CHECK_FALSE(rig.Outputs.contains("Assemblies/Assemblies-client/TestPack.Client.pdb"));
     }
 
     SECTION("UpToDateTargetShipsItsBakedAssemblies")

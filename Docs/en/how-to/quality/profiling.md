@@ -83,7 +83,7 @@ itself starts later.
 - `Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain`
 - `Examples/MinimalMultiplayer/README.md`
 - `Examples/MinimalMultiplayer/run_tutorial_smoke.py`
-- upstream Tracy v0.13.1 [`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/capture/src/capture.cpp) and [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/csvexport/src/csvexport.cpp)
+- upstream Tracy v0.15.0 [`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/capture/src/capture.cpp) and [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/csvexport/src/csvexport.cpp)
 
 ## What the Engine instruments
 
@@ -149,16 +149,16 @@ Tracy binary.
 
 ## Prepare matching Tracy tools
 
-The Engine currently vendors Tracy `0.13.1`. The checkout is intentionally
+The Engine currently vendors Tracy `0.15.0`. The checkout is intentionally
 pruned to the client library under `ThirdParty/tracy`; it does not contain the
 upstream `capture`, `csvexport`, or GUI profiler sources. The capture protocol
 must match, so use the
-[Tracy v0.13.1 release](https://github.com/wolfpld/tracy/releases/tag/v0.13.1)
+[Tracy v0.15.0 release](https://github.com/wolfpld/tracy/releases/tag/v0.15.0)
 or build tools from that exact tag.
 
 The documented capture and export flags are pinned to the same tag's
-[`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/capture/src/capture.cpp)
-and [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/csvexport/src/csvexport.cpp),
+[`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/capture/src/capture.cpp)
+and [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/csvexport/src/csvexport.cpp),
 not inferred from a newer local installation.
 
 The following creates headless capture and CSV-export tools outside authored
@@ -166,7 +166,7 @@ source:
 
 ```bash
 cmake -E make_directory Workspace/Tracy
-git clone --depth 1 --branch v0.13.1 https://github.com/wolfpld/tracy.git Workspace/Tracy/src
+git clone --depth 1 --branch v0.15.0 https://github.com/wolfpld/tracy.git Workspace/Tracy/src
 cmake -S Workspace/Tracy/src/capture -B Workspace/Tracy/capture -DCMAKE_BUILD_TYPE=Release -DNO_FILESELECTOR=ON
 cmake --build Workspace/Tracy/capture --config Release
 cmake -S Workspace/Tracy/src/csvexport -B Workspace/Tracy/csvexport -DCMAKE_BUILD_TYPE=Release -DNO_FILESELECTOR=ON
@@ -259,7 +259,7 @@ New-Item -ItemType Directory -Force -Path Workspace\Profiling | Out-Null
 tracy-capture -o Workspace\Profiling\client.tracy -f -s 30 -m 80 -p 8086
 ```
 
-For Tracy 0.13.1, `-f` permits replacing the named output, `-s 30` captures for
+For Tracy 0.15.0, `-f` permits replacing the named output, `-s 30` captures for
 30 seconds, `-m 80` caps capture memory at 80 percent of physical memory, and
 `-p 8086` selects the default Tracy port. Keep capture stdout with the result;
 it records the frame count, time span, zone count, and trace size.

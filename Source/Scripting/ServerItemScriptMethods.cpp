@@ -102,6 +102,24 @@ FO_SCRIPT_API FO_RETURNS_ANCESTOR nptr<Critter> Server_Item_GetCritter(ptr<Item>
     return cr ? cr.take_not_null().release_ownership() : nullptr;
 }
 
+// Return the hexes covered by this map item or by a static item, including one of a prototype map, origin first; throws when the item is not owned by a map hex
+///@ ExportMethod
+FO_SCRIPT_API vector<mpos> Server_Item_GetFootprintHexes(ptr<Item> self)
+{
+    if (self->GetOwnership() != ItemOwnership::MapHex) {
+        throw ScriptException("Item is not on map", self->GetId(), self->GetProtoId());
+    }
+
+    return self->GetFootprintHexes();
+}
+
+// Reports whether players who see the holder or the hex receive this item: not hidden, and on a map hex or in a critter slot that sends public data
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Item_IsPublic(ptr<Item> self)
+{
+    return self->CanSendItem(true);
+}
+
 // Refresh map visibility and blocking caches for an item owned by a map hex
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)

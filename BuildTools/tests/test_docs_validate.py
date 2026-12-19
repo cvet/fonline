@@ -16,7 +16,7 @@ sys.path.insert(0, str(BUILDTOOLS_DIR))
 import docs_validate  # noqa: E402
 import docs_api  # noqa: E402
 import docs_api_diff  # noqa: E402
-import docs_ai_control_protocol  # noqa: E402
+import docs_agent_protocol  # noqa: E402
 import docs_ai_delivery  # noqa: E402
 import docs_ai_eval  # noqa: E402
 import docs_audio  # noqa: E402
@@ -43,6 +43,7 @@ import docs_prototype_format  # noqa: E402
 import docs_reference  # noqa: E402
 import docs_site  # noqa: E402
 import docs_snippets  # noqa: E402
+import docs_source_constants  # noqa: E402
 import docs_support_matrix  # noqa: E402
 import docs_text_format  # noqa: E402
 import docs_video  # noqa: E402
@@ -165,8 +166,9 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/tests/test_docs_font_format.py\n"
             "    - run: python3 BuildTools/tests/test_docs_audio.py\n"
             "    - run: python3 BuildTools/tests/test_docs_video.py\n"
-            "    - run: python3 BuildTools/tests/test_ai_control_protocol.py\n"
-            "    - run: python3 BuildTools/tests/test_docs_ai_control_protocol.py\n"
+            "    - run: python3 BuildTools/tests/test_agent_protocol.py\n"
+            "    - run: python3 BuildTools/tests/test_docs_agent_protocol.py\n"
+            "    - run: python3 -m pytest BuildTools/tests/test_agent_mcp.py\n"
             "    - run: python3 BuildTools/tests/test_docs_package.py\n"
             "    - run: python3 BuildTools/tests/test_docs_examples.py\n"
             "    - run: python3 BuildTools/tests/test_docs_support_matrix.py\n"
@@ -200,7 +202,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_font_format.py --check\n"
             "    - run: python3 BuildTools/docs_audio.py --check\n"
             "    - run: python3 BuildTools/docs_video.py --check\n"
-            "    - run: python3 BuildTools/docs_ai_control_protocol.py --check\n"
+            "    - run: python3 BuildTools/docs_agent_protocol.py --check\n"
             "    - run: python3 BuildTools/docs_package.py --check\n"
             "    - run: python3 BuildTools/docs_examples.py --check\n"
             "    - run: python3 BuildTools/docs_support_matrix.py --check\n"
@@ -218,7 +220,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    - run: python3 BuildTools/docs_snippets.py --check --external\n"
             "  documentation-site:\n"
             "    steps:\n"
-            "    - uses: ruby/setup-ruby@v1\n"
+            "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n"
             "      with:\n"
             "        working-directory: Workspace/Documentation\n"
             "    - run: python3 BuildTools/docs_site_build.py --site-dir Workspace/DocumentationSite\n"
@@ -226,9 +228,13 @@ class DocumentationValidatorTests(unittest.TestCase):
             "--json-output Workspace/docs-site-artifact-report.json\n"
             "    - run: npx playwright install --with-deps chromium\n"
             "    - run: npm run audit\n"
-            "    - uses: actions/upload-artifact@v4\n"
+            "    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n"
             "      with:\n"
-            "        path: Workspace/DocumentationSite/\n",
+            "        path: Workspace/DocumentationSite/\n"
+            "    - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1\n"
+            "  documentation-publish:\n"
+            "    steps:\n"
+            "    - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5\n",
             encoding="utf-8",
         )
         return temporary_directory, root
@@ -254,7 +260,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             "schema_version": 1,
             "inventory": {
                 "include": ["Docs/**/*.md"],
-                "exclude": ["Docs/generated/api/*.md", "Docs/en/reference/script-api/*.md", "Docs/ru/reference/script-api/*.md", "Docs/en/reference/public-contract/*.md", "Docs/ru/reference/public-contract/*.md", "Docs/generated/cmake/*.md", "Docs/generated/cli/*.md", "Docs/generated/helper-cli/*.md", "Docs/en/reference/cmake/*.md", "Docs/en/reference/buildtools/*.md", "Docs/en/reference/helper-cli/*.md", "Docs/generated/native-extension/*.md", "Docs/en/reference/native-extension/*.md", "Docs/generated/prototype-format/*.md", "Docs/en/reference/prototype-format/*.md", "Docs/generated/map-format/*.md", "Docs/en/reference/map-format/*.md", "Docs/generated/model-format/*.md", "Docs/en/reference/model-format/*.md", "Docs/generated/text-format/*.md", "Docs/en/reference/text-format/*.md", "Docs/generated/effect-format/*.md", "Docs/en/reference/effect-format/*.md", "Docs/generated/image-format/*.md", "Docs/en/reference/image-format/*.md", "Docs/generated/particle-format/*.md", "Docs/en/reference/particle-format/*.md", "Docs/generated/font-format/*.md", "Docs/en/reference/font-format/*.md", "Docs/generated/audio/*.md", "Docs/generated/video/*.md", "Docs/en/reference/audio/*.md", "Docs/en/reference/video/*.md", "Docs/generated/gui-runtime/*.md", "Docs/en/reference/gui-runtime/*.md", "Docs/generated/ai-control-protocol/*.md", "Docs/en/reference/ai-control-protocol/*.md", "Docs/generated/package/*.md", "Docs/en/reference/packages/*.md", "Docs/ru/reference/packages/*.md", "Docs/generated/public-examples/*.md", "Docs/en/reference/public-examples/*.md", "Docs/ru/reference/public-examples/*.md", "Docs/generated/support-matrix/*.md", "Docs/en/reference/platforms/generated-matrix.md", "Docs/ru/reference/platforms/generated-matrix.md", "Docs/en/tutorials/first-project.md"],
+                "exclude": ["Docs/generated/api/*.md", "Docs/en/reference/script-api/*.md", "Docs/ru/reference/script-api/*.md", "Docs/en/reference/public-contract/*.md", "Docs/ru/reference/public-contract/*.md", "Docs/generated/cmake/*.md", "Docs/generated/cli/*.md", "Docs/generated/helper-cli/*.md", "Docs/en/reference/cmake/*.md", "Docs/en/reference/buildtools/*.md", "Docs/en/reference/helper-cli/*.md", "Docs/generated/native-extension/*.md", "Docs/en/reference/native-extension/*.md", "Docs/generated/prototype-format/*.md", "Docs/en/reference/prototype-format/*.md", "Docs/generated/map-format/*.md", "Docs/en/reference/map-format/*.md", "Docs/generated/model-format/*.md", "Docs/en/reference/model-format/*.md", "Docs/generated/text-format/*.md", "Docs/en/reference/text-format/*.md", "Docs/generated/effect-format/*.md", "Docs/en/reference/effect-format/*.md", "Docs/generated/image-format/*.md", "Docs/en/reference/image-format/*.md", "Docs/generated/particle-format/*.md", "Docs/en/reference/particle-format/*.md", "Docs/generated/font-format/*.md", "Docs/en/reference/font-format/*.md", "Docs/generated/audio/*.md", "Docs/generated/video/*.md", "Docs/en/reference/audio/*.md", "Docs/en/reference/video/*.md", "Docs/generated/gui-runtime/*.md", "Docs/en/reference/gui-runtime/*.md", "Docs/generated/agent-protocol/*.md", "Docs/en/reference/agent-protocol/*.md", "Docs/generated/package/*.md", "Docs/en/reference/packages/*.md", "Docs/ru/reference/packages/*.md", "Docs/generated/public-examples/*.md", "Docs/en/reference/public-examples/*.md", "Docs/ru/reference/public-examples/*.md", "Docs/generated/support-matrix/*.md", "Docs/en/reference/platforms/generated-matrix.md", "Docs/ru/reference/platforms/generated-matrix.md", "Docs/en/tutorials/first-project.md"],
             },
             "publishing": {
                 "title": "FOnline Engine",
@@ -535,16 +541,17 @@ class DocumentationValidatorTests(unittest.TestCase):
                     "directory": docs_video.DEFAULT_OUTPUT_DIR,
                     "paths": list(docs_video.OUTPUT_PATHS),
                 },
-                "ai_control_protocol_reference": {
-                    "source_manifest": docs_ai_control_protocol.DEFAULT_MANIFEST,
-                    "model": docs_ai_control_protocol.DEFAULT_MODEL,
-                    "generator": "BuildTools/docs_ai_control_protocol.py",
-                    "schema_version": docs_ai_control_protocol.SCHEMA_VERSION,
-                    "directory": docs_ai_control_protocol.DEFAULT_OUTPUT_DIR,
-                    "paths": list(docs_ai_control_protocol.OUTPUT_PATHS),
-                    "reference_client": "BuildTools/ai_control_client.py",
-                    "sample": "Examples/AiControlSample",
-                    "smoke": "Examples/AiControlSample/run_protocol_smoke.py",
+                "agent_protocol_reference": {
+                    "source_manifest": docs_agent_protocol.DEFAULT_MANIFEST,
+                    "model": docs_agent_protocol.DEFAULT_MODEL,
+                    "generator": "BuildTools/docs_agent_protocol.py",
+                    "schema_version": docs_agent_protocol.SCHEMA_VERSION,
+                    "directory": docs_agent_protocol.DEFAULT_OUTPUT_DIR,
+                    "paths": list(docs_agent_protocol.OUTPUT_PATHS),
+                    "reference_client": "BuildTools/agent_client.py",
+                    "gateway": "BuildTools/agent_mcp",
+                    "sample": "Examples/AgentSample",
+                    "smoke": "Examples/AgentSample/run_smoke.py",
                 },
                 "package_reference": {
                     "source_manifest": docs_package.DEFAULT_MANIFEST,
@@ -671,7 +678,7 @@ class DocumentationValidatorTests(unittest.TestCase):
                         "font-format": "BuildTools/docs_contract_diff.py",
                         "audio": "BuildTools/docs_contract_diff.py",
                         "video": "BuildTools/docs_contract_diff.py",
-                        "ai-control-protocol": "BuildTools/docs_contract_diff.py",
+                        "agent-protocol": "BuildTools/docs_contract_diff.py",
                     },
                     "source_models": {
                         "api": docs_api.DEFAULT_OUTPUT,
@@ -690,7 +697,7 @@ class DocumentationValidatorTests(unittest.TestCase):
                         "font-format": docs_font_format.DEFAULT_MODEL,
                         "audio": docs_audio.DEFAULT_MODEL,
                         "video": docs_video.DEFAULT_MODEL,
-                        "ai-control-protocol": docs_ai_control_protocol.DEFAULT_MODEL,
+                        "agent-protocol": docs_agent_protocol.DEFAULT_MODEL,
                     },
                     "dispositions": docs_contract_diff.DEFAULT_DISPOSITIONS,
                     "schema_version": docs_contract_diff.SCHEMA_VERSION,
@@ -910,13 +917,17 @@ class DocumentationValidatorTests(unittest.TestCase):
             "    return parser\n",
             encoding="utf-8",
         )
-        ai_control_client_path = root / "BuildTools/ai_control_client.py"
-        ai_control_client_path.write_text(
-            (BUILDTOOLS_DIR.parent / "BuildTools/ai_control_client.py").read_text(
-                encoding="utf-8"
-            ),
-            encoding="utf-8",
-        )
+        for agent_tool in (
+            "BuildTools/agent_client.py",
+            "BuildTools/agent_mcp/cli.py",
+            "BuildTools/agent_release_guard.py",
+        ):
+            agent_tool_path = root / agent_tool
+            agent_tool_path.parent.mkdir(parents=True, exist_ok=True)
+            agent_tool_path.write_text(
+                (BUILDTOOLS_DIR.parent / agent_tool).read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
         helper_manifest = {
             "schema_version": 1,
             "description": "Fixture helper CLI manifest.",
@@ -936,8 +947,16 @@ class DocumentationValidatorTests(unittest.TestCase):
                     {"source": docs_cli.DEFAULT_SOURCE, "reason": "Dedicated CLI model."},
                     {"source": docs_package.DEFAULT_SOURCE, "reason": "Dedicated package model."},
                     {
-                        "source": "BuildTools/ai_control_client.py",
-                        "reason": "Dedicated AiControl protocol client.",
+                        "source": "BuildTools/agent_client.py",
+                        "reason": "Dedicated agent protocol client.",
+                    },
+                    {
+                        "source": "BuildTools/agent_mcp/cli.py",
+                        "reason": "Dedicated agent MCP gateway.",
+                    },
+                    {
+                        "source": "BuildTools/agent_release_guard.py",
+                        "reason": "Agent protocol source copied for anchors.",
                     },
                 ],
             },
@@ -1365,6 +1384,8 @@ class DocumentationValidatorTests(unittest.TestCase):
             for entry in image_format_manifest[collection]:
                 for source in entry["source"]:
                     image_format_source_paths.add(source["path"])
+        # The baker and runtime sources are rendered with their resource-name constants inlined
+        image_format_source_paths.add(docs_source_constants.DEFAULTS_PATH)
         for relative_path in sorted(image_format_source_paths):
             source_path = BUILDTOOLS_DIR.parent / relative_path
             target_path = documentation_metadata.output_path(root, relative_path)
@@ -1678,8 +1699,8 @@ class DocumentationValidatorTests(unittest.TestCase):
                 "only in RenderIface event\n"
             ),
             video_manifest["sources"]["sprite_manager"]: (
-                "if (!region_from && !region_to) {}\n"
-                "width_to_i height_to_i\n"
+                "region_to ? *region_to : irect32 {}\n"
+                "copy.To.width > 0 ? copy.To : irect32(0, 0, width_to_i, height_to_i)\n"
             ),
             video_manifest["sources"]["third_party"]: (
                 "# Theora\n"
@@ -1719,40 +1740,49 @@ class DocumentationValidatorTests(unittest.TestCase):
             output_path = root / page_path
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(content, encoding="utf-8")
-        ai_control_manifest_source = (
-            BUILDTOOLS_DIR.parent / docs_ai_control_protocol.DEFAULT_MANIFEST
+        agent_protocol_manifest_source = (
+            BUILDTOOLS_DIR.parent / docs_agent_protocol.DEFAULT_MANIFEST
         )
-        ai_control_manifest = json.loads(
-            ai_control_manifest_source.read_text(encoding="utf-8")
+        agent_protocol_manifest = json.loads(
+            agent_protocol_manifest_source.read_text(encoding="utf-8")
         )
-        ai_control_manifest_path = root / docs_ai_control_protocol.DEFAULT_MANIFEST
-        ai_control_manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        ai_control_manifest_path.write_text(
-            json.dumps(ai_control_manifest, indent=2) + "\n",
+        agent_protocol_manifest_path = root / docs_agent_protocol.DEFAULT_MANIFEST
+        agent_protocol_manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        agent_protocol_manifest_path.write_text(
+            json.dumps(agent_protocol_manifest, indent=2) + "\n",
             encoding="utf-8",
         )
         # Every manifest collection cites sources the generator opens, so copy all of them
-        ai_control_source_paths = set(ai_control_manifest["sources"].values())
-        for collection in ai_control_manifest.values():
+        agent_protocol_source_paths = set(agent_protocol_manifest["sources"].values())
+        agent_protocol_anchors: dict[str, list[str]] = {}
+        for collection in agent_protocol_manifest.values():
             if not isinstance(collection, list):
                 continue
             for entry in collection:
                 if isinstance(entry, dict) and isinstance(entry.get("source"), list):
-                    ai_control_source_paths.update(source["path"] for source in entry["source"])
-        for relative_path in sorted(ai_control_source_paths):
+                    for source in entry["source"]:
+                        agent_protocol_source_paths.add(source["path"])
+                        agent_protocol_anchors.setdefault(source["path"], []).extend(source["anchors"])
+        for relative_path in sorted(agent_protocol_source_paths):
             source_path = BUILDTOOLS_DIR.parent / relative_path
             target_path = documentation_metadata.output_path(root, relative_path)
             target_path.parent.mkdir(parents=True, exist_ok=True)
-            target_path.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
-        ai_control_model_path = root / docs_ai_control_protocol.DEFAULT_MODEL
-        ai_control_model_path.parent.mkdir(parents=True, exist_ok=True)
-        ai_control_model_path.write_text(
-            docs_ai_control_protocol.render_ai_control_protocol_model(root),
+            if relative_path.startswith("Source/Scripting/") or relative_path == "Source/Common/Settings.inc":
+                # Script exports and settings feed the fixture's own codegen, so cite their anchors as comments only
+                existing = target_path.read_text(encoding="utf-8") if target_path.is_file() else ""
+                cited = "".join(f"// {anchor}\n" for anchor in agent_protocol_anchors[relative_path])
+                target_path.write_text(existing + cited, encoding="utf-8")
+            else:
+                target_path.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
+        agent_protocol_model_path = root / docs_agent_protocol.DEFAULT_MODEL
+        agent_protocol_model_path.parent.mkdir(parents=True, exist_ok=True)
+        agent_protocol_model_path.write_text(
+            docs_agent_protocol.render_agent_protocol_model(root),
             encoding="utf-8",
         )
-        ai_control_model = json.loads(ai_control_model_path.read_text(encoding="utf-8"))
-        for page_path, content in docs_ai_control_protocol.generate_reference_pages(
-            ai_control_model
+        agent_protocol_model = json.loads(agent_protocol_model_path.read_text(encoding="utf-8"))
+        for page_path, content in docs_agent_protocol.generate_reference_pages(
+            agent_protocol_model
         ).items():
             output_path = root / page_path
             output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2000,7 +2030,7 @@ class DocumentationValidatorTests(unittest.TestCase):
             docs_font_format,
             docs_audio,
             docs_video,
-            docs_ai_control_protocol,
+            docs_agent_protocol,
             docs_package,
             docs_examples,
             docs_support_matrix,
@@ -2343,8 +2373,81 @@ class DocumentationValidatorTests(unittest.TestCase):
 
         errors, _ = docs_validate.validate_documentation(root)
 
+        self.assertIn("GitHub Pages workflow job is missing: documentation-site", errors)
+        self.assertIn("GitHub Pages workflow job is missing: documentation-publish", errors)
+
+    def test_pages_workflow_jobs_must_use_the_publication_actions(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0\n",
+                "",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
         self.assertIn(
-            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@v1",
+            "GitHub Pages validation workflow is missing: uses: ruby/setup-ruby@",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_use_full_commit_shas(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8").replace(
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
+                "ruby/setup-ruby@v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must use a full commit SHA: "
+            "documentation-site: ruby/setup-ruby@v1",
+            errors,
+        )
+
+    def test_pages_workflow_actions_must_name_their_release_tag(self) -> None:
+        temporary_directory, root = self._create_tree()
+        self.addCleanup(temporary_directory.cleanup)
+        (root / "Docs/Guide.md").write_text("# Guide\n", encoding="utf-8")
+        workflow_path = root / ".github/workflows/validate.yml"
+        workflow_path.write_text(
+            workflow_path.read_text(encoding="utf-8")
+            .replace(
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5",
+                "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            )
+            .replace(
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0",
+                "ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1",
+            ),
+            encoding="utf-8",
+        )
+        self._write_manifest(root, {"Docs/Guide.md": self._document()})
+
+        errors, _ = docs_validate.validate_documentation(root)
+
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-publish: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            errors,
+        )
+        self.assertIn(
+            "GitHub Pages workflow action must name its pinned release tag in a comment: "
+            "documentation-site: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7",
             errors,
         )
 

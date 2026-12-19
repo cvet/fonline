@@ -211,6 +211,60 @@ auto ModelManager::GetHierarchy(string_view name) -> nptr<ModelHierarchy>
     return _hierarchyFiles.back();
 }
 
+auto ModelManager::GetCutGeometry(ptr<const MeshData> mesh, vector<ptr<const ModelCutVolumeData>> volumes, vector<ptr<const ModelSeverData>> severs, const mat44& mesh_to_model) -> ptr<const ModelCutCacheEntry>
+{
+    FO_TRACE_ZONE(Model);
+
+    vector<unique_ptr<ModelCutCacheEntry>>& entries {_cutGeometryCache[mesh]};
+
+    for (size_t i {0}; i != entries.size(); ++i) {
+        auto entry {entries[i].as_ptr()};
+
+        if (entry->Volumes == volumes && entry->Severs == severs && entry->MeshToModel == mesh_to_model) {
+            return entry;
+        }
+    }
+
+    auto entry {safe_alloc::make_unique<ModelCutCacheEntry>()};
+    entry->Geometry.Vertices = mesh->Vertices;
+    entry->Geometry.Indices = mesh->Indices;
+
+    for (ptr<const ModelCutVolumeData> volume : volumes) {
+        for (const ModelCutShape& shape : volume->Shapes) {
+            bool shape_changed {CutModelGeometryVolume(entry->Geometry, shape.Kind, shape.ModelToUnit * mesh_to_model)};
+            entry->Changed = entry->Changed || shape_changed;
+        }
+    }
+
+    // A sever compares skin bones by name, so shared-skeleton attachments split along the same subtree as the body
+    for (ptr<const ModelSeverData> sever : severs) {
+        vector<bool> subtree_skin_bones {};
+        subtree_skin_bones.reserve(mesh->SkinBones.size());
+
+        for (size_t i {0}; i != mesh->SkinBones.size(); ++i) {
+            nptr<const ModelBone> skin_bone {mesh->SkinBones[i]};
+            FO_VERIFY_AND_THROW(skin_bone, "Severed mesh has an unresolved skin bone", mesh->Owner->Name, i);
+            subtree_skin_bones.emplace_back(sever->SubtreeBones.count(skin_bone->Name) != 0);
+        }
+
+        bool sever_changed {SeverModelGeometry(entry->Geometry, subtree_skin_bones)};
+        entry->Changed = entry->Changed || sever_changed;
+    }
+
+    if (entry->Changed) {
+        CompactModelCutGeometry(entry->Geometry);
+    }
+    else {
+        entry->Geometry = {};
+    }
+
+    entry->Volumes = std::move(volumes);
+    entry->Severs = std::move(severs);
+    entry->MeshToModel = mesh_to_model;
+    entries.emplace_back(std::move(entry));
+    return entries.back();
+}
+
 static auto ConvertModelMeshGeometry(ModelMeshGeometryData&& source, hash_resolver& hashes, ptr<ModelBone> owner) -> MeshData
 {
     FO_TRACE_ZONE(Model);

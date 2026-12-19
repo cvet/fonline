@@ -27,10 +27,10 @@ public:
                                             }},
                                         {"RemoteCall",
                                             {
-                                                {"UnitTestRuntimeRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeGenericRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeImmediateCanceledRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
-                                                {"UnitTestRuntimeImmediateSuccessRpc", "ManagedRuntimeProbe.cs", "In", "Limits", "0", "0"},
+                                                {"UnitTestRuntimeRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeGenericRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeImmediateCanceledRpc", "ManagedRuntimeProbe.cs", "In"},
+                                                {"UnitTestRuntimeImmediateSuccessRpc", "ManagedRuntimeProbe.cs", "In"},
                                             }},
                                     }) :
                                     BakerTests::MakeEmptyMetadataBlob();
@@ -850,7 +850,7 @@ TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][
 
     {
         auto settings {ServerEngineTests::MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
         auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, ManagedRuntimeTestResources::MakeProbeMetadata("server"))};
         assemblies.AddTo(resources);
         auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -890,7 +890,7 @@ TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][
     }
 
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, ManagedRuntimeTestResources::MakeProbeMetadata("server"))};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources), ServerSnapshotRestore {state, payload})};

@@ -321,7 +321,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"spark\")",
+            "if (ext == ResourceExtensions::Spark)",
             "loadFromBuffer(\"xml\""
           ]
         }
@@ -346,7 +346,7 @@
         {
           "path": "Source/Client/SparkExtension.cpp",
           "anchors": [
-            "return {\"spk\"};"
+            "return {ResourceExtensions::Spk};"
           ]
         }
       ]
@@ -364,7 +364,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"efkproj\")",
+            "if (ext == ResourceExtensions::Efkproj)",
             "CompileEffekseerProject"
           ]
         },
@@ -396,7 +396,7 @@
         {
           "path": "Source/Client/EffekseerExtension.cpp",
           "anchors": [
-            "return {\"efk\"};"
+            "return {ResourceExtensions::Efk};"
           ]
         }
       ]
@@ -2277,7 +2277,7 @@
           "path": "Source/Tools/SparkParticleEditor.cpp",
           "anchors": [
             "Search .spark sources...",
-            "change_file_extension(\"spk\")",
+            "change_file_extension(ResourceExtensions::Spk)",
             "getSaver(\"xml\")"
           ]
         }

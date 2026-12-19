@@ -219,9 +219,11 @@ template<typename T>
     return ref_vec;
 }
 
+// unordered_dense marks a set with a void mapped type, which the map alias deduces from a set argument;
+// the holder type is taken from the container so that such a deduction fails instead of instantiating it
 template<typename T, typename U>
     requires(!std::is_pointer_v<U>)
-[[nodiscard]] constexpr auto copy_hold_ref(unordered_map<T, U>& value) -> ref_hold_vector<ref_hold_ptr_t<U>>
+[[nodiscard]] constexpr auto copy_hold_ref(unordered_map<T, U>& value) -> ref_hold_vector<ref_hold_ptr_t<typename unordered_map<T, U>::mapped_type>>
 {
     auto ref_vec {ref_hold_vector<ref_hold_ptr_t<U>>(value.size())};
 
@@ -234,7 +236,7 @@ template<typename T, typename U>
 
 template<typename T, typename U>
     requires(!std::is_pointer_v<U>)
-[[nodiscard]] constexpr auto copy_hold_ref(unordered_map<T, U>&& value) -> ref_hold_vector<ref_hold_ptr_t<U>>
+[[nodiscard]] constexpr auto copy_hold_ref(unordered_map<T, U>&& value) -> ref_hold_vector<ref_hold_ptr_t<typename unordered_map<T, U>::mapped_type>>
 {
     auto ref_vec {ref_hold_vector<ref_hold_ptr_t<U>>(value.size())};
 

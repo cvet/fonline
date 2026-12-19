@@ -1,6 +1,8 @@
-# A line without an opening brace is skipped
-{100}{}{Hello}
-{200}{3}{World}
-{300}{}{Line1
-Line2}
-{300}{}{Variant}
+# Blank lines and lines starting with # are comments
+
+100 = "Hello"
+200 3 = "World"
+300 = "Line1\nLine2"
+300 = "Variant"
+400 = "Wrapped   \
+    over two lines"  # a trailing ' \' joins the next line with one space

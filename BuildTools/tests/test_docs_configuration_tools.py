@@ -64,8 +64,10 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
         english = self._text(CONFIG_EN)
         russian = self._text(CONFIG_RU)
 
-        for marker in ("CollectContent", "SkipNestedSections"):
+        for marker in ("CollectContent", "SkipNestedSections", "CollectEntries", "GetEntries"):
             self.assertIn(marker, config_header)
+            self.assertIn(f"`{marker}", english)
+            self.assertIn(f"`{marker}", russian)
         for marker in (
             "ResourcePackInfo",
             "SubConfigInfo",
@@ -144,6 +146,7 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
             "ProtoBaker",
             "ProtoTextBaker",
             "RawCopyBaker",
+            "SpriteGeometryBaker",
             "TextBaker",
         }
         self.assertEqual(registered, expected)
@@ -183,8 +186,8 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
 
     def test_complete_localization_and_ci_gate_are_current(self) -> None:
         model = docs_localization.generate_localization_status(ENGINE_ROOT)
-        self.assertEqual(model["summary"]["required_document_count"], 235)
-        self.assertEqual(model["summary"]["current_translation_count"], 235)
+        self.assertEqual(model["summary"]["required_document_count"], 237)
+        self.assertEqual(model["summary"]["current_translation_count"], 237)
         self.assertEqual(model["summary"]["missing_translation_count"], 0)
         self.assertTrue(model["summary"]["complete"])
 

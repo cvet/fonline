@@ -126,6 +126,12 @@ def _validate_sources(root: Path, raw: object) -> dict[str, object]:
         "text_pack",
         "text_baker",
         "proto_text_baker",
+        "proto_text_baker_header",
+        "text_baking_rules_header",
+        "text_baking_rules",
+        "excluded_content_header",
+        "excluded_content",
+        "baking_context",
         "client_runtime",
         "client_script_api",
         "server_runtime",
@@ -155,26 +161,27 @@ def _extract_setting_defaults(root: Path, settings_path: str) -> dict[str, objec
         r'SETTING\(string, Client, Language,\s*"(?P<default>[^"]+)"\);',
         text,
     )
+    proto_packs_match = re.search(
+        r'SETTING\(vector<string>, Baking, ProtoTextPacks,\s*(?P<defaults>[^;]+)\);',
+        text,
+    )
     if bake_match is None or client_match is None:
         raise ValueError("unable to derive text language defaults from Settings.inc")
+    if proto_packs_match is None:
+        raise ValueError("unable to derive Baking.ProtoTextPacks from Settings.inc")
     bake_defaults = re.findall(r'"([^"]+)"', bake_match.group("defaults"))
     if not bake_defaults:
         raise ValueError("Baking.BakeLanguages must declare at least one default")
+    proto_pack_defaults = re.findall(r'"([^"]+)"', proto_packs_match.group("defaults"))
+    if not proto_pack_defaults or not all(
+        re.fullmatch(r"[A-Za-z0-9_]+:[A-Za-z0-9_]+", item) for item in proto_pack_defaults
+    ):
+        raise ValueError("Baking.ProtoTextPacks defaults must be Type:Pack entries")
     return {
         "Baking.BakeLanguages": bake_defaults,
+        "Baking.ProtoTextPacks": proto_pack_defaults,
         "Client.Language": client_match.group("default"),
     }
-
-
-def _extract_proto_pack_names(root: Path, proto_text_baker_path: str) -> list[str]:
-    text = (root / proto_text_baker_path).read_text(encoding="utf-8")
-    names: list[str] = []
-    for name in re.findall(r'empty_lang_pack\.try_emplace\("([^"]+)"', text):
-        if name not in names:
-            names.append(name)
-    if not names:
-        raise ValueError("unable to derive generated prototype text-pack names")
-    return names
 
 
 def _validate_outputs(
@@ -188,22 +195,18 @@ def _validate_outputs(
         "baked_extension": ".fotxt-bin",
         "source_filename": "<TextPack>.<Language>.fotxt",
         "baked_filename": "<ResourcePack>.<TextPack>.<Language>.fotxt-bin",
-        "raw_entry": "{Key1}{Key2}{Text}",
-        "raw_key3": "empty",
+        "raw_entry": 'Key1 [Key2 [Key3]] = "Text"',
+        "raw_key3": "optional",
+        "text_rules_access": "BakingContext::GetTextRules",
+        "prototype_text_packs_setting": "Baking.ProtoTextPacks",
     }
     for field, value in expected.items():
         if result.get(field) != value:
             raise ValueError(f"outputs.{field} must be {value}")
-    prototype_packs = _string_list(
-        result.get("prototype_packs"), "outputs.prototype_packs"
-    )
-    derived_packs = _extract_proto_pack_names(
-        root, str(sources["proto_text_baker"])
-    )
-    if prototype_packs != derived_packs:
+    if "prototype_packs" in result:
         raise ValueError(
-            "outputs.prototype_packs diverges from ProtoTextBaker: "
-            f"documented={prototype_packs}, source={derived_packs}"
+            "outputs.prototype_packs is removed: Baking.ProtoTextPacks "
+            "names the prototype text packs"
         )
     settings = _extract_setting_defaults(root, str(sources["settings"]))
     return result, settings
@@ -459,6 +462,8 @@ def _render_index(model: dict[str, object]) -> str:
             ("Source filename", docs_cli._code(outputs["source_filename"])),
             ("Baked filename", docs_cli._code(outputs["baked_filename"])),
             ("Raw entry", docs_cli._code(outputs["raw_entry"])),
+            ("Project text rules", docs_cli._code(outputs["text_rules_access"])),
+            ("Prototype text packs", docs_cli._code(outputs["prototype_text_packs_setting"])),
         ],
     )
     docs_cli._table(
@@ -468,7 +473,7 @@ def _render_index(model: dict[str, object]) -> str:
             (
                 "[Syntax](syntax.md)",
                 str(summary["syntax_rule_count"]),
-                "Raw brace fields, key identity, multiline text, and variants.",
+                "Raw entries, key identity, quoted values, line continuation, escapes, comments, and variants.",
             ),
             (
                 "[Languages](languages.md)",
@@ -478,7 +483,7 @@ def _render_index(model: dict[str, object]) -> str:
             (
                 "[Prototype text](proto-text.md)",
                 str(summary["proto_text_rule_count"]),
-                "$Text grammar, inheritance, pack routing, and decoding.",
+                "$Text grammar, bound raw entries, text rules, inheritance, pack routing, and decoding.",
             ),
             (
                 "[Runtime](runtime.md)",
@@ -500,18 +505,29 @@ def _render_syntax(model: dict[str, object]) -> str:
     lines = _header(*PAGE_DEFINITIONS[1][1:])
     lines.extend(
         [
-            "A raw text file supplies the collection through its filename. Each "
-            "parsed logical entry supplies Key1, Key2, and Text:",
+            "A raw text file is an ordinary config file without sections and supplies "
+            "the collection through its filename. Each entry supplies one to three key "
+            "parts and a value:",
             "",
             "```text",
-            "{Welcome}{}{Welcome to the wasteland.}",
-            "{QuestName}{Short}{A difficult choice}",
-            "{LongMessage}{}{First line",
-            "Second line}",
+            "# Comment",
+            'Welcome = "Welcome to the wasteland."',
+            'QuestName Short = "A difficult choice"',
+            'LaserRifle Desc Short = "Compact rifle"',
+            'LongMessage = "First line\\nSecond line"',
+            'WrappedMessage = "A long sentence continues \\',
+            '    on the next source line."',
             "```",
             "",
-            "Raw `.fotxt` does not author Key3. Use prototype `$Text` fields when a "
-            "prototype-owned key needs both Key2 and Key3.",
+            "Values use the `$Text` escapes, so a line break inside a text is `\\n`; a "
+            "trailing ` \\` continues a long entry on the next line with one space. The "
+            "removed `{Key1}{Key2}{Text}` syntax fails the bake; "
+            "`BuildTools/convert_fotxt_syntax.py` converts it.",
+            "",
+            "The Engine reads no key convention of its own: every entry belongs to the "
+            "pack its file names unless a project text binder binds it to a prototype "
+            "or drops it, and only such a bound entry may use a fourth key part; see "
+            "[Prototype text](proto-text.md).",
             "",
         ]
     )
@@ -565,8 +581,8 @@ def _render_languages(model: dict[str, object]) -> str:
 
 def _render_proto_text(model: dict[str, object]) -> str:
     lines = _header(*PAGE_DEFINITIONS[3][1:])
-    outputs = model["outputs"]
-    assert isinstance(outputs, dict)
+    settings = model["setting_defaults"]
+    assert isinstance(settings, dict)
     lines.extend(
         [
             "Prototype-localized text is authored inside any valid prototype section:",
@@ -579,15 +595,44 @@ def _render_proto_text(model: dict[str, object]) -> str:
             "$Text russ Name = Localized name",
             "```",
             "",
-            "The complete key is the generated pack, prototype id, optional Key2, "
+            "The complete key is the type's text pack, prototype id, optional Key2, "
             "and optional Key3. Omitting the language selects the first configured "
             "BakeLanguages entry.",
             "",
-            "## Generated packs",
+            "The same texts may live in any raw text file of that language when the "
+            "project registers a raw text binder (`TextBakingRules::SetRawTextBinder` "
+            "through `BakingContext::GetTextRules`, for example in `SetupBakersHook`). "
+            "The binder decides for each raw entry whether it stays in its pack, is an "
+            "own text of a prototype type, name, Key2, and Key3, or is dropped; the "
+            "Engine has no convention of its own. With a binder that reads the type and "
+            "the prototype id before Key2 and Key3, a project writes:",
             "",
-            ", ".join(docs_cli._code(name) for name in outputs["prototype_packs"]),
+            "```text",
+            "# Game.engl.fotxt",
+            'Item LaserRifle Name = "Laser rifle"',
+            'Item LaserRifle Desc Short = "Compact description"',
+            "```",
+            "",
+            "A bound text of a prototype that the bake profile excludes "
+            "(`Baking.ExcludeContent`) leaves the bake with its prototype. Text "
+            "filters (`TextBakingRules::AddTextFilter`) see every entry of every "
+            "pack written through `BakingContext::WriteTextPack`, together with the "
+            "excluded content, and leave out what they reject.",
+            "",
+            "## Prototype text packs",
+            "",
+            "`Baking.ProtoTextPacks` maps each prototype type to its text pack as "
+            "`Type:Pack`; several types may share a pack. Engine defaults:",
             "",
         ]
+    )
+    docs_cli._table(
+        lines,
+        ("Type", "Text pack"),
+        [
+            tuple(docs_cli._code(part) for part in item.split(":", 1))
+            for item in settings["Baking.ProtoTextPacks"]
+        ],
     )
     docs_cli._table(
         lines,
@@ -702,20 +747,30 @@ RUSSIAN_REPLACEMENTS = {
     "Source filename": "Имя исходного файла",
     "Baked filename": "Имя запечённого файла",
     "Raw entry": "Исходная запись",
+    "Project text rules": "Проектные правила текстов",
+    "Prototype text packs": "Текстовые пакеты прототипов",
     "[Syntax](syntax.md)": "[Синтаксис](syntax.md)",
-    "Raw brace fields, key identity, multiline text, and variants.": "Исходные поля в фигурных скобках, идентичность ключей, многострочный текст и варианты.",
+    "Raw entries, key identity, quoted values, line continuation, escapes, comments, and variants.": "Исходные записи, идентичность ключей, значения в кавычках, продолжение строки, escape-последовательности, комментарии и варианты.",
     "[Languages](languages.md)": "[Языки](languages.md)",
     "Filename selection, defaults, rebakes, and normalization.": "Выбор имени файла, значения по умолчанию, повторное запекание и нормализация.",
     "[Prototype text](proto-text.md)": "[Текст прототипов](proto-text.md)",
-    "$Text grammar, inheritance, pack routing, and decoding.": "Грамматика `$Text`, наследование, маршрутизация пакетов и декодирование.",
+    "$Text grammar, bound raw entries, text rules, inheritance, pack routing, and decoding.": "Грамматика `$Text`, привязанные исходные записи, правила текстов, наследование, маршрутизация пакетов и декодирование.",
     "Script lookup, language switching, server boundary, and color tags.": "Script lookup, переключение языка, граница сервера и цветовые теги.",
     "## Boundary": "## Граница",
     "Included:": "Включено:",
     "Excluded:": "Исключено:",
-    "A raw text file supplies the collection through its filename. Each parsed logical entry supplies Key1, Key2, and Text:":
-        "Исходный текстовый файл задаёт коллекцию своим именем. Каждая разобранная логическая запись задаёт Key1, Key2 и Text:",
-    "Raw `.fotxt` does not author Key3. Use prototype `$Text` fields when a prototype-owned key needs both Key2 and Key3.":
-        "Исходный `.fotxt` не задаёт Key3. Используйте поля `$Text` прототипа, когда принадлежащему прототипу ключу нужны одновременно Key2 и Key3.",
+    "A raw text file is an ordinary config file without sections and supplies the collection through its filename. Each entry supplies one to three key parts and a value:":
+        "Исходный текстовый файл — обычный config-файл без секций, коллекцию он задаёт своим именем. Каждая запись задаёт от одной до трёх частей ключа и значение:",
+    "Values use the `$Text` escapes, so a line break inside a text is `\\n`; a trailing ` \\` continues a long entry on the next line with one space. The removed `{Key1}{Key2}{Text}` syntax fails the bake; `BuildTools/convert_fotxt_syntax.py` converts it.":
+        "Значения используют escape-последовательности `$Text`, поэтому перенос строки внутри текста записывается как `\\n`; конечный ` \\` продолжает длинную запись на следующей строке через один пробел. Удалённый синтаксис `{Key1}{Key2}{Text}` приводит к ошибке запекания; его конвертирует `BuildTools/convert_fotxt_syntax.py`.",
+    "The Engine reads no key convention of its own: every entry belongs to the pack its file names unless a project text binder binds it to a prototype or drops it, and only such a bound entry may use a fourth key part; see [Prototype text](proto-text.md).":
+        "Собственного соглашения о ключах у движка нет: каждая запись принадлежит пакету, который называет её файл, пока проектный привязчик текстов не привяжет её к прототипу или не отбросит, и только такая привязанная запись может иметь четвёртую часть ключа; см. [Текст прототипов](proto-text.md).",
+    "The same texts may live in any raw text file of that language when the project registers a raw text binder (`TextBakingRules::SetRawTextBinder` through `BakingContext::GetTextRules`, for example in `SetupBakersHook`). The binder decides for each raw entry whether it stays in its pack, is an own text of a prototype type, name, Key2, and Key3, or is dropped; the Engine has no convention of its own. With a binder that reads the type and the prototype id before Key2 and Key3, a project writes:":
+        "Те же тексты могут лежать в любом исходном текстовом файле этого языка, если проект регистрирует привязчик исходных текстов (`TextBakingRules::SetRawTextBinder` через `BakingContext::GetTextRules`, например в `SetupBakersHook`). Привязчик решает для каждой исходной записи, остаётся ли она в своём пакете, является ли собственным текстом прототипа с типом, именем, Key2 и Key3 или отбрасывается; своего соглашения у движка нет. С привязчиком, который читает тип и id прототипа перед Key2 и Key3, проект пишет:",
+    "A bound text of a prototype that the bake profile excludes (`Baking.ExcludeContent`) leaves the bake with its prototype. Text filters (`TextBakingRules::AddTextFilter`) see every entry of every pack written through `BakingContext::WriteTextPack`, together with the excluded content, and leave out what they reject.":
+        "Привязанный текст прототипа, который профиль запекания исключает (`Baking.ExcludeContent`), уходит из сборки вместе с прототипом. Фильтры текстов (`TextBakingRules::AddTextFilter`) видят каждую запись каждого пакета, записываемого через `BakingContext::WriteTextPack`, вместе с исключённым содержимым, и не пропускают отвергнутые.",
+    "`Baking.ProtoTextPacks` maps each prototype type to its text pack as `Type:Pack`; several types may share a pack. Engine defaults:":
+        "`Baking.ProtoTextPacks` сопоставляет каждому типу прототипов его текстовый пакет в виде `Type:Pack`; несколько типов могут делить один пакет. Значения движка по умолчанию:",
     "Language fallback is materialized by the bakers. Runtime lookup reads the selected binary language pack and does not consult the base pack.":
         "Языковой fallback материализуется baker-ами. Runtime lookup читает выбранный бинарный языковой пакет и не обращается к базовому пакету.",
     "## Engine defaults": "## Значения движка по умолчанию",
@@ -723,9 +778,9 @@ RUSSIAN_REPLACEMENTS = {
     "Initial current-language pack loaded by the client.": "Начальный пакет текущего языка, загружаемый клиентом.",
     "Prototype-localized text is authored inside any valid prototype section:":
         "Локализованный текст прототипа задаётся внутри любой допустимой секции прототипа:",
-    "The complete key is the generated pack, prototype id, optional Key2, and optional Key3. Omitting the language selects the first configured BakeLanguages entry.":
-        "Полный ключ состоит из сгенерированного пакета, id прототипа, необязательного Key2 и необязательного Key3. Если язык опущен, выбирается первый настроенный элемент `BakeLanguages`.",
-    "## Generated packs": "## Генерируемые пакеты",
+    "The complete key is the type's text pack, prototype id, optional Key2, and optional Key3. Omitting the language selects the first configured BakeLanguages entry.":
+        "Полный ключ состоит из текстового пакета типа, id прототипа, необязательного Key2 и необязательного Key3. Если язык опущен, выбирается первый настроенный элемент `BakeLanguages`.",
+    "## Prototype text packs": "## Текстовые пакеты прототипов",
     "The generated API reference owns the exact exported signatures. This page explains selection, missing-data behavior, and side availability.":
         "Точными экспортируемыми сигнатурами владеет сгенерированный справочник API. Эта страница описывает выбор, поведение при отсутствии данных и доступность по сторонам.",
     "## Script methods": "## Script-методы",
@@ -743,6 +798,7 @@ RUSSIAN_TABLE_HEADERS = {
     "| Stable ID | Rule | Requirement | Why | Source |":
         "| Стабильный ID | Правило | Требование | Причина | Источник |",
     "| Setting | Source default | Meaning |": "| Настройка | Исходное значение по умолчанию | Смысл |",
+    "| Type | Text pack |": "| Тип | Текстовый пакет |",
     "| Stable ID | Signature | Sides | Behavior | Missing or invalid input | Source |":
         "| Стабильный ID | Сигнатура | Стороны | Поведение | Отсутствующие или некорректные данные | Источник |",
 }

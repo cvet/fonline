@@ -5,7 +5,7 @@ locale: ru
 document_id: legacy-tutorial-entry
 permalink: /Docs/ru/tutorials/first-project.html
 ---
-<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"4ab4bed85f15669c2d9fb976c56292f993f63856c1f95d8bb0112c1149ea2595"} -->
+<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"1fc76dbbc58a38700220e288b526cca2ddcb44dd10488099d0bc59daf6fbed86"} -->
 # Первый headless-проект FOnline
 
 В этом руководстве запускается принадлежащий движку минимальный проект без
@@ -91,7 +91,7 @@ Starter достаточно мал, чтобы просмотреть его з
 
 | Файл | Ответственность |
 |---|---|
-| `Examples/MinimalProject/CMakeLists.txt` | Компонует публичные стадии CMake FOnline и объявляет `RunStarterSmoke`. |
+| `Examples/MinimalProject/CMakeLists.txt` | Компонует публичные стадии CMake FOnline и объявляет `RunStarterSmoke` и `ProvisionStarterChannelKey`. |
 | `Examples/MinimalProject/FOnlineStarter.fomain` | Объявляет минимальные настройки среды выполнения, пакеты ресурсов и детерминированный smoke sub-config. |
 | `Examples/MinimalProject/Scripts/Starter.fos` | Объявляет настройку проекта, подписывается на запуск сервера, выводит маркеры жизненного цикла и запрашивает успешное завершение smoke-теста. |
 | `Examples/MinimalProject/StarterServerExtension.cpp` | Демонстрирует один серверный нативный экспорт в скрипты и один необязательный hook движка. |
@@ -132,6 +132,10 @@ workspace.
 - `[starter-smoke] server timed out`: изучите предшествующий вывод запуска.
   Вероятно, скриптовый callback не запросил завершение или инициализация
   заблокировалась до `Game.OnStart`.
+- `[starter-smoke] missing Workspace/StarterChannel.key`: серверу нужен ключ
+  защищённого канала даже без сети. Выполните `python validate.py` или соберите
+  `RunStarterSmoke`, чтобы цель `ProvisionStarterChannelKey` создала временную
+  пару.
 - Нет маркеров жизненного цикла при нулевом коде завершения: считайте запуск
   неуспешным; `run_starter_smoke.py` отклоняет такой результат.
 

@@ -180,6 +180,8 @@ def test_source_patch_cache_rebuilds_and_republishes_once(tmp_path: Path, monkey
         "patch_runtime_ios_sources",
         "patch_runtime_android_sources",
         "patch_runtime_android_x86_atomics",
+        "patch_runtime_android_offsets_tool",
+        "patch_runtime_android_shim_warnings",
         "patch_runtime_windows_embedded_debug_info",
         "patch_runtime_windows_7_stack_bounds",
         "patch_runtime_windows_suspend_retry",
@@ -200,6 +202,7 @@ def test_source_patch_cache_rebuilds_and_republishes_once(tmp_path: Path, monkey
     expected_patch = (["patch_runtime_browser_asm_compiler", "patch_runtime_browser_zlib_dispatch"] if target == "browser" else
                       ["patch_runtime_linux_signal_actions"] if target == "linux" else
                       ["patch_runtime_android_sources", "patch_runtime_android_x86_atomics",
+                       "patch_runtime_android_offsets_tool", "patch_runtime_android_shim_warnings",
                        "patch_runtime_isa_is_supported_fallback"] if target == "android" else
                       ["patch_runtime_windows_embedded_debug_info", "patch_runtime_windows_7_stack_bounds",
                        "patch_runtime_windows_suspend_retry", "patch_runtime_isa_is_supported_fallback"]
@@ -643,9 +646,63 @@ def test_runtime_revision_uses_a_distinct_ready_marker(tmp_path: Path) -> None:
     _buildtools.setup_mono("windows", "x64", "Release", env)
     env["FO_DOTNET_RUNTIME"] = "v10.0.12"
     _buildtools.setup_mono("windows", "x64", "Release", env)
-    markers = sorted(path.name for path in (tmp_path / "workspace").glob("READY_*"))
     suffix = _buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX
-    assert markers == [f"READY_v10.0.11_windows.x64.Release{suffix}", f"READY_v10.0.12_windows.x64.Release{suffix}"]
+    workspace = tmp_path / "workspace"
+
+    # The published tree now holds the second revision; a marker of the first one left behind would make
+    # a later build of it report the runtime ready and link the other revision
+    assert [path.name for path in workspace.glob("READY_*")] == [f"READY_v10.0.12_windows.x64.Release{suffix}"]
+
+    write_published_runtime(tree, "windows", "first revision again")
+    env["FO_DOTNET_RUNTIME"] = "v10.0.11"
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+    assert [path.name for path in workspace.glob("READY_*")] == [f"READY_v10.0.11_windows.x64.Release{suffix}"]
+    assert (workspace / "output" / "mono" / "windows.x64.Release" / "lib" / "netcoreapp" / "System.Runtime.dll").read_text(encoding="utf-8") == "first revision again"
+
+
+@pytest.mark.parametrize("runtime, other", [("v10.0.11", "v10.0.1"), ("v10.0.1", "v10.0.11")])
+def test_setup_drops_markers_of_other_runtime_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: str, other: str) -> None:
+    tree = make_published_tree(tmp_path / "prebuilt", "windows.x64.Release")
+    env = setup_mono_env(tmp_path, tree)
+    env["FO_DOTNET_RUNTIME"] = runtime
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+    workspace = tmp_path / "workspace"
+    suffix = _buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX
+    for name in (f"CLONED_{other}", f"BUILT_{other}_windows.x64.Release{suffix}", f"READY_{other}_windows.x64.Release{suffix}"):
+        (workspace / name).write_text("", encoding="utf-8")
+
+    (workspace / f"CLONED_{runtime}").write_text("", encoding="utf-8")
+    (workspace / "READY_notes.txt").write_text("keep", encoding="utf-8")
+
+    def refuse_build(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a ready runtime must not be rebuilt")
+
+    monkeypatch.setattr(_buildtools, "build_mono", refuse_build)
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+
+    expected = sorted(("output", "READY_notes.txt", f"CLONED_{runtime}", f"READY_{runtime}_windows.x64.Release{suffix}"))
+    assert sorted(path.name for path in workspace.iterdir()) == expected
+
+
+def test_setup_drops_markers_of_a_retired_source_patch_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tree = make_published_tree(tmp_path / "prebuilt", "windows.x64.Release")
+    env = setup_mono_env(tmp_path, tree)
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+    workspace = tmp_path / "workspace"
+    # A marker written before a source patch changed names a runtime the next rebuild of that patch set replaces
+    retired = workspace / f"READY_v10.0.11_windows.x64.Release{_buildtools.MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info"
+    retired.write_text("", encoding="utf-8")
+    other_target = workspace / f"READY_v10.0.11_linux.x64.Release{_buildtools.MONO_LINUX_SOURCE_MARKER_SUFFIX}"
+    other_target.write_text("", encoding="utf-8")
+
+    def refuse_build(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a ready runtime must not be rebuilt")
+
+    monkeypatch.setattr(_buildtools, "build_mono", refuse_build)
+    _buildtools.setup_mono("windows", "x64", "Release", env)
+
+    names = sorted(path.name for path in workspace.glob("READY_*"))
+    assert names == sorted((other_target.name, f"READY_v10.0.11_windows.x64.Release{_buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX}"))
 
 
 @pytest.mark.parametrize("missing", [None, "corelib", "class_libraries"])

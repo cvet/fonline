@@ -19,6 +19,12 @@ internal static class Native
     }
     public static string GetEntityName(IntPtr entity) => "Player";
     public static long GetEntityId(IntPtr entity) => 12;
+    public static void AcquireEntityReference(IntPtr entity)
+    {
+    }
+    public static void ReleaseEntityReference(IntPtr entity)
+    {
+    }
     public static int FallbackCalls;
     public static bool InvokeScriptFunc(string name, object?[] args)
     {
@@ -199,5 +205,27 @@ public partial struct TextPackKey
         Key1 = key1;
         Key2 = key2;
         Key3 = key3;
+    }
+}
+public delegate void Callback_void_ulong_string(ulong arg0, string arg1);
+public static partial class Game
+{
+    public static bool AgentAvailable { get; set; }
+    public static readonly System.Collections.Generic
+        .Dictionary<string, (string Descriptor, Callback_void_ulong_string? Handler)> RegisteredAgentTools = new();
+    public static readonly System.Collections.Generic.Dictionary<ulong, string> CompletedAgentOperations = new();
+    public static readonly System.Collections.Generic.Dictionary<ulong, string> FailedAgentOperations = new();
+    internal static string AgentCallInfo = "";
+    public static void AgentRegisterTool(string name, string descriptorJson, Callback_void_ulong_string? handler) =>
+        RegisteredAgentTools.Add(name, (descriptorJson, handler));
+    public static void AgentCompleteOperation(ulong operationId,
+                                              string resultJson) => CompletedAgentOperations.Add(operationId,
+                                                                                                 resultJson);
+    public static void AgentFailOperation(ulong operationId, string error) => FailedAgentOperations.Add(operationId,
+                                                                                                        error);
+    public static string AgentGetCallInfo(ulong operationId) => AgentCallInfo;
+    public static bool AgentIsCancelRequested(ulong operationId) => false;
+    public static void AgentReportProgress(ulong operationId, float progress, string message)
+    {
     }
 }

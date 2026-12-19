@@ -323,8 +323,9 @@ if(BUILD_VIEWER)
        ${CMAKE_CURRENT_BINARY_DIR}/ThirdParty/Install/zlib/lib)
 
   if(MSVC)
-    set(ZLIB_LIB_DEBUG "zsd")
-    set(ZLIB_LIB_RELEASE "zs")
+    # (FOnline Patch) zlib's static import library on Windows is libz plus the static and debug suffixes
+    set(ZLIB_LIB_DEBUG "libzsd")
+    set(ZLIB_LIB_RELEASE "libzs")
   elseif(APPLE)
     set(ZLIB_LIB_DEBUG "libz.a")
     set(ZLIB_LIB_RELEASE "libz.a")

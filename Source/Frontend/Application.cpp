@@ -28,6 +28,7 @@ struct Application::Context
     RenderType ActiveRendererType {};
     nptr<RenderTexture> RenderTargetTex {};
     ucolor ClearColor {150, 150, 150, 255};
+    bool MouseGrabNeedsUpdate {};
     vector<unique_ptr<HeadlessWindowStub>> NullWindowStubs {};
     vector<InputEvent> EventsQueue {};
     vector<InputEvent> NextFrameEventsQueue {};
@@ -911,6 +912,10 @@ void Application::SyncMainWindowBackbufferSize()
     if (backbuffer_size.width > 0 && backbuffer_size.height > 0) {
         auto active_renderer {GetActiveRenderer(_ctx)};
         active_renderer->OnResizeWindow(backbuffer_size);
+
+        if (MainWindow._grabbed) {
+            _ctx->MouseGrabNeedsUpdate = true;
+        }
     }
 }
 
@@ -2013,6 +2018,10 @@ void Application::BeginFrame()
         } break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: {
             io.AddFocusEvent(true);
+
+            if (MainWindow._grabbed && SDL_GetWindowFromID(sdl_event.window.windowID) == MainWindow._windowHandle.reinterpret_as<SDL_Window>().get()) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
         } break;
         case SDL_EVENT_WINDOW_FOCUS_LOST: {
             io.AddFocusEvent(false);
@@ -2074,6 +2083,10 @@ void Application::BeginFrame()
                 active_renderer->OnResizeWindow(backbuffer_size);
             }
 
+            if (is_main && MainWindow._grabbed) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
+
             for (ptr<AppWindow> window : copy(_allWindows)) {
                 if ((window->_windowHandle ? window->_windowHandle.reinterpret_as<SDL_Window>() : nullptr) == resized_window) {
                     window->_onWindowSizeChangedDispatcher();
@@ -2091,6 +2104,10 @@ void Application::BeginFrame()
             auto display_id {SDL_GetDisplayForWindow(window.get())};
             auto display_mode {GetSdlDisplayMode(display_id)};
             UpdateMonitorSettings(Settings, display_mode);
+
+            if (MainWindow._grabbed && window == MainWindow._windowHandle.reinterpret_as<SDL_Window>()) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
         } break;
         case SDL_EVENT_QUIT: {
             RequestQuit();
@@ -2126,7 +2143,11 @@ void Application::BeginFrame()
 
         auto main_sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
         FO_VERIFY_AND_THROW(main_sdl_window, "Window handle does not reference a valid SDL window");
-        SDL_SetWindowMouseGrab(main_sdl_window.get(), MainWindow._grabbed);
+
+        if (_ctx->MouseGrabNeedsUpdate) {
+            MainWindow.GrabInput(MainWindow._grabbed);
+            _ctx->MouseGrabNeedsUpdate = false;
+        }
 
 #if FO_WINDOWS || FO_LINUX || FO_MAC
         bool is_app_focused {main_sdl_window == SDL_GetKeyboardFocus()};
@@ -2484,6 +2505,11 @@ void AppWindow::SetScreenSize(isize32 size)
         if (size.width != _app->ScreenState.Size.width || size.height != _app->ScreenState.Size.height) {
             _app->ScreenState.Size.width = size.width;
             _app->ScreenState.Size.height = size.height;
+
+            if (_app->MainWindow._grabbed) {
+                _app->_ctx->MouseGrabNeedsUpdate = true;
+            }
+
             WebRelated::ApplyCanvasLayout(_app->Settings, _app->ScreenState);
             _onScreenSizeChangedDispatcher();
         }
@@ -2690,6 +2716,43 @@ void AppWindow::SetTitle(string_view title)
 
 void AppWindow::GrabInput(bool enable)
 {
+    if (_grabbed == enable && (this != &_app->MainWindow || !_app->_ctx->MouseGrabNeedsUpdate)) {
+        return;
+    }
+
+    if (this == &_app->MainWindow && _app->_ctx->ActiveRendererType != RenderType::Null) {
+        auto sdl_window {ResolveWindowHandle().reinterpret_as<SDL_Window>()};
+        SDL_Rect mouse_rect {};
+
+        if (enable) {
+            auto active_renderer {GetActiveRenderer(_app->_ctx)};
+            irect32 viewport {active_renderer->GetViewPort()};
+            isize32 window_size {};
+            bool have_window_size {SDL_GetWindowSizeInPixels(sdl_window.get(), &window_size.width, &window_size.height)};
+
+            if (have_window_size && viewport != irect32 {{0, 0}, window_size}) {
+                float32_t density {GetSdlWindowPixelDensity(sdl_window)};
+                auto to_window_point {[density](int32_t pixel) { return iround<int32_t>(std::ceil(numeric_cast<float32_t>(pixel) / density)); }};
+
+                // SDL confines the cursor in window coordinates, while the viewport uses backbuffer pixels
+                int32_t left {to_window_point(viewport.x)};
+                int32_t top {to_window_point(viewport.y)};
+                int32_t right {to_window_point(viewport.x + viewport.width)};
+                int32_t bottom {to_window_point(viewport.y + viewport.height)};
+                mouse_rect = {left, top, right - left, bottom - top};
+            }
+        }
+
+        if (!SDL_RectEmpty(&mouse_rect)) {
+            (void)SDL_SetWindowMouseRect(sdl_window.get(), &mouse_rect);
+        }
+        else if (SDL_GetWindowMouseRect(sdl_window.get()) != nullptr) {
+            (void)SDL_SetWindowMouseRect(sdl_window.get(), nullptr);
+        }
+
+        (void)SDL_SetWindowMouseGrab(sdl_window.get(), enable);
+    }
+
     _grabbed = enable;
 }
 

@@ -1567,6 +1567,10 @@ void Vulkan_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
 
     // Process each pass
     for (size_t pass {0}; pass < _passCount; pass++) {
+        if (!IsPassDrawn(pass)) {
+            continue;
+        }
+
         auto prim_type {_usage == EffectUsage::Primitive ? vk_dbuf->PrimType : RenderPrimitiveType::TriangleList};
         size_t prim_index {static_cast<size_t>(prim_type)};
         FO_VERIFY_AND_THROW(prim_index < 5, "Invalid render primitive type");

@@ -133,35 +133,6 @@ auto HasInterthreadListener(uint16_t port) -> bool
     return Interthread->Listeners.contains(port);
 }
 
-auto GetRemoteCallSimpleValueMinWireSize(const BaseTypeDesc& type) -> size_t
-{
-    if (type.IsPrimitive || type.IsEnum) {
-        FO_VERIFY_AND_THROW(type.Size != 0, "Remote call plain argument type has zero size", type.Name);
-        return type.Size;
-    }
-    if (type.IsString || type.IsRefType) {
-        return sizeof(uint32_t);
-    }
-    if (type.IsHashedString) {
-        return sizeof(hstring::hash_t);
-    }
-    if (type.IsStruct) {
-        FO_VERIFY_AND_THROW(type.StructLayout, "Remote call struct layout is null", type.Name);
-
-        size_t min_size {0};
-
-        for (const auto& field : type.StructLayout->Fields) {
-            size_t field_min_size {GetRemoteCallSimpleValueMinWireSize(field.Type)};
-            FO_VERIFY_AND_THROW(field_min_size <= std::numeric_limits<size_t>::max() - min_size, "Remote call struct minimum serialized size overflows", type.Name);
-            min_size += field_min_size;
-        }
-
-        return min_size;
-    }
-
-    throw NotSupportedException("Unsupported simple remote call argument type", type.Name);
-}
-
 FrameBalancer::FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps) :
     _enabled {enabled && (sleep >= 0 || fixed_fps > 0)},
     _sleep {std::chrono::milliseconds {std::max(sleep, 0)}},

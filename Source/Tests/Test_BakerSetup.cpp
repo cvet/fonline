@@ -23,6 +23,7 @@
 #include "ProtoTextBaker.h"
 #include "RawCopyBaker.h"
 #include "ResourceUsage.h"
+#include "SpriteGeometryBaker.h"
 #include "Test_BakerHelpers.h"
 #include "TextBaker.h"
 
@@ -251,6 +252,7 @@ TEST_CASE("BakerSetup")
             string(RawCopyBaker::NAME),
             string(ProtoBaker::NAME),
             string(ImageBaker::NAME),
+            string(SpriteGeometryBaker::NAME),
             string(AudioBaker::NAME),
             string(EffectBaker::NAME),
             string(ProtoTextBaker::NAME),
@@ -268,6 +270,7 @@ TEST_CASE("BakerSetup")
 
         expected_names.emplace_back(string(RawCopyBaker::NAME));
         expected_names.emplace_back(string(ImageBaker::NAME));
+        expected_names.emplace_back(string(SpriteGeometryBaker::NAME));
         expected_names.emplace_back(string(AudioBaker::NAME));
         expected_names.emplace_back(string(EffectBaker::NAME));
         expected_names.emplace_back(string(ProtoBaker::NAME));
@@ -615,6 +618,63 @@ Bakers = {}
     CHECK(fs::remove_dir_tree(temp_dir));
 }
 
+TEST_CASE("BakerDataSourceResolvesEmptyIndexesOfPacksWithoutRoots")
+{
+    // A pack with image or sprite geometry bakers but no matching sources still publishes an empty index that
+    // dependent bakers and engine metadata read through the data source
+    string temp_dir {MakeTempBakerSetupDir("baker_data_source_empty_indexes")};
+    string input_dir {strex(temp_dir).combine_path("input").str()};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+
+    ignore_unused(fs::remove_dir_tree(temp_dir));
+
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Data/plain.json").str(), string_view {"{}"}));
+
+    auto source_time {std::filesystem::file_time_type::clock::now() - std::chrono::minutes {2}};
+    SetBakerSetupFileWriteTime(strex(input_dir).combine_path("Data/plain.json").str(), source_time);
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+
+    auto config {ConfigFile(strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = true
+[ResourcePack]
+Name = Embedded
+InputDirs = input
+IncludePatterns = **/*
+Bakers = {}
+[ResourcePack]
+Name = Geometry
+InputDirs = input
+IncludePatterns = **/*.json
+Bakers = {}
+)",
+        output_dir, ImageBaker::NAME, SpriteGeometryBaker::NAME)
+            .str())};
+
+    settings.ApplyConfigFile(config, temp_dir);
+
+    // Both the first resolution that bakes the empty index and the later one that finds it on disk must succeed
+    for (int32_t pass {0}; pass < 2; pass++) {
+        BakerDataSource data_source {&settings};
+
+        for (string_view path : {"SpriteInfo/Embedded.foinfo", "SpriteGeometry/Geometry.foinfo"}) {
+            size_t size {0};
+            uint64_t write_time {0};
+
+            CHECK(data_source.IsFileExists(path));
+            CHECK_NOTHROW(data_source.GetFileInfo(path, size, write_time));
+            CHECK(write_time != 0);
+
+            auto data {data_source.OpenFile(path, size, write_time)};
+            CHECK(data);
+            CHECK(write_time != 0);
+        }
+    }
+
+    CHECK(fs::remove_dir_tree(temp_dir));
+}
+
 TEST_CASE("BakerMasterRawCopy")
 {
     string temp_dir {MakeTempBakerSetupDir("master_baker_raw_copy")};
@@ -950,6 +1010,63 @@ Bakers = {}
     CHECK_FALSE(fs::exists(strex(output_dir).combine_path("Text/Data/json-keep.json").str()));
 
     CHECK(fs::remove_dir_tree(temp_dir));
+}
+
+TEST_CASE("BakerMasterReportsProgressAndCancels")
+{
+    string temp_dir {MakeTempBakerSetupDir("progress_cancel")};
+    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Data/a.json").str(), string_view {"a"}));
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    auto config {ConfigFile(strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = false
+[ResourcePack]
+Name = First
+InputDirs = input
+Bakers = {}
+[ResourcePack]
+Name = Second
+InputDirs = input
+Bakers = {}
+)",
+        output_dir, RawCopyBaker::NAME, RawCopyBaker::NAME)
+            .str())};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    SECTION("StagesArriveInOrder")
+    {
+        MasterBaker baker {&settings};
+        vector<MasterBakerProgress> stages {};
+        baker.SetProgressCallback([&stages](const MasterBakerProgress& progress) { stages.emplace_back(progress); }, [] {});
+        REQUIRE(baker.BakeAll());
+        CHECK(baker.GetFailureMessage().empty());
+
+        REQUIRE(stages.size() >= 4);
+        CHECK(stages.front().Stage == "prepare");
+        CHECK(stages.front().PacksTotal == 2);
+        CHECK(stages[stages.size() - 2].Stage == "validate");
+        CHECK(stages.back().Stage == "finalize");
+        CHECK(stages.back().PacksDone == 2);
+        CHECK(std::ranges::any_of(stages, [](const MasterBakerProgress& progress) { return progress.Stage == "bake"; }));
+    }
+
+    SECTION("CancelStopsAtTheNextBoundary")
+    {
+        MasterBaker baker {&settings};
+        baker.SetProgressCallback(
+            [&baker](const MasterBakerProgress& progress) {
+                if (progress.Stage == "bake") {
+                    baker.RequestCancel();
+                }
+            },
+            {});
+        CHECK_FALSE(baker.BakeAll());
+        CHECK(baker.GetFailureMessage().find("Baking cancelled on request") != string::npos);
+        CHECK_FALSE(fs::exists(strex(output_dir).combine_path("Resources.build-hash").str()));
+    }
 }
 
 #if FO_ANGELSCRIPT_SCRIPTING
@@ -1475,6 +1592,150 @@ Bakers = RawCopy
     CHECK_FALSE(fs::exists(usage_path));
 }
 
+TEST_CASE("BakerMasterClientTextCollections")
+{
+    string temp_dir {MakeTempBakerSetupDir("master_baker_client_text_collections")};
+    string input_dir {strex(temp_dir).combine_path("input").str()};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string client_output_path {strex(output_dir).combine_path("Core/Core.Dialogs.engl.fotxt-bin").str()};
+    string server_output_path {strex(output_dir).combine_path("Core/Core.Dialogs.engl.fotxt-bin-server").str()};
+    string game_output_path {strex(output_dir).combine_path("Core/Core.Game.engl.fotxt-bin").str()};
+
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"Speech 1 = \"Halt\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"1 = \"Hello wasteland\"\n"}));
+
+    auto bake {[&](string_view client_text_collections) -> nlohmann::json {
+        GlobalSettings settings {true};
+        settings.SetupDefaultSettings();
+
+        ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.BakeLanguages = engl
+Baking.ClientTextCollections = {}
+[ResourcePack]
+Name = Core
+InputDirs = input
+Bakers = {}
+)",
+            output_dir, client_text_collections, TextBaker::NAME)
+                .str()};
+        settings.ApplyConfigFile(config, temp_dir);
+
+        MasterBaker baker {&settings};
+        (void)baker.BakeAll();
+        return ReadBakerSetupReport(output_dir);
+    }};
+
+    REQUIRE(bake("Dialogs Game").at("status") == "success");
+    CHECK(fs::exists(client_output_path));
+    CHECK_FALSE(fs::exists(server_output_path));
+
+    // The texts are unchanged and older than their outputs, so only the recorded selection drops the client copy
+    nlohmann::json report {};
+    report = bake("Game");
+    CHECK(report.at("status") == "success");
+    CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
+    CHECK_FALSE(fs::exists(client_output_path));
+    CHECK(fs::exists(server_output_path));
+    CHECK(fs::exists(game_output_path));
+}
+
+TEST_CASE("BakerMasterExcludedContent")
+{
+    string temp_dir {MakeTempBakerSetupDir("master_baker_excluded_content")};
+    string input_dir {strex(temp_dir).combine_path("input").str()};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string kept_path {strex(input_dir).combine_path("Data/Kept.json").str()};
+    string secret_path {strex(input_dir).combine_path("Dev/Secret.json").str()};
+    string refs_path {strex(input_dir).combine_path("Data/Refs.fopro-bin-server").str()};
+    string kept_output_path {strex(output_dir).combine_path("Core/Data/Kept.json").str()};
+    string secret_output_path {strex(output_dir).combine_path("Core/Dev/Secret.json").str()};
+
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    // A stand-in server pack: its string table is what the closure check reads for references
+    auto write_server_pack {[&](string_view reference) {
+        vector<uint8_t> pack {};
+        data_writer writer {pack};
+        writer.write<uint32_t>(uint32_t {1});
+        writer.write_string(reference);
+        REQUIRE(fs::write_file(refs_path, pack));
+    }};
+
+    auto bake {[&](string_view exclude_content) -> nlohmann::json {
+        GlobalSettings settings {true};
+        settings.SetupDefaultSettings();
+
+        ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.RawCopyFileExtensions = json fopro-bin-server
+Baking.ExcludeContent = {}
+[ResourcePack]
+Name = Core
+InputDirs = input
+Bakers = RawCopy
+)",
+            output_dir, exclude_content)
+                .str()};
+        settings.ApplyConfigFile(config, temp_dir);
+
+        MasterBaker baker {&settings};
+        (void)baker.BakeAll();
+        return ReadBakerSetupReport(output_dir);
+    }};
+
+    REQUIRE(fs::write_file(kept_path, string_view {"kept"}));
+    REQUIRE(fs::write_file(secret_path, string_view {"secret"}));
+
+    SECTION("LeavesMatchedInputsOutOfEveryPack")
+    {
+        write_server_pack("Use|Kept|1");
+
+        nlohmann::json report {};
+        report = bake("input/Dev/**");
+        CHECK(report.at("status") == "success");
+        CHECK(fs::exists(kept_output_path));
+        CHECK_FALSE(fs::exists(secret_output_path));
+    }
+
+    SECTION("RebuildsEverythingWhenTheSelectionChanges")
+    {
+        write_server_pack("Use|Kept|1");
+
+        REQUIRE(bake("input/Dev/**").at("status") == "success");
+        CHECK_FALSE(fs::exists(secret_output_path));
+
+        // The restored file is older than every output, so only the recorded selection can bring it back
+        nlohmann::json report {};
+        report = bake("");
+        CHECK(report.at("status") == "success");
+        CHECK(report.at("mode").at("rebuildReason") == "content_selection_changed");
+        CHECK(fs::exists(secret_output_path));
+    }
+
+    SECTION("RejectsAPatternThatMatchesNothing")
+    {
+        write_server_pack("Use|Kept|1");
+
+        nlohmann::json report {};
+        report = bake("input/Missing/**");
+        CHECK(report.at("status") != "success");
+        CHECK(report.at("failureMessage").get<std::string>().find("matches no resource pack input file") != std::string::npos);
+    }
+
+    SECTION("RejectsIncludedContentThatNamesExcludedContent")
+    {
+        write_server_pack("Use|Secret|1");
+
+        nlohmann::json report {};
+        report = bake("input/Dev/**");
+        CHECK(report.at("status") != "success");
+        CHECK(report.at("failureMessage").get<std::string>().find("references content the profile excludes") != std::string::npos);
+    }
+}
+
 TEST_CASE("BakerMasterResourceFilteringModes")
 {
     string temp_dir {MakeTempBakerSetupDir("master_baker_resource_filtering_modes")};
@@ -1720,16 +1981,21 @@ ClientFile = Client.png
 TEST_CASE("ResourceUsageCollectsInheritedPrototypesAndPlacedMapOverrides")
 {
     BakerTests::TestRig rig {};
-    rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
-    rig.AddBakedFile("Metadata.fometa-mapper", BakerTests::MakeEmptyMetadataBlob());
+
+    // A second resource property lets the derived prototype carry an own reference beside the inherited one
+    auto metadata {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "hstring", "InventoryPicture", "Mutable", "PublicSync", "Persistent", "Resource"}}}})};
+
+    for (string_view role : {"server", "client", "mapper"}) {
+        rig.AddBakedFile(strex("Metadata.fometa-{}", role), metadata);
+    }
+
     rig.AddSourceFile("Items.fopro", R"([ProtoItem]
 $Name = Base
 PicMap = Inherited.png
 [ProtoItem]
 $Name = Derived
 $Parent = Base
-PicInv = Inventory.png
+InventoryPicture = Inventory.png
 )");
     rig.AddSourceFile("Example.fomap", R"([ProtoMap]
 $Name = Example

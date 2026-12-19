@@ -351,6 +351,67 @@ template<typename T>
 static auto ReadModelAnimationRigDataLittleEndian(const_span<uint8_t> data, size_t& read_pos, string_view field, string_view context) -> T;
 static auto ReadModelAnimationRigDataBytes(const_span<uint8_t> data, size_t& read_pos, size_t size, string_view field, string_view context) -> const_span<uint8_t>;
 static auto ReadModelAnimationRigDataString(const_span<uint8_t> data, size_t& read_pos, string_view field, string_view context) -> string;
+static void AppendModelAnimationRigEvents(vector<uint8_t>& data, const_span<ModelAnimationEvent> events, string_view context);
+static auto ReadModelAnimationRigEvents(const_span<uint8_t> data, size_t& read_pos, string_view context) -> vector<ModelAnimationEvent>;
+
+auto IsValidModelAnimationEventToken(string_view value) noexcept -> bool
+{
+    if (value.empty() || !strvex(value).is_valid_utf8()) {
+        return false;
+    }
+
+    for (char value_char : value) {
+        auto code {static_cast<uint8_t>(value_char)};
+
+        if (code <= 0x20 || code == 0x7F || value_char == ':' || value_char == '@' || value_char == ';' || value_char == '|') {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void ValidateModelAnimationEvents(const_span<ModelAnimationEvent> events, float32_t duration, string_view context)
+{
+    if (!std::isfinite(duration) || duration <= 0.0f) {
+        throw ModelAnimationRigDataException("Animation events belong to a clip with an invalid duration", context, duration);
+    }
+    if (events.size() > MODEL_ANIMATION_MAX_CLIP_EVENTS) {
+        throw ModelAnimationRigDataException("Animation clip has too many events", context, events.size(), MODEL_ANIMATION_MAX_CLIP_EVENTS);
+    }
+
+    for (size_t i {0}; i < events.size(); i++) {
+        const ModelAnimationEvent& event {events[i]};
+
+        if (!IsValidModelAnimationEventToken(event.Name)) {
+            throw ModelAnimationRigDataException("Animation event has an invalid name", context, i, event.Name);
+        }
+        if (!event.Bone.empty() && !IsValidModelAnimationEventToken(event.Bone)) {
+            throw ModelAnimationRigDataException("Animation event has an invalid bone name", context, i, event.Name, event.Bone);
+        }
+        if (!std::isfinite(event.Time) || event.Time < 0.0f || event.Time > duration) {
+            throw ModelAnimationRigDataException("Animation event time is outside its clip", context, i, event.Name, event.Time, duration);
+        }
+        if (i != 0 && event.Time < events[i - 1].Time) {
+            throw ModelAnimationRigDataException("Animation events are not ordered by time", context, i, event.Name, event.Time, events[i - 1].Time);
+        }
+    }
+}
+
+auto GetModelAnimationPlaybackEvents(const_span<ModelAnimationEvent> events, float32_t duration, bool reversed) -> vector<ModelAnimationEvent>
+{
+    vector<ModelAnimationEvent> result {events.begin(), events.end()};
+
+    if (reversed) {
+        std::ranges::reverse(result);
+
+        for (ModelAnimationEvent& event : result) {
+            event.Time = std::max(duration - event.Time, 0.0f);
+        }
+    }
+
+    return result;
+}
 
 auto WriteModelAnimationJointRemapPayload(const ModelAnimationJointRemap& remap, string_view context) -> vector<uint8_t>
 {
@@ -521,6 +582,7 @@ auto WriteModelAnimationRigData(const ModelAnimationRigData& rig, string_view co
             string clip_context {static_cast<string&&>(strex("{} clip '{}#{}'", context, clip.Animation.Metadata.SourceAsset, clip.Animation.Metadata.ObjectName))};
             AppendModelAnimationRigArchiveData(result, clip.Animation, clip_context);
             AppendModelAnimationRigArchiveData(result, clip.JointRemap, clip_context);
+            AppendModelAnimationRigEvents(result, clip.Events, clip_context);
         }
     }
     catch (const ModelAnimationArchiveException& ex) {
@@ -577,7 +639,7 @@ auto ReadModelAnimationRigData(const_span<uint8_t> data, string_view context) ->
 
         FO_STRONG_ASSERT(read_pos <= data.size(), "Animation rig-data reader position is outside the input", read_pos, data.size(), context);
         size_t remaining_size {data.size() - read_pos};
-        size_t minimum_clip_bytes {numeric_cast<size_t>(clip_count) * MODEL_ANIMATION_RIG_MIN_ARCHIVE_MANIFEST_SIZE * 2};
+        size_t minimum_clip_bytes {numeric_cast<size_t>(clip_count) * (MODEL_ANIMATION_RIG_MIN_ARCHIVE_MANIFEST_SIZE * 2 + sizeof(uint32_t))};
         size_t minimum_binding_bytes {numeric_cast<size_t>(binding_count) * MODEL_ANIMATION_RIG_BINDING_WIRE_SIZE};
 
         if (minimum_clip_bytes > remaining_size || minimum_binding_bytes > remaining_size - minimum_clip_bytes) {
@@ -590,6 +652,7 @@ auto ReadModelAnimationRigData(const_span<uint8_t> data, string_view context) ->
             ModelAnimationRigClipData& clip {result.Clips.emplace_back()};
             clip.Animation = ReadModelAnimationRigArchiveData(data, read_pos, ModelAnimationArchiveKind::Animation, result.RigSignature, result.CacheSignature, strex("{} clip {} animation", context, i));
             clip.JointRemap = ReadModelAnimationRigArchiveData(data, read_pos, ModelAnimationArchiveKind::JointRemap, result.RigSignature, result.CacheSignature, strex("{} clip {} joint remap", context, i));
+            clip.Events = ReadModelAnimationRigEvents(data, read_pos, strex("{} clip {} events", context, i));
         }
     }
     catch (const ModelAnimationArchiveException& ex) {
@@ -658,6 +721,12 @@ static void ValidateModelAnimationRigData(const ModelAnimationRigData& rig, stri
 
         if (clip.JointRemap.Metadata.ObjectName != expected_remap_name) {
             throw ModelAnimationRigDataException("Animation rig clip has an unexpected remap object name (actual vs expected)", i, context, clip.JointRemap.Metadata.ObjectName, expected_remap_name);
+        }
+
+        // The remap carries the clip duration, which bounds the event times
+        if (!clip.Events.empty()) {
+            ModelAnimationJointRemap remap {ReadModelAnimationJointRemapPayload(clip.JointRemap.Payload, clip_context)};
+            ValidateModelAnimationEvents(clip.Events, remap.Duration, clip_context);
         }
 
         pair<string_view, string_view> identity {clip.Animation.Metadata.SourceAsset, clip.Animation.Metadata.ObjectName};
@@ -830,6 +899,42 @@ static auto ReadModelAnimationRigDataString(const_span<uint8_t> data, size_t& re
     }
 
     read_pos = string_read_pos;
+    return result;
+}
+
+static void AppendModelAnimationRigEvents(vector<uint8_t>& data, const_span<ModelAnimationEvent> events, string_view context)
+{
+    if (events.size() > MODEL_ANIMATION_MAX_CLIP_EVENTS) {
+        throw ModelAnimationRigDataException("Animation clip has too many events", context, events.size(), MODEL_ANIMATION_MAX_CLIP_EVENTS);
+    }
+
+    AppendModelAnimationRigDataLittleEndian(data, numeric_cast<uint32_t>(events.size()));
+
+    for (const ModelAnimationEvent& event : events) {
+        AppendModelAnimationRigDataString(data, event.Name, "event name", context);
+        AppendModelAnimationRigDataString(data, event.Bone, "event bone", context);
+        AppendModelAnimationRigDataLittleEndian(data, std::bit_cast<uint32_t>(event.Time));
+    }
+}
+
+static auto ReadModelAnimationRigEvents(const_span<uint8_t> data, size_t& read_pos, string_view context) -> vector<ModelAnimationEvent>
+{
+    uint32_t event_count {ReadModelAnimationRigDataLittleEndian<uint32_t>(data, read_pos, "event count", context)};
+
+    if (event_count > MODEL_ANIMATION_MAX_CLIP_EVENTS) {
+        throw ModelAnimationRigDataException("Animation clip has too many events", context, event_count, MODEL_ANIMATION_MAX_CLIP_EVENTS);
+    }
+
+    vector<ModelAnimationEvent> result {};
+    result.reserve(event_count);
+
+    for (uint32_t i {0}; i < event_count; i++) {
+        ModelAnimationEvent& event {result.emplace_back()};
+        event.Name = ReadModelAnimationRigDataString(data, read_pos, "event name", context);
+        event.Bone = ReadModelAnimationRigDataString(data, read_pos, "event bone", context);
+        event.Time = std::bit_cast<float32_t>(ReadModelAnimationRigDataLittleEndian<uint32_t>(data, read_pos, "event time", context));
+    }
+
     return result;
 }
 

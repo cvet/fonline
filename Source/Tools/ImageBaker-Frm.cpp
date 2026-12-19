@@ -5,6 +5,7 @@
 
 #if FO_IMAGE_FRM
 
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -87,6 +88,7 @@ static_assert(sizeof(FoPalette) == 1024);
         FO_VERIFY_AND_THROW(frm_count > 0, "Frame count must be positive", frm_count);
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};
@@ -376,6 +378,7 @@ static_assert(sizeof(FoPalette) == 1024);
         FO_VERIFY_AND_THROW(frm_count > 0, "Frame count must be positive", frm_count);
 
         FrameCollection collection {};
+        collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
         int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};
@@ -694,10 +697,10 @@ static_assert(sizeof(FoPalette) == 1024);
         string ext {static_cast<string&&>(strex(fname).get_file_extension())};
         bool is_critter {strvex(fname).starts_with("art/critters/")};
 
-        if (ext == "frm" && is_critter) {
+        if (ext == ResourceExtensions::Frm && is_critter) {
             return strex(fname).lower();
         }
-        if (ext == "fr0") {
+        if (ext == ResourceExtensions::Fr0) {
             return is_critter ? strex("{}.fofrm", strex(fname).erase_file_extension().lower()).str() : strex("{}.frm", strvex(fname).erase_file_extension()).str();
         }
 

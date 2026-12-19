@@ -57,6 +57,20 @@ auto Item::GetMultihexEntries() const noexcept -> nptr<const vector<mpos>>
     return _multihexEntries ? nptr<const vector<mpos>> {&*_multihexEntries} : nullptr;
 }
 
+auto Item::GetFootprintHexes() const -> vector<mpos>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    FO_VERIFY_AND_THROW(GetOwnership() == ItemOwnership::MapHex, "Item is not placed on a map hex", GetId(), GetProtoId());
+
+    vector<mpos> hexes {GetHex()};
+
+    if (_multihexEntries) {
+        hexes.insert(hexes.end(), _multihexEntries->begin(), _multihexEntries->end());
+    }
+
+    return hexes;
+}
+
 auto Item::GetOwnedLock() noexcept -> ptr<EntityLock>
 {
     FO_VALIDATE_ENTITY(NONE);

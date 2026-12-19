@@ -76,6 +76,8 @@ internal static partial class Native
     // running in that window cannot tell a dropped resource from one its owner held until the engine stopped
     private static volatile bool BackendTearingDown;
     private static readonly object CallCompletionGate = new object();
+    private static readonly object ContinuationSignalGate = new object();
+    private static bool ContinuationSignalsClosed;
 
     internal static bool IsBackendTearingDown => BackendTearingDown;
 
@@ -87,6 +89,12 @@ internal static partial class Native
         lock (CallCompletionGate)
         {
             BackendTearingDown = true;
+        }
+
+        // A signal that already read the backend must return before native teardown can destroy it
+        lock (ContinuationSignalGate)
+        {
+            ContinuationSignalsClosed = true;
         }
     }
 
@@ -393,10 +401,13 @@ internal static partial class Native
     // A continuation posted after the engine is gone has no pump left to wake
     internal static void SignalContinuationsReady()
     {
-        IntPtr backend = BoundBackend;
+        lock (ContinuationSignalGate)
+        {
+            IntPtr backend = BoundBackend;
 
-        if (backend != IntPtr.Zero) {
-            SignalContinuationsReadyInternal(backend);
+            if (!ContinuationSignalsClosed && backend != IntPtr.Zero) {
+                SignalContinuationsReadyInternal(backend);
+            }
         }
     }
 
@@ -877,9 +888,32 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.InternalCall)]
     internal static extern IntPtr GetEntityProtoId(IntPtr entityPtr);
 
-    [MethodImpl(MethodImplOptions.InternalCall)]
-    internal static extern void AddRefEntity(IntPtr entityPtr);
+    // A wrapper's reference is counted by the engine that owns the wrapper, which returns what is left at shutdown
+    internal static void AcquireEntityReference(IntPtr entityPtr)
+    {
+        IntPtr backend = BoundBackend;
+        ObjectDisposedException.ThrowIf(backend == IntPtr.Zero, typeof(Native));
 
+        AcquireEntityReferenceInternal(backend, entityPtr);
+    }
+
+    // Unbinding means the engine has taken the remaining references back already
+    internal static void ReleaseEntityReference(IntPtr entityPtr)
+    {
+        IntPtr backend = BoundBackend;
+
+        if (backend != IntPtr.Zero) {
+            ReleaseEntityReferenceInternal(backend, entityPtr);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern void AcquireEntityReferenceInternal(IntPtr backend, IntPtr entityPtr);
+
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern void ReleaseEntityReferenceInternal(IntPtr backend, IntPtr entityPtr);
+
+    // Gives back a reference a native call handed over with its result
     [MethodImpl(MethodImplOptions.InternalCall)]
     internal static extern void ReleaseEntity(IntPtr entityPtr);
 
@@ -1514,7 +1548,7 @@ internal static partial class Native
     // Registers a managed inbound remote-call handler (a [ServerRemoteCall]/[ClientRemoteCall]/[AdminRemoteCall]
     // method) with the engine. The engine matches `name` to the inbound remote-call metadata (subsystem "cs")
     // for this side; if it is inbound here, it wires engine->SetRemoteCallHandler to deserialize the wire args
-    // (shared RemoteCallWire format) and invoke the handler. `paramCount` is the C# method's parameter count
+    // (shared remote-call wire format) and invoke the handler. `paramCount` is the C# method's parameter count
     // (including the leading Player on the server side) for an arity sanity-check. No-op when the name is not
     // inbound on this side (e.g. the opposite side's outbound caller).
     internal static void RegisterRemoteCallHandler(string name, int paramCount, Delegate handler)
@@ -1526,15 +1560,17 @@ internal static partial class Native
     private static extern string? RegisterRemoteCallHandlerInternal(IntPtr backend, string name, int paramCount,
                                                                     Delegate handler);
 
-    // Serializes the boxed args (shared RemoteCallWire format) and sends the named outbound "cs" remote call to
-    // the remote peer via the engine. `caller` is the entity the call is bound to (e.g. the Player).
-    internal static void SendRemoteCall(object? caller, string name, object?[] args)
+    // Serializes the boxed args (shared remote-call wire format) and sends the named outbound "cs" remote call to
+    // the remote peer via the engine. `caller` is the entity the call is bound to (e.g. the Player); with
+    // `toObservers` a server critter caller sends it to the players observing that critter instead of its own
+    internal static void SendRemoteCall(object? caller, string name, object?[] args, bool toObservers)
     {
-        ThrowNativeError(SendRemoteCallInternal(BoundBackend, caller, name, args));
+        ThrowNativeError(SendRemoteCallInternal(BoundBackend, caller, name, args, toObservers));
     }
 
     [MethodImpl(MethodImplOptions.InternalCall)]
-    private static extern string? SendRemoteCallInternal(IntPtr backend, object? caller, string name, object?[] args);
+    private static extern string? SendRemoteCallInternal(IntPtr backend, object? caller, string name, object?[] args,
+                                                         bool toObservers);
 
     // Diagnostic/test: serializes the boxed args and dispatches them through the engine's real inbound
     // remote-call path in-process (no network peer), invoking the registered handler for the named inbound

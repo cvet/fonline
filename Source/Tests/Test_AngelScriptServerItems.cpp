@@ -194,11 +194,13 @@ TEST_CASE("AngelScriptServerCritterLifecycleOperations")
     CHECK(found_cr2 == cr2);
     CHECK(found_cr3 == cr3);
 
-    // Script alive/dead check
-    auto is_alive_func {server->FindFunc<bool, ptr<Critter>>(fn("ServerItemsTest::TestCritterIsAlive"))};
-    REQUIRE(is_alive_func);
-    REQUIRE(is_alive_func.Call(cr1));
-    CHECK(is_alive_func.GetResult() == true);
+    // Scripts read the same player status
+    auto is_controlled_func {server->FindFunc<bool, ptr<Critter>>(fn("ServerItemsTest::TestCritterIsControlledByPlayer"))};
+    REQUIRE(is_controlled_func);
+    REQUIRE(is_controlled_func.Call(cr1));
+    CHECK_FALSE(is_controlled_func.GetResult());
+    REQUIRE(is_controlled_func.Call(cr3));
+    CHECK(is_controlled_func.GetResult());
 
     // Player login allocates persistent ids through the entity manager
     auto player1 {ServerItemsTests::CreateLoggedPlayer(server, "TestPlayer1")};

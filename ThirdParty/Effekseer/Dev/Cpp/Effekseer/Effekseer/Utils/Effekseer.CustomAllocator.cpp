@@ -1,5 +1,7 @@
 ﻿#include "Effekseer.CustomAllocator.h"
 
+#include <stdlib.h> // (FOnline Patch) the aligned allocation paths call stdlib directly
+
 #if defined(__MINGW32__)
 #include <malloc.h>
 #endif
@@ -20,7 +22,7 @@ void InternalFree(void* p, unsigned int size)
 
 void* InternalAlignedMalloc(unsigned int size, unsigned int alignement)
 {
-#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_minor__ < 38
+#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_major__ <= 3 && __EMSCRIPTEN_minor__ < 38 // (FOnline Patch) the fallback is for Emscripten before 3.38; 4.0 and later report minor version 0
 	return malloc(size);
 #elif defined(_WIN32)
 	return _mm_malloc(size, alignement);
@@ -35,7 +37,7 @@ void* InternalAlignedMalloc(unsigned int size, unsigned int alignement)
 
 void InternalAlignedFree(void* p, unsigned int size)
 {
-#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_minor__ < 38
+#if defined(__EMSCRIPTEN__) && __EMSCRIPTEN_major__ <= 3 && __EMSCRIPTEN_minor__ < 38 // (FOnline Patch) the fallback is for Emscripten before 3.38; 4.0 and later report minor version 0
 	free(p);
 #elif defined(_WIN32)
 	_mm_free(p);

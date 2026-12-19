@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-site-publication
 permalink: /Docs/ru/contributing/documentation/site-publication.html
 ---
-<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"c2754705f83a9c6e6ad1d0d8c274dc0c22c11ba28a8eeb226c3f3419bc1fba4b"} -->
+<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"aee10c4a11e1aa0f070ecdb323f9fa7a268f3f743c14d526fe464d4f9130951c"} -->
 # Публикация сайта документации
 
 > Документация движка. Эта страница определяет, как Markdown-корпус FOnline предварительно просматривается, проверяется и публикуется через существующий маршрут GitHub Pages.
@@ -258,9 +258,10 @@ DNS account names, registrar credentials, recovery codes и GitHub credentials �
 Исходный `Docs/documentation-manifest.json` задаёт Ruby `3.3.4`, `github-pages`
 `232` и домен. Подготовка выводит из этих значений
 `Workspace/Documentation/.ruby-version`, `Gemfile` и `CNAME`. CI использует
-`ruby/setup-ruby@v1` с `working-directory: Workspace/Documentation` и кэшем
-Bundler, затем тот же Python-инструмент сборки, что используется локально.
-Дополнительный плагин Jekyll не вводится.
+release `v1` action `ruby/setup-ruby`, закреплённый на полном SHA commit, с
+`working-directory: Workspace/Documentation` и кэшем Bundler, затем тот же
+Python-инструмент сборки, что используется локально. Дополнительный плагин Jekyll
+не вводится.
 
 Проверка браузера использует Node `24.16.0`, Playwright `1.62.0` с Chromium
 `151.0.7922.34` и axe-core `4.12.1`, закреплённые в manifest,
@@ -306,18 +307,20 @@ python -m http.server 4000 --bind 127.0.0.1 --directory Workspace/DocumentationS
 Job `Build documentation site` в `.github/workflows/validate.yml` запускается после быстрых standalone documentation checks. Он:
 
 1. Checkout точной pull-request или push revision.
-2. Запускает `BuildTools/docs_prepare.py`, устанавливает заданные manifest зависимости Ruby/Bundler через `ruby/setup-ruby@v1`, затем выполняет `BuildTools/docs_site_build.py` в `Workspace/DocumentationSite/`.
+2. Запускает `BuildTools/docs_prepare.py`, устанавливает заданные manifest зависимости Ruby/Bundler через закреплённый по SHA action `ruby/setup-ruby`, затем выполняет `BuildTools/docs_site_build.py` в `Workspace/DocumentationSite/`.
 3. Запускает `BuildTools/docs_site_artifact.py` на готовом дереве.
 4. Устанавливает manifest-pinned Node, npm lock, Chromium revision и Linux browser libraries.
 5. Запускает `BuildTools/docs-browser/audit.mjs` на том же дереве.
 6. Загружает отдельные static-validation и browser-validation artifacts с JSON и screenshots.
-7. Загружает `documentation-site-<commit-sha>` через `actions/upload-artifact@v4` на 14 дней.
+7. Загружает `documentation-site-<commit-sha>` через закреплённый по SHA action `actions/upload-artifact` на 14 дней.
+
+Каждый внешний action в `documentation-site` и `documentation-publish` закреплён на полном SHA commit, а точный release tag (`# vX.Y.Z`) записан в inline comment. Берите SHA из upstream tag, а не по памяти или из результатов поиска: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag> refs/tags/<tag>^{}` выводит commit, а для annotated tag закреплять нужно строку с `^{}`. Сохраняйте major-версию release, если обновление не задумано. `BuildTools/docs_validate.py` проверяет формат SHA и комментарий с tag без сети; существование commit он доказать не может, поэтому ошибочный pin проявится только при запуске workflow.
 
 Static post-build gate требует каждый current route и available locale route из `docs-manifest.json#/routing`, проверяет byte-for-byte static AI/search/generated-model endpoints, canonical URLs, HTML language, один `h1`, skip/main landmarks, accessible image/button names, unique IDs, search targets и links к publishable local resources.
 
 Browser gate посещает каждый catalog route в трёх profiles, принадлежащих manifest: desktop при 1440 x 1000 CSS pixels, mobile при 390 x 844 CSS pixels и `zoom-200` при 640 x 512 CSS pixels с device scale factor 2. Последний profile моделирует физический viewport 1280 x 1024 при 200 percent browser zoom и требует compact navigation/reflow contract без mobile user agent. Страница не должна иметь выбранных WCAG 2.2 A/AA axe violations, page/console/request errors, undecoded images, clipped reading column, fixed-header/sidebar overlap или reachable page-level horizontal scroll. Interaction scenarios дополнительно проверяют keyboard skip navigation, English technical/prose search с немедленным фокусом поля запроса и выделением его текста, native-dialog Escape, theme persistence, copy feedback, compact/mobile drawer semantics, focus containment/restoration, Russian search, `html lang`, active locale, все explicit README language pairs, exact paired-route switching, rendering архитектурной схемы и Content Showcase и русский reflow при 200 процентах. Сохраняемые screenshots включают responsive document/navigation states, все Russian README entry points, translated documents, архитектурную схему и материалы Content Showcase для каждого profile, а также `zoom-200-russian-documentation.png` с точным физическим размером 1280 x 1024 без изменения Pages deployment path.
 
-Проверка архитектурной схемы ожидает декодирования изображений до измерения размеров и снятия скриншотов, используя тот же барьер, что и проверка маршрутов. Команда `npm --prefix BuildTools/docs-browser run test:diagram` проверяет задержанную ленивую загрузку SVG и отсутствующее изображение в профилях desktop, mobile и `zoom-200`; отсутствие изображения или ошибка декодирования по-прежнему проваливают аудит.
+Проверка архитектурной схемы ожидает декодирования изображений до измерения размеров и снятия скриншотов, используя тот же барьер, что и проверка маршрутов. Скриншоты взаимодействий снимают страницу целиком или её первые строки, если полный растр превысил бы 134217728 пикселей устройства, как это происходит с длинным changelog; каждая проверка макета по-прежнему охватывает всю страницу, а `clipped_screenshots` в отчёте браузера перечисляет каждый обрезанный снимок с полной и снятой высотой. Команда `npm --prefix BuildTools/docs-browser test` проверяет задержанную ленивую загрузку SVG, отсутствующее изображение и бюджет снимков в профилях desktop, mobile и `zoom-200`; отсутствие изображения или ошибка декодирования по-прежнему проваливают аудит.
 
 Automated axe results покрывают только machine-detectable criteria. Raw incomplete nodes остаются rule-level records с node/route counts и bounded examples. Если `color-contrast` incomplete вызван clipped text в scroll container, harness вычисляет effective colors с alpha composition, применяет WCAG relative-luminance formula и требует 4.5:1 или 3:1 для large text. Failed или unresolvable fallback проваливает route; raw и resolved counts остаются в report. Profile `zoom-200` является детерминированным доказательством reflow, accessibility и screenshot для одного viewport, а не доказательством для каждого браузера, magnifier операционной системы, font override или production rendering difference. Green job не доказывает screen-reader behavior, cognitive accessibility, content clarity или production equivalence. Release review требует keyboard-only и representative assistive-technology checks на landed artifact и production domain.
 

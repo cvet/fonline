@@ -7,9 +7,9 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
+import docs_agent_protocol
 import docs_api
 import docs_api_diff
-import docs_ai_control_protocol
 import docs_ai_delivery
 import docs_ai_eval
 import docs_audio
@@ -63,13 +63,27 @@ ALLOWED_PAGES_SOURCE_STATES = {"pending-admin-verification", "verified"}
 ALLOWED_PAGES_BUILD_TYPES = {"legacy", "workflow"}
 ALLOWED_DNS_STATES = {"public-resolution-confirmed"}
 ALLOWED_DNS_OWNERSHIP_STATES = {"not-observed", "verified"}
-PAGES_BUILD_ACTION = "ruby/setup-ruby@v1"
-SITE_ARTIFACT_ACTION = "actions/upload-artifact@v4"
+PAGES_BUILD_ACTION = "ruby/setup-ruby"
+SITE_ARTIFACT_ACTION = "actions/upload-artifact"
+PAGES_ARTIFACT_ACTION = "actions/upload-pages-artifact"
+PAGES_DEPLOY_ACTION = "actions/deploy-pages"
+PAGES_WORKFLOW_ACTIONS = {
+    "documentation-site": (
+        PAGES_BUILD_ACTION,
+        SITE_ARTIFACT_ACTION,
+        PAGES_ARTIFACT_ACTION,
+    ),
+    "documentation-publish": (PAGES_DEPLOY_ACTION,),
+}
+WORKFLOW_ACTION_USE_RE = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?uses:[ \t]*(?P<target>\S+)(?:[ \t]+#[ \t]*(?P<release>\S+))?")
+FULL_COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
+RELEASE_TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
 PAGES_README_PERMALINKS = {
     "BuildTools/README.md": "/BuildTools/README.html",
     "Docs/README.md": "/Docs/README.html",
     "Examples/MinimalProject/README.md": "/Examples/MinimalProject/README.html",
     "Examples/MinimalMultiplayer/README.md": "/Examples/MinimalMultiplayer/README.html",
+    "Examples/AgentSample/README.md": "/Examples/AgentSample/README.html",
     "Examples/AiControlSample/README.md": "/Examples/AiControlSample/README.html",
     "Source/README.md": "/Source/README.html",
     "Source/Tests/README.md": "/Source/Tests/README.html",
@@ -111,6 +125,50 @@ def _top_level_yaml_scalar(text: str, key: str) -> str | None:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\"", "'"}:
         return value[1:-1]
     return value
+
+
+def _validate_pages_workflow_actions(workflow_text: str, errors: list[str]) -> None:
+    for job_name, required_actions in PAGES_WORKFLOW_ACTIONS.items():
+        job = re.search(
+            rf"(?ms)^  {re.escape(job_name)}:\s*\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*\n|\Z)",
+            workflow_text,
+        )
+        if job is None:
+            errors.append(f"GitHub Pages workflow job is missing: {job_name}")
+            continue
+
+        action_uses = [
+            (match.group("target"), match.group("release"))
+            for match in WORKFLOW_ACTION_USE_RE.finditer(job.group("body"))
+        ]
+        action_targets = [target for target, _ in action_uses]
+        action_names = {
+            target.rpartition("@")[0]
+            for target in action_targets
+            if "@" in target
+        }
+        for required_action in required_actions:
+            if required_action not in action_names:
+                errors.append(
+                    "GitHub Pages validation workflow is missing: "
+                    f"uses: {required_action}@"
+                )
+
+        for target, release in action_uses:
+            if target.startswith("./"):
+                continue
+
+            action_name, separator, revision = target.rpartition("@")
+            if not separator or not action_name or not FULL_COMMIT_SHA_RE.fullmatch(revision):
+                errors.append(
+                    "GitHub Pages workflow action must use a full commit SHA: "
+                    f"{job_name}: {target}"
+                )
+            elif release is None or not RELEASE_TAG_RE.fullmatch(release):
+                errors.append(
+                    "GitHub Pages workflow action must name its pinned release tag in a comment: "
+                    f"{job_name}: {target}"
+                )
 
 
 def _validate_publishing(
@@ -263,18 +321,17 @@ def _validate_publishing(
     else:
         workflow_text = workflow_path.read_text(encoding="utf-8")
         required_workflow_markers = (
-            f"uses: {PAGES_BUILD_ACTION}",
             "working-directory: Workspace/Documentation",
             "BuildTools/docs_site_build.py",
             "BuildTools/docs_site_artifact.py",
             "--site-dir Workspace/DocumentationSite",
             "Workspace/docs-site-artifact-report.json",
-            f"uses: {SITE_ARTIFACT_ACTION}",
             "path: Workspace/DocumentationSite/",
         )
         for marker in required_workflow_markers:
             if marker not in workflow_text:
                 errors.append(f"GitHub Pages validation workflow is missing: {marker}")
+        _validate_pages_workflow_actions(workflow_text, errors)
         lifecycle_test = "BuildTools/tests/test_docs_script_lifecycle.py"
         if lifecycle_test not in workflow_text:
             errors.append(f"documentation script lifecycle workflow is missing: {lifecycle_test}")
@@ -1204,87 +1261,77 @@ def _validate_generated_artifacts(
             if marker not in workflow_text:
                 errors.append(f"documentation video workflow is missing: {marker}")
 
-    ai_control_protocol_reference = generated_artifacts.get(
-        "ai_control_protocol_reference"
-    )
-    if not isinstance(ai_control_protocol_reference, dict):
+    agent_protocol_reference = generated_artifacts.get("agent_protocol_reference")
+    if not isinstance(agent_protocol_reference, dict):
         errors.append(
             "documentation manifest must declare "
-            "generated_artifacts.ai_control_protocol_reference"
+            "generated_artifacts.agent_protocol_reference"
         )
         return
 
-    expected_ai_control_protocol_reference = {
-        "source_manifest": docs_ai_control_protocol.DEFAULT_MANIFEST,
-        "model": docs_ai_control_protocol.DEFAULT_MODEL,
-        "generator": "BuildTools/docs_ai_control_protocol.py",
-        "schema_version": docs_ai_control_protocol.SCHEMA_VERSION,
-        "directory": docs_ai_control_protocol.DEFAULT_OUTPUT_DIR,
-        "paths": list(docs_ai_control_protocol.OUTPUT_PATHS),
-        "reference_client": "BuildTools/ai_control_client.py",
-        "sample": "Examples/AiControlSample",
-        "smoke": "Examples/AiControlSample/run_protocol_smoke.py",
+    expected_agent_protocol_reference = {
+        "source_manifest": docs_agent_protocol.DEFAULT_MANIFEST,
+        "model": docs_agent_protocol.DEFAULT_MODEL,
+        "generator": "BuildTools/docs_agent_protocol.py",
+        "schema_version": docs_agent_protocol.SCHEMA_VERSION,
+        "directory": docs_agent_protocol.DEFAULT_OUTPUT_DIR,
+        "paths": list(docs_agent_protocol.OUTPUT_PATHS),
+        "reference_client": "BuildTools/agent_client.py",
+        "gateway": "BuildTools/agent_mcp",
+        "sample": "Examples/AgentSample",
+        "smoke": "Examples/AgentSample/run_smoke.py",
     }
-    for field, expected in expected_ai_control_protocol_reference.items():
-        if ai_control_protocol_reference.get(field) != expected:
+    for field, expected in expected_agent_protocol_reference.items():
+        if agent_protocol_reference.get(field) != expected:
             errors.append(
-                f"documentation AiControl protocol reference {field} must be {expected}"
+                f"documentation agent protocol reference {field} must be {expected}"
             )
 
     try:
-        rendered_ai_control_protocol_model = (
-            docs_ai_control_protocol.render_ai_control_protocol_model(root)
-        )
-        ai_control_protocol_model = json.loads(rendered_ai_control_protocol_model)
-        rendered_ai_control_protocol_pages = (
-            docs_ai_control_protocol.render_reference_pages(root)
-        )
+        rendered_agent_protocol_model = docs_agent_protocol.render_agent_protocol_model(root)
+        rendered_agent_protocol_pages = docs_agent_protocol.render_reference_pages(root)
     except (OSError, ImportError, json.JSONDecodeError, ValueError) as exception:
         errors.append(
-            "unable to render generated AiControl protocol documentation: "
+            "unable to render generated agent protocol documentation: "
             f"{exception}"
         )
     else:
-        ai_control_protocol_model_path = (
-            root / docs_ai_control_protocol.DEFAULT_MODEL
-        )
-        if not ai_control_protocol_model_path.is_file():
+        agent_protocol_model_path = root / docs_agent_protocol.DEFAULT_MODEL
+        if not agent_protocol_model_path.is_file():
             errors.append(
-                "generated documentation AiControl protocol model is missing: "
-                + docs_ai_control_protocol.DEFAULT_MODEL
+                "generated documentation agent protocol model is missing: "
+                + docs_agent_protocol.DEFAULT_MODEL
             )
-        elif (
-            ai_control_protocol_model_path.read_text(encoding="utf-8")
-            != rendered_ai_control_protocol_model
-        ):
+        elif agent_protocol_model_path.read_text(encoding="utf-8") != rendered_agent_protocol_model:
             errors.append(
-                "generated documentation AiControl protocol model is stale; "
-                "run python BuildTools/docs_ai_control_protocol.py --write"
+                "generated documentation agent protocol model is stale; "
+                "run python BuildTools/docs_agent_protocol.py --write"
             )
-        for page_path, rendered_page in rendered_ai_control_protocol_pages.items():
+        for page_path, rendered_page in rendered_agent_protocol_pages.items():
             output_path = root / page_path
             if not output_path.is_file():
                 errors.append(
-                    "generated documentation AiControl protocol page is missing: "
+                    "generated documentation agent protocol page is missing: "
                     + page_path
                 )
             elif output_path.read_text(encoding="utf-8") != rendered_page:
                 errors.append(
-                    "generated documentation AiControl protocol page is stale: "
+                    "generated documentation agent protocol page is stale: "
                     f"{page_path}; run python "
-                    "BuildTools/docs_ai_control_protocol.py --write"
+                    "BuildTools/docs_agent_protocol.py --write"
                 )
 
     if workflow_path.is_file():
         workflow_text = workflow_path.read_text(encoding="utf-8")
         for marker in (
-            "BuildTools/tests/test_ai_control_protocol.py",
-            "BuildTools/tests/test_docs_ai_control_protocol.py",
-            "BuildTools/docs_ai_control_protocol.py --check",
+            "BuildTools/tests/test_agent_protocol.py",
+            "BuildTools/tests/test_docs_agent_protocol.py",
+            "BuildTools/tests/test_agent_mcp.py",
+            "BuildTools/docs_agent_protocol.py --check",
         ):
             if marker not in workflow_text:
                 errors.append(
-                    "documentation AiControl protocol workflow is missing: "
+                    "documentation agent protocol workflow is missing: "
                     + marker
                 )
 
@@ -2051,7 +2098,7 @@ def _validate_generated_artifacts(
             "font-format": "BuildTools/docs_contract_diff.py",
             "audio": "BuildTools/docs_contract_diff.py",
             "video": "BuildTools/docs_contract_diff.py",
-            "ai-control-protocol": "BuildTools/docs_contract_diff.py",
+            "agent-protocol": "BuildTools/docs_contract_diff.py",
         },
         "source_models": {
             "api": docs_api.DEFAULT_OUTPUT,
@@ -2070,7 +2117,7 @@ def _validate_generated_artifacts(
             "font-format": docs_font_format.DEFAULT_MODEL,
             "audio": docs_audio.DEFAULT_MODEL,
             "video": docs_video.DEFAULT_MODEL,
-            "ai-control-protocol": docs_ai_control_protocol.DEFAULT_MODEL,
+            "agent-protocol": docs_agent_protocol.DEFAULT_MODEL,
         },
         "dispositions": docs_contract_diff.DEFAULT_DISPOSITIONS,
         "schema_version": docs_contract_diff.SCHEMA_VERSION,

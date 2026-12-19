@@ -6,7 +6,10 @@ namespace detail
 		volatile float f = 1e10;
 
 		for(int i = 0; i < 10; ++i)
-			f = f * f; // this will overflow before the for loop terminates
+		{
+			float value = f; // (FOnline Patch) read the volatile once per statement; `f = f * f` is an unsequenced access
+			f = value * value; // this will overflow before the for loop terminates
+		}
 		return f;
 	}
 

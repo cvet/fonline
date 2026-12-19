@@ -62,8 +62,9 @@ documentation.
 - [Prepare a Workstation](how-to/project/workstation-setup.md),
   [Create a Game Repository](how-to/project/create-repository.md), and
   [Troubleshoot Project Setup](troubleshooting/setup.md) cover the first day.
-- [Choose a Script Backend](explanation/scripting-runtime/choosing-a-backend.md) and
-  [Choose How to Represent Game Data](explanation/entity-and-property-model/choosing-a-representation.md)
+- [Choose a Script Backend](explanation/scripting-runtime/choosing-a-backend.md),
+  [Choose How to Represent Game Data](explanation/entity-and-property-model/choosing-a-representation.md) and
+  [Choose How to Build Map Items](explanation/content-pipeline/choosing-item-presentation.md)
   support the early design decisions.
 - [VS Code Workspace](how-to/project/vscode-workspace.md) documents the Engine's
   FOnline Tools and AngelScript debugger extensions and the task graph they read.
@@ -92,6 +93,8 @@ documentation.
   [Model Animation](how-to/content/model-animation.md)
 - [Image and Sprite Formats](how-to/content/image-format.md) and
   [Sprite Root Motion](how-to/content/sprite-root-motion.md)
+- [Choose How to Build Map Items](explanation/content-pipeline/choosing-item-presentation.md)
+  compares items built without and with sprite geometry
 - [Text and Localization](how-to/content/text-and-localization.md)
 - [Effect Format](how-to/content/effect-format.md)
 - [Particle Format and Runtime](how-to/content/particle-format.md)
@@ -139,9 +142,10 @@ balance, quests, dialog content, visual policy, and localization policy.
   [Testing](contributing/testing/index.md), [Debugging](troubleshooting/debugging.md),
   and [Profiling](how-to/quality/profiling.md) route changes to appropriate
   evidence.
-- [AiControl Protocol](how-to/ai-control-protocol.md) and the
-  [runnable protocol sample](../../Examples/AiControlSample/README.md) define the
-  project-neutral automation transport and its security boundary.
+- [Agent Protocol](how-to/agent-protocol.md), the
+  [runnable protocol sample](../../Examples/AgentSample/README.md), and the
+  [MCP gateway](how-to/project/agent-mcp.md) define the Engine agent interface
+  for automation and AI clients and its security boundary.
 
 ## Reference
 

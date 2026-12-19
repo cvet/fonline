@@ -28,6 +28,9 @@ Continue with the [canonical reference](../../en/reference/packages/matrix.md).
 <a id="entry-package-target-particleviewer-d6fc572302"></a>
 - [`entry-package-target-particleviewer-d6fc572302`](../../en/reference/packages/matrix.md#entry-package-target-particleviewer-d6fc572302)
 
+<a id="entry-package-target-geometryviewer-67e4941c11"></a>
+- [`entry-package-target-geometryviewer-67e4941c11`](../../en/reference/packages/matrix.md#entry-package-target-geometryviewer-67e4941c11)
+
 ## Platforms
 
 Continue with the [canonical reference](../../en/reference/packages/matrix.md).

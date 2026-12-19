@@ -35,6 +35,24 @@ TEST_CASE("NetBuffer")
         CHECK(in_overflow_buf.Read<uint32_t>() == 0x12345678u);
     }
 
+    SECTION("OutputLimitRejectsBeforeGrowth")
+    {
+        NetOutBuffer out_buf {2};
+        std::array<uint8_t, 4> admitted {1, 2, 3, 4};
+        uint8_t rejected {5};
+
+        out_buf.SetMaxBufLen(admitted.size());
+        out_buf.Push(admitted);
+
+        CHECK_THROWS_AS(out_buf.Push(&rejected, sizeof(rejected)), NetBufferException);
+        CHECK(out_buf.GetDataSize() == admitted.size());
+        CHECK(std::ranges::equal(out_buf.GetData(), admitted));
+
+        out_buf.SetMaxBufLen(0);
+        CHECK_NOTHROW(out_buf.Push(&rejected, sizeof(rejected)));
+        CHECK(out_buf.GetDataSize() == admitted.size() + sizeof(rejected));
+    }
+
     SECTION("PrimitiveAndStringRoundtrip")
     {
         NetOutBuffer out_buf {8};
@@ -511,6 +529,82 @@ TEST_CASE("NetBufferAdversarial")
         vector<vector<uint8_t>> bad2_out {};
         CHECK_THROWS_AS(bad2_in.ReadPropsData(bad2_out), NetBufferException);
     }
+}
+
+TEST_CASE("NetBufferPromotesOnlyCompletePingsWhilePreservingDeferredFrames")
+{
+    NetOutBuffer output {32};
+    output.StartMsg(NetMessage::RemoteCall);
+    output.Write<int32_t>(11);
+    output.EndMsg();
+    output.StartMsg(NetMessage::Ping);
+    output.Write(false);
+    output.Write<int64_t>(101);
+    output.EndMsg();
+    size_t first_end {output.GetDataSize()};
+    output.StartMsg(NetMessage::RemoteCall);
+    output.Write<int32_t>(22);
+    output.EndMsg();
+    output.StartMsg(NetMessage::Ping);
+    output.Write(true);
+    output.Write<int64_t>(102);
+    output.EndMsg();
+
+    NetInBuffer input {32};
+    auto bytes {output.GetData()};
+    input.AddData(bytes.first(first_end - 1));
+    CHECK_FALSE(input.PromoteQueuedPing());
+    CHECK(input.GetReadPos() == 0);
+
+    input.AddData(bytes.subspan(first_end - 1, bytes.size() - first_end));
+    REQUIRE(input.PromoteQueuedPing());
+    REQUIRE(input.ReadMsg() == NetMessage::Ping);
+    CHECK_FALSE(input.Read<bool>());
+    CHECK(input.Read<int64_t>() == 101);
+    CHECK_FALSE(input.PromoteQueuedPing());
+
+    input.ShrinkReadBuf();
+    input.AddData(bytes.last(1));
+    REQUIRE(input.PromoteQueuedPing());
+    REQUIRE(input.ReadMsg() == NetMessage::Ping);
+    CHECK(input.Read<bool>());
+    CHECK(input.Read<int64_t>() == 102);
+    CHECK_FALSE(input.PromoteQueuedPing());
+
+    REQUIRE(input.ReadMsg() == NetMessage::RemoteCall);
+    CHECK(input.Read<int32_t>() == 11);
+    REQUIRE(input.NeedProcess());
+    REQUIRE(input.ReadMsg() == NetMessage::RemoteCall);
+    CHECK(input.Read<int32_t>() == 22);
+    CHECK_FALSE(input.NeedProcess());
+}
+
+TEST_CASE("NetBufferPingSearchStopsAtAnInvalidHeaderAndResets")
+{
+    NetOutBuffer ping {32};
+    ping.StartMsg(NetMessage::Ping);
+    ping.Write(true);
+    ping.Write<int64_t>(103);
+    ping.EndMsg();
+
+    NetOutBuffer invalid {32};
+    invalid.StartMsg(NetMessage::RemoteCall);
+    invalid.Write<int32_t>(33);
+    invalid.EndMsg();
+    invalid.Write<uint32_t>(0);
+
+    NetInBuffer input {32};
+    input.AddData(invalid.GetData());
+    input.AddData(ping.GetData());
+    CHECK_FALSE(input.PromoteQueuedPing());
+    REQUIRE(input.ReadMsg() == NetMessage::RemoteCall);
+    CHECK(input.Read<int32_t>() == 33);
+    CHECK_THROWS_AS(input.NeedProcess(), UnknownMessageException);
+
+    input.AddData(ping.GetData());
+    REQUIRE(input.PromoteQueuedPing());
+    REQUIRE(input.ReadMsg() == NetMessage::Ping);
+    CHECK_THROWS_AS(input.PromoteQueuedPing(), NetBufferException);
 }
 
 TEST_CASE("NetBufferQueuedFrameDiagnostics", "[rpc-runtime]")
