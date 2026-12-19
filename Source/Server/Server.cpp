@@ -303,6 +303,8 @@ auto ServerEngine::RpcWatchdogJob() -> std::optional<timespan>
 
     nanotime now {nanotime::now()};
 
+    CloseRetiredConnections(now, false);
+
     for (auto& state : states) {
         safe_call([&] { ServerConnection::CheckRuntimeState(state, now); });
     }
@@ -380,6 +382,8 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize == 0 || Settings->ServerNetwork.MaxMessageSize == 0 || Settings->ServerNetwork.MaxBufferedInputSize >= Settings->ServerNetwork.MaxMessageSize, "ServerNetwork.MaxBufferedInputSize must be zero or at least ServerNetwork.MaxMessageSize", Settings->ServerNetwork.MaxBufferedInputSize, Settings->ServerNetwork.MaxMessageSize);
     VerifyInboundRemoteCallLimits();
 
+    NetworkServer::ValidateAdditionalPorts(Settings);
+
     // Every connection runs the secure channel, so a server without its key must not accept anyone
     _channelIdentity.emplace(ParseSecureChannelKey(Settings->ServerNetwork.ChannelSecretKey, SettingNames::ServerNetwork_ChannelSecretKey));
     logging::write("Secure channel public key {}", crypto::format_key(_channelIdentity->GetPublicKey()));
@@ -395,17 +399,27 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     }
 
     auto on_connection {[this](shared_ptr<NetworkServerConnection> net_connection) FO_DEFERRED { OnNewConnection(std::move(net_connection)); }};
-
-    if (Settings->ServerNetwork.EnableUdp) {
-        StartConnectionServer("UDP", [&] { return NetworkServer::StartUdpSocketsServer(Settings, on_connection); });
-    }
+    auto udp_budget {safe_alloc::make_shared<NetworkServer::UdpSessionBudget>()};
+    auto start_endpoint {[&](NetworkServer::Endpoint endpoint) {
+        if (Settings->ServerNetwork.EnableUdp) {
+            StartConnectionServer("UDP", [&] { return NetworkServer::StartUdpSocketsServer(Settings, on_connection, endpoint, udp_budget); });
+        }
 
 #if FO_HAVE_ASIO
-    StartConnectionServer("TCP", [&] { return NetworkServer::StartAsioServer(Settings, on_connection); });
+        StartConnectionServer("TCP", [&] { return NetworkServer::StartAsioServer(Settings, on_connection, endpoint); });
 #endif
 #if FO_HAVE_WEB_SOCKETS
-    StartConnectionServer("WebSockets", [&] { return NetworkServer::StartWebSocketsServer(Settings, on_connection); });
+        if (endpoint == NetworkServer::Endpoint::Primary || Settings->ServerNetwork.AdditionalWebSocketPort != 0) {
+            StartConnectionServer("WebSockets", [&] { return NetworkServer::StartWebSocketsServer(Settings, on_connection, endpoint); });
+        }
 #endif
+    }};
+
+    start_endpoint(NetworkServer::Endpoint::Primary);
+
+    if (Settings->ServerNetwork.AdditionalPort != 0) {
+        start_endpoint(NetworkServer::Endpoint::Additional);
+    }
 
     return std::nullopt;
 }
@@ -1212,6 +1226,7 @@ void ServerEngine::Shutdown()
 
     _shutdownInProgress.store(true, std::memory_order_release);
     _rpcWatchdog.clear();
+    CloseRetiredConnections(nanotime::now(), true);
 
     // Shutdown runs on a caller thread with no SyncContext, so one is stood up here to satisfy the invariant
     // that any entity touch happens under a primary context
@@ -1314,6 +1329,8 @@ void ServerEngine::Shutdown()
         backend->StopEntityFinalizerReleases();
     }
 #endif
+
+    CloseRetiredConnections(nanotime::now(), true);
 
     // Teardown is single-threaded from here, so the whole world is taken into the shutdown context and every
     // remaining stage runs covered
@@ -2606,6 +2623,44 @@ void ServerEngine::StartConnectionServer(string_view what, const function<unique
     }
 }
 
+void ServerEngine::RetireConnection(shared_ptr<ServerConnection> connection)
+{
+    if (!connection->IsGracefulDisconnected() || connection->IsHardDisconnected()) {
+        connection->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+        return;
+    }
+
+    // Keep an explicitly queued disconnect and all earlier messages until the peer closes or the service deadline expires
+    connection->RetireAfterReconnect();
+    nanotime deadline {nanotime::now() + std::chrono::seconds {5}};
+
+    scoped_lock locker {_rpcStatesLocker};
+    _retiringConnections.emplace_back(RetiringConnection {std::move(connection), deadline});
+}
+
+void ServerEngine::CloseRetiredConnections(nanotime now, bool shutdown)
+{
+    vector<shared_ptr<ServerConnection>> closing {};
+
+    {
+        scoped_lock locker {_rpcStatesLocker};
+
+        for (auto it {_retiringConnections.begin()}; it != _retiringConnections.end();) {
+            if (!shutdown && now < it->Deadline && !it->Connection->IsHardDisconnected()) {
+                ++it;
+                continue;
+            }
+
+            closing.emplace_back(std::move(it->Connection));
+            it = _retiringConnections.erase(it);
+        }
+    }
+
+    for (auto& connection : closing) {
+        connection->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+    }
+}
+
 void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_connection)
 {
     FO_TRACE_ZONE(Network);
@@ -2665,6 +2720,11 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
             cur_players = EntityMngr.GetPlayersCount();
             cur_pre_login = _notLoggedInPlayers.size();
             cur_connections = cur_pre_login + cur_players;
+        }
+
+        {
+            scoped_lock locker {_rpcStatesLocker};
+            cur_connections += _retiringConnections.size();
         }
 
         if (!ShouldAcceptConnection(cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections)) {
@@ -3817,7 +3877,11 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
     bool destroy_not_logged_in_after_login {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
-        if (reconnect_swapped && player) {
+        if (not_logged_in_player->IsDestroyed()) {
+            return;
+        }
+
+        if (reconnect_swapped && player && !player->IsDestroyed()) {
             safe_call([&] { player->SwapConnection(not_logged_in_player); });
         }
 
@@ -3897,10 +3961,30 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Existing player was destroyed before reconnect");
         FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed(), "NotLoggedIn player was destroyed before reconnect");
 
-        // Kick previous
+        auto previous {player->HoldConnection()};
+        auto incoming {not_logged_in_player->HoldConnection()};
+        FO_VERIFY_AND_THROW(!incoming->IsHardDisconnected() && !incoming->IsGracefulDisconnected(), "Incoming connection closed before reconnect");
+
+        EventResult before_reconnect {OnPlayerBeforeReconnect.Fire(player, not_logged_in_player)};
+
+        FO_VERIFY_AND_THROW(before_reconnect != EventResult::StopChain, "Player reconnect rejected by OnPlayerBeforeReconnect");
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !player->IsDestroying() && !not_logged_in_player->IsDestroyed() && !not_logged_in_player->IsDestroying(), "Player disappeared during reconnect");
+        ValidateEntityAccess(player);
+        ValidateEntityAccess(not_logged_in_player);
+
+        FO_VERIFY_AND_THROW(player->GetConnection() == previous.get() && not_logged_in_player->GetConnection() == incoming.get() && !not_logged_in_player->GetLoggedIn(), "Connection changed during reconnect");
+        FO_VERIFY_AND_THROW(!incoming->IsHardDisconnected() && !incoming->IsGracefulDisconnected(), "Incoming connection closed during reconnect");
+
+        if (previous->GetServerPort() != incoming->GetServerPort()) {
+            FO_VERIFY_AND_THROW(!player->GetControlledCritter(), "Changing server ports requires detaching the previous critter");
+            player->ResetViewMap();
+        }
+
         player->SwapConnection(not_logged_in_player);
         reconnect_swapped = true;
-        not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+        RetireConnection(std::move(previous));
+
+        auto reconnect_cr {player->GetControlledCritter().try_hold_ref()};
         player->Send_LoginSuccess();
 
         ValidateEntityAccess(player);
@@ -3919,9 +4003,12 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
             throw GenericException("Player reconnect rejected by OnPlayerLogin");
         }
 
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !player->IsDestroying(), "Player disappeared during reconnect login");
+
+        // A newly attached actor received initial information through SwitchPlayerCritter
         auto cr {player->GetControlledCritter()};
 
-        if (cr) {
+        if (cr && player->GetConnection() == incoming.get() && cr == reconnect_cr.get()) {
             SendCritterInitialInfo(cr, nullptr);
         }
 
@@ -4938,7 +5025,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
 
     auto log_stale_update {[&]() { logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id); }};
     auto is_unavailable {[](const auto& target) noexcept -> bool { return !target || target->IsDestroying() || target->IsDestroyed(); }};
-    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed(); }};
+    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed() || player->GetConnection() != connection || connection->IsHardDisconnected() || connection->IsGracefulDisconnected(); }};
     auto ctx {RequireCurrentSyncContext()};
     auto sync_with_player {[&](auto&... targets) {
         small_vector<ptr<ServerEntity>, 4> sync_entities {player, targets.as_ptr()...};
@@ -6154,6 +6241,11 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
 
     auto ctx {RequireCurrentSyncContext()};
     ctx->SyncEntity(player);
+
+    // Sync can drop the previous cover while the account moves to another connection
+    if (player->IsDestroyed() || player->IsDestroying() || player->GetConnection() != connection || connection->IsHardDisconnected() || connection->IsGracefulDisconnected()) {
+        return;
+    }
 
     HandleInboundRemoteCall(remote_call_name, player, remote_call_data, std::move(call.Completion));
 }

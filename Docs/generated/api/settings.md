@@ -1100,6 +1100,12 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 Continue with the [canonical reference](../../en/reference/script-api/settings.md).
 
+<a id="symbol-setting-server-servernetwork-additionalport-59b02b57bb"></a>
+- [`symbol-setting-server-servernetwork-additionalport-59b02b57bb`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-additionalport-59b02b57bb)
+
+<a id="symbol-setting-server-servernetwork-additionalwebsocketport-f842f35226"></a>
+- [`symbol-setting-server-servernetwork-additionalwebsocketport-f842f35226`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-additionalwebsocketport-f842f35226)
+
 <a id="symbol-setting-server-servernetwork-channelsecretkey-6e1d7ccafd"></a>
 - [`symbol-setting-server-servernetwork-channelsecretkey-6e1d7ccafd`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-channelsecretkey-6e1d7ccafd)
 

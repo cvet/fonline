@@ -910,6 +910,10 @@ void ServerConnection::AsyncReceiveData(const_span<uint8_t> buf)
     {
         scoped_lock locker {_inBufLocker};
 
+        if (_retired) {
+            return;
+        }
+
         // A client from before the channel writes its handshake at once, so its first read opens with the plaintext signature
         if (!_inputStarted && buf.size() >= PRE_CHANNEL_SIGNATURE.size() && memory::compare(buf.data(), PRE_CHANNEL_SIGNATURE.data(), PRE_CHANNEL_SIGNATURE.size())) {
             logging::write("Client {}:{} predates the secure channel and is told to install the latest client", _netConnection->GetHost(), _netConnection->GetPort());
@@ -986,6 +990,17 @@ void ServerConnection::GracefulDisconnect()
     _gracefulDisconnected = true;
 
     ServerConnection::OutBufAccessor {make_ptr(this), NetMessage::Disconnect};
+}
+
+void ServerConnection::RetireAfterReconnect()
+{
+    RecordDisconnectReason(DisconnectReason::ReplacedByReconnect);
+    _runtimeState->Stop();
+
+    // The displaced channel stays alive for its last outgoing frames only
+    scoped_lock locker {_inBufLocker};
+    _retired = true;
+    _dataArrivedCallback = {};
 }
 
 void ServerConnection::SetDataArrivedCallback(DataArrivedCallback callback)

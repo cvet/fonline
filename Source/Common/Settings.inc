@@ -94,6 +94,8 @@ SETTING_GROUP_END(Network);
 ///@ ExportSettings Server
 SETTING_GROUP(ServerNetwork, virtual NetworkSettings)
 SETTING(bool, ServerNetwork, DisableNetworking, false); // If true, server networking listeners are not started
+SETTING(int32_t, ServerNetwork, AdditionalPort, 0); // Optional second base port for TCP and enabled UDP listeners, zero disables it
+SETTING(int32_t, ServerNetwork, AdditionalWebSocketPort, 0); // Optional WebSocket listener for AdditionalPort, zero disables it
 SETTING(bool, ServerNetwork, EnableUdp, false); // If true, UDP listener is enabled for native clients
 SETTING(bool, ServerNetwork, RejectUdpConnections, false); // If true, UDP listener silently drops incoming Connect packets so clients fall back to TCP (debug aid)
 SETTING(bool, ServerNetwork, UpdateFilesInMemory, false); // If true, updater files are served from memory, otherwise from disk
@@ -443,4 +445,3 @@ SETTING_GROUP_END(Server);
 #undef SETTING
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
-

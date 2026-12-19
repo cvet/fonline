@@ -411,6 +411,10 @@ The listen ports and the client connect endpoint are configured per transport:
 Each endpoint is configured explicitly: the WebSocket host and port are independent settings, not
 derived from `ServerHost` / `ServerPort`.
 
+A single server can expose a second entry point. Set `ServerNetwork.AdditionalPort` to a distinct base port for TCP and, when `ServerNetwork.EnableUdp` is enabled, UDP at that base plus `Network.UdpPortOffset`. With WebSocket support, `ServerNetwork.AdditionalWebSocketPort` optionally pairs a separate WebSocket listener with the second base port. Both settings default to zero (disabled). A secondary WebSocket listener requires the second base port. Keep TCP and WebSocket ports distinct and all active ports in the 1–65535 range.
+
+Configure each client with the desired endpoint through its usual settings. Server-side `Player.GetServerPort()` identifies the base port even for UDP, WebSocket and pre-login connections. `Player.GetPort()` remains the remote peer port. The interthread connection uses the primary base port. Both endpoints share the server identity, admission hooks, connection limits, source rates, UDP session limits and world. See [live reconnects](../runtime/server.md#live-reconnects) for transfer rules.
+
 Socket diagnostics must not use `std::error_code::message()`, `std::system_error::what()`, `strerror()`,
 or `FormatMessage()` directly because those APIs return text in the host OS locale. Route socket failures
 through `net_sockets::error_text()` instead. It maps common network conditions to stable English names and

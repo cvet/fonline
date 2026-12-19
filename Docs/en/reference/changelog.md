@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-19
 
+### Added
+
+- A server can listen on an additional TCP and UDP endpoint and optionally expose it over WebSocket. Both endpoints share the same world, admission rules and limits. Server scripts can read the accepting endpoint with `Player.GetServerPort()` before login and decide whether to transfer an existing session in `Game.OnPlayerBeforeReconnect`.
+- A displaced connection can finish sending an explicitly queued graceful disconnect. Incoming commands from the previous connection are discarded.
+
+### Migration
+
+- Baseline `2026.1.234-dev` to `2026.1.235-dev`. Regenerate bindings, rebuild all roles and rebake matching metadata. Both `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` default to zero. Existing single-endpoint projects need no configuration changes. To allow reconnects between endpoints, detach the previous critter before the swap and select the new one on login. See [server admission](../explanation/runtime/server.md) and [listener settings](../explanation/authority-and-networking/index.md).
+- No persisted data conversion is required. Wire frames, resource schemas and the central `MigrationRule Version` marker `0.0.98` are unchanged. To roll back, remove uses of the added API and settings and restore the previous matching build and resources.
+
+## 2026.1.234-dev - 2026-12-19
+
 ### Documentation
 
 - Correct generated audio, model and particle contract descriptions. AudioBaker rejects malformed WAV and passthrough Ogg inputs rather than all such inputs. Model documentation includes `AttachParticles` as an active-link creator and distinguishes `Root` without a selected `Layer`, which configures the default link. Particle documentation states the rounded `1000 / Render.Animation3dFPS` update threshold and that `IsPlaying` reflects the selected backend's active state.

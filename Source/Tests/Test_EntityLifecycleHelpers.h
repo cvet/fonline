@@ -27,8 +27,8 @@ namespace EntityLifecycleTests
     public:
         // Plays the client half of the secure channel; the offer waits in the connection until a ServerConnection
         // takes it over, whose answer then opens the channel before any message is written
-        explicit TestNetworkConnection(ptr<ServerNetworkSettings> settings) :
-            NetworkServerConnection(settings),
+        explicit TestNetworkConnection(ptr<ServerNetworkSettings> settings, optional<uint16_t> server_port = std::nullopt) :
+            NetworkServerConnection(settings, server_port.value_or(numeric_cast<uint16_t>(settings->Network.ServerPort))),
             _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
         {
             _host = "Test";
@@ -75,6 +75,10 @@ namespace EntityLifecycleTests
             return index == 0 ? _firstSentTrackedMessage.load(std::memory_order_relaxed) : _secondSentTrackedMessage.load(std::memory_order_relaxed);
         }
 
+        [[nodiscard]] auto ReceivedFinalCall() const noexcept -> bool { return _receivedFinalCall.load(std::memory_order_acquire); }
+
+        void SetSendPaused(bool paused) { _sendPaused.store(paused, std::memory_order_release); }
+
         void Receive(const_span<uint8_t> buf)
         {
             vector<uint8_t> sealed {};
@@ -106,6 +110,10 @@ namespace EntityLifecycleTests
     protected:
         void DispatchImpl() override
         {
+            if (_sendPaused.load(std::memory_order_acquire)) {
+                return;
+            }
+
             // Held across the pull and the decode, so frames are opened in the order the server sealed them
             scoped_lock locker {_clientChannelLocker};
 
@@ -174,6 +182,12 @@ namespace EntityLifecycleTests
                         _sentTimeSyncCount.fetch_add(1, std::memory_order_relaxed);
                     }
 
+                    if (message == NetMessage::Disconnect && _previousMessage == NetMessage::RemoteCall) {
+                        _receivedFinalCall.store(true, std::memory_order_release);
+                    }
+
+                    _previousMessage = message;
+
                     if (message == NetMessage::AddCritter || message == NetMessage::RemoveCritter) {
                         size_t tracked_index {_sentTrackedMessageCount.fetch_add(1, std::memory_order_relaxed)};
                         if (tracked_index == 0) {
@@ -192,6 +206,9 @@ namespace EntityLifecycleTests
         void DisconnectImpl() override { }
 
     private:
+        std::atomic_bool _sendPaused {};
+        std::atomic_bool _receivedFinalCall {};
+        NetMessage _previousMessage {};
         std::atomic<size_t> _sentPacketCount {};
         std::atomic<size_t> _sentAddCritterCount {};
         std::atomic<size_t> _sentRemoveCritterCount {};

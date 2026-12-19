@@ -127,6 +127,7 @@ public:
 
     [[nodiscard]] auto GetHost() const noexcept -> string_view;
     [[nodiscard]] auto GetPort() const noexcept -> uint16_t;
+    [[nodiscard]] auto GetServerPort() const noexcept -> uint16_t { return _netConnection->GetServerPort(); }
     [[nodiscard]] auto IsHardDisconnected() const noexcept -> bool;
     [[nodiscard]] auto IsGracefulDisconnected() const noexcept -> bool;
     [[nodiscard]] auto IsInputRejected() const noexcept -> bool;
@@ -182,6 +183,7 @@ public:
 
     void HardDisconnect(DisconnectReason reason);
     void GracefulDisconnect();
+    void RetireAfterReconnect();
 
 private:
     struct ActivityState
@@ -243,6 +245,7 @@ private:
     UpdateFileTransferState _updateFileTransfer {};
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
+    bool _retired FO_TSA_GUARDED_BY(_inBufLocker) {};
     std::atomic<bool> _inputRejected {};
     std::atomic<int32_t> _hashReportLogs {};
     shared_ptr<RuntimeState> _runtimeState {};

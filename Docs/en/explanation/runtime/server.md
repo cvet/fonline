@@ -350,6 +350,16 @@ Native `EntityManager::LoadCritter(cr_id, for_player, stored_map_id, is_error)` 
 
 `OnPlayerPreProcess(player)` runs once before reading each complete queued message of a logged-in player, with the input-buffer lock released. It does not fire for an empty queue, connection service work or pre-login messages. `StopChain` gracefully disconnects an active connection and stops dispatch; destruction, disconnection or replacement of the player's connection in the callback also stops the pass. Messages already buffered behind the refused message do not reach their handlers. Admission and per-message authorization remain separate hooks; the embedding extension owns its policy.
 
+### Live reconnects
+
+When a candidate passes `OnPlayerPreLogin` and the account already has a live player, the server fires the exported `Game.OnPlayerBeforeReconnect(player, incoming)` before swapping connections. Both players are covered. Their `GetServerPort()` values still describe their original connections. Check all admission conditions first. Returning `StopChain` rejects the candidate. The engine cannot undo side effects of earlier callbacks.
+
+To accept a different base port, call `player.SwitchCritter(null)` under the required entity cover before returning. Otherwise an attached critter blocks the transfer. The engine clears the previous spectator view on a port change. Select the next critter in `OnPlayerLogin`. Reconnecting on the same base port can retain the controlled critter.
+
+To notify the displaced client, queue the notification on `player` and call `player.Disconnect()` in the same synchronous callback. The old channel stops accepting input and can send its queued frames in order until the peer closes or the five-second deadline expires. Network failure can prevent delivery. Without a graceful disconnect request the old channel closes immediately.
+
+The server checks the connection again after acquiring entity cover for incoming remote calls and property writes. A script already running can outlive a reconnect. For work tied to one session, keep a server-side session revision and check it under cover after resuming asynchronous work, even for reconnects on the same port.
+
 ## Entity synchronization and locking
 
 `Server.SingleThreadedLogic` is a fixed opt-out from the concurrent entity-cover

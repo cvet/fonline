@@ -3400,6 +3400,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-player-getport-25f8dff62f"></a>
 - [`symbol-script-method-server-player-getport-25f8dff62f`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-getport-25f8dff62f)
 
+<a id="symbol-script-method-server-player-getserverport-425c67f343"></a>
+- [`symbol-script-method-server-player-getserverport-425c67f343`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-getserverport-425c67f343)
+
 <a id="symbol-script-method-server-player-getviewmaptarget-a8e8ff5359"></a>
 - [`symbol-script-method-server-player-getviewmaptarget-a8e8ff5359`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-getviewmaptarget-a8e8ff5359)
 

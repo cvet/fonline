@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"accc4c90fd0c43dd72eea2dfdefe3aa4a78e816938ebefd174b5d505edb4aa42"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"38c86734136206254b5538fe0448b7391116040fdf2e580aad63b1239798edc0"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -396,6 +396,10 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 - клиент подключает plain TCP/UDP к `ClientNetwork.ServerHost`:`Network.ServerPort`, а WebSocket(S) — к `ClientNetwork.WebSocketHost`:`Network.WebSocketPort`. WebSocket endpoint сохраняет hostname для TLS-сертификата, а TCP/UDP endpoint может быть сырым IP, позволяя native-клиенту не выполнять DNS.
 
 Каждый endpoint задаётся явно: WebSocket host и port независимы и не выводятся из `ServerHost` / `ServerPort`.
+
+Один сервер может предоставить вторую точку входа. Задайте в `ServerNetwork.AdditionalPort` отдельный базовый порт для TCP. Если включён `ServerNetwork.EnableUdp`, порт UDP равен сумме этого порта и `Network.UdpPortOffset`. При поддержке WebSocket настройка `ServerNetwork.AdditionalWebSocketPort` позволяет привязать к этой же точке входа отдельный порт WebSocket. Обе настройки по умолчанию равны нулю и отключены. Для второго порта WebSocket требуется второй базовый порт. Выделяйте разные порты для TCP и WebSocket. Все активные порты должны быть в диапазоне 1–65535.
+
+На каждом клиенте задайте нужную точку входа обычными настройками. Серверный метод `Player.GetServerPort()` определяет базовый порт даже при подключении по UDP или WebSocket и до авторизации. `Player.GetPort()` по-прежнему возвращает порт удалённой стороны. Межпоточное подключение использует основной базовый порт. Обе точки входа используют общую идентичность сервера, проверки допуска, ограничения числа подключений, частоты подключений от источника и числа сеансов UDP, а также общий мир. См. [правила смены подключения](../runtime/server.md#смена-действующего-подключения).
 
 Диагностика socket не должна напрямую использовать `std::error_code::message()`, `std::system_error::what()`, `strerror()` или `FormatMessage()`, поскольку они возвращают текст в локали ОС. Направляйте ошибки через `net_sockets::error_text()`: он сопоставляет частые сетевые состояния стабильным английским именам, всегда сохраняет native category и числовой code, а неизвестное состояние возвращает как `Network error (<category>:<code>)`. Исключение запуска listener также должно добавлять транспорт и порт, чтобы занятый TCP или WebSocket endpoint диагностировался без локализованного системного текста.
 

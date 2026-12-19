@@ -22260,6 +22260,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.232-dev and 2026.1.233-dev, Added and Migration.",
       "compatibility": "Strict inventory consumers must adopt the new digest and use matching application binaries and generated metadata. Existing signatures, persisted data, network messages and the MigrationRule Version marker are unchanged.",
       "owner": "runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.05df0f8587ce3cf3",
+      "baseline_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "current_contract_sha256": "92cf6612fac479188a951c151fab9bd94f324a930d11534e228ef1254b8b8385",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2648 to 2652 symbols. ServerNetwork.AdditionalPort and ServerNetwork.AdditionalWebSocketPort configure a second listener group. Server-side Player.GetServerPort and Game.OnPlayerBeforeReconnect let scripts identify the accepting endpoint and decide whether to transfer an existing session.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Use zero for both new settings in fully enumerated configurations to keep one endpoint. A transfer across base ports requires detaching the previous critter before swapping connections. See Docs/en/explanation/runtime/server.md#live-reconnects and Docs/en/explanation/authority-and-networking/index.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.235-dev, Added and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The existing peer port API is unchanged. Both new settings default to zero. Existing wire frames, persisted data, resource formats and the MigrationRule Version marker are unchanged.",
+      "owner": "runtime"
     }
   ]
 }

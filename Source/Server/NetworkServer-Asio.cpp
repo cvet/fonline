@@ -26,7 +26,7 @@ auto GetAsioErrorText(const std::error_code& error) noexcept -> string
 class NetworkServerConnection_Asio final : public NetworkServerConnection
 {
 public:
-    explicit NetworkServerConnection_Asio(ptr<ServerNetworkSettings> settings, unique_ptr<asio::ip::tcp::socket> socket);
+    explicit NetworkServerConnection_Asio(ptr<ServerNetworkSettings> settings, uint16_t server_port, unique_ptr<asio::ip::tcp::socket> socket);
     NetworkServerConnection_Asio(const NetworkServerConnection_Asio&) = delete;
     NetworkServerConnection_Asio(NetworkServerConnection_Asio&&) noexcept = delete;
     auto operator=(const NetworkServerConnection_Asio&) = delete;
@@ -55,7 +55,7 @@ private:
 class NetworkServer_Asio : public NetworkServer
 {
 public:
-    explicit NetworkServer_Asio(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback);
+    explicit NetworkServer_Asio(ptr<ServerNetworkSettings> settings, uint16_t server_port, NewConnectionCallback callback);
     NetworkServer_Asio(const NetworkServer_Asio&) = delete;
     NetworkServer_Asio(NetworkServer_Asio&&) noexcept = delete;
     auto operator=(const NetworkServer_Asio&) = delete;
@@ -70,28 +70,30 @@ private:
     void AcceptConnection(std::error_code error, unique_ptr<asio::ip::tcp::socket> socket);
 
     ptr<ServerNetworkSettings> _settings;
+    uint16_t _serverPort;
     asio::io_context _context {};
     asio::ip::tcp::acceptor _acceptor;
     NewConnectionCallback _connectionCallback;
     thread _runThread {};
 };
 
-auto NetworkServer::StartAsioServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) -> unique_ptr<NetworkServer>
+auto NetworkServer::StartAsioServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback, Endpoint endpoint) -> unique_ptr<NetworkServer>
 {
     FO_TRACE_ZONE(Network);
 
-    logging::write("Listen TCP connections on port {}", settings->Network.ServerPort);
+    uint16_t server_port {ResolveServerPort(settings, endpoint)};
+    logging::write("Listen TCP connections on port {}", server_port);
 
     try {
-        return safe_alloc::make_unique<NetworkServer_Asio>(settings, std::move(callback));
+        return safe_alloc::make_unique<NetworkServer_Asio>(settings, server_port, std::move(callback));
     }
     catch (const std::system_error& ex) {
-        throw NetworkServerException("Can't listen for TCP connections", settings->Network.ServerPort, GetAsioErrorText(ex.code()));
+        throw NetworkServerException("Can't listen for TCP connections", server_port, GetAsioErrorText(ex.code()));
     }
 }
 
-NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSettings> settings, unique_ptr<asio::ip::tcp::socket> socket) :
-    NetworkServerConnection(settings),
+NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSettings> settings, uint16_t server_port, unique_ptr<asio::ip::tcp::socket> socket) :
+    NetworkServerConnection(settings, server_port),
     _socket {std::move(*socket)}
 {
     std::error_code endpoint_error {};
@@ -230,9 +232,10 @@ void NetworkServerConnection_Asio::DisconnectImpl()
     LogSocketOperationError("close", close_error);
 }
 
-NetworkServer_Asio::NetworkServer_Asio(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) :
+NetworkServer_Asio::NetworkServer_Asio(ptr<ServerNetworkSettings> settings, uint16_t server_port, NewConnectionCallback callback) :
     _settings {settings},
-    _acceptor(_context, asio::ip::tcp::endpoint(asio::ip::tcp::v6(), numeric_cast<uint16_t>(settings->Network.ServerPort))),
+    _serverPort {server_port},
+    _acceptor(_context, asio::ip::tcp::endpoint(asio::ip::tcp::v6(), server_port)),
     _connectionCallback {std::move(callback)}
 {
     AcceptNext();
@@ -279,7 +282,7 @@ void NetworkServer_Asio::AcceptConnection(std::error_code error, unique_ptr<asio
 
     if (!error) {
         try {
-            auto connection {safe_alloc::make_shared<NetworkServerConnection_Asio>(_settings, std::move(socket))};
+            auto connection {safe_alloc::make_shared<NetworkServerConnection_Asio>(_settings, _serverPort, std::move(socket))};
             connection->StartAsyncRead(); // shared_from_this() is not available in constructor so StartRead/NextAsyncRead is called after
 
             if (TrackConnection(connection)) {

@@ -4354,6 +4354,10 @@
           "source_sha256": "8ee3fbb4da996bc616a29bfff19187b69bb947185983be577dd481d5fd6404a3",
           "translation": "Выполняется перед тем, как существо покинет свою группу вне карты."
         },
+        "/symbols/@id=script.event.server.Game.OnPlayerBeforeReconnect/description": {
+          "source_sha256": "6769476000cea8e77994218dc4142ad85adc94bf724a45c2d6240ea04670cdc6",
+          "translation": "Вызывается для обоих игроков до замены действующего соединения. StopChain отклоняет входящий сеанс"
+        },
         "/symbols/@id=script.event.server.Game.OnPlayerCritterSwitched/description": {
           "source_sha256": "cfcca92a5b48d6d5ed72a43f3b4756dca360650711f0ad27ffbdde64429e78a2",
           "translation": "Выполняется после переключения игрока с `prevCr` на `cr` и отправки исходной информации о существе."
@@ -8802,6 +8806,10 @@
           "source_sha256": "0f8e7a2dc2e77508ca5d27533ee25d17324016826fcdeb9a07f9ae35f6510534",
           "translation": "Возвращает порт соединения игрока"
         },
+        "/symbols/@id=script.method.server.Player.GetServerPort/description": {
+          "source_sha256": "97eb6e07046cb138551f98e8db7a6dc84e6c2876f4336af91b67ed899822383b",
+          "translation": "Возвращает базовый порт сервера, принявший подключение, в том числе до авторизации и через UDP или WebSocket"
+        },
         "/symbols/@id=script.method.server.Player.GetViewMapTarget/description": {
           "source_sha256": "e7a4d771038c83b2fd886b962a18a6c707f439a5e3abfa1b20a543f18691a5ad",
           "translation": "Возвращает карту, которую игрок сейчас наблюдает"
@@ -11253,6 +11261,14 @@
         "/symbols/@id=setting.server.Server.WriteHealthFile/description": {
           "source_sha256": "740f5635ac98b8d97e7557efb966c0da71cac5e0624d1ec304eb758ef75271ee",
           "translation": "Если true, записывается health-файл"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.AdditionalPort/description": {
+          "source_sha256": "67bfc42e710beb7f27dd16af689b54260539b217235481131fb125e266cde77f",
+          "translation": "Необязательный второй базовый порт для TCP и включённого UDP. Ноль отключает дополнительную точку входа"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.AdditionalWebSocketPort/description": {
+          "source_sha256": "de6a65118c17850413da82f3f27767193de91ccd0a560611a4e587820370b453",
+          "translation": "Необязательный порт WebSocket для AdditionalPort. Ноль отключает его"
         },
         "/symbols/@id=setting.server.ServerNetwork.ChannelSecretKey/description": {
           "source_sha256": "158252f60f63e426a0b508791371f5c5b44c0243e4a51540a4f702c4de20a019",

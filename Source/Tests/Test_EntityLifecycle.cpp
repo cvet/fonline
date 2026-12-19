@@ -12,6 +12,8 @@ using namespace EntityLifecycleTests;
 
 // Same declaration shape as the other script exports driven directly from native tests
 bool Server_Critter_MapTransfersLocked(ptr<Critter> self);
+int32_t Server_Player_GetServerPort(ptr<Player> self);
+int32_t Server_Player_GetPort(ptr<Player> self);
 map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id);
 
 TEST_CASE("EntityManagerCppApi")
@@ -1386,6 +1388,154 @@ TEST_CASE("PlayerPreLoginAllowsReconnectWithoutDuplicatingTheCritter", "[player]
     CHECK(server->EntityMngr.GetCrittersCount() == 1);
     CHECK(server->EntityMngr.GetCritter(cr->GetId()) == cr);
     CHECK(incoming->IsDestroyed());
+}
+
+TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[player][admission]")
+{
+    int32_t scenario {GENERATE(0, 1, 2, 3, 4)};
+    CAPTURE(scenario);
+
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto original_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings, uint16_t {4030})};
+    auto original {EntityLifecycleTests::CreateLoggedPlayer(server, original_transport, "PortChange").hold_ref()};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), true)};
+    server->SwitchPlayerCritter(original, cr);
+    uint64_t original_revision {original->GetMovementControlRevision()};
+
+    auto next_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings, uint16_t {4040})};
+    auto candidate {CreatePreparedNotLoggedInPlayer(server, next_transport, "PortChange").hold_ref()};
+    CHECK(Server_Player_GetServerPort(candidate) == 4040);
+    CHECK(Server_Player_GetPort(candidate) == 0);
+    CHECK(Server_Player_GetServerPort(original) == 4030);
+
+    int32_t admission_count {};
+    Entity::EventCallbackData admission {};
+    admission.SubscriptionPtr = reinterpret_cast<uintptr_t>(&admission_count);
+    admission.HasExplicitResult = true;
+    admission.Callback = [&](FuncCallData&) {
+        admission_count++;
+        return scenario == 0 ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
+    };
+    server->OnPlayerPreLogin.Subscribe(std::move(admission));
+    auto drop_admission {scope_exit([&]() noexcept { server->OnPlayerPreLogin.Unsubscribe(reinterpret_cast<uintptr_t>(&admission_count)); })};
+
+    int32_t before_count {};
+    Entity::EventCallbackData before {};
+    before.SubscriptionPtr = reinterpret_cast<uintptr_t>(&before_count);
+    before.HasExplicitResult = true;
+    before.Callback = [&](FuncCallData&) {
+        before_count++;
+        CHECK(admission_count == 1);
+        CHECK(Server_Player_GetServerPort(original) == 4030);
+        CHECK(Server_Player_GetServerPort(candidate) == 4040);
+        CHECK(original->GetControlledCritter() == cr);
+
+        if (scenario == 1) {
+            return Entity::EventResult::StopChain;
+        }
+        if (scenario == 2) {
+            candidate->GetConnection()->GracefulDisconnect();
+        }
+        if (scenario == 4) {
+            server->SwitchPlayerCritter(original, nullptr);
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnPlayerBeforeReconnect.Subscribe(std::move(before));
+    auto drop_before {scope_exit([&]() noexcept { server->OnPlayerBeforeReconnect.Unsubscribe(reinterpret_cast<uintptr_t>(&before_count)); })};
+
+    if (scenario == 4) {
+        auto result {server->LoginPlayerToExistentRecord(candidate, original->GetId())};
+        CHECK(result == original);
+        CHECK(Server_Player_GetServerPort(result) == 4040);
+        CHECK_FALSE(result->GetControlledCritter());
+        CHECK(result->GetMovementControlRevision() != original_revision);
+        CHECK(original_transport->IsDisconnected());
+        CHECK_FALSE(next_transport->IsDisconnected());
+    }
+    else {
+        CHECK_THROWS_AS(server->LoginPlayerToExistentRecord(candidate, original->GetId()), BaseEngineException);
+        CHECK(Server_Player_GetServerPort(original) == 4030);
+        CHECK(original->GetControlledCritter() == cr);
+        CHECK(original->GetMovementControlRevision() == original_revision);
+        CHECK_FALSE(original_transport->IsDisconnected());
+    }
+
+    CHECK(admission_count == 1);
+    CHECK(before_count == (scenario == 0 ? 0 : 1));
+    CHECK(next_transport->GetSentMessageCount(NetMessage::AddCritter) == 0);
+    CHECK(server->EntityMngr.GetPlayersCount() == 1);
+}
+
+TEST_CASE("PlayerReconnectDrainsTheDisplacedConnectionWithoutReadingItsCommands", "[player][admission]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto original_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, original_transport, "Handoff").hold_ref()};
+    uint64_t revision {player->GetMovementControlRevision()};
+    original_transport->SetSendPaused(true);
+
+    int32_t before_count {};
+    Entity::EventCallbackData before {};
+    before.SubscriptionPtr = reinterpret_cast<uintptr_t>(&before_count);
+    before.Callback = [&](FuncCallData&) {
+        before_count++;
+
+        // Queue a zero-argument call directly at the wire boundary without requiring a project script
+        {
+            ServerConnection::OutBufAccessor final_call {player->GetConnection(), NetMessage::RemoteCall};
+            final_call->Write<hstring>(server->Hashes.to_hashed_string("FinalNotice"));
+            final_call->Write<int32_t>(0);
+        }
+
+        player->GetConnection()->GracefulDisconnect();
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnPlayerBeforeReconnect.Subscribe(std::move(before));
+    auto drop_before {scope_exit([&]() noexcept { server->OnPlayerBeforeReconnect.Unsubscribe(reinterpret_cast<uintptr_t>(&before_count)); })};
+
+    {
+        auto incoming {CreatePreparedNotLoggedInPlayer(server, "Handoff").hold_ref()};
+        auto original_connection {player->HoldConnection()};
+        auto result {server->LoginPlayerToExistentRecord(incoming, player->GetId())};
+        CHECK(result == player);
+        REQUIRE(before_count == 1);
+        CHECK(result->GetMovementControlRevision() != revision);
+        CHECK(original_connection->GetDisconnectReason() == DisconnectReason::ReplacedByReconnect);
+        CHECK_FALSE(original_connection->IsHardDisconnected());
+        CHECK_FALSE(result->GetConnection()->IsGracefulDisconnected());
+
+        NetOutBuffer late {256};
+        late.StartMsg(NetMessage::Ping);
+        late.Write<bool>(true);
+        late.Write<int64_t>(0);
+        late.EndMsg();
+        original_transport->Receive(late.GetData());
+
+        CHECK(ServerConnection::InBufAccessor {original_connection}->GetBufferedUnreadSize() == 0);
+    }
+
+    // Only the server's drain still owns the displaced channel
+    CHECK_FALSE(original_transport->ReceivedFinalCall());
+    original_transport->SetSendPaused(false);
+    original_transport->Dispatch();
+    CHECK(original_transport->ReceivedFinalCall());
+    CHECK(original_transport->GetSentMessageCount(NetMessage::Disconnect) == 1);
+    original_transport->Disconnect();
+    CHECK_FALSE(player->GetConnection()->IsHardDisconnected());
 }
 
 TEST_CASE("PlayerPreProcessChecksEachQueuedMessageBeforeReadingIt", "[player][admission]")
