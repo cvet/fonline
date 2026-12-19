@@ -11,6 +11,7 @@ using namespace ServerEngineTests;
 
 auto Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, any_t> props) -> ptr<Item>;
 void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr);
+void Server_Critter_LeaveOffMapGroup(ptr<Critter> self);
 
 class BoundaryArgAccessor final : public DataAccessor
 {
@@ -4480,6 +4481,30 @@ TEST_CASE("OffMapGroupRevisionsChangeWithMembershipAndNeverRepeat")
     uint64_t remapped_revision {42};
     CHECK(traveller->GetOffMapGroupIds(remapped_revision).empty());
     CHECK(remapped_revision == 0);
+    CHECK_THROWS_AS(Server_Critter_LeaveOffMapGroup(traveller), ScriptException);
+
+    Server_Critter_TransferToOffMapGroup(traveller, first_leader);
+    auto shared_group {first_leader->GetRawOffMapGroup()};
+    uint64_t shared_revision {};
+    REQUIRE(traveller->GetOffMapGroupIds(shared_revision) == first_joined_ids);
+
+    Server_Critter_LeaveOffMapGroup(traveller);
+
+    uint64_t remaining_revision {};
+    uint64_t solo_revision {};
+    CHECK(first_leader->GetRawOffMapGroup() == shared_group);
+    CHECK(traveller->GetRawOffMapGroup() != shared_group);
+    CHECK(first_leader->GetOffMapGroupIds(remaining_revision) == vector<ident_t> {first_leader->GetId()});
+    CHECK(traveller->GetOffMapGroupIds(solo_revision) == vector<ident_t> {traveller->GetId()});
+    CHECK(remaining_revision != shared_revision);
+    CHECK(solo_revision != shared_revision);
+    CHECK(solo_revision != remaining_revision);
+
+    Server_Critter_LeaveOffMapGroup(traveller);
+
+    uint64_t unchanged_revision {};
+    CHECK(traveller->GetOffMapGroupIds(unchanged_revision) == vector<ident_t> {traveller->GetId()});
+    CHECK(unchanged_revision == solo_revision);
 }
 
 TEST_CASE("ServerEntityIdReserveWaitsForGameLockOutsideRegistry")

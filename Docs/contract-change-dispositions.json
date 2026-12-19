@@ -23244,6 +23244,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-19 / 2026.1.233-dev, Fixed and Migration.",
       "compatibility": "Baked prototype text packs change only for children that define a key in a fallback language without the dependent language; rebake to apply. Stored data, script API, Managed ABI and settings are unchanged.",
       "owner": "localization"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.5629bd8ffb7a0d94",
+      "baseline_contract_sha256": "9e6b5c95b9f09c93c191c8b1a62cba00570dc22bb3f33ef7f6abbb0f2c459c89",
+      "current_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "classification": "breaking",
+      "rationale": "The native inventory gains one server method, Critter.LeaveOffMapGroup, so an off-map member can start a separate group without transferring through a map.",
+      "migration": "Regenerate bindings, rebuild the server and bake resources together. Existing callers need no changes. See Docs/en/explanation/runtime/server.md for coverage and event ordering.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.233-dev, Added and Migration.",
+      "compatibility": "The inventory digest changes. No existing script signature, saved data layout or network message changes. New callers require the matching server and generated script API.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.c230fdf3f7e5a64d",
+      "baseline_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "current_contract_sha256": "db131582c5ef0a29ddf6cf8c9549b222161cad37d14f01a8a70c6f07aa13e215",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from the published 2648 to 2649 symbols with a new InventorySha256. Relative to the published 2026.1.233-dev the merge keeps the preserved local Critter.ReleaseExplicitPersistence and the local Game.SetUserConfig descriptions; the comparator classifies every inventory change as breaking.",
+      "migration": "Apply the published 2026.1.233-dev record, then the Current 2026-12-19 / 2026.1.234-dev Migration notes: regenerate native glue and both script backends, rebuild native roles and rebake resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-19 / 2026.1.234-dev, Migration, and the published 2026.1.233-dev record.",
+      "compatibility": "Existing property indices, ABI and persisted data keep their meaning apart from the changes recorded by the published records. The runtime migration marker is 0.0.99, above the published 0.0.98.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.61650aea5fef05e5",
+      "baseline_contract_sha256": "45c7573b8adab03c1e16860fa8490cdb2be7f561b9121148f4252af3ea109e73",
+      "current_contract_sha256": "db131582c5ef0a29ddf6cf8c9549b222161cad37d14f01a8a70c6f07aa13e215",
+      "classification": "breaking",
+      "rationale": "The central MigrationRule Version marker stays at 99, as in the previous local integration, so the merged build remains distinct from the published 2026.1.233-dev (98) and from the preserved local history (96).",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-19 / 2026.1.234-dev, Migration: rebuild server and clients, regenerate bindings and rebake resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-19 / 2026.1.234-dev, Migration, and the published 2026.1.233-dev record.",
+      "compatibility": "Marker 0.0.99 is shared with the previous local integration; do not mix its binaries or bakes with the published 0.0.98 ones. Managed ABI is unchanged by this integration.",
+      "owner": "engine-runtime-and-scripting"
     }
   ]
 }

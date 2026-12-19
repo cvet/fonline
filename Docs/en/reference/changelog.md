@@ -14,7 +14,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-19
 
-Merge the preserved local engine history with the upstream 2026.1.232-dev update.
+Merge the preserved local engine history with the upstream 2026.1.233-dev update.
 
 ### Added
 
@@ -71,6 +71,17 @@ Merge the preserved local engine history with the upstream 2026.1.232-dev update
 - From the local base of this integration (the local `2026.1.197-dev`, distinct from the published `2026.1.197-dev` record), apply the published 2026.1.197-dev through 2026.1.232-dev records in order. Their settings, prototype text packs, remote-call limits, `SQLite` provider name, agent protocol and other changes need the configuration, content, regeneration and force-rebake steps their own notes require. The combined runtime marker advances to `0.0.99` above the local `0.0.96` and the published `0.0.98`, so neither value is reused for a different build; rebuild every native role, regenerate both script backends and rebake matching assemblies and resources together, and roll back matching binaries and resources together.
 - The local fallback-chain rule of prototype text inheritance now covers the published bound raw entries as well as `$Text` fields: a child's base-language entry hides a parent's overlay of the same key from either source. The published `docs_metadata.py` already reads the bare `cs` hint and rejects a file-name hint, so the local change of that reader is dropped in its favour.
 - `ApplyAppSettingsOverrides` keeps the local preservation of the local configuration from a previous cache location and applies the published saved-language fallback after the saved configuration. `ItemHexView::RefreshAnim` keeps the local staged sprite swap with the published direction, speed and weight. Database panic delivery keeps the local claim-then-deliver split and logs at the published error level. `ClientEngine::HandleOutboundRemoteCall` keeps the local framing through `ClientConnection::QueueRemoteCall` and gains the published owner-audience check. Local tests follow the published `SQLite` provider name and the remote-call metadata layout without the `Limits` trailer. No stored data beyond the published records changes.
+- From the local base of this integration (the local `2026.1.233-dev`, distinct from the published `2026.1.233-dev` record), apply the published 2026.1.233-dev record: regenerate both script backends and rebuild the server before using `Critter.LeaveOffMapGroup()`. The combined runtime marker stays `0.0.99`, above the published `0.0.98`, and no stored data changes.
+
+## 2026.1.233-dev - 2026-12-19
+
+### Added
+
+- Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
+
+### Migration
+
+- No existing call or saved data changes. Regenerate the script bindings and rebuild the server before using the new method. Projects that track trips separately must register the new trip after the split.
 
 ## 2026.1.232-dev - 2026-12-18
 
