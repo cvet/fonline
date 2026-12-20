@@ -128,12 +128,14 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - The Linux `common-packages` host feature installs `ninja-build`, which the native script baker needs whenever the configured generator cannot build C++ modules.
 - Packaging runs `Packaging.CodeSigningHook` on a Windows client native script library before its resource pack seals the bytes, as on the other staged Windows binaries.
 - Managed scripts create a dictionary or a dictionary of lists that the engine hands them through a delegate made once per key and value type, as they already did for lists, instead of a generic type construction and `Activator` on every dictionary property read.
+- An engine build that links a role library compiles its native script modules from the checkout it configures: `CoreLibs` sets `FO_NATIVE_SCRIPT_SOURCE_DIR` to the source directory of the build, so a project that `native-scripts-export` copied from a bake on another host links like one left beside its sources.
 
 ### Fixed
 
 - A flattened 3D model rendered into the sprite atlas now draws in ground bands. Standing objects can cover the parts of the model behind them. Each band retains the lighting of the cropped frame. Direct scene draws and vertical strips of standing items keep their previous behavior.
 - Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
 - The generated entry of a role library names its module context only when the role has modules, so MSVC no longer reports the unused context as warning C4100, which the warnings-as-errors build of the library rejected.
+- `FindScriptFunc` of a native script library finds a script function without a result: the host looked every name up through the registry search that requires a result type, so a `void` signature never matched.
 
 ### Migration
 
