@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5dc6b67043a506393bcc0e415bf455f8cbe9b7ca3f25a7960194ca1dfde4c5f7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"f80110d124df940c3ade75b47cefae89b4d14c74ce7be3cd280c709561c04e60"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -127,6 +127,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Migration Guard читает модули нативных скриптов `.cppm` и `.ixx` паков `Metadata` как скриптовые исходники, как и `MetadataBaker`.
 - Группа хоста Linux `common-packages` устанавливает `ninja-build`, который нужен бейкеру нативных скриптов, когда настроенный генератор не собирает модули C++.
 - Упаковка запускает `Packaging.CodeSigningHook` на клиентской нативной библиотеке скриптов Windows до того, как её resource pack запечатает байты, как и на остальных разложенных binaries Windows.
+- Словарь и словарь списков, которые движок передаёт управляемым скриптам, создаются через делегат, построенный один раз на пару типов ключа и значения, как уже создавались списки, а не построением обобщённого типа и `Activator` при каждом чтении словарного свойства.
 
 ### Исправлено
 

@@ -809,17 +809,40 @@ internal static partial class Native
         return true;
     }
 
+    // Dictionaries reuse one delegate per key and value type for the same reason lists do: every dictionary property
+    // read creates one
+    private static readonly ConcurrentDictionary<(Type, Type), Func<object>> DictionaryFactories =
+        new ConcurrentDictionary<(Type, Type), Func<object>>();
+    private static readonly ConcurrentDictionary<(Type, Type), Func<object>> DictionaryOfListFactories =
+        new ConcurrentDictionary<(Type, Type), Func<object>>();
+
     [CallableByEngine]
     internal static object CreateDictionary(Type keyType, Type valueType)
     {
-        return Activator.CreateInstance(typeof(Dictionary<, >).MakeGenericType(keyType, valueType))!;
+        return DictionaryFactories.GetOrAdd((keyType, valueType),
+                                            static types => MakeDictionaryFactory(types.Item1, types.Item2))();
     }
 
     [CallableByEngine]
     internal static object CreateDictionaryOfList(Type keyType, Type elementType)
     {
-        Type listType = typeof(List<>).MakeGenericType(elementType);
-        return Activator.CreateInstance(typeof(Dictionary<, >).MakeGenericType(keyType, listType))!;
+        return DictionaryOfListFactories.GetOrAdd(
+            (keyType, elementType),
+            static types => MakeDictionaryFactory(types.Item1, typeof(List<>).MakeGenericType(types.Item2)))();
+    }
+
+    private static Func<object> MakeDictionaryFactory(Type keyType, Type valueType)
+    {
+        MethodInfo? create =
+            typeof(Native).GetMethod(nameof(NewDictionary), BindingFlags.Static | BindingFlags.NonPublic);
+        Invariant.Verify(create != null, "The dictionary factory method must exist");
+        return create.MakeGenericMethod(keyType, valueType).CreateDelegate<Func<object>>();
+    }
+
+    private static object NewDictionary<TKey, TValue>()
+        where TKey : notnull
+    {
+        return new Dictionary<TKey, TValue>();
     }
 
     [CallableByEngine]

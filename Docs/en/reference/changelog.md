@@ -127,6 +127,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Migration Guard reads the `.cppm` and `.ixx` native script modules of `Metadata` packs as script sources, as `MetadataBaker` does.
 - The Linux `common-packages` host feature installs `ninja-build`, which the native script baker needs whenever the configured generator cannot build C++ modules.
 - Packaging runs `Packaging.CodeSigningHook` on a Windows client native script library before its resource pack seals the bytes, as on the other staged Windows binaries.
+- Managed scripts create a dictionary or a dictionary of lists that the engine hands them through a delegate made once per key and value type, as they already did for lists, instead of a generic type construction and `Activator` on every dictionary property read.
 
 ### Fixed
 
