@@ -146,8 +146,18 @@ BUILD_TARGETS: dict[str, FlagMap] = {
 }
 
 AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
+# Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
+NATIVE_SCRIPT_GENERATED_DIR_SETTING = 'NativeScript.GeneratedDir'
+NATIVE_SCRIPT_LIBRARY_PLATFORMS = ('linux', 'win32', 'win32-win7', 'win64', 'win64-win7')
+# The sanitizers the engine builds a server with on each host, so a library joins an instrumented process
+NATIVE_SCRIPT_LIBRARY_SANITIZERS = ('address', 'undefined')
+NATIVE_SCRIPT_LIBRARY_CONFIGS = ('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')
 
 MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_SCRIPTING=OFF')
+
+# An embedder that ships the native backend disabled still needs its host side compiled somewhere, or the loader,
+# manifest and baker rot unnoticed. Script libraries are C++20 modules the baker builds in its own CMake project
+NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS = ('-DFO_NATIVE_SCRIPTING=ON',)
 
 VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	**make_validation_target_set('linux', 'linux', COMMON_VALIDATION_TARGET_NAMES),
@@ -166,6 +176,8 @@ VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	'unit-tests-san-thread': make_validation_target('linux', 'unit-tests', 'San_Thread', run_target_name='RunUnitTests'),
 	'win64-unit-tests-san-address': make_validation_target('win64', 'unit-tests', 'San_Address', run_target_name='RunUnitTests'),
 	'code-coverage': make_validation_target('linux', 'code-coverage', 'Debug', compiler_name='gcc', run_target_name='RunCodeCoverage'),
+	'native-scripting-server': make_validation_target('linux', 'server', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
+	'native-scripting-client': make_validation_target('linux', 'client', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'managed-mac-client': make_validation_target('mac', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
 	'managed-ios-simulator-client': make_validation_target('ios', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
 	'managed-ios-device-client': make_validation_target('ios', 'client', 'Release', cmake_args=(*MANAGED_VALIDATION_CMAKE_ARGS, '-DPLATFORM=OS64', '-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO')),
@@ -234,9 +246,10 @@ CI_CA_VAR = 'FO_CI_CA'
 # `TutorialSystem::Point`, funcdef names such as `callback_void`, `hstring[]`).
 # A ternary never ends its true branch at `,`, `)` or `;`; when the candidate is
 # followed by `=` or a call, a lone `:` later in the same statement marks the
-# ternary and the text is left alone
+# ternary and the text is left alone. A literal keyword (`null ? new[] {..} : ..`)
+# never names a type
 _FOS_NULLABLE_GENERIC = r'[A-Za-z][\w:]*<[^<>;?]*(?:<[^<>;?]*>[^<>;?]*)?>'
-_FOS_NULLABLE_TYPE = r'(?:' + _FOS_NULLABLE_GENERIC + r'(?:\[\])?|[A-Za-z_][\w:]*(?:\[\])?)'
+_FOS_NULLABLE_TYPE = r'(?!(?:null|true|false|default)\b)(?:' + _FOS_NULLABLE_GENERIC + r'(?:\[\])?|[A-Za-z_][\w:]*(?:\[\])?)'
 FOS_NULLABLE_SUFFIX_RE = re.compile(
 	r'(?<![.\w])(' + _FOS_NULLABLE_TYPE + r')\s+\?\s+([A-Za-z_]\w*)(\s*(?:[(,)=;]|\[\]))'
 )
@@ -274,7 +287,7 @@ def _fos_collapse_nullable_angle(match: 're.Match[str]', suffix: str) -> str:
 
 LINUX_PACKAGE_GROUPS = {
 	'common-packages': (
-		'13',
+		'14',
 		[
 			'clang-20',
 			'clang-format-20',
@@ -289,6 +302,8 @@ LINUX_PACKAGE_GROUPS = {
 			'php-cli',
 			'wget',
 			'unzip',
+			# The baker hands native script modules to Ninja whenever the configured generator cannot build them
+			'ninja-build',
 		],
 	),
 	'linux-packages': (
@@ -296,12 +311,12 @@ LINUX_PACKAGE_GROUPS = {
 		['libc++-dev', 'libc++abi-dev', 'libx11-dev', 'libxcursor-dev', 'libxrandr-dev', 'libxss-dev', 'libxtst-dev', 'libjack-dev', 'libpulse-dev', 'libasound-dev', 'freeglut3-dev', 'libssl-dev', 'libevent-dev', 'libxi-dev', 'libzstd-dev'],
 	),
 	'web-packages': (
-		'2',
-		['nodejs', 'default-jre'],
+		'3',
+		['nodejs', 'default-jre', 'ninja-build'],
 	),
 	'android-packages': (
-		'3',
-		['openjdk-17-jdk'],
+		'4',
+		['openjdk-17-jdk', 'ninja-build'],
 	),
 	'windows-cross-packages': (
 		'3',
@@ -490,22 +505,19 @@ def make_unix_makefiles_configure_cmd(*args: object) -> list[str]:
 	return ['cmake', '-G', 'Unix Makefiles', *stringify_args(*args)]
 
 
+# A Linux build that links native script roles compiles their C++ modules, which Makefile generators cannot build
+def make_ninja_configure_cmd(*args: object) -> list[str]:
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', *stringify_args(*args)]
+
+
+# Web and Android build with Ninja on every host: a statically linked native script library needs C++ modules,
+# which Makefile generators cannot build
 def make_emsdk_configure_cmd(toolchain_file: Path, *args: object) -> list[str]:
-	configure_cmd = ['cmake', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
 
 
 def make_android_configure_cmd(toolchain_file: str, toolchain_settings: Sequence[str], *args: object) -> list[str]:
-	configure_cmd = ['cmake', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
 
 
 def make_xcode_configure_cmd(cmake_bin: str, *args: object) -> list[str]:
@@ -563,6 +575,7 @@ def resolve_env() -> EnvMap:
 		'FO_WORKSPACE': str(workspace),
 		'FO_OUTPUT': str(output),
 		'FO_BINARY_OUTPUT_POSTFIX': binary_output_postfix,
+		'FO_NATIVE_SCRIPTING_STATIC_ROLES': os.environ.get('FO_NATIVE_SCRIPTING_STATIC_ROLES', ''),
 		'FO_EMSDK': resolve_workspace_emsdk_root(workspace),
 		'FO_EMSCRIPTEN_VERSION': read_first_line(third_party / 'emscripten'),
 		'FO_ANDROID_NDK_VERSION': read_first_line(third_party / 'android-ndk'),
@@ -1299,6 +1312,18 @@ def discover_windows_ninja() -> str:
 				return str(candidate)
 
 	raise SystemExit('ninja not found; install Ninja or Visual Studio CMake tools')
+
+
+def discover_ninja() -> str:
+	if os.name == 'nt':
+		return discover_windows_ninja()
+
+	for name in ('ninja', 'ninja-build'):
+		path = shutil.which(name)
+		if path:
+			return path
+
+	raise SystemExit('ninja not found; install Ninja (the common-packages host feature installs it)')
 
 
 def run_in_emsdk_env(command: Sequence[str], workspace: Path, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> None:
@@ -2329,7 +2354,20 @@ def make_android_toolchain_settings(platform_name: str, env: Mapping[str, str]) 
 		f'-DANDROID_ABI={android_abi}',
 		f'-DANDROID_PLATFORM=android-{env["FO_ANDROID_NATIVE_API_LEVEL_NUMBER"]}',
 		'-DANDROID_STL=c++_static',
+		f'-DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS={resolve_android_clang_scan_deps(env)}',
 	]
+
+
+# The NDK toolchain leaves the module scanner to CMake, which prefers a versioned host clang-scan-deps on PATH to the
+# one beside the NDK compiler; a host scanner of another LLVM build cannot read the precompiled headers of the NDK clang
+def resolve_android_clang_scan_deps(env: Mapping[str, str]) -> str:
+	if os.name == 'nt':
+		host_bin = 'windows-x86_64/bin/clang-scan-deps.exe'
+	elif sys.platform == 'darwin':
+		host_bin = 'darwin-x86_64/bin/clang-scan-deps'
+	else:
+		host_bin = 'linux-x86_64/bin/clang-scan-deps'
+	return to_cmake_path(f'{env["FO_ANDROID_NDK_ROOT"]}/toolchains/llvm/prebuilt/{host_bin}')
 
 
 def make_ios_toolchain_settings(env: Mapping[str, str]) -> list[str]:
@@ -2382,6 +2420,8 @@ def make_platform_configure_cmd(
 	env: Mapping[str, str],
 ) -> list[str]:
 	if platform_name == 'linux':
+		if env.get('FO_NATIVE_SCRIPTING_STATIC_ROLES'):
+			return make_ninja_configure_cmd(*configure_args, to_cmake_path(source_path))
 		return make_unix_makefiles_configure_cmd(*configure_args, to_cmake_path(source_path))
 	if platform_name == 'web':
 		toolchain_file = resolve_emscripten_toolchain(env)
@@ -2510,6 +2550,7 @@ def configure_build(platform_name: str, target_name: str, config: str, env: Mapp
 
 _CMAKE_CACHE_COMPILER_RE = re.compile(r'^(CMAKE_(?:C|CXX)_COMPILER):FILEPATH=(.+)$', re.MULTILINE)
 _CMAKE_CACHE_GENERATOR_RE = re.compile(r'^CMAKE_GENERATOR:INTERNAL=(.+)$', re.MULTILINE)
+_CMAKE_CACHE_HOME_RE = re.compile(r'^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$', re.MULTILINE)
 
 
 def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | None) -> bool:
@@ -2533,6 +2574,16 @@ def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | No
 		if actual and actual != expected:
 			return True
 	return False
+
+
+def _cached_source_mismatch(build_dir: Path, source_dir: Path) -> bool:
+	cache_file = build_dir / 'CMakeCache.txt'
+	if not cache_file.exists():
+		return False
+	match = _CMAKE_CACHE_HOME_RE.search(cache_file.read_text(encoding='utf-8', errors='replace'))
+	if match is None:
+		return False
+	return os.path.normcase(Path(match.group(1).strip()).resolve()) != os.path.normcase(source_dir.resolve())
 
 
 def _cached_generator_mismatch(build_dir: Path, configure_cmd: Sequence[str]) -> bool:
@@ -4308,7 +4359,9 @@ def format_source_text(clang_format: str, path: Path, original: str) -> str:
 	# The result keeps the original line-ending convention and has no BOM; callers decide how to write it
 	formatted = strip_text_bom(run_capture_text([clang_format, str(path)], log_command=False))
 	formatted = ensure_trailing_newline(normalize_line_endings(formatted, detect_line_ending(original)), detect_line_ending(original))
-	if path.suffix == '.fos':
+	# clang-format takes a nullable suffix for a ternary and tears it off its type. The repair predates
+	# the managed switch, so it kept the FOS name, but the syntax it fixes is the same in C#
+	if path.suffix in {'.cs', '.fos'}:
 		formatted = fix_fos_nullable_suffix(formatted)
 	return formatted
 
@@ -4399,6 +4452,128 @@ def build_auxiliary(target: str, config: str, env: Mapping[str, str]) -> None:
 		],
 		cwd=env['FO_PROJECT_ROOT'],
 	)
+
+
+
+def resolve_native_script_target(platform_name: str) -> str:
+	# The `<Platform>-<Arch>` packages and the loader name a library by
+	if platform_name == 'linux':
+		machine = platform.machine().lower()
+		if machine in ('x86_64', 'amd64'):
+			return 'Linux-x64'
+		if machine in ('aarch64', 'arm64'):
+			return 'Linux-arm64'
+		raise SystemExit(f'Native script libraries have no Linux target for this host architecture: {machine}')
+	return f'Windows-{resolve_windows_binary_arch(platform_name)}'
+
+
+def resolve_native_script_project_dir(env: Mapping[str, str]) -> Path:
+	"""Where NativeScriptBaker writes the generated project for the project's main config."""
+	import foconfig
+
+	config_path = discover_fomain(Path(env['FO_PROJECT_ROOT']))
+	parser = foconfig.ConfigParser()
+	parser.loadFromFile(config_path)
+	value = parser.resolveSettings(None).get(NATIVE_SCRIPT_GENERATED_DIR_SETTING, '')
+
+	if NATIVE_SCRIPT_GENERATED_DIR_SETTING in appended_config_keys(config_path) or value.startswith('+') or '$' in value:
+		raise SystemExit(f'{NATIVE_SCRIPT_GENERATED_DIR_SETTING} uses += or a $ substitution, which native-scripts-export does not resolve; pass --project')
+
+	# A relative directory is rooted at the main config; an empty one is GeneratedSource of the toolset build that bakes
+	if not value:
+		return resolve_toolset_build_dir(env) / 'GeneratedSource' / 'NativeScripts'
+
+	generated_dir = Path(value)
+	if not generated_dir.is_absolute():
+		generated_dir = config_path.resolve().parent / generated_dir
+	return generated_dir.resolve()
+
+
+def make_native_script_sanitizer_args(platform_name: str, sanitizer: str) -> list[str]:
+	# The flags extend the toolchain defaults rather than replace them, as the engine's San_* configurations do
+	if platform_name.startswith('win'):
+		if sanitizer != 'address':
+			raise SystemExit(f'MSVC builds no {sanitizer} sanitizer; Windows libraries take address only')
+		# MSVC AddressSanitizer rejects /RTC1 and warns on incremental linking, so those defaults give way
+		return [
+			'-DCMAKE_CXX_FLAGS_INIT=/fsanitize=address',
+			'-DCMAKE_CXX_FLAGS_DEBUG=/Ob0 /Od',
+			'-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/debug /INCREMENTAL:NO',
+			'-DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO=/debug /INCREMENTAL:NO',
+		]
+
+	flags = f'-fsanitize={sanitizer} -fno-omit-frame-pointer'
+	if sanitizer == 'address':
+		flags += ' -fsanitize-address-use-after-return=never'
+	return [f'-DCMAKE_CXX_FLAGS_INIT={flags}', f'-DCMAKE_SHARED_LINKER_FLAGS_INIT=-fsanitize={sanitizer}']
+
+
+def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str], sanitizer: str | None = None, baker: bool = False) -> None:
+	import native_script_libraries
+
+	if platform_name not in NATIVE_SCRIPT_LIBRARY_PLATFORMS:
+		raise SystemExit(f'Native script libraries are not built for {platform_name}: {", ".join(NATIVE_SCRIPT_LIBRARY_PLATFORMS)} load them')
+	if platform_name.startswith('win') and os.name != 'nt':
+		raise SystemExit(f'Native script libraries for {platform_name} need a Windows MSVC build host')
+	if platform_name == 'linux' and not sys.platform.startswith('linux'):
+		raise SystemExit('Native script libraries for linux need a Linux build host')
+
+	project = native_script_libraries.read_project(project_dir)
+	target = resolve_native_script_target(platform_name)
+
+	if not project.roles and not (baker and project.has_baker):
+		raise SystemExit(f'Native script project {project_dir} has no runtime role libraries')
+
+	# A baker of the same sources takes a staged Baker library too, so it bakes without the C++ toolchain
+	if baker and project.has_baker:
+		project = project._replace(roles=(*project.roles, native_script_libraries.BAKER_ROLE))
+
+	# An instrumented build keeps its own tree, because initial flags apply only to a fresh cache
+	build_dir = resolve_workspace_path(env, f'build-{platform_name}-native-scripts' + (f'-san-{sanitizer}' if sanitizer else ''))
+	ensure_dir(build_dir)
+
+	# The modules and the SDK come from this checkout, which holds the sources of the bake that generated the project
+	configure_args = [
+		'-S', to_cmake_path(project_dir),
+		'-B', to_cmake_path(build_dir),
+		'--no-warn-unused-cli',
+		f'-DCMAKE_BUILD_TYPE={config}',
+		f'-DFO_NATIVE_SCRIPT_SOURCE_DIR={to_cmake_path(env["FO_PROJECT_ROOT"])}',
+		f'-DFO_NATIVE_SCRIPT_TARGET={target}',
+		*(make_native_script_sanitizer_args(platform_name, sanitizer) if sanitizer else []),
+	]
+
+	# C++ modules build with Visual Studio and Ninja generators only; Linux uses the compiler of the engine build
+	build_env: EnvMap | None = None
+	if platform_name == 'linux':
+		build_env = make_linux_build_env()
+		configure_cmd = ['cmake', '-G', 'Ninja', f'-DCMAKE_MAKE_PROGRAM={to_cmake_path(discover_ninja())}', *configure_args]
+	else:
+		configure_cmd = make_windows_configure_cmd(platform_name, *configure_args)
+
+	if _cached_generator_mismatch(build_dir, configure_cmd) or _cached_compiler_mismatch(build_dir, build_env):
+		log(f'Reset stale build dir {build_dir} (cached toolchain differs from current configure command)')
+		reset_build_dir(build_dir)
+
+	# One build directory serves every project of the platform, so another project starts it over
+	if _cached_source_mismatch(build_dir, project_dir):
+		log(f'Reset build dir {build_dir} (it was configured for another native script project)')
+		reset_build_dir(build_dir)
+
+	run(configure_cmd, env=build_env)
+	run(['cmake', '--build', build_dir, '--config', config, '--parallel', '--target', *(f'NativeScripts_{role}' for role in project.roles)], env=build_env)
+
+	files = native_script_libraries.collect_built_libraries(build_dir / native_script_libraries.BUILD_OUTPUT_DIRECTORY, project_dir, project, target)
+
+	# A Windows 7 package loads the library into a process that must start there, as the client binaries are checked
+	if platform_name.endswith('-win7'):
+		import check_windows7_imports
+
+		for file in files:
+			if file.source.suffix == '.dll' and (unavailable := check_windows7_imports.check_binary(file.source)):
+				raise SystemExit(f'{file.source} imports functions Windows 7 lacks: ' + ', '.join(f'{item.library}!{item.name}' for item in unavailable))
+
+	native_script_libraries.stage_libraries(project, files, output_dir)
 
 
 MANAGED_PROJECT_NAME_SETTING = 'ManagedScript.ProjectName'
@@ -4557,6 +4732,22 @@ def create_parser() -> argparse.ArgumentParser:
 	auxiliary_parser.add_argument('target', choices=AUXILIARY_BUILD_TARGETS, help='auxiliary tool to build')
 	auxiliary_parser.add_argument('config', nargs='?', choices=['Debug', 'Release'], default='Release', help='build configuration (default: Release)')
 
+	native_scripts_build_parser = subparsers.add_parser('native-scripts-build', help='build the native script libraries of a package target from a generated project of the bake')
+	native_scripts_build_parser.add_argument('platform', choices=NATIVE_SCRIPT_LIBRARY_PLATFORMS, help='engine platform key of the package target')
+	native_scripts_build_parser.add_argument('--project', required=True, type=Path, help='generated native script project of the bake')
+	native_scripts_build_parser.add_argument('--output', required=True, type=Path, help='directory that receives <Pack>/NativeScripts/ as the bake lays it out')
+	native_scripts_build_parser.add_argument('--config', choices=NATIVE_SCRIPT_LIBRARY_CONFIGS, default='RelWithDebInfo', help='CMake build configuration (default: RelWithDebInfo)')
+	native_scripts_build_parser.add_argument('--sanitizer', choices=NATIVE_SCRIPT_LIBRARY_SANITIZERS, help='instrument the libraries for a server built with this sanitizer (Windows: address only)')
+	native_scripts_build_parser.add_argument('--baker', action='store_true', help='also build the Baker library for a baker that takes staged libraries; packages carry none')
+
+	native_scripts_export_parser = subparsers.add_parser('native-scripts-export', help='copy the generated sources of a native script project for a build on another host')
+	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)')
+	native_scripts_export_parser.add_argument('--output', required=True, type=Path, help='directory that receives the project sources')
+
+	native_scripts_install_parser = subparsers.add_parser('native-scripts-install', help='add built native script libraries to a baked output and its resource usage manifest')
+	native_scripts_install_parser.add_argument('--libraries', required=True, action='append', type=Path, help='output directory of native-scripts-build; repeatable')
+	native_scripts_install_parser.add_argument('--baking', required=True, type=Path, help='baked output that holds Resources.usage.json')
+
 	prepare_parser = subparsers.add_parser('prepare-workspace', help='prepare shared workspace parts')
 	prepare_parser.add_argument(
 		'parts',
@@ -4652,6 +4843,21 @@ def main() -> None:
 		return
 	if args.command == 'build-auxiliary':
 		build_auxiliary(args.target, args.config, env)
+		return
+	if args.command == 'native-scripts-build':
+		build_native_script_libraries(args.platform, args.project.resolve(), args.output.resolve(), args.config, env, args.sanitizer, args.baker)
+		return
+	if args.command == 'native-scripts-export':
+		import native_script_libraries
+
+		project_dir = args.project.resolve() if args.project else resolve_native_script_project_dir(env)
+		native_script_libraries.export_project(project_dir, args.output.resolve())
+		return
+	if args.command == 'native-scripts-install':
+		import native_script_libraries
+
+		for libraries_dir in args.libraries:
+			native_script_libraries.install_libraries(libraries_dir.resolve(), args.baking.resolve())
 		return
 	if args.command == 'prepare-workspace':
 		prepare_workspace(args.parts, args.check, env)

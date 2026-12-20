@@ -13,8 +13,6 @@
 
 FO_BEGIN_NAMESPACE
 
-auto CheckItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Item>) -> bool;
-
 Critter::Critter(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoCritter> proto, nptr<const Properties> props) noexcept :
     ServerEntity(engine, id, engine->GetPropertyRegistrar(ENTITY_TYPE_NAME), props ? props : nptr<const Properties> {proto->GetProperties()}, proto->GetProperties()),
     EntityWithProto(proto),
@@ -982,7 +980,7 @@ auto Critter::CanSeeItemOnMap(ptr<const Item> item) const -> bool
 
     auto map {require_refcount_ptr(GetParent<Map>())};
 
-    return CheckItemVisibilityHook(_engine, map, this, item);
+    return _engine->Hooks.CheckItemVisibility(map, this, item);
 }
 
 void Critter::ChangeDir(mdir dir)

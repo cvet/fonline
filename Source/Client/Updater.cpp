@@ -23,7 +23,12 @@ static constexpr string_view StrConnectionFailure {"Connection failure!"};
 static constexpr string_view StrFilesystemError {"File system error!"};
 static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
 static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
+#if FO_WEB
+// The page itself delivers the client, so a reload brings the current one
+static constexpr string_view StrPlatformUnsupported {"Client outdated, please reload the page"};
+#else
 static constexpr string_view StrPlatformUnsupported {"Client outdated, please update via your app store"};
+#endif
 static constexpr string_view StrUpdateFailed {"Client update failed. Please install the latest full client package."};
 static constexpr string_view StrRestartRequired {"Update downloaded. Please restart the client to apply the update."};
 static constexpr string_view StrMetadataMismatch {"Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later."};

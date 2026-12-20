@@ -67,6 +67,7 @@ def make_packager(tmp_path: Path):
     packager.make_embedded_data_for_target = lambda target: b''
     packager.read_config_data = lambda target, embedded=False: (None, b'')
     packager.patch_packaged_binary = lambda *args: None
+    packager.code_signing_hook = lambda: None
     return packager
 
 

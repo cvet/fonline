@@ -433,6 +433,10 @@ def _is_bootstrap_header(rel: str) -> bool:
     if _is_standalone_sample(rel, _STANDALONE_SAMPLE_HEADER):
         return True
 
+    # Script libraries compile the native script SDK without any engine header
+    if _parent(rel) == "Source/Scripting/Native/Sdk":
+        return True
+
     return _parent(rel) == "Source/Essentials"
 
 

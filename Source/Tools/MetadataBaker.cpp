@@ -6,6 +6,10 @@
 #include "MetadataRegistration.h"
 #include "ResourceDefaults.h"
 
+#if FO_NATIVE_SCRIPTING
+#include "NativeScriptBaker.h"
+#endif
+
 FO_BEGIN_NAMESPACE
 
 MetadataBaker::MetadataBaker(shared_ptr<BakingContext> ctx) :
@@ -32,7 +36,14 @@ void MetadataBaker::BakeFiles(const FileCollection& files, string_view target_pa
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != ResourceExtensions::Fos && ext != ResourceExtensions::Cs) {
+        bool is_script {ext == ResourceExtensions::Fos || ext == ResourceExtensions::Cs};
+
+#if FO_NATIVE_SCRIPTING
+        // Native script modules declare metadata with the same tags as the script backends
+        is_script = is_script || ResourceExtensions::IsNativeScriptModule(file_header.GetPath());
+#endif
+
+        if (!is_script) {
             continue;
         }
 
@@ -117,6 +128,28 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
 
     TagsParsingContext ctx {.Target = target};
     ctx.ResultTags[METADATA_TARGET_SECTION].emplace_back(vector<string> {string(target)});
+
+#if FO_NATIVE_SCRIPTING
+    // The bake builds a library for this target only from the modules whose initializer its role macro selects
+    bool native_script_library {};
+
+    for (size_t i {0}; i < files.size(); i++) {
+        if (!ResourceExtensions::IsNativeScriptModule(files[i].GetPath())) {
+            continue;
+        }
+
+        vector<string> roles {GetNativeScriptModuleRoles(files[i].GetPath(), readed_files[i])};
+        native_script_library = native_script_library || std::ranges::find(roles, target) != roles.end();
+
+        if (std::ranges::find(roles, "Client") != roles.end()) {
+            ctx.ClientNativeModules.emplace_back(files[i].GetPath(), GetNativeScriptModuleRoleText(files[i].GetPath(), readed_files[i], "Client"));
+        }
+    }
+
+    if (native_script_library) {
+        ctx.ResultTags[METADATA_NATIVE_SCRIPT_SECTION].emplace_back(vector<string> {string(target)});
+    }
+#endif
 
     auto tokenize_migration_rule {[](string_view line, string_view source_file, size_t line_number) -> vector<string_view> {
         vector<string_view> result {};
@@ -323,6 +356,14 @@ auto MetadataBaker::MakeMetadataVersion(const TagsParsingContext& ctx) const -> 
                 append_part(token);
             }
         }
+    }
+
+    // A client links its native code statically where nothing loads at runtime, so that code versions the metadata
+    // the way declarations do; line endings stay out, as checkouts convert them
+    for (const auto& [module_path, module_text] : ctx.ClientNativeModules) {
+        append_part("NativeScriptModule");
+        append_part(module_path);
+        append_part(strex(module_text).replace("\r", "").str());
     }
 
     uint64_t metadata_hash {fs::hash_data(make_const_span(metadata_source))};

@@ -150,7 +150,7 @@ synchronized counter in the top panel increments.
 | `Content/StarterContent.fopro` | player, guide, supply, and location prototypes |
 | `Maps/TutorialMap.fomap` | the one-map world |
 | `Scripts/Tutorial.fos` | lifecycle, login, interaction, rendering, metadata, and content test |
-| `SourceExt/ServerExtension.cpp` | distance-based `CheckCritterVisibilityHook` used by the tutorial server |
+| `SourceExt/ServerExtension.cpp` | `ServerInitHook` that sets the distance-based critter visibility rule of the tutorial server |
 | `Particles/Documentation.spark` | minimal looping SPARK authoring fixture |
 | `assets/provenance.json` | machine-readable license and exact source hash for the Engine-owned particle texture |
 | `package-smoke.json` | packaged server/client runtime scenario and semantic evidence |
