@@ -260,10 +260,12 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     _mapSceneRecorder.emplace(std::move(options), std::move(consume));
     scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
 
-    // Bound contention work to seven attempts per map and leave at least one delay before a new pass
-    timespan slot {std::chrono::nanoseconds {interval.nanoseconds() / 7}};
-    timespan retry_delay {std::max(slot, timespan {std::chrono::milliseconds {10}})};
-    _workerPool->Submit(key, [this, interval, retry_delay, remaining = interval, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+    // Subdivide only the last slot for maps that stayed busy throughout the cycle
+    timespan minimum_delay {std::chrono::milliseconds {10}};
+    timespan regular_delay {std::max(minimum_delay, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 7}})};
+    timespan tail_delay {std::max(minimum_delay, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 35}})};
+    _workerPool->Submit(key, [this, interval, regular_delay, tail_delay, remaining = interval, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+        timespan retry_delay {remaining >= regular_delay + regular_delay ? regular_delay : tail_delay};
         bool last_attempt {remaining < retry_delay + retry_delay};
         auto maps {pending.empty() ? EntityMngr.GetMaps() : std::exchange(pending, {})};
 
