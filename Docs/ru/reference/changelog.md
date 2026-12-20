@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fbbcae64ee7e19cacb49e231b7d9074d565668d2a7cdb94f4617b3438a2774f5"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"90af18a46741555a89e978aa62c9c068273d246377fa8c3cd3d94d9ab9ab7153"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -67,10 +67,32 @@ permalink: /Docs/ru/reference/changelog.html
 - Чтобы включить backend, задайте `FO_NATIVE_SCRIPTING=ON`, добавьте папки модулей во входы пакета Metadata и укажите бейкер `NativeScript` в пакете над теми же папками; сборка без backend этот бейкер пропускает, поэтому он может делить пакет с бейкером Managed. Модуль `<Stem>.cppm` объявляет `export module <Name>;`, импортирует `NativeApi` и экспортирует `void <Stem>Init(NativeApi::ModuleContext&)` одной строкой под `#if SERVER`, `#if CLIENT`, `#if MAPPER` или `#if BAKER`, выбирая свои роли. Бейкер собирает библиотеки CMake 3.28 или новее и toolchain, сканирующим именованные модули: MSVC с генератором Visual Studio, GCC 14 или новее с Ninja либо Clang с Ninja; сборка Ninja с MSVC запускает бейкер в своём окружении разработчика или задаёт `NativeScript.ConfigureArgs`. Бейкер, настроенный генератором Makefile, собирает библиотеки через Ninja, поэтому его хосту нужен Ninja в `PATH`; без него configure завершается ошибкой.
 - Клиенты Web, iOS и Android линкуют свою библиотеку статически: сначала bake на desktop-хосте, затем configure клиента с `FO_NATIVE_SCRIPTS_GENERATED_DIR`, указывающим на сгенерированный проект.
 - Linux-хостам, собирающим Web или Android через BuildTools, нужен Ninja. Группы `web-packages` и `android-packages` сменили версию, поэтому следующий запуск `prepare-host-workspace` с любой из этих фич ставит `ninja-build`; каталог сборки, настроенный Unix Makefiles, BuildTools сбрасывает сам.
-- Хуки движка `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` и `CheckViewMapItemVisibilityHook` удалены, и codegen их отклоняет. Перенесите каждое правило в `ServerInitHook` как `server->Hooks.SetCritterVisibility(owner, fn)` и соседние вызовы, где `fn` принимает аргументы старого хука без сервера, или в нативный скриптовый модуль роли Server как `ctx.Set<Name>Hook(fn)`. Нативные скриптовые библиотеки пересобираются под ABI 12.
+- Хуки движка `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` и `CheckViewMapItemVisibilityHook` удалены, и codegen их отклоняет. Перенесите каждое правило в `ServerInitHook` как `server->Hooks.SetCritterVisibility(owner, fn)` и соседние вызовы, где `fn` принимает аргументы старого хука без сервера, или в нативный скриптовый модуль роли Server как `ctx.Set<Name>Hook(fn)`. Проект, которому нужны все четыре правила, проверяет `server->Hooks.HasAllVisibilityHooks()` в `ServerInitHook`, потому что хук без владельца допускает всё. Нативные скриптовые библиотеки пересобираются под ABI 12.
 
 
-## Current - 2026-12-19
+## Current - 2026-12-20
+
+### Исправлено
+
+- Agent host: `AgentHost.h` снова компилируется с анализом потоковой безопасности Clang. В объявлении `CountLiveConnectionsLocked()`, добавленном в 2026.1.234-dev, требование `FO_TSA_REQUIRES(_locker)` стояло после завершающего типа возврата. В этой позиции Clang разбирает атрибут сразу и ещё не видит член `_locker`, поэтому любая сборка Clang с этим заголовком падала с `use of undeclared identifier '_locker'`. Теперь объявление использует тип возврата в начале, как остальные вспомогательные методы под блокировкой; поведение не меняется.
+- Репозиторий: скомпилированный байт-код Python (`*.pyc`) исключён из Git.
+
+### Миграция
+
+- Миграция проекта не требуется: API, настройки, протокол и форматы данных не меняются. Проектам, закреплённым на 2026.1.234-dev или 2026.1.235-dev и собираемым Clang, нужно обновиться, чтобы сборка проходила.
+
+## 2026.1.235-dev - 2026-12-20
+
+### Исправлено
+
+- Если в Windows не удаётся прочитать контекст потока, Mono даёт потоку продолжить работу и снова приостанавливает его перед сканированием стека. Это позволяет пройти точку, где контекст недоступен. При непрерывных отказах в течение пяти секунд процесс по-прежнему завершается для защиты управляемой памяти.
+- При пересборке Mono из исходников результаты для разных целевых платформ .NET теперь сохраняются отдельно, даже если родительская сборка задаёт `ArtifactsPath`.
+
+### Миграция
+
+- Пересоберите приложения для Windows с обновлённой средой Mono. Новый маркер кеша запускает пересборку из исходников. Если используете готовую среду Windows, замените её до компоновки. Менять скрипты, сохранения и протокол не требуется.
+
+## 2026.1.234-dev - 2026-12-19
 
 ### Исправлено
 

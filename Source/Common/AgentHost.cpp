@@ -944,7 +944,7 @@ void AgentHost::AcceptConnections()
     }
 }
 
-auto AgentHost::CountLiveConnectionsLocked() const -> int32_t
+int32_t AgentHost::CountLiveConnectionsLocked() const
 {
     int32_t live {};
 

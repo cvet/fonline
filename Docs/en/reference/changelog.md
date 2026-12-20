@@ -67,10 +67,32 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - To enable the backend, set `FO_NATIVE_SCRIPTING=ON`, add the module folders to the inputs of the Metadata pack and list the `NativeScript` baker in a pack over the same folders; a build without the backend skips that baker, so it can share the pack of the Managed baker. A module `<Stem>.cppm` declares `export module <Name>;`, imports `NativeApi` and exports `void <Stem>Init(NativeApi::ModuleContext&)` on one line, under `#if SERVER`, `#if CLIENT`, `#if MAPPER` or `#if BAKER` to pick its roles. The baker builds the libraries with CMake 3.28 or newer and a toolchain that scans named modules: MSVC with a Visual Studio generator, GCC 14 or newer with Ninja, or Clang with Ninja; a Ninja build with MSVC runs the baker in its developer environment or names `NativeScript.ConfigureArgs`. A baker configured with a Makefile generator builds the libraries with Ninja, so its host needs Ninja on `PATH`; configuration fails without it.
 - Web, iOS and Android clients link their library statically: bake on a desktop host, then configure the client with `FO_NATIVE_SCRIPTS_GENERATED_DIR` pointing at the generated project.
 - Linux hosts that build Web or Android through BuildTools need Ninja. The `web-packages` and `android-packages` groups changed their version, so the next `prepare-host-workspace` run with either feature installs `ninja-build`; BuildTools resets a build directory configured with Unix Makefiles on its own.
-- The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. Native script libraries rebuild for ABI 12.
+- The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. A project that relies on all four rules checks `server->Hooks.HasAllVisibilityHooks()` in `ServerInitHook`, since an unowned hook admits everything. Native script libraries rebuild for ABI 12.
 
 
-## Current - 2026-12-19
+## Current - 2026-12-20
+
+### Fixed
+
+- Agent host: `AgentHost.h` compiles again under Clang thread-safety analysis. The `CountLiveConnectionsLocked()` declaration added in 2026.1.234-dev placed its `FO_TSA_REQUIRES(_locker)` capability after a trailing return type, where Clang parses the attribute immediately and does not yet see the `_locker` member, so every Clang build that includes the header failed with `use of undeclared identifier '_locker'`. The declaration now uses a leading return type like the other locked helpers; behavior is unchanged.
+- Repository: compiled Python bytecode (`*.pyc`) is ignored by Git.
+
+### Migration
+
+- No project migration is required: no API, setting, protocol or data format changes. Projects pinned to 2026.1.234-dev or 2026.1.235-dev that build with Clang must update to compile.
+
+## 2026.1.235-dev - 2026-12-20
+
+### Fixed
+
+- On Windows, Mono now lets a thread run briefly when its context cannot be read, then suspends it again before scanning its stack. This lets a thread move past an unreadable suspension point. Persistent failures still stop the process after five seconds to protect the managed heap.
+- Rebuilding Mono from source now preserves per-framework output directories when the parent build sets `ArtifactsPath`.
+
+### Migration
+
+- Rebuild Windows binaries with the updated Mono runtime. The new cache marker triggers a source rebuild. Replace prebuilt Windows runtimes before linking. No script, save or protocol changes are required.
+
+## 2026.1.234-dev - 2026-12-19
 
 ### Fixed
 
