@@ -82,6 +82,7 @@ namespace
         {"Source/Server/Server.cpp", "OnCritterSendInitialInfo.Fire(cr);", 1, "post-send initial info"},
         {"Source/Server/Server.cpp", "EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};", 1, "player login gate"},
         {"Source/Server/Server.cpp", "EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};", 2, "player login gate"},
+        {"Source/Server/Server.cpp", "EventResult before_reconnect {OnPlayerBeforeReconnect.Fire(player, not_logged_in_player)};", 1, "live reconnect gate after admission and before the connection swap"},
         {"Source/Server/Server.cpp", "EventResult login_result {OnPlayerLogin.Fire(player, not_logged_in_player)};", 1, "player relogin gate"},
         {"Source/Server/Server.cpp", "EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};", 3, "player login gate"},
         {"Source/Server/Server.cpp", "EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, corrected_speed)};", 1, "player movement gate"},

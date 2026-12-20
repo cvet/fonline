@@ -12,7 +12,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-19
+## Current - 2026-12-20
+
+### Fixed
+
+- The native exception-safety audit now checks the constructors, listener factories, shared UDP limits and connection handoff introduced in 2026.1.235-dev. The classifications cover failed admission and cleanup of a displaced connection.
+- `ServerEventCallContracts` now checks the exact `OnPlayerBeforeReconnect` call that gates a live session after admission and before the connection swap.
+
+### Migration
+
+- From `2026.1.235-dev` to `2026.1.236-dev`, no project migration is required. Only audit records, the event test and release metadata changed. The runtime, public API, wire format, saved data and resource schema are unchanged. Rebuild and rebake together to refresh the recorded Engine revision.
+
+## 2026.1.235-dev - 2026-12-19
 
 ### Added
 
