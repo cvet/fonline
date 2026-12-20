@@ -190,9 +190,11 @@ TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
     nanotime start {timespan {milliseconds {500}}};
     MapSceneSchedule schedule {milliseconds {350}};
 
-    // Regular slots at 50 and 100 ms. Copying took 12 ms and the second pass started 9 ms late
+    // A quick retry after copying for 12 ms preserves the regular slots at 50 and 100 ms
     CHECK_FALSE(schedule.BeginPass(start));
-    CHECK(schedule.EndPass(start + milliseconds {12}, true) == milliseconds {38});
+    CHECK(schedule.EndPass(start + milliseconds {12}, true) == milliseconds {10});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {22}));
+    CHECK(schedule.EndPass(start + milliseconds {23}, true) == milliseconds {27});
     CHECK_FALSE(schedule.BeginPass(start + milliseconds {59}));
     CHECK(schedule.EndPass(start + milliseconds {68}, true) == milliseconds {32});
 
@@ -207,7 +209,9 @@ TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
     // A fresh pass rebases even after an overrun. A frozen frame clock cannot add a second slot delay
     start += milliseconds {370};
     CHECK_FALSE(schedule.BeginPass(start));
-    CHECK(schedule.EndPass(start, true) == milliseconds {50});
+    CHECK(schedule.EndPass(start, true) == milliseconds {10});
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start, true) == milliseconds {40});
     CHECK_FALSE(schedule.BeginPass(start));
     CHECK(schedule.EndPass(start, false) == milliseconds {300});
 
@@ -217,6 +221,33 @@ TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
     CHECK(schedule.EndPass(start + milliseconds {800}, true) == milliseconds {10});
     CHECK(schedule.BeginPass(start + milliseconds {810}));
     CHECK(schedule.EndPass(start + milliseconds {811}, false) == milliseconds {10});
+}
+
+TEST_CASE("MapSceneEarlyRetryUsesOnlyFreeTimeBeforeTheFirstRegularSlot")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneSchedule schedule {milliseconds {350}};
+
+    // Exactly enough room for both waits. Success leaves the original cycle deadline intact
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {30}, true) == milliseconds {10});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {40}));
+    CHECK(schedule.EndPass(start + milliseconds {42}, false) == milliseconds {308});
+
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {31}, true) == milliseconds {19});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {50}));
+    CHECK(schedule.EndPass(start + milliseconds {50}, false) == milliseconds {300});
+
+    // Dispatch stalled across two slots. Do not retry those slots or schedule another early pass
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start, true) == milliseconds {10});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {106}));
+    CHECK(schedule.EndPass(start + milliseconds {107}, true) == milliseconds {43});
+    CHECK(schedule.BeginPass(start + milliseconds {351}));
+    CHECK(schedule.EndPass(start + milliseconds {352}, false) == milliseconds {10});
 }
 
 TEST_CASE("MapSceneScheduleBoundsAttemptsAtEveryInterval")
@@ -231,7 +262,7 @@ TEST_CASE("MapSceneScheduleBoundsAttemptsAtEveryInterval")
         for (;;) {
             bool last {schedule.BeginPass(now)};
             attempts++;
-            REQUIRE(attempts <= 11);
+            REQUIRE(attempts <= 12);
 
             timespan delay {schedule.EndPass(now, !last)};
             CHECK(delay >= milliseconds {std::min(ms, 10)});
@@ -243,7 +274,8 @@ TEST_CASE("MapSceneScheduleBoundsAttemptsAtEveryInterval")
         }
 
         CHECK(now == nanotime {timespan {milliseconds {ms}}});
-        CHECK(attempts == (ms < 70 ? std::max(1, ms / 10) : std::min(11, 6 + ms / 70)));
+        int32_t scheduled {ms < 70 ? std::max(1, ms / 10) : std::min(11, 6 + ms / 70)};
+        CHECK(attempts == scheduled + (ms >= 140 ? 1 : 0));
     }
 }
 

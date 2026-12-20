@@ -132,6 +132,33 @@ struct ServerQuiescenceState
     random_generator::state_data RandomState {};
 };
 
+struct ServerFrameIntervalReport
+{
+    uint64_t Count {};
+    uint64_t P95LowNs {};
+    uint64_t P95HighNs {};
+    uint64_t P99LowNs {};
+    uint64_t P99HighNs {};
+    uint64_t MaxNs {};
+};
+
+// Main-worker start-to-start intervals. Each power of two has 256 bins above the exact 0..511 ns range
+class ServerFrameIntervals final
+{
+public:
+    [[nodiscard]] auto GetReport() const -> ServerFrameIntervalReport;
+
+    void Begin(nanotime start, bool active);
+    void Interrupt() noexcept { _previous.reset(); }
+
+private:
+    static constexpr size_t BINS_PER_POWER {256};
+    array<uint64_t, 56 * BINS_PER_POWER> _bins {};
+    optional<nanotime> _previous {};
+    uint64_t _count {};
+    uint64_t _maxNs {};
+};
+
 class ServerEngine final : public BaseEngine, public EntityManagerApi
 {
     friend class ServerScriptSystem;
@@ -531,6 +558,8 @@ private:
     std::atomic<size_t> _rejectedConnections {};
     std::atomic<size_t> _rejectedByRate {};
     ServerStats _stats {};
+    // Only the main worker writes this, and shutdown reads it after clearing that worker
+    ServerFrameIntervals _frameIntervals {};
     optional<UpdaterBackend> _updaterBackend {};
     TextPack _defaultLang {make_ptr(&Hashes)};
     // The collections the server keeps to itself, in every bake language; loaded before any listener starts and unchanged after

@@ -217,6 +217,17 @@ auto MapSceneSchedule::EndPass(nanotime frame_time, bool retry) noexcept -> time
         return std::max(std::min(_interval, MIN_SCENE_RETRY_DELAY), _interval - elapsed);
     }
 
+    // Give a short-lived holder an early chance to finish without shifting any regular slots
+    if (_offset == timespan::zero && _regularDelay - elapsed >= MIN_SCENE_RETRY_DELAY + MIN_SCENE_RETRY_DELAY) {
+        _offset = elapsed + MIN_SCENE_RETRY_DELAY;
+        return MIN_SCENE_RETRY_DELAY;
+    }
+
+    // Only the early retry can have a nonzero offset before the first regular slot
+    if (_offset < _regularDelay) {
+        _offset = timespan::zero;
+    }
+
     // Skip expired slots, keeping one final attempt even if the pass itself ran past the deadline
     do {
         timespan remaining {_interval - _offset};

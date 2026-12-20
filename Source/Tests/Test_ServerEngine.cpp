@@ -4092,6 +4092,82 @@ static auto RunAbortedGameLockWait(ptr<ServerEngine> server, ptr<SyncContext> ho
     return result;
 }
 
+TEST_CASE("ServerFrameIntervalsMeasureActiveStartsAndExcludeExternalStops")
+{
+    ServerFrameIntervals intervals {};
+    intervals.Begin(nanotime {0}, true);
+    CHECK(intervals.GetReport().Count == 0);
+
+    intervals.Begin(nanotime {100}, true);
+    intervals.Begin(nanotime {1000}, false);
+    intervals.Begin(nanotime {9000}, true);
+    intervals.Interrupt();
+    intervals.Begin(nanotime {10000}, true);
+    intervals.Begin(nanotime {10000}, true);
+
+    ServerFrameIntervalReport report {intervals.GetReport()};
+    CHECK(report.Count == 2);
+    CHECK(report.P95LowNs == 100);
+    CHECK(report.P95HighNs == 100);
+    CHECK(report.P99LowNs == 100);
+    CHECK(report.P99HighNs == 100);
+    CHECK(report.MaxNs == 100);
+}
+
+TEST_CASE("ServerFrameIntervalsBoundNearestRanksWithoutDroppingTheTail")
+{
+    ServerFrameIntervals intervals {};
+    nanotime now {};
+    intervals.Begin(now, true);
+
+    for (int64_t elapsed {100}; elapsed > 0; elapsed--) {
+        now += std::chrono::nanoseconds {elapsed};
+        intervals.Begin(now, true);
+    }
+
+    ServerFrameIntervalReport report {intervals.GetReport()};
+    CHECK(report.Count == 100);
+    CHECK(report.P95LowNs == 95);
+    CHECK(report.P95HighNs == 95);
+    CHECK(report.P99LowNs == 99);
+    CHECK(report.P99HighNs == 99);
+    CHECK(report.MaxNs == 100);
+
+    now += std::chrono::seconds {5};
+    intervals.Begin(now, true);
+    report = intervals.GetReport();
+    CHECK(report.Count == 101);
+    CHECK(report.P95LowNs == 96);
+    CHECK(report.P99LowNs == 100);
+    CHECK(report.MaxNs == 5'000'000'000ULL);
+}
+
+TEST_CASE("ServerFrameIntervalsPreserveBucketEdgesAndLongStalls")
+{
+    ServerFrameIntervals intervals {};
+    intervals.Begin(nanotime {}, true);
+    intervals.Begin(nanotime {512}, true);
+
+    ServerFrameIntervalReport report {intervals.GetReport()};
+    CHECK(report.P95LowNs == 512);
+    CHECK(report.P95HighNs == 512);
+    CHECK(report.P99LowNs == 512);
+    CHECK(report.P99HighNs == 512);
+
+    intervals.Begin(nanotime {1025}, true);
+    report = intervals.GetReport();
+    CHECK(report.P99LowNs == 512);
+    CHECK(report.P99HighNs == 513);
+
+    intervals.Interrupt();
+    intervals.Begin(nanotime {}, true);
+    intervals.Begin(nanotime {std::numeric_limits<int64_t>::max()}, true);
+    report = intervals.GetReport();
+    CHECK(report.Count == 3);
+    CHECK(report.P99HighNs == report.MaxNs);
+    CHECK(report.P99HighNs - report.P99LowNs < report.P99LowNs / 256);
+}
+
 TEST_CASE("ServerFrameAdvanceUnwindsWhenGameLockWaitIsAborted")
 {
     auto settings {MakeServerTestSettings()};

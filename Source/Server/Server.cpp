@@ -1047,10 +1047,74 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     return std::chrono::milliseconds {Settings->Server.SyncPeriodMs};
 }
 
+auto ServerFrameIntervals::GetReport() const -> ServerFrameIntervalReport
+{
+    ServerFrameIntervalReport report {.Count = _count, .MaxNs = _maxNs};
+
+    if (_count == 0) {
+        return report;
+    }
+
+    // Nearest ranks without multiplying the count. Bounds are inclusive
+    uint64_t rank95 {_count - _count / 20};
+    uint64_t rank99 {_count - _count / 100};
+    uint64_t cumulative {};
+
+    for (size_t i {}; i < _bins.size(); i++) {
+        uint64_t previous {cumulative};
+        cumulative += _bins[i];
+
+        if (cumulative < rank95 || (previous >= rank95 && cumulative < rank99)) {
+            continue;
+        }
+
+        size_t shift {i < BINS_PER_POWER * 2 ? size_t {} : i / BINS_PER_POWER - 1};
+        uint64_t lower {numeric_cast<uint64_t>(i - shift * BINS_PER_POWER) << shift};
+        uint64_t upper {std::min(_maxNs, lower + ((uint64_t {1} << shift) - 1))};
+
+        if (previous < rank95) {
+            report.P95LowNs = lower;
+            report.P95HighNs = upper;
+        }
+
+        if (cumulative >= rank99) {
+            report.P99LowNs = lower;
+            report.P99HighNs = upper;
+            break;
+        }
+    }
+
+    return report;
+}
+
+void ServerFrameIntervals::Begin(nanotime start, bool active)
+{
+    if (!active) {
+        Interrupt();
+        return;
+    }
+
+    if (_previous.has_value()) {
+        uint64_t elapsed {numeric_cast<uint64_t>((start - *_previous).nanoseconds())};
+        int32_t shift {std::max(0, numeric_cast<int32_t>(std::bit_width(elapsed)) - 9)};
+        size_t index {numeric_cast<size_t>(shift) * BINS_PER_POWER + numeric_cast<size_t>(elapsed >> shift)};
+
+        _bins[index]++;
+        _count++;
+        _maxNs = std::max(_maxNs, elapsed);
+    }
+
+    _previous = start;
+}
+
 auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
 {
+    nanotime start {nanotime::now()};
+    bool running {!IsSimulationPaused()};
+    _frameIntervals.Begin(start, running && IsStarted() && !IsShutdownInProgress() && !GameTime.IsPaused());
+
     try {
-        FrameAdvance(!IsSimulationPaused());
+        FrameAdvance(running);
     }
     catch (const EntityLockWaitAbortedException&) {
         if (IsShutdownInProgress()) {
@@ -1408,6 +1472,9 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: mainWorker.clear");
     _mainWorker.clear();
+
+    ServerFrameIntervalReport intervals {_frameIntervals.GetReport()};
+    logging::write("Server frame intervals: count={} p95_low_ns={} p95_high_ns={} p99_low_ns={} p99_high_ns={} max_ns={}", intervals.Count, intervals.P95LowNs, intervals.P95HighNs, intervals.P99LowNs, intervals.P99HighNs, intervals.MaxNs);
 
     if (_workerPool) {
         logging::write("Shutdown stage: workerPool.reset");
@@ -2168,6 +2235,9 @@ void ServerEngine::SyncPoint()
     unique_lock locker {_syncLocker};
 
     if (_syncRequest > 0) {
+        // A complete external pause can pass between adjacent frame jobs without either seeing a paused timer
+        _frameIntervals.Interrupt();
+
         // Parking the main worker alone would still leave pool jobs mutating entities, so the pool is paused and
         // drained to make Lock a true stop-the-world; late shutdown may already have reset it
         if (_workerPool) {
