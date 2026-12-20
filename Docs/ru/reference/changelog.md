@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b43ac9f32cd2a193e864cf237eea1d79976963a2014aa5ccbe2ffb09a7464866"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ae013b0034ca054b226b1ae7ca293e2b3f28c8b2f6707a0c176e4e3fba8b574d"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-20
+
+### Исправлено
+
+- Agent host: `AgentHost.h` снова компилируется с анализом потоковой безопасности Clang. В объявлении `CountLiveConnectionsLocked()`, добавленном в 2026.1.234-dev, требование `FO_TSA_REQUIRES(_locker)` стояло после завершающего типа возврата. В этой позиции Clang разбирает атрибут сразу и ещё не видит член `_locker`, поэтому любая сборка Clang с этим заголовком падала с `use of undeclared identifier '_locker'`. Теперь объявление использует тип возврата в начале, как остальные вспомогательные методы под блокировкой; поведение не меняется.
+- Репозиторий: скомпилированный байт-код Python (`*.pyc`) исключён из Git.
+
+### Миграция
+
+- Миграция проекта не требуется: API, настройки, протокол и форматы данных не меняются. Проектам, закреплённым на 2026.1.234-dev или 2026.1.235-dev и собираемым Clang, нужно обновиться, чтобы сборка проходила.
+
+## 2026.1.235-dev - 2026-12-20
 
 ### Исправлено
 

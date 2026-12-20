@@ -254,7 +254,7 @@ private:
     };
 
     void AcceptConnections();
-    auto CountLiveConnectionsLocked() const -> int32_t FO_TSA_REQUIRES(_locker);
+    int32_t CountLiveConnectionsLocked() const FO_TSA_REQUIRES(_locker);
     void ReapConnections(bool all);
     void ServeConnection(ptr<Connection> connection);
     auto ProcessInput(tcp_socket& socket, string& input, Session& session) -> bool;

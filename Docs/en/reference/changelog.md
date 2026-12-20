@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Agent host: `AgentHost.h` compiles again under Clang thread-safety analysis. The `CountLiveConnectionsLocked()` declaration added in 2026.1.234-dev placed its `FO_TSA_REQUIRES(_locker)` capability after a trailing return type, where Clang parses the attribute immediately and does not yet see the `_locker` member, so every Clang build that includes the header failed with `use of undeclared identifier '_locker'`. The declaration now uses a leading return type like the other locked helpers; behavior is unchanged.
+- Repository: compiled Python bytecode (`*.pyc`) is ignored by Git.
+
+### Migration
+
+- No project migration is required: no API, setting, protocol or data format changes. Projects pinned to 2026.1.234-dev or 2026.1.235-dev that build with Clang must update to compile.
+
+## 2026.1.235-dev - 2026-12-20
+
+### Fixed
+
 - On Windows, Mono now lets a thread run briefly when its context cannot be read, then suspends it again before scanning its stack. This lets a thread move past an unreadable suspension point. Persistent failures still stop the process after five seconds to protect the managed heap.
 - Rebuilding Mono from source now preserves per-framework output directories when the parent build sets `ArtifactsPath`.
 
