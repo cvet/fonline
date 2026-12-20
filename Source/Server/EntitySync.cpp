@@ -730,12 +730,17 @@ static auto SpinForContendedOps(const_span<pair<ptr<EntityLock>, bool>> ops) noe
 
 void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
 {
+    (void)SyncEntitiesImpl(entities, true);
+}
+
+auto SyncContext::SyncEntitiesImpl(const_span<ptr<ServerEntity>> entities, bool allow_wait) -> bool
+{
     FO_TRACE_ZONE(Threading);
 
     // Nothing is ever acquired in single-threaded logic, so there is no cover to replace and the cycle the
     // singleton guard below rejects needs a second thread to exist at all
     if (!entities.empty() && IsSingleThreadedLogic(entities.front())) {
-        return;
+        return true;
     }
 
     // Holding the engine singleton and then syncing would close a {Engine,Entity} <-> {Entity,Engine} cycle
@@ -756,7 +761,7 @@ void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
     }
 
     if (TryRetainCoveredRequest(entities)) {
-        return;
+        return true;
     }
 
     // The cover is computed from lock-free parent reads, which a concurrent reparent can invalidate while
@@ -856,7 +861,9 @@ void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
 
         ReleaseLocks();
 
-        AcquireLocks(new_locks, std::move(new_owners), new_holds, std::move(new_hold_owners));
+        if (!AcquireLocks(new_locks, std::move(new_owners), new_holds, std::move(new_hold_owners), allow_wait)) {
+            return false;
+        }
 
         // An entity whose parent chain no longer passes through a held lock escaped during AcquireLocks, so
         // everything is released and the cover recomputed
@@ -947,17 +954,20 @@ void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
         }
 
         if (all_covered) {
-            return;
+            return true;
+        }
+
+        // A stale cover must be released even when this caller cannot wait for another attempt
+        ReleaseLocks();
+
+        if (!allow_wait) {
+            return false;
         }
 
         if (attempt + 1 >= MAX_SYNC_RETRIES) {
-            ReleaseLocks();
             throw EntitySyncException("SyncEntities retry budget exhausted — entity reparenting or widen relinking raced lock acquisition repeatedly");
         }
 
-        // The stale cover is released so other threads are not blocked while waiting, and the back-off keeps
-        // the recompute from re-racing the same in-flight transfer
-        ReleaseLocks();
         BackoffBeforeSyncRetry(attempt);
     }
 }
@@ -1085,6 +1095,16 @@ void SyncContext::SyncEntity(nptr<ServerEntity> entity)
 
     small_vector<ptr<ServerEntity>, 1> sync_entities {entity};
     SyncEntities(sync_entities);
+}
+
+auto SyncContext::TrySyncEntity(ptr<ServerEntity> entity) -> bool
+{
+    if (CurrentContext != this || !IsEmpty()) {
+        throw EntitySyncException("TrySyncEntity requires the current empty synchronization context");
+    }
+
+    small_vector<ptr<ServerEntity>, 1> sync_entities {entity};
+    return SyncEntitiesImpl(sync_entities, false);
 }
 
 void SyncContext::EnsureEntitySynced(nptr<ServerEntity> entity)
@@ -1360,7 +1380,7 @@ static void DedupLockOwners(SyncLockList& locks, vector<refcount_ptr<ServerEntit
     }
 }
 
-void SyncContext::AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>&& owners, SyncLockList& holds, vector<refcount_ptr<ServerEntity>>&& hold_owners)
+auto SyncContext::AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>&& owners, SyncLockList& holds, vector<refcount_ptr<ServerEntity>>&& hold_owners, bool allow_wait) -> bool
 {
     FO_VERIFY_AND_THROW(locks.size() == owners.size(), "Entity lock list and owner list have different sizes before lock acquisition", locks.size(), owners.size());
     FO_VERIFY_AND_THROW(holds.size() == hold_owners.size(), "Intention lock list and owner list have different sizes before lock acquisition", holds.size(), hold_owners.size());
@@ -1410,8 +1430,14 @@ void SyncContext::AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEn
 
     if (!acquired_all) {
         RollbackOps(ops, acquired, std::numeric_limits<size_t>::max());
+
+        if (!allow_wait) {
+            return false;
+        }
+
         acquired_all = SpinForContendedOps(ops);
     }
+
     if (!acquired_all) {
         AcquireLocksOrderedFair(locks, holds);
     }
@@ -1420,6 +1446,7 @@ void SyncContext::AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEn
     _heldLockOwners = std::move(owners);
     _heldDescendantHolds = std::move(holds);
     _heldDescendantHoldOwners = std::move(hold_owners);
+    return true;
 }
 
 void SyncContext::AcquireLocksOrderedFair(const_span<ptr<EntityLock>> locks, const_span<ptr<EntityLock>> holds)

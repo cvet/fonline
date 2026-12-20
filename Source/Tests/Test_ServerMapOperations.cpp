@@ -3,6 +3,7 @@
 
 #include "Common.h"
 
+#include "EntitySync.h"
 #include "Item.h"
 #include "Location.h"
 #include "MapScene.h"
@@ -179,6 +180,89 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK(frames[1].Critters.front().Equipment.front().Slot == 1);
     CHECK(frames[1].Critters.front().Equipment.front().Proto == item_pid);
     CHECK(frames[2].Critters.front().Equipment.empty());
+}
+
+TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    auto busy {location->GetMaps().front().hold_ref()};
+    ptr<Map> available {other->GetMaps().front()};
+    vector<ident_t> received {};
+    MapSceneRecorder observer {MapSceneOptions {}, [&received](MapSceneFrame&& frame) {
+        received.emplace_back(frame.MapId);
+        return true;
+    }};
+
+    // Creation covers both locations on this thread. Let the owner acquire the first map independently
+    auto context {server->RequireCurrentSyncContext()};
+    context->Release();
+
+    {
+        std::atomic_bool held {};
+        std::jthread owner {[&](std::stop_token stop) {
+            ScopedSyncContext sync {};
+            sync.Sync(busy.as_ptr());
+            held.store(true, std::memory_order_release);
+
+            // A regression that parks the sampler should fail the assertion instead of hanging the suite
+            nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {10}}};
+
+            while (!stop.stop_requested() && nanotime::now() < deadline) {
+                std::this_thread::yield();
+            }
+        }};
+
+        nanotime ready_by {nanotime::now() + timespan {std::chrono::seconds {5}}};
+
+        while (!held.load(std::memory_order_acquire) && nanotime::now() < ready_by) {
+            std::this_thread::yield();
+        }
+
+        REQUIRE(held.load(std::memory_order_acquire));
+        REQUIRE_FALSE(observer.TrySample(busy.as_ptr(), false));
+        CHECK(observer.GetDeferredSampleCount() == 1);
+        CHECK(observer.GetMissedSampleCount() == 0);
+        REQUIRE(observer.TrySample(available, false));
+        REQUIRE(received.size() == 1);
+        CHECK(received.front() == available->GetId());
+        REQUIRE_FALSE(observer.TrySample(busy.as_ptr(), true));
+        CHECK(observer.GetMissedSampleCount() == 1);
+    }
+
+    REQUIRE(observer.TrySample(busy.as_ptr(), true));
+    REQUIRE(received.size() == 2);
+    CHECK(received.back() == busy->GetId());
+
+    // The original instance may disappear between the pass and the retry
+    context->SyncEntity(location);
+    server->MapMngr.DestroyLocation(location);
+    context->Release();
+
+    REQUIRE(busy->IsDestroyed());
+    CHECK(observer.TrySample(busy.as_ptr(), true));
+    CHECK(observer.GetDeferredSampleCount() == 1);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    CHECK(observer.IsActive());
+    CHECK(received.size() == 2);
 }
 
 TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")

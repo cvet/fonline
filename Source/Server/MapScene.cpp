@@ -181,16 +181,23 @@ MapSceneRecorder::MapSceneRecorder(MapSceneOptions options, function<bool(MapSce
     FO_VERIFY_AND_THROW(_consume, "Missing map scene consumer");
 }
 
-auto MapSceneRecorder::Sample(ptr<Map> map) noexcept -> bool
+auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool
 {
+    bool complete {true};
+
     if (_active) {
-        safe_call([this, map] {
+        safe_call([this, map, &complete] {
             scope_fail fail {[this]() noexcept { Fail(); }};
-            RecordSample(map);
+            complete = RecordSample(map);
         });
     }
 
-    return _active;
+    if (!complete) {
+        auto& counter {last_attempt ? _missedSamples : _deferredSamples};
+        counter.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    return complete;
 }
 
 void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept
@@ -230,22 +237,24 @@ auto MapSceneRecorder::Capture(ptr<const Map> map) -> MapSceneFrame
     return frame;
 }
 
-void MapSceneRecorder::RecordSample(ptr<Map> map)
+auto MapSceneRecorder::RecordSample(ptr<Map> map) -> bool
 {
     FO_TRACE_ZONE(Entity);
 
     MapSceneFrame frame {};
     {
         ScopedSyncContext sync {};
-        sync.Sync(map);
+        if (!sync.GetContext().TrySyncEntity(map)) {
+            return false;
+        }
 
         if (map->IsDestroyed() || map->IsDestroying()) {
-            return;
+            return true;
         }
 
         if (_options.IncludeBoundaries) {
             RecordCovered(map, MapSceneMoment::Sample);
-            return;
+            return true;
         }
 
         frame = Capture(map);
@@ -254,6 +263,8 @@ void MapSceneRecorder::RecordSample(ptr<Map> map)
     if (!_consume(std::move(frame))) {
         _active = false;
     }
+
+    return true;
 }
 
 void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment)

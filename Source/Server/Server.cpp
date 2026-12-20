@@ -260,14 +260,32 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     _mapSceneRecorder.emplace(std::move(options), std::move(consume));
     scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
 
-    _workerPool->Submit(key, [this, interval]() -> optional<timespan> {
-        for (refcount_ptr<Map>& map : EntityMngr.GetMaps()) {
-            if (IsShutdownInProgress() || !_mapSceneRecorder->Sample(map.as_ptr())) {
+    timespan retry_delay {std::chrono::nanoseconds {interval.nanoseconds() / 2}};
+    _workerPool->Submit(key, [this, interval, retry_delay, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+        bool retry {!pending.empty()};
+        bool last_attempt {retry || retry_delay == timespan::zero};
+        auto maps {retry ? std::exchange(pending, {}) : EntityMngr.GetMaps()};
+
+        for (refcount_ptr<Map>& map : maps) {
+            if (IsShutdownInProgress() || !_mapSceneRecorder->IsActive()) {
                 return std::nullopt;
+            }
+
+            if (!_mapSceneRecorder->TrySample(map.as_ptr(), last_attempt) && !last_attempt) {
+                pending.emplace_back(std::move(map));
             }
         }
 
-        return interval;
+        if (!_mapSceneRecorder->IsActive()) {
+            return std::nullopt;
+        }
+
+        // Spend half the regular delay on one retry of the original instances. Never loop on a busy map
+        if (retry) {
+            return interval - retry_delay;
+        }
+
+        return pending.empty() ? interval : retry_delay;
     });
 }
 
@@ -1444,7 +1462,10 @@ void ServerEngine::Shutdown()
         }
     }
 
-    _mapSceneRecorder.reset();
+    if (_mapSceneRecorder) {
+        logging::write("Map scene sampling: deferred={} missed={}", _mapSceneRecorder->GetDeferredSampleCount(), _mapSceneRecorder->GetMissedSampleCount());
+        _mapSceneRecorder.reset();
+    }
 
     // Script tool handlers hold script functions, so the host goes before the script teardown
 #if FO_HAVE_AGENT_SERVER

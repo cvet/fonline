@@ -183,6 +183,8 @@ public:
     // Keeps the live held set and adds `extras`; held entries that are gone are dropped on the way
     void WidenEntities(const_span<ptr<ServerEntity>> extras);
     void SyncEntity(nptr<ServerEntity> entity);
+    // One cover attempt in the active empty context. A miss leaves it empty without waiting for entity owners
+    auto TrySyncEntity(ptr<ServerEntity> entity) -> bool;
     void EnsureEntitySynced(nptr<ServerEntity> entity);
     // Hands every lock this thread holds, outer contexts included, to the threads queued on it and takes the same set
     // back, so a retry waits for another thread's progress in place; state read before it may have changed
@@ -209,13 +211,14 @@ private:
     // One all-or-nothing state-mutex transaction, retried until it lands; TSA cannot follow the
     // try-lock/roll-back batch, hence FO_TSA_NO_ANALYSIS
     void FO_TSA_NO_ANALYSIS EnsureEntitySyncedImpl(ptr<ServerEntity> entity);
+    auto SyncEntitiesImpl(const_span<ptr<ServerEntity>> entities, bool allow_wait) -> bool;
     // Takes a request that only adds already covered entities to the held set in place, without the release that
     // would hand a contended ancestor to the next queued job; false leaves the context untouched
     auto TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requested) -> bool;
 
     // Cover and intention marks are taken in one ascending-address pass, because a single total order over
     // their union is what makes the mixed acquire cycle-free; replaces the whole held set
-    void AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>&& owners, SyncLockList& holds, vector<refcount_ptr<ServerEntity>>&& hold_owners);
+    auto AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>&& owners, SyncLockList& holds, vector<refcount_ptr<ServerEntity>>&& hold_owners, bool allow_wait) -> bool;
     // The deadlock breaker when back-off cannot progress: the whole thread-held union is released and re-taken
     // in address order with counts restored exactly, and a shutdown abort rolls it back to zero
     void AcquireLocksOrderedFair(const_span<ptr<EntityLock>> locks, const_span<ptr<EntityLock>> holds);

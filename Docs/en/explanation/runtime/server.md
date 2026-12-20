@@ -317,9 +317,15 @@ With `Agent.Enabled`, a server built with the agent host creates it in the `Serv
 
 ## Per-map scene capture
 
-Native hosts can register one `ServerEngine::StartMapSceneCapture(interval, consume, options)` during server initialization, after the worker pool exists and before the server starts. Supply a positive `timespan` and a callable `bool(MapSceneFrame&&)`. The optional `MapSceneOptions` defaults to periodic sampling. The first pass is due when simulation work is released. The keyed `MapScene` job waits the specified interval after each completed pass. Pausing the simulation holds this job and its remaining delay.
+Native hosts can register one `ServerEngine::StartMapSceneCapture(interval, consume, options)` during server initialization, after the worker pool exists and before the server starts. Supply a positive `timespan` and a callable `bool(MapSceneFrame&&)`. The optional `MapSceneOptions` defaults to periodic sampling. The first full pass of the keyed `MapScene` job is due when simulation work is released. Pausing the simulation holds this job and its remaining delay.
 
-Each pass takes references to all registered maps, including those without players. It covers one map at a time and skips maps being destroyed or already destroyed. A direct call to `CaptureMapScene(map, options)` requires existing cover of the live map. Each frame has its own monotonic `nanotime` timestamp. A transfer between captures can put the same critter in two frames or in neither. Short-lived changes between passes can go unseen.
+Each full pass takes fresh references to all registered maps, including those without players. `MapSceneRecorder::TrySample` tries to cover one map at a time with `SyncContext::TrySyncEntity`. If it cannot acquire cover, it returns `false` and the job moves on to the next map. This does not trigger `OnFailure`. A `true` result means the job need not retry. The recorder skips maps being destroyed or already destroyed. A direct call to `CaptureMapScene(map, options)` requires existing cover of the live map.
+
+The job normally requests the full interval as a delay after the pass. If any maps were busy, it retains references to those same instances and schedules one retry pass after half the interval, rounded down to whole nanoseconds. If that delay rounds to zero, it skips the retry and waits the full interval. After the retry pass the job requests the remainder of the interval as its delay. Maps still busy get no sample for this cycle. The next full pass enumerates the maps again.
+
+On normal shutdown the server logs the recorder's cumulative counters as `Map scene sampling: deferred={} missed={}`. Each failed attempt to acquire map cover increments `deferred` if a retry is possible, or `missed` on the last attempt. A busy map can contribute to both counters in one cycle. A successful retry leaves `deferred` unchanged. With a zero retry delay, a busy map increments only `missed`.
+
+Use each frame's monotonic `nanotime` timestamp for playback. Pass duration, scheduling and contention can produce uneven spacing and gaps. A transfer between captures can put the same critter in two frames or in neither. Short-lived changes between captures can go unseen.
 
 `MapSceneFrame` records the instance and prototype of the map, the location ID, critter positions and presentation fields, dynamic items on the map, runtime static additions and the IDs of removed baked items. Reconstruct the base layer from the matching baked resources. The frame holds no live entities or player names. It includes hidden objects. Keep raw frames on the server and apply audience rules before sharing any projection.
 
@@ -418,6 +424,8 @@ calls. `ServerEngineSingleThreadedLogicRunsWithoutEntityCover` pins the opt-out
 path in `Source/Tests/Test_ServerEngine.cpp`.
 
 `Source/Server/EntitySync.{h,cpp}` implements the cover model. Every `ServerEntity` owns an `EntityLock`; a thread proves read access by holding that lock or an appropriate ancestor/widen-chain cover. Parentage mutations require the entity's own lock directly.
+
+Native callers can use `SyncContext::TrySyncEntity(entity)` for a single attempt to acquire normal entity cover. The context must be current and empty or the call throws `EntitySyncException`. If a required lock is busy or a change to the dependency chain invalidates the acquired cover, the call releases any partial cover and returns `false` with the context empty. It does not wait for another owner to release the entity. On success, check the entity's lifetime under cover before using it. In single-threaded logic a valid call succeeds without acquiring locks.
 
 Raw atomic links are used where covered identity checks must stay lock-free:
 `ServerEntity::_parent`, `Critter::_player`, and `Player::_controlledCr`. An

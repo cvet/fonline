@@ -1485,6 +1485,12 @@ TEST_CASE("ServerEngineSingleThreadedLogicRunsWithoutEntityCover")
     auto player {ServerEngineTests::CreateLoggedPlayer(server, "UnitTestSingleThreaded")};
     CHECK(player->GetId() != ident_t {});
 
+    {
+        ScopedSyncContext probe {};
+        CHECK(probe.GetContext().TrySyncEntity(ptr<ServerEntity> {cr}));
+        CHECK(probe.GetContext().IsEmpty());
+    }
+
     CHECK(IsEntityAccessValid(cr));
     CHECK_NOTHROW(ignore_unused(cr->GetProtoId()));
     CHECK_NOTHROW(server->CrMngr.DestroyCritter(cr));
@@ -2211,6 +2217,11 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     CHECK_FALSE(IsEntityAccessValid(cr_a));
     CHECK(IsEntityAccessValid(nullptr));
 
+    {
+        SyncContext inactive {};
+        CHECK_THROWS_AS(inactive.TrySyncEntity(map_entity), EntitySyncException);
+    }
+
     // Single critter: only its own lock is held; access is granted to it but not siblings or the map
     {
         vector<ptr<ServerEntity>> one {cr_a};
@@ -2495,7 +2506,10 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
         later_lock->Acquire(NextSyncTicket());
         later_locked.store(true, std::memory_order_release);
 
-        while (!release_later.load(std::memory_order_acquire)) {
+        // Let the test fail instead of hanging if the try path accidentally parks on this lock
+        nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {10}}};
+
+        while (!release_later.load(std::memory_order_acquire) && nanotime::now() < deadline) {
             std::this_thread::yield();
         }
 
@@ -2510,6 +2524,17 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     CHECK_THROWS_WITH(ctx.EnsureEntitySynced(nested_item), Catch::Matchers::ContainsSubstring("covered entity lock is contended"));
     CHECK(item_lock->GetExclusiveRecursionForCurrentThread() == 0);
     CHECK(nested_cr_lock->GetDescendantHoldCountForCurrentThread() == 0);
+
+    // The try path must undo the earlier operation before returning, even inside another map cover
+    {
+        ScopedSyncContext probe {};
+        auto& current {probe.GetContext()};
+        CHECK_FALSE(current.TrySyncEntity(nested_item_entity));
+        CHECK(current.IsEmpty());
+        CHECK(current.GetLockWaitDuration() == timespan::zero);
+        CHECK(item_lock->GetExclusiveRecursionForCurrentThread() == 0);
+        CHECK(nested_cr_lock->GetDescendantHoldCountForCurrentThread() == 0);
+    }
 
     if (item_lock < nested_cr_lock) {
         REQUIRE(item_lock->TryAcquire());
@@ -2526,6 +2551,20 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     CHECK(std::ranges::find(retained_cover_after_partial_rollback, nested_item_entity) == retained_cover_after_partial_rollback.end());
     release_later.store(true, std::memory_order_release);
     later_owner.join();
+
+    {
+        ScopedSyncContext probe {};
+        auto& current {probe.GetContext()};
+        REQUIRE(current.TrySyncEntity(nested_item_entity));
+        CHECK(current.ValidateAccess(nested_item));
+        CHECK(nested_cr_lock->GetDescendantHoldCountForCurrentThread() == 1);
+        CHECK_THROWS_AS(current.TrySyncEntity(cr_b_entity), EntitySyncException);
+        CHECK(current.ValidateAccess(nested_item));
+    }
+
+    CHECK(ctx.ValidateAccess(map));
+    CHECK(item_lock->GetExclusiveRecursionForCurrentThread() == 0);
+    CHECK(nested_cr_lock->GetDescendantHoldCountForCurrentThread() == 0);
     ctx.Release();
 
     // Fresh registration uses the dedicated trusted capture path and therefore remains safe under an

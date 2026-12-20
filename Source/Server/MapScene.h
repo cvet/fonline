@@ -106,12 +106,16 @@ public:
     [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
-    auto Sample(ptr<Map> map) noexcept -> bool;
+    [[nodiscard]] auto GetDeferredSampleCount() const noexcept -> uint64_t { return _deferredSamples.load(std::memory_order_relaxed); }
+    [[nodiscard]] auto GetMissedSampleCount() const noexcept -> uint64_t { return _missedSamples.load(std::memory_order_relaxed); }
+
+    // Only a busy map returns false. Completion also covers maps removed since enumeration
+    auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
     void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
 
 private:
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
-    void RecordSample(ptr<Map> map);
+    auto RecordSample(ptr<Map> map) -> bool;
     void RecordCovered(ptr<const Map> map, MapSceneMoment moment);
     void Fail() noexcept;
 
@@ -119,6 +123,8 @@ private:
     function<bool(MapSceneFrame&&)> _consume;
     mutex _delivery {};
     unordered_map<hstring, vector<ident_t>> _blockedStatic FO_TSA_GUARDED_BY(_delivery) {};
+    std::atomic<uint64_t> _deferredSamples {};
+    std::atomic<uint64_t> _missedSamples {};
     std::atomic_bool _active {true};
 };
 
