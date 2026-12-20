@@ -141,6 +141,8 @@ def test_source_patch_cache_rebuilds_and_republishes_once(tmp_path: Path, monkey
     triplet = f"{target}.x64.Release"
     if target == "browser":
         previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_wasmglue_asm_id"
+    elif target == "windows":
+        previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds"
     elif legacy_apple_patch:
         previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_apple_sources"
     else:
@@ -238,7 +240,7 @@ WINDOWS_SUSPEND_SOURCE = (
     "\tresult = SuspendThread (handle);\n"
     "\tTHREADS_SUSPEND_DEBUG (\"SUSPEND %p -> %u\\n\", GUINT_TO_POINTER (id), result);\n"
     "\tif (result == (DWORD)-1) {\n\t}\n"
-    "\tif (!GetThreadContext (handle, context)) {\n\t\tresult = ResumeThread (handle);\n\t}\n}\n"
+    "\tif (!GetThreadContext (handle, context)) {\n\t\tresult = ResumeThread (handle);\n\t\tg_assert (result == 1);\n\t}\n}\n"
 )
 
 
@@ -257,10 +259,87 @@ def test_windows_suspend_retry_replaces_both_refusals_once(tmp_path: Path) -> No
     text = source.read_text(encoding="utf-8")
     assert text.count(_buildtools.MONO_WINDOWS_SUSPEND_RETRY_PATCH_MARKER) == 1
     assert "result = SuspendThread (handle);" not in text.split("mono_threads_suspend_begin_async_suspend (")[1]
-    assert "result = fo_suspend_thread_retrying (handle, id);" in text
+    assert "result = fo_suspend_thread_retrying (handle, id, 0);" in text
     assert "if (!fo_get_thread_context_retrying (handle, id, context)) {" in text
+    assert "result = ResumeThread (handle);" not in text.split("mono_threads_suspend_begin_async_suspend (")[1]
     assert text.index("fo_thread_is_alive (HANDLE handle)") < text.index("mono_threads_suspend_begin_async_suspend (")
     assert text.count("mono_threads_suspend_init (void)") == 1
+
+
+def test_windows_context_retry_upgrades_an_already_patched_clone(tmp_path: Path) -> None:
+    old = WINDOWS_SUSPEND_SOURCE.replace(
+        "void\nmono_threads_suspend_init",
+        "/* (FOnline Patch) A thread the OS refuses to stop is retried while it lives */\nvoid\nmono_threads_suspend_init",
+    ).replace("SuspendThread (handle)", "fo_suspend_thread_retrying (handle, id)").replace(
+        "GetThreadContext (handle, context)", "fo_get_thread_context_retrying (handle, id, context)"
+    )
+    warm = write_windows_suspend_source(tmp_path / "warm", old)
+    clean = write_windows_suspend_source(tmp_path / "clean", WINDOWS_SUSPEND_SOURCE)
+    _buildtools.patch_runtime_windows_suspend_retry(tmp_path / "warm")
+    _buildtools.patch_runtime_windows_suspend_retry(tmp_path / "clean")
+    assert warm.read_bytes() == clean.read_bytes()
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not shutil.which("clang"), reason="Needs Windows headers and clang")
+def test_windows_context_retry_allows_progress_before_resuspending(tmp_path: Path) -> None:
+    source = write_windows_suspend_source(tmp_path, WINDOWS_SUSPEND_SOURCE)
+    _buildtools.patch_runtime_windows_suspend_retry(tmp_path)
+    helpers = source.read_text(encoding="utf-8").split("gboolean\nmono_threads_suspend_begin_async_suspend")[0]
+    # The first stop cannot be inspected. Repeating the read at the same stop must never make this test pass
+    probe = tmp_path / "context.c"
+    probe.write_text(r"""
+#include <windows.h>
+#include <stdlib.h>
+typedef int gboolean;
+enum { NORMAL, NEEDS_PROGRESS, EXITED, CANNOT_STOP, CANNOT_READ, CANNOT_RESUME, WAIT_ERROR };
+static int scenario, stops = 1, resumes, reads, yields;
+static DWORD depth = 1;
+static ULONGLONG ticks;
+static BOOL read_context(PCONTEXT context) {
+    if (depth != 1 || context->ContextFlags != CONTEXT_FULL) ExitProcess(10);
+    ++reads;
+    if (scenario == NORMAL || (scenario == NEEDS_PROGRESS && yields && stops == 2)) return TRUE;
+    if (scenario == CANNOT_READ) context->ContextFlags = 0;
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+static DWORD resume(void) {
+    if (depth != 1) ExitProcess(11);
+    if (scenario == CANNOT_RESUME) return (DWORD)-1;
+    ++resumes;
+    return depth--;
+}
+static DWORD suspend(void) {
+    if (depth != 0) ExitProcess(12);
+    if (scenario == EXITED || scenario == CANNOT_STOP) return (DWORD)-1;
+    ++stops;
+    return depth++;
+}
+#define GetThreadContext(h,c) read_context(c)
+#define SuspendThread(h) suspend()
+#define ResumeThread(h) resume()
+#define WaitForSingleObject(h,t) (scenario == WAIT_ERROR ? WAIT_FAILED : (scenario == EXITED && resumes) ? WAIT_OBJECT_0 : WAIT_TIMEOUT)
+#define SwitchToThread() (yields += depth == 0)
+#define GetTickCount64() (ticks += 100)
+#define abort() ExitProcess(ticks >= 5100 && ticks <= 5200 ? 77 : 14)
+""" + helpers + r"""
+int main(int argc, char **argv) {
+    CONTEXT context = {0};
+    context.ContextFlags = CONTEXT_FULL;
+    scenario = atoi(argv[1]);
+    BOOL ok = fo_get_thread_context_retrying(NULL, 1, &context);
+    if (scenario == NORMAL) return !(ok && reads == 1 && !resumes && depth == 1);
+    if (scenario == NEEDS_PROGRESS) return !(ok && reads == 2 && resumes == 1 && depth == 1);
+    if (scenario == EXITED) return !(!ok && resumes == 1 && depth == 0);
+    return 13;
+}
+""", encoding="utf-8")
+    program = tmp_path / "context.exe"
+    subprocess.run(["clang", str(probe), "-o", str(program)], cwd=tmp_path, check=True)
+    for scenario, expected in enumerate((0, 0, 0, 77, 77, 77, 77)):
+        result = subprocess.run([str(program), str(scenario)], capture_output=True, timeout=10)
+        assert result.returncode == expected, (scenario, result.stderr)
+        assert (b"corrupt the managed heap" in result.stderr) == (expected == 77)
 
 
 def test_windows_suspend_retry_reports_without_heap_or_locks(tmp_path: Path) -> None:

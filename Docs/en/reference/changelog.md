@@ -12,7 +12,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-19
+## Current - 2026-12-20
+
+### Fixed
+
+- On Windows, Mono now lets a thread run briefly when its context cannot be read, then suspends it again before scanning its stack. This lets a thread move past an unreadable suspension point. Persistent failures still stop the process after five seconds to protect the managed heap.
+- Rebuilding Mono from source now preserves per-framework output directories when the parent build sets `ArtifactsPath`.
+
+### Migration
+
+- Rebuild Windows binaries with the updated Mono runtime. The new cache marker triggers a source rebuild. Replace prebuilt Windows runtimes before linking. No script, save or protocol changes are required.
+
+## 2026.1.234-dev - 2026-12-19
 
 ### Fixed
 

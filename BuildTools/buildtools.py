@@ -1071,7 +1071,8 @@ def run_runtime_build(build_args: list[str], runtime_root: Path, *, target_os: s
 	# unrelated runtime projects the same output filename, breaking generators and task publishing
 	# The nested runtime selects its own host toolchain. Outer MSBuild search paths may name optional
 	# components absent from that toolchain, and Roslyn rejects invalid LIB entries
-	outer_build_variables = {'include', 'lib', 'libpath', 'makeflags', 'mflags', 'targetname'}
+	# An outer ArtifactsPath makes the SDK collapse the runtime's per-framework output directories
+	outer_build_variables = {'artifactspath', 'include', 'lib', 'libpath', 'makeflags', 'mflags', 'targetname'}
 	build_env = {name: value for name, value in os.environ.items() if name.casefold() not in outer_build_variables}
 	processor_limits = []
 	for variable in ('CMAKE_BUILD_PARALLEL_LEVEL', 'DOTNET_PROCESSOR_COUNT'):
@@ -2633,7 +2634,7 @@ MONO_BROWSER_SUBSET_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_wasmglue_asm_i
 MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings'
 MONO_APPLE_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_apple_sources_v2'
 MONO_LINUX_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_linux_signal_actions'
-MONO_WINDOWS_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds'
+MONO_WINDOWS_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds_context_retry'
 MONO_OVERRIDABLE_ALLOCATORS_CMAKE = '-DENABLE_OVERRIDABLE_ALLOCATORS=1'
 
 # Bump when the layout of a cached runtime archive changes; what the tree is built from is in the cache key itself
@@ -2919,7 +2920,7 @@ def patch_runtime_isa_is_supported_fallback(runtime_root: Path) -> None:
 	log('Patched', path, '- unimplemented ISA classes report IsSupported as false')
 
 
-MONO_WINDOWS_SUSPEND_RETRY_PATCH_MARKER = '(FOnline Patch) A thread the OS refuses to stop is retried while it lives'
+MONO_WINDOWS_SUSPEND_RETRY_PATCH_MARKER = '(FOnline Patch) Retry a refused context at a new suspension point'
 
 
 def patch_runtime_windows_suspend_retry(runtime_root: Path) -> None:
@@ -2958,7 +2959,7 @@ mono_threads_suspend_init (void)
 static gboolean
 fo_thread_is_alive (HANDLE handle)
 {{
-	return WaitForSingleObject (handle, 0) == WAIT_TIMEOUT;
+	return WaitForSingleObject (handle, 0) != WAIT_OBJECT_0;
 }}
 
 static char *
@@ -3047,10 +3048,10 @@ fo_report_refusals (HANDLE handle, DWORD id, const char *what, DWORD error, ULON
 }}
 
 static DWORD
-fo_suspend_thread_retrying (HANDLE handle, DWORD id)
+fo_suspend_thread_retrying (HANDLE handle, DWORD id, ULONGLONG started)
 {{
 	DWORD result = SuspendThread (handle);
-	ULONGLONG started = 0;
+	gboolean refused = result == (DWORD)-1;
 	DWORD error = 0;
 
 	while (result == (DWORD)-1) {{
@@ -3068,7 +3069,7 @@ fo_suspend_thread_retrying (HANDLE handle, DWORD id)
 		result = SuspendThread (handle);
 	}}
 
-	if (started)
+	if (refused)
 		fo_report_refusals (handle, id, "suspend", error, GetTickCount64 () - started, FALSE);
 
 	return result;
@@ -3079,6 +3080,7 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 {{
 	ULONGLONG started = 0;
 	DWORD error = 0;
+	DWORD flags = context->ContextFlags;
 
 	while (!GetThreadContext (handle, context)) {{
 		error = GetLastError ();
@@ -3091,7 +3093,26 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 		else if (GetTickCount64 () - started >= FO_SUSPEND_RETRY_MS)
 			fo_report_refusals (handle, id, "read the context of", error, GetTickCount64 () - started, TRUE);
 
+		/* A frozen thread cannot leave a point where its context is unreadable. Release only our
+		 * suspension and acquire it again before Mono commits the stop. Keep one retry budget */
+		while (ResumeThread (handle) == (DWORD)-1) {{
+			DWORD resume_error = GetLastError ();
+
+			if (!fo_thread_is_alive (handle))
+				return FALSE;
+
+			if (GetTickCount64 () - started >= FO_SUSPEND_RETRY_MS)
+				fo_report_refusals (handle, id, "resume", resume_error, GetTickCount64 () - started, TRUE);
+
+			SwitchToThread ();
+		}}
+
 		SwitchToThread ();
+
+		if (fo_suspend_thread_retrying (handle, id, started) == (DWORD)-1)
+			return FALSE;
+
+		context->ContextFlags = flags;
 	}}
 
 	if (started)
@@ -3100,12 +3121,24 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 	return TRUE;
 }}
 '''
+	# A new ready marker rebuilds from the existing clone, which may already contain the previous patch
+	previous = '/* (FOnline Patch) A thread the OS refuses to stop is retried while it lives */'
+	suspend = 'SuspendThread (handle)'
+	read = 'GetThreadContext (handle, context)'
+	if previous in text:
+		end = '\ngboolean\nmono_threads_suspend_begin_async_suspend ('
+		if text.count(previous) != 1 or text.count(end) != 1 or text.index(previous) >= text.index(end):
+			raise SystemExit(f'Cannot locate the previous Mono Windows suspension patch in {path}')
+		init_anchor = text[text.index(previous):text.index(end)]
+		suspend = 'fo_suspend_thread_retrying (handle, id)'
+		read = 'fo_get_thread_context_retrying (handle, id, context)'
+
+	debug = '\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n'
 	patches = (
 		(init_anchor, helpers),
-		('\tresult = SuspendThread (handle);\n\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n',
-		 '\tresult = fo_suspend_thread_retrying (handle, id);\n\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n'),
-		('\tif (!GetThreadContext (handle, context)) {\n\t\tresult = ResumeThread (handle);\n',
-		 '\tif (!fo_get_thread_context_retrying (handle, id, context)) {\n\t\tresult = ResumeThread (handle);\n'),
+		(f'\tresult = {suspend};\n' + debug, '\tresult = fo_suspend_thread_retrying (handle, id, 0);\n' + debug),
+		(f'\tif (!{read}) {{\n\t\tresult = ResumeThread (handle);\n\t\tg_assert (result == 1);\n',
+		 '\tif (!fo_get_thread_context_retrying (handle, id, context)) {\n'),
 	)
 
 	for needle, replacement in patches:
