@@ -12,6 +12,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-20
+
 ### Added
 
 - Optional Native scripting backend under `FO_NATIVE_SCRIPTING` (default `OFF`), a third script backend beside AngelScript and Managed C#, built on the Managed model: project C++20 modules compile into one library per role, which the engine loads and verifies instead of containing the scripts. `Source/Scripting/Native/` holds the C boundary (`Sdk/NativeScriptAbi.h`), the library-side SDK (`Sdk/NativeScriptSdk.h`, standard library only), the manifest, the host, the value codec, the backend (`ScriptSystemBackend::NATIVE_BACKEND_INDEX`) and the loader. Server, Client and Mapper start their library after the other backends; the baker loads its Baker library for the rest of a bake.
@@ -53,11 +55,13 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- A flattened 3D model rendered into the sprite atlas now draws in ground bands. Standing objects can cover the parts of the model behind them. Each band retains the lighting of the cropped frame. Direct scene draws and vertical strips of standing items keep their previous behavior.
 - Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
 - The generated entry of a role library names its module context only when the role has modules, so MSVC no longer reports the unused context as warning C4100, which the warnings-as-errors build of the library rejected.
 
 ### Migration
 
+- Rebuild clients and Mapper to pick up the rendering fix. No script, content, network or saved data changes are required. The model sprite uses the existing atlas frame and ground band boundaries.
 - With the backend disabled the script-visible API, Managed ABI, resource schemas and saved data are unchanged. Every main config that initializes all Engine settings, as the shipped examples do, must add `NativeScript.OverrunReportTime`, `NativeScript.CMake`, `NativeScript.ConfigureArgs`, `NativeScript.BuildConfig = RelWithDebInfo`, `NativeScript.GeneratedDir`, `NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk` and `NativeScript.PrebuiltDir`: the config baker rejects a config that leaves them uninitialized with `Uninitialized server setting NativeScript.CMake`. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` are regenerated with their `generate_config.py`. The compatibility version now hashes the native ABI version and the new settings group, so rebuild clients and servers together and rebake, as for any compatibility change.
 - `METADATA_FILE_VERSION` is 8 for the `NativeScript` metadata section: rebake every resource set, as an engine refuses an older pack with a rebake verdict.
 - Linux hosts run `prepare-host-workspace` with `common-packages` again: the group changed its version to install `ninja-build`.
@@ -69,8 +73,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Linux hosts that build Web or Android through BuildTools need Ninja. The `web-packages` and `android-packages` groups changed their version, so the next `prepare-host-workspace` run with either feature installs `ninja-build`; BuildTools resets a build directory configured with Unix Makefiles on its own.
 - The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. A project that relies on all four rules checks `server->Hooks.HasAllVisibilityHooks()` in `ServerInitHook`, since an unowned hook admits everything. Native script libraries rebuild for ABI 12.
 
-
-## Current - 2026-12-20
+## 2026.1.236-dev - 2026-12-20
 
 ### Fixed
 

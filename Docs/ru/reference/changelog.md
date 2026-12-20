@@ -7,10 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"90af18a46741555a89e978aa62c9c068273d246377fa8c3cd3d94d9ab9ab7153"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5ca396747ccd50f72a29679c5562139d49b1df980ec209a8cf1a259721cfd57b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+## Current - 2026-12-20
 
 ### Добавлено
 
@@ -53,11 +55,13 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Исправлено
 
+- Плоская 3D-модель из атласа спрайтов теперь рисуется полосами земли. Стоящие предметы закрывают части модели позади них. Каждая полоса сохраняет освещение обрезанного кадра. Прямой вывод в сцену и вертикальные полосы стоящих предметов работают по-прежнему.
 - Сериализация свойств и `Properties` читают и пишут однобайтовые и двухбайтовые перечисления по знаковости их базового типа; отрицательное значение перечисления `int8` или `int16` падало на приведении к беззнаковому типу.
 - Сгенерированная точка входа библиотеки роли называет контекст модулей, только когда у роли есть модули, поэтому MSVC больше не сообщает о неиспользуемом контексте предупреждением C4100, на котором падала сборка библиотеки с предупреждениями как ошибками.
 
 ### Миграция
 
+- Пересоберите клиенты и Mapper для исправления отрисовки. Скрипты, ресурсы, сетевой протокол и сохранения менять не нужно. Спрайт модели использует существующий кадр атласа и границы полос земли.
 - С выключенным backend видимый скриптам API, Managed ABI, схемы ресурсов и сохранённые данные не меняются. Каждый главный конфиг, который инициализирует все настройки Engine, как поставляемые примеры, должен добавить `NativeScript.OverrunReportTime`, `NativeScript.CMake`, `NativeScript.ConfigureArgs`, `NativeScript.BuildConfig = RelWithDebInfo`, `NativeScript.GeneratedDir`, `NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk` и `NativeScript.PrebuiltDir`: config baker отвергает конфиг, оставивший их неинициализированными, с `Uninitialized server setting NativeScript.CMake`. Сгенерированные конфиги `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` и `PackagingMatrix` перегенерированы их `generate_config.py`. Версия совместимости теперь хеширует версию нативного ABI и новую группу настроек, поэтому пересоберите клиенты и серверы вместе и перепеките ресурсы, как при любом изменении совместимости.
 - `METADATA_FILE_VERSION` равна 8 из-за секции метаданных `NativeScript`: перепеките все наборы ресурсов, движок отклоняет более старый пакет с вердиктом о перепекании.
 - Хосты Linux снова запускают `prepare-host-workspace` с `common-packages`: группа сменила версию, чтобы установить `ninja-build`.
@@ -69,8 +73,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Linux-хостам, собирающим Web или Android через BuildTools, нужен Ninja. Группы `web-packages` и `android-packages` сменили версию, поэтому следующий запуск `prepare-host-workspace` с любой из этих фич ставит `ninja-build`; каталог сборки, настроенный Unix Makefiles, BuildTools сбрасывает сам.
 - Хуки движка `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` и `CheckViewMapItemVisibilityHook` удалены, и codegen их отклоняет. Перенесите каждое правило в `ServerInitHook` как `server->Hooks.SetCritterVisibility(owner, fn)` и соседние вызовы, где `fn` принимает аргументы старого хука без сервера, или в нативный скриптовый модуль роли Server как `ctx.Set<Name>Hook(fn)`. Проект, которому нужны все четыре правила, проверяет `server->Hooks.HasAllVisibilityHooks()` в `ServerInitHook`, потому что хук без владельца допускает всё. Нативные скриптовые библиотеки пересобираются под ABI 12.
 
-
-## Current - 2026-12-20
+## 2026.1.236-dev - 2026-12-20
 
 ### Исправлено
 
