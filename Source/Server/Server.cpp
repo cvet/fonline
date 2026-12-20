@@ -260,8 +260,8 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     _mapSceneRecorder.emplace(std::move(options), std::move(consume));
     scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
 
-    _workerPool->Submit(key, [this, schedule = MapSceneSchedule {interval}, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
-        bool last_attempt {schedule.BeginPass(GameTime.GetFrameTime())};
+    _workerPool->Submit(key, [this, key, schedule = MapSceneSchedule {interval}, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+        bool last_attempt {schedule.BeginPass(_workerPool->GetActiveJobTime(key))};
         auto maps {pending.empty() ? EntityMngr.GetMaps() : std::exchange(pending, {})};
 
         for (refcount_ptr<Map>& map : maps) {
@@ -278,7 +278,7 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
             return std::nullopt;
         }
 
-        return schedule.EndPass(GameTime.GetFrameTime(), !pending.empty());
+        return schedule.EndPass(_workerPool->GetActiveJobTime(key), !pending.empty());
     });
 }
 

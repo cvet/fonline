@@ -198,19 +198,19 @@ MapSceneSchedule::MapSceneSchedule(timespan interval) :
     FO_VERIFY_AND_THROW(interval > timespan::zero, "Map scene interval must be positive");
 }
 
-auto MapSceneSchedule::BeginPass(nanotime frame_time) noexcept -> bool
+auto MapSceneSchedule::BeginPass(nanotime job_time) noexcept -> bool
 {
     if (_offset == timespan::zero) {
-        _start = frame_time;
+        _start = job_time;
     }
 
-    return _interval - _offset < _tailDelay + _tailDelay || _interval - (frame_time - _start) <= MIN_SCENE_RETRY_DELAY;
+    return _interval - _offset < _tailDelay + _tailDelay || _interval - (job_time - _start) <= MIN_SCENE_RETRY_DELAY;
 }
 
-auto MapSceneSchedule::EndPass(nanotime frame_time, bool retry) noexcept -> timespan
+auto MapSceneSchedule::EndPass(nanotime job_time, bool retry) noexcept -> timespan
 {
-    // Do not wait twice for a scheduled delay when the main worker has not advanced the frame clock
-    timespan elapsed {std::max(_offset, frame_time - _start)};
+    // A retry cannot reclaim time already charged to its scheduled slot
+    timespan elapsed {std::max(_offset, job_time - _start)};
 
     if (!retry) {
         _offset = timespan::zero;

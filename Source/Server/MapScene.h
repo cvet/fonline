@@ -105,8 +105,8 @@ public:
     explicit MapSceneSchedule(timespan interval);
 
     // Returns true if there is no further retry in this cycle
-    [[nodiscard]] auto BeginPass(nanotime frame_time) noexcept -> bool;
-    [[nodiscard]] auto EndPass(nanotime frame_time, bool retry) noexcept -> timespan;
+    [[nodiscard]] auto BeginPass(nanotime job_time) noexcept -> bool;
+    [[nodiscard]] auto EndPass(nanotime job_time, bool retry) noexcept -> timespan;
 
 private:
     timespan _interval;

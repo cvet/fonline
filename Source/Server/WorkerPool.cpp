@@ -405,6 +405,13 @@ void WorkerPool::ReleaseHeldJobTypes()
         }
     }
 
+    // Deadlines move forward on release. Keep elapsed time continuous for jobs measuring their own cycles
+    for (size_t index {}; index < _heldJobTypes.size(); index++) {
+        if (_heldJobTypes[index]) {
+            _completedHolds[index] += held_for;
+        }
+    }
+
     _heldJobTypes.fill(false);
     _jobTypesHeld = false;
     _jobTypeHoldStartedAt = {};
@@ -419,6 +426,17 @@ auto WorkerPool::IsJobTypeHeld(WorkerJobType type) const -> bool
     size_t index {static_cast<size_t>(type)};
 
     return index < _heldJobTypes.size() && _heldJobTypes[index];
+}
+
+auto WorkerPool::GetActiveJobTime(JobKey key) const -> nanotime
+{
+    size_t index {static_cast<size_t>(key.Type)};
+    FO_VERIFY_AND_THROW(index < JOB_TYPE_COUNT, "Unknown worker job type", index);
+
+    scoped_lock locker {_mutex};
+
+    // The scheduling clock already excludes global freezes, including those inside a type hold
+    return GetJobSchedulingTime(key) - _completedHolds[index];
 }
 
 auto WorkerPool::GetPendingJobCount() const -> size_t

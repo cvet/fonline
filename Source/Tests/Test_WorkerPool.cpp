@@ -1077,6 +1077,53 @@ TEST_CASE("WorkerPoolCountsAnonymousScheduledJobsIncrementally")
     CHECK(pool.GetDiagnostics().ScheduledJobs == 0);
 }
 
+TEST_CASE("WorkerPoolActiveJobTimeExcludesMatchingHoldsAndGlobalFreezes")
+{
+    std::atomic<bool> shutdown {};
+    std::atomic<int64_t> observed_ns {};
+    WorkerJobKey scene {WorkerJobType::MapScene, 0};
+    WorkerJobKey player {WorkerJobType::Player, 1};
+    array types {WorkerJobType::MapScene};
+    WorkerPool pool {"active-time", 1, &shutdown, /*start_paused*/ true};
+
+    // Holding the same type twice exercises the accumulated offset across releases
+    for (int32_t cycle {0}; cycle < 2; cycle++) {
+        pool.HoldJobTypes(types);
+        nanotime held {pool.GetActiveJobTime(scene)};
+        nanotime initial {pool.GetActiveJobTime(player)};
+        REQUIRE(WaitFor([&] { return pool.GetActiveJobTime(player) > initial; }));
+
+        // A global freeze makes the readings on both sides of the release exactly comparable
+        pool.FreezeSchedulingTime();
+        nanotime frozen {pool.GetActiveJobTime(player)};
+        CHECK(frozen > initial);
+        CHECK(pool.GetActiveJobTime(scene) == held);
+
+        pool.ReleaseHeldJobTypes();
+        CHECK(pool.GetActiveJobTime(scene) == held);
+        CHECK(pool.GetActiveJobTime(player) == frozen);
+
+        pool.ResumeSchedulingTime();
+        REQUIRE(WaitFor([&] { return pool.GetActiveJobTime(scene) > held; }));
+        pool.FreezeSchedulingTime();
+
+        timespan elapsed {pool.GetActiveJobTime(scene) - held};
+        CHECK(elapsed > timespan::zero);
+        CHECK(pool.GetActiveJobTime(player) - frozen == elapsed);
+        pool.ResumeSchedulingTime();
+    }
+
+    nanotime submitted {pool.GetActiveJobTime(scene)};
+    pool.Submit(scene, [&pool, scene, &observed_ns]() -> optional<timespan> {
+        observed_ns.store(pool.GetActiveJobTime(scene).nanoseconds());
+        return std::nullopt;
+    });
+
+    pool.Resume();
+    REQUIRE(pool.WaitIdle(std::chrono::milliseconds {2000}));
+    CHECK(observed_ns.load() >= submitted.nanoseconds());
+}
+
 TEST_CASE("WorkerPoolSchedulingTimeFreezePreservesDelays")
 {
     std::atomic<bool> shutdown_flag {false};

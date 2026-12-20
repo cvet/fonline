@@ -206,7 +206,7 @@ TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
     CHECK(schedule.BeginPass(start + milliseconds {342}));
     CHECK(schedule.EndPass(start + milliseconds {360}, false) == milliseconds {10});
 
-    // A fresh pass rebases even after an overrun. A frozen frame clock cannot add a second slot delay
+    // A fresh pass rebases even after an overrun. Repeated clock readings cannot add a second slot delay
     start += milliseconds {370};
     CHECK_FALSE(schedule.BeginPass(start));
     CHECK(schedule.EndPass(start, true) == milliseconds {10});
@@ -221,6 +221,24 @@ TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
     CHECK(schedule.EndPass(start + milliseconds {800}, true) == milliseconds {10});
     CHECK(schedule.BeginPass(start + milliseconds {810}));
     CHECK(schedule.EndPass(start + milliseconds {811}, false) == milliseconds {10});
+}
+
+TEST_CASE("MapSceneScheduleChargesLongPassesAndSkipsExpiredRetrySlots")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneSchedule schedule {milliseconds {1000}};
+
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {600}, false) == milliseconds {400});
+
+    // Four regular slots have expired. The fifth falls at 5 * floor(1 s / 7) in nanoseconds
+    start += milliseconds {1000};
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {600}, true) == std::chrono::nanoseconds {114285710});
+    CHECK(schedule.BeginPass(start + milliseconds {990}));
+    CHECK(schedule.EndPass(start + milliseconds {1010}, false) == milliseconds {10});
 }
 
 TEST_CASE("MapSceneEarlyRetryUsesOnlyFreeTimeBeforeTheFirstRegularSlot")

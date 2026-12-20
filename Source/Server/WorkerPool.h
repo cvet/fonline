@@ -69,6 +69,7 @@ public:
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
     [[nodiscard]] auto IsKeyActive(JobKey key) const -> bool;
     [[nodiscard]] auto IsJobTypeHeld(WorkerJobType type) const -> bool;
+    [[nodiscard]] auto GetActiveJobTime(JobKey key) const -> nanotime;
 
     void Resume();
     void Pause();
@@ -87,6 +88,8 @@ public:
     auto WaitIdle(timespan timeout) const -> bool;
 
 private:
+    static constexpr size_t JOB_TYPE_COUNT {static_cast<size_t>(WorkerJobType::MapScene) + 1};
+
     struct ScheduledJob
     {
         nanotime FireTime {};
@@ -132,7 +135,8 @@ private:
     timespan _schedulingTimeOffset FO_TSA_GUARDED_BY(_mutex) {};
     nanotime _schedulingTimeFrozenAt FO_TSA_GUARDED_BY(_mutex) {};
     bool _schedulingTimeFrozen FO_TSA_GUARDED_BY(_mutex) {};
-    array<bool, static_cast<size_t>(WorkerJobType::MapScene) + 1> _heldJobTypes FO_TSA_GUARDED_BY(_mutex) {};
+    array<bool, JOB_TYPE_COUNT> _heldJobTypes FO_TSA_GUARDED_BY(_mutex) {};
+    array<timespan, JOB_TYPE_COUNT> _completedHolds FO_TSA_GUARDED_BY(_mutex) {};
     bool _jobTypesHeld FO_TSA_GUARDED_BY(_mutex) {};
     nanotime _jobTypeHoldStartedAt FO_TSA_GUARDED_BY(_mutex) {};
 };
