@@ -22404,6 +22404,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
       "compatibility": "No format, schema or runtime marker change beyond the Render.ModelDirectDraw removal; the generated particle-format contract digest changes with the wording.",
       "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.ef58592aa56e5e75",
+      "baseline_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
+      "current_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "classification": "breaking",
+      "rationale": "An already attached critter entering view needs the master ID before the client observes the attached flag. No subsequent attachment update is guaranteed.",
+      "migration": "Rebuild client and server together. External AddCritter decoders must read an ident_t after the attached flag and before the attached ID count, including zero for an unattached critter.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.243-dev, Fixed and Migration.",
+      "compatibility": "The migration version advances from 0 0 99 to 0 0 100 because the AddCritter packet layout changed. Old and new endpoints cannot be mixed. CritterAttachments, script signatures and persisted records keep their formats.",
+      "owner": "networking"
     }
   ]
 }

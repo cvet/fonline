@@ -5,7 +5,7 @@ document_id: model-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/model-format.html
 ---
-<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"41a7aac1ae8447919027e3dd9e8519dd0b14529c4a74de8f6c6aa765bca992c0"} -->
+<!-- docs-translation: {"document_id":"model-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/model-format.md","source_sha256":"ec9d5ed25c7aab7ac247bb48e212e22342b0c3bd0bbfdd3b465774d58d0b3efb"} -->
 # Формат моделей и 3D-композиция
 
 FOnline использует описания моделей `.fo3d`, чтобы собрать на клиенте запечённые 3D-меши, преобразованные исходные анимации, выбираемую слоями экипировку, дочерние модели, частицы, переопределения материалов и объёмы отсечения.
@@ -491,7 +491,7 @@ DisableBackwardAnim
 
 Descriptions и meshes кешируются по имени. Clips, remaps, bindings и skeletons принадлежат `ModelInformation`; poses, matrices и children — `ModelInstance`. Несвязанные joints следуют за родителями. При смене слоёв связи повторно используются по baked id, а несовпавшие children и particles удаляются.
 
-Combined mesh generation объединяет совместимые видимые meshes, пока effect, textures или bone capacity не требуют нового batch. Cuts применяются после объединения parent и child meshes.
+Видимые сетки объединяются в одном буфере отрисовки, пока совместимы эффекты и текстуры, хватает места для привязок костей и индексы вершин укладываются в допустимый диапазон. Учитывается число вершин после вырезов. Если добавление сетки приведёт к переполнению индекса, движок выбирает другую совместимую группу или начинает новую. Это правило распространяется и на персонажей в транспорте вместе с их снаряжением.
 
 Не изменяйте и не разбирайте binary payload запечённых `.fo3d`, `.fbx` или `.obj` из project scripts. Их layout является приватным контрактом baker/runtime.
 

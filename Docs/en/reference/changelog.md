@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Fixed
+
+- Riders already attached when they enter view now retain their master ID. A passenger joining a vehicle can see the driver even if the driver never changes seats.
+- When combining meshes, the renderer starts another draw buffer if the new vertices would exceed the index range. Large models with mounted characters keep their geometry.
+- `BuildTools/docs_metadata.py` now recognizes remote calls declared in native `.cppm` and `.ixx` modules and documents their `Bind_<Name>`, `Send_<Name>` and client-target `SendToObservers_<Name>` methods.
+
+### Migration
+
+- Rebuild and deploy client and server together. The compatibility marker in `Source/Common/Common.h` advances from `0 0 99` to `0 0 100`. In `NetMessage::AddCritter`, `Player::SendCritter` now writes the master's `ident_t` between the attached flag and the child count. Update any external decoders of that message to read this field even when the flag is false. The identifier is zero for an unattached critter. The old layout cannot decode the new packet. `CritterAttachments` keeps its layout. The client sets `AttachMaster` before `IsAttached` for both messages.
+- No script, saved-data or model conversion is needed. The mesh split only affects runtime batching.
+- Regenerate project remote-call catalogs with `BuildTools/docs_metadata.py --write` using server and client metadata from the same bake. For `native-cpp` records, both handler attribute fields are empty strings.
+
+## 2026.1.242-dev - 2026-12-21
+
 ### Removed
 
 - `Render.ModelDirectDraw` (`bool Render.ModelDirectDraw = false`, `setting.common.Render.ModelDirectDraw`, read-only, present since `2022.1.0.wip`): with `true`, map 3D models were drawn straight into the scene and its depth buffer instead of through their cached atlas frames. Every map model now renders as a cached atlas sprite, which is cut into strips and ground bands like any other atlas frame; the direct path posed, lit and placed the particles of a model a second way and could not be cut. A configuration that still names the key fails while the settings load with `SettingsException` `Map 3D models always render as cached atlas sprites, remove the setting` instead of becoming a custom setting.
