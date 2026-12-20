@@ -271,8 +271,14 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
     auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
     auto busy {location->GetMaps().front().hold_ref()};
     ptr<Map> available {other->GetMaps().front()};
+    ident_t busy_id {busy->GetId()};
+
     vector<ident_t> received {};
-    MapSceneRecorder observer {MapSceneOptions {}, [&received](MapSceneFrame&& frame) {
+    vector<pair<ident_t, nanotime>> missed {};
+    MapSceneOptions options {};
+    options.OnMissedSample = [&missed](ident_t map_id, nanotime stamp) { missed.emplace_back(map_id, stamp); };
+
+    MapSceneRecorder observer {std::move(options), [&received](MapSceneFrame&& frame) {
         received.emplace_back(frame.MapId);
         return true;
     }};
@@ -309,8 +315,53 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
         REQUIRE(observer.TrySample(available, false));
         REQUIRE(received.size() == 1);
         CHECK(received.front() == available->GetId());
+        CHECK(missed.empty());
+
+        nanotime before {nanotime::now()};
         REQUIRE_FALSE(observer.TrySample(busy.as_ptr(), true));
+        nanotime after {nanotime::now()};
         CHECK(observer.GetMissedSampleCount() == 1);
+        REQUIRE(missed.size() == 1);
+        CHECK(missed.front().first == busy_id);
+        CHECK(missed.front().second >= before);
+        CHECK(missed.front().second <= after);
+
+        // A failing diagnostic must not escape the worker, retract the count or notify a stopped recorder
+        std::atomic<int32_t> reports {};
+        auto previous_callback {exceptions::get_callback()};
+        exceptions::set_callback([&reports, previous_callback](string_view message, const stack_trace::catched_data& trace, bool fatal) {
+            if (!fatal && message.find("Injected missed sample failure") != string_view::npos) {
+                reports.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+
+            if (previous_callback) {
+                previous_callback(message, trace, fatal);
+            }
+            else {
+                logging::write_base(strex("{}\n", message), &trace);
+            }
+        });
+
+        auto restore_callback {scope_exit([previous = std::move(previous_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+        int32_t calls {};
+        int32_t failures {};
+        MapSceneOptions failing_options {};
+        failing_options.OnFailure = [&failures] { failures++; };
+        failing_options.OnMissedSample = [&calls](ident_t, nanotime) {
+            calls++;
+            throw GenericException("Injected missed sample failure");
+        };
+
+        MapSceneRecorder failing {std::move(failing_options), [](MapSceneFrame&&) { return true; }};
+        CHECK_FALSE(failing.TrySample(busy.as_ptr(), true));
+        CHECK_FALSE(failing.IsActive());
+        CHECK(failing.TrySample(busy.as_ptr(), true));
+        CHECK(failing.GetMissedSampleCount() == 1);
+        CHECK(calls == 1);
+        CHECK(failures == 1);
+        CHECK(reports.load(std::memory_order_relaxed) == 1);
     }
 
     REQUIRE(observer.TrySample(busy.as_ptr(), true));
@@ -328,6 +379,8 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
     CHECK(observer.GetMissedSampleCount() == 1);
     CHECK(observer.IsActive());
     CHECK(received.size() == 2);
+    REQUIRE(missed.size() == 1);
+    CHECK(missed.front().first == busy_id);
 }
 
 TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")

@@ -30,6 +30,7 @@ struct MapSceneOptions
     function<bool(ptr<const Critter>)> AllowViewCritter {};
     function<bool(ptr<const Item>)> AllowViewItem {};
     function<void()> OnFailure {};
+    function<void(ident_t, nanotime)> OnMissedSample {};
 };
 
 struct MapSceneEquipment

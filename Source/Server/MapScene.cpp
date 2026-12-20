@@ -238,15 +238,29 @@ auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bo
     bool complete {true};
 
     if (_active) {
-        safe_call([this, map, &complete] {
+        safe_call([this, map, last_attempt, &complete] {
             scope_fail fail {[this]() noexcept { Fail(); }};
             complete = RecordSample(map);
-        });
-    }
 
-    if (!complete) {
-        auto& counter {last_attempt ? _missedSamples : _deferredSamples};
-        counter.fetch_add(1, std::memory_order_relaxed);
+            if (complete) {
+                return;
+            }
+
+            auto& counter {last_attempt ? _missedSamples : _deferredSamples};
+            counter.fetch_add(1, std::memory_order_relaxed);
+
+            if (last_attempt && _options.OnMissedSample) {
+                // Publication fixes the map ID. Timestamp contention before waiting for a concurrent handoff
+                nanotime stamp {nanotime::now()};
+                ident_t map_id {map->GetId()};
+
+                scoped_lock lock {_delivery};
+
+                if (_active) {
+                    _options.OnMissedSample(map_id, stamp);
+                }
+            }
+        });
     }
 
     return complete;
@@ -341,7 +355,16 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment)
 
 void MapSceneRecorder::Fail() noexcept
 {
-    if (_active.exchange(false) && _options.OnFailure) {
+    // Serialize the stop with handoffs, then notify the host outside the delivery lock
+    {
+        scoped_lock lock {_delivery};
+
+        if (!_active.exchange(false)) {
+            return;
+        }
+    }
+
+    if (_options.OnFailure) {
         safe_call([this] { _options.OnFailure(); });
     }
 }
