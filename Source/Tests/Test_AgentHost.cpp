@@ -381,6 +381,25 @@ TEST_CASE("AgentHostProtocol")
 
         CHECK(GetAgentTestResult(first.Call("ping", nlohmann::json::object()))["ok"] == true);
     }
+
+    SECTION("ClosedConnectionsReleaseTheirSlots")
+    {
+        AgentHost host {AgentScope::All};
+        AgentHostConfig config {MakeAgentTestConfig()};
+        config.MaxConnections = 2;
+        host.Start(config);
+
+        AgentTestClient held {host.GetPort()};
+        GetAgentTestResult(held.Initialize());
+
+        // Each short client closes and the next connects at once, as gateway reads do
+        for (int32_t i {0}; i < 32; i++) {
+            AgentTestClient short_lived {host.GetPort()};
+            GetAgentTestResult(short_lived.Initialize());
+        }
+
+        CHECK(GetAgentTestResult(held.Call("ping", nlohmann::json::object()))["ok"] == true);
+    }
 }
 
 TEST_CASE("AgentHostOperations")

@@ -72,6 +72,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-19
 
+### Fixed
+
+- Agent host: a connection closed by its peer frees its `Agent.MaxConnections` slot at once. Previously it held the slot until the accept loop next reaped finished connections, so a client that closed one connection and opened the next immediately, such as a gateway issuing short reads, was refused with `-32002` `Too many agent connections` while fewer connections than the limit were open. At the limit the host now waits up to 500 ms for a closing connection before refusing; `status.connections` counts open connections only.
+
+### Migration
+
+- No project migration is required: settings, protocol messages and error codes are unchanged. Clients that retried `Too many agent connections` after a reconnect may drop that retry.
+
+## 2026.1.233-dev - 2026-12-19
+
 ### Added
 
 - Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
