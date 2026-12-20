@@ -108,6 +108,8 @@ Important constant: `NETMSG_SIGNATURE = 0x011E9422`, the marker at the start of 
 - require exact consumption of the current frame before `ShrinkReadBuf()` or the next `NeedProcess()` advances past it;
 - shrink/reset read buffers after processing.
 
+For an inbound remote call the server copies the declared payload, checks the exact frame boundary with `ShrinkReadBuf()` and records activity before releasing the input lock. A login handler may hand the same connection to another worker. Neither the pre-login loop nor the player loop touches that frame again after dispatch. A trailing byte outside the declared payload rejects the call before the handler runs.
+
 Property synchronization and entity state transfer should go through these helpers instead of hand-rolled byte layouts.
 
 `NetBuffer::GrowBuf` checks the requested final byte length and each capacity doubling with `checked_*` before resizing. A zero-sized initial buffer grows normally; arithmetic overflow raises `OverflowException` while preserving buffered bytes and positions. Peer-length and current-frame validation below still applies before allocation or decoding.

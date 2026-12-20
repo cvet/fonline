@@ -2858,7 +2858,7 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
             }
             case NetMessage::RemoteCall:
                 Process_RemoteCall(not_logged_in_player);
-                break;
+                return;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
                 break;
@@ -2957,6 +2957,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         }
 
         auto msg {in_buf->ReadMsg()};
+        processed_msgs++;
 
         in_buf.Unlock();
 
@@ -2983,7 +2984,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
             break;
         case NetMessage::RemoteCall:
             Process_RemoteCall(player);
-            break;
+            continue;
         case NetMessage::SendProperty:
             Process_Property(player);
             break;
@@ -3001,8 +3002,6 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         in_buf->ShrinkReadBuf();
 
         connection->RegisterActivity(nanotime::now());
-
-        processed_msgs++;
     }
 }
 
@@ -6228,6 +6227,11 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
     remote_call_data.resize(remote_call_payload_size);
 
     in_buf->Pop(remote_call_data.data(), remote_call_payload_size);
+
+    // Login can hand this connection to another worker during dispatch. Finish this frame and its activity
+    // update now so the original worker never finalizes a frame already opened by the new owner
+    in_buf->ShrinkReadBuf();
+    connection->RegisterActivity(nanotime::now());
 
     in_buf.Unlock();
 

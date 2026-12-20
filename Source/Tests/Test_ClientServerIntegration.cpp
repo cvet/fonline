@@ -285,6 +285,132 @@ TEST_CASE("ServerRejectsForgedRemoteCallWithoutExceptionReport")
     CHECK(exception_reports.load() == 0);
 }
 
+TEST_CASE("ServerFinishesRpcFramesBeforeReconnectAndGameplayDispatch", "[network][player]")
+{
+    bool trailing_byte {GENERATE(false, true)};
+    CAPTURE(trailing_byte);
+
+    ident_t original_id {};
+    std::atomic_int login_calls {};
+    std::atomic_int world_steps {};
+    std::atomic<bool> login_frame_closed {};
+    std::atomic<bool> step_frame_closed {};
+    std::atomic<bool> same_player {};
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.MaxMessagesPerProcessPass, 1);
+    auto server {TestClientServerIntegration::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(TestClientServerIntegration::WaitForServerStart(server).empty());
+    REQUIRE(HasInterthreadListener(port));
+
+    hstring login {server->Hashes.to_hashed_string("UnitTestLogin")};
+    hstring step {server->Hashes.to_hashed_string("UnitTestWorldStep")};
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+        // Inspect the boundary inside each handler, before a second reader's NeedProcess could finish it for us
+        server->SetRemoteCallHandler(
+            login,
+            [&](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> incoming {caller.dyn_cast<Player>()};
+                login_calls.fetch_add(1);
+
+                if (!original_id) {
+                    original_id = server->LoginPlayerToTempSession(incoming)->GetId();
+                    return;
+                }
+
+                {
+                    ServerConnection::InBufAccessor input {incoming->GetConnection()};
+                    login_frame_closed.store(input->GetReadPos() == 0 && input->GetUnreadSize() != 0 && input->GetUnreadSize() == input->GetBufferedUnreadSize());
+                }
+
+                auto original {server->EntityMngr.GetPlayer(original_id)};
+                FO_VERIFY_AND_THROW(original, "Expected the original player during reconnect");
+                small_vector<ptr<ServerEntity>, 2> players {incoming, original};
+                server->RequireCurrentSyncContext()->SyncEntities(players);
+                auto restored {server->LoginPlayerToExistentRecord(incoming, original_id)};
+                same_player.store(restored == original);
+            },
+            true);
+
+        server->SetRemoteCallHandler(
+            step,
+            [&](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                ServerConnection::InBufAccessor input {player->GetConnection()};
+                step_frame_closed.store(input->GetReadPos() == 0 && input->GetUnreadSize() != 0 && input->GetUnreadSize() == input->GetBufferedUnreadSize());
+
+                data_reader reader {data};
+                int32_t value {reader.read<int32_t>()};
+                world_steps.fetch_add(value);
+            },
+            true);
+    }
+
+    RawChannelClient original {port};
+    RawChannelClient incoming {port};
+    REQUIRE(WaitForServerConnectionCount(server, 2));
+    SendCompatibleHandshake(original, server);
+    SendCompatibleHandshake(incoming, server);
+    REQUIRE(WaitForServerMessageCount(original, NetMessage::InitData, 1));
+    REQUIRE(WaitForServerMessageCount(incoming, NetMessage::InitData, 1));
+
+    NetOutBuffer first {64};
+    first.StartMsg(NetMessage::RemoteCall);
+    first.Write<hstring>(login);
+    first.Write<int32_t>(0);
+    first.EndMsg();
+    original.Send(first.GetData());
+    REQUIRE(WaitForServerMessageCount(original, NetMessage::LoginSuccess, 1));
+
+    NetOutBuffer burst {128};
+    burst.StartMsg(NetMessage::RemoteCall);
+    burst.Write<hstring>(login);
+    burst.Write<int32_t>(0);
+
+    if (trailing_byte) {
+        burst.Write<uint8_t>(1);
+    }
+
+    burst.EndMsg();
+    burst.StartMsg(NetMessage::RemoteCall);
+    burst.Write<hstring>(step);
+    burst.Write<int32_t>(sizeof(int32_t));
+    burst.Write<int32_t>(7);
+    burst.EndMsg();
+    burst.StartMsg(NetMessage::Ping);
+    burst.Write(false);
+    burst.Write(nanotime::now().milliseconds());
+    burst.EndMsg();
+    incoming.Send(burst.GetData());
+
+    if (trailing_byte) {
+        REQUIRE(WaitForServerConnectionCount(server, 1));
+        CHECK(incoming.IsDisconnected());
+        CHECK_FALSE(original.IsDisconnected());
+        CHECK(login_calls.load() == 1);
+        CHECK(world_steps.load() == 0);
+    }
+    else {
+        REQUIRE(WaitForServerMessageCount(incoming, NetMessage::LoginSuccess, 1));
+        REQUIRE(WaitForServerMessageCount(incoming, NetMessage::TimeSync, 1));
+        CHECK_FALSE(incoming.IsDisconnected());
+        CHECK(login_calls.load() == 2);
+        CHECK(same_player.load());
+        CHECK(login_frame_closed.load());
+        CHECK(step_frame_closed.load());
+        CHECK(world_steps.load() == 7);
+    }
+}
+
 TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
 {
     using namespace TestClientServerIntegration;

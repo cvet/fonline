@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"38c86734136206254b5538fe0448b7391116040fdf2e580aad63b1239798edc0"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"6acbfe9e8207186cb1e63d6e8735aff130da4d30a31f8094a8ab0cd005bcf713"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -109,6 +109,8 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 - предоставление `GetUnreadSize()` только для текущего framed message и `GetBufferedUnreadSize()` для всего сохранённого input;
 - требование полного потребления текущего frame до того, как `ShrinkReadBuf()` или следующий `NeedProcess()` перейдёт дальше;
 - сжатие и сброс прочитанных буферов после обработки.
+
+При входящем удалённом вызове сервер копирует заявленный объём данных, проверяет точное окончание кадра через `ShrinkReadBuf()` и отмечает активность до снятия блокировки входного буфера. Обработчик входа может передать то же соединение другому потоку. После вызова обработчика оба цикла чтения, до входа и в игре, больше не обращаются к этому кадру. Лишний байт за пределами заявленных данных приводит к отказу до запуска обработчика.
 
 Синхронизация свойств и передача состояния сущностей должны использовать эти помощники, а не самодельные бинарные раскладки.
 

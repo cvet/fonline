@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The server now checks the exact end of each incoming remote call before dispatching it. A login or reconnect can hand the connection to another worker without the original worker clearing the next message and disconnecting a valid client.
+
+### Migration
+
+- From `2026.1.236-dev` to `2026.1.237-dev`, no project migration is required. Rebuild the server to apply the fix and refresh the matching build and bake outputs together. The public API, packet layout, compatibility marker, saved data and resource schema are unchanged.
+
+## 2026.1.236-dev - 2026-12-20
+
+### Fixed
+
 - The native exception-safety audit now checks the constructors, listener factories, shared UDP limits and connection handoff introduced in 2026.1.235-dev. The classifications cover failed admission and cleanup of a displaced connection.
 - `ServerEventCallContracts` now checks the exact `OnPlayerBeforeReconnect` call that gates a live session after admission and before the connection swap.
 
