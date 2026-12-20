@@ -1186,6 +1186,102 @@ TEST_CASE("ParticleSpriteInitialSimulationUsesSceneSpace", "[particles][effeksee
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("ClientEngineReusesConfiguredModelAtlasTexturesAndLoadsOthersOnDemand")
+{
+    constexpr string_view model_path {"Models/Atlas.fo3d"};
+    constexpr string_view mesh_path {"Models/Atlas.fbx"};
+    auto mesh {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {{"Models/Large.png", BakerTests::MakeMinimalBakedSprite(512, 512)}};
+    auto description {MakeRuntimeModelDescription(model_path, mesh_path, mesh, "Texture 0 Large.png\n", {}, nullptr, false, resources)};
+    resources.emplace_back(string {mesh_path}, std::move(mesh));
+    resources.emplace_back(string {model_path}, std::move(description));
+    resources.emplace_back("ModelAnimationInfo.foinfo", MakeUnitTestModelAnimationInfo(model_path));
+
+    auto settings {MakeClientTestSettings()};
+    REQUIRE(settings.Render.ModelAtlasTextures.empty());
+    bool configured {GENERATE(false, true)};
+
+    if (configured) {
+        vector<string> paths {};
+        auto small {BakerTests::MakeMinimalBakedSprite(256, 256)};
+
+        for (int32_t i {0}; i < 39; i++) {
+            paths.emplace_back(strex("Models/Part{}.png", i).str());
+            resources.emplace_back(paths.back(), small);
+        }
+
+        paths.emplace_back("Models/Large.png");
+        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, std::move(paths));
+    }
+
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    // A one-pixel probe exposes the live page before the first model load. Each image owns a one-pixel border
+    auto [atlas, probe, pos] {client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
+    ignore_unused(pos);
+    REQUIRE(probe->GetSize() == isize32 {3, 3});
+    REQUIRE(atlas->GetSize() == isize32 {configured ? 2048 : 1024, 2048});
+    constexpr size_t probe_area {3 * 3};
+    constexpr size_t large_area {514 * 514};
+    constexpr size_t configured_area {39 * 258 * 258 + large_area};
+    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + (configured ? configured_area : 0));
+
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+    auto model {factory->GetModelMngr()->CreateModel(model_path)};
+    REQUIRE(model);
+    model->StartMeshGeneration();
+
+    auto texture {model->GetMeshTexture(0, 0)};
+    REQUIRE(texture);
+    CHECK(texture->MainTex == atlas->GetTexture());
+    CHECK(is_float_equal(texture->AtlasOffsetData.width, configured ? 0.25f : 0.5f));
+    CHECK(is_float_equal(texture->AtlasOffsetData.height, 0.25f));
+    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + (configured ? configured_area : large_area));
+}
+
+TEST_CASE("ClientEngineRejectsInvalidModelAtlasTexturesAtStartup")
+{
+    auto settings {MakeClientTestSettings()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    auto initialize {[&](vector<string> paths) {
+        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, std::move(paths));
+        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        client->Shutdown();
+    }};
+
+    SECTION("EmptyPath")
+    {
+        REQUIRE_THROWS_MATCHES(initialize({""}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Empty model atlas texture path")));
+    }
+
+    SECTION("MissingResource")
+    {
+        REQUIRE_THROWS_MATCHES(initialize({"Models/Absent.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Missing model atlas texture")));
+    }
+
+    SECTION("DuplicatePath")
+    {
+        resources.emplace_back("Models/Body.png", BakerTests::MakeMinimalBakedSprite());
+        REQUIRE_THROWS_MATCHES(initialize({"Models/Body.png", "Models/Body.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Duplicate model atlas texture")));
+    }
+
+    SECTION("ImageMustHaveOneFrame")
+    {
+        resources.emplace_back("Models/Cycle.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 1, 1, 200));
+        REQUIRE_THROWS_MATCHES(initialize({"Models/Cycle.fofrm"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Image resource must contain exactly one frame")));
+    }
+
+    SECTION("PaddingForcesASecondPage")
+    {
+        // The first padded strip spans the whole width. Their padded heights add up to 2049 pixels
+        resources.emplace_back("Models/Wide.png", BakerTests::MakeMinimalBakedSprite(2046, 1));
+        resources.emplace_back("Models/Tall.png", BakerTests::MakeMinimalBakedSprite(1, 2044));
+        REQUIRE_THROWS_MATCHES(initialize({"Models/Wide.png", "Models/Tall.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Model atlas textures do not fit on one page")));
+    }
+}
+
 TEST_CASE("ClientEngineRejectsMultiFrameModelTextures")
 {
     constexpr string_view model_path {"Models/MultiFrameTexture.fo3d"};
@@ -2924,7 +3020,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         REQUIRE(callbacks == 1);
 
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        auto point {vec3 {4.0f, 2.0f, 1.0f}};
+        vec3 point {4.0f, 2.0f, 1.0f};
         auto prepared {model->GetBonePos(root_bone, point)};
         REQUIRE(prepared);
 
@@ -2958,7 +3054,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         sprite->DrawInScene(fpos32 {64.0f, 64.0f}, 0.0f);
 
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        auto point {vec3 {4.0f, 2.0f, 1.0f}};
+        vec3 point {4.0f, 2.0f, 1.0f};
         auto submitted_anchor {instance->GetBonePos(root_bone, point)};
         REQUIRE(submitted_anchor);
 
@@ -3012,7 +3108,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
         model->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
         model->StartMeshGeneration();
-        auto point {vec3 {0.7f, 0.4f, 0.3f}};
+        vec3 point {0.7f, 0.4f, 0.3f};
         optional<ipos32> previous {};
 
         for (int16_t angle : {int16_t {0}, int16_t {90}, int16_t {180}}) {
@@ -4757,6 +4853,43 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(model->GetBonePos(root) == middle);
         CHECK(model->GetStateAnim() == state);
         CHECK(model->GetActionAnim() == action);
+    }
+
+    SECTION("MovementMaskDoesNotLeakAcrossStopsAndTrackReuse")
+    {
+        auto reference {factory->GetModelMngr()->CreateModel(model_path)};
+        REQUIRE(reference);
+        reference->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
+        (void)reference->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+
+        float32_t time {0.0f};
+        model->SetAnimInitCallback([&](CritterAnimationContext, int32_t, CritterStateAnim& selected_state, CritterActionAnim& selected_action, CritterAnimationFlags& flags, float32_t& normalized_time, float32_t&) {
+            selected_state = state;
+            selected_action = action;
+            flags = CritterAnimationFlags::Freeze;
+            normalized_time = time;
+        });
+
+        (void)model->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+        pose();
+        auto standing {model->GetBonePos(root)};
+        REQUIRE(standing);
+        time = 0.5f;
+
+        for (int32_t pass {0}; pass < 3; pass++) {
+            model->SetMovementState(true, true, 137);
+            pose();
+            auto moving {model->GetBonePos(root)};
+            REQUIRE(moving);
+            CHECK(*moving != *standing);
+            pose();
+            CHECK(model->GetBonePos(root) == moving);
+
+            model->SetMovementState(false, false, 0);
+            pose();
+            reference->PoseSpriteFrame(true);
+            CHECK(model->GetBonePos(root) == reference->GetBonePos(root));
+        }
     }
 
     SECTION("FrozenMovementEndpointDoesNotWrap")

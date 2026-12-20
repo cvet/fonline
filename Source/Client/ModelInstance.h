@@ -160,7 +160,6 @@ private:
     {
         nptr<const ModelInstance> Owner {};
         uint32_t JointIndex {};
-        nptr<ModelBone> SourceBone {};
         mat44 InverseBindMatrix {1.0f};
     };
 
@@ -183,6 +182,7 @@ private:
 
     auto CreateCombinedMesh() -> unique_ptr<CombinedMesh>;
     auto CanBatchCombinedMesh(ptr<const CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance) const -> bool;
+    auto ResolveSkinBindings(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance) const -> small_vector<SkinBinding, MODEL_MAX_BONES>;
     auto ProjectPoint(vec3 obj_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectPointClip(vec3 obj_pos, const mat44& clip_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectWorldToSpritePos(vec3 world_pos) const -> optional<ipos32>;
@@ -210,7 +210,7 @@ private:
     void FillCombinedMeshes(ptr<ModelInstance> cur, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     void ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot);
     void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
-    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided);
+    auto TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool;
     void ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale);
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
     void InitializePendingParticles();

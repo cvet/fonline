@@ -22332,6 +22332,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Added and Migration.",
       "compatibility": "Signature, result and runtime behavior are unchanged; only the metadata flag that permits calls from gameplay hooks is added.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.2221692ab634ceb6",
+      "baseline_contract_sha256": "0a6bb51e0f2a5e557a02b0f81a145fd5e9bf480c9d3457734ff06e5139b787b0",
+      "current_contract_sha256": "b0813162d7cd102dcf70210f4e15457c38603c985d648414885af73d0017c205",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains one read-only setting, Render.ModelAtlasTextures, for loading selected model textures on a single page.",
+      "migration": "Initialize Render.ModelAtlasTextures in each main config that bakes profiles. Leave the value empty for on-demand loading. Regenerate API metadata, rebuild clients, servers and tools together, then rebake resources. See Docs/en/how-to/content/model-format.md for path and validation rules.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.237-dev, Added and Migration.",
+      "compatibility": "The inventory digest and generated compatibility version change. Older clients need the matching update. Existing script signatures, saves, baked model formats, network message layouts and the manual compatibility marker are unchanged.",
+      "owner": "rendering"
     }
   ]
 }

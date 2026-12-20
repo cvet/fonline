@@ -352,6 +352,22 @@ ModelSpriteFactory::ModelSpriteFactory(ptr<SpriteManager> spr_mngr, ptr<Resource
             return ParticleSceneBackgroundResult {.State = texture ? ParticleSceneBackgroundState::Available : ParticleSceneBackgroundState::Unavailable, .Texture = texture};
         })}
 {
+    // Keep the ordinary sprite handles alive so subsequent model loads reuse the same placements
+    nptr<RenderTexture> page {};
+
+    for (const string& path : settings->Render.ModelAtlasTextures) {
+        FO_VERIFY_AND_THROW(!path.empty(), "Empty model atlas texture path");
+        hstring name {engine_metadata->Hashes.to_hashed_string(path)};
+        FO_VERIFY_AND_THROW(!_loadedMeshTextures.contains(name), "Duplicate model atlas texture", path);
+
+        auto sprite {_resMngr->LoadSpriteAsQuad(name, AtlasType::MeshTextures)};
+        FO_VERIFY_AND_THROW(sprite, "Missing model atlas texture", path);
+        auto texture {sprite->GetAtlas()->GetTexture()};
+        FO_VERIFY_AND_THROW(!page || page == texture, "Model atlas textures do not fit on one page", path);
+
+        page = texture;
+        _loadedMeshTextures.emplace(name, std::move(sprite));
+    }
 }
 
 ModelSpriteFactory::~ModelSpriteFactory() = default;

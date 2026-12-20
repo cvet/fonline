@@ -423,7 +423,26 @@ Effect Effects/SkinnedArmor.fofx
 
 Effect paths are global baked-resource paths loaded for model usage. `Parent` and `Parent_<mesh>` copy the parent's current effect using the same attached-child rules as textures.
 
-Meshes can share one combined draw batch only when effect, texture set, and bone capacity are compatible. Material overrides may therefore change batching and should be measured on representative composed models.
+Projects that use the config baker must initialize `Render.ModelAtlasTextures`
+in the main `.fomain`. Set `Render.ModelAtlasTextures =` to keep on-demand
+loading. The baker omits this empty list from the output profiles.
+
+To keep frequently combined textures on the same atlas page, set
+`Render.ModelAtlasTextures = Models/Body.png` followed by
+`Render.ModelAtlasTextures += Models/Coat.png` in the same section. This is
+equivalent to listing the two paths on one line separated by a space. Use
+the actual baked resource paths and include both images in the client
+package. The model sprite factory loads them in list order before
+other mesh textures. Empty or duplicate entries, missing images and placement
+on more than one page prevent initialization. Allow for a one-pixel border on
+each side. See [atlas geometry](../../explanation/rendering/index.md)
+for page sizes and allocation.
+
+Meshes can share a draw only when the effect, face culling mode and set of
+occupied texture slots match. In each occupied slot the textures must use
+the same atlas page. Diffuse UVs are stored per vertex, so two diffuse images
+on that page can share a draw. Auxiliary textures also need matching atlas
+rectangles. Check representative compositions after changing materials.
 
 ## Disabling layers and meshes
 
@@ -480,9 +499,12 @@ model tree applies to every mesh of its layers; the layer of an attachment's mes
 it in. Bone-linked attachments are cut in their bind placement on the link bone.
 
 The client cuts each mesh once per composition and shares the result between model instances. A cut edge gets one
-interpolated vertex shared by both neighbouring triangles, so the mesh stays indexed. A mesh opened by a cut or a
-sever is drawn without back-face culling, and the default model effects shade its back faces as the inner side;
-batches that are not opened keep normal culling. Every effect a cut mesh uses must declare `CullVariants = True`.
+interpolated vertex shared by both neighbouring triangles, so the mesh stays indexed.
+The renderer batches meshes opened by a cut or sever separately from intact meshes.
+Only the opened meshes draw both sides. The default model effects shade their back
+faces as the inner surface. An intact attachment retains back-face culling even
+when it shares an atlas page and pose with the cut body. Every effect a cut mesh
+uses must declare `CullVariants = True`.
 
 A model with an active cut or sever also clips below its ground plane: parts of the cut body that an animation throws under
 the ground (flying chunks, torn halves) are not drawn, with a tolerance of `0.04` model units under the plane. The
@@ -530,6 +552,11 @@ runtime contracts.
 
 ## Animation boundary
 
+Each model instance resolves the runtime joint names for a body or movement track when it first
+contributes to the pose. Advancing time or changing the blend weight reuses that mask. Binding a
+clip again, even the same clip, invalidates the track's mask. A fast transition also invalidates
+the outgoing track's mask because it can suppress individual joints during the blend.
+
 The `.fo3d` animation directives are:
 
 ```text
@@ -570,7 +597,19 @@ Use [Model Animation](model-animation.md) for:
 
 Descriptions and meshes are cached by name. Clips, remaps, bindings and skeletons belong to `ModelInformation`; poses, matrices and children belong to `ModelInstance`. Unlinked joints follow parents. Layer changes reuse links by baked id and remove unmatched children and particles.
 
-Combined mesh generation merges compatible visible meshes until effect, texture, or bone-capacity differences require a new batch. Cuts are applied after parent and child meshes have been combined.
+Cuts are applied to each visible mesh before batching. A cut that removes all
+triangles leaves nothing to draw. Appending a mesh must keep the resulting
+vertex indices within `vindex_t`. If no existing batch can accept the mesh,
+the renderer starts a new one. It reports an error if the mesh alone exceeds
+the capacity of an empty batch.
+
+The skin palette holds up to `FO_MODEL_MAX_BONES` bindings per batch (54 by
+default). With the default model effect, a mesh can reuse a slot already in the
+batch when both bindings resolve to the same pose owner and joint, and the
+inverse bind matrices match byte for byte. A linked child joint resolves to
+its parent only if it copies the parent's world matrix directly. Equal bone
+names alone do not qualify. Only the palette indices change. Vertex weights
+are preserved. Custom effects retain their original binding order.
 
 Do not mutate or parse the baked binary `.fo3d`, `.fbx`, or `.obj` payloads from project scripts. Their binary layout is a private baker/runtime contract.
 

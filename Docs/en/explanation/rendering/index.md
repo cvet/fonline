@@ -571,8 +571,19 @@ into the atlas is one batch of nine quads built by `MakeAtlasPlaceCopies`: the s
 then its edge texels replicated into the border. A border left to an earlier occupant
 of the place shows through a magnified sprite as a fringe or a line.
 
-Mesh-texture pages start at 1024 x 2048 and grow for padded images within backend
-limits; a 1024-wide model texture needs 1026 pixels including its border.
+Mesh texture pages normally start at 1024 × 2048. A nonempty
+`Render.ModelAtlasTextures` list raises the starting width of the first
+`AtlasType::MeshTextures` page to 2048. Subsequent pages still start at
+1024 × 2048. Pages can grow to fit a padded image within backend limits.
+A 1024-wide texture needs 1026 pixels including its border.
+
+`ModelSpriteFactory` loads the listed resources in order through
+`LoadSpriteAsQuad` and keeps their sprite handles in the ordinary mesh texture
+cache. Later requests reuse the same placements. Other textures can still
+occupy free rectangles on that page. Factory initialization fails if a path
+is empty, repeated or unavailable, or if the textures land on different pages.
+An empty list preserves on-demand loading. See the [model material guide](../../how-to/content/model-format.md)
+for configuration and the other conditions that affect batching.
 
 Font sheets, model material textures, particle texture maps, and Spine
 attachment textures are rectangular image consumers, not drawable polygon
@@ -926,7 +937,12 @@ scene draw.
 
 ## Per-draw face culling
 
-Which faces a draw discards is a property of the **draw**, not of the effect's usage: `RenderEffect::CullMode` (`CullModeType`: `None`/`Back`/`Front`, zero-initialised to `None`) is set by the caller, and `RenderEffect::CanBatch` compares it so draws that cull differently are not merged. 3D models set `Back` (or `None` when the model disables culling); a particle runtime whose format stores a culling mode per emitter node — Effekseer has `Front`, `Back` and `Double` — sets the matching mode per draw.
+The caller sets `RenderEffect::CullMode` for each draw. Its `CullModeType` values
+are `None` (the default), `Back` and `Front`. `RenderEffect::CanBatch` compares
+this mode to keep draws with different culling separate. Model assembly also
+keeps intact meshes (`Back`) and meshes opened by cuts (`None`) in separate
+batches. A particle runtime that stores a culling mode per emitter node sets
+the matching mode per draw. Effekseer supports `Front`, `Back` and `Double`.
 
 Backends that bake the rasterizer state into a device object build one per mode the effect can be drawn with, so an effect declares `CullVariants = True` in its `[Effect]` block to pay for them: `Rendering-Direct3D.cpp` builds one `ID3D11RasterizerState` per mode, `Rendering-Vulkan.cpp` one pipeline per `(pass, primitive, blend, depth slot, cull mode)`, `Rendering-SDLGpu.cpp` folds the mode into its lazy pipeline-cache key, and `Rendering-OpenGL.cpp` issues `glCullFace` directly. `RenderEffect::ResolveCullMode()` is the single choke point: it throws when a draw asks for a mode the effect never built, because a backend that quietly skipped the missing object would drop the draw (Vulkan) or fall back to a different mode (Direct3D) instead of reporting the mismatch. Counter-clockwise is the front face on every backend.
 

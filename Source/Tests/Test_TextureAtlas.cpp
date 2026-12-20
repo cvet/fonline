@@ -5,6 +5,8 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "Application.h"
+#include "Test_BakerHelpers.h"
 #include "TextureAtlas.h"
 
 FO_BEGIN_NAMESPACE
@@ -69,6 +71,43 @@ TEST_CASE("AtlasPlaceCopiesTileThePlaceAndItsPadding")
     CHECK(one_to_one[8].To == irect32 {9, 7, 1, 1});
 
     CHECK_THROWS(MakeAtlasPlaceCopies({1, 1}, {0, 6}, {}));
+}
+
+TEST_CASE("TextureAtlasManagerWidensOnlyTheFirstConfiguredMeshPage")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    REQUIRE(settings.Render.ModelAtlasTextures.empty());
+
+    bool configured {GENERATE(false, true)};
+
+    if (configured) {
+        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, vector<string> {"Models/Body.png"});
+    }
+
+    RenderTargetManager targets {GetApp()->MainWindow.GetRender(), [] { }};
+    TextureAtlasManager manager {&settings, &targets};
+    auto [other, other_slot, other_pos] {manager.FindAtlasPlace(AtlasType::OneImage, {8, 8})};
+    ignore_unused(other_slot, other_pos);
+    CHECK(other->GetSize() == isize32 {10, 10});
+
+    // Two padded half-pages fill the wider mesh page exactly. A live unrelated page must not consume its reservation
+    constexpr isize32 strip {1022, 2046};
+    auto [first, first_slot, first_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, strip)};
+    auto [second, second_slot, second_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, strip)};
+    CHECK(first->GetSize() == isize32 {configured ? 2048 : 1024, 2048});
+    CHECK(first_slot->GetSize() == isize32 {1024, 2048});
+    CHECK(second_slot->GetSize() == first_slot->GetSize());
+    CHECK(first_pos == ipos32 {1, 1});
+    CHECK(second_pos == ipos32 {configured ? 1025 : 1, 1});
+    CHECK((first == second) == configured);
+
+    auto [next, next_slot, next_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, {256, 256})};
+    ignore_unused(next_slot, next_pos);
+    CHECK(next != first);
+    CHECK(next != second);
+    CHECK(next->GetSize() == isize32 {1024, 2048});
 }
 
 TEST_CASE("TextureAtlasLayoutPacksOverlappingMaximalFreeRectangles")

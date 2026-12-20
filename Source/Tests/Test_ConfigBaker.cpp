@@ -884,8 +884,10 @@ TEST_CASE("ConfigBaker")
         string config {MakeCompleteConfigBakerConfig() +
             "Client.Language=\nClient.DirectMoveSlide=false\n"
             "Client.DirectMoveRetargetMinMs=0\nServerNetwork.ChannelSecretKey=private-server-value\n"
+            "Render.ModelAtlasTextures = Models/Body.png\n"
+            "Render.ModelAtlasTextures += Models/Coat.png\n"
             "[ResourcePack]\nName=Metadata\nBakers=Config ClientConfig\n"
-            "[SubConfig]\nName=Child\nCommon.GameVersion=1.2.3\n"};
+            "[SubConfig]\nName=Child\nCommon.GameVersion=1.2.3\nRender.ModelAtlasTextures =\n"};
         bool written {fs::write_file(config_path, config)};
         REQUIRE(written);
         TestRig rig {"Test.fomain", temp_dir};
@@ -902,6 +904,12 @@ TEST_CASE("ConfigBaker")
         string root_embedded {rig.GetOutputText("(Root).fomain-embedded-client")};
         string child {rig.GetOutputText("Child.fomain-client")};
         string child_embedded {rig.GetOutputText("Child.fomain-embedded-client")};
+
+        CHECK(root.find("Render.ModelAtlasTextures=Models/Body.png Models/Coat.png\n") != string::npos);
+        CHECK(root_embedded.find("Render.ModelAtlasTextures=Models/Body.png Models/Coat.png\n") != string::npos);
+        CHECK(child.find("Render.ModelAtlasTextures=") == string::npos);
+        CHECK(child_embedded.find("Render.ModelAtlasTextures=") == string::npos);
+
         CHECK(root.find("Client.Language=") == string::npos);
         CHECK(root.find("Client.DirectMoveSlide=") == string::npos);
         CHECK(root.find("Client.DirectMoveRetargetMinMs=") == string::npos);

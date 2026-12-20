@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"d7953d00577396898ff62c5576fb69df9428ae3858f6791d97717faa1d56f417"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"c931bdfb7c79c7f811d81f6fabc6d49c46f7f40256630702ebf5ad0c778097ff"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -616,8 +616,20 @@ sprite pixels и UV не меняются.
 спрайт, затем его краевые тексели, повторённые в рамку. Рамка, оставленная прежним
 occupant этого места, на увеличенном спрайте видна как кайма или линия.
 
-Страницы текстур моделей начинают с 1024 x 2048 и растут под изображение с рамкой
-в пределах backend. Текстуре шириной 1024 нужны 1026 пикселей с учётом рамки.
+Начальный размер страницы текстур моделей обычно составляет 1024 × 2048.
+При непустом списке `Render.ModelAtlasTextures` первая страница
+`AtlasType::MeshTextures` начинается с ширины 2048. Для последующих страниц
+сохраняется начальный размер 1024 × 2048. Страница может увеличиться в пределах
+возможностей графического API, чтобы вместить изображение с рамкой. Например,
+текстуре шириной 1024 пикселя с учётом рамки нужны 1026 пикселей.
+
+`ModelSpriteFactory` загружает ресурсы в порядке списка через `LoadSpriteAsQuad`
+и хранит ссылки на спрайты в обычном кеше текстур мешей. При повторном запросе
+используется уже занятое место. Свободные прямоугольники этой страницы доступны
+и другим текстурам. Фабрика не запустится, если путь пуст, повторяется или
+недоступен либо текстуры попали на разные страницы. Пустой список сохраняет
+загрузку по мере надобности. Настройка и остальные условия объединения мешей
+описаны в [руководстве по материалам моделей](../../how-to/content/model-format.md).
 
 Font sheets, model material textures, particle maps и Spine attachment textures
 — rectangular consumers: authored glyph/normalized UV адресуют весь source
@@ -1082,10 +1094,13 @@ atlas-rendered model возвращает `Unavailable`.
 
 ## Face culling отдельного draw
 
-Culling — свойство **draw**, не effect usage. Caller задаёт
-`RenderEffect::CullMode`: `None`, `Back`, `Front`; default `None`.
-`RenderEffect::CanBatch` сравнивает mode. 3D models задают `Back` либо `None`,
-particle runtime переводит culling emitter node (`Front`, `Back`, `Double`).
+Вызывающий код задаёт `RenderEffect::CullMode` для каждого вызова отрисовки.
+Тип `CullModeType` допускает `None` (по умолчанию), `Back` и `Front`.
+`RenderEffect::CanBatch` сравнивает режимы и объединяет только вызовы с одинаковым
+отсечением. При сборке модели целые меши (`Back`) и вскрытые разрезом (`None`)
+тоже попадают в разные группы. Если система частиц хранит режим отсечения для
+каждого узла эмиттера, при отрисовке узла применяется его режим.
+Effekseer поддерживает `Front`, `Back` и `Double`.
 
 Backends с baked rasterizer state создают варианты только при
 `CullVariants = True`: Direct3D — rasterizer object per mode, Vulkan — pipeline

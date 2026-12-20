@@ -72,6 +72,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-20
 
+### Added
+
+- `Render.ModelAtlasTextures` lets a project load a list of model textures together when the model sprite factory starts. The first mesh texture page then defaults to 2048 × 2048. An empty list keeps the existing on-demand allocation.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+
+### Fixed
+
+- Combined meshes check the available vertex index range after cuts so an oversized result cannot wrap an index.
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
+- To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
+- The exported setting changes the generated compatibility version. Regenerate API metadata, rebuild the client, server and tools together, and rebake the resources. Older clients need the matching update. Saves, baked model formats, network message layouts and the manual compatibility marker are unchanged.
+
+## 2026.1.236-dev - 2026-12-20
+
 ### Fixed
 
 - Agent host: `AgentHost.h` compiles again under Clang thread-safety analysis. The `CountLiveConnectionsLocked()` declaration added in 2026.1.234-dev placed its `FO_TSA_REQUIRES(_locker)` capability after a trailing return type, where Clang parses the attribute immediately and does not yet see the `_locker` member, so every Clang build that includes the header failed with `use of undeclared identifier '_locker'`. The declaration now uses a leading return type like the other locked helpers; behavior is unchanged.

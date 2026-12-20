@@ -11018,6 +11018,10 @@
           "source_sha256": "a31591f03abd2219b7ebf275cbd8e54bbbeafa5f5c2930cc85edb13d02e7fe58",
           "translation": "Максимальное абсолютное возвышение спрайта в пикселях для размера диапазона глубины сцены вида карты; меньшее значение повышает точность depth buffer и уменьшает z-fighting, но спрайты за пределами диапазона будут отсечены по глубине"
         },
+        "/symbols/@id=setting.common.Render.ModelAtlasTextures/description": {
+          "source_sha256": "aec638e21682508187b94b993f00c7dce9c16dda1697ac6af82fe39bf77f2303",
+          "translation": "Текстуры моделей, которые загружаются вместе на одну страницу 2048 × 2048 до остальных текстур мешей. При пустом списке место выделяется по мере надобности"
+        },
         "/symbols/@id=setting.common.Render.ModelDirectDraw/description": {
           "source_sha256": "47436e1b9a94c07933c0a19f69a1c5ebfa1ce4f4c779ad7fcb91f079d819ed81",
           "translation": "Если true, 3D-модели карты рендерятся напрямую в depth buffer сцены; иначе они рендерятся как кешированные спрайты атласа"
