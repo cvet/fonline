@@ -17,8 +17,6 @@
 
 FO_BEGIN_NAMESPACE
 
-CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>);
-
 MapManager::MapManager(ptr<ServerEngine> engine) :
     _engine {engine}
 {
@@ -1803,7 +1801,7 @@ auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, 
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
     FO_VERIFY_AND_THROW(!target->IsDestroyed(), "Map transfer target is already destroyed");
 
-    return CheckCritterVisibilityHook(_engine, map, cr, target);
+    return _engine->Hooks.CheckCritterVisibility(map, cr, target);
 }
 
 void MapManager::ProcessVisibleItems(ptr<Critter> cr)

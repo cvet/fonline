@@ -28,6 +28,10 @@ struct ImageDependencyGraph;
 
 using ResourceProviderCallback = function<vector<ptr<const FileSystem>>(string_view)>;
 
+// Runs an external build tool of a baker without a console window of its own, logging its output line by line;
+// returns the exit code of the tool
+auto RunBakerCommand(string_view command) -> int32_t;
+
 // Stage of a running bake: preparation, pack baking per order, then validation and output sweeps
 struct MasterBakerProgress
 {

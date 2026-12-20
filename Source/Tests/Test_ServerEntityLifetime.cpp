@@ -13,9 +13,6 @@
 
 FO_BEGIN_NAMESPACE
 
-auto CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) -> CritterVisibilityMode;
-auto CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) -> bool;
-
 static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
 {
     GlobalSettings settings {false};
@@ -1677,6 +1674,34 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
     CHECK_FALSE(took_map.load());
 }
 
+TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][observation][native]")
+{
+    ServerHooks hooks {};
+    CHECK_FALSE(hooks.HasAllVisibilityHooks());
+
+    string_view missing {GENERATE("", "CritterVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
+    CAPTURE(missing);
+
+    if (missing != "CritterVisibility") {
+        hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ItemVisibility") {
+        hooks.SetItemVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; });
+    }
+    if (missing != "ViewMapCritterVisibility") {
+        hooks.SetViewMapCritterVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ViewMapItemVisibility") {
+        hooks.SetViewMapItemVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; });
+    }
+
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+
+    hooks.Seal();
+    CHECK_THROWS_AS(hooks.SetItemVisibility("Late", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return false; }), ServerHooksException);
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+}
+
 TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
@@ -1793,19 +1818,19 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         })};
 
         player->SetViewMap(map, mpos {10, 10}, 5, observer);
-        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == CheckViewMapCritterVisibilityHook(server, map, observer, mpos {10, 10}, target));
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == server->Hooks.CheckViewMapCritterVisibility(map, observer, mpos {10, 10}, target));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
 
         observer->SetLookDistance(4);
         player->RefreshViewMapVisibility(map);
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
         item->SetHidden(true);
         map->RefreshAreaSpectators(item);
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
 
         player->SetViewMap(map, mpos {10, 10}, 5, map);
-        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == CheckViewMapCritterVisibilityHook(server, map, map, mpos {10, 10}, target));
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, map, mpos {10, 10}, item));
+        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == server->Hooks.CheckViewMapCritterVisibility(map, map, mpos {10, 10}, target));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, map, mpos {10, 10}, item));
 
         player->SetViewMap(map, mpos {10, 10}, 5, nullptr);
         CHECK(map->IsSpectatorEntityVisible(player->GetId(), target->GetId()));

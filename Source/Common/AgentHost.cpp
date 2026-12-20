@@ -12,6 +12,8 @@ FO_DISABLE_WARNINGS_POP()
 FO_BEGIN_NAMESPACE
 
 static constexpr timespan AGENT_POLL_TIMEOUT {std::chrono::milliseconds(50)};
+static constexpr timespan AGENT_CONNECTION_RELEASE_WAIT {std::chrono::milliseconds(500)};
+static constexpr timespan AGENT_CONNECTION_RELEASE_POLL {std::chrono::milliseconds(5)};
 static constexpr timespan AGENT_SEND_TIMEOUT {std::chrono::seconds(10)};
 static constexpr timespan AGENT_DEFAULT_CALL_WAIT {std::chrono::seconds(10)};
 static constexpr int64_t AGENT_MAX_WAIT_MS {60000};
@@ -439,7 +441,7 @@ auto AgentHost::GetStatusJson() const -> string
 
     status["ready"] = _ready;
     status["readyDetail"] = string_view {_readyDetail};
-    status["connections"] = _connections.size();
+    status["connections"] = CountLiveConnectionsLocked();
     status["maxConnections"] = _config.MaxConnections;
     status["queuedMainLoop"] = _mainLoopQueue.size();
     status["queuedWorker"] = _workerQueue.size();
@@ -910,9 +912,18 @@ void AgentHost::AcceptConnections()
             bool accepted {};
 
             {
-                scoped_lock locker {_locker};
+                unique_lock locker {_locker};
 
-                if (numeric_cast<int32_t>(_connections.size()) < _config.MaxConnections) {
+                // A peer that closed just before reconnecting holds its slot until its thread sees the close; threads
+                // mark themselves finished without the lock, so the wait rechecks them in short slices
+                nanotime release_deadline {nanotime::now() + AGENT_CONNECTION_RELEASE_WAIT};
+
+                while (CountLiveConnectionsLocked() >= _config.MaxConnections && !_stopRequested.load(std::memory_order_acquire) && nanotime::now() < release_deadline) {
+                    nanotime slice_end {std::min(release_deadline, nanotime::now() + AGENT_CONNECTION_RELEASE_POLL)};
+                    _signal.wait_until(locker, slice_end.value());
+                }
+
+                if (CountLiveConnectionsLocked() < _config.MaxConnections) {
                     _connections.emplace_back(std::move(connection));
                     accepted = true;
                 }
@@ -931,6 +942,19 @@ void AgentHost::AcceptConnections()
         SetLastError(ex.what());
         exceptions::report_and_continue(ex);
     }
+}
+
+int32_t AgentHost::CountLiveConnectionsLocked() const
+{
+    int32_t live {};
+
+    for (const auto& connection : _connections) {
+        if (!connection->Finished.load(std::memory_order_acquire)) {
+            live++;
+        }
+    }
+
+    return live;
 }
 
 void AgentHost::ReapConnections(bool all)

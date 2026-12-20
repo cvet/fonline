@@ -206,7 +206,7 @@ void OnSeen(Critter cr, Critter seen)
 }
 ```
 
-`OnLost` only logs, and `ResumePatrol` clears the flag and schedules a leg. What "in view" means is not decided by the Engine's own code. `MapManager::IsCritterSeeCritter` calls the native hook `CheckCritterVisibilityHook`, whose default returns full visibility ([hook reference](../../reference/native-extension/hooks.md#checkcrittervisibilityhook)), so without a project hook every critter on a map sees every other one and `LookDistance` changes nothing for these events. A project that wants a range applies `LookDistance` in its hook, as the validation project's hook does with `GetDistance(...) <= LookDistance`; changing the property then re-runs visibility (`ServerEngine::OnSetCritterLookDistance`). The sandbox has no hook, so its `LookDistance = 12` is inert and the test places the intruder three hexes away: it verifies the event handling, not a range.
+`OnLost` only logs, and `ResumePatrol` clears the flag and schedules a leg. What "in view" means is not decided by the Engine's own code. `MapManager::IsCritterSeeCritter` asks the server gameplay hook `CheckCritterVisibility`, which without an owner returns full visibility ([server gameplay hooks](../../explanation/runtime/server.md#bounded-map-views)), so without a project rule every critter on a map sees every other one and `LookDistance` changes nothing for these events. A project that wants a range applies `LookDistance` in its rule, as the validation project's `ServerInitHook` does with `GetDistance(...) <= LookDistance`; changing the property then re-runs visibility (`ServerEngine::OnSetCritterLookDistance`). The sandbox has no hook, so its `LookDistance = 12` is inert and the test places the intruder three hexes away: it verifies the event handling, not a range.
 
 ## Authority and sync
 
@@ -281,7 +281,7 @@ Status `shape`: an Engine test parses `Managed/Recipes/NpcPatrol.cs` and compare
 
 - **Authored routes.** Store a route id and an index on the guard and keep the points in an authored catalog, for example a [FixedType catalog](../../explanation/entity-and-property-model/choosing-a-representation.md#fixedtype-catalog-row) row, so a route is edited as data. The `mpos[]` property fits routes that the game builds at run time.
 - **Alertness policy.** Intruder rules, alarm states, chasing and what a sighting triggers replace `OnSeen`; the pause-first order and the single scheduler stay.
-- **A real visibility rule.** Provide `CheckCritterVisibilityHook` in the project's native extension ([native extensions](../native-extensions.md)) and decide whether `LookDistance` limits sight, as the validation project does.
+- **A real visibility rule.** Own the `CritterVisibility` hook from a Server native script module ([native scripts](../../explanation/scripting-runtime/index.md#managed-and-native-scripting-roots)) or from `ServerInitHook` of a native extension ([native extensions](../native-extensions.md)), and decide whether `LookDistance` limits sight, as the validation project does.
 - **A project event with a producer.** Fire one project event where a sighting is decided, so other modules react without polling.
 - **What stays in the game project.** Routes, speeds, pauses, retry limits, alert behavior and group rules. The Engine supplies the walk, the stop notification and the visibility events; the loop and the restore hook are the project's code.
 
@@ -293,6 +293,6 @@ Status `shape`: an Engine test parses `Managed/Recipes/NpcPatrol.cs` and compare
 - [Script Lifecycle and Concurrency: entity `InitScript` callbacks](../scripting/lifecycle-and-concurrency.md#entity-initscript-callbacks)
 - [Maps, Movement, and Geometry: movement contexts](../../explanation/maps-and-movement.md#movement-contexts)
 - [Server runtime: a refused move request ends the route it interrupts](../../explanation/runtime/server.md#a-refused-move-request-ends-the-route-it-interrupts)
-- [Native extension hooks](../../reference/native-extension/hooks.md#checkcrittervisibilityhook)
+- [Server runtime: visibility hooks](../../explanation/runtime/server.md#bounded-map-views)
 - [Managed C# Scripting](../scripting/managed-csharp.md)
 - [Script Test Harness Pattern](../project/script-test-harness.md)

@@ -896,6 +896,7 @@ class ScriptSystemBackend
 public:
     static constexpr int32_t ANGELSCRIPT_BACKEND_INDEX {0};
     static constexpr int32_t MANAGED_BACKEND_INDEX {1};
+    static constexpr int32_t NATIVE_BACKEND_INDEX {2};
     virtual ~ScriptSystemBackend() = default;
 
     virtual void Process() { }

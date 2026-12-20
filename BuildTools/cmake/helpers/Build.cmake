@@ -618,6 +618,26 @@ function(SetupUnityBuild target)
 	endif()
 endfunction()
 
+# Packaging leaves out the baked library of a role the binary links, so the binary records that role beside itself.
+# A binary without the record loads every role from the resources
+macro(WriteNativeScriptRole target role)
+	if(NOT FO_BUILD_LIBRARY)
+		GetTargetProperty(outputDir ${target} RUNTIME_OUTPUT_DIRECTORY)
+	else()
+		GetTargetProperty(outputDir ${target} LIBRARY_OUTPUT_DIRECTORY)
+	endif()
+
+	AddCustomCommand(TARGET ${target} PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E remove -f "${outputDir}/${target}.native-scripts" VERBATIM)
+
+	if(NOT "${role}" STREQUAL "")
+		set(nativeScriptRoleFile "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${target}.native-scripts")
+		file(CONFIGURE OUTPUT "${nativeScriptRoleFile}" CONTENT "${role}\n" @ONLY)
+		AddCustomCommand(TARGET ${target} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy "${nativeScriptRoleFile}" "${outputDir}/${target}.native-scripts" VERBATIM)
+	endif()
+endmacro()
+
 macro(AddCoreStaticLibrary target sourceList)
 	set(options)
 	set(oneValueArgs APPEND_TO_GROUP)
@@ -667,7 +687,7 @@ endfunction()
 
 macro(SetupApplicationTarget target)
 	set(options WRITE_BUILD_HASH)
-	set(oneValueArgs OUTPUT_NAME TESTING_APP HEADLESS_APP)
+	set(oneValueArgs OUTPUT_NAME TESTING_APP HEADLESS_APP NATIVE_SCRIPT_ROLE)
 	set(multiValueArgs PROPERTIES LINK_LIBS DEPENDS)
 	ParseArguments(APP_TARGET "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -704,6 +724,20 @@ macro(SetupApplicationTarget target)
 		"FO_TESTING_APP=${APP_TARGET_TESTING_APP}"
 		"FO_HEADLESS_APP=${APP_TARGET_HEADLESS_APP}")
 
+	# Every application tells the engine which native script library it links; the library joins the link list,
+	# whose signature the application chose
+	SetValue(appNativeScriptRole "")
+
+	if(FO_NATIVE_SCRIPTING)
+		target_sources(${target} PRIVATE "${FO_NATIVE_SCRIPT_LINKED_LIBRARY_SOURCE}")
+
+		if(APP_TARGET_NATIVE_SCRIPT_ROLE AND "${APP_TARGET_NATIVE_SCRIPT_ROLE}" IN_LIST FO_NATIVE_SCRIPTING_STATIC_ROLES AND TARGET NativeScripts_${APP_TARGET_NATIVE_SCRIPT_ROLE})
+			SetValue(appNativeScriptRole "${APP_TARGET_NATIVE_SCRIPT_ROLE}")
+			AppendList(APP_TARGET_LINK_LIBS NativeScripts_${appNativeScriptRole})
+			TargetCompileDefinitions(${target} PRIVATE "FO_NATIVE_SCRIPT_LINKED_ROLE=${appNativeScriptRole}")
+		endif()
+	endif()
+
 	if(APP_TARGET_LINK_LIBS)
 		TargetLinkLibraries(${target} ${APP_TARGET_LINK_LIBS})
 	endif()
@@ -714,12 +748,16 @@ macro(SetupApplicationTarget target)
 		WriteBuildHash(${target})
 	endif()
 
+	if(FO_NATIVE_SCRIPTING AND APP_TARGET_NATIVE_SCRIPT_ROLE)
+		WriteNativeScriptRole(${target} "${appNativeScriptRole}")
+	endif()
+
 	CopyManagedRuntimeToTarget(${target})
 endmacro()
 
 macro(AddExecutableApplication target sourceFile)
 	set(options WIN32 WRITE_BUILD_HASH)
-	set(oneValueArgs OUTPUT_DIR WORKING_DIRECTORY OUTPUT_NAME TESTING_APP HEADLESS_APP)
+	set(oneValueArgs OUTPUT_DIR WORKING_DIRECTORY OUTPUT_NAME TESTING_APP HEADLESS_APP NATIVE_SCRIPT_ROLE)
 	set(multiValueArgs LINK_LIBS DEPENDS EXTRA_SOURCES)
 	ParseArguments(APP_EXEC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -753,6 +791,7 @@ macro(AddExecutableApplication target sourceFile)
 		OUTPUT_NAME ${APP_EXEC_OUTPUT_NAME}
 		TESTING_APP ${APP_EXEC_TESTING_APP}
 		HEADLESS_APP ${APP_EXEC_HEADLESS_APP}
+		NATIVE_SCRIPT_ROLE ${APP_EXEC_NATIVE_SCRIPT_ROLE}
 		LINK_LIBS ${APP_EXEC_LINK_LIBS}
 		DEPENDS ${APP_EXEC_DEPENDS})
 
@@ -765,7 +804,7 @@ endmacro()
 
 macro(AddSharedApplication target sourceFile)
 	set(options WRITE_BUILD_HASH NO_PREFIX)
-	set(oneValueArgs OUTPUT_DIR OUTPUT_NAME TESTING_APP HEADLESS_APP)
+	set(oneValueArgs OUTPUT_DIR OUTPUT_NAME TESTING_APP HEADLESS_APP NATIVE_SCRIPT_ROLE)
 	set(multiValueArgs LINK_LIBS DEPENDS EXTRA_PROPERTIES)
 	ParseArguments(APP_SHARED "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -786,6 +825,7 @@ macro(AddSharedApplication target sourceFile)
 		OUTPUT_NAME ${APP_SHARED_OUTPUT_NAME}
 		TESTING_APP ${APP_SHARED_TESTING_APP}
 		HEADLESS_APP ${APP_SHARED_HEADLESS_APP}
+		NATIVE_SCRIPT_ROLE ${APP_SHARED_NATIVE_SCRIPT_ROLE}
 		LINK_LIBS ${APP_SHARED_LINK_LIBS}
 		DEPENDS ${APP_SHARED_DEPENDS})
 

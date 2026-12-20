@@ -120,7 +120,8 @@ Agent.ReportFile =
 | `Agent.AuditFile` | Append-only JSON lines journal of audited calls. |
 | `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
 | `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
-| `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
+| `Agent.MaxConnections` | Positive limit of open connections. A connection closed by its peer frees its slot at once; at the limit the host waits up to 500 ms for a closing connection before it refuses a new one with `-32002` (`Too many agent connections`). |
+| `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
 | `Agent.MaxRunningOperations` | Positive limit of started and unfinished operations, such as asynchronous script tools. At the limit a new `MainLoop` or `Worker` call fails with `-32002` (`Too many running operations`), while `Immediate` tools such as `app.status` and `app.log` stay callable. |
 | `Agent.ReportFile` | Run report of the batch applications of the `Baker` role; empty writes none. See [Batch applications](#batch-applications). |
 

@@ -310,6 +310,27 @@ def test_missing_head_falls_back_to_random_hash_without_git_errors(tmp_path: Pat
     assert re.fullmatch(r'[0-9a-f]{40}-random', configure_hashes(source / 'build')[0])
 
 
+def test_native_script_abi_change_regenerates_compatibility_version(tmp_path: Path) -> None:
+    source = tmp_path / 'source'
+    source.mkdir()
+    environment = git_environment(source)
+    write_fixture(source)
+    build = configure(source, environment)
+
+    def compatibility_version() -> str:
+        build_target(source, build, 'CodeGeneration', environment)
+        config = (build / 'GeneratedSource/EngineConfig.gen.h').read_text(encoding='utf-8')
+        return next(line for line in config.splitlines() if line.startswith('#define FO_COMPATIBILITY_VERSION '))
+
+    before = compatibility_version()
+    header = source / 'Engine/Source/Scripting/Native/Sdk/NativeScriptAbi.h'
+    updated, count = re.subn(r'(#define FO_NATIVE_SCRIPT_ABI_VERSION )(\d+)u',
+                             lambda match: f'{match[1]}{int(match[2]) + 1}u', header.read_text(encoding='utf-8'))
+    assert count == 1
+    header.write_text(updated, encoding='utf-8')
+    assert compatibility_version() != before
+
+
 def test_markers_track_head_in_source_with_spaces(tmp_path: Path) -> None:
     source = tmp_path / 'source with spaces'
     source.mkdir()

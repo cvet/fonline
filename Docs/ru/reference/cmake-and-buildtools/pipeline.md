@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"7ba0bb6a896efa45ca83da36a59ec7c669aedcaa39f624955fa6fb1ebf588ab5"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"644506dce7a6fced3b02cc0165d797054d2e569dd81f08e2cad4d78bf1b86e23"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -158,10 +158,16 @@ property CoreLib рекурсивно вызывает себя и может п
 кадра. Marker cache Managed runtime включает этот source-patch contract;
 prebuilt runtime уже должен его содержать.
 
-Windows Mono также повторяет отказавшие suspension/context reads во время
-stop-the-world, пока thread жив, сообщает о каждом отказе и после пяти секунд
-завершает процесс вместо пропуска работающего thread. Ready marker
-`_suspend_retry` заставляет пересобрать Windows runtime. Кроме того, Windows
+Вложенная сборка среды выполнения исключает из окружения переменную
+`ArtifactsPath` родительского проекта, чтобы SDK сохранял результаты
+сборки для каждой целевой платформы .NET в отдельном каталоге.
+
+При сборке мусора в Windows Mono повторяет попытку приостановить поток
+после отказа. Если не удаётся прочитать контекст, Mono снимает свою
+приостановку, уступает процессор и снова приостанавливает поток перед
+повторным чтением. При непрерывных отказах процесс по-прежнему завершается
+через пять секунд. Суффикс `_context_retry` в маркере готовности запускает
+пересборку среды для Windows. Кроме того, Windows
 Mono использует существующий путь определения границ стека через `VirtualQuery`
 вместо экспорта `GetCurrentThreadStackLimits`, появившегося в Windows 8. Иначе
 статический импорт не даст загрузчику Windows 7 запустить клиент ещё до кода

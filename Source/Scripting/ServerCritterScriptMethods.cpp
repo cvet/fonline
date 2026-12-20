@@ -37,7 +37,7 @@ FO_SCRIPT_API void Server_Critter_SetupScriptEx(ptr<Critter> self, hstring initF
 }
 
 // Return whether this critter is currently moving
-///@ ExportMethod
+///@ ExportMethod ReadOnly
 FO_SCRIPT_API bool Server_Critter_IsMoving(ptr<Critter> self)
 {
     return self->IsMoving();

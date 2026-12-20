@@ -5,6 +5,9 @@ cmake_minimum_required(VERSION 3.22)
 # Applications
 StatusMessage("Applications:")
 
+# Every application compiles the lookup of the native script library its own build links (see SetupApplicationTarget)
+SetValue(FO_NATIVE_SCRIPT_LINKED_LIBRARY_SOURCE "${FO_ENGINE_ROOT}/Source/Applications/NativeScriptLinkedLibrary.cpp")
+
 if(NOT CMAKE_CROSSCOMPILING AND (FO_WINDOWS OR FO_LINUX OR FO_MAC))
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/resource-pack-hash"
         "${CMAKE_CURRENT_BINARY_DIR}/ResourcePackHash")
@@ -18,6 +21,7 @@ if(FO_BUILD_CLIENT)
             WORKING_DIRECTORY ${FO_OUTPUT_PATH}
             OUTPUT_NAME ${FO_DEV_NAME}_Client
             TESTING_APP 0
+            NATIVE_SCRIPT_ROLE Client
             LINK_LIBS AppFrontend ClientLib
             EXTRA_SOURCES ${FO_RC_FILE}
             WRITE_BUILD_HASH)
@@ -27,6 +31,7 @@ if(FO_BUILD_CLIENT)
                 OUTPUT_DIR ${FO_CLIENT_OUTPUT}
                 OUTPUT_NAME ${FO_DEV_NAME}_ClientLib
                 TESTING_APP 0
+                NATIVE_SCRIPT_ROLE Client
                 LINK_LIBS PRIVATE AppFrontend ClientLib
                 EXTRA_PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${FO_CLIENT_OUTPUT}
                 NO_PREFIX
@@ -47,6 +52,7 @@ if(FO_BUILD_CLIENT)
                 WORKING_DIRECTORY ${FO_OUTPUT_PATH}
                 OUTPUT_NAME ${FO_DEV_NAME}_ClientHeadless
                 TESTING_APP 0
+                NATIVE_SCRIPT_ROLE Client
                 HEADLESS_APP 1
                 LINK_LIBS AppHeadless ClientLib
                 WRITE_BUILD_HASH)
@@ -55,6 +61,7 @@ if(FO_BUILD_CLIENT)
                 OUTPUT_DIR ${FO_CLIENT_OUTPUT}
                 OUTPUT_NAME ${FO_DEV_NAME}_ClientLibHeadless
                 TESTING_APP 0
+                NATIVE_SCRIPT_ROLE Client
                 HEADLESS_APP 1
                 LINK_LIBS PRIVATE AppHeadless ClientLib
                 EXTRA_PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${FO_CLIENT_OUTPUT}
@@ -74,6 +81,7 @@ if(FO_BUILD_CLIENT)
             OUTPUT_DIR ${FO_CLIENT_OUTPUT}
             OUTPUT_NAME ${FO_DEV_NAME}_Client
             TESTING_APP 0
+            NATIVE_SCRIPT_ROLE Client
             LINK_LIBS AppFrontend ClientLib
             WRITE_BUILD_HASH)
     endif()
@@ -88,6 +96,7 @@ if(FO_BUILD_SERVER)
         WORKING_DIRECTORY ${FO_OUTPUT_PATH}
         OUTPUT_NAME ${FO_DEV_NAME}_Server
         TESTING_APP 0
+        NATIVE_SCRIPT_ROLE Server
         LINK_LIBS ServerLib ClientLib AppFrontend
         EXTRA_SOURCES ${FO_RC_FILE}
         WRITE_BUILD_HASH)
@@ -100,6 +109,7 @@ if(FO_BUILD_SERVER)
             WORKING_DIRECTORY ${FO_OUTPUT_PATH}
             OUTPUT_NAME ${FO_DEV_NAME}_ServerService
             TESTING_APP 0
+            NATIVE_SCRIPT_ROLE Server
             LINK_LIBS ServerLib ClientLib AppHeadless
             WRITE_BUILD_HASH)
     else()
@@ -110,6 +120,7 @@ if(FO_BUILD_SERVER)
             WORKING_DIRECTORY ${FO_OUTPUT_PATH}
             OUTPUT_NAME ${FO_DEV_NAME}_ServerDaemon
             TESTING_APP 0
+            NATIVE_SCRIPT_ROLE Server
             LINK_LIBS ServerLib ClientLib AppHeadless
             WRITE_BUILD_HASH)
     endif()
@@ -124,6 +135,7 @@ if(FO_BUILD_SERVER OR FO_CODE_COVERAGE)
         WORKING_DIRECTORY ${FO_OUTPUT_PATH}
         OUTPUT_NAME ${FO_DEV_NAME}_ServerHeadless
         TESTING_APP 0
+        NATIVE_SCRIPT_ROLE Server
         LINK_LIBS ServerLib ClientLib AppHeadless
         WRITE_BUILD_HASH)
 endif()
@@ -135,6 +147,7 @@ if(FO_BUILD_MAPPER)
         WORKING_DIRECTORY ${FO_OUTPUT_PATH}
         OUTPUT_NAME ${FO_DEV_NAME}_Mapper
         TESTING_APP 0
+        NATIVE_SCRIPT_ROLE Mapper
         LINK_LIBS AppFrontend MapperLib ClientLib BakerLib
         EXTRA_SOURCES ${FO_RC_FILE}
         WRITE_BUILD_HASH)

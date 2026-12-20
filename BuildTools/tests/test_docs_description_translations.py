@@ -48,23 +48,23 @@ class DocumentationDescriptionTranslationTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first["summary"]["domain_count"], 19)
         self.assertEqual(first["enforcement"], "complete")
-        self.assertEqual(first["summary"]["entry_count"], 5568)
-        self.assertEqual(first["summary"]["current_count"], 5568)
+        self.assertEqual(first["summary"]["entry_count"], 5583)
+        self.assertEqual(first["summary"]["current_count"], 5583)
         self.assertEqual(first["summary"]["missing_count"], 0)
         self.assertTrue(first["summary"]["complete"])
         for domain, count in (
             ("agent-protocol", 185),
-            ("api", 2653),
+            ("api", 2661),
             ("audio", 112),
-            ("cli", 58),
-            ("cmake", 88),
+            ("cli", 71),
+            ("cmake", 90),
             ("effect-format", 160),
             ("font-format", 151),
             ("helper-cli", 486),
             ("image-format", 255),
             ("map-format", 213),
             ("model-format", 158),
-            ("native-extension", 48),
+            ("native-extension", 40),
             ("package", 71),
             ("particle-format", 360),
             ("prototype-format", 191),

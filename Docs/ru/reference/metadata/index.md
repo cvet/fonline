@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"1ba241744660ddd57b25be8cc572756986bf5197f4130a7c72810cab92b912ba"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"815948619637603d38ba6f31ac5119050ff51cc82b6567751aa07dbb76650ebf"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -884,8 +884,8 @@ Hand-authored declarations находятся в `Source/Common/MetadataRegistra
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 - `SetupBakersHook(...)`
-- `CheckCritterVisibilityHook(...)`
-- `CheckItemVisibilityHook(...)`
+
+Политика видимости не является hook времени линковки: сервер спрашивает её через `ServerEngine::Hooks`, владельцем которого становится нативный скриптовый модуль или `ServerInitHook`.
 
 `ClientStartupSettingsHook` вызывается entry points приложения непосредственно перед созданием client engine. Используйте его для project-owned корректировок startup settings, а не для обхода gameplay authority.
 
@@ -938,7 +938,7 @@ EntityHolder фильтруется по стороне до поиска тип
 
 Один `FO_COMPATIBILITY_VERSION` не может обеспечить этот invariant. Codegen видит metadata sources движка и C++-код встраивающего проекта, а project declarations `///@ Property` регистрируются runtime из baked script metadata. Поэтому binary compatibility version описывает executables, а layout properties принадлежит ресурсам.
 
-`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию.
+`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию. С backend Native в неё входит и текст native script modules из папок `Common` и `Client`, без учёта концов строк: client, слинковавший свою library, несёт этот код скомпилированным, поэтому client из другой bake должен увидеть другую версию. Modules Server и Mapper в неё не входят, поэтому server или mapper, слинковавший свою library, собирается из сгенерированного проекта той же bake.
 
 Каждый файл `Metadata.fometa-*` начинается с fixed header перед section table:
 
@@ -951,8 +951,10 @@ EntityHolder фильтруется по стороне до поиска тип
 Изменение token layout любой metadata section меняет file layout и требует bump
 `METADATA_FILE_VERSION`. Metadata version не заменяет эту защиту: она хеширует
 code-generation tags, поэтому изменение tokens reader/writer может не изменить
-hash. Текущая file version равна `6`; более старый layout отклоняется с verdict
+hash. Текущая file version равна `8`; более старый layout отклоняется с verdict
 о необходимости rebake до начала decoding sections.
+
+Помимо sections codegen tags, `Target` называет target файла, а `NativeScript` содержит role этого target, когда bake собрала для role native script library. `EngineMetadata::HasNativeScriptLibrary()` сообщает об этом loader; engine, собранный без backend Native, отклоняет такой pack.
 
 `MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `Network.ForceMetadataVersion` существует только для имитации mismatch в tests.
 

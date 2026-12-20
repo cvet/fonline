@@ -363,7 +363,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
                 scoped_lock locker {logins_locker};
                 logins.emplace_back(LoginIds {.MapId = map->GetId(), .CritterId = cr->GetId()});
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto previous_exception_callback {exceptions::get_callback()};
@@ -2173,7 +2173,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
                 server->SwitchPlayerCritter(logged, cr);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
         server->SetRemoteCallHandler(
             server->Hashes.to_hashed_string("UnitTestWorldStep"),
             [&](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) {
@@ -2184,7 +2184,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 world_sum += step;
                 steps_by_player[player->GetId()]++;
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
@@ -2374,7 +2374,7 @@ TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][ma
                 auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
                 server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
@@ -2520,7 +2520,7 @@ TEST_CASE("ClientDoesNotReportAWalkEndingOnTheDepartedMap", "[network][map]")
                 auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
                 server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
@@ -2663,7 +2663,7 @@ static void CheckRpcRuntimeTransport(bool disconnect, bool deferred, bool disabl
 
                 probe->Finished.store(true);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     RawChannelClient client {port};

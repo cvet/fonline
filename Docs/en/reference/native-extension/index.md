@@ -20,12 +20,12 @@ This interface describes engine-owned composition and hook contracts for project
 | Stability | <code>experimental</code> |
 | Support policy | Source-compatible use is documented for a pinned engine revision; independently built binary compatibility is not promised. |
 | Source manifest | [BuildTools/NativeExtensionInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/NativeExtensionInterface.json) |
-| Contract digest | <code>c33b2496092e63c15c18e3c22e1874417290c93bff974d30736e8d42896d0229</code> |
+| Contract digest | <code>eafb45d142a6f103cf64f9a1f8a82e82537263a943babf26f7fba7df49217b7f</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Roles](roles.md) | 6 | CMake source routing, libraries, headers, and consumers. |
-| [Hooks](hooks.md) | 10 | Optional declarations, call sites, defaults, and compatibility state. |
+| [Hooks](hooks.md) | 6 | Optional declarations, call sites, defaults, and compatibility state. |
 | [Bindings](bindings.md) | 6 | Registration, namespace, pointer, and dependency rules. |
 
 ## Boundary

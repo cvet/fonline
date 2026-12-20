@@ -434,7 +434,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 19)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2649)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2657)
         leave_group = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.server.Critter.LeaveOffMapGroup"
@@ -443,7 +443,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2648, "internal": 1},
+            {"experimental": 2656, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

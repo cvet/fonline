@@ -157,6 +157,69 @@ Continue with the [canonical reference](../../en/reference/buildtools/commands.m
 
 Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
 
+<a id="entry-cli-buildtools-command-native-scripts-build-120ebe321d"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-120ebe321d`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-120ebe321d)
+
+## `native-scripts-build`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-62ead617f1`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-62ead617f1)
+
+## `native-scripts-export`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf)
+
+<a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-install-871affcf63"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-871affcf63`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-871affcf63)
+
+## `native-scripts-install`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e)
+
+<a id="entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
 <a id="entry-cli-buildtools-command-prepare-workspace-82abeebbaf"></a>
 - [`entry-cli-buildtools-command-prepare-workspace-82abeebbaf`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-prepare-workspace-82abeebbaf)
 

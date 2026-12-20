@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2649 InventorySha256=aafa072c6e7f6bca54f1b0c51a6ff6ea9f2f22425b239b31a3cf39e210c0ffab
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2657 InventorySha256=f35e169b091c1a432f60494dc444a918e454d63e05139e3c7ba512785c653c0f
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 99
@@ -632,6 +632,8 @@ struct MethodDesc
     bool PassOwnership {};
     bool ReturnNullable {};
     bool Async {};
+    // A query that changes no state, so a native script hook, which runs read-only, may call it
+    bool ReadOnly {};
 
     // A downward accessor: the entities it returns live under its receiver in the sync hierarchy, so the receiver's
     // cover already covers them. Declared with FO_PROVIDES_COVER before the return type

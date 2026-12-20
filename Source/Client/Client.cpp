@@ -8,6 +8,7 @@
 #include "ManagedScripting.h"
 #include "MetadataRegistration.h"
 #include "Movement.h"
+#include "NativeScripting.h"
 #include "ParticleSprites.h"
 #include "ResourceIndex.h"
 #include "UpdateDescriptor.h"
@@ -114,6 +115,9 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 #endif
 #if FO_MANAGED_SCRIPTING
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
+#endif
+#if FO_NATIVE_SCRIPTING
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Client", GetLinkedNativeScriptLibrary("Client"));
 #endif
 
     logging::write("Client compatibility version: {}", Settings->Network.CompatibilityVersion);
