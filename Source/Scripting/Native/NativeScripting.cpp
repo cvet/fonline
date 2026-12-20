@@ -22,6 +22,12 @@ void InitNativeScripting(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings
     FO_VERIFY_AND_THROW(script_sys, "Native scripting needs a script system", role);
 
     bool library_required {meta->HasNativeScriptLibrary(role)};
+    // A previous bake may have left a linked or packaged library behind. Only the baker has no role marker
+    if (!library_required && role != "Baker") {
+        logging::write("Native scripting: no {} library baked", role);
+        return;
+    }
+
     nptr<const FONativeScriptModuleInfo> module_info {};
     string origin {};
 
@@ -72,6 +78,10 @@ auto IsNativeScriptLibraryOutdated(FONativeScriptGetModuleInfoFunc linked_entry,
 
     nptr<const FONativeScriptModuleInfo> module_info {linked_entry()};
     FO_VERIFY_AND_THROW(module_info, "Statically linked native script library returned no module info");
+
+    if (module_info->StructSize < sizeof(FONativeScriptModuleInfo) || module_info->AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION) {
+        return true;
+    }
 
     string_view metadata_version {module_info->MetadataVersion != nullptr ? string_view {module_info->MetadataVersion} : string_view {}};
     return metadata_version != server_metadata_version;

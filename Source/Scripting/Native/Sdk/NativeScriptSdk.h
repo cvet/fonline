@@ -1318,19 +1318,21 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
 
         auto operator()(const std::remove_cvref_t<Args>&... args) const -> R
         {
-            if (_func == nullptr) {
+            // A callback may clear its last stored copy. Keep the descriptor and decoding context through the call
+            ScriptFunc active {*this};
+            if (active._func == nullptr) {
                 throw ScriptError("Native script function is null");
             }
 
-            const FONativeScriptHostApi* host {Detail::GetHostOf(_instance)};
+            const FONativeScriptHostApi* host {Detail::GetHostOf(active._instance)};
             Detail::Writer writer {};
             (Detail::Encode(writer, args), ...);
 
             Detail::BufferSink sink {};
-            Detail::CheckHost(host, host->CallScriptFunc(host->Host, _func, writer.GetBuffer(), sink.Get()));
+            Detail::CheckHost(host, host->CallScriptFunc(host->Host, active._func, writer.GetBuffer(), sink.Get()));
 
             if constexpr (!std::is_void_v<R>) {
-                Detail::Reader reader {_instance, sink.GetData().data(), sink.GetData().size(), true};
+                Detail::Reader reader {active._instance, sink.GetData().data(), sink.GetData().size(), true};
                 R result = Detail::Read<R>(reader);
                 reader.VerifyEnd();
                 return result;

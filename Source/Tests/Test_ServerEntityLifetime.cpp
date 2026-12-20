@@ -1385,6 +1385,34 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
     CHECK_FALSE(took_map.load());
 }
 
+TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][observation][native]")
+{
+    ServerHooks hooks {};
+    CHECK_FALSE(hooks.HasAllVisibilityHooks());
+
+    string_view missing {GENERATE("", "CritterVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
+    CAPTURE(missing);
+
+    if (missing != "CritterVisibility") {
+        hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ItemVisibility") {
+        hooks.SetItemVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; });
+    }
+    if (missing != "ViewMapCritterVisibility") {
+        hooks.SetViewMapCritterVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ViewMapItemVisibility") {
+        hooks.SetViewMapItemVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; });
+    }
+
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+
+    hooks.Seal();
+    CHECK_THROWS_AS(hooks.SetItemVisibility("Late", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return false; }), ServerHooksException);
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+}
+
 TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};

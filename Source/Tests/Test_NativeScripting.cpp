@@ -270,9 +270,9 @@ namespace NativeScriptingTests
     class RemoteCallProbeContext final : public NativeApi::Detail::ContextBase
     {
     public:
-        using ContextBase::ContextBase;
-        using ContextBase::BindRemoteCall;
         using ContextBase::BindHook;
+        using ContextBase::BindRemoteCall;
+        using ContextBase::ContextBase;
     };
 
     // What the hook probe library does inside its item visibility hook
@@ -411,11 +411,12 @@ namespace NativeScriptingTests
         context.GetModuleState<SdkProbeState>().Keep(std::move(late_init));
     }
 
+    template<size_t StructSize = sizeof(FONativeScriptModuleInfo), uint32_t AbiVersion = FO_NATIVE_SCRIPT_ABI_VERSION>
     inline auto GetStaticProbeModuleInfo() -> const FONativeScriptModuleInfo*
     {
         static const FONativeScriptModuleInfo module_info {
-            .StructSize = numeric_cast<uint32_t>(sizeof(FONativeScriptModuleInfo)),
-            .AbiVersion = FO_NATIVE_SCRIPT_ABI_VERSION,
+            .StructSize = numeric_cast<uint32_t>(StructSize),
+            .AbiVersion = AbiVersion,
             .CompatibilityVersion = FO_COMPATIBILITY_VERSION,
             .MetadataVersion = "NativeProbeBake",
             .Role = "Client",
@@ -497,11 +498,15 @@ namespace NativeScriptingTests
                 MethodDesc {.Name = "__Factory", .Ret = counter_type, .Call = [](FuncCallData& call) { NativeDataProvider::WriteTypedHandleSlot<NativeTestCounter>(call.RetData.as_ptr(), safe_alloc::make_refcounted<NativeTestCounter>().release_ownership()); }},
                 MethodDesc {.Name = "Value", .Ret = int_type, .Call = [](FuncCallData& call) { *call.RetData.as_ptr().reinterpret_as<int32_t>() = ReadCounter(call)->GetValue(); }, .Getter = true},
                 MethodDesc {.Name = "Value", .Args = {ArgDesc {.Name = "value", .Type = int_type}}, .Call = [](FuncCallData& call) { ReadCounter(call)->SetValue(*call.ArgsData[1].reinterpret_as<int32_t>()); }, .Setter = true},
-                MethodDesc {.Name = "Add", .Args = {ArgDesc {.Name = "amount", .Type = int_type}}, .Ret = int_type, .Call = [](FuncCallData& call) {
-                    ptr<NativeTestCounter> counter {ReadCounter(call)};
-                    counter->SetValue(counter->GetValue() + *call.ArgsData[1].reinterpret_as<int32_t>());
-                    *call.RetData.as_ptr().reinterpret_as<int32_t>() = counter->GetValue();
-                }},
+                MethodDesc {.Name = "Add",
+                    .Args = {ArgDesc {.Name = "amount", .Type = int_type}},
+                    .Ret = int_type,
+                    .Call =
+                        [](FuncCallData& call) {
+                            ptr<NativeTestCounter> counter {ReadCounter(call)};
+                            counter->SetValue(counter->GetValue() + *call.ArgsData[1].reinterpret_as<int32_t>());
+                            *call.RetData.as_ptr().reinterpret_as<int32_t>() = counter->GetValue();
+                        }},
             });
 
         meta->RegisterEntityMethod("Game", MethodDesc {.Name = "NativeTestKeepCounter", .Args = {ArgDesc {.Name = "counter", .Type = counter_type}}, .Call = [](FuncCallData& call) { GetCounterProbe().Kept = refcount_nptr<NativeTestCounter>::from_addref(NativeDataProvider::ReadTypedHandleSlot<NativeTestCounter>(call.ArgsData[1]).get()); }});
@@ -975,6 +980,15 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
         CHECK(probe.Log[14] == "2");
     }
 
+    SECTION("A short module descriptor is refused before interpreting its fields")
+    {
+        module_info.StructSize = numeric_cast<uint32_t>(sizeof(uint32_t));
+
+        NativeScriptBackend backend {&engine, nullptr, manifest};
+        CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("module info is too small"));
+        CHECK(probe.Log.empty());
+    }
+
     SECTION("A library from another build or metadata is refused before it runs")
     {
         FONativeScriptModuleInfo other_abi {module_info};
@@ -1005,10 +1019,16 @@ TEST_CASE("NativeScriptLibrary", "[native][scripting]")
         CHECK_THROWS_WITH(backend.Start(module_info, "probe"), Catch::Matchers::ContainsSubstring("Probe init refused"));
     }
 
+    SECTION("An incompatible linked library outdates the client even when the bake matches")
+    {
+        CHECK(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo<sizeof(uint32_t)>, "NativeProbeBake"));
+        CHECK(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo<sizeof(FONativeScriptModuleInfo), FO_NATIVE_SCRIPT_ABI_VERSION + 1>, "NativeProbeBake"));
+    }
+
     SECTION("A linked library from another bake outdates the client")
     {
-        CHECK_FALSE(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo, "NativeProbeBake"));
-        CHECK(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo, "OtherBake"));
+        CHECK_FALSE(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo<>, "NativeProbeBake"));
+        CHECK(IsNativeScriptLibraryOutdated(&NativeScriptingTests::GetStaticProbeModuleInfo<>, "OtherBake"));
         CHECK_FALSE(IsNativeScriptLibraryOutdated(nullptr, "OtherBake"));
     }
 }
@@ -1333,33 +1353,33 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
     // The getter doubles the stored score, the setter keeps the score within 0..100 and the post-setter counts stores
     host.SetLibraryInitializing(true);
     NativeScriptingTests::DirectLibrary library {api, [&](NativeApi::Detail::ContextBase& context) {
-        NativeApi::Detail::InstanceState* instance {context.GetInstance()};
-        int32_t score_id {score->Id};
+                                                     NativeApi::Detail::InstanceState* instance {context.GetInstance()};
+                                                     int32_t score_id {score->Id};
 
-        NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [score_id](const NativeApi::Entity& game) { return NativeApi::Detail::GetPlainProperty<int32_t>(game, score_id) * 2; });
-        NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game, int32_t& value) {
-            ignore_unused(game);
-            value = std::clamp(value, 0, 100);
-        });
-        NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, score_id, [&post_sets](const NativeApi::Entity& game) {
-            ignore_unused(game);
-            post_sets++;
-        });
+                                                     NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [score_id](const NativeApi::Entity& game) { return NativeApi::Detail::GetPlainProperty<int32_t>(game, score_id) * 2; });
+                                                     NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game, int32_t& value) {
+                                                         ignore_unused(game);
+                                                         value = std::clamp(value, 0, 100);
+                                                     });
+                                                     NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, score_id, [&post_sets](const NativeApi::Entity& game) {
+                                                         ignore_unused(game);
+                                                         post_sets++;
+                                                     });
 
-        auto refuse {[&refusals](const function<void()>& bind) {
-            try {
-                bind();
-                refusals.emplace_back("accepted");
-            }
-            catch (const NativeApi::ScriptError& ex) {
-                refusals.emplace_back(ex.what());
-            }
-        }};
+                                                     auto refuse {[&refusals](const function<void()>& bind) {
+                                                         try {
+                                                             bind();
+                                                             refusals.emplace_back("accepted");
+                                                         }
+                                                         catch (const NativeApi::ScriptError& ex) {
+                                                             refusals.emplace_back(ex.what());
+                                                         }
+                                                     }};
 
-        refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
-        refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
-        refuse([&] { NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, engine_prop->Id, [](const NativeApi::Entity& game, int32_t& value) { ignore_unused(game, value); }); });
-    }};
+                                                     refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
+                                                     refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
+                                                     refuse([&] { NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, engine_prop->Id, [](const NativeApi::Entity& game, int32_t& value) { ignore_unused(game, value); }); });
+                                                 }};
     host.SetLibraryInitializing(false);
 
     FONativeEntity handle {};
@@ -1472,10 +1492,10 @@ TEST_CASE("NativeScriptRefTypes", "[native][scripting]")
     // The function keeps a copy of every counter it receives in the module state
     FONativeScriptFunc seen_func {};
     NativeScriptingTests::DirectLibrary library {api, [&seen_func](NativeApi::Detail::ContextBase& context) {
-        NativeScriptingTests::CounterSeenState& state {context.GetModuleState<NativeScriptingTests::CounterSeenState>()};
-        state.Func = context.MakeScriptFunc<void(::NativeScriptingTests::SdkProbeCounter)>("NativeProbe::CounterSeen", [context](const ::NativeScriptingTests::SdkProbeCounter& counter) { context.GetModuleState<NativeScriptingTests::CounterSeenState>().Seen = counter; });
-        seen_func = state.Func.GetHandle();
-    }};
+                                                     NativeScriptingTests::CounterSeenState& state {context.GetModuleState<NativeScriptingTests::CounterSeenState>()};
+                                                     state.Func = context.MakeScriptFunc<void(::NativeScriptingTests::SdkProbeCounter)>("NativeProbe::CounterSeen", [context](const ::NativeScriptingTests::SdkProbeCounter& counter) { context.GetModuleState<NativeScriptingTests::CounterSeenState>().Seen = counter; });
+                                                     seen_func = state.Func.GetHandle();
+                                                 }};
 
     ptr<NativeApi::Detail::InstanceState> instance {library.GetState()};
     FONativeEntity game_handle {};
@@ -1579,31 +1599,31 @@ TEST_CASE("NativeScriptValueRefTypes", "[native][scripting]")
 
     // The library binds the remote call and makes a function that takes values in every container
     NativeScriptingTests::DirectLibrary library {api, [record_call_id](NativeScriptingTests::RemoteCallProbeContext& context) {
-        using Record = NativeScriptingTests::SdkProbeRecord;
-        using Point = NativeScriptingTests::SdkProbePoint;
+                                                     using Record = NativeScriptingTests::SdkProbeRecord;
+                                                     using Point = NativeScriptingTests::SdkProbePoint;
 
-        context.BindRemoteCall<Record, std::vector<Point>, std::map<int32_t, Point>>(record_call_id, [](const NativeApi::Entity& caller, Record record, std::vector<Point> path, std::map<int32_t, Point> marks) {
-            ignore_unused(caller);
-            NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
-            seen.Records = {std::move(record)};
-            seen.Path = std::move(path);
-            seen.Marks = std::move(marks);
-            seen.Calls++;
-        });
+                                                     context.BindRemoteCall<Record, std::vector<Point>, std::map<int32_t, Point>>(record_call_id, [](const NativeApi::Entity& caller, Record record, std::vector<Point> path, std::map<int32_t, Point> marks) {
+                                                         ignore_unused(caller);
+                                                         NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
+                                                         seen.Records = {std::move(record)};
+                                                         seen.Path = std::move(path);
+                                                         seen.Marks = std::move(marks);
+                                                         seen.Calls++;
+                                                     });
 
-        context.GetModuleState<NativeScriptingTests::ValueRefFuncState>().Records = context.MakeGlobalScriptFunc("NativeProbe::Records", [](Record one, std::vector<Record> many, std::map<int32_t, Record> keyed) -> int32_t {
-            NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
-            seen.Records = {std::move(one)};
-            seen.Records.insert(seen.Records.end(), many.begin(), many.end());
+                                                     context.GetModuleState<NativeScriptingTests::ValueRefFuncState>().Records = context.MakeGlobalScriptFunc("NativeProbe::Records", [](Record one, std::vector<Record> many, std::map<int32_t, Record> keyed) -> int32_t {
+                                                         NativeScriptingTests::ValueRefProbe& seen {NativeScriptingTests::GetValueRefProbe()};
+                                                         seen.Records = {std::move(one)};
+                                                         seen.Records.insert(seen.Records.end(), many.begin(), many.end());
 
-            for (const auto& entry : keyed) {
-                seen.Records.emplace_back(entry.second);
-            }
+                                                         for (const auto& entry : keyed) {
+                                                             seen.Records.emplace_back(entry.second);
+                                                         }
 
-            seen.Calls++;
-            return static_cast<int32_t>(seen.Records.size());
-        });
-    }};
+                                                         seen.Calls++;
+                                                         return static_cast<int32_t>(seen.Records.size());
+                                                     });
+                                                 }};
 
     ptr<NativeApi::Detail::InstanceState> instance {library.GetState()};
     FONativeEntity game_handle {};
@@ -1757,6 +1777,37 @@ TEST_CASE("NativeScriptFuncRelease", "[native][scripting]")
     CHECK(probe.Log[2] == "released kept");
 }
 
+TEST_CASE("NativeScriptFuncSelfRelease", "[native][scripting]")
+{
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    BakerServerEngine engine {resources};
+    engine.MapScriptTypes(&engine);
+
+    using OneShot = NativeApi::ScriptFunc<int32_t()>;
+    NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
+    probe = {};
+
+    NativeScriptHost host {&engine, nullptr, BuildNativeScriptManifest(engine, "Baker")};
+    NativeScriptingTests::DirectLibrary library {host.GetApi(), [](NativeApi::Detail::ContextBase& context) {
+                                                     OneShot& func {context.GetModuleState<OneShot>()};
+                                                     func = context.MakeScriptFunc("NativeProbe::OneShot", [&func, marker = safe_alloc::make_shared<NativeScriptingTests::ReleaseMarker>("one-shot")]() -> int32_t {
+                                                         ignore_unused(marker);
+                                                         func = {};
+                                                         NativeScriptingTests::GetSdkProbe().Log.emplace_back("cleared");
+                                                         return 42;
+                                                     });
+                                                 }};
+
+    OneShot& one_shot {library.GetState()->GetModuleState<OneShot>()};
+    int32_t result {one_shot()};
+
+    CHECK_FALSE(one_shot);
+    CHECK(result == 42);
+    REQUIRE(probe.Log.size() == 2);
+    CHECK(probe.Log[0] == "cleared");
+    CHECK(probe.Log[1] == "released one-shot");
+}
+
 TEST_CASE("NativeScriptLoading", "[native][scripting]")
 {
     FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
@@ -1772,9 +1823,22 @@ TEST_CASE("NativeScriptLoading", "[native][scripting]")
         CHECK_THROWS_AS(InitNativeScripting(&engine, nullptr, resources, "", "Server", nullptr), ScriptSystemException);
     }
 
-    SECTION("Any other role runs without native scripts")
+    SECTION("A runtime role absent from metadata ignores both linked and packaged libraries")
+    {
+        auto stale {safe_alloc::make_unique<BakerTests::MemoryDataSource>("StaleScripts")};
+        stale->AddFile("NativeScripts/NativeScripts-client/Scripts.Client.OtherTarget.so", "stale");
+        resources.AddCustomSource(std::move(stale));
+
+        CHECK_FALSE(engine.HasNativeScriptLibrary("Client"));
+        CHECK_NOTHROW(InitNativeScripting(&engine, nullptr, resources, "", "Client", &NativeScriptingTests::GetStaticProbeModuleInfo<>));
+        CHECK_NOTHROW(InitNativeScripting(&engine, nullptr, resources, "", "Client", nullptr));
+        CHECK_FALSE(engine.GetBackend<NativeScriptBackend>(ScriptSystemBackend::NATIVE_BACKEND_INDEX));
+    }
+
+    SECTION("The optional baker library is still discovered without a runtime role marker")
     {
         CHECK_NOTHROW(InitNativeScripting(&engine, nullptr, resources, "", "Baker", nullptr));
+        CHECK_THROWS_WITH(InitNativeScripting(&engine, nullptr, resources, "", "Baker", &NativeScriptingTests::GetStaticProbeModuleInfo<>), Catch::Matchers::ContainsSubstring("another role"));
     }
 
     SECTION("Libraries are named for the target that loads them")
@@ -1900,6 +1964,8 @@ TEST_CASE("NativeScriptModuleRoles", "[native][scripting]")
         CHECK(roles_of("#if SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server"});
         CHECK(roles_of("#if CLIENT || MAPPER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
         CHECK(roles_of("#if !SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
+        CHECK(roles_of("#if!SERVER && true\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
+        CHECK(roles_of("#if 0x0 || 0b0U || false\n#elif SERVER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server"});
         CHECK(roles_of("#ifdef CLIENT\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#elif defined(SERVER)\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Server", "Client"});
         CHECK(roles_of("#if SERVER\n#else\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Client", "Mapper"});
         CHECK(roles_of("#if BAKER\nexport void QuestsInit(NativeApi::ModuleContext& ctx) { }\n#endif\n") == vector<string> {"Baker"});
@@ -1929,6 +1995,15 @@ TEST_CASE("NativeScriptModuleRoles", "[native][scripting]")
 
         CHECK(GetNativeScriptModuleRoleText("Scripts/Quests.cppm", source, "Client") == "export module Quests;\n#if SERVER\n#else\nint other;\n#endif\n#if DEVTOOLS\nint tool;\n#endif\n");
         CHECK(GetNativeScriptModuleRoleText("Scripts/Quests.cppm", source, "Server") == "export module Quests;\n#if SERVER\nint server_only;\n#else\n#endif\n#if DEVTOOLS\nint tool;\n#endif\n");
+    }
+
+    SECTION("The client version includes every line of a continued elif after an excluded branch")
+    {
+        string source {"#if SERVER\nint server_only;\n#elif CLIENT && \\\n    DEVTOOLS\nint tool;\n#endif\n"};
+        string client_text {GetNativeScriptModuleRoleText("Scripts/Quests.cppm", source, "Client")};
+
+        CHECK(client_text == "#if SERVER\n#elif CLIENT && \\\n    DEVTOOLS\nint tool;\n#endif\n");
+        CHECK(GetNativeScriptModuleRoleText("Scripts/Quests.cppm", strex(source).replace("&&", "||").str(), "Client") != client_text);
     }
 }
 

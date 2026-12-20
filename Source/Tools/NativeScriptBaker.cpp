@@ -42,7 +42,8 @@ constexpr auto NATIVE_SCRIPT_REF_OBJECT_MEMBER_NAMES {std::to_array<string_view>
 constexpr auto NATIVE_SCRIPT_VECTOR_VALUE_TYPES {std::to_array<string_view>({"fpos", "fsize", "ipos", "ipos16", "ipos8", "isize"})};
 constexpr int64_t NATIVE_SCRIPT_SYNC_TIME_RESOLUTION {1000000};
 
-constexpr auto CPP_KEYWORDS {std::to_array<string_view>({"alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if", "import", "inline", "int", "long", "module", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq", "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed", "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq"})};
+constexpr auto CPP_KEYWORDS {
+    std::to_array<string_view>({"alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast", "continue", "co_await", "co_return", "co_yield", "decltype", "default", "delete", "do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float", "for", "friend", "goto", "if", "import", "inline", "int", "long", "module", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq", "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed", "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq"})};
 
 // One generated class: in-class declarations, then out-of-class definitions emitted once every class is complete
 struct NativeScriptClassText
@@ -865,10 +866,11 @@ static auto AnalyzeRoleLines(string_view path, string_view source, string_view r
         }
 
         string_view body {static_cast<string_view>(strvex(directive).trim())};
-        size_t keyword_end {std::min(body.find_first_of(" \t("), body.size())};
+        size_t keyword_end {std::min(body.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"), body.size())};
         string_view keyword {body.substr(0, keyword_end)};
         string_view argument {static_cast<string_view>(strvex(body.substr(keyword_end)).trim())};
         bool names_baker {};
+        RoleCondition directive_state {state};
 
         if (keyword == "if" || keyword == "ifdef" || keyword == "ifndef") {
             RoleCondition cond {};
@@ -905,7 +907,7 @@ static auto AnalyzeRoleLines(string_view path, string_view source, string_view r
             group.NamesBaker = group.NamesBaker || names_baker;
             group.HasElse = keyword == "else";
             enter_branch(group);
-            lines.back().State = group.Outer;
+            directive_state = group.Outer;
         }
         else if (keyword == "endif") {
             if (groups.empty()) {
@@ -915,7 +917,7 @@ static auto AnalyzeRoleLines(string_view path, string_view source, string_view r
             state = groups.back().Outer;
             baker_scope = groups.back().OuterBakerScope;
             groups.pop_back();
-            lines.back().State = state;
+            directive_state = state;
         }
         else if (keyword == "define" || keyword == "undef") {
             string_view name {argument.substr(0, std::min(argument.find_first_of(" \t("), argument.size()))};
@@ -923,6 +925,11 @@ static auto AnalyzeRoleLines(string_view path, string_view source, string_view r
             if (std::ranges::find(NATIVE_SCRIPT_ROLE_MACROS, name) != NATIVE_SCRIPT_ROLE_MACROS.end()) {
                 throw NativeScriptBakerException("Native script module redefines a role macro", path, first_line, name);
             }
+        }
+
+        // All lines of a continued branch directive belong to the enclosing group, even after an excluded branch
+        for (size_t i {first_line - 1}; i < lines.size(); i++) {
+            lines[i].State = directive_state;
         }
     }
 
@@ -1039,7 +1046,14 @@ static auto ParseRoleUnary(RoleExpression& expr) -> RoleCondition
 
         return name == expr.RoleMacro ? RoleCondition::True : RoleCondition::False;
     }
+    if (token == "true" || token == "false") {
+        return token == "true" ? RoleCondition::True : RoleCondition::False;
+    }
     if (token.front() >= '0' && token.front() <= '9') {
+        if (token.starts_with("0x") || token.starts_with("0X") || token.starts_with("0b") || token.starts_with("0B")) {
+            token.remove_prefix(2);
+        }
+
         bool zero {token.find_first_not_of("0uUlL'") == string_view::npos};
         return zero ? RoleCondition::False : RoleCondition::True;
     }

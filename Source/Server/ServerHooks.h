@@ -33,6 +33,8 @@ public:
     auto operator=(ServerHooks&&) noexcept = delete;
     ~ServerHooks() = default;
 
+    [[nodiscard]] auto HasAllVisibilityHooks() const noexcept -> bool { return _critterVisibility && _itemVisibility && _viewMapCritterVisibility && _viewMapItemVisibility; }
+
     // An unowned hook gives the engine default: every critter and item of the map is seen in full
     [[nodiscard]] auto CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) const -> CritterVisibilityMode;
     [[nodiscard]] auto CheckItemVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item) const -> bool;

@@ -222,9 +222,11 @@ jobs:
         BuildTools/tests/test_cmake_build_hash.py
         BuildTools/tests/test_codegen_cmake_dependencies.py
         BuildTools/tests/test_codegen_migration_actions.py
-        BuildTools/tests/test_codegen_view_map_hooks.py
+        BuildTools/tests/test_codegen_visibility_hooks.py
         BuildTools/tests/test_contributed_header_classification.py
         BuildTools/tests/test_mongoc_archive_inputs.py
+        BuildTools/tests/test_native_script_libraries.py
+        BuildTools/tests/test_native_script_packaging.py
         BuildTools/tests/test_package_android_icon.py
         BuildTools/tests/test_package_file_modes.py
         BuildTools/tests/test_package_include.py

@@ -26,14 +26,19 @@ void NativeScriptBackend::Start(const FONativeScriptModuleInfo& module_info, str
 
     FO_VERIFY_AND_THROW(!_moduleInfo, "Native script library is already started", _origin);
 
+    // Another layout may not even have the version and role pointers at these offsets
+    if (module_info.StructSize < sizeof(FONativeScriptModuleInfo)) {
+        throw NativeScriptHostException("Native script library module info is too small", origin, module_info.StructSize, sizeof(FONativeScriptModuleInfo));
+    }
+    if (module_info.AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION) {
+        throw NativeScriptHostException("Native script library uses another ABI version", origin, module_info.AbiVersion, FO_NATIVE_SCRIPT_ABI_VERSION);
+    }
+
     const NativeScriptManifest& manifest {_host->GetManifest()};
     string_view compatibility_version {module_info.CompatibilityVersion != nullptr ? string_view {module_info.CompatibilityVersion} : string_view {}};
     string_view metadata_version {module_info.MetadataVersion != nullptr ? string_view {module_info.MetadataVersion} : string_view {}};
     string_view role {module_info.Role != nullptr ? string_view {module_info.Role} : string_view {}};
 
-    if (module_info.StructSize < sizeof(FONativeScriptModuleInfo) || module_info.AbiVersion != FO_NATIVE_SCRIPT_ABI_VERSION) {
-        throw NativeScriptHostException("Native script library uses another ABI version", origin, module_info.AbiVersion, FO_NATIVE_SCRIPT_ABI_VERSION);
-    }
     if (compatibility_version != FO_COMPATIBILITY_VERSION) {
         throw NativeScriptHostException("Native script library is built for another engine compatibility version", origin, compatibility_version, FO_COMPATIBILITY_VERSION);
     }

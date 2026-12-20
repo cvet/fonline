@@ -35,9 +35,8 @@ auto MakeNativeScriptRoleInputs(string_view pack_name, string_view role, string_
 // Module name from the `export module <name>;` declaration of a module interface unit
 auto ParseNativeScriptModuleName(string_view source) -> optional<string>;
 
-// Roles whose library a module joins: those its initializer `<Stem>Init` is defined for under the role macros SERVER,
-// CLIENT, MAPPER and BAKER. Code outside role conditions joins Server, Client and Mapper, while Baker takes only code
-// under a condition naming BAKER
+// Roles for which the role macros leave the module initializer `<Stem>Init` active. An unconditional one joins
+// Server, Client and Mapper, while Baker requires a condition naming BAKER
 auto GetNativeScriptModuleRoles(string_view path, string_view source) -> vector<string>;
 
 // Module text as the library of a role compiles it, without the lines that the role macros exclude for that role
