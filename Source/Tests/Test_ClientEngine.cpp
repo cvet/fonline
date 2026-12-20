@@ -6567,6 +6567,39 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(model->GetBonePos(root) == frozen);
     }
 
+    SECTION("SampledLocomotionKeepsTheLookDirectionAndSeeksWithoutTurning")
+    {
+        REQUIRE(model->HasBodyRotation());
+        model->SetDir(mdir {0}, false);
+        model->SetMovementState(false, false, 137);
+        (void)model->PlayAnim(state, action, nullptr, 0.5f, combine_enum(ModelAnimFlags::Freeze, ModelAnimFlags::NoSmooth));
+
+        model->SetSampledMoveDir(mdir {90}, false);
+        pose();
+        CHECK(is_float_equal(model->GetBodyDirAngle(), 90.0f));
+        auto sideways {model->GetBonePos(root)};
+        REQUIRE(sideways);
+
+        model->SetSampledMoveDir(mdir {150}, true);
+        pose();
+        CHECK(is_float_equal(model->GetMoveDirAngle(), 30.0f));
+        CHECK(is_float_equal(model->GetBodyDirAngle(), 210.0f));
+        CHECK(model->GetMovingContext() == CritterAnimationContext::Default);
+
+        model->SetSampledMoveDir(mdir {90}, false);
+        pose();
+        CHECK(is_float_equal(model->GetBodyDirAngle(), 90.0f));
+        CHECK(model->GetBonePos(root) == sideways);
+
+        // A live step away from the original gaze must still resolve to a backward gait
+        model->SetSampledMoveDir(mdir {180}, true);
+        CHECK(is_float_equal(model->GetBodyDirAngle(), 180.0f));
+        model->SetMovementState(true, true, 137);
+        CHECK(model->GetMovingContext() == CritterAnimationContext::MovingBack);
+        CHECK_THROWS_AS(model->SetSampledMoveDir(mdir {0}, false), VerificationException);
+        CHECK(is_float_equal(model->GetBodyDirAngle(), 180.0f));
+    }
+
     SECTION("MovingSelectionCanFreezeWithoutBeingReplacedByDefaultContext")
     {
         int32_t observed_speed {0};

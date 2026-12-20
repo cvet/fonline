@@ -252,7 +252,7 @@ void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body
 void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options)
 {
     FO_VERIFY_AND_THROW(_workerPool && !_started && !_shutdownInProgress, "Register map scene capture during server initialization");
-    FO_VERIFY_AND_THROW(interval > timespan::zero && consume, "Map scene capture requires a positive interval and a consumer");
+    FO_VERIFY_AND_THROW(consume, "Map scene capture requires a consumer");
 
     WorkerJobKey key {WorkerJobType::MapScene, 0};
     FO_VERIFY_AND_THROW(!_mapSceneRecorder && !_workerPool->IsKeyActive(key), "Map scene capture is already registered");
@@ -260,13 +260,8 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     _mapSceneRecorder.emplace(std::move(options), std::move(consume));
     scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
 
-    // Subdivide only the last slot for maps that stayed busy throughout the cycle
-    timespan minimum_delay {std::chrono::milliseconds {10}};
-    timespan regular_delay {std::max(minimum_delay, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 7}})};
-    timespan tail_delay {std::max(minimum_delay, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 35}})};
-    _workerPool->Submit(key, [this, interval, regular_delay, tail_delay, remaining = interval, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
-        timespan retry_delay {remaining >= regular_delay + regular_delay ? regular_delay : tail_delay};
-        bool last_attempt {remaining < retry_delay + retry_delay};
+    _workerPool->Submit(key, [this, schedule = MapSceneSchedule {interval}, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+        bool last_attempt {schedule.BeginPass(GameTime.GetFrameTime())};
         auto maps {pending.empty() ? EntityMngr.GetMaps() : std::exchange(pending, {})};
 
         for (refcount_ptr<Map>& map : maps) {
@@ -283,13 +278,7 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
             return std::nullopt;
         }
 
-        // Charge retry delays to this cycle. Only the original busy instances survive until the next wake
-        if (pending.empty()) {
-            return std::exchange(remaining, interval);
-        }
-
-        remaining -= retry_delay;
-        return retry_delay;
+        return schedule.EndPass(GameTime.GetFrameTime(), !pending.empty());
     });
 }
 

@@ -7,6 +7,7 @@
 #include "Item.h"
 #include "Location.h"
 #include "MapScene.h"
+#include "Movement.h"
 #include "Test_ServerMapOperationsHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -180,6 +181,70 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK(frames[1].Critters.front().Equipment.front().Slot == 1);
     CHECK(frames[1].Critters.front().Equipment.front().Proto == item_pid);
     CHECK(frames[2].Critters.front().Equipment.empty());
+}
+
+TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneSchedule schedule {milliseconds {350}};
+
+    // Regular slots at 50 and 100 ms. Copying took 12 ms and the second pass started 9 ms late
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {12}, true) == milliseconds {38});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {59}));
+    CHECK(schedule.EndPass(start + milliseconds {68}, true) == milliseconds {32});
+
+    // A worker stall consumed the next three slots. Skip to the first future slot
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {260}));
+    CHECK(schedule.EndPass(start + milliseconds {261}, true) == milliseconds {39});
+    CHECK_FALSE(schedule.BeginPass(start + milliseconds {300}));
+    CHECK(schedule.EndPass(start + milliseconds {301}, true) == milliseconds {10});
+    CHECK(schedule.BeginPass(start + milliseconds {342}));
+    CHECK(schedule.EndPass(start + milliseconds {360}, false) == milliseconds {10});
+
+    // A fresh pass rebases even after an overrun. A frozen frame clock cannot add a second slot delay
+    start += milliseconds {370};
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start, true) == milliseconds {50});
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start, false) == milliseconds {300});
+
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {26}, false) == milliseconds {324});
+    CHECK_FALSE(schedule.BeginPass(start));
+    CHECK(schedule.EndPass(start + milliseconds {800}, true) == milliseconds {10});
+    CHECK(schedule.BeginPass(start + milliseconds {810}));
+    CHECK(schedule.EndPass(start + milliseconds {811}, false) == milliseconds {10});
+}
+
+TEST_CASE("MapSceneScheduleBoundsAttemptsAtEveryInterval")
+{
+    using std::chrono::milliseconds;
+
+    for (int32_t ms {1}; ms <= 1100; ms++) {
+        MapSceneSchedule schedule {milliseconds {ms}};
+        nanotime now {};
+        int32_t attempts {};
+
+        for (;;) {
+            bool last {schedule.BeginPass(now)};
+            attempts++;
+            REQUIRE(attempts <= 11);
+
+            timespan delay {schedule.EndPass(now, !last)};
+            CHECK(delay >= milliseconds {std::min(ms, 10)});
+            now += delay;
+
+            if (last) {
+                break;
+            }
+        }
+
+        CHECK(now == nanotime {timespan {milliseconds {ms}}});
+        CHECK(attempts == (ms < 70 ? std::max(1, ms / 10) : std::min(11, 6 + ms / 70)));
+    }
 }
 
 TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
@@ -414,6 +479,65 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     MapSceneFrame unloaded {CaptureMapScene(baked)};
     CHECK(unloaded.Items.size() == baked->GetItems().size());
     CHECK(unloaded.RemovedStaticItems == overlay.RemovedStaticItems);
+}
+
+TEST_CASE("MapSceneCapturesOnlyAppliedPlayerMovementDirection", "[map-movement]")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    const hstring map_pids[] {server->Hashes.to_hashed_string("TestMap")};
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), map_pids)};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto actor {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {20, 20}, mdir {0})};
+
+    // The stored step goes east while the actor looks north. A projection to wall time would see the later turn
+    actor->MarkIsForPlayer();
+    actor->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {100}, vector<mdir> {hdir::East, hdir::SouthEast}, vector<uint16_t> {1, 2}, nanotime {}, timespan::zero, actor->GetHex(), ipos16 {}, ipos16 {}));
+    auto moving {actor->GetMoving()};
+    REQUIRE(moving);
+    MapSceneFrame initial {CaptureMapScene(map)};
+    REQUIRE(initial.Critters.size() == 1);
+    CHECK_FALSE(initial.Critters.front().MoveDir.has_value());
+
+    timespan elapsed {std::chrono::milliseconds {50}};
+    moving->UpdateCurrentTime(nanotime {elapsed});
+    MovingProgress progress {moving->EvaluateProgress()};
+    REQUIRE(progress.Hex == actor->GetHex());
+    REQUIRE(progress.HexOffset != actor->GetHexOffset());
+    CHECK_FALSE(CaptureMapScene(map).Critters.front().MoveDir.has_value());
+
+    actor->SetHexOffset(progress.HexOffset);
+    MapSceneFrame applied {CaptureMapScene(map)};
+    REQUIRE(applied.Critters.size() == 1);
+    CHECK(applied.Critters.front().Dir == mdir {0});
+    REQUIRE(applied.Critters.front().MoveDir.has_value());
+    CHECK(applied.Critters.front().MoveDir.value() == mdir {90});
+    CHECK(moving->GetElapsedTime() == elapsed);
+
+    actor->UnmarkIsForPlayer();
+    CHECK_FALSE(CaptureMapScene(map).Critters.front().MoveDir.has_value());
+    actor->MarkIsForPlayer();
+    moving->SetLeaseTime(elapsed, nanotime {elapsed});
+    REQUIRE(moving->IsHeldByLease());
+    CHECK_FALSE(CaptureMapScene(map).Critters.front().MoveDir.has_value());
+
+    actor->StopMoving(MovingState::Stopped);
+    CHECK_FALSE(CaptureMapScene(map).Critters.front().MoveDir.has_value());
+    CHECK(applied.Critters.front().MoveDir.value() == mdir {90});
 }
 
 // Static triggers are entered once any hex of a critter's footprint lands on them and left once none remains; identical

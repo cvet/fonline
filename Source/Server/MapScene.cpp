@@ -7,6 +7,7 @@
 #include "EntitySync.h"
 #include "Item.h"
 #include "Map.h"
+#include "Movement.h"
 #include "Properties.h"
 
 FO_BEGIN_NAMESPACE
@@ -55,6 +56,19 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
             .HideSprite = cr->GetHideSprite(),
             .MovingSpeed = cr->GetMovingSpeed(),
         })};
+
+        // Player facing is independent of travel. Only trust progress already reflected in the map
+        if (actor.ControlledByPlayer && actor.MovingSpeed > 0) {
+            nptr<const MovingContext> moving {cr->GetMoving()};
+
+            if (moving && !moving->IsCompleted() && !moving->IsHeldByLease() && moving->GetElapsedTime() > timespan::zero && !moving->GetSteps().empty() && !moving->GetControlSteps().empty()) {
+                MovingProgress progress {moving->EvaluateProgress()};
+
+                if (!progress.Completed && progress.Hex == actor.Hex && progress.HexOffset == actor.HexOffset) {
+                    actor.MoveDir = progress.Dir;
+                }
+            }
+        }
 
         actor.Visuals.reserve(options.CritterVisuals.size());
 
@@ -172,6 +186,44 @@ static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> c
             }
         }
     }
+}
+
+static constexpr timespan MIN_SCENE_RETRY_DELAY {std::chrono::milliseconds {10}};
+
+MapSceneSchedule::MapSceneSchedule(timespan interval) :
+    _interval {interval},
+    _regularDelay {std::max(MIN_SCENE_RETRY_DELAY, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 7}})},
+    _tailDelay {std::max(MIN_SCENE_RETRY_DELAY, timespan {std::chrono::nanoseconds {interval.nanoseconds() / 35}})}
+{
+    FO_VERIFY_AND_THROW(interval > timespan::zero, "Map scene interval must be positive");
+}
+
+auto MapSceneSchedule::BeginPass(nanotime frame_time) noexcept -> bool
+{
+    if (_offset == timespan::zero) {
+        _start = frame_time;
+    }
+
+    return _interval - _offset < _tailDelay + _tailDelay || _interval - (frame_time - _start) <= MIN_SCENE_RETRY_DELAY;
+}
+
+auto MapSceneSchedule::EndPass(nanotime frame_time, bool retry) noexcept -> timespan
+{
+    // Do not wait twice for a scheduled delay when the main worker has not advanced the frame clock
+    timespan elapsed {std::max(_offset, frame_time - _start)};
+
+    if (!retry) {
+        _offset = timespan::zero;
+        return std::max(std::min(_interval, MIN_SCENE_RETRY_DELAY), _interval - elapsed);
+    }
+
+    // Skip expired slots, keeping one final attempt even if the pass itself ran past the deadline
+    do {
+        timespan remaining {_interval - _offset};
+        _offset += remaining >= _regularDelay + _regularDelay ? _regularDelay : _tailDelay;
+    } while (_offset <= elapsed && _interval - _offset >= _tailDelay + _tailDelay);
+
+    return std::max(MIN_SCENE_RETRY_DELAY, _offset - elapsed);
 }
 
 MapSceneRecorder::MapSceneRecorder(MapSceneOptions options, function<bool(MapSceneFrame&&)> consume) :

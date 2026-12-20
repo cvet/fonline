@@ -279,8 +279,8 @@
           "translation": "Отдельное представление позволяет клиенту разработчика отрисовать разрешённый снимок без входа в игровой мир."
         },
         "/integration_rules/@id=agent-protocol.integration.offline-scene/requirement": {
-          "source_sha256": "cb67f81aa6abdb0c1f1cf8786ba975714be433592dc44c6ed7ea89b4a63b9372",
-          "translation": "Инструмент client.render_scene доступен только на отдельном клиенте с ClientNetwork.RequireInterthreadTransport и правами develop. Он отклоняет вызов при подключении, активном соединении, загруженном мире или нулевом рендерере. По сцене и номеру кадра от 0 до 999999 он отрисовывает запечённую карту во временном представлении, записывает scene-<frame>.png в Common.UserWritablePath и возвращает frame, width, height и path."
+          "source_sha256": "b0a59ac954f563da3dbcf14c76c35465cca2be03f1883a2ac59432e665d80d72",
+          "translation": "Инструмент client.render_scene доступен только на отдельном клиенте с ClientNetwork.RequireInterthreadTransport и правами develop. Он отклоняет вызов при подключении, активном соединении, загруженном мире или нулевом рендерере. По сцене и номеру кадра от 0 до 999999 он отрисовывает запечённую карту во временном представлении, записывает scene-<frame>.png в Common.UserWritablePath и возвращает frame, width, height и path. Для движущегося игрока без явно заданной анимации можно указать направление движения moveDir (0–359 градусов) отдельно от направления взгляда dir. Если у любого персонажа задано moveDir, в ответе также будет sampledMoveDir=true. Это направление используют только модели с независимым поворотом корпуса и поддержкой движения назад."
         },
         "/integration_rules/@id=agent-protocol.integration.role-tools/name": {
           "source_sha256": "f575ea148f895735e5961fec7f659df35a9c23a4c2d87d93f506503c2747a2cb",

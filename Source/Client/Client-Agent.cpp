@@ -10,6 +10,7 @@
 #include "ImageWriter.h"
 #include "ItemHexView.h"
 #include "MapView.h"
+#include "ModelInstance.h"
 
 #if FO_HAVE_AGENT_CLIENT
 
@@ -178,7 +179,16 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
             string path {fs::make_writable_path(Settings->Common.UserWritablePath, strex("scene-{}.png", frame).str())};
             ImageWriter::WritePng(path, size, pixels);
 
-            return MakeSuccess({{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}});
+            nlohmann::json result {{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}};
+
+            for (const auto& row : args.at("scene").at("critters")) {
+                if (row.contains("moveDir")) {
+                    result["sampledMoveDir"] = true;
+                    break;
+                }
+            }
+
+            return MakeSuccess(result);
         });
     }
 
@@ -486,7 +496,24 @@ static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const 
         action = static_cast<CritterActionAnim>(action_id);
     }
 
+    optional<mdir> move_dir {};
+
+    if (row.contains("moveDir")) {
+        FO_VERIFY_AND_THROW(cr->GetControlledByPlayer() && speed != 0 && action == CritterActionAnim::None, "Sampled direction requires a moving player");
+        move_dir = mdir {SceneInteger(row.at("moveDir"), 0, 359)};
+    }
+
     cr->RefreshView(true, numeric_cast<float32_t>(phase) / 1000.0f, speed, state, action);
+
+#if FO_ENABLE_3D
+    if (move_dir) {
+        if (auto instance {cr->GetModel()}) {
+            instance->SetSampledMoveDir(*move_dir, speed < 0);
+        }
+    }
+#else
+    ignore_unused(move_dir);
+#endif
 }
 
 static void AddSceneItem(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row)

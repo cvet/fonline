@@ -147,6 +147,7 @@ public:
     void SetDir(mdir dir, bool smooth_rotation);
     void SetLookDir(mdir dir);
     void SetMoveDir(mdir dir, bool smooth_rotation);
+    void SetSampledMoveDir(mdir dir, bool backward);
     void SetRotation(float32_t rx, float32_t ry, float32_t rz);
     void SetScale(float32_t sx, float32_t sy, float32_t sz);
     void SetSpeed(float32_t speed);

@@ -386,6 +386,21 @@ void ModelInstance::SetMoveDir(mdir dir, bool smooth_rotation)
     }
 }
 
+void ModelInstance::SetSampledMoveDir(mdir dir, bool backward)
+{
+    FO_VERIFY_AND_THROW(!_movementEnabled, "Sampled direction requires disabled locomotion");
+
+    // Rigid models and forward-only rigs cannot separate their gaze from their gait
+    if (!_moveAnimController || _modelInfo->_disableBackwardAnim) {
+        return;
+    }
+
+    // A frozen pose has no locomotion update to choose the backward stance or smooth a turn
+    SetMoveDir(dir, false);
+    _isMovingBack = backward;
+    RequestRedraw();
+}
+
 void ModelInstance::SetRotation(float32_t rx, float32_t ry, float32_t rz)
 {
     mat44 mx {glm::rotate(mat44 {1.0f}, rx, vec3 {1.0f, 0.0f, 0.0f})};

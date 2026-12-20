@@ -51,6 +51,7 @@ struct MapSceneCritter
     int32_t ScaleFactor {};
     bool HideSprite {};
     int32_t MovingSpeed {};
+    optional<mdir> MoveDir {};
     bool Blocked {true};
     vector<MapSceneEquipment> Equipment {};
     vector<int32_t> Visuals {};
@@ -95,6 +96,24 @@ struct MapSceneFrame
 
 // The caller covers the live map. The frame holds no entities, but its hashes belong to the server's hash pool
 auto CaptureMapScene(ptr<const Map> map, const MapSceneOptions& options = {}) -> MapSceneFrame;
+
+// One clock for the full pass and all retries. Only the sampling job owns this state
+class MapSceneSchedule final
+{
+public:
+    explicit MapSceneSchedule(timespan interval);
+
+    // Returns true if there is no further retry in this cycle
+    [[nodiscard]] auto BeginPass(nanotime frame_time) noexcept -> bool;
+    [[nodiscard]] auto EndPass(nanotime frame_time, bool retry) noexcept -> timespan;
+
+private:
+    timespan _interval;
+    timespan _regularDelay;
+    timespan _tailDelay;
+    nanotime _start {};
+    timespan _offset {};
+};
 
 // Boundary observers run under the existing map cover and may only hand off detached values.
 // Regular sampling without boundaries still releases the map before calling the consumer

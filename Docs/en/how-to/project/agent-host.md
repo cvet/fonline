@@ -180,6 +180,13 @@ number per capture. The detached view is destroyed before the call completes.
   in thousandths of the animation cycle (0–999). The usual animation resolver selects
   the pose and may prescribe a fixed position of its own. Use an empty image or model
   name for the prototype default. Overrides must already occur on baked prototypes.
+- For a moving player, keep the gaze in `dir` and optionally give the direction
+  of travel in `moveDir` (integer degrees from 0 to 359). This requires `player`
+  set to true, a nonzero `speed` and no `animation`. On 3D models with independent
+  body rotation and backward motion, a negative speed turns the body 180° away
+  from the direction of travel. Other models keep their usual facing. If any
+  critter supplies `moveDir`, check for `sampledMoveDir: true` in the response.
+  This confirms support for the field even when a model cannot turn independently.
 - Set a critter's optional `animation` object to sample a one-shot action at `phase`.
   Use the project's `CritterStateAnim` number for `state` (zero lets the project select
   it) and a nonzero `CritterActionAnim` number for `action`. This takes priority over
