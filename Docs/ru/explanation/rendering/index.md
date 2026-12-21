@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"c931bdfb7c79c7f811d81f6fabc6d49c46f7f40256630702ebf5ad0c778097ff"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"1f2cf4d96b8fa547949e2fe6987ba0849a730e8be7ee427e94c777e3e686237e"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -503,7 +503,20 @@ Dynamic draw envelope задаётся `ModelSpriteBounds::Rect`: baked geometry
 projected shadow, live particles и full frame, принудительно выбранный effect.
 Это внутренний renderer contract, который определяет frame и atlas crop.
 
-Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+[Качество персонажей](../../how-to/content/model-format.md#качество-персонажей-на-карте)
+задаёт масштаб растеризации независимо от логического кадра и области атласа.
+На максимуме движок использует буфер 4×, если он помещается, и дважды
+уменьшает изображение вдвое с билинейной фильтрацией. На высоком и среднем
+уровнях используется 2×, на низком 1×. В режимах 1–3 модели интерфейса
+получают максимальное качество. Для одиночного меша без разрезов, вложений
+и особых эффектов можно повторно использовать последний буфер. После расчёта
+позы должны совпасть время кадра, модель, текстуры, проекция, свет, параметры
+тени, уровень детализации, опора и все мировые матрицы. События и маски
+выбора остаются индивидуальными.
+
+`Render.ModelSpriteShadows = False` отключает тени. Средний и низкий уровни
+сохраняют проекционную тень без размытия. На остальных уровнях
+тень остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
 тень стоит одного дополнительного переключения target. Factory model sprite рисует
 только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в

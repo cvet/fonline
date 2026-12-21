@@ -1556,7 +1556,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 98"
+            "MigrationRule Version 0 0 99"
           ]
         }
       ]

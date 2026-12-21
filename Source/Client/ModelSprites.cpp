@@ -350,7 +350,8 @@ ModelSpriteFactory::ModelSpriteFactory(ptr<SpriteManager> spr_mngr, ptr<Resource
         [spr_mngr]() mutable FO_DEFERRED {
             nptr<const RenderTexture> texture {spr_mngr->AcquireSceneBackground()};
             return ParticleSceneBackgroundResult {.State = texture ? ParticleSceneBackgroundState::Available : ParticleSceneBackgroundState::Unavailable, .Texture = texture};
-        })}
+        })},
+    _recentPose {safe_alloc::make_unique<ModelSpritePose>()}
 {
     // Keep the ordinary sprite handles alive so subsequent model loads reuse the same placements
     nptr<RenderTexture> page {};
@@ -387,6 +388,11 @@ auto ModelSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> share
         return nullptr;
     }
 
+    if (atlas_type == AtlasType::IfaceSprites && _settings->Render.ModelQuality >= 1 && _settings->Render.ModelQuality <= 3) {
+        model->ScheduleSprite(0, true);
+        model->ApplySpriteQuality();
+    }
+
     model->PrepareFrameLayout();
     isize32 draw_size {model->GetDrawSize()};
     auto model_owner {model.take_not_null()};
@@ -402,6 +408,7 @@ void ModelSpriteFactory::ClenupCache()
 
     _sprMngr->Flush();
 
+    _recentTarget = nullptr;
     while (!_rtIntermediate.empty()) {
         ptr<RenderTarget> rt {_rtIntermediate.back()};
         _rtIntermediate.pop_back();
@@ -537,6 +544,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     FO_TRACE_ZONE(Model);
 
     auto request_redraw_on_fail {scope_fail([model = model_spr->GetModel()]() mutable noexcept { model->RequestRedraw(); })};
+    model_spr->GetModel()->ApplySpriteQuality();
     model_spr->GetModel()->PrepareFrameLayout();
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_settings->Render.ModelSpriteMaxTextureWidth, _settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     isize32 render_frame_size {model_spr->_requestedFrameSize.value_or(model_spr->GetModel()->GetDrawSize())};
@@ -578,30 +586,60 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     }
 
     // Render the posed model once, at the settled size, into the full logical frame before applying the tight atlas crop
-    isize32 frame_size {render_frame_size.width * ModelInstance::FRAME_SCALE, render_frame_size.height * ModelInstance::FRAME_SCALE};
-    FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, ModelInstance::FRAME_SCALE, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
+    int32_t quality {model_spr->GetModel()->GetSpriteQuality()};
+    bool detailed {quality == 0 && render_frame_size.width <= max_logical_frame.width / 2 && render_frame_size.height <= max_logical_frame.height / 2};
+    int32_t samples {detailed ? 4 : (quality == 3 ? 1 : ModelInstance::FRAME_SCALE)};
+    isize32 frame_size {render_frame_size.width * samples, render_frame_size.height * samples};
+    FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, samples, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
 
-    // The mask is drawn before the frame target is leased, and that lease keeps the mask for the blurred composite
-    nptr<RenderTarget> rt_shadow_mask {};
-    float32_t shadow_blur {model_spr->GetModel()->GetShadowBlur()};
+    // Every actor advances its own pose and events. Only an identical completed frame can skip the GPU passes
+    ptr<RenderTarget> rt_model {[&]() -> ptr<RenderTarget> {
+        if (model_spr->GetModel()->MatchSpritePose(*_recentPose) && _recentTarget && _recentTarget->GetSize() == frame_size) {
+            return _recentTarget;
+        }
 
-    if (shadow_blur > 0.0f) {
-        rt_shadow_mask = RenderShadowMask(model_spr->GetModel(), CalculateModelShadowMaskSize(render_frame_size, shadow_blur));
+        _recentTarget = nullptr;
+        // The mask is drawn before the frame target is leased, and that lease keeps the mask for the blurred composite
+        nptr<RenderTarget> rt_shadow_mask {};
+        float32_t shadow_blur {_settings->Render.ModelSpriteShadows && quality < 2 ? model_spr->GetModel()->GetShadowBlur() : 0.0f};
+
+        if (shadow_blur > 0.0f) {
+            rt_shadow_mask = RenderShadowMask(model_spr->GetModel(), CalculateModelShadowMaskSize(render_frame_size, shadow_blur));
+        }
+
+        ptr<RenderTarget> target {AcquireIntermediateRenderTarget(frame_size, rt_shadow_mask)};
+
+        _sprMngr->GetRtMngr().PushRenderTarget(target);
+        auto pop_model_rt_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
+        _sprMngr->GetRtMngr().ClearCurrentRenderTarget(ucolor::clear, true);
+
+        if (rt_shadow_mask) {
+            DrawBlurredShadow(rt_shadow_mask->GetTexture(), shadow_blur);
+        }
+
+        model_spr->GetModel()->DrawSpriteFrame(rt_shadow_mask || !_settings->Render.ModelSpriteShadows ? ModelSpritePasses::Body : ModelSpritePasses::All);
+        _sprMngr->GetRtMngr().PopRenderTarget();
+        pop_model_rt_on_fail.release();
+
+        if (_recentPose->Model) {
+            _recentTarget = target;
+        }
+
+        return target;
+    }()};
+
+    // Two bilinear half-size resolves include all 16 samples. A single 3x resolve would pick only the centre
+    if (detailed) {
+        samples = ModelInstance::FRAME_SCALE;
+        isize32 half_size {render_frame_size.width * samples, render_frame_size.height * samples};
+        ptr<RenderTarget> half_target {AcquireIntermediateRenderTarget(half_size, rt_model)};
+        _sprMngr->GetRtMngr().PushRenderTarget(half_target);
+        auto pop_half_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
+        _sprMngr->DrawTexture(rt_model->GetTexture(), false, nullptr, nullptr);
+        _sprMngr->GetRtMngr().PopRenderTarget();
+        pop_half_on_fail.release();
+        rt_model = half_target;
     }
-
-    ptr<RenderTarget> rt_model {AcquireIntermediateRenderTarget(frame_size, rt_shadow_mask)};
-
-    _sprMngr->GetRtMngr().PushRenderTarget(rt_model);
-    auto pop_model_rt_on_fail {scope_fail([this]() noexcept { safe_call([this] { _sprMngr->GetRtMngr().PopRenderTarget(); }); })};
-    _sprMngr->GetRtMngr().ClearCurrentRenderTarget(ucolor::clear, true);
-
-    if (rt_shadow_mask) {
-        DrawBlurredShadow(rt_shadow_mask->GetTexture(), shadow_blur);
-    }
-
-    model_spr->GetModel()->DrawSpriteFrame(rt_shadow_mask ? ModelSpritePasses::Body : ModelSpritePasses::All);
-    _sprMngr->GetRtMngr().PopRenderTarget();
-    pop_model_rt_on_fail.release();
 
     auto prepared_crop {model_spr->PrepareFrameCrop(render_frame_size, bounds)};
 
@@ -610,7 +648,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     int32_t t {iround<int32_t>(prepared_crop.AtlasRect.y * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().height))};
     int32_t w {iround<int32_t>(prepared_crop.AtlasRect.width * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().width))};
     int32_t h {iround<int32_t>(prepared_crop.AtlasRect.height * numeric_cast<float32_t>(prepared_crop.Atlas->GetSize().height))};
-    float32_t frame_scale {numeric_cast<float32_t>(ModelInstance::FRAME_SCALE)};
+    float32_t frame_scale {numeric_cast<float32_t>(samples)};
     frect32 region_from {
         numeric_cast<float32_t>(prepared_crop.CropRect.x) * frame_scale,
         numeric_cast<float32_t>(prepared_crop.CropRect.y) * frame_scale,

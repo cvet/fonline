@@ -14,6 +14,7 @@
 #include "Geometry.h"
 #include "ItemHexView.h"
 #include "MapSprite.h"
+#include "ModelSpriteLayout.h"
 #include "PathFinding.h"
 #include "ScriptSystem.h"
 #include "SpriteManager.h"
@@ -369,6 +370,9 @@ private:
     auto HasFogLayers() const noexcept -> bool;
     void PrepareFogToDraw();
     void DrawSpritesWithFog(const irect32& draw_area);
+#if FO_ENABLE_3D
+    void ScheduleCritterSprites();
+#endif
     void PrepareCritterSceneFrames(const irect32& draw_area);
     void DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order);
     auto GetMapCompositeRect(const irect32& draw_area) const -> irect32;
@@ -407,6 +411,10 @@ private:
     ident_t _workEntityId {};
     map<string, string> _headerExtraFields {};
 
+#if FO_ENABLE_3D
+    ModelSpriteBudget _spriteBudget {};
+    array<ModelSpriteRotation, 4> _spriteRotations {};
+#endif
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
     vector<refcount_ptr<ItemHexView>> _items {};

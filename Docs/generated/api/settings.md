@@ -890,6 +890,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-modelprojfactor-09f40882dc"></a>
 - [`symbol-setting-common-render-modelprojfactor-09f40882dc`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelprojfactor-09f40882dc)
 
+<a id="symbol-setting-common-render-modelquality-d1e258f071"></a>
+- [`symbol-setting-common-render-modelquality-d1e258f071`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelquality-d1e258f071)
+
 <a id="symbol-setting-common-render-modelshadowblur-dd576c0cf0"></a>
 - [`symbol-setting-common-render-modelshadowblur-dd576c0cf0`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelshadowblur-dd576c0cf0)
 
@@ -898,6 +901,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18"></a>
 - [`symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18)
+
+<a id="symbol-setting-common-render-modelspriteshadows-ec7b8dbb47"></a>
+- [`symbol-setting-common-render-modelspriteshadows-ec7b8dbb47`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspriteshadows-ec7b8dbb47)
 
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)

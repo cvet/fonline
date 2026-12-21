@@ -74,6 +74,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
 - `Render.ModelAtlasTextures` lets a project load a list of model textures together when the model sprite factory starts. The first mesh texture page then defaults to 2048 × 2048. An empty list keeps the existing on-demand allocation.
 
 ### Changed
@@ -90,7 +91,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
 - To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
-- The exported setting changes the generated compatibility version. Regenerate API metadata, rebuild the client, server and tools together, and rebake the resources. Older clients need the matching update. Saves, baked model formats, network message layouts and the manual compatibility marker are unchanged.
+- Initialize `Render.ModelQuality = 0` and `Render.ModelSpriteShadows = True` in the main profile for fixed rendering. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.99 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
 
 ## 2026.1.236-dev - 2026-12-20
 

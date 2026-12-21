@@ -14,6 +14,24 @@ FO_BEGIN_NAMESPACE
 
 constexpr int32_t MODEL_SPRITE_FRAME_SCALE {2};
 
+struct ModelSpriteBudget
+{
+    int32_t Level {0};
+    float32_t FrameMs {16.0f};
+    float32_t PendingMs {};
+    int32_t PendingLevel {};
+    bool Initialized {};
+};
+
+struct ModelSpriteRotation
+{
+    size_t Offset {};
+    float64_t Credit {};
+};
+
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, float32_t frame_ms) -> int32_t;
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, bool limit_batch) -> pair<size_t, size_t>;
+
 // Keep in sync with the default 3D_Skinned shadow pass
 constexpr float32_t SHADOW_CAMERA_ANGLE_COS {0.9010770213221f};
 constexpr float32_t SHADOW_CAMERA_ANGLE_SIN {0.4336590845875f};

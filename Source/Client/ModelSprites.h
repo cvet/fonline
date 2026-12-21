@@ -19,6 +19,7 @@ class EngineMetadata;
 class ModelInstance;
 class ModelManager;
 class ModelSpriteFactory;
+struct ModelSpritePose;
 
 class ModelSpriteHitMask final
 {
@@ -137,6 +138,8 @@ private:
     unique_ptr<ModelManager> _modelMngr;
     unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedMeshTextures {};
     vector<ptr<RenderTarget>> _rtIntermediate {};
+    unique_ptr<ModelSpritePose> _recentPose;
+    nptr<RenderTarget> _recentTarget {};
 };
 
 FO_END_NAMESPACE

@@ -450,7 +450,18 @@ The dynamic draw envelope is `ModelSpriteBounds::Rect`: baked geometry,
 projected shadow, live particles, and any effect-forced full frame. It remains
 an internal renderer contract that sizes the frame and atlas crop.
 
-The projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
+[Character quality](../../how-to/content/model-format.md#map-character-quality)
+sets the rasterization scale independently of the logical frame and the atlas crop.
+Maximum detail uses a 4× target when it fits, then two bilinear half-size copies.
+High and medium use 2× and low uses 1×. Interface model previews use maximum
+detail in modes 1 through 3. Only a simple uncut mesh without attachments or
+custom effects can reuse the previous scratch image. Frame time, model, textures,
+projection, light, shadow state, quality, ground and every world matrix must
+match after posing. This leaves events and hit masks local to each actor.
+
+`Render.ModelSpriteShadows = False` omits both shadow passes. Medium and low
+quality keep the projected silhouette without the blur. At higher quality
+the projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
 sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
 sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
 then draws the mask into the scratch frame through the engine-internal `ModelShadow_Blur` effect,

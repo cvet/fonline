@@ -2251,6 +2251,21 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
         }
     }
 
+    // A cut has its own topology. Otherwise each level reuses the original material and binding palette
+    if (!two_sided && _spriteQuality == 0 && !mesh_data->DetailIndices.empty()) {
+        source_vertices = &mesh_data->DetailVertices;
+        source_indices = &mesh_data->DetailIndices;
+    }
+    else if (!two_sided && _spriteQuality >= 2) {
+        for (int32_t level {_spriteQuality}; level >= 2; level--) {
+            const auto& indices {mesh_data->ReducedIndices[numeric_cast<size_t>(level - 2)]};
+            if (!indices.empty()) {
+                source_indices = &indices;
+                break;
+            }
+        }
+    }
+
     // A cut may have removed all triangles or changed the number of addressable vertices
     if (source_indices->empty()) {
         return;
@@ -2725,7 +2740,53 @@ auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale, bool dir
 
 auto ModelInstance::NeedDraw() const -> bool
 {
-    return GetTime() - _lastDrawTime >= _modelMngr->_animUpdateThreshold;
+    return _scheduledRefresh.value_or(GetTime() - _lastDrawTime >= _modelMngr->_animUpdateThreshold);
+}
+
+void ModelInstance::ScheduleSprite(int32_t quality, bool refresh) noexcept
+{
+    _scheduledQuality = quality;
+    _scheduledRefresh = refresh;
+}
+
+void ModelInstance::ApplySpriteQuality()
+{
+    if (_scheduledQuality != _spriteQuality) {
+        _spriteQuality = _scheduledQuality;
+        GenerateCombinedMeshes();
+    }
+
+    _scheduledRefresh.reset();
+}
+
+auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
+{
+    // Only the built-in shader on a single uncut mesh has a closed set of per-instance inputs
+    const auto& effects {_modelMngr->_effectMngr->Effects};
+    if (_spriteQuality < 2 || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || _clipBelowGround || _allMeshes.size() != 1 || _actualCombinedMeshesCount != 1 ||
+        _combinedMeshes[0]->DrawEffect || effects.SkinnedModel != effects.SkinnedModelDefault || !effects.SkinnedModel || effects.SkinnedModel->IsNeedModelAnimBuf()) {
+        pose.Model = nullptr;
+        return false;
+    }
+
+    bool disabled {_shadowDisabled || _modelInfo->_shadowDisabled};
+    const auto& textures {_combinedMeshes[0]->Textures};
+    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && pose.ShadowDisabled == disabled && pose.Projection == _drawProj && pose.Ground == _groundPos &&
+        pose.Light == _modelMngr->_lightColor && std::ranges::equal(pose.Textures, textures) && pose.World == _worldMatrices) {
+        return true;
+    }
+
+    pose.Model = nullptr;
+    pose.World = _worldMatrices;
+    std::ranges::copy(textures, pose.Textures.begin());
+    pose.Time = GetTime();
+    pose.Quality = _spriteQuality;
+    pose.Projection = _drawProj;
+    pose.Ground = _groundPos;
+    pose.Light = _modelMngr->_lightColor;
+    pose.ShadowDisabled = disabled;
+    pose.Model = _modelInfo;
+    return false;
 }
 
 void ModelInstance::PoseSpriteFrame(bool advance_animation)
@@ -2820,6 +2881,8 @@ auto ModelInstance::GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr
 
 void ModelInstance::Pose(float32_t scale, bool advance_animation)
 {
+    FO_TRACE_ZONE(Model);
+
     _spriteBoundsPoseReady = false;
 
     // The atlas frame-sizing loop re-poses the model several times to converge, and those re-poses must not step the

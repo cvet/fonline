@@ -434,11 +434,14 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2657)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2659)
         model_atlas_textures = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "setting.common.Render.ModelAtlasTextures"
         )
+        render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
+        self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
+        self.assertEqual(render_settings["setting.common.Render.ModelSpriteShadows"], "bool Render.ModelSpriteShadows = true")
         self.assertEqual(model_atlas_textures["signature"], "string[] Render.ModelAtlasTextures")
         self.assertEqual(model_atlas_textures["runtime_sides"], ["server", "client", "mapper"])
         leave_group = next(
@@ -449,7 +452,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2656, "internal": 1},
+            {"experimental": 2658, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

@@ -7,6 +7,7 @@
 #include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
+#include "ModelInstance.h"
 #include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
@@ -836,7 +837,70 @@ void MapView::Process()
             ProcessScroll(fixed_dt);
         }
     }
+
+#if FO_ENABLE_3D
+    if (_engine->Settings->Render.ModelQuality != 0 && !_engine->Settings->Render.ModelDirectDraw) {
+        ScheduleCritterSprites();
+    }
+#endif
 }
+
+#if FO_ENABLE_3D
+void MapView::ScheduleCritterSprites()
+{
+    FO_TRACE_ZONE(Model);
+
+    irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
+    ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
+    array<vector<ptr<ModelInstance>>, 4> groups {};
+    size_t visible {0};
+
+    for (auto& cr : _critters) {
+        auto model {cr->GetModel()};
+        if (!model || cr->IsMounted()) {
+            continue;
+        }
+
+        if (!cr->IsMapSpriteVisible() || !_engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area)) {
+            groups[3].emplace_back(model);
+            continue;
+        }
+
+        visible++;
+        irect32 rect {cr->GetMapSprite()->GetViewRect()};
+        bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
+        if (cr->GetIsChosen() || hovered) {
+            groups[0].emplace_back(model);
+        }
+        else if (cr->IsAnimPlaying() || cr->IsMoving()) {
+            groups[1].emplace_back(model);
+        }
+        else {
+            groups[2].emplace_back(model);
+        }
+    }
+
+    float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
+    int32_t mode {_engine->Settings->Render.ModelQuality};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, frame_ms)};
+    if (mode == 1 && level > 0 && visible <= 25 && GetSpritesZoom() >= 1.75f) {
+        level--;
+    }
+
+    constexpr array<int32_t, 4> rates {60, 30, 20, 12};
+    int32_t rate {rates[numeric_cast<size_t>(level)]};
+    array<int32_t, 4> levels {mode == 4 ? 1 : 0, std::min(level, 2), level, level};
+    array<int32_t, 4> group_rates {60, std::max(rate, 24), rate, 4};
+
+    for (size_t group {0}; group < groups.size(); group++) {
+        auto& models {groups[group]};
+        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, group == 2 && level >= 2)};
+        for (size_t i {0}; i < models.size(); i++) {
+            models[(first + i) % models.size()]->ScheduleSprite(levels[group], i < count);
+        }
+    }
+}
+#endif
 
 auto MapView::GetViewSize() const -> isize32
 {
@@ -2285,7 +2349,7 @@ void MapView::MarkLight(ptr<LightSource> ls, mpos hex, int32_t raw_intensity)
 
 void MapView::CalculateHexLight(ptr<Field> field)
 {
-    auto& hex_light {field->Light};
+    ucolor& hex_light {field->Light};
 
     hex_light = {};
 

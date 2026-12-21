@@ -22344,6 +22344,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.237-dev, Added and Migration.",
       "compatibility": "The inventory digest and generated compatibility version change. Older clients need the matching update. Existing script signatures, saves, baked model formats, network message layouts and the manual compatibility marker are unchanged.",
       "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.6d5b9e42146723fe",
+      "baseline_contract_sha256": "b0813162d7cd102dcf70210f4e15457c38603c985d648414885af73d0017c205",
+      "current_contract_sha256": "4ce3000d0f2be46c73664c7c88ac0e61536c769aedf51b9957741f7e2207e77b",
+      "classification": "breaking",
+      "rationale": "Two read-only render settings give each project control over adaptive map character detail and projected sprite shadows.",
+      "migration": "Set Render.ModelQuality = 0 and Render.ModelSpriteShadows = True in the main profile for the previous behavior. Regenerate metadata and rebake model meshes as described in Docs/en/how-to/content/model-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.237-dev, Added and Migration.",
+      "compatibility": "Runtime marker 0.0.99 requires a coordinated tool, server and client rebuild. Saved games and network message layouts are unchanged.",
+      "owner": "FOnline model rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.61650aea5fef05e5",
+      "baseline_contract_sha256": "b0813162d7cd102dcf70210f4e15457c38603c985d648414885af73d0017c205",
+      "current_contract_sha256": "4ce3000d0f2be46c73664c7c88ac0e61536c769aedf51b9957741f7e2207e77b",
+      "classification": "breaking",
+      "rationale": "A new reader can consume optional reduced mesh index arrays. Older clients reject the new mesh flag.",
+      "migration": "Set Render.ModelQuality = 0 and Render.ModelSpriteShadows = True in the main profile for the previous behavior. Regenerate metadata and rebake model meshes as described in Docs/en/how-to/content/model-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.237-dev, Added and Migration.",
+      "compatibility": "Runtime marker 0.0.99 requires a coordinated tool, server and client rebuild. Saved games and network message layouts are unchanged.",
+      "owner": "FOnline model rendering"
     }
   ]
 }

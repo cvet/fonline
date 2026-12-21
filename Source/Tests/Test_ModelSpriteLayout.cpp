@@ -11,6 +11,46 @@
 
 FO_BEGIN_NAMESPACE
 
+TEST_CASE("ModelSpriteAdaptiveQuality", "[model]")
+{
+    ModelSpriteBudget budget {};
+    CHECK(ResolveModelSpriteLevel(budget, 1, 2, 16.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 1, 100, 1000.0f) == 0);
+    for (int32_t i {0}; i < 30; i++) {
+        (void)ResolveModelSpriteLevel(budget, 1, 100, 16.0f);
+    }
+
+    CHECK(budget.Level == 3);
+    CHECK(ResolveModelSpriteLevel(budget, 1, 1, 16.0f) == 3);
+    for (int32_t i {0}; i < 60; i++) {
+        (void)ResolveModelSpriteLevel(budget, 1, 1, 16.0f);
+    }
+
+    CHECK(budget.Level == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 2, 200, 80.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 3, 1, 16.0f) == 1);
+    CHECK(ResolveModelSpriteLevel(budget, 4, 1, 16.0f) == 3);
+}
+
+TEST_CASE("ModelSpriteRotatingBudget", "[model]")
+{
+    ModelSpriteRotation rotation {};
+    array<int32_t, 200> visits {};
+    for (int32_t frame {0}; frame < 100; frame++) {
+        auto [first, count] {AllocateModelSpriteUpdates(rotation, visits.size(), 12, 10.0f, true)};
+        CHECK(count == 24);
+        for (size_t i {0}; i < count; i++) {
+            visits[(first + i) % visits.size()]++;
+        }
+    }
+
+    CHECK(std::ranges::all_of(visits, [](int32_t n) { return n == 12; }));
+    CHECK(AllocateModelSpriteUpdates(rotation, 200, 12, 140.0f, true).second == 50);
+    CHECK(AllocateModelSpriteUpdates(rotation, 0, 12, 10.0f, true).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, false).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, false).second == 1);
+}
+
 TEST_CASE("ModelSpriteParticleFrameExpansionMovesPivotWithEnvelope", "[model][particle]")
 {
     // Regression: a full-frame particle crop used to keep (16,65) while growing to 118x160, appending all new

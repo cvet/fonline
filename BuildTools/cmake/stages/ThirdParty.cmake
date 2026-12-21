@@ -474,6 +474,7 @@ if(FO_ENABLE_3D AND FO_BUILD_BAKER_LIB)
     SetValue(FO_MESHOPTIMIZER_SOURCE
         "${FO_MESHOPTIMIZER_DIR}/src/meshoptimizer.h"
         "${FO_MESHOPTIMIZER_DIR}/src/allocator.cpp"
+        "${FO_MESHOPTIMIZER_DIR}/src/simplifier.cpp"
         "${FO_MESHOPTIMIZER_DIR}/src/vcacheoptimizer.cpp"
         "${FO_MESHOPTIMIZER_DIR}/src/vfetchoptimizer.cpp")
     AddStaticThirdPartyLibrary(meshoptimizer

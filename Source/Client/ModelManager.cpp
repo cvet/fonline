@@ -56,6 +56,7 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     _sceneBackgroundProvider {std::move(scene_background_provider)},
     _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(tex_loader), std::move(draw_wireframe), [this]() FO_DEFERRED { return ResolveModelParticleSceneBackground(_directSceneDraw, _settings->Render.ModelDirectDraw, _sceneBackgroundProvider); })
 {
+    FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= 0 && settings->Render.ModelQuality <= 4, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
     _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Render.Animation3dSmoothTime, 1)};
 
     if (_settings->Render.Animation3dFPS != 0) {
@@ -74,6 +75,24 @@ ModelManager::~ModelManager() = default;
 auto ModelManager::GetBoneHashedString(string_view name) const -> hstring
 {
     return _engineMetadata->Hashes.to_hashed_string(name);
+}
+
+static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path)
+{
+    FO_VERIFY_AND_THROW(base->Name == detail->Name && base->Children.size() == detail->Children.size() && base->AttachedMesh.has_value() == detail->AttachedMesh.has_value(), "Model detail hierarchy mismatch", path, base->Name);
+
+    if (base->AttachedMesh) {
+        auto& mesh {*base->AttachedMesh};
+        auto& high {*detail->AttachedMesh};
+        FO_VERIFY_AND_THROW(mesh.SkinBoneNames == high.SkinBoneNames && mesh.SkinBoneOffsets == high.SkinBoneOffsets && mesh.DiffuseTexture == high.DiffuseTexture, "Model detail skin or material mismatch", path, base->Name);
+
+        mesh.DetailVertices = std::move(high.Vertices);
+        mesh.DetailIndices = std::move(high.Indices);
+    }
+
+    for (size_t i {0}; i < base->Children.size(); i++) {
+        AttachModelDetail(base->Children[i], detail->Children[i], path);
+    }
 }
 
 auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
@@ -121,6 +140,19 @@ auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
             throw DataReadingException("Invalid baked model mesh", fname, ex.what());
         }
     }()};
+
+    if (_settings->Render.ModelQuality != 0 && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
+        string path {strex("{}_Lod0.fbx", fname.substr(0, fname.size() - 4)).str()};
+
+        if (_resources->IsFileExists(path)) {
+            auto detail_file {_resources->ReadFile(path)};
+            FO_VERIFY_AND_THROW(detail_file, "3D model detail could not be read", path);
+            data_reader detail_reader {detail_file.GetDataSpan()};
+            ModelMeshData detail_data {ReadModelMeshData(detail_reader, path)};
+            auto detail {ConvertModelMeshBone(std::move(*detail_data.RootBone), _engineMetadata->Hashes)};
+            AttachModelDetail(root_bone, detail, path);
+        }
+    }
 
     // Add to collection
     root_bone->Name = name_hashed;
@@ -289,6 +321,7 @@ static auto ConvertModelMeshGeometry(ModelMeshGeometryData&& source, hash_resolv
     }
 
     mesh.Indices = std::move(source.Indices);
+    mesh.ReducedIndices = std::move(source.ReducedIndices);
     mesh.DiffuseTexture = std::move(source.DiffuseTexture);
     mesh.SkinBones.resize(source.SkinBoneNames.size());
     mesh.SkinBoneNames.reserve(source.SkinBoneNames.size());

@@ -66,6 +66,19 @@ struct ModelAttachPoint
     int32_t ParentIndex {-1};
 };
 
+struct ModelSpritePose
+{
+    nptr<const ModelInformation> Model {};
+    nanotime Time {};
+    mat44 Projection {};
+    vec3 Ground {};
+    color4 Light {};
+    int32_t Quality {};
+    bool ShadowDisabled {};
+    array<nptr<const MeshTexture>, MODEL_MAX_TEXTURES> Textures {};
+    vector<mat44> World {};
+};
+
 class ModelInstance final
 {
     friend class ModelManager;
@@ -97,6 +110,10 @@ public:
     [[nodiscard]] auto ResolveAnimation(CritterStateAnim& state_anim, CritterActionAnim& action_anim) -> bool;
     [[nodiscard]] auto NeedForceDraw() const noexcept -> bool { return _forceDraw; }
     [[nodiscard]] auto NeedDraw() const -> bool;
+    [[nodiscard]] auto GetSpriteQuality() const noexcept -> int32_t { return _spriteQuality; }
+    void ScheduleSprite(int32_t quality, bool refresh) noexcept;
+    void ApplySpriteQuality();
+    auto MatchSpritePose(ModelSpritePose& pose) const -> bool;
     [[nodiscard]] auto IsAnimationPlaying() const -> bool;
     [[nodiscard]] auto GetDrawSize() const -> isize32;
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
@@ -261,6 +278,9 @@ private:
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};
+    int32_t _spriteQuality {1};
+    int32_t _scheduledQuality {1};
+    optional<bool> _scheduledRefresh {};
     bool _resetDrawTimeOnNextAnimationAdvance {};
     mat44 _matRot {};
     mat44 _matScale {1.0f};

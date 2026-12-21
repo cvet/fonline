@@ -765,7 +765,8 @@ auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) ->
     if (see_type == CritterSeeType::WhoISee || see_type == CritterSeeType::Any) {
         for (ptr<Critter> cr : _visibleCr) {
             if (cr->CheckFind(find_type)) {
-                if (see_type == CritterSeeType::Any && std::ranges::find(critters, cr) != critters.end()) {
+                // Both passes use the same filter. A mutual observer already occupies its reverse-list position
+                if (see_type == CritterSeeType::Any && _visibleCrWhoSeeMeMap.count(cr->GetId()) != 0) {
                     continue;
                 }
 

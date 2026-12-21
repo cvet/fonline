@@ -7,6 +7,71 @@
 
 FO_BEGIN_NAMESPACE
 
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, float32_t frame_ms) -> int32_t
+{
+    if (mode == 2) {
+        return 0;
+    }
+    if (mode == 4) {
+        return 3;
+    }
+
+    int32_t target {count <= 8 ? 0 : (count <= 25 ? 1 : (count <= 60 ? 2 : 3))};
+    if (mode == 3) {
+        return std::max(1, target);
+    }
+
+    // Ignore loading stalls and require sustained pressure before rebuilding a different mesh
+    float32_t sample {std::clamp(frame_ms, 0.0f, 80.0f)};
+    budget.FrameMs += (sample - budget.FrameMs) * 0.08f;
+    if (count > 1 && budget.FrameMs > (budget.Level >= 2 ? 19.0f : 24.0f)) {
+        target = std::max(target, 2);
+    }
+    if (count > 8 && budget.FrameMs > (budget.Level == 3 ? 26.0f : 33.0f)) {
+        target = 3;
+    }
+
+    if (!budget.Initialized || target == budget.Level) {
+        budget.Initialized = true;
+        budget.Level = target;
+        budget.PendingMs = 0.0f;
+    }
+    else {
+        if (budget.PendingLevel != target) {
+            budget.PendingLevel = target;
+            budget.PendingMs = 0.0f;
+        }
+
+        budget.PendingMs += sample;
+        if (budget.PendingMs >= (target > budget.Level ? 300.0f : 900.0f)) {
+            budget.Level = target;
+            budget.PendingMs = 0.0f;
+        }
+    }
+
+    return budget.Level;
+}
+
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, bool limit_batch) -> pair<size_t, size_t>
+{
+    if (count == 0) {
+        rotation = {};
+        return {};
+    }
+
+    // Preserve fractional updates on fast frames. A slow frame never incurs a queue of obsolete poses
+    float64_t fraction {std::clamp(numeric_cast<float64_t>(frame_ms) * rate / 1000.0, 0.0, 1.0)};
+    rotation.Credit += numeric_cast<float64_t>(count) * fraction;
+    size_t due {iround<size_t>(std::floor(rotation.Credit))};
+    rotation.Credit -= numeric_cast<float64_t>(due);
+
+    size_t limit {limit_batch ? std::min(count, std::max(size_t {16}, (count + 3) / 4)) : count};
+    size_t batch {std::min(due, limit)};
+    size_t first {rotation.Offset % count};
+    rotation.Offset = (first + batch) % count;
+    return {first, batch};
+}
+
 static constexpr float32_t MODEL_SPRITE_LAYOUT_GUARD {2.0f};
 
 struct ProjectedLayoutBounds

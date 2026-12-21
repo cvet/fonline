@@ -3436,6 +3436,48 @@ TEST_CASE("AtlasSpriteFindsTheFrameThatCanDrawRegions")
 }
 
 #if (FO_ENABLE_3D)
+TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
+{
+    constexpr string_view mesh_path {"Models/Adaptive.fbx"};
+    constexpr string_view model_path {"Models/Adaptive.fo3d"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {"Models/Adaptive_Lod0.fbx"}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+    BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    hstring name {client->Hashes.to_hashed_string(model_path)};
+    auto preview {client->ResMngr.LoadSprite(name, AtlasType::IfaceSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(preview);
+    CHECK(preview->GetModel()->GetSpriteQuality() == 0);
+
+    auto sprite {client->ResMngr.LoadSprite(name, AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+    sprite->DrawToAtlas();
+    isize32 size {sprite->GetSize()};
+    ipos32 pivot {model->GetFramePivot()};
+
+    for (int32_t level : {3, 2, 0, 1}) {
+        model->ScheduleSprite(level, false);
+        CHECK_FALSE(model->NeedDraw());
+        model->RequestRedraw();
+        REQUIRE(model->NeedForceDraw());
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == level);
+        CHECK(sprite->GetSize() == size);
+        CHECK(model->GetFramePivot() == pivot);
+    }
+}
+
 TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 {
     // A model sprite has no pixels on the CPU until its atlas picture comes back from the GPU. The null renderer reads

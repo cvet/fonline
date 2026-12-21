@@ -26,14 +26,14 @@ struct ModelMeshBoneReadFrame
     uint32_t RemainingChildren {};
 };
 
-void WriteModelMeshHeader(data_writer& writer)
+void WriteModelMeshHeader(data_writer& writer, uint16_t flags)
 {
     writer.write_bytes({MODEL_MESH_MAGIC.data(), MODEL_MESH_MAGIC.size()});
     writer.write<uint16_t>(MODEL_MESH_SCHEMA_VERSION);
-    writer.write<uint16_t>(MODEL_MESH_SUPPORTED_FLAGS);
+    writer.write<uint16_t>(flags);
 }
 
-void ReadModelMeshHeader(data_reader& reader, string_view context)
+auto ReadModelMeshHeader(data_reader& reader, string_view context) -> uint16_t
 {
     data_reader source_reader {reader};
     const_span<uint8_t> header_data {};
@@ -66,6 +66,7 @@ void ReadModelMeshHeader(data_reader& reader, string_view context)
 
     header_reader.verify_end();
     (void)reader.read_bytes(MODEL_MESH_HEADER_SIZE);
+    return flags;
 }
 
 void ValidateModelMeshData(const ModelMeshData& data, string_view context)
@@ -88,13 +89,61 @@ void ValidateModelMeshData(const ModelMeshData& data, string_view context)
     }
 }
 
+static auto HasReducedIndices(const ModelMeshBoneData& bone) -> bool
+{
+    if (bone.AttachedMesh && std::ranges::any_of(bone.AttachedMesh->ReducedIndices, [](const auto& indices) { return !indices.empty(); })) {
+        return true;
+    }
+
+    return std::ranges::any_of(bone.Children, [](const auto& child) { return HasReducedIndices(*child); });
+}
+
+static void WriteReducedIndices(data_writer& writer, const ModelMeshBoneData& bone)
+{
+    if (bone.AttachedMesh) {
+        for (const auto& indices : bone.AttachedMesh->ReducedIndices) {
+            writer.write<uint32_t>(numeric_cast<uint32_t>(indices.size()));
+            writer.write_object_vector(indices);
+        }
+    }
+
+    for (const auto& child : bone.Children) {
+        WriteReducedIndices(writer, *child);
+    }
+}
+
+static void ReadReducedIndices(data_reader& reader, ModelMeshBoneData& bone, string_view context)
+{
+    if (bone.AttachedMesh) {
+        for (auto& indices : bone.AttachedMesh->ReducedIndices) {
+            uint32_t count {reader.read<uint32_t>()};
+            if (count > bone.AttachedMesh->Indices.size() || count % 3 != 0) {
+                throw ModelMeshDataException("Invalid reduced mesh index count", context, bone.Name, count);
+            }
+
+            VerifyModelMeshCountFitsData(reader, count, sizeof(ModelMeshIndexData), "reduced indices", context, bone.Name);
+            indices.resize(count);
+            reader.read_object_array(span {indices});
+        }
+    }
+
+    for (auto& child : bone.Children) {
+        ReadReducedIndices(reader, *child, context);
+    }
+}
+
 void WriteModelMeshData(data_writer& writer, const ModelMeshData& data, string_view context)
 {
     FO_TRACE_ZONE(Baking);
 
     ValidateModelMeshData(data, context);
-    WriteModelMeshHeader(writer);
+    bool reduced {HasReducedIndices(*data.RootBone)};
+    WriteModelMeshHeader(writer, reduced ? MODEL_MESH_REDUCED_INDICES : uint16_t {0});
     WriteModelMeshBone(writer, *data.RootBone);
+
+    if (reduced) {
+        WriteReducedIndices(writer, *data.RootBone);
+    }
 }
 
 auto ReadModelMeshData(data_reader& reader, string_view context) -> ModelMeshData
@@ -105,9 +154,13 @@ auto ReadModelMeshData(data_reader& reader, string_view context) -> ModelMeshDat
     ModelMeshData data {};
 
     try {
-        ReadModelMeshHeader(source_reader, context);
+        uint16_t flags {ReadModelMeshHeader(source_reader, context)};
         uint32_t joint_count {0};
         data.RootBone = ReadModelMeshBone(source_reader, context, joint_count);
+        if ((flags & MODEL_MESH_REDUCED_INDICES) != 0) {
+            ReadReducedIndices(source_reader, *data.RootBone, context);
+        }
+
         source_reader.verify_end();
         ValidateModelMeshData(data, context);
     }
@@ -181,6 +234,12 @@ static void ValidateModelMeshGeometry(const ModelMeshGeometryData& mesh, string_
     for (const string& skin_bone : mesh.SkinBoneNames) {
         if (skin_bone.size() > std::numeric_limits<uint32_t>::max()) {
             throw ModelMeshDataException("Baked model mesh skin bone name exceeds the wire length limit", context, owner_bone, skin_bone.size(), std::numeric_limits<uint32_t>::max());
+        }
+    }
+
+    for (const auto& indices : mesh.ReducedIndices) {
+        if (indices.size() > mesh.Indices.size() || indices.size() % 3 != 0 || std::ranges::any_of(indices, [&](ModelMeshIndexData index) { return index >= mesh.Vertices.size(); })) {
+            throw ModelMeshDataException("Invalid reduced mesh topology", context, owner_bone, indices.size(), mesh.Vertices.size());
         }
     }
 

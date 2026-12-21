@@ -2602,6 +2602,75 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
     server->MapMngr.DestroyLocation(loc);
 }
 
+TEST_CASE("ServerCritterVisibilityUnion")
+{
+    auto settings {MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    auto map {loc->GetMapByIndex(0)};
+    REQUIRE(map);
+
+    auto actor {server->CreateCritter(fn("TestCritter"), false)};
+    auto observer {server->CreateCritter(fn("TestCritter"), false)};
+    auto seen {server->CreateCritter(fn("TestCritter"), false)};
+    auto mutual {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(actor, map, mpos {20, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(observer, map, mpos {19, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(seen, map, mpos {21, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(mutual, map, mpos {20, 21}, mdir {}, std::nullopt);
+
+    // Install two different orders independently of automatic sight checks on map entry
+    actor->ClearVisibleEnitites();
+    REQUIRE(actor->AddVisibleCritter(mutual, CritterVisibilityMode::Full));
+    REQUIRE(actor->AddVisibleCritter(observer, CritterVisibilityMode::Full));
+    REQUIRE(seen->AddVisibleCritter(actor, CritterVisibilityMode::Full));
+    REQUIRE(mutual->AddVisibleCritter(actor, CritterVisibilityMode::Full));
+
+    auto all {actor->GetCritters(CritterSeeType::Any, CritterFindType::Any)};
+    REQUIRE(all.size() == 3);
+    CHECK(all[0] == mutual.get());
+    CHECK(all[1] == observer.get());
+    CHECK(all[2] == seen.get());
+
+    auto players {actor->GetCritters(CritterSeeType::Any, CritterFindType::Players)};
+    REQUIRE(players.size() == 1);
+    CHECK(players[0] == mutual.get());
+
+    auto non_players {actor->GetCritters(CritterSeeType::Any, CritterFindType::NonPlayers)};
+    REQUIRE(non_players.size() == 2);
+    CHECK(non_players[0] == observer.get());
+    CHECK(non_players[1] == seen.get());
+
+    REQUIRE(actor->RemoveVisibleCritter(mutual));
+    auto changed {actor->GetCritters(CritterSeeType::Any, CritterFindType::Any)};
+    REQUIRE(changed.size() == 3);
+    CHECK(changed[0] == observer.get());
+    CHECK(changed[1] == seen.get());
+    CHECK(changed[2] == mutual.get());
+
+    mutual->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(mutual);
+    server->CrMngr.DestroyCritter(seen);
+    server->CrMngr.DestroyCritter(observer);
+    server->CrMngr.DestroyCritter(actor);
+    server->MapMngr.DestroyLocation(loc);
+}
+
 TEST_CASE("CritterAttachmentDestruction")
 {
     auto settings {MakeSettings()};
