@@ -530,6 +530,7 @@ private:
     auto CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>;
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;
     void CountServerStatsJob() noexcept;
+    void CompleteDeferredMapScenes(SyncContext& context);
 
     work_thread _starter {"ServerStarter"};
     work_thread _mainWorker {"ServerWorker"};

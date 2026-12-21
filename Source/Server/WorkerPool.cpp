@@ -7,9 +7,10 @@
 
 FO_BEGIN_NAMESPACE
 
-WorkerPool::WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused) :
+WorkerPool::WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused, function<void(SyncContext&)> on_job_finished) :
     _name {name},
     _shutdownFlag {shutdown_flag},
+    _onJobFinished {std::move(on_job_finished)},
     _paused {start_paused}
 {
     FO_TRACE_ZONE(Threading);
@@ -662,6 +663,10 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
 
                 try {
                     next_delay = job.Body();
+
+                    if (_onJobFinished) {
+                        _onJobFinished(sync_ctx.GetContext());
+                    }
                 }
                 catch (const std::exception& ex) {
                     if (!_shutdownFlag->load(std::memory_order_acquire)) {

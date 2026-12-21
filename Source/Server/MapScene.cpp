@@ -253,28 +253,99 @@ auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bo
             scope_fail fail {[this]() noexcept { Fail(); }};
             complete = RecordSample(map);
 
-            if (complete) {
-                return;
-            }
-
-            auto& counter {last_attempt ? _missedSamples : _deferredSamples};
-            counter.fetch_add(1, std::memory_order_relaxed);
-
-            if (last_attempt && _options.OnMissedSample) {
-                // Publication fixes the map ID. Timestamp contention before waiting for a concurrent handoff
-                nanotime stamp {nanotime::now()};
-                ident_t map_id {map->GetId()};
-
-                scoped_lock lock {_delivery};
-
-                if (_active) {
-                    _options.OnMissedSample(map_id, stamp);
-                }
+            if (!complete) {
+                complete = OnBusyMap(map->GetId(), last_attempt);
             }
         });
     }
 
     return complete;
+}
+
+auto MapSceneRecorder::OnBusyMap(ident_t map_id, bool last_attempt) -> bool
+{
+    FO_TRACE_ZONE(Entity);
+
+    // Timestamp contention before waiting for a concurrent handoff
+    nanotime stamp {nanotime::now()};
+    scoped_lock lock {_delivery};
+
+    if (!last_attempt) {
+        auto it {_requests.find(map_id)};
+        if (it != _requests.end() && !it->second) {
+            _requests.erase(it);
+            return true;
+        }
+
+        uint64_t attempt {_deferredSamples.fetch_add(1, std::memory_order_relaxed)};
+
+        if (_options.IncludeBoundaries && it == _requests.end()) {
+            _requests.emplace(map_id, attempt);
+            _waiting.fetch_add(1, std::memory_order_relaxed);
+        }
+
+        return false;
+    }
+
+    if (FinishRetry(map_id)) {
+        return true;
+    }
+
+    _missedSamples.fetch_add(1, std::memory_order_relaxed);
+
+    if (_active && _options.OnMissedSample) {
+        _options.OnMissedSample(map_id, stamp);
+    }
+
+    return false;
+}
+
+bool MapSceneRecorder::FinishRetry(ident_t map_id)
+{
+    auto it {_requests.find(map_id)};
+
+    if (it == _requests.end()) {
+        return false;
+    }
+
+    bool completed {!it->second};
+    _requests.erase(it);
+
+    if (!completed) {
+        _waiting.fetch_sub(1, std::memory_order_relaxed);
+    }
+
+    return completed;
+}
+
+void MapSceneRecorder::CompleteDeferredSample(ptr<Map> map) noexcept
+{
+    if (!HasDeferredSamples()) {
+        return;
+    }
+
+    safe_call([this, map] {
+        scope_fail fail {[this]() noexcept { Fail(); }};
+        auto entity_lock {map->GetEntityLock()};
+
+        if (!entity_lock || !entity_lock->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying()) {
+            return;
+        }
+
+        optional<uint64_t> request {};
+        {
+            scoped_lock lock {_delivery};
+            auto it {_requests.find(map->GetId())};
+
+            if (it == _requests.end() || !it->second) {
+                return;
+            }
+
+            request = it->second;
+        }
+
+        RecordCovered(map, MapSceneMoment::Sample, request);
+    });
 }
 
 void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept
@@ -325,6 +396,14 @@ auto MapSceneRecorder::RecordSample(ptr<Map> map) -> bool
             return false;
         }
 
+        if (_options.IncludeBoundaries) {
+            scoped_lock lock {_delivery};
+
+            if (FinishRetry(map->GetId())) {
+                return true;
+            }
+        }
+
         if (map->IsDestroyed() || map->IsDestroying()) {
             return true;
         }
@@ -344,7 +423,7 @@ auto MapSceneRecorder::RecordSample(ptr<Map> map) -> bool
     return true;
 }
 
-void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment)
+void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment, optional<uint64_t> request)
 {
     MapSceneFrame frame {Capture(map)};
     frame.Moment = moment;
@@ -357,10 +436,27 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment)
         return;
     }
 
+    if (request || moment != MapSceneMoment::Sample) {
+        // The last attempt can close the request while this job is copying. A boundary also ends the old cycle
+        auto it {_requests.find(frame.MapId)};
+
+        if (request && (it == _requests.end() || it->second != request)) {
+            return;
+        }
+
+        if (it != _requests.end() && it->second) {
+            it->second.reset();
+            _waiting.fetch_sub(1, std::memory_order_relaxed);
+        }
+    }
+
     frame.Time = nanotime::now();
 
     if (!_consume(std::move(frame))) {
         _active = false;
+    }
+    else if (request) {
+        _jobSamples.fetch_add(1, std::memory_order_relaxed);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "MapScene.h"
 #include "Movement.h"
 #include "Test_ServerMapOperationsHelpers.h"
+#include "WorkerPool.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -360,6 +361,7 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
 
         REQUIRE(held.load(std::memory_order_acquire));
         REQUIRE_FALSE(observer.TrySample(busy.as_ptr(), false));
+        CHECK_FALSE(observer.HasDeferredSamples());
         CHECK(observer.GetDeferredSampleCount() == 1);
         CHECK(observer.GetMissedSampleCount() == 0);
         REQUIRE(observer.TrySample(available, false));
@@ -431,6 +433,140 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
     CHECK(received.size() == 2);
     REQUIRE(missed.size() == 1);
     CHECK(missed.front().first == busy_id);
+}
+
+TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCycle")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> sibling {other->GetMaps().front()};
+    auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto context {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 2> cover {map, sibling};
+    context->SyncEntities(cover);
+    REQUIRE(context->ValidateAccess(map));
+    REQUIRE(context->ValidateAccess(sibling));
+
+    // Keep both maps exclusively covered here while one sampler makes every attempt on another thread
+    std::atomic_bool stopping {};
+    WorkerPool sampler {"SceneSampler", 1, &stopping};
+    auto sample {[&sampler, &context, map](MapSceneRecorder& recorder, bool last_attempt) -> bool {
+        optional<bool> result {};
+        sampler.Submit(WorkerJobKey {WorkerJobType::MapScene, 0}, [&recorder, &result, map, last_attempt]() -> optional<timespan> {
+            result = recorder.TrySample(map, last_attempt);
+            return std::nullopt;
+        });
+
+        if (!sampler.WaitIdle(std::chrono::seconds {5})) {
+            // Unblock a regressed sampler and drain its borrowed state before failing the test
+            context->Release();
+            sampler.WaitIdle();
+            FAIL("Sampling waited for map cover");
+        }
+
+        return result.value();
+    }};
+
+    vector<MapSceneFrame> frames {};
+    vector<ident_t> missed {};
+    MapSceneOptions options {};
+    options.IncludeBoundaries = true;
+    options.OnMissedSample = [&missed](ident_t id, nanotime) { missed.emplace_back(id); };
+    MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
+        frames.emplace_back(std::move(frame));
+        return true;
+    }};
+
+    REQUIRE_FALSE(observer.HasDeferredSamples());
+    REQUIRE_FALSE(sample(observer, false));
+    REQUIRE(observer.HasDeferredSamples());
+    observer.CompleteDeferredSample(sibling);
+    CHECK(frames.empty());
+    REQUIRE(observer.HasDeferredSamples());
+
+    cr->SetScaleFactor(1200);
+    observer.CompleteDeferredSample(map);
+    CHECK_FALSE(observer.HasDeferredSamples());
+    observer.CompleteDeferredSample(map);
+    REQUIRE(frames.size() == 1);
+    CHECK(frames.front().MapId == map->GetId());
+    CHECK(frames.front().Moment == MapSceneMoment::Sample);
+    REQUIRE(frames.front().Critters.size() == 1);
+    CHECK(frames.front().Critters.front().ScaleFactor == 1200);
+
+    // The retry acknowledges this cycle even though the same owner still excludes the sampler
+    CHECK(observer.GetJobSampleCount() == 1);
+    REQUIRE(sample(observer, true));
+    CHECK_FALSE(observer.HasDeferredSamples());
+    CHECK(observer.GetDeferredSampleCount() == 1);
+    CHECK(observer.GetMissedSampleCount() == 0);
+    CHECK(missed.empty());
+    CHECK(frames.size() == 1);
+
+    REQUIRE_FALSE(sample(observer, false));
+    REQUIRE(observer.HasDeferredSamples());
+    REQUIRE_FALSE(sample(observer, true));
+    CHECK_FALSE(observer.HasDeferredSamples());
+    observer.CompleteDeferredSample(map);
+    CHECK(observer.GetDeferredSampleCount() == 2);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    CHECK(missed == vector<ident_t> {map->GetId()});
+    CHECK(frames.size() == 1);
+
+    for (MapSceneMoment moment : {MapSceneMoment::Create, MapSceneMoment::Destroy, MapSceneMoment::Final}) {
+        CAPTURE(moment);
+        MapSceneOptions boundary_options {};
+        boundary_options.IncludeBoundaries = true;
+        vector<MapSceneMoment> received {};
+        MapSceneRecorder boundary {std::move(boundary_options), [&received](MapSceneFrame&& frame) {
+            received.emplace_back(frame.Moment);
+            return true;
+        }};
+
+        REQUIRE_FALSE(sample(boundary, false));
+        REQUIRE(boundary.HasDeferredSamples());
+        boundary.RecordBoundary(map, moment);
+        CHECK_FALSE(boundary.HasDeferredSamples());
+        boundary.CompleteDeferredSample(map);
+        CHECK(sample(boundary, false));
+        CHECK(boundary.GetDeferredSampleCount() == 1);
+        CHECK(boundary.GetMissedSampleCount() == 0);
+        CHECK(received == vector<MapSceneMoment> {moment});
+    }
+
+    // A regular retry can also win before a later owner finishes its job
+    REQUIRE_FALSE(sample(observer, false));
+    REQUIRE(observer.HasDeferredSamples());
+    context->Release();
+    REQUIRE(sample(observer, true));
+    CHECK_FALSE(observer.HasDeferredSamples());
+    context->SyncEntity(map);
+    observer.CompleteDeferredSample(map);
+    CHECK(frames.size() == 2);
+    CHECK(observer.GetJobSampleCount() == 1);
+    CHECK(observer.GetDeferredSampleCount() == 3);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    CHECK(missed.size() == 1);
 }
 
 TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")

@@ -814,8 +814,47 @@ TEST_CASE("WorkerPoolCancel")
 }
 
 // ============================================================================
-// WorkerPool — exception handling
+// WorkerPool — job completion and exception handling
 // ============================================================================
+
+TEST_CASE("WorkerPoolJobFinishedUsesTheActiveJobContextOutsideTheSchedulerMutex")
+{
+    std::atomic_bool shutdown {};
+    std::atomic_int32_t calls {};
+    std::atomic_bool covered {};
+    std::atomic_bool inspected {};
+    std::atomic_bool scheduler_available {};
+    EntityLock singleton {};
+    nptr<SyncContext> original {};
+
+    auto finished {[&](SyncContext& context) {
+        covered.store(original == &context && SyncContext::GetCurrentOnThisThread() == &context && singleton.IsLockedByCurrentThread());
+        original = nullptr;
+        calls.fetch_add(1);
+
+        // A bounded wait lets the test fail instead of deadlocking if the observer holds the scheduler mutex
+        scheduler_available.store(WaitFor([&] { return inspected.load(); }, std::chrono::milliseconds {2000}));
+    }};
+
+    WorkerPool pool {"job-context", 1, &shutdown, false, std::move(finished)};
+    pool.Submit([&]() -> optional<timespan> {
+        original = SyncContext::GetCurrentOnThisThread();
+        if (original) {
+            original->LockSingleton(make_ptr(&singleton));
+        }
+
+        return std::nullopt;
+    });
+
+    REQUIRE(WaitFor([&] { return calls.load() > 0; }, std::chrono::milliseconds {2000}));
+    auto diagnostics {pool.GetDiagnostics()};
+    inspected.store(true);
+    REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+    CHECK(diagnostics.ActiveWorkers == 1);
+    CHECK(scheduler_available.load());
+    CHECK(covered.load());
+    CHECK(calls.load() == 1);
+}
 
 TEST_CASE("WorkerPoolExceptionHandling")
 {
@@ -824,7 +863,8 @@ TEST_CASE("WorkerPoolExceptionHandling")
         std::atomic<bool> shutdown_flag {false};
         std::atomic_int exception_seen {0};
         std::atomic_int success {0};
-        WorkerPool pool {"test", 1, &shutdown_flag};
+        std::atomic_int32_t finished {};
+        WorkerPool pool {"test", 1, &shutdown_flag, false, [&](SyncContext&) { finished.fetch_add(1); }};
 
         pool.Submit([&]() -> std::optional<timespan> {
             exception_seen.fetch_add(1);
@@ -834,6 +874,7 @@ TEST_CASE("WorkerPoolExceptionHandling")
 
         REQUIRE(WaitFor([&] { return exception_seen.load() == 1; }));
         pool.WaitIdle();
+        CHECK(finished.load() == 0);
         shutdown_flag.store(false, std::memory_order_release);
 
         for (int i {0}; i < 5; i++) {
@@ -845,6 +886,39 @@ TEST_CASE("WorkerPoolExceptionHandling")
 
         pool.WaitIdle();
         CHECK(success.load() == 5);
+        CHECK(finished.load() == 5);
+    }
+
+    SECTION("ObserverFailurePreservesTheJobReschedule")
+    {
+        std::atomic_bool shutdown {};
+        std::atomic_int32_t reports {};
+        std::atomic_int32_t runs {};
+        std::atomic_int32_t calls {};
+
+        auto previous_callback {exceptions::get_callback()};
+        exceptions::set_callback([&](string_view, const stack_trace::catched_data&, bool) { reports.fetch_add(1); });
+        auto restore_callback {scope_exit([previous = std::move(previous_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+        auto finished {[&](SyncContext&) {
+            if (calls.fetch_add(1) == 0) {
+                throw std::runtime_error("Injected worker observer failure");
+            }
+        }};
+
+        WorkerPool pool {"job-observer", 1, &shutdown, false, std::move(finished)};
+        pool.Submit([&]() -> optional<timespan> {
+            if (runs.fetch_add(1) == 0) {
+                return timespan::zero;
+            }
+
+            return std::nullopt;
+        });
+
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+        CHECK(runs.load() == 2);
+        CHECK(calls.load() == 2);
+        CHECK(reports.load() == 1);
     }
 }
 

@@ -57,7 +57,8 @@ public:
 
     static constexpr JobKey ANONYMOUS_JOB {};
 
-    explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
+    // Workers may call the observer concurrently after successful job bodies, while their primary cover is still active
+    explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false, function<void(SyncContext&)> on_job_finished = {});
     WorkerPool(const WorkerPool&) = delete;
     WorkerPool(WorkerPool&&) noexcept = delete;
     auto operator=(const WorkerPool&) = delete;
@@ -116,6 +117,7 @@ private:
 
     string _name {};
     ptr<const std::atomic<bool>> _shutdownFlag;
+    const function<void(SyncContext&)> _onJobFinished;
     vector<thread> _workers {};
     mutable mutex _mutex {};
     vector<ScheduledJob> _jobs FO_TSA_GUARDED_BY(_mutex) {}; // Sorted ascending by FireTime

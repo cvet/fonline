@@ -127,23 +127,35 @@ public:
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
     [[nodiscard]] auto GetDeferredSampleCount() const noexcept -> uint64_t { return _deferredSamples.load(std::memory_order_relaxed); }
+    [[nodiscard]] auto GetJobSampleCount() const noexcept -> uint64_t { return _jobSamples.load(std::memory_order_relaxed); }
     [[nodiscard]] auto GetMissedSampleCount() const noexcept -> uint64_t { return _missedSamples.load(std::memory_order_relaxed); }
 
-    // Only a busy map returns false. Completion also covers maps removed since enumeration
+    [[nodiscard]] auto HasDeferredSamples() const noexcept -> bool { return _waiting.load(std::memory_order_relaxed) != 0 && _active; }
+
+    // One sampler retries a busy instance until completion or the last attempt. Completion also covers removed maps
     auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
+    // Only for boundary observers, before releasing the job's exclusive map lock
+    void CompleteDeferredSample(ptr<Map> map) noexcept;
     void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
 
 private:
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
     auto RecordSample(ptr<Map> map) -> bool;
-    void RecordCovered(ptr<const Map> map, MapSceneMoment moment);
+    auto OnBusyMap(ident_t map_id, bool last_attempt) -> bool;
+    bool FinishRetry(ident_t map_id) FO_TSA_REQUIRES(_delivery);
+    void RecordCovered(ptr<const Map> map, MapSceneMoment moment, optional<uint64_t> request = {});
     void Fail() noexcept;
 
     MapSceneOptions _options;
     function<bool(MapSceneFrame&&)> _consume;
     mutex _delivery {};
     unordered_map<hstring, vector<ident_t>> _blockedStatic FO_TSA_GUARDED_BY(_delivery) {};
+
+    // Retain a completed entry until the sampler acknowledges it. A later cycle has its own request number
+    unordered_map<ident_t, optional<uint64_t>> _requests FO_TSA_GUARDED_BY(_delivery) {};
+    std::atomic<size_t> _waiting {};
     std::atomic<uint64_t> _deferredSamples {};
+    std::atomic<uint64_t> _jobSamples {};
     std::atomic<uint64_t> _missedSamples {};
     std::atomic_bool _active {true};
 };

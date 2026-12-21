@@ -251,7 +251,8 @@ void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body
 
 void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options)
 {
-    FO_VERIFY_AND_THROW(_workerPool && !_started && !_shutdownInProgress, "Register map scene capture during server initialization");
+    AssertStarterSimulationControl();
+    FO_VERIFY_AND_THROW(_startupSimulationPause && _workerPool && !_shutdownInProgress, "Register map scene capture on the starter before resuming the worker pool");
     FO_VERIFY_AND_THROW(consume, "Map scene capture requires a consumer");
 
     WorkerJobKey key {WorkerJobType::MapScene, 0};
@@ -261,6 +262,11 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     scope_fail rollback_registration {[this]() noexcept { _mapSceneRecorder.reset(); }};
 
     _workerPool->Submit(key, [this, key, schedule = MapSceneSchedule {interval}, pending = vector<refcount_ptr<Map>> {}]() mutable -> optional<timespan> {
+        // ReleaseHeldJobTypes can wake this task before the simulation clock has resumed
+        if (IsSimulationPaused()) {
+            return std::chrono::milliseconds {10};
+        }
+
         bool last_attempt {schedule.BeginPass(_workerPool->GetActiveJobTime(key))};
         auto maps {pending.empty() ? EntityMngr.GetMaps() : std::exchange(pending, {})};
 
@@ -280,6 +286,26 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
 
         return schedule.EndPass(_workerPool->GetActiveJobTime(key), !pending.empty());
     });
+}
+
+void ServerEngine::CompleteDeferredMapScenes(SyncContext& context)
+{
+    if (!_mapSceneRecorder || !_mapSceneRecorder->HasDeferredSamples() || IsSimulationPaused() || IsShutdownInProgress()) {
+        return;
+    }
+
+    // Pin actual lock owners before callbacks can change the cover. Descendant holds do not cover the map
+    small_vector<refcount_ptr<Map>, 2> maps {};
+
+    for (auto& owner : context._heldLockOwners) {
+        if (auto map {owner.as_ptr().dyn_cast<Map>()}) {
+            maps.emplace_back(map.hold_ref());
+        }
+    }
+
+    for (refcount_ptr<Map>& map : maps) {
+        _mapSceneRecorder->CompleteDeferredSample(map.as_ptr());
+    }
 }
 
 void ServerEngine::RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept
@@ -834,7 +860,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
         // Worker pool
         int32_t worker_threads {Settings->Server.SingleThreadedLogic ? 1 : Settings->Server.WorkerThreads};
-        _workerPool.emplace("ServerPool", worker_threads, &_shutdownInProgress, /*start_paused*/ true);
+        _workerPool.emplace("ServerPool", worker_threads, &_shutdownInProgress, /*start_paused*/ true, [this](SyncContext& context) { CompleteDeferredMapScenes(context); });
 
         AssertStarterSimulationControl();
         FrameAdvance(false);
@@ -1524,6 +1550,7 @@ void ServerEngine::Shutdown()
 
     if (_mapSceneRecorder) {
         logging::write("Map scene sampling: deferred={} missed={}", _mapSceneRecorder->GetDeferredSampleCount(), _mapSceneRecorder->GetMissedSampleCount());
+        logging::write("Map scene samples completed by map owners: {}", _mapSceneRecorder->GetJobSampleCount());
         _mapSceneRecorder.reset();
     }
 
