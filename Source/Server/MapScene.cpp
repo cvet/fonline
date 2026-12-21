@@ -248,7 +248,8 @@ auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bo
 {
     bool complete {true};
 
-    if (_active) {
+    // A registered map can still be generating its first scene. The initial boundary covers that interval
+    if (_active && (!_options.IncludeBoundaries || map->_sceneStarted.load(std::memory_order_acquire))) {
         safe_call([this, map, last_attempt, &complete] {
             scope_fail fail {[this]() noexcept { Fail(); }};
             complete = RecordSample(map);

@@ -1085,6 +1085,7 @@ void EntityManager::CallInit(ptr<Map> map, bool first_time)
     map->SetInitCalled();
 
     _engine->RecordMapSceneBoundary(map, MapSceneMoment::Create);
+    map->_sceneStarted.store(true, std::memory_order_release);
 
     _engine->OnMapInit.Fire(map, first_time);
 

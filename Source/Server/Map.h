@@ -25,6 +25,9 @@ class Player;
 
 class Map final : public ServerEntity, public EntityWithProto, public MapProperties
 {
+    friend class EntityManager;
+    friend class MapSceneRecorder;
+
 public:
     Map() = delete;
     Map(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoMap> proto, nptr<Location> location, ptr<StaticMap> static_map, nptr<const Properties> props = nullptr);
@@ -180,6 +183,8 @@ private:
     ptr<const ProtoMap> _protoMap;
     ptr<StaticMap> _staticMap;
     msize _mapSize {};
+    // Registration precedes content generation. The sampler reads this once per attempt before taking cover
+    std::atomic_bool _sceneStarted {};
     unique_ptr<TwoDimensionalGrid<Field, mpos, msize>> _hexField;
     vector<ptr<Critter>> _critters {};
     unordered_map<ident_t, ptr<Critter>> _crittersMap {};

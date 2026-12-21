@@ -166,7 +166,7 @@ This page contains **113** exported engine events.
 
 | Signature | Symbol ID | Runtime | Contract | Flags | Source | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>event Map.OnFinish()</code> | <a id="symbol-script-event-server-map-onfinish-2b73dbc8d5"></a><code>script.event.server.Map.OnFinish</code> | server | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Map.h:128](https://github.com/cvet/fonline/blob/master/Source/Server/Map.h#L128) | Runs while this map is being finished |
+| <code>event Map.OnFinish()</code> | <a id="symbol-script-event-server-map-onfinish-2b73dbc8d5"></a><code>script.event.server.Map.OnFinish</code> | server | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | - | [Source/Server/Map.h:131](https://github.com/cvet/fonline/blob/master/Source/Server/Map.h#L131) | Runs while this map is being finished |
 
 <a id="group-event-server-player-e1c621f0ad"></a>
 ## <code>Player</code> (server)

@@ -435,6 +435,109 @@ TEST_CASE("MapSceneSamplesFreeMapsBeforeRetryingBusyInstances")
     CHECK(missed.front().first == busy_id);
 }
 
+static auto SampleMapOnWorker(WorkerPool& sampler, ptr<SyncContext> context, ptr<Map> map, MapSceneRecorder& recorder, bool last_attempt) -> bool
+{
+    optional<bool> result {};
+    sampler.Submit(WorkerJobKey {WorkerJobType::MapScene, 0}, [&recorder, &result, map, last_attempt]() -> optional<timespan> {
+        result = recorder.TrySample(map, last_attempt);
+        return std::nullopt;
+    });
+
+    if (!sampler.WaitIdle(std::chrono::seconds {5})) {
+        // Unblock a regressed sampler and drain its borrowed state before failing the test
+        context->Release();
+        sampler.WaitIdle();
+        FAIL("Sampling waited for map cover");
+    }
+
+    return result.value();
+}
+
+TEST_CASE("MapSceneSkipsRegistrationUntilInitialBoundary")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    auto map_proto {server->GetProtoMap(map_pid)};
+    REQUIRE(map_proto);
+    auto static_map {server->MapMngr.GetStaticMap(map_proto)};
+    auto context {server->RequireCurrentSyncContext()};
+    std::atomic_bool stopping {};
+    WorkerPool sampler {"SceneSampler", 1, &stopping};
+
+    for (bool first_time : {true, false}) {
+        CAPTURE(first_time);
+
+        // Stop at the registration point where the sampler can already discover a map being populated
+        auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {})};
+        auto map {safe_alloc::make_refcounted<Map>(server, ident_t {}, map_proto, location, static_map)};
+        server->EntityMngr.RegisterMap(map);
+        location->AddMap(map);
+        ident_t map_id {map->GetId()};
+        REQUIRE(server->EntityMngr.GetMap(map_id));
+        REQUIRE(context->ValidateAccess(map));
+
+        vector<MapSceneFrame> frames {};
+        vector<ident_t> missed {};
+        MapSceneOptions options {};
+        options.IncludeBoundaries = true;
+        options.OnMissedSample = [&missed](ident_t id, nanotime) { missed.emplace_back(id); };
+        MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
+            frames.emplace_back(std::move(frame));
+            return true;
+        }};
+
+        // Periodic-only observers do not receive the initial boundary and keep sampling from registration
+        MapSceneRecorder periodic {MapSceneOptions {}, [](MapSceneFrame&&) { return true; }};
+        REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, periodic, true));
+        CHECK(periodic.GetMissedSampleCount() == 1);
+
+        REQUIRE(SampleMapOnWorker(sampler, context, map, observer, false));
+        REQUIRE(SampleMapOnWorker(sampler, context, map, observer, true));
+        context->Release();
+        REQUIRE(SampleMapOnWorker(sampler, context, map, observer, false));
+        CHECK_FALSE(observer.HasDeferredSamples());
+        CHECK(observer.GetDeferredSampleCount() == 0);
+        CHECK(observer.GetMissedSampleCount() == 0);
+        CHECK(observer.GetJobSampleCount() == 0);
+        CHECK(missed.empty());
+        CHECK(frames.empty());
+
+        small_vector<ptr<ServerEntity>, 2> cover {location, map};
+        context->SyncEntities(cover);
+        server->EntityMngr.CallInit(map, first_time);
+        REQUIRE(context->ValidateAccess(map));
+        REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, true));
+        CHECK(observer.GetMissedSampleCount() == 1);
+        CHECK(missed == vector<ident_t> {map_id});
+        CHECK(frames.empty());
+
+        context->Release();
+        REQUIRE(SampleMapOnWorker(sampler, context, map, observer, false));
+        REQUIRE(frames.size() == 1);
+        CHECK(frames.front().MapId == map_id);
+        CHECK(frames.front().MapProto == map_pid);
+        CHECK(frames.front().Moment == MapSceneMoment::Sample);
+        CHECK(observer.GetDeferredSampleCount() == 0);
+        CHECK(observer.GetMissedSampleCount() == 1);
+    }
+}
+
 TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCycle")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};
@@ -471,20 +574,7 @@ TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCy
     std::atomic_bool stopping {};
     WorkerPool sampler {"SceneSampler", 1, &stopping};
     auto sample {[&sampler, &context, map](MapSceneRecorder& recorder, bool last_attempt) -> bool {
-        optional<bool> result {};
-        sampler.Submit(WorkerJobKey {WorkerJobType::MapScene, 0}, [&recorder, &result, map, last_attempt]() -> optional<timespan> {
-            result = recorder.TrySample(map, last_attempt);
-            return std::nullopt;
-        });
-
-        if (!sampler.WaitIdle(std::chrono::seconds {5})) {
-            // Unblock a regressed sampler and drain its borrowed state before failing the test
-            context->Release();
-            sampler.WaitIdle();
-            FAIL("Sampling waited for map cover");
-        }
-
-        return result.value();
+        return SampleMapOnWorker(sampler, context, map, recorder, last_attempt);
     }};
 
     vector<MapSceneFrame> frames {};
