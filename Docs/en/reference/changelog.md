@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-22
 
+### Fixed
+
+- OpenGL and OpenGL ES assign each linked sampler its baked texture unit. Indoor masks, scene backgrounds and extra model textures can now sample their own inputs. Model texture binding checks the slots used by the effect independently of the pass number.
+- Flat map sprites draw once within the flat stage, with fog interleaved by draw order. This removes a redundant draw that darkened translucent decals and obscured overlays submitted by `BeforeSprites`.
+- Map and light effects receive top-down world and screen coordinates even when the source render target is vertically flipped. The camera bases now include the flip and the full height of the padded target.
+
+### Migration
+
+No project migration is required. Existing sampler names, pass metadata and texture units are unchanged. Rebuild the renderer and check multi-texture effects that previously sampled the primary texture in every slot. No script, save, network or package format changed.
+
+## 2026.1.244-dev - 2026-12-22
+
 ### Changed
 
 - CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.

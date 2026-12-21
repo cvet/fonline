@@ -435,6 +435,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
         self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2661)
+        self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
         trigger_policy = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.property.Item.TriggerPolicy"

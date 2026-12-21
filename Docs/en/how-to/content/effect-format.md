@@ -316,7 +316,9 @@ complete and deterministic.
 
 ## Engine-provided textures
 
-The runtime recognizes these sampler names:
+The runtime recognizes the sampler names below. OpenGL and OpenGL ES assign
+the texture units from the baked pass metadata when linking each program.
+Use the declared names even for secondary textures such as the indoor mask.
 
 | Sampler | Availability | Producer |
 |---|---|---|
@@ -356,6 +358,10 @@ vec2 uv = Basis.xy + TexCoord * Basis.zw;
 ```
 
 `MapAnchorScreenPos` is world anchored and zoom invariant.
+On a vertically flipped source, both bases have a negative vertical scale
+and a shifted origin. Pass the original texture coordinates to this formula
+and to texture lookups. The resulting world and screen coordinates increase
+downwards on every backend.
 `ChunkScreenAnchor` is screen anchored. Do not reduce either to a subtraction;
 the scale terms account for padded/chunked render targets.
 

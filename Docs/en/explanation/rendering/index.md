@@ -1376,6 +1376,12 @@ drawn under the pointer, so a body is hit with the order of the strip drawn ther
 
 ### Ground bands of flattened sprites
 
+Map rendering draws the range from `AfterLight` through `FlatEnd` once,
+between `BeforeFlatSprites` and `AfterFlatSprites`. Fog at a draw-order
+boundary follows the sprites up to that boundary. Ground bands of dynamic
+items belong to the subsequent normal sprite stage, so an effect on such
+an item should shade its own sprite to follow the same occlusion rules.
+
 A flattened critter (`DrawFlatten`, normally a corpse) and a flattened dynamic
 item (`DrawFlatten` without `Static`, such as loot on the ground) lie on the
 ground. Drawn whole under every standing sprite, a body that lies in front of a
