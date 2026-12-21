@@ -55,7 +55,7 @@ struct MapSceneCritter
     optional<mdir> MoveDir {};
     bool Blocked {true};
     vector<MapSceneEquipment> Equipment {};
-    vector<int32_t> Visuals {};
+    small_vector<int32_t, 24> Visuals {};
 };
 
 struct MapSceneItem
@@ -93,6 +93,7 @@ struct MapSceneFrame
     MapSceneMoment Moment {};
     bool HasView {};
     vector<MapSceneEye> Eyes {};
+    timespan CaptureToHandoff {};
 };
 
 // The caller covers the live map. The frame holds no entities, but its hashes belong to the server's hash pool

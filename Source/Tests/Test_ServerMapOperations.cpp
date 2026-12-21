@@ -142,12 +142,29 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     REQUIRE(scale);
     options.CritterVisuals.emplace_back(scale.as_ptr());
 
+    // A compact selection stays in the actor. Longer selections must still retain every value
+    MapSceneOptions selection {};
+    selection.CritterVisuals.assign(24, scale.as_ptr());
+    MapSceneFrame compact {CaptureMapScene(map, selection)};
+    REQUIRE(compact.Critters.size() == 1);
+    CHECK(compact.Critters.front().Visuals.inlined());
+    REQUIRE(compact.Critters.front().Visuals.size() == 24);
+    CHECK(compact.Critters.front().Visuals.back() == 1100);
+    CHECK(compact.CaptureToHandoff == timespan::zero);
+
+    selection.CritterVisuals.emplace_back(scale.as_ptr());
+    MapSceneFrame extended {CaptureMapScene(map, selection)};
+    REQUIRE(extended.Critters.size() == 1);
+    REQUIRE(extended.Critters.front().Visuals.size() == 25);
+    CHECK(extended.Critters.front().Visuals.back() == 1100);
+
     vector<MapSceneFrame> frames {};
     MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
         frames.emplace_back(std::move(frame));
         return frames.size() < 3;
     }};
 
+    nanotime before_create {nanotime::now()};
     observer.RecordBoundary(map, MapSceneMoment::Create);
     constexpr CritterItemSlot public_slot {static_cast<CritterItemSlot>(1)};
     item->SetCritterSlot(public_slot);
@@ -165,6 +182,8 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK_FALSE(observer.IsActive());
     REQUIRE(frames.size() == 3);
     CHECK(frames[0].Moment == MapSceneMoment::Create);
+    CHECK(frames[0].CaptureToHandoff >= timespan::zero);
+    CHECK(frames[0].CaptureToHandoff <= frames[0].Time - before_create);
     CHECK(frames[1].Moment == MapSceneMoment::Destroy);
     CHECK(frames[2].Moment == MapSceneMoment::Final);
     CHECK(frames[0].Time <= frames[1].Time);

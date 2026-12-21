@@ -451,7 +451,9 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment, 
         }
     }
 
-    frame.Time = nanotime::now();
+    nanotime handoff {nanotime::now()};
+    frame.CaptureToHandoff = handoff - frame.Time;
+    frame.Time = handoff;
 
     if (!_consume(std::move(frame))) {
         _active = false;
