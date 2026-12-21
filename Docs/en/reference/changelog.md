@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Fixed
+
+- The [project remote-call catalog](scripting/remote-calls.md#generate-a-project-catalog) accepts native declarations from `.cppm` and `.ixx` modules. It shows the receiving role's binding and the native send methods while checking the source hint, signature and argument limits on both sides.
+
+### Migration
+
+- Projects with native remote calls can regenerate their JSON and Markdown catalogs with `BuildTools/docs_metadata.py --write` from the same paired bake, then run `--check`. Catalog readers should recognize `script_backend` equal to `native` and empty handler attribute strings. Catalog schema 4, baked metadata version 8, the wire protocol and persisted data are unchanged. Existing AngelScript and Managed catalogs need no migration.
+
+## 2026.1.239-dev - 2026-12-21
+
 ### Added
 
 - A server can listen on an additional TCP and UDP port and, optionally, a second WebSocket port. Both endpoints use the same world, admission checks and connection limits. Server scripts can read the accepting base port with `Player.GetServerPort()` before login. `Game.OnPlayerBeforeReconnect` runs after admission and before a live connection changes hands.

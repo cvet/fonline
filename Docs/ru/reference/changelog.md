@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"726e31fed28f5d0c6f5ade4341852c2f080652ac7cca4a5ec2b55e95312486f7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2d60c8e320a9564495fbab9574242add37c78495bff9103de334515ee8c2b393"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-21
+
+### Исправлено
+
+- [Каталог удалённых вызовов проекта](scripting/remote-calls.md) принимает нативные объявления из модулей `.cppm` и `.ixx`. Он показывает привязку обработчика на принимающей стороне и нативные методы отправки, сверяет сведения об источнике, сигнатуру и ограничения аргументов с обеих сторон.
+
+### Миграция
+
+- Проекты с нативными удалёнными вызовами могут заново создать каталоги JSON и Markdown командой `BuildTools/docs_metadata.py --write` по той же паре файлов запекания, затем выполнить `--check`. Средствам чтения каталогов нужно учитывать значение `native` в `script_backend` и пустые строки атрибутов обработчика. Схема каталога 4, версия запечённых метаданных 8, сетевой протокол и сохраняемые данные не изменились. Существующие каталоги AngelScript и Managed не требуют миграции.
+
+## 2026.1.239-dev - 2026-12-21
 
 ### Добавлено
 

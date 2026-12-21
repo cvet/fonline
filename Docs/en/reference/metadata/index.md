@@ -855,7 +855,7 @@ The aggregate diff writes `Workspace/contract-diff.json` and `.md`; CI uploads t
 
 ## Project remote-call supplement
 
-Remote calls are declared in project script sources (`.fos` for AngelScript or `.cs` for Managed C#) and parsed by `Source/Tools/MetadataBaker.cpp`, so they must not be added to `api.json` by a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes the authoritative `Metadata.fometa-server` and `Metadata.fometa-client` outputs, verifies that both sides agree on signatures and argument limits, and emits a project-owned JSON/Markdown catalog. Backend-specific binding and current type coverage are documented in [Remote Calls](../scripting/remote-calls.md).
+Projects declare remote calls in AngelScript (`.fos`), Managed C# (`.cs`) or Native scripting modules (`.cppm`, `.ixx`). `Source/Tools/MetadataBaker.cpp` parses the declarations. Do not copy them into `api.json` through a parallel source parser. After a project bake, `BuildTools/docs_metadata.py` strictly decodes `Metadata.fometa-server` and `Metadata.fometa-client`, verifies that both sides agree on signatures and argument limits, and emits a project-owned JSON/Markdown catalog. See [Remote Calls](../scripting/remote-calls.md) for backend-specific binding and type coverage.
 
 From an embedding project root:
 

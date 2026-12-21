@@ -345,7 +345,13 @@ By default it writes these project-owned artifacts:
 
 Each call receives a stable ID of the form `script.remote-call.<target>.<name>` and the status `project-owned`. This status is an ownership boundary, not a promise that a game maintains backward compatibility for the call.
 
-The generator strictly decodes the binary container, validates UTF-8 and every argument's limit tokens, rejects duplicate inputs/calls, and requires matching server/client signatures and argument limits for every call. Each JSON argument carries `limits` as an object from each declared selector, such as `Item.MaxBytes`, to an integer or a setting name; the declaration shown in the model and the Markdown table writes them back as bracketed argument limits. Both also expose the selected script backend and backend-correct handler attribute syntax. A Managed handler is shown as an unqualified lookup signature because baked metadata does not preserve its declaring C# type or whether the implementation returns `void` or `Task`; the source hint remains the evidence needed to inspect that declaration. The generator also records SHA-256 hashes for the inputs. Use the same input paths with `--check` in project CI after baking:
+The generator strictly decodes the binary container, validates UTF-8 and every argument's limit tokens, rejects duplicate inputs/calls, and requires matching server/client source hints, signatures and argument limits for every call. Each JSON argument carries `limits` as an object mapping each declared selector, such as `Item.MaxBytes`, to an integer or a setting name. The model and Markdown table show the limits in brackets.
+
+The source hint identifies the declaration backend. AngelScript keeps its `.fos` file name. Managed C# uses the marker `cs`. The catalog shows the corresponding handler attribute and leaves the Managed lookup signature unqualified because the bake omits the declaring C# type and the actual `void` or `Task` return.
+
+A `.cppm` or `.ixx` hint identifies a native declaration. The catalog sets `script_backend` to `native` and leaves `handler_attribute` and `handler_attribute_syntax` empty. The receiving role registers `fn` with `ctx.Bind_<Name>(fn)`. The callback receives a nullable caller entity followed by the declared arguments. Caller signatures show `ctx.Send_<Name>` and, for client targets, `ctx.SendToObservers_<Name>` with metadata types. The declaration file can differ from the module that registers the callback.
+
+The generator records SHA-256 hashes for the inputs. Use the same input paths with `--check` in project CI after baking:
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \

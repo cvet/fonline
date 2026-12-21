@@ -188,6 +188,76 @@ class DocumentationMetadataTests(unittest.TestCase):
             self.assertIn("[ServerRemoteCall]", markdown)
             self.assertNotIn("cs::ManagedCoverage", markdown)
 
+    def test_native_calls_bind_on_the_receiving_role_without_script_attributes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            client_call = ["ShowProbe", "Probe.Client.cppm"]
+            server_call = ["SubmitProbe", "Probe.Client.ixx"]
+            payload = ["string", "", "label", "1", "MaxBytes", "260"]
+            server = _write_metadata(root, "Server", [client_call + ["Out"], server_call + ["In", *payload]])
+            client = _write_metadata(root, "Client", [client_call + ["In"], server_call + ["Out", *payload]])
+
+            model = docs_metadata.generate_remote_call_model(root, [server, client])
+            self.assertEqual(model, docs_metadata.generate_remote_call_model(root, [client, server]))
+            self.assertEqual(model["summary"]["paired_remote_call_count"], 2)
+            show, submit = model["symbols"]
+            for symbol in (show, submit):
+                self.assertEqual(symbol["script_backend"], "native")
+                self.assertEqual(symbol["handler_attribute"], "")
+                self.assertEqual(symbol["handler_attribute_syntax"], "")
+                self.assertEqual(symbol["handler_signature"], f"ctx.Bind_{symbol['name']}(fn)")
+                self.assertIsNone(symbol["source"])
+
+            self.assertEqual(show["source_hint"], "Probe.Client.cppm")
+            self.assertEqual(show["target"], "client")
+            self.assertEqual(show["caller_surfaces"], [
+                "ctx.Send_ShowProbe(Entity target)",
+                "ctx.SendToObservers_ShowProbe(Critter critter)",
+            ])
+            self.assertEqual(submit["source_hint"], "Probe.Client.ixx")
+            self.assertEqual(submit["target"], "server")
+            self.assertEqual(submit["signature"], "remote server SubmitProbe([MaxBytes 260] string label)")
+            self.assertEqual(submit["caller_surfaces"], ["ctx.Send_SubmitProbe(Entity target, string label)"])
+
+            markdown = docs_metadata.render_remote_call_markdown(model)
+            self.assertIn("ctx.Bind_ShowProbe(fn)", markdown)
+            self.assertIn("nullable caller", markdown)
+            self.assertNotIn("RemoteCall]]", markdown)
+            self.assertNotIn("Probe.Client::", markdown)
+            self.assertNotIn("<code></code>", markdown)
+
+    def test_native_identifier_spelling_matches_the_baker(self) -> None:
+        baker = (BUILDTOOLS_DIR.parent / "Source/Tools/NativeScriptBaker.cpp").read_text(encoding="utf-8")
+        keywords = baker.split("constexpr auto CPP_KEYWORDS {", 1)[1].split(";", 1)[0]
+        self.assertEqual(docs_metadata.NATIVE_KEYWORDS, set(re.findall(r'"([a-z0-9_]+)"', keywords)))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for name, binding in (("class", "class_"), ("9Lives", "_9Lives"), ("A-é", "A___")):
+                with self.subTest(name=name):
+                    server = _write_metadata(root, "Server", [[name, "Probe.IXX", "In"]])
+                    client = _write_metadata(root, "Client", [[name, "Probe.IXX", "Out"]])
+                    symbol, = docs_metadata.generate_remote_call_model(root, [client, server])["symbols"]
+                    self.assertEqual(symbol["handler_signature"], f"ctx.Bind_{binding}(fn)")
+                    self.assertEqual(symbol["caller_surfaces"], [f"ctx.Send_{binding}(Entity target)"])
+
+    def test_native_hints_and_argument_limits_must_match_on_both_sides(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            payload = ["string", "", "label", "1", "MaxBytes"]
+            server = _write_metadata(root, "Server", [["Probe", "Probe.cppm", "In", *payload, "12"]])
+            for hint, limit in (("Probe.ixx", "12"), ("cs", "12"), ("Probe.cppm", "8")):
+                with self.subTest(hint=hint, limit=limit):
+                    client = _write_metadata(root, "Client", [["Probe", hint, "Out", *payload, limit]])
+                    with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "differs between"):
+                        docs_metadata.generate_remote_call_model(root, [server, client])
+
+            for hint in ("Probe.cpp", "Probe.cppm.bak", "Scripts/Probe.ixx", "Probe.ixx.cs"):
+                with self.subTest(hint=hint):
+                    server = _write_metadata(root, "Server", [["Probe", hint, "In"]])
+                    client = _write_metadata(root, "Client", [["Probe", hint, "Out"]])
+                    with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "subsystem hint"):
+                        docs_metadata.generate_remote_call_model(root, [server, client])
+
     def test_unknown_subsystem_hint_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

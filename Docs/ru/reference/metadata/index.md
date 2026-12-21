@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"fb43a73db2b31e0a91a96658856e327526291e358795103918e8a91f935a1838"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"dcafcfd25f51001d3c3f6335881e93a0bc357db2aeb7ffb0e395bfa222a7f6f8"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -840,7 +840,7 @@ Aggregate diff записывает `Workspace/contract-diff.json` и `.md`; CI 
 
 ## Проектное дополнение remote calls
 
-Remote calls объявляются в project script sources (`.fos` для AngelScript или `.cs` для Managed C#) и разбираются `Source/Tools/MetadataBaker.cpp`, поэтому параллельный source parser не должен добавлять их в `api.json`. После project bake инструмент `BuildTools/docs_metadata.py` строго декодирует authoritative outputs `Metadata.fometa-server` и `Metadata.fometa-client`, проверяет совпадение сигнатур и пределов аргументов на обеих сторонах и создаёт project-owned каталог JSON/Markdown. Backend-specific binding и текущее покрытие типов описаны в [Remote Calls](../scripting/remote-calls.md).
+Проекты объявляют удалённые вызовы в сценариях AngelScript (`.fos`), Managed C# (`.cs`) или нативных модулях (`.cppm`, `.ixx`). Объявления разбирает `Source/Tools/MetadataBaker.cpp`. Не добавляйте их в `api.json` с помощью отдельного анализатора исходников. После запекания проекта инструмент `BuildTools/docs_metadata.py` строго декодирует `Metadata.fometa-server` и `Metadata.fometa-client`, сверяет сигнатуры и ограничения аргументов с обеих сторон и создаёт каталог проекта в форматах JSON и Markdown. Привязка обработчиков и поддерживаемые типы описаны в разделе [Удалённые вызовы](../scripting/remote-calls.md).
 
 Из корня встраиваемого проекта:
 
