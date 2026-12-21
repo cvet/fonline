@@ -37,7 +37,7 @@ TEST_CASE("ModelSpriteRotatingBudget", "[model]")
     ModelSpriteRotation rotation {};
     array<int32_t, 200> visits {};
     for (int32_t frame {0}; frame < 100; frame++) {
-        auto [first, count] {AllocateModelSpriteUpdates(rotation, visits.size(), 12, 10.0f, true)};
+        auto [first, count] {AllocateModelSpriteUpdates(rotation, visits.size(), 12, 10.0f, ModelSpriteBatch::Background)};
         CHECK(count == 24);
         for (size_t i {0}; i < count; i++) {
             visits[(first + i) % visits.size()]++;
@@ -45,10 +45,31 @@ TEST_CASE("ModelSpriteRotatingBudget", "[model]")
     }
 
     CHECK(std::ranges::all_of(visits, [](int32_t n) { return n == 12; }));
-    CHECK(AllocateModelSpriteUpdates(rotation, 200, 12, 140.0f, true).second == 50);
-    CHECK(AllocateModelSpriteUpdates(rotation, 0, 12, 10.0f, true).second == 0);
-    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, false).second == 0);
-    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, false).second == 1);
+    CHECK(AllocateModelSpriteUpdates(rotation, 200, 12, 140.0f, ModelSpriteBatch::Background).second == 50);
+    CHECK(AllocateModelSpriteUpdates(rotation, 0, 12, 10.0f, ModelSpriteBatch::Background).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, ModelSpriteBatch::Full).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, ModelSpriteBatch::Full).second == 1);
+}
+
+TEST_CASE("ModelSpriteMovingCrowdRotatesWithoutDelayingActions", "[model]")
+{
+    ModelSpriteRotation moving {};
+    ModelSpriteRotation actions {};
+    array<int32_t, 199> visits {};
+    for (size_t frame {0}; frame < 2; frame++) {
+        auto [first, count] {AllocateModelSpriteUpdates(moving, visits.size(), 24, 80.0f, ModelSpriteBatch::Moving)};
+        CHECK(count == 100);
+        CHECK(AllocateModelSpriteUpdates(actions, visits.size(), 24, 80.0f, ModelSpriteBatch::Full).second == visits.size());
+
+        for (size_t i {0}; i < count; i++) {
+            visits[(first + i) % visits.size()]++;
+        }
+    }
+
+    CHECK(std::ranges::all_of(visits, [](int32_t n) { return n >= 1; }));
+    CHECK(AllocateModelSpriteUpdates(moving, 200, 24, 10.0f, ModelSpriteBatch::Moving).second == 48);
+    CHECK(AllocateModelSpriteUpdates(moving, 40, 24, 80.0f, ModelSpriteBatch::Moving).second == 32);
+    CHECK(AllocateModelSpriteUpdates(moving, 15, 24, 80.0f, ModelSpriteBatch::Moving).second == 15);
 }
 
 TEST_CASE("ModelSpriteParticleFrameExpansionMovesPivotWithEnvelope", "[model][particle]")

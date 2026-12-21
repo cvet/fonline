@@ -29,8 +29,15 @@ struct ModelSpriteRotation
     float64_t Credit {};
 };
 
+enum class ModelSpriteBatch : uint8_t
+{
+    Full,
+    Moving,
+    Background,
+};
+
 auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, float32_t frame_ms) -> int32_t;
-auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, bool limit_batch) -> pair<size_t, size_t>;
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, ModelSpriteBatch policy) -> pair<size_t, size_t>;
 
 // Keep in sync with the default 3D_Skinned shadow pass
 constexpr float32_t SHADOW_CAMERA_ANGLE_COS {0.9010770213221f};

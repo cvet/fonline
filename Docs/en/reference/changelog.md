@@ -39,6 +39,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Automatic model quality rotates large moving groups separately from one-shot actions at the busiest level. Static attachments without procedural joints now inherit linked world transforms in the same pass that poses their unlinked joints. No changes to assets, settings or saved data are required.
 - Model animation skips the movement blend when both movement tracks are inactive and selects the local transforms directly for a single contributing track. Masks, crossfades and event timing keep their existing meanings.
 - `buildtools.py format-source` applies the `fix_fos_nullable_suffix` repair to `.cs` files as well, so a format pass no longer tears `?` off a nullable C# type; a ternary whose condition is a literal (`null ? a : b`) is left alone.
 - Packaging leaves the `-baker` resource directories out of Server and Client packages.

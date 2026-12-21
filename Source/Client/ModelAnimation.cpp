@@ -728,7 +728,7 @@ auto ResolveModelPoseJointLinks(const unordered_map<hstring, uint32_t>& parent_j
     return links;
 }
 
-void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44& root_matrix, span<mat44> world_matrices)
+void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44& root_matrix, span<mat44> world_matrices, const_span<ModelPoseJointLink> links, const_span<mat44> parent_world)
 {
     if (joints.empty()) {
         throw ModelAnimationRuntimeException("Rest-pose hierarchy has no joints");
@@ -748,10 +748,26 @@ void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44&
         }
     }
 
+    for (size_t i {0}; i < links.size(); i++) {
+        if (links[i].ParentJointIndex >= parent_world.size() || links[i].ChildJointIndex >= joints.size() || (i != 0 && links[i - 1].ChildJointIndex >= links[i].ChildJointIndex)) {
+            throw ModelAnimationRuntimeException("Invalid rest-pose joint link", i, links[i].ParentJointIndex, links[i].ChildJointIndex);
+        }
+    }
+
+    // A linked joint already has its final transform. Its unlinked descendants inherit it in this same pass
+    size_t link_index {0};
     for (size_t joint_index {0}; joint_index < joints.size(); joint_index++) {
-        const ModelPoseJoint& joint {joints[joint_index]};
-        const mat44& parent_matrix {joint.ParentIndex >= 0 ? world_matrices[numeric_cast<size_t>(joint.ParentIndex)] : root_matrix};
-        mat44 world_matrix {parent_matrix * joint.RestLocalTransform};
+        mat44 world_matrix;
+        if (link_index < links.size() && links[link_index].ChildJointIndex == joint_index) {
+            world_matrix = parent_world[numeric_cast<size_t>(links[link_index].ParentJointIndex)];
+            link_index++;
+        }
+        else {
+            const ModelPoseJoint& joint {joints[joint_index]};
+            const mat44& parent_matrix {joint.ParentIndex >= 0 ? world_matrices[numeric_cast<size_t>(joint.ParentIndex)] : root_matrix};
+            world_matrix = parent_matrix * joint.RestLocalTransform;
+        }
+
         ValidateModelAnimationRuntimeJointMatrix(world_matrix, "rest-pose world matrix at joint", joint_index);
         world_matrices[joint_index] = world_matrix;
     }

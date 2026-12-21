@@ -429,6 +429,14 @@ The main profile must initialize `Render.ModelQuality` and `Render.ModelSpriteSh
 
 Automatic selection starts at 60, 30, 20 and 12 updates per second for up to 8, 25, 60 and more than 60 visible characters respectively. Updates rotate through each group with a fractional remainder. Under load the background batch can be capped, so these rates are targets. A single slow frame cannot change the geometry level. The player and hovered actors have a separate budget. Moving actors and one-shot actions get at least the medium quality target. A forced redraw bypasses the update schedule. Animation time comes from the actual interval between poses.
 
+At the busiest automatic level, ordinary movement has its own rotating budget.
+Up to 32 moving actors can all refresh in one frame. For larger groups the
+limit is 32 or half the group rounded up, whichever is greater. A stable group
+can therefore refresh in two frames when all poses are due. An actor playing
+a one-shot action uses the action queue even while moving. This cap leaves
+the action queue, player, hovered actors and fixed quality modes unchanged.
+It affects the rendered pose only. Map positions still advance every tick.
+
 An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
 When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.99 requires matching runtime tools and a fresh bake.

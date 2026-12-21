@@ -52,7 +52,7 @@ auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t cou
     return budget.Level;
 }
 
-auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, bool limit_batch) -> pair<size_t, size_t>
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, ModelSpriteBatch policy) -> pair<size_t, size_t>
 {
     if (count == 0) {
         rotation = {};
@@ -65,7 +65,14 @@ auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int
     size_t due {iround<size_t>(std::floor(rotation.Credit))};
     rotation.Credit -= numeric_cast<float64_t>(due);
 
-    size_t limit {limit_batch ? std::min(count, std::max(size_t {16}, (count + 3) / 4)) : count};
+    size_t limit {count};
+    if (policy == ModelSpriteBatch::Moving) {
+        limit = std::min(count, std::max(size_t {32}, (count + 1) / 2));
+    }
+    else if (policy == ModelSpriteBatch::Background) {
+        limit = std::min(count, std::max(size_t {16}, (count + 3) / 4));
+    }
+
     size_t batch {std::min(due, limit)};
     size_t first {rotation.Offset % count};
     rotation.Offset = (first + batch) % count;

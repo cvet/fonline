@@ -1825,6 +1825,7 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
         }
     }
 
+    bool apply_links {_parent && !_linkJoints.empty()};
     if (_animationRuntimePose) {
         array<ModelAnimationRuntimePose::TrackInput, 2> body_tracks {};
         array<ModelAnimationRuntimePose::TrackInput, 2> movement_tracks {};
@@ -1842,14 +1843,20 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
             ApplyMountIk();
         }
 
-        SnapshotAnimationWorldMatrices();
+        if (!apply_links) {
+            SnapshotAnimationWorldMatrices();
+        }
+    }
+    else if (apply_links && !_modelInfo->_rotationBone && _modelInfo->_steerJoints.empty()) {
+        BuildModelRestWorldMatrices(_modelInfo->_restPoseJoints, _parentMatrix, _worldMatrices, _linkJoints, _parent->_worldMatrices);
+        apply_links = false;
     }
     else {
         BuildRestWorldMatrices();
     }
 
     // Update linked matrices
-    if (_parent && !_linkJoints.empty()) {
+    if (apply_links) {
         size_t link_index {0};
 
         for (size_t joint_index {0}; joint_index < _worldMatrices.size(); joint_index++) {

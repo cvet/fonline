@@ -852,7 +852,7 @@ void MapView::ScheduleCritterSprites()
 
     irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
     ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
-    array<vector<ptr<ModelInstance>>, 4> groups {};
+    array<vector<ptr<ModelInstance>>, 5> groups {};
     size_t visible {0};
 
     for (auto& cr : _critters) {
@@ -862,7 +862,7 @@ void MapView::ScheduleCritterSprites()
         }
 
         if (!cr->IsMapSpriteVisible() || !_engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area)) {
-            groups[3].emplace_back(model);
+            groups[4].emplace_back(model);
             continue;
         }
 
@@ -872,11 +872,14 @@ void MapView::ScheduleCritterSprites()
         if (cr->GetIsChosen() || hovered) {
             groups[0].emplace_back(model);
         }
-        else if (cr->IsAnimPlaying() || cr->IsMoving()) {
+        else if (cr->IsAnimPlaying()) {
             groups[1].emplace_back(model);
         }
-        else {
+        else if (cr->IsMoving()) {
             groups[2].emplace_back(model);
+        }
+        else {
+            groups[3].emplace_back(model);
         }
     }
 
@@ -889,12 +892,23 @@ void MapView::ScheduleCritterSprites()
 
     constexpr array<int32_t, 4> rates {60, 30, 20, 12};
     int32_t rate {rates[numeric_cast<size_t>(level)]};
-    array<int32_t, 4> levels {mode == 4 ? 1 : 0, std::min(level, 2), level, level};
-    array<int32_t, 4> group_rates {60, std::max(rate, 24), rate, 4};
+    // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
+    int32_t active_level {std::min(level, 2)};
+    int32_t active_rate {std::max(rate, 24)};
+    array<int32_t, 5> levels {mode == 4 ? 1 : 0, active_level, active_level, level, level};
+    array<int32_t, 5> group_rates {60, active_rate, active_rate, rate, 4};
+    array<ModelSpriteBatch, 5> policies {};
+    if (level >= 2) {
+        policies[3] = ModelSpriteBatch::Background;
+    }
+    if (mode == 1 && level == 3) {
+        policies[2] = ModelSpriteBatch::Moving;
+    }
 
     for (size_t group {0}; group < groups.size(); group++) {
         auto& models {groups[group]};
-        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, group == 2 && level >= 2)};
+        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, policies[group])};
+
         for (size_t i {0}; i < models.size(); i++) {
             models[(first + i) % models.size()]->ScheduleSprite(levels[group], i < count);
         }

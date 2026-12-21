@@ -413,7 +413,7 @@ private:
 
 #if FO_ENABLE_3D
     ModelSpriteBudget _spriteBudget {};
-    array<ModelSpriteRotation, 4> _spriteRotations {};
+    array<ModelSpriteRotation, 5> _spriteRotations {};
 #endif
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
