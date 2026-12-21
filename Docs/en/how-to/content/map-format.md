@@ -170,6 +170,18 @@ Choose deliberately:
 - do not mark an inventory or container child as static;
 - do not rely on a static item's authored ID as an `ItemContainer` runtime owner.
 
+### Movement trigger policy
+
+Set `TriggerPolicy` on an item with `IsTrigger = True`. The server compares all hexes occupied by the critter before and after the step. Static and dynamic triggers form separate groups. Touching items with the same prototype and persistent properties form a connected group, ignoring placement (`Hex`, `Dir`, `MultihexMesh`). Different policies keep items separate.
+
+| Value | Arrival (`isIn = true`) | Departure (`isIn = false`) |
+| --- | --- | --- |
+| `GroupBoundary` (default) | First contact with the group | Last contact with the group ends |
+| `ItemBoundary` | First contact with each individual item | Last contact with that item ends |
+| `EachStep` | Once per group touched at the end of each step, including an interior step | Last contact with the group ends |
+
+For example, set `TriggerPolicy = EachStep` on a pressure strip that must react again when the critter moves within one mesh. A large critter touching several members still produces one arrival for that group. A step within the strip produces no departure. Checking the same position twice produces no event. For separate pads use `ItemBoundary` and keep each pad as a separate placement.
+
 ## Server And Client Outputs
 
 `MapBaker` produces a coupled pair:

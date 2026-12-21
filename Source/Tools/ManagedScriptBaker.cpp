@@ -1331,7 +1331,12 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         file << "    <Optimize>true</Optimize>\n";
         file << "    <AssemblyName>" << EscapeXml(pack_name) << "." << EscapeXml(target) << "</AssemblyName>\n";
         file << "    <OutputPath>" << EscapeXml(assemblies_output_dir) << "/" << EscapeXml(target) << "Assemblies/</OutputPath>\n";
+        // NATIVE_SCRIPTING lets script code guard the surface that only exists while the native backend is compiled in: codegen skips the native tree when the
+        // backend is off, so the generated managed API loses those members together with the define
         file << "    <DefineConstants>TRACE;" << strex(target).upper().str();
+#if FO_NATIVE_SCRIPTING
+        file << ";NATIVE_SCRIPTING";
+#endif
 
         for (const string& symbol : analysis.DefineConstants) {
             file << ";" << symbol;
@@ -1612,35 +1617,7 @@ auto ManagedScriptBaker::RunCommand(string_view command, string_view fail_messag
 {
     FO_TRACE_ZONE(Baking);
 
-    string pending_output {};
-
-    auto log_complete_lines {[&pending_output](string_view chunk) {
-        pending_output.append(chunk);
-        size_t line_end {pending_output.find('\n')};
-
-        while (line_end != string::npos) {
-            string line {TrimString(pending_output.substr(0, line_end))};
-
-            if (!line.empty()) {
-                logging::write("{}", line);
-            }
-
-            pending_output.erase(0, line_end + 1);
-            line_end = pending_output.find('\n');
-        }
-    }};
-
-    // std::system would hand the command to a console of its own, which a windowed host such as a server baking
-    // on startup shows as a separate terminal; the hidden-window runner routes the compiler output to the log instead
-#if FO_WINDOWS
-    int32_t exit_code {winapi::run_process_capturing_output(strex("cmd.exe /d /s /c \"{}\"", command).str(), log_complete_lines)};
-#else
-    int32_t exit_code {posix::run_process_capturing_output(string(command), log_complete_lines)};
-#endif
-
-    log_complete_lines("\n");
-
-    if (exit_code != 0) {
+    if (int32_t exit_code {RunBakerCommand(command)}; exit_code != 0) {
         throw ManagedScriptBakerException(fail_message, exit_code);
     }
 }

@@ -16,7 +16,7 @@ Use remote calls for one-way script messages between an authenticated client run
 
 1. one common `///@ RemoteCall` declaration;
 2. an outbound method generated on the sending side;
-3. a side-specific AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]` handler;
+3. a side-specific AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]` handler, or with `FO_NATIVE_SCRIPTING` the `Bind_<Name>` handler of a native library;
 4. baked metadata that gives both runtimes the same name, argument order, types, nullability, and source-file hint.
 
 Remote calls are not engine events, ordinary function calls, or request/response functions. They return `void`; a response is another explicitly declared remote call.
@@ -32,8 +32,8 @@ Outbound client RPCs require the completed Engine handshake, including login bef
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
-- `Source/Server/ClientDataValidation.h`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.h`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
@@ -41,9 +41,12 @@ Outbound client RPCs require the completed Engine handshake, including login bef
 - `Source/Scripting/Managed/CoreScripts/RemoteCall.cs`
 - `Source/Scripting/Managed/CoreScripts/RemoteCallScriptFuncs.cs`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Scripting/Managed/Tests/BootstrapScenarios.cs`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -218,6 +221,12 @@ player.ClientCall.RenameResult(true, "");
 
 `FOnline.RemoteCall.Send(...)` remains a low-level named entry point used by the generated surface and diagnostics; project gameplay should prefer the generated method so C# compilation checks the argument list. `RemoteCall.Loopback(...)` is diagnostic/test-only and does not prove a real peer, authentication, or transport path.
 
+## Native module binding contract
+
+With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Scripting runtime](../../explanation/scripting-runtime/index.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments. `Send_<Name>` sends with the owner audience. A server module also gets `SendToObservers_<Name>(critter, args...)` for every client call, the counterpart of `ObserversClientCall`, with the same observer set and payload rule. A native declaration takes the same per-argument limits as the other backends: the server checks every inbound payload against them before the library handler runs, and a client checks the inbound calls that declare limits.
+
+A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both script backends register theirs as fallbacks.
+
 ## Arguments and serialization
 
 The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
@@ -250,7 +259,7 @@ Do not accept a player or owner identifier from the payload as a substitute for 
 
 On the server, `ServerEngine::Process_RemoteCall()` rejects a negative or current-frame-exceeding payload size and resolves the declared call before allocating or copying its body. Unknown calls therefore cannot force body allocation. An unknown call, a bad size, a payload over either limit and a payload the validator refuses all raise `ClientDataValidationException`, which the player job treats as a malformed frame: it logs one warning, hard-disconnects that connection with `ProtocolError` and does not call the exception reporter, which would end a headless server for every other player (`ServerRejectsForgedRemoteCallWithoutExceptionReport`). The server derives a call's structural body ceiling from its arguments: a fixed-size value contributes its wire size, a string or ref-type value its `MaxBytes`, and a collection its count prefix plus `MaxCount` times its largest entry, where an entry of a dictionary of arrays is a key plus a nested array bounded the same way by `Value.MaxCount` and `Value.MaxBytes`. A declared `MaxBytes` of a whole collection or nested array narrows the counted size. Baked metadata always bounds a `Server` call; only a hand-built descriptor with an unbounded node leaves the call without a structural body ceiling. The effective byte ceiling is the smaller of that derived value and the server-wide `ServerNetwork.MaxRemoteCallPayloadSize` (default 1 MiB, `0` disables it), and both are checked before the body is allocated. The derived value defines legitimate protocol shape; the global value remains a hostile-input safety ceiling.
 
-The server then runs `ValidateInboundRemoteCallData()` before acquiring the calling `Player` cover or invoking the handler. The validator resolves every argument's limits first, so a configuration fault is never blamed on the peer, then walks the metadata shape, checks enum/hash/reference data, rejects negative or over-limit collection counts, proves minimum remaining bytes before iterating a collection, rejects a key, value, item, nested array or argument whose serialized size exceeds its `MaxBytes`, and requires complete payload consumption. The AngelScript decoder independently enforces each count before reserve or construction, including nested dictionary arrays, and each size limit after reading its node. The Managed decoder uses the shared `RemoteCall::ReadSimple` reader, repeats the array count check before building a managed `List<T>`, the item size check after each item and the argument size check after each argument, requires complete consumption, and invokes the attributed handler inside the backend context. On a server, a fault raised inside the handler itself, for example a script exception the payload provoked, is written to the log as an error with the call name and caller and is not reported, so one peer cannot end a headless server with it; the next call is served normally (`AngelScriptServerSurvivesRemoteCallHandlerFaultWithoutExceptionReport`). A client still reports a handler fault. Property writes and the movement and other gameplay messages follow the same rule for forged values: the sender is disconnected and nothing is reported ([Networking](../../explanation/authority-and-networking/)). These transport checks do not replace domain validation. Log failures with enough call/caller context to diagnose them without logging secrets or full untrusted payloads.
+The server then runs `ValidateInboundRemoteCallData()` before acquiring the calling `Player` cover or invoking the handler. The validator resolves every argument's limits first, so a configuration fault is never blamed on the peer, then walks the metadata shape, checks enum/hash/reference data, rejects negative or over-limit collection counts, proves minimum remaining bytes before iterating a collection, rejects a key, value, item, nested array or argument whose serialized size exceeds its `MaxBytes`, and requires complete payload consumption. The AngelScript decoder independently enforces each count before reserve or construction, including nested dictionary arrays, and each size limit after reading its node. The Managed decoder uses the shared `RemoteCall::ReadSimple` reader, repeats the array count check before building a managed `List<T>`, the item size check after each item and the argument size check after each argument, requires complete consumption, and invokes the attributed handler inside the backend context. A native library decodes the payload in its generated code, so on a client the host runs `ValidateInboundRemoteCallData()` for a call that declares limits before the library handler. On a server, a fault raised inside the handler itself, for example a script exception the payload provoked, is written to the log as an error with the call name and caller and is not reported, so one peer cannot end a headless server with it; the next call is served normally (`AngelScriptServerSurvivesRemoteCallHandlerFaultWithoutExceptionReport`). A client still reports a handler fault. Property writes and the movement and other gameplay messages follow the same rule for forged values: the sender is disconnected and nothing is reported ([Networking](../../explanation/authority-and-networking/)). These transport checks do not replace domain validation. Log failures with enough call/caller context to diagnose them without logging secrets or full untrusted payloads.
 
 ## Runtime monitoring and disconnection
 
@@ -357,6 +366,7 @@ Renaming a call, changing its target, reordering arguments, changing an argument
 ## Troubleshooting
 
 - `Remote call function not found`: in AngelScript check file stem versus namespace, side guards, handler name, and exact signature; in Managed C# check that the source entered the target assembly and that a matching attributed static method was discovered.
+- `Remote call declared in a native module has no handler in the library`: bind the call with `Bind_<Name>` in a module of the receiving role. `Remote call declared in a native module takes its handler from the native library, not a managed method`: remove the Managed handler of that call.
 - Attribute validation failure: use only the receiving-side `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or `[ServerRemoteCall]` / `[ClientRemoteCall]` marker.
 - Managed collection/ref-type rejection: reduce the declaration to scalars, arrays, and dynamic managed ref types, or keep that call on AngelScript until the Managed bridge supports the required shape.
 - Duplicate registration: call names collide within one inbound or outbound side; rename one contract.

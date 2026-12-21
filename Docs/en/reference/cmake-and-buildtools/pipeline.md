@@ -119,10 +119,14 @@ fallback, CoreLib's recursive property body can overflow the stack before the
 first frame. Managed-runtime cache markers include this source-patch contract;
 prebuilt runtimes must already contain it.
 
-Windows Mono also retries refused stop-the-world thread suspension/context
-reads while the thread remains alive, reporting any refusal and aborting after
-five seconds rather than skipping a running thread. Its `_suspend_retry` ready
-marker forces a rebuilt Windows runtime. Windows Mono also uses its upstream
+The nested runtime build drops the parent project's `ArtifactsPath` so that
+the SDK keeps separate output directories for each target framework.
+
+Windows Mono retries refused thread suspensions during garbage collection.
+If a context read fails, Mono releases its suspension, yields and suspends the
+thread again before retrying. Persistent refusals still abort after five seconds.
+The `_context_retry` suffix on the Windows ready marker forces a runtime rebuild.
+Windows Mono also uses its upstream
 `VirtualQuery` stack-bounds path instead of the Windows 8-only
 `GetCurrentThreadStackLimits` export. Otherwise that static import prevents a
 Windows 7 loader from starting the client before any engine code runs. The

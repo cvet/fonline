@@ -16,6 +16,7 @@ class MetadataBaker final : public BaseBaker
 {
 public:
     static constexpr string_view NAME {"Metadata"};
+    static constexpr int32_t ORDER {1};
 
     explicit MetadataBaker(shared_ptr<BakingContext> ctx);
     MetadataBaker(const MetadataBaker&) = delete;
@@ -25,7 +26,7 @@ public:
     ~MetadataBaker() override;
 
     [[nodiscard]] auto GetName() const -> string_view override { return NAME; }
-    [[nodiscard]] auto GetOrder() const -> int32_t override { return 1; }
+    [[nodiscard]] auto GetOrder() const -> int32_t override { return ORDER; }
 
     void BakeFiles(const FileCollection& files, string_view target_path) const override;
 
@@ -65,6 +66,8 @@ private:
         unordered_map<string_view, vector<CodeGenTagDesc>> CodeGenTags {};
         map<string_view, vector<vector<string>>> ResultTags {};
         string_view Target {};
+        // Path and client text of the native script modules compiled into the client library
+        vector<pair<string, string>> ClientNativeModules {};
     };
 
     auto BakeMetadata(const vector<File>& files, string_view target) const -> vector<uint8_t>;

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/migration-guard.html
 ---
 
 # Защита миграций идентичностей
-<!-- docs-translation: {"document_id":"project-migration-guard","locale":"ru","source_path":"Docs/en/how-to/project/migration-guard.md","source_sha256":"427c15473f9b65e93841a28af1faa3caf94b5e961ffd8fa12085c01e6204bd2a"} -->
+<!-- docs-translation: {"document_id":"project-migration-guard","locale":"ru","source_path":"Docs/en/how-to/project/migration-guard.md","source_sha256":"a38fa02c5e999e72cc17cca3c6baecf1a4f2fca2d44599fb55cd7aeebbfdb36c"} -->
 Сохранённые сущности и авторский контент ссылаются на прототипы, имена свойств и
 значения enum по имени. Переименование или удаление без `///@ MigrationRule`
 оставляет сохранённые данные указывающими в пустоту, а повторное объявление
@@ -66,8 +66,8 @@ id прототипов, имена с пробельными символами
   `Proto`, отфильтрованные его шаблонами и `Baking.ProtoFileExtensions` и
   обойдённые по правилам пропуска движка (см.
   [Чтение форматов контента движка](reading-engine-formats.md#правила-которые-воспроизводит-библиотека));
-- скриптовые исходники: входы `.fos` и `.cs` каждого пакета, в `Bakers`
-  которого есть `Metadata`;
+- скриптовые исходники: входы `.fos`, `.cs` и нативных модулей (`.cppm`,
+  `.ixx`) каждого пакета, в `Bakers` которого есть `Metadata`;
 - `sub_config` применяется первым, поэтому его `Baking.IgnoreInputDirs`
   действует.
 

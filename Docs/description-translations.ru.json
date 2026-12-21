@@ -2970,9 +2970,25 @@
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
         },
+        "/symbols/@id=script.enum-value.ItemProperty.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
+        },
         "/symbols/@id=script.enum-value.ItemProperty.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
+          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
+          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
+          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
+          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
+          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
+          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
         },
         "/symbols/@id=script.enum-value.KeyCode.A/description": {
           "source_sha256": "8ef0bfa4c3845b2873a645d4c15ea59ae623094652c7a7aaf7eae06caec01fea",
@@ -3917,6 +3933,10 @@
         "/symbols/@id=script.enum.ItemProperty/description": {
           "source_sha256": "0b4a489e7239e3413061363346e02e3afa159f363c04be301942e2eaa4596314",
           "translation": "Сгенерированные идентификаторы свойств, экспортированных скриптовой сущностью Item. Значения назначаются в порядке экспорта и предназначены для метаданных свойств и уведомлений об изменениях."
+        },
+        "/symbols/@id=script.enum.TriggerPolicyType/description": {
+          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
+          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
         },
         "/symbols/@id=script.enum.KeyCode/description": {
           "source_sha256": "79e786a1144fcd38e8d6fb4c5e2488dab1a95681ef23e9d1804dabb859b1b6ee",
@@ -8774,6 +8794,10 @@
           "source_sha256": "da5aa854ca47504455b0b8fafb98ee0d2dc66a6fa9a0f437dcf31fdcd7b784d4",
           "translation": "Запускает именованный init-скрипт и сохраняет его имя"
         },
+        "/symbols/@id=script.method.server.Map.TraceShootableLine/description": {
+          "source_sha256": "4150fd6180acd1efb5723e5386ba5564a39eddbbcc170a55a7272faf423d56a8",
+          "translation": "Трассирует линию выстрела до гекса: возвращает, свободна ли она, и записывает последний гекс перед первым препятствием"
+        },
         "/symbols/@id=script.method.server.Map.UnblockHex/description": {
           "source_sha256": "165a5021fe48753a5c87f52c6afd59beda2e55aeb1a93205106fcb2083846bea",
           "translation": "Снимает ручную блокировку допустимого гекса карты"
@@ -9225,6 +9249,10 @@
         "/symbols/@id=script.property.Item.TileLayer/description": {
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
+        },
+        "/symbols/@id=script.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
         },
         "/symbols/@id=script.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
@@ -10754,6 +10782,34 @@
           "source_sha256": "ba83b843eb1acfced86fd1a2fc0ef7ad35468b874125266cdb5845e03c5bc141",
           "translation": "Целевой framework managed-проекта."
         },
+        "/symbols/@id=setting.common.NativeScript.BuildConfig/description": {
+          "source_sha256": "75fdbe914bc992e083b97eb8b1efe05ca36d1a6e3ed71641b752de0aadfda892",
+          "translation": "Конфигурация сборки библиотек нативных скриптов."
+        },
+        "/symbols/@id=setting.common.NativeScript.CMake/description": {
+          "source_sha256": "84c740bee803658be674d594a9d5d48b0da43feae4550fb9548cba07859fbaae",
+          "translation": "Команда CMake, которая собирает библиотеки нативных скриптов (пустое значение берёт CMake, сконфигурировавший движок)."
+        },
+        "/symbols/@id=setting.common.NativeScript.ConfigureArgs/description": {
+          "source_sha256": "82aaf5f04cceb1193888db6cc60d9a0a81aefebf2371b146eafae29fef48f09c",
+          "translation": "Аргументы configure проекта нативных скриптов вместо значений по умолчанию (пустое значение повторяет генератор, платформу, toolset и компилятор сборки движка)."
+        },
+        "/symbols/@id=setting.common.NativeScript.GeneratedDir/description": {
+          "source_sha256": "3582304443b0f912e8726dc3086b237ce7087456d1d2f148e1a23371dac2e654",
+          "translation": "Каталог сгенерированного проекта нативных скриптов и его дерева сборки (пустое значение выбирает каталог GeneratedSource/NativeScripts сборки)."
+        },
+        "/symbols/@id=setting.common.NativeScript.OverrunReportTime/description": {
+          "source_sha256": "b67c7a961a06b13e6b2ff3847bd88949685ce8ccf5e07bf28514a4bb1c35aa81",
+          "translation": "Время выполнения обратного вызова нативного скрипта или ожидания entity-lock в миллисекундах, после которого сообщается превышение; 0 отключает отчёт."
+        },
+        "/symbols/@id=setting.common.NativeScript.PrebuiltDir/description": {
+          "source_sha256": "3f13eb2499174a6a4528374588390844779c74f0948fca66f4fdcbcb87d03ca3",
+          "translation": "Каталог библиотек, собранных в другом месте, в раскладке native-scripts-build, относительно главного конфига; роль, чья библиотека там несёт ключ входов этого bake, берёт её вместо сборки (пусто — собирать все роли)."
+        },
+        "/symbols/@id=setting.common.NativeScript.SdkDir/description": {
+          "source_sha256": "3f255ba714f8131d5c59fac8b9a35b0691fbbe4550f889e7cb528565f3be4e11",
+          "translation": "Каталог SDK нативных скриптов, с которым компилируется сгенерированный проект, относительно главного конфига."
+        },
         "/symbols/@id=setting.common.Network.ArtificalLags/description": {
           "source_sha256": "1522d8102c330ba08db15696ea0139bb5d34660e682b408de05e422f1f492745",
           "translation": "Искусственная задержка в миллисекундах, применяемая в обоих направлениях"
@@ -11971,6 +12027,58 @@
           "source_sha256": "e06b7f78265565589e5fbd884a84e352583262024da2a2636a5d55c3098c87ed",
           "translation": "Вывести пути сгенерированного управляемого проекта C# и его решения."
         },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.baker/description": {
+          "source_sha256": "00abfa5e45e878c005e16a1c482ef70243fa841892ad63d3188dca94cd5dc18d",
+          "translation": "Собрать и библиотеку Baker для бейкера, который берёт разложенные библиотеки; пакеты её не несут."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.config/description": {
+          "source_sha256": "b96ba994cbf4d32deb75c471840a7c037aaa8de283afa4581763e4986f18b496",
+          "translation": "Конфигурация сборки CMake (по умолчанию: RelWithDebInfo)."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.output/description": {
+          "source_sha256": "0b114bea8ae562ebece027efb26dc5a4b52174b49643d9de5cb7960bbbb8d90b",
+          "translation": "Каталог, в который ложится <Pack>/NativeScripts/ в раскладке выпечки."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.platform/description": {
+          "source_sha256": "99be5e69c39e52571d1fb60f87e348f0b4132737d0cb2f65add3f1e0e74f8531",
+          "translation": "Ключ платформы движка для цели пакета."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.project/description": {
+          "source_sha256": "811040d4132aeb85408b60b149e7914fa6afabf23c9c7876b8526c75da427b70",
+          "translation": "Сгенерированный проект нативных скриптов из bake."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/arguments/@id=cli.buildtools.command.native-scripts-build.argument.sanitizer/description": {
+          "source_sha256": "616d324557045ac9e5228298943a6b65b05b812cea78ea71389a6b3239b9cc98",
+          "translation": "Инструментировать библиотеки для сервера, собранного с этим санитайзером (Windows: только address)."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-build/summary": {
+          "source_sha256": "a810a7c5e1156d34ba3badef0beaba81a3a3e8c6bf7fcfd46c2b09bdccfa621f",
+          "translation": "Собрать нативные библиотеки скриптов цели пакета из сгенерированного проекта bake."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-export/arguments/@id=cli.buildtools.command.native-scripts-export.argument.output/description": {
+          "source_sha256": "717adaf8a5bc1ac2234ac9c5cda39a9a320f18c5795b3d9e23263d81a32415ff",
+          "translation": "Каталог, в который копируются исходники проекта."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-export/arguments/@id=cli.buildtools.command.native-scripts-export.argument.project/description": {
+          "source_sha256": "3d562e23f9a4b30acf650214c01e3772a5f1d121ec3977dbff5d0f6c10e7f1a3",
+          "translation": "Сгенерированный проект нативных скриптов (по умолчанию: NativeScript.GeneratedDir главного конфига, иначе проект toolset-сборки)."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-export/summary": {
+          "source_sha256": "3cc9c7b762a05543c768ad6399d2ca46dbb8ff6d014a9fce409c6cad4f316e7d",
+          "translation": "Скопировать сгенерированные исходники проекта нативных скриптов для сборки на другом хосте."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-install/arguments/@id=cli.buildtools.command.native-scripts-install.argument.baking/description": {
+          "source_sha256": "757b392075db436efd78a671faee31f45b810a26b98ed45b683b1503c58e3cba",
+          "translation": "Выпечка с файлом Resources.usage.json."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-install/arguments/@id=cli.buildtools.command.native-scripts-install.argument.libraries/description": {
+          "source_sha256": "6a36329bcf98817b9dfd98ed1a2453a6364bd1108aa289ed94243524c1a7c27b",
+          "translation": "Выходной каталог native-scripts-build; можно указать несколько раз."
+        },
+        "/commands/@id=cli.buildtools.command.native-scripts-install/summary": {
+          "source_sha256": "746c67267aa5c932f0977a60261d7e6e379237ad077ca4c85631c15085b8eeac",
+          "translation": "Добавить собранные нативные библиотеки скриптов в выпечку и её манифест использования ресурсов."
+        },
         "/commands/@id=cli.buildtools.command.package-android-debug/arguments/@id=cli.buildtools.command.package-android-debug.argument.configs/description": {
           "source_sha256": "dbf676d2e9be039321b9ddddfea5895d35ecb9101c02c7cddcf56fd16166e7c5",
           "translation": "Имена упаковываемых конфигураций (например, LocalTest)."
@@ -12352,8 +12460,16 @@
           "translation": "Префикс установки инструментированной MSan библиотеки libc++ для конфигураций San_Memory."
         },
         "/options/@id=cmake.option.FO_NATIVE_SCRIPTING/description": {
-          "source_sha256": "1791afe39c39cda44da8494aea86e0d869a3b619f7331dce0efd94d96cabaa72",
-          "translation": "Резервирует настройку корня исходников Native scripting; в текущем дереве реализованного Native backend нет."
+          "source_sha256": "c46d7277e164d24e45e33443d70c1c543b558523b86ed4bcfb453eeeae16a1c5",
+          "translation": "Компилирует backend нативных скриптов, который загружает библиотеки модулей C++20 подключающего проекта, собранные бейкером."
+        },
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTING_STATIC_ROLES/description": {
+          "source_sha256": "ef383d1bdcd6593138a3284b58dc3a0bbf5872efeb50d854a2f7b1f2c08ac735",
+          "translation": "Список ролей нативных скриптов (Client, Server, Mapper), чьи библиотеки линкуются в исполняемые файлы этой роли вместо загрузки из запечённых ресурсов; на Web, iOS и Android Client включается принудительно."
+        },
+        "/options/@id=cmake.option.FO_NATIVE_SCRIPTS_GENERATED_DIR/description": {
+          "source_sha256": "9c88b12e6b7a7d26b4d5b81714c92b60b83900543385ff4195ecde3281a05b76",
+          "translation": "Сгенерированный бейкером проект нативных скриптов, который собирают статически слинкованные роли; пустое значение берёт GeneratedSource/NativeScripts этой сборки."
         },
         "/options/@id=cmake.option.FO_NICE_NAME/description": {
           "source_sha256": "cee64f7ec2cda8e97ec1445746437a731cdd90d0450601a3468b53b605a41b9e",
@@ -17225,6 +17341,10 @@
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
         },
+        "/properties/@id=map-format.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
+        },
         "/properties/@id=map-format.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
@@ -18386,38 +18506,6 @@
         "/hooks/@id=native-extension.hook.ApplicationShutdownHook/description": {
           "source_sha256": "402d0589e454dc84c59bcc4f788c9d0e93d3e936df9095ab4848256025122b15",
           "translation": "Освобождает принадлежащие проекту общепроцессные сервисы при завершении приложения."
-        },
-        "/hooks/@id=native-extension.hook.CheckCritterVisibilityHook/default_behavior": {
-          "source_sha256": "71c485e717450f4ed5eb72fb1a9fbaddfbba702a7825e7fc9cb8de1af2269c59",
-          "translation": "Возвращает CritterVisibilityMode::Full."
-        },
-        "/hooks/@id=native-extension.hook.CheckCritterVisibilityHook/description": {
-          "source_sha256": "065c7b355a5ef8baf8ce3a44f7d672e81632aa70a72ae69e2568a213a436d553",
-          "translation": "Применяет проектную политику видимости между наблюдателем и целевым существом."
-        },
-        "/hooks/@id=native-extension.hook.CheckItemVisibilityHook/default_behavior": {
-          "source_sha256": "f8df8ad98236e18212def7cb864721963b62e315dc2c47cd8f54fe4a299ba076",
-          "translation": "Возвращает true."
-        },
-        "/hooks/@id=native-extension.hook.CheckItemVisibilityHook/description": {
-          "source_sha256": "3de105d7f50aadbc323be41a4d32db540b8a55b1089e7a785a8be9b95a6fc37e",
-          "translation": "Применяет проектную политику видимости между существом-наблюдателем и предметом на карте."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapCritterVisibilityHook/default_behavior": {
-          "source_sha256": "71c485e717450f4ed5eb72fb1a9fbaddfbba702a7825e7fc9cb8de1af2269c59",
-          "translation": "Возвращает CritterVisibilityMode::Full."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapCritterVisibilityHook/description": {
-          "source_sha256": "12fb3f1fee2e653ebd6fe850cf2fd7449602b39f65f985bdf2a8b3575addc2bc",
-          "translation": "Применяет проектные правила видимости существ при просмотре карты с непрозрачным nullable-контекстом сущности и центром обзора. Хуки — синхронные читающие проверки с полным покрытием сущностей; смысл null задаёт проект."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapItemVisibilityHook/default_behavior": {
-          "source_sha256": "f8df8ad98236e18212def7cb864721963b62e315dc2c47cd8f54fe4a299ba076",
-          "translation": "Возвращает true."
-        },
-        "/hooks/@id=native-extension.hook.CheckViewMapItemVisibilityHook/description": {
-          "source_sha256": "6e2a08db7f164fa3637bb6e9e569ac799b653ec6821fe9b52125daaee0890676",
-          "translation": "Применяет проектные правила видимости предметов при просмотре карты с непрозрачным nullable-контекстом сущности и центром обзора. Хуки — синхронные читающие проверки с полным покрытием сущностей; смысл null задаёт проект."
         },
         "/hooks/@id=native-extension.hook.ClientInitHook/default_behavior": {
           "source_sha256": "276bd557202f6c382534fe2af257c224f897618c74b825f5eef821d44b18c606",
@@ -20715,6 +20803,10 @@
         "/properties/@id=prototype-format.property.Item.TileLayer/description": {
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
+        },
+        "/properties/@id=prototype-format.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
         },
         "/properties/@id=prototype-format.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",

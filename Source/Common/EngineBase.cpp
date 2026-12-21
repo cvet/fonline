@@ -154,6 +154,21 @@ void EngineMetadata::RegisterMetadataVersion(string_view version)
     _metadataVersion = version;
 }
 
+auto EngineMetadata::HasNativeScriptLibrary(string_view role) const noexcept -> bool
+{
+    return std::ranges::find(_nativeScriptLibraries, role) != _nativeScriptLibraries.end();
+}
+
+void EngineMetadata::RegisterNativeScriptLibrary(string_view role)
+{
+    FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
+    FO_VERIFY_AND_THROW(!role.empty(), "Native script library role is empty");
+
+    if (!HasNativeScriptLibrary(role)) {
+        _nativeScriptLibraries.emplace_back(role);
+    }
+}
+
 auto EngineMetadata::RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
@@ -889,6 +904,12 @@ auto EngineMetadata::GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) c
     return holder_prop;
 }
 
+auto EngineMetadata::GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
+{
+    auto it {_enumsUnderlyingType.find(name)};
+    return it != _enumsUnderlyingType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
+}
+
 auto EngineMetadata::GetBaseType(string_view type_str) const -> const BaseTypeDesc&
 {
     auto it {_baseTypes.find(type_str)};
@@ -1476,18 +1497,34 @@ auto BaseEngine::HasRemoteCallHandler(hstring name) const -> bool
     return _inboundRemoteCallHandlers.contains(name);
 }
 
-void BaseEngine::SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace)
+void BaseEngine::SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode)
 {
-    if (!replace) {
-        FO_VERIFY_AND_THROW(!_inboundRemoteCallHandlers.contains(name), "Inbound remote call handler is already registered", name);
+    FO_VERIFY_AND_THROW(handler, "Inbound remote call handler is empty", name);
+
+    auto it {_inboundRemoteCallHandlers.find(name)};
+
+    if (mode == RemoteCallHandlerMode::OverrideFallback && it != _inboundRemoteCallHandlers.end()) {
+        FO_VERIFY_AND_THROW(_fallbackInboundRemoteCallHandlers.contains(name), "Inbound remote call handler is already authoritative", name);
+        size_t erased {_fallbackInboundRemoteCallHandlers.erase(name)};
+        FO_STRONG_ASSERT(erased == 1, "Fallback inbound remote call handler bookkeeping is inconsistent", name);
+        it->second = std::move(handler);
+        return;
     }
 
-    _inboundRemoteCallHandlers[name] = std::move(handler);
+    FO_VERIFY_AND_THROW(it == _inboundRemoteCallHandlers.end(), "Inbound remote call handler is already registered", name);
+    bool inserted {_inboundRemoteCallHandlers.emplace(name, std::move(handler)).second};
+    FO_STRONG_ASSERT(inserted, "Inbound remote call handler insertion failed", name);
+
+    if (mode == RemoteCallHandlerMode::Fallback) {
+        bool fallback_inserted {_fallbackInboundRemoteCallHandlers.emplace(name).second};
+        FO_STRONG_ASSERT(fallback_inserted, "Fallback inbound remote call handler insertion failed", name);
+    }
 }
 
 void BaseEngine::VerifyBindedRemoteCalls() const noexcept(false)
 {
     FO_VERIFY_AND_THROW(_inboundRemoteCallHandlers.size() == GetInboundRemoteCalls()->size(), "Inbound remote call handler table does not cover every registered remote call", _inboundRemoteCallHandlers.size(), GetInboundRemoteCalls()->size());
+    FO_VERIFY_AND_THROW(std::ranges::all_of(_fallbackInboundRemoteCallHandlers, [this](hstring name) { return _inboundRemoteCallHandlers.contains(name); }), "Fallback inbound remote call handler table contains an unknown call");
 }
 
 void BaseEngine::VerifyInboundRemoteCallLimits() const

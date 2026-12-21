@@ -1313,12 +1313,12 @@ for a whole sprite, a range that misses the sprite draws nothing, and
 coordinate and an edge the frame crop leaves untouched stays exact, so
 neighbouring strips share their border without a gap or an overlap at any zoom.
 
-Only a bitmap frame can be cut. Models (`ModelSprite::IsRegionDrawable` is
+Only a bitmap frame can be cut into vertical strips. Models (`ModelSprite::IsRegionDrawable` is
 false), direct-draw sprites and every other sprite that is not a region-drawable
 `AtlasSprite` (`AtlasSprite::FindRegionDrawable`, which looks through a
 `SpriteSheet` to its current frame) get no strips at all: `ItemHexView::GetStrips`
 returns nothing for them, so the item is one whole sprite at its main hex, drawn
-and hit once. A clip set on such a sprite anyway is ignored and the sprite draws
+and hit once. A horizontal clip set on such a sprite is ignored and the sprite draws
 whole. Explicit region drawing (`Game.DrawSpriteRegion`) is a separate path and is
 not affected.
 
@@ -1373,10 +1373,16 @@ band carries no vertical depth slope: `SpriteManager::DrawSprites` writes the
 constant anchor depth for it, as for the former flat layer.
 
 `DrawSprites` intersects the vertical clip with the horizontal one and draws
-the band as one region quad of the current frame. A picture that cannot be cut
-(a model, a direct-draw sprite or any sprite that `AtlasSprite::FindRegionDrawable`
-rejects) is drawn whole once, by the band that holds the hex center
-(`MapSprite::IsClipYOrigin`), and the other bands draw nothing.
+the band as one region quad of the current frame. When
+`Render.ModelDirectDraw` is false, a flattened 3D model already has a frame
+in the atlas. Each ground band samples the corresponding rows of that frame.
+`ModelSprite::GetCropColors` maps both lighting colors to the edges of the
+crop, just as it does for the whole model. All bands share these colors and
+the model is rendered to the atlas only once per frame update. This path
+leaves the vertical strip rules for standing models unchanged.
+
+A direct scene draw or another sprite without a usable atlas region draws
+once, in the band containing the hex center (`MapSprite::IsClipYOrigin`).
 `MapView::GetItemAtScreen` rejects a pixel outside the vertical clip as it does
 for the horizontal one, and `MapView::GetCritterAtScreen` compares a flattened
 critter through the band under the pointer, so a corpse is hit with the order it

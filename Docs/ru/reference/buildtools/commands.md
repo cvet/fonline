@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"d7e8e85e92f7e834d233b144297b5c56b3f9e9426187bc7b2862398b2a6450ba"} -->
+<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"b76b7ad52ac3eb6c45b6f862e2b658373064f2ae345687fa6bc7f4748b86db8f"} -->
 
 # Команды BuildTools
 
@@ -250,6 +250,101 @@ positional arguments:
 
 options:
   -h, --help          show this help message and exit
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-build-120ebe321d"></a>
+## `native-scripts-build`
+
+Собрать нативные библиотеки скриптов цели пакета из сгенерированного проекта bake.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-build`
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9"></a><code>cli.buildtools.command.native-scripts-build.argument.platform</code> | <code>platform</code> | <code>positional</code> | да | <code>1</code> | <code>linux</code>, <code>win32</code>, <code>win32-win7</code>, <code>win64</code>, <code>win64-win7</code> | - | Ключ платформы движка для цели пакета. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a><code>cli.buildtools.command.native-scripts-build.argument.project</code> | <code>--project</code> | <code>option</code> | да | <code>1</code> | - | - | Сгенерированный проект нативных скриптов из bake. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a><code>cli.buildtools.command.native-scripts-build.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который ложится &lt;Pack&gt;/NativeScripts/ в раскладке выпечки. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a><code>cli.buildtools.command.native-scripts-build.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | <code>Debug</code>, <code>RelWithDebInfo</code>, <code>Release</code>, <code>MinSizeRel</code> | <code>RelWithDebInfo</code> | Конфигурация сборки CMake (по умолчанию: RelWithDebInfo). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a><code>cli.buildtools.command.native-scripts-build.argument.sanitizer</code> | <code>--sanitizer</code> | <code>option</code> | нет | <code>1</code> | <code>address</code>, <code>undefined</code> | - | Инструментировать библиотеки для сервера, собранного с этим санитайзером (Windows: только address). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a><code>cli.buildtools.command.native-scripts-build.argument.baker</code> | <code>--baker</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Собрать и библиотеку Baker для бейкера, который берёт разложенные библиотеки; пакеты её не несут. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+
+positional arguments:
+  {linux,win32,win32-win7,win64,win64-win7}
+                        engine platform key of the package target
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT     generated native script project of the bake
+  --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out
+  --config {Debug,RelWithDebInfo,Release,MinSizeRel}
+                        CMake build configuration (default: RelWithDebInfo)
+  --sanitizer {address,undefined}
+                        instrument the libraries for a server built with this sanitizer (Windows: address only)
+  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
+## `native-scripts-export`
+
+Скопировать сгенерированные исходники проекта нативных скриптов для сборки на другом хосте.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-export`
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | нет | <code>1</code> | - | - | Сгенерированный проект нативных скриптов (по умолчанию: NativeScript.GeneratedDir главного конфига, иначе проект toolset-сборки). |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a><code>cli.buildtools.command.native-scripts-export.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который копируются исходники проекта. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+
+options:
+  -h, --help         show this help message and exit
+  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)
+  --output OUTPUT    directory that receives the project sources
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-install-871affcf63"></a>
+## `native-scripts-install`
+
+Добавить собранные нативные библиотеки скриптов в выпечку и её манифест использования ресурсов.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-install`
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e"></a><code>cli.buildtools.command.native-scripts-install.argument.libraries</code> | <code>--libraries</code> | <code>option</code> | да | <code>1</code> | - | - | Выходной каталог native-scripts-build; можно указать несколько раз. |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657"></a><code>cli.buildtools.command.native-scripts-install.argument.baking</code> | <code>--baking</code> | <code>option</code> | да | <code>1</code> | - | - | Выпечка с файлом Resources.usage.json. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+
+options:
+  -h, --help            show this help message and exit
+  --libraries LIBRARIES
+                        output directory of native-scripts-build; repeatable
+  --baking BAKING       baked output that holds Resources.usage.json
 ```
 
 <a id="entry-cli-buildtools-command-prepare-workspace-82abeebbaf"></a>

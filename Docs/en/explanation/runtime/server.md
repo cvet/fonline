@@ -12,7 +12,7 @@ permalink: /Docs/en/explanation/runtime/server.html
 
 `Player.ViewMapArea(map, hex, radius, context)` observes an inclusive hex-radius area without placing a critter on that map. The required fourth argument is any nullable `Entity`: Engine retains it as opaque, runtime-only project context until reset, replacement or disconnect. Cover the player, map, location and live context before opening the view. A controlled critter may remain off the map in its off-map group. Detached full-map `ViewMap(map, hex)` uses the same visibility pipeline with null context and no radius limit.
 
-Separate native `CheckViewMapCritterVisibilityHook(server, map, context, hex, target)` and `CheckViewMapItemVisibilityHook(server, map, context, hex, item)` decide admission after Engine's lifetime and radius checks. The first returns `CritterVisibilityMode`, including project-defined nonzero modes; the second returns bool. Both generated fallbacks admit all available subjects. The project defines what null and other context types mean. A destroyed or destroying retained context admits nothing and is never converted into null. Baked static map content is outside these dynamic-subject hooks.
+Visibility policy lives in the gameplay hooks of the server, `ServerEngine::Hooks` (`ServerHooks`). `CheckCritterVisibility(map, observer, target)` and `CheckItemVisibility(map, observer, item)` decide what a critter on a map sees; `CheckViewMapCritterVisibility(map, context, hex, target)` and `CheckViewMapItemVisibility(map, context, hex, item)` decide admission to a map view after Engine's lifetime and radius checks. The critter queries return `CritterVisibilityMode`, including project-defined nonzero modes; the item queries return bool. A hook without an owner admits every available subject in full. Projects that require all four rules can check `server->Hooks.HasAllVisibilityHooks()` in `ServerInitHook` after the native library registers its hooks and before the table is sealed. Each hook has at most one owner, set while the server initializes: a native script library of the Server role from its module initializers (`ctx.Set<Name>Hook(fn)`, see [native scripts](../scripting-runtime/index.md#managed-and-native-scripting-roots)) or a native extension from `ServerInitHook` (`server->Hooks.SetCritterVisibility(owner, fn)`). A second owner fails the start, and the table is sealed before the modules initialize, so no hook changes while the server runs. The project defines what null and other context types mean. A destroyed or destroying retained context admits nothing and is never converted into null. Baked static map content is outside these dynamic-subject hooks.
 
 Hooks execute synchronously with map, subject and live context cover, outside `_spectatorLock`. They must only read covered state: no mutation, callbacks, yielding or synchronization acquisition. The map stores per-subscription visible IDs and critter modes under `_spectatorLock`. Initial snapshots and subsequent movement/item updates share the hooks; mode changes reach the client. Full-map views also use that membership, with no separate unfiltered broadcast path.
 
@@ -66,8 +66,8 @@ Read this page together with:
 - `Source/Server/Location.cpp`
 - `Source/Server/Item.h`
 - `Source/Server/Item.cpp`
-- `Source/Server/ClientDataValidation.h`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.h`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/UpdaterBackend.h`
 - `Source/Server/UpdaterBackend.cpp`
 - `Source/Server/WorkerPool.h`
@@ -499,7 +499,7 @@ The server receives client messages through `ServerConnection` and dispatches th
 - `Process_Property()`
 - `Process_RemoteCall()`
 
-Inbound remote-call and property payload validation is centralized in `Source/Server/ClientDataValidation.h`:
+Inbound remote-call and property payload validation is centralized in `Source/Common/ClientDataValidation.h`:
 
 - `ValidateInboundRemoteCallData()`
 - `ValidateInboundPropertyData()`

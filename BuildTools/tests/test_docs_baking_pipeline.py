@@ -39,11 +39,12 @@ class BakingPipelineDocumentationTests(unittest.TestCase):
         for name, class_name, order in BAKERS:
             header = self._read(f"Source/Tools/{class_name}.h")
             self.assertIn(f'NAME {{"{name}"}}', header, class_name)
-            self.assertIn(
-                f"GetOrder() const -> int32_t override {{ return {order}; }}",
-                header,
-                class_name,
+            literal_order = f"GetOrder() const -> int32_t override {{ return {order}; }}"
+            named_order = (
+                f"static constexpr int32_t ORDER {{{order}}};" in header
+                and "GetOrder() const -> int32_t override { return ORDER; }" in header
             )
+            self.assertTrue(literal_order in header or named_order, class_name)
             self.assertIn(f"vec_exists(request_bakers, {class_name}::NAME)", setup)
             self.assertRegex(
                 guide,

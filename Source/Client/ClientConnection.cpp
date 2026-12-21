@@ -5,6 +5,10 @@
 
 #include "Updater.h"
 
+#if FO_NATIVE_SCRIPTING
+#include "NativeScripting.h"
+#endif
+
 FO_BEGIN_NAMESPACE
 
 ClientConnection::ClientConnection(ptr<ClientNetworkSettings> settings, ResourceMode resource_mode) :
@@ -481,6 +485,14 @@ void ClientConnection::Net_OnHandshakeAnswer()
     bool updater_outdated {_netIn.Read<bool>()};
     bool metadata_outdated {_netIn.Read<bool>()};
     _serverMetadataVersion = _netIn.Read<string>();
+
+#if FO_NATIVE_SCRIPTING
+    // Native code linked into the client can't arrive with the resources, so another bake outdates the client itself
+    if (!compatibility_outdated && IsNativeScriptLibraryOutdated(GetLinkedNativeScriptLibrary("Client"), _serverMetadataVersion)) {
+        logging::write(logging::type::warning, "Linked native script library comes from another bake than the server metadata {}", _serverMetadataVersion);
+        compatibility_outdated = true;
+    }
+#endif
 
     _wasHandshake = true;
 

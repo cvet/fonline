@@ -324,5 +324,8 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-tilelayer-8c0d981171"></a>
 - [`entry-map-format-property-item-tilelayer-8c0d981171`](../../en/reference/map-format/properties.md#entry-map-format-property-item-tilelayer-8c0d981171)
 
+<a id="entry-map-format-property-item-triggerpolicy-7bacd468ad"></a>
+- [`entry-map-format-property-item-triggerpolicy-7bacd468ad`](../../en/reference/map-format/properties.md#entry-map-format-property-item-triggerpolicy-7bacd468ad)
+
 <a id="entry-map-format-property-item-triggerscript-6934efa75f"></a>
 - [`entry-map-format-property-item-triggerscript-6934efa75f`](../../en/reference/map-format/properties.md#entry-map-format-property-item-triggerscript-6934efa75f)

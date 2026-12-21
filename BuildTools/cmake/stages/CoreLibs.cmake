@@ -48,7 +48,11 @@ if(FO_BUILD_COMMON_LIB)
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
         LINK_LIBS EssentialsLib ${FO_COMMON_SYSTEM_LIBS} ${FO_COMMON_LIBS})
 
-    TargetIncludeDirectories(CommonLib PUBLIC "${FO_ENGINE_ROOT}/Source/Scripting/AngelScript")
+    # Backend headers self-guard on their feature macro, so the startup glue can include them
+    # unconditionally — but only if the directory is on the include path in every configuration
+    TargetIncludeDirectories(CommonLib PUBLIC
+        "${FO_ENGINE_ROOT}/Source/Scripting/AngelScript"
+        "${FO_ENGINE_ROOT}/Source/Scripting/Native")
 
     if(FO_HAVE_AGENT_INTERFACE)
         AddCoreStaticLibrary(AgentLib FO_AGENT_SOURCE
@@ -105,16 +109,50 @@ if(FO_ANGELSCRIPT_SCRIPTING)
         "${FO_ANGELSCRIPT_SCRIPTING_DIR}")
 endif()
 
+if(FO_NATIVE_SCRIPTING)
+    SetValue(FO_NATIVE_SCRIPTING_DIR
+        "${FO_ENGINE_ROOT}/Source/Scripting/Native")
+    SetValue(FO_NATIVE_SCRIPTING_SOURCE
+        "${FO_NATIVE_SCRIPTING_DIR}/Sdk/NativeScriptAbi.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptManifest.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptManifest.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptValues.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptValues.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptPropertyCodec.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptPropertyCodec.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptHost.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptHost.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptBackend.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScriptBackend.cpp"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScripting.h"
+        "${FO_NATIVE_SCRIPTING_DIR}/NativeScripting.cpp")
+    AddCoreStaticLibrary(NativeScripting FO_NATIVE_SCRIPTING_SOURCE
+        APPEND_TO_GROUP FO_CORE_LIBS_GROUP
+        LINK_LIBS CommonLib)
+    TargetIncludeDirectories(NativeScripting PUBLIC
+        "${FO_NATIVE_SCRIPTING_DIR}"
+        "${FO_NATIVE_SCRIPTING_DIR}/Sdk")
+endif()
+
 if(FO_BUILD_CLIENT_LIB)
     AddCoreStaticLibrary(ClientLib FO_CLIENT_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS CommonLib ${FO_CLIENT_SYSTEM_LIBS} ${FO_CLIENT_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_CLIENT}>:AgentLib>)
+        LINK_LIBS CommonLib ${FO_CLIENT_SYSTEM_LIBS} ${FO_CLIENT_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_NATIVE_SCRIPTING}>:NativeScripting> $<$<BOOL:${FO_HAVE_AGENT_CLIENT}>:AgentLib>)
+endif()
+
+# Static role libraries join the applications of their role (see SetupApplicationTarget), never a core library that
+# several applications share. The engine compile options apply to the generated project as well, which a library
+# loaded at runtime builds without
+if(FO_NATIVE_SCRIPTS_STATIC_PROJECT)
+    SetValue(FO_NATIVE_SCRIPT_STATIC ON)
+    get_filename_component(FO_NATIVE_SCRIPT_SDK_DIR "${FO_NATIVE_SCRIPTING_DIR}/Sdk" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_subdirectory("${FO_NATIVE_SCRIPTS_STATIC_PROJECT}" "${CMAKE_CURRENT_BINARY_DIR}/NativeScripts" EXCLUDE_FROM_ALL)
 endif()
 
 if(FO_BUILD_SERVER_LIB)
     AddCoreStaticLibrary(ServerLib FO_SERVER_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS CommonLib ${FO_SERVER_SYSTEM_LIBS} ${FO_SERVER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_SERVER}>:AgentLib>)
+        LINK_LIBS CommonLib ${FO_SERVER_SYSTEM_LIBS} ${FO_SERVER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_NATIVE_SCRIPTING}>:NativeScripting> $<$<BOOL:${FO_HAVE_AGENT_SERVER}>:AgentLib>)
 endif()
 
 if(FO_BUILD_MAPPER_LIB)
@@ -132,11 +170,11 @@ if(FO_BUILD_MAPPER_LIB)
 
     AddCoreStaticLibrary(MapperLib FO_MAPPER_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS AnimationViewerLib ParticleViewerLib GeometryViewerLib ClientLib CommonLib $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting>)
+        LINK_LIBS AnimationViewerLib ParticleViewerLib GeometryViewerLib ClientLib CommonLib $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_NATIVE_SCRIPTING}>:NativeScripting>)
 endif()
 
 if(FO_BUILD_BAKER_LIB)
     AddCoreStaticLibrary(BakerLib FO_BAKER_SOURCE
         APPEND_TO_GROUP FO_CORE_LIBS_GROUP
-        LINK_LIBS ClientLib CommonLib ${FO_BAKER_SYSTEM_LIBS} ${FO_BAKER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_HAVE_AGENT_BAKER}>:AgentLib>)
+        LINK_LIBS ClientLib CommonLib ${FO_BAKER_SYSTEM_LIBS} ${FO_BAKER_LIBS} $<$<BOOL:${FO_ANGELSCRIPT_SCRIPTING}>:AngelScriptScripting> $<$<BOOL:${FO_NATIVE_SCRIPTING}>:NativeScripting> $<$<BOOL:${FO_HAVE_AGENT_BAKER}>:AgentLib>)
 endif()

@@ -56,6 +56,7 @@ public:
     [[nodiscard]] auto IsCopyable() const -> bool override { return false; }
     [[nodiscard]] auto IsDirectDraw() const -> bool override;
     [[nodiscard]] auto IsRegionDrawable() const -> bool override { return false; }
+    [[nodiscard]] auto GetCropColors(const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>;
     [[nodiscard]] auto GetModel() -> ptr<ModelInstance>;
     [[nodiscard]] auto IsPlaying() const -> bool override;
 

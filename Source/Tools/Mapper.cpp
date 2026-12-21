@@ -13,6 +13,7 @@
 #include "MapLoader.h"
 #include "MetadataRegistration.h"
 #include "ModelSprites.h"
+#include "NativeScripting.h"
 #include "ParticleSprites.h"
 #include "ResourceDefaults.h"
 #include "SpriteGeometryOverlay.h"
@@ -76,6 +77,10 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 #endif
 #if FO_MANAGED_SCRIPTING
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
+#endif
+
+#if FO_NATIVE_SCRIPTING
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Mapper", GetLinkedNativeScriptLibrary("Mapper"));
 #endif
 
     FullscreenMouseScroll = Settings->Hex.FullscreenMouseScroll;

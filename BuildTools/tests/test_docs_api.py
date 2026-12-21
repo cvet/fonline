@@ -434,7 +434,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2652)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2666)
         by_id = {symbol["id"]: symbol for symbol in model["symbols"]}
         for identifier, signature in (
             ("script.event.server.Game.OnPlayerBeforeReconnect", "event Game.OnPlayerBeforeReconnect(Player player, Player incoming)"),
@@ -445,6 +445,12 @@ class DocumentationApiModelTests(unittest.TestCase):
             with self.subTest(server_endpoint=identifier):
                 self.assertEqual(by_id[identifier]["runtime_sides"], ["server"])
                 self.assertEqual(by_id[identifier]["signature"], signature)
+        trigger_policy = next(
+            symbol for symbol in model["symbols"]
+            if symbol["id"] == "script.property.Item.TriggerPolicy"
+        )
+        self.assertEqual(trigger_policy["runtime_sides"], ["server"])
+        self.assertIn("Persistent", trigger_policy["flags"])
         leave_group = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.server.Critter.LeaveOffMapGroup"
@@ -453,7 +459,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2651, "internal": 1},
+            {"experimental": 2665, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

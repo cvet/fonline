@@ -961,6 +961,16 @@ FO_SCRIPT_API void Server_Map_GetHexInPath(ptr<Map> self, mpos fromHex, mpos& to
     toHex = trace_output.PreBlock;
 }
 
+// Trace the shootable line to the hex: whether nothing blocks it, and the last hex before the first blocker
+///@ ExportMethod ReadOnly
+FO_SCRIPT_API bool Server_Map_TraceShootableLine(ptr<Map> self, mpos fromHex, mpos toHex, mpos& preBlockHex)
+{
+    auto trace_output {self->GetEngine()->MapMngr.TracePath(self, fromHex, toHex)};
+    preBlockHex = trace_output.PreBlock;
+
+    return trace_output.FullyTraced;
+}
+
 // Trace a wall-only path and write the last movable hex, or the start hex when none
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Map_GetWallHexInPath(ptr<Map> self, mpos fromHex, mpos& toHex, float32_t angle, int32_t dist)
