@@ -2924,7 +2924,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         REQUIRE(callbacks == 1);
 
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        vec3 point {4.0f, 2.0f, 1.0f};
+        auto point {vec3 {4.0f, 2.0f, 1.0f}};
         auto prepared {model->GetBonePos(root_bone, point)};
         REQUIRE(prepared);
 
@@ -2958,7 +2958,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         sprite->DrawInScene(fpos32 {64.0f, 64.0f}, 0.0f);
 
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        vec3 point {4.0f, 2.0f, 1.0f};
+        auto point {vec3 {4.0f, 2.0f, 1.0f}};
         auto submitted_anchor {instance->GetBonePos(root_bone, point)};
         REQUIRE(submitted_anchor);
 
@@ -3012,7 +3012,7 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
         model->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
         model->StartMeshGeneration();
-        vec3 point {0.7f, 0.4f, 0.3f};
+        auto point {vec3 {0.7f, 0.4f, 0.3f}};
         optional<ipos32> previous {};
 
         for (int16_t angle : {int16_t {0}, int16_t {90}, int16_t {180}}) {
@@ -3235,55 +3235,6 @@ TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
         CHECK(clipped[index].PosY == Catch::Approx(whole[index].PosY));
         CHECK(clipped[index].TexU == Catch::Approx(whole[index].TexU));
         CHECK(clipped[index].TexV == Catch::Approx(whole[index].TexV));
-    }
-
-    SECTION("GroundBandsSplitTheCachedModelAtTheRowBoundary")
-    {
-        int32_t height {sprite->GetSize().height};
-        REQUIRE(height >= 2);
-
-        // Put the boundary between the far and center rows inside even a tightly cropped frame
-        constexpr int32_t boundary {GameSettings::MAP_HEX_HEIGHT / 2 - GameSettings::MAP_HEX_LINE_HEIGHT};
-        ipos32 offset {0, boundary + height / 2 - sprite->GetOffset().y};
-        ucolor light {};
-        ucolor right {120, 80, 40};
-        auto draw_ground {[&](int32_t first_shift) {
-            MapSpriteList list {};
-            for (int32_t shift {0}; shift >= first_shift; shift--) {
-                auto band {list.AddSprite(DrawOrderType::GroundCritter, mpos {3, 3}, ipos32 {}, &field_offset, sprite.get(), nullptr, &offset, nullptr, nullptr, nullptr, nullptr, 0)};
-                band->SetLight(&light, &right, &light);
-
-                if (first_shift < 0) {
-                    band->SetGroundBand(shift, first_shift, 0);
-                }
-            }
-
-            effect.Draws.clear();
-            client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, ucolor {10, 10, 10}, &effect);
-            REQUIRE(effect.Draws.size() == 1);
-            return effect.Draws.front().Vertices;
-        }};
-
-        auto reference {draw_ground(0)};
-        auto bands {draw_ground(-1)};
-        REQUIRE(reference.size() == 4);
-        REQUIRE(bands.size() == 8);
-
-        CHECK(bands[1].PosY == Catch::Approx(reference[1].PosY));
-        CHECK(bands[1].TexV == Catch::Approx(reference[1].TexV));
-        CHECK(bands[0].PosY == Catch::Approx(numeric_cast<float32_t>(field_offset.y + boundary)));
-        CHECK(bands[0].PosY == Catch::Approx(bands[5].PosY));
-        CHECK(bands[0].TexV == Catch::Approx(bands[5].TexV));
-        CHECK(bands[4].PosY == Catch::Approx(reference[0].PosY));
-        CHECK(bands[4].TexV == Catch::Approx(reference[0].TexV));
-
-        for (size_t index {0}; index < bands.size(); index++) {
-            const auto& original {reference[index % 4]};
-            CHECK(bands[index].PosX == Catch::Approx(original.PosX));
-            CHECK(bands[index].TexU == Catch::Approx(original.TexU));
-            CHECK(bands[index].PosZ == Catch::Approx(original.PosZ));
-            CHECK(bands[index].Color == original.Color);
-        }
     }
 }
 #endif

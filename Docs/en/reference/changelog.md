@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Changed
+
+- Revert the ground-band drawing of flattened atlas model sprites published in `2026.1.237-dev` (`93384c8ae1`) for rework: `SpriteManager::DrawSprites` recognized an atlas `ModelSprite` through `ModelSprites.h` and a cast instead of a sprite capability. Such a model is drawn whole again, once, by the band that holds its hex center. The other changes of `2026.1.237-dev` stay. The client sources, tests, documentation and exception-safety rows of this path are again those of `2026.1.236-dev`.
+
+### Migration
+
+- Baseline `a7377f3e63` (`2026.1.240-dev`) to `2026.1.241-dev`. Rebuild clients and Mapper: standing objects no longer cover the parts of a flattened atlas model behind them. `ModelSprite::GetCropColors`, public in `2026.1.237-dev`, is removed; native code outside the Engine that called it draws the model through `FillData`. No script, content, network or saved data changes are required.
+
+## 2026.1.240-dev - 2026-12-21
+
 ### Fixed
 
 - Native scripting compiles as a unity build again: `NativeScriptManifest.cpp` and `NativeScriptValues.cpp` each defined a file-local `IsScriptRefType`, which collided once both files joined one unity translation unit (`FO_UNITY_BUILD=ON`, as the project CI builds). The predicate is now the single exported `IsNativeScriptFieldRefType` in `NativeScriptManifest.h`.
