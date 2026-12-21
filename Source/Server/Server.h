@@ -207,6 +207,7 @@ public:
 
     void ScheduleDelayedCallback(timespan delay, function<void()> body) override;
     auto RunScriptContext(const function<void()>& callback) -> timespan override;
+    void ReleaseScriptCover();
 
     auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomInnerEntity(holder, entry, pid); }
     auto CreateCustomEntity(hstring type_name, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomEntity(type_name, pid); }
@@ -532,7 +533,7 @@ private:
     auto CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>;
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;
     void CountServerStatsJob() noexcept;
-    void CompleteDeferredMapScenes(SyncContext& context);
+    void CompleteDeferredMapScenes(SyncContext& context, bool script_release = false);
 
     work_thread _starter {"ServerStarter"};
     work_thread _mainWorker {"ServerWorker"};

@@ -2050,8 +2050,7 @@ FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_SyncWiden(ptr<ServerEngine> se
 ///@ ExportMethod
 FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_SyncRelease(ptr<ServerEngine> server)
 {
-    auto ctx {server->RequireCurrentSyncContext()};
-    ctx->Release();
+    server->ReleaseScriptCover();
 }
 
 // Hands the current thread's whole entity cover to waiting workers and reacquires it before returning; a held Game singleton forbids this call

@@ -170,6 +170,29 @@ auto ServerEngine::RunScriptContext(const function<void()>& callback) -> timespa
     return nested.GetContext().GetLockWaitDuration();
 }
 
+void ServerEngine::ReleaseScriptCover()
+{
+    auto context {RequireCurrentSyncContext()};
+    scope_exit release {[context]() mutable noexcept { context->Release(); }};
+
+    // Only explicit script releases are observation points. Leave nested transactions and singleton holds alone
+    if (context->_heldLockOwners.empty() || !context->_singletonLocks.empty() || IsShutdownInProgress() || IsSimulationPaused()) {
+        return;
+    }
+
+    if (!_mapSceneRecorder || !_mapSceneRecorder->SamplesBeforeScriptRelease() || !_mapSceneRecorder->HasDeferredSamples()) {
+        return;
+    }
+
+    for (auto outer {context->_previousContext}; outer; outer = outer->_previousContext) {
+        if (!outer->IsEmpty()) {
+            return;
+        }
+    }
+
+    safe_call([this, &context] { CompleteDeferredMapScenes(*context, true); });
+}
+
 auto ServerEngine::GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<Entity>
 {
     auto custom_entity {EntityMngr.GetCustomEntity(type_name, id)};
@@ -257,6 +280,8 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     FO_VERIFY_AND_THROW(options.SupplementAfter == timespan::zero || (options.IncludeBoundaries && options.SupplementAfter >= interval),
         "Supplemental observations require map boundaries and at least one full sampling interval");
 
+    FO_VERIFY_AND_THROW(!options.SampleBeforeScriptRelease || options.IncludeBoundaries, "Sampling on script release requires map boundaries");
+
     WorkerJobKey key {WorkerJobType::MapScene, 0};
     FO_VERIFY_AND_THROW(!_mapSceneRecorder && !_workerPool->IsKeyActive(key), "Map scene capture is already registered");
 
@@ -290,7 +315,7 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     });
 }
 
-void ServerEngine::CompleteDeferredMapScenes(SyncContext& context)
+void ServerEngine::CompleteDeferredMapScenes(SyncContext& context, bool script_release)
 {
     if (!_mapSceneRecorder || !_mapSceneRecorder->HasDeferredSamples() || IsSimulationPaused() || IsShutdownInProgress()) {
         return;
@@ -300,13 +325,18 @@ void ServerEngine::CompleteDeferredMapScenes(SyncContext& context)
     small_vector<refcount_ptr<Map>, 2> maps {};
 
     for (auto& owner : context._heldLockOwners) {
-        if (auto map {owner.as_ptr().dyn_cast<Map>()}) {
+        if (auto map {owner.as_ptr().dyn_cast<Map>()}; map && (!script_release || map->GetEngine() == this)) {
             maps.emplace_back(map.hold_ref());
         }
     }
 
     for (refcount_ptr<Map>& map : maps) {
-        _mapSceneRecorder->CompleteDeferredSample(map.as_ptr());
+        if (script_release) {
+            _mapSceneRecorder->TrySampleBeforeScriptRelease(map.as_ptr());
+        }
+        else {
+            _mapSceneRecorder->CompleteDeferredSample(map.as_ptr());
+        }
     }
 }
 

@@ -22,6 +22,13 @@ enum class MapSceneMoment : uint8_t
     Final,
 };
 
+enum class MapSceneItemPose : uint8_t
+{
+    Default,
+    FirstFrame,
+    LastFrame,
+};
+
 struct MapSceneOptions
 {
     bool IncludeBoundaries {};
@@ -29,10 +36,13 @@ struct MapSceneOptions
     vector<ptr<const Property>> CritterVisuals {};
     function<bool(ptr<const Critter>)> AllowViewCritter {};
     function<bool(ptr<const Item>)> AllowViewItem {};
+    function<MapSceneItemPose(ptr<const Item>)> SelectItemPose {};
     function<void()> OnFailure {};
     function<void(ident_t, nanotime)> OnMissedSample {};
     // Positive only for boundary recorders with nonblocking view predicates
     timespan SupplementAfter {};
+    // Requires read-only predicates and a synchronous consumer that cannot reenter the world or wait for its locks
+    bool SampleBeforeScriptRelease {};
 };
 
 struct MapSceneEquipment
@@ -73,6 +83,7 @@ struct MapSceneItem
     bool HideSprite {};
     bool AlwaysHideSprite {};
     bool Blocked {true};
+    MapSceneItemPose Pose {};
 };
 
 struct MapSceneEye
@@ -126,6 +137,7 @@ class MapSceneRecorder final
 public:
     MapSceneRecorder(MapSceneOptions options, function<bool(MapSceneFrame&&)> consume);
 
+    [[nodiscard]] auto SamplesBeforeScriptRelease() const noexcept -> bool { return _options.SampleBeforeScriptRelease; }
     [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
@@ -139,26 +151,30 @@ public:
     auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
     // Only for boundary observers, before releasing the job's exclusive map lock
     void CompleteDeferredSample(ptr<Map> map) noexcept;
+    // A busy handoff leaves the request with the normal retry path
+    void TrySampleBeforeScriptRelease(ptr<const Map> map) noexcept;
     void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
 
     // Detached observation under the caller's exclusive cover. Does not publish or acknowledge a periodic request
     auto TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>;
 
 private:
-    struct Supplement
+    struct CoveredCopy
     {
         nanotime Previous {};
         optional<uint64_t> Request {};
         shared_ptr<const vector<ident_t>> BlockedStatic {};
     };
 
-    bool PrepareSupplement(ident_t id, hstring proto, Supplement& state) const noexcept FO_TSA_REQUIRES(_delivery);
-    bool CommitSupplement(ident_t id, const Supplement& state, nanotime stamp) noexcept FO_TSA_REQUIRES(_delivery);
+    auto TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bool deferred) -> optional<MapSceneFrame>;
+    bool PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy& state, bool deferred) const noexcept FO_TSA_REQUIRES(_delivery);
+    bool CommitSupplement(ident_t id, const CoveredCopy& state, nanotime stamp) noexcept FO_TSA_REQUIRES(_delivery);
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
     auto RecordSample(ptr<Map> map) -> bool;
     auto OnBusyMap(ident_t map_id, bool last_attempt) -> bool;
     bool FinishRetry(ident_t map_id) FO_TSA_REQUIRES(_delivery);
     void RecordCovered(ptr<const Map> map, MapSceneMoment moment, optional<uint64_t> request = {});
+    void DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request) FO_TSA_REQUIRES(_delivery);
     void Fail() noexcept;
 
     MapSceneOptions _options;

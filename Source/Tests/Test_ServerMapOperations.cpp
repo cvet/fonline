@@ -605,6 +605,7 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     MapSceneOptions options {};
     options.IncludeBoundaries = true;
     options.SupplementAfter = std::chrono::nanoseconds {1};
+    options.SampleBeforeScriptRelease = true;
     options.AllowViewCritter = [](ptr<const Critter>) { return false; };
     options.AllowViewItem = [](ptr<const Item>) { return true; };
     options.OnMissedSample = [&missed](ident_t map_id, nanotime) { missed.emplace_back(map_id); };
@@ -633,6 +634,10 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     REQUIRE_FALSE(observer.TryCopyStaleScene(map));
     context->SyncEntity(map);
 
+    std::atomic_bool stopping {};
+    WorkerPool sampler {"SceneSampler", 1, &stopping};
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, false));
+
     // Keep the delivery lock busy on a different map. An accidental wait must fail without hanging the suite
     {
         std::jthread owner {[&] { (void)observer.TrySample(sibling, true); }};
@@ -644,15 +649,13 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
 
         REQUIRE(delivering.load());
         auto extra {observer.TryCopyStaleScene(map)};
+        observer.TrySampleBeforeScriptRelease(map);
         release = true;
         owner.join();
         CHECK_FALSE(extra);
         CHECK_FALSE(exhausted.load());
     }
 
-    std::atomic_bool stopping {};
-    WorkerPool sampler {"SceneSampler", 1, &stopping};
-    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, false));
     REQUIRE(observer.HasDeferredSamples());
     auto while_busy {observer.TryCopyStaleScene(map)};
     REQUIRE(while_busy.has_value());
@@ -703,6 +706,116 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     CHECK(scheduled.back().Critters.front().ScaleFactor == 1300);
     observer.RecordBoundary(map, MapSceneMoment::Destroy);
     CHECK_FALSE(observer.TryCopyStaleScene(map));
+}
+
+TEST_CASE("MapSceneScriptReleaseServesOnlyAnExistingPeriodicRequest")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> sibling {other->GetMaps().front()};
+    auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto context {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 2> cover {map, sibling};
+    context->SyncEntities(cover);
+    REQUIRE(context->ValidateAccess(map));
+    REQUIRE(context->ValidateAccess(sibling));
+
+    // Keep both maps exclusively covered here while one sampler makes every attempt on another thread
+    std::atomic_bool stopping {};
+    WorkerPool sampler {"SceneSampler", 1, &stopping};
+    auto sample {[&sampler, &context, map](MapSceneRecorder& recorder, bool last_attempt) -> bool {
+        return SampleMapOnWorker(sampler, context, map, recorder, last_attempt);
+    }};
+
+    MapSceneOptions ordinary_options {};
+    ordinary_options.IncludeBoundaries = true;
+    MapSceneRecorder ordinary {std::move(ordinary_options), [](MapSceneFrame&&) { return true; }};
+    REQUIRE_FALSE(sample(ordinary, false));
+    ordinary.TrySampleBeforeScriptRelease(map);
+    CHECK(ordinary.HasDeferredSamples());
+    CHECK_FALSE(sample(ordinary, true));
+    CHECK(ordinary.GetMissedSampleCount() == 1);
+
+    vector<MapSceneFrame> frames {};
+    MapSceneOptions options {};
+    options.IncludeBoundaries = true;
+    options.SampleBeforeScriptRelease = true;
+    options.AllowViewCritter = [](ptr<const Critter>) { return false; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+    MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
+        frames.emplace_back(std::move(frame));
+        return true;
+    }};
+
+    ident_t id {map->GetId()};
+    observer.RecordBoundary(map, MapSceneMoment::Create);
+    REQUIRE(frames.size() == 1);
+    frames.clear();
+    observer.TrySampleBeforeScriptRelease(map);
+    CHECK(frames.empty());
+
+    REQUIRE_FALSE(sample(observer, false));
+    observer.TrySampleBeforeScriptRelease(sibling);
+    REQUIRE(observer.HasDeferredSamples());
+
+    {
+        ScopedSyncContext nested {};
+        server->ReleaseScriptCover();
+        CHECK(nested.GetContext().IsEmpty());
+    }
+
+    REQUIRE(context->ValidateAccess(map));
+    cr->SetScaleFactor(1200);
+    observer.TrySampleBeforeScriptRelease(map);
+    CHECK(context->ValidateAccess(map));
+    REQUIRE_FALSE(observer.HasDeferredSamples());
+    observer.TrySampleBeforeScriptRelease(map);
+    observer.CompleteDeferredSample(map);
+    server->ReleaseScriptCover();
+    CHECK(context->IsEmpty());
+    REQUIRE(sample(observer, true));
+    REQUIRE(frames.size() == 1);
+    CHECK(frames.front().Moment == MapSceneMoment::Sample);
+    CHECK(frames.front().MapId == id);
+    CHECK(frames.front().HasView);
+    REQUIRE(frames.front().Critters.size() == 1);
+    CHECK(frames.front().Critters.front().Blocked);
+    CHECK(frames.front().Critters.front().ScaleFactor == 1200);
+    CHECK(observer.GetJobSampleCount() == 1);
+    CHECK(observer.GetMissedSampleCount() == 0);
+
+    // Releasing before the observation loses authority. The ordinary sampler must still finish this cycle
+    context->SyncEntity(map);
+    REQUIRE_FALSE(sample(observer, false));
+    server->ReleaseScriptCover();
+    observer.TrySampleBeforeScriptRelease(map);
+    REQUIRE(observer.HasDeferredSamples());
+    REQUIRE(sample(observer, true));
+    CHECK_FALSE(observer.HasDeferredSamples());
+    CHECK(frames.size() == 2);
+    CHECK(observer.GetJobSampleCount() == 1);
+    CHECK(observer.GetDeferredSampleCount() == 2);
+    CHECK(observer.GetMissedSampleCount() == 0);
 }
 
 TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCycle")
@@ -881,11 +994,13 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Items.front().Dir == item->GetDir());
     CHECK(initial.Items.front().Hidden);
     CHECK_FALSE(initial.Items.front().RuntimeStatic);
+    CHECK(initial.Items.front().Pose == MapSceneItemPose::Default);
 
     CHECK_FALSE(initial.HasView);
     MapSceneOptions options {};
     options.AllowViewCritter = [](ptr<const Critter>) { return true; };
     options.AllowViewItem = [](ptr<const Item>) { return true; };
+    options.SelectItemPose = [](ptr<const Item> subject) { return subject->GetHidden() ? MapSceneItemPose::FirstFrame : MapSceneItemPose::LastFrame; };
     cr->SetHideSprite(true);
     MapSceneFrame hidden {CaptureMapScene(map, options)};
     REQUIRE(hidden.HasView);
@@ -903,6 +1018,8 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     REQUIRE(private_item.Items.size() == 1);
     CHECK_FALSE(private_item.Critters.front().Blocked);
     CHECK(private_item.Items.front().Blocked);
+    CHECK(private_item.Items.front().Pose == MapSceneItemPose::LastFrame);
+    CHECK(hidden.Items.front().Pose == MapSceneItemPose::FirstFrame);
 
     server->MapMngr.TransferToMap(cr, destination, mpos {50, 50}, cr->GetDir(), 2);
     server->ItemMngr.DestroyItem(item);
@@ -960,6 +1077,9 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(checks == 2);
     CHECK(snapshots.back().BlockedStaticItems == snapshots.front().BlockedStaticItems);
     CHECK(snapshots.back().RemovedStaticItems == vector<ident_t> {ident_t {21}});
+    REQUIRE_FALSE(snapshots.back().Items.empty());
+    CHECK(snapshots.back().Items.back().RuntimeStatic);
+    CHECK(snapshots.back().Items.back().Pose == MapSceneItemPose::Default);
 
     MapSceneFrame overlay {CaptureMapScene(baked)};
     CHECK(overlay.BlockedStaticItems.empty());

@@ -158,6 +158,7 @@ static auto CaptureMapSceneItem(ptr<const Item> item, bool runtime_static, const
         .HideSprite = item->GetHideSprite(),
         .AlwaysHideSprite = item->GetAlwaysHideSprite(),
         .Blocked = !options.AllowViewItem || item->GetHidden() || item->GetHideSprite() || item->GetAlwaysHideSprite() || !options.AllowViewItem(item),
+        .Pose = !runtime_static && options.SelectItemPose ? options.SelectItemPose(item) : MapSceneItemPose::Default,
     };
 }
 
@@ -349,6 +350,35 @@ void MapSceneRecorder::CompleteDeferredSample(ptr<Map> map) noexcept
     });
 }
 
+void MapSceneRecorder::TrySampleBeforeScriptRelease(ptr<const Map> map) noexcept
+{
+    if (!_options.SampleBeforeScriptRelease || !_options.IncludeBoundaries || !HasDeferredSamples()) {
+        return;
+    }
+
+    safe_call([this, map] {
+        scope_fail fail {[this]() noexcept { Fail(); }};
+        CoveredCopy state {};
+        auto frame {TryCopyCovered(map, state, true)};
+
+        if (!frame || !state.Request) {
+            return;
+        }
+
+        if (!_delivery.try_lock()) {
+            return;
+        }
+
+        // Release before reporting a callback failure. Fail() serializes the stop on the same mutex
+        {
+            scope_fail unlock {[this]() FO_TSA_RELEASE(_delivery) noexcept { _delivery.unlock(); }};
+            DeliverCovered(*frame, state.Request);
+        }
+
+        _delivery.unlock();
+    });
+}
+
 void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept
 {
     if (_options.IncludeBoundaries && _active) {
@@ -367,6 +397,32 @@ auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapScen
         return std::nullopt;
     }
 
+    CoveredCopy state {};
+    auto frame {TryCopyCovered(map, state, false)};
+
+    if (!frame) {
+        return std::nullopt;
+    }
+
+    if (!_delivery.try_lock()) {
+        return std::nullopt;
+    }
+
+    nanotime stamp {nanotime::now()};
+    bool accepted {CommitSupplement(frame->MapId, state, stamp)};
+    _delivery.unlock();
+
+    if (!accepted) {
+        return std::nullopt;
+    }
+
+    frame->CaptureToHandoff = stamp - frame->Time;
+    frame->Time = stamp;
+    return frame;
+}
+
+auto MapSceneRecorder::TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bool deferred) -> optional<MapSceneFrame>
+{
     auto owner {map->GetEntityLock()};
 
     if (!owner || !owner->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying() || !map->_sceneStarted.load(std::memory_order_acquire)) {
@@ -375,14 +431,12 @@ auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapScen
 
     ident_t id {map->GetId()};
     hstring proto {map->GetProtoId()};
-    Supplement state {};
 
-    // Only the two no-throw bookkeeping steps touch the delivery mutex. Never wait for a competing handoff
     if (!_delivery.try_lock()) {
         return std::nullopt;
     }
 
-    bool prepared {PrepareSupplement(id, proto, state)};
+    bool prepared {PrepareCoveredCopy(id, proto, state, deferred)};
     _delivery.unlock();
 
     if (!prepared) {
@@ -399,38 +453,38 @@ auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapScen
         !map->_sceneStarted.load(std::memory_order_acquire) || map->GetId() != id || map->GetProtoId() != proto || map->GetLocId() != frame.LocationId) {
         return std::nullopt;
     }
-    if (!_delivery.try_lock()) {
-        return std::nullopt;
-    }
 
-    nanotime stamp {nanotime::now()};
-    bool accepted {CommitSupplement(id, state, stamp)};
-    _delivery.unlock();
-
-    if (!accepted) {
-        return std::nullopt;
-    }
-
-    frame.CaptureToHandoff = stamp - frame.Time;
-    frame.Time = stamp;
     return frame;
 }
 
-bool MapSceneRecorder::PrepareSupplement(ident_t id, hstring proto, Supplement& state) const noexcept
+bool MapSceneRecorder::PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy& state, bool deferred) const noexcept
 {
-    auto last {_lastCopy.find(id)};
-
-    if (!_active || last == _lastCopy.end() || nanotime::now() - last->second < _options.SupplementAfter) {
+    if (!_active) {
         return false;
     }
 
-    // A pending request stays pending. A completed request belongs to the sampler until acknowledged
+    // A completed request belongs to the sampler until acknowledged
     if (auto request {_requests.find(id)}; request != _requests.end()) {
         if (!request->second) {
             return false;
         }
 
         state.Request = request->second;
+    }
+
+    if (deferred) {
+        if (!state.Request) {
+            return false;
+        }
+    }
+    else {
+        auto last {_lastCopy.find(id)};
+
+        if (last == _lastCopy.end() || nanotime::now() - last->second < _options.SupplementAfter) {
+            return false;
+        }
+
+        state.Previous = last->second;
     }
 
     if (_options.AllowViewCritter && _options.AllowViewItem) {
@@ -444,11 +498,10 @@ bool MapSceneRecorder::PrepareSupplement(ident_t id, hstring proto, Supplement& 
         state.BlockedStatic = layer->second;
     }
 
-    state.Previous = last->second;
     return true;
 }
 
-bool MapSceneRecorder::CommitSupplement(ident_t id, const Supplement& state, nanotime stamp) noexcept
+bool MapSceneRecorder::CommitSupplement(ident_t id, const CoveredCopy& state, nanotime stamp) noexcept
 {
     auto last {_lastCopy.find(id)};
 
@@ -546,6 +599,12 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment, 
     // Independent maps can finish copying in any order. Stamp a covered observation at handoff
     // and serialize only the consumer, never the walk over entities
     scoped_lock lock {_delivery};
+    DeliverCovered(frame, request);
+}
+
+void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request)
+{
+    MapSceneMoment moment {frame.Moment};
 
     if (!_active) {
         return;
