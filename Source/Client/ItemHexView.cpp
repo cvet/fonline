@@ -300,7 +300,7 @@ auto ItemHexView::GetGeometryScreenShift() const -> ipos32
 
 auto ItemHexView::GetStrips(mpos hex) const -> vector<ItemStrip>
 {
-    // A sprite that cannot draw a region would be drawn whole once per strip
+    // A sprite that cannot draw a region stays whole and sorts by its own hex
     if (!ItemFootprint::IsCutIntoStrips(*this) || !AtlasSprite::FindRegionDrawable(GetSprite())) {
         return {};
     }

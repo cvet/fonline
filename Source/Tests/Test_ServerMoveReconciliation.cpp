@@ -3467,6 +3467,25 @@ TEST_CASE("ServerMapTriggerFollowsMultihexFootprint")
         entities.emplace_back(make_trigger(trigger_case.Hex, trigger_case.Counts, "CommitTrigger", next_variant++));
     }
 
+    // The same placements distinguish an item crossing from an interior step across a linked group
+    auto per_item {safe_alloc::make_shared<MultihexTriggerCounts>()};
+    auto per_step {safe_alloc::make_shared<MultihexTriggerCounts>()};
+    auto mesh_steps {safe_alloc::make_shared<MultihexTriggerCounts>()};
+
+    for (mpos hex : {from_hex, to_hex}) {
+        auto individual {make_trigger(hex, per_item, "CommitTrigger", 100)};
+        auto grouped {make_trigger(hex, per_step, "CommitTrigger", 100)};
+        REQUIRE(individual->GetTriggerPolicy() == TriggerPolicyType::GroupBoundary);
+        individual->SetTriggerPolicy(TriggerPolicyType::ItemBoundary);
+        grouped->SetTriggerPolicy(TriggerPolicyType::EachStep);
+        entities.emplace_back(individual);
+        entities.emplace_back(grouped);
+    }
+
+    auto mesh {make_trigger(to_hex, mesh_steps, "MultihexTrigger", 100)};
+    mesh->SetTriggerPolicy(TriggerPolicyType::EachStep);
+    entities.emplace_back(mesh);
+
     // A two-hex trigger is entered once any of its hexes lands under the footprint and left only when no hex remains
     struct SpanningCase
     {
@@ -3622,6 +3641,27 @@ TEST_CASE("ServerMapTriggerFollowsMultihexFootprint")
         CHECK(trigger_case.Counts->Entered.load() == trigger_case.ExpectedEntered);
         CHECK(trigger_case.Counts->Exited.load() == trigger_case.ExpectedExited);
     }
+
+    CHECK(per_item->Entered.load() == (multihex == 0 ? 1u : 0u));
+    CHECK(per_item->Exited.load() == (multihex == 0 ? 1u : 0u));
+    CHECK(per_step->Entered.load() == 1u);
+    CHECK(per_step->Exited.load() == 0u);
+    CHECK(mesh_steps->Entered.load() == 1u);
+    CHECK(mesh_steps->Exited.load() == 0u);
+
+    map->VerifyTrigger(cr, to_hex, to_hex, mdir {});
+    CHECK(per_step->Entered.load() == 1u);
+    CHECK(mesh_steps->Entered.load() == 1u);
+
+    mpos mesh_end {step_by(to_hex, hdir::NorthEast, 1)};
+    map->VerifyTrigger(cr, to_hex, mesh_end, mdir {hdir::NorthEast});
+    CHECK(mesh_steps->Entered.load() == 2u);
+    CHECK(mesh_steps->Exited.load() == 0u);
+
+    map->VerifyTrigger(cr, mesh_end, far_hex, mdir {hdir::East});
+    CHECK(mesh_steps->Entered.load() == 2u);
+    CHECK(mesh_steps->Exited.load() == 1u);
+    CHECK(per_step->Exited.load() == 1u);
 
     server->CrMngr.DestroyCritter(cr);
     server->MapMngr.DestroyLocation(location);

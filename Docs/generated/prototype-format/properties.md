@@ -273,6 +273,9 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-tilelayer-b2f79c3759"></a>
 - [`entry-prototype-format-property-item-tilelayer-b2f79c3759`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-tilelayer-b2f79c3759)
 
+<a id="entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e"></a>
+- [`entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e)
+
 <a id="entry-prototype-format-property-item-triggerscript-84ffc5e053"></a>
 - [`entry-prototype-format-property-item-triggerscript-84ffc5e053`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-triggerscript-84ffc5e053)
 

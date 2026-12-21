@@ -895,6 +895,14 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
         }
 
         [[fallthrough]];
+    case const_hash("Render.ModelDirectDraw"):
+        FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31");
+
+        if (setting_name == "Render.ModelDirectDraw") {
+            throw SettingsException("Map 3D models always render as cached atlas sprites, remove the setting", setting_name);
+        }
+
+        [[fallthrough]];
     default:
         _customSettings[setting_name] = any_t(string(value));
         _settingValues[setting_name] = string(value);

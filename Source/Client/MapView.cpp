@@ -4,10 +4,12 @@
 #include "MapView.h"
 
 #include "Client.h"
+#include "DefaultSprites.h"
 #include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "ResourceDefaults.h"
+#include "SpriteGeometry.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -2978,12 +2980,6 @@ void MapView::DrawMap()
             _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
 
             // Other sprites, with fog layers interleaved by their draw order
-#if FO_ENABLE_3D
-            if (_engine->Settings->Render.ModelDirectDraw) {
-                PrepareCritterSceneFrames(draw_area);
-            }
-#endif
-
             _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
             DrawSpritesWithFog(draw_area);
             _engine->OnRenderMap_AfterSprites.Fire(this, draw_area);
@@ -3109,35 +3105,6 @@ void MapView::DrawSpritesWithFog(const irect32& draw_area)
             _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, static_cast<DrawOrderType>(sprite_segment_begin), segment.To, day_color, segment.Effect);
         }
     }
-}
-
-void MapView::PrepareCritterSceneFrames(const irect32& draw_area)
-{
-#if FO_ENABLE_3D
-    FO_TRACE_ZONE(Model);
-
-    for (auto& cr : _critters) {
-        if (!cr->IsMapSpriteValid()) {
-            continue;
-        }
-
-        auto mspr {cr->GetMapSprite()};
-        auto spr {mspr->GetSprite()};
-        auto model {cr->GetModel()};
-
-        if (!model || !spr->IsDirectDraw() || !_engine->SprMngr.GetMapSpriteDrawRect(mspr, draw_area)) {
-            continue;
-        }
-
-        // An animation callback may replace the model while it poses; the sprite owns the posing instance
-        auto sprite_owner {spr->shared_from_this()};
-        ignore_unused(sprite_owner);
-
-        (void)model->PrepareSceneFrame(_engine->Settings->Render.ModelProjFactor);
-    }
-#else
-    ignore_unused(draw_area);
-#endif
 }
 
 void MapView::DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order)
@@ -4065,6 +4032,50 @@ void MapView::DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex)
     else {
         auto mspr {cr->AddSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
         AddSpriteToChain(field, mspr);
+
+        // A body standing on several hexes is cut into strips, so each column sorts with the row of its front hex
+        if (cr->GetMultihex() > 0 && AtlasSprite::FindRegionDrawable(cr->GetSprite())) {
+            AddBodyStrips(cr, mspr, field, hex);
+        }
+    }
+}
+
+// Column k of the body belongs to the footprint hex nearest to the camera, as sprite geometry strips of items do; all
+// strips keep the critter hex, so light, depth and the entity hex queries stay those of the whole body
+void MapView::AddBodyStrips(ptr<CritterHexView> cr, ptr<MapSprite> origin, ptr<Field> field, mpos hex)
+{
+    int32_t hexes_around {GeometryHelper::HexesInRadius(cr->GetMultihex())};
+    vector<ipos32> raw_hexes {};
+    raw_hexes.reserve(numeric_cast<size_t>(hexes_around));
+
+    for (int32_t i {0}; i < hexes_around; i++) {
+        ipos32 raw_hex {ipos32(hex)};
+        GeometryHelper::MoveHexAroundAwayUnsafe(raw_hex, i);
+        raw_hexes.emplace_back(raw_hex);
+    }
+
+    SpriteGeometryStrips strips {SpriteGeometryHelper::ComputeStrips(raw_hexes)};
+
+    if (strips.Hexes.size() < 2) {
+        return;
+    }
+
+    for (size_t i {0}; i < strips.Hexes.size(); i++) {
+        int32_t left {i == 0 ? std::numeric_limits<int32_t>::min() : strips.Cuts[i - 1]};
+        int32_t right {i + 1 == strips.Hexes.size() ? std::numeric_limits<int32_t>::max() : strips.Cuts[i]};
+        ipos32 raw_sort_hex {raw_hexes[numeric_cast<size_t>(strips.Hexes[i])]};
+        mpos sort_hex {_mapSize.is_valid_pos(raw_sort_hex) ? _mapSize.from_raw_pos(raw_sort_hex) : hex};
+
+        // The strip under the sprite root is the critter sprite itself
+        if (left <= 0 && 0 < right) {
+            origin->SetBodyStrip(left, right, sort_hex);
+            continue;
+        }
+
+        auto strip {cr->AddExtraSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
+        strip->SetBodyStrip(left, right, sort_hex);
+
+        AddSpriteToChain(field, strip);
     }
 }
 
@@ -4191,33 +4202,43 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
     return {};
 }
 
+// A picture cut into strips or ground bands competes through the part drawn at the point
+static auto FindMapSpritePartAt(ptr<const HexView> view, ipos32 map_pos) -> ptr<const MapSprite>
+{
+    auto origin {view->GetMapSprite()};
+    auto extra_sprites {view->GetExtraMapSprites()};
+
+    if ((!origin->GetClipX() && !origin->GetClipY()) || !extra_sprites) {
+        return origin;
+    }
+
+    for (const auto& [mspr, valid] : *extra_sprites) {
+        if (!valid || !mspr) {
+            continue;
+        }
+
+        auto clip_x {mspr->GetClipMapX()};
+        auto clip_y {mspr->GetClipMapY()};
+
+        if (clip_x && (map_pos.x < clip_x->first || map_pos.x >= clip_x->second)) {
+            continue;
+        }
+        if (clip_y && (map_pos.y < clip_y->first || map_pos.y >= clip_y->second)) {
+            continue;
+        }
+
+        return mspr.as_ptr();
+    }
+
+    // The point inside the origin part, or beside the picture such as inside the click tolerance, keeps the origin
+    return origin;
+}
+
 auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
 {
     FO_TRACE_ZONE(Map);
 
     ipos32 pos {ScreenToMapPos(screen_pos)};
-
-    auto find_ground_band_at {[](ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite> {
-        auto origin {view->GetMapSprite()};
-        auto extra_sprites {view->GetExtraMapSprites()};
-
-        if (!origin->GetClipY() || !extra_sprites) {
-            return origin;
-        }
-
-        for (const auto& [mspr, valid] : *extra_sprites) {
-            if (!valid || !mspr) {
-                continue;
-            }
-
-            if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
-                return mspr.as_ptr();
-            }
-        }
-
-        // A point beside the picture, such as one inside the click tolerance, keeps the origin band
-        return origin;
-    }};
 
     nptr<CritterHexView> best {nullptr};
     nptr<const MapSprite> best_mspr {nullptr};
@@ -4233,8 +4254,7 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t 
             continue;
         }
 
-        // A flattened critter competes through the ground band under the point, which is the one drawn there
-        auto mspr {find_ground_band_at(cr, pos.y)};
+        auto mspr {FindMapSpritePartAt(cr, pos)};
         int64_t sort_value {safe_numeric_cast<int64_t>(mspr->GetSortValue())};
 
         if (sort_value <= best_sort) {
@@ -4269,7 +4289,7 @@ auto MapView::GetCrittersAtScreen(ipos32 screen_pos, int32_t extra_range) -> vec
         }
     }
 
-    std::ranges::stable_sort(hits, std::ranges::greater {}, [](ptr<CritterHexView> cr) { return cr->GetMapSprite()->GetSortValue(); });
+    std::ranges::stable_sort(hits, std::ranges::greater {}, [pos](ptr<CritterHexView> cr) { return FindMapSpritePartAt(cr, pos)->GetSortValue(); });
     return hits;
 }
 

@@ -1952,6 +1952,16 @@ TEST_CASE("ResourcesDirectoryReplacesRoleSpecificDirectories")
     CHECK_THROWS_AS(settings.SetSettingValue("Baking.ServerResources", "OtherResources"), SettingsException);
 }
 
+TEST_CASE("RemovedModelDirectDrawIsRefusedInsteadOfBecomingACustomSetting")
+{
+    auto settings {GlobalSettings(false)};
+
+    FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31");
+    CHECK_THROWS_AS(settings.SetSettingValue("Render.ModelDirectDraw", "False"), SettingsException);
+    CHECK_THROWS_AS(settings.SetSettingValue("Render.ModelDirectDraw", "True"), SettingsException);
+    CHECK_FALSE(settings.FindCustomSetting("Render.ModelDirectDraw"));
+}
+
 TEST_CASE("ResourceBootstrapDoesNotReadClientDistribution")
 {
     string root {MakeTempSettingsDir("resource_bootstrap")};

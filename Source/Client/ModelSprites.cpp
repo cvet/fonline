@@ -7,7 +7,6 @@
 
 #include "Application.h"
 #include "EngineBase.h"
-#include "Geometry.h"
 #include "ModelInstance.h"
 #include "ModelManager.h"
 
@@ -114,42 +113,22 @@ auto ModelSprite::GetViewSize() const -> optional<irect32>
     };
 }
 
-auto ModelSprite::IsDirectDraw() const -> bool
-{
-    return _factory->_settings->Render.ModelDirectDraw;
-}
-
-auto ModelSprite::FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t
+// The model lights its whole logical frame, so the colors of a picture column stay put while the crop follows the pose
+auto ModelSprite::GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>
 {
     FO_STRONG_ASSERT(_frameSize.width > 0 && _frameSize.height > 0 && _cropRect.x >= 0 && _cropRect.y >= 0 && _cropRect.width > 0 && _cropRect.height > 0 && numeric_cast<int64_t>(_cropRect.x) + _cropRect.width <= _frameSize.width && numeric_cast<int64_t>(_cropRect.y) + _cropRect.height <= _frameSize.height, "Model sprite crop is outside the logical frame", _cropRect, _frameSize);
 
     isize32 lighting_size {_model->GetLightingSize()};
     FO_STRONG_ASSERT(lighting_size.width > 0, "Model sprite lighting frame width must be positive", lighting_size.width);
 
-    uint32_t color_width {numeric_cast<uint32_t>(lighting_size.width)};
-    ucolor color_left {std::get<0>(colors)};
-    ucolor color_right {std::get<1>(colors)};
-    auto interpolate_color {[color_width, color_left, color_right](int64_t source_x) noexcept -> ucolor {
-        uint32_t color_x {numeric_cast<uint32_t>(std::clamp<int64_t>(source_x, 0, color_width))};
-        auto interpolate_component {[color_x, color_width](uint8_t left_component, uint8_t right_component) noexcept -> uint8_t {
-            uint32_t weighted {numeric_cast<uint32_t>(left_component) * (color_width - color_x) + numeric_cast<uint32_t>(right_component) * color_x};
-            return numeric_cast<uint8_t>((weighted + color_width / 2) / color_width);
-        }};
+    // The lighting frame is centered in the logical frame, where the picture starts at the crop column
+    int32_t span_left {_frameSize.width / 2 - lighting_size.width / 2 - _cropRect.x};
+    return InterpolateSpanColors(left, right, span_left, lighting_size.width, colors);
+}
 
-        return {
-            interpolate_component(color_left.comp.r, color_right.comp.r),
-            interpolate_component(color_left.comp.g, color_right.comp.g),
-            interpolate_component(color_left.comp.b, color_right.comp.b),
-            interpolate_component(color_left.comp.a, color_right.comp.a),
-        };
-    }};
-
-    int64_t lighting_origin {numeric_cast<int64_t>(lighting_size.width) / 2};
-    int64_t frame_origin {numeric_cast<int64_t>(_frameSize.width) / 2};
-    int64_t crop_left {lighting_origin + _cropRect.x - frame_origin};
-    ucolor crop_color_left {interpolate_color(crop_left)};
-    ucolor crop_color_right {interpolate_color(crop_left + _cropRect.width)};
-    return AtlasSprite::FillData(dbuf, pos, {crop_color_left, crop_color_right});
+auto ModelSprite::FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t
+{
+    return AtlasSprite::FillData(dbuf, pos, GetSpanColors(0, _size.width, colors));
 }
 
 void ModelSprite::Prewarm()
@@ -182,9 +161,8 @@ void ModelSprite::Stop()
 auto ModelSprite::Update() -> bool
 {
     _model->PrepareFrameLayout();
-    bool direct_draw {IsDirectDraw()};
 
-    if (_model->NeedForceDraw() || (!direct_draw && _model->NeedDraw())) {
+    if (_model->NeedForceDraw() || _model->NeedDraw()) {
         DrawToAtlas();
     }
 
@@ -215,17 +193,6 @@ void ModelSprite::DrawToAtlas()
     _hitMask.MarkStale();
 }
 
-void ModelSprite::DrawInScene(fpos32 scene_pos, float32_t depth) const
-{
-    const auto& settings {*_factory->_settings};
-    mat44 scene_ortho {_sprMngr->GetRender().GetProjMatrix()};
-    mat44 cam_view {GeometryHelper::MakeMapCameraView(settings.Geometry.MapCameraAngle, 0.0f, fpos32 {0.0f, 0.0f}, 1.0f)};
-    mat44 proj_base {scene_ortho * cam_view};
-    mat44 proj {GeometryHelper::MakeMapAnchoredProj(proj_base, scene_ortho, scene_pos, depth)};
-
-    _model->DrawInScene(proj, settings.Render.ModelProjFactor);
-}
-
 void ModelSprite::SetupFrame(isize32 frame_size)
 {
     FO_VERIFY_AND_THROW(frame_size.width > 0, "Frame width must be positive", frame_size.width);
@@ -248,10 +215,6 @@ auto ModelSprite::PrepareFrameCrop(isize32 frame_size, optional<ModelSpriteBound
 {
     FO_VERIFY_AND_THROW(frame_size.width > 0, "Frame width must be positive", frame_size.width);
     FO_VERIFY_AND_THROW(frame_size.height > 0, "Frame height must be positive", frame_size.height);
-
-    if (IsDirectDraw()) {
-        bounds.reset();
-    }
 
     irect32 full_frame_crop {0, 0, frame_size.width, frame_size.height};
     irect32 normalized_crop {full_frame_crop};
@@ -346,11 +309,7 @@ ModelSpriteFactory::ModelSpriteFactory(ptr<SpriteManager> spr_mngr, ptr<Resource
     _modelMngr {safe_alloc::make_unique<ModelManager>(
         settings, res_mngr->GetResources(), engine_metadata, effect_mngr, &spr_mngr->GetRender(), game_time, anim_name_resolver, //
         [this, engine_metadata](string_view path) mutable FO_DEFERRED { return LoadTexture(engine_metadata->Hashes.to_hashed_string(path)); }, //
-        [spr_mngr]() mutable FO_DEFERRED { return spr_mngr->IsDrawWireframe(); }, //
-        [spr_mngr]() mutable FO_DEFERRED {
-            nptr<const RenderTexture> texture {spr_mngr->AcquireSceneBackground()};
-            return ParticleSceneBackgroundResult {.State = texture ? ParticleSceneBackgroundState::Available : ParticleSceneBackgroundState::Unavailable, .Texture = texture};
-        })}
+        [spr_mngr]() mutable FO_DEFERRED { return spr_mngr->IsDrawWireframe(); })}
 {
 }
 

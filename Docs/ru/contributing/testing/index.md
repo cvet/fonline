@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"e452eb541ba0bb809d6c5c58fb818f91052139c131b5ad69f746f9486c2e9fe6"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"668e4b0740dac9ba5684a7231df6277d3903fb353252513574dbfab7636c79f4"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -344,7 +344,11 @@ Engine/BuildTools/validate.sh unit-tests-san-thread     # ThreadSanitizer
 ```
 
 Workflow `validate.yml` выполняет их матрицей `unit-tests-sanitizers`; все четыре
-ветки блокирующие. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
+ветки блокирующие. Раз в минуту каждая ветка печатает строку `[heartbeat]` с расходом
+памяти и диска runner-а и последней строкой журнала unit-тестов. Hosted runner, погибший
+от нехватки памяти или диска, сообщает только `The runner has received a shutdown signal`
+и теряет файловый журнал, поэтому эти строки показывают последнее состояние ресурсов и то,
+до какого места дошли тесты. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
 инструментированных `libc++`, `libc++abi`, `libunwind` и передает
 `FO_MSAN_LIBCXX_ROOT`. Узкий libunwind ignorelist не дает unwinding-у исключений
 самому срабатывать на ABI snapshots. Native stack capture и crash handlers

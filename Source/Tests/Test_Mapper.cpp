@@ -1589,7 +1589,7 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
 #endif
 
     // The viewer lays its controls out in child windows, so each press is addressed to the owning child
-    for (string_view toggle : {"Direct draw", "Root", "Name level", "Draw rect", "View rect"}) {
+    for (string_view toggle : {"Root", "Name level", "Draw rect", "View rect"}) {
         INFO(toggle);
         REQUIRE(ImGuiTestHarness::ActivateChildItem("Animation Viewer", {"Preview"}, toggle));
 
@@ -1679,9 +1679,9 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
     REQUIRE_NOTHROW(particle_viewer.SaveSettings());
 
 #if FO_SPARK_PARTICLES || FO_EFFEKSEER_PARTICLES
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 9);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 8);
 #else
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 9);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 8);
 #endif
 }
 

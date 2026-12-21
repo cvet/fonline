@@ -246,7 +246,10 @@ Engine/BuildTools/validate.sh unit-tests-san-thread     # ThreadSanitizer
 ```
 
 The `validate.yml` workflow runs these as a `unit-tests-sanitizers` matrix job.
-ASan/MSan/UBSan/TSan are blocking legs. The `unit-tests-san-memory` validator prepares
+ASan/MSan/UBSan/TSan are blocking legs. Every minute each leg prints a `[heartbeat]` line with
+the runner's memory and disk use and the newest line of the unit-test log. A hosted runner that
+dies under memory or disk pressure reports only `The runner has received a shutdown signal` and
+discards the file log, so these lines show the last resource state and how far the tests got. The `unit-tests-san-memory` validator prepares
 `Workspace/msan-libcxx` by building LLVM's `libc++`, `libc++abi`, and `libunwind`
 with MSan instrumentation, then configures `San_Memory` with `FO_MSAN_LIBCXX_ROOT`.
 The runtime build applies a narrow libunwind ignorelist so C++ exception and

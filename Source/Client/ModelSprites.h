@@ -54,8 +54,7 @@ public:
     [[nodiscard]] auto IsHitTest(ipos32 pos) const -> bool override;
     [[nodiscard]] auto GetViewSize() const -> optional<irect32> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return false; }
-    [[nodiscard]] auto IsDirectDraw() const -> bool override;
-    [[nodiscard]] auto IsRegionDrawable() const -> bool override { return false; }
+    [[nodiscard]] auto GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor> override;
     [[nodiscard]] auto GetModel() -> ptr<ModelInstance>;
     [[nodiscard]] auto IsPlaying() const -> bool override;
 
@@ -67,7 +66,6 @@ public:
     auto Update() -> bool override;
     void SetSize(isize32 size);
     void DrawToAtlas();
-    void DrawInScene(fpos32 scene_pos, float32_t depth) const override;
 
 private:
     struct PreparedFrameCrop
