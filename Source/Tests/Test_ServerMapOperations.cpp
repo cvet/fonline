@@ -557,6 +557,154 @@ TEST_CASE("MapSceneSkipsRegistrationUntilInitialBoundary")
     }
 }
 
+TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheSampler")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    auto other {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Map> sibling {other->GetMaps().front()};
+    auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto context {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 2> cover {map, sibling};
+    context->SyncEntities(cover);
+    REQUIRE(context->ValidateAccess(map));
+    REQUIRE(context->ValidateAccess(sibling));
+
+    MapSceneOptions fresh {};
+    fresh.IncludeBoundaries = true;
+    fresh.SupplementAfter = std::chrono::hours {1};
+    MapSceneRecorder recent {std::move(fresh), [](MapSceneFrame&&) { return true; }};
+    recent.RecordBoundary(map, MapSceneMoment::Create);
+    CHECK_FALSE(recent.TryCopyStaleScene(map));
+
+    ident_t id {map->GetId()};
+    std::atomic_bool delivering {};
+    std::atomic_bool release {};
+    std::atomic_bool exhausted {};
+    vector<MapSceneFrame> scheduled {};
+    vector<ident_t> missed {};
+    MapSceneOptions options {};
+    options.IncludeBoundaries = true;
+    options.SupplementAfter = std::chrono::nanoseconds {1};
+    options.AllowViewCritter = [](ptr<const Critter>) { return false; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+    options.OnMissedSample = [&missed](ident_t map_id, nanotime) { missed.emplace_back(map_id); };
+    MapSceneRecorder observer {std::move(options), [&](MapSceneFrame&& frame) {
+        if (frame.MapId == id) {
+            scheduled.emplace_back(std::move(frame));
+        }
+        else {
+            delivering = true;
+            nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {5}}};
+
+            while (!release && nanotime::now() < deadline) {
+                std::this_thread::yield();
+            }
+
+            exhausted = !release;
+        }
+
+        return true;
+    }};
+
+    REQUIRE_FALSE(observer.TryCopyStaleScene(map));
+    observer.RecordBoundary(map, MapSceneMoment::Create);
+    REQUIRE(scheduled.size() == 1);
+    context->Release();
+    REQUIRE_FALSE(observer.TryCopyStaleScene(map));
+    context->SyncEntity(map);
+
+    // Keep the delivery lock busy on a different map. An accidental wait must fail without hanging the suite
+    {
+        std::jthread owner {[&] { (void)observer.TrySample(sibling, true); }};
+        nanotime ready_by {nanotime::now() + timespan {std::chrono::seconds {3}}};
+
+        while (!delivering && nanotime::now() < ready_by) {
+            std::this_thread::yield();
+        }
+
+        REQUIRE(delivering.load());
+        auto extra {observer.TryCopyStaleScene(map)};
+        release = true;
+        owner.join();
+        CHECK_FALSE(extra);
+        CHECK_FALSE(exhausted.load());
+    }
+
+    std::atomic_bool stopping {};
+    WorkerPool sampler {"SceneSampler", 1, &stopping};
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, false));
+    REQUIRE(observer.HasDeferredSamples());
+    auto while_busy {observer.TryCopyStaleScene(map)};
+    REQUIRE(while_busy.has_value());
+    CHECK(while_busy->MapId == id);
+    CHECK(scheduled.size() == 1);
+    CHECK(observer.HasDeferredSamples());
+    CHECK(observer.GetJobSampleCount() == 0);
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, true));
+    REQUIRE(missed == vector<ident_t> {id});
+
+    cr->SetScaleFactor(1200);
+    optional<MapSceneFrame> extra {};
+    {
+        ScopedSyncContext nested {};
+        REQUIRE(nested.GetContext().IsEmpty());
+        REQUIRE_NOTHROW(cr->ValidateAccess());
+        extra = observer.TryCopyStaleScene(map);
+        CHECK(nested.GetContext().IsEmpty());
+    }
+
+    CHECK(context->ValidateAccess(map));
+    REQUIRE(extra.has_value());
+    CHECK(extra->MapId == id);
+    CHECK(extra->Time > scheduled.front().Time);
+    CHECK(extra->CaptureToHandoff >= timespan::zero);
+    CHECK(extra->HasView);
+    REQUIRE(extra->Critters.size() == 1);
+    CHECK(extra->Critters.front().Blocked);
+    cr->SetScaleFactor(1300);
+    CHECK(extra->Critters.front().ScaleFactor == 1200);
+    CHECK(scheduled.size() == 1);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    CHECK(observer.GetJobSampleCount() == 0);
+
+    // A real subsequent request must still reach the owner and be acknowledged exactly once
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, false));
+    REQUIRE(observer.TryCopyStaleScene(map).has_value());
+    REQUIRE(observer.HasDeferredSamples());
+    observer.CompleteDeferredSample(map);
+    CHECK_FALSE(observer.HasDeferredSamples());
+    CHECK_FALSE(observer.TryCopyStaleScene(map));
+    REQUIRE(SampleMapOnWorker(sampler, context, map, observer, true));
+    CHECK(observer.GetJobSampleCount() == 1);
+    CHECK(observer.GetDeferredSampleCount() == 2);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    REQUIRE(scheduled.size() == 2);
+    REQUIRE(scheduled.back().Critters.size() == 1);
+    CHECK(scheduled.back().Critters.front().ScaleFactor == 1300);
+    observer.RecordBoundary(map, MapSceneMoment::Destroy);
+    CHECK_FALSE(observer.TryCopyStaleScene(map));
+}
+
 TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCycle")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};

@@ -222,6 +222,8 @@ public:
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
     void StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options = {});
     void RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
+    // Inspects this thread's direct lock owners only. Never widens the cover or looks up a world entity
+    auto TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFrame>;
     void PauseSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     void ResumeSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     bool HoldSimulation(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);

@@ -254,6 +254,8 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
     AssertStarterSimulationControl();
     FO_VERIFY_AND_THROW(_startupSimulationPause && _workerPool && !_shutdownInProgress, "Register map scene capture on the starter before resuming the worker pool");
     FO_VERIFY_AND_THROW(consume, "Map scene capture requires a consumer");
+    FO_VERIFY_AND_THROW(options.SupplementAfter == timespan::zero || (options.IncludeBoundaries && options.SupplementAfter >= interval),
+        "Supplemental observations require map boundaries and at least one full sampling interval");
 
     WorkerJobKey key {WorkerJobType::MapScene, 0};
     FO_VERIFY_AND_THROW(!_mapSceneRecorder && !_workerPool->IsKeyActive(key), "Map scene capture is already registered");
@@ -313,6 +315,35 @@ void ServerEngine::RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment mom
     if (_mapSceneRecorder) {
         _mapSceneRecorder->RecordBoundary(map, moment);
     }
+}
+
+auto ServerEngine::TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFrame>
+{
+    if (!map_id || !_mapSceneRecorder || IsSimulationPaused() || IsShutdownInProgress()) {
+        return std::nullopt;
+    }
+
+    // A nested script may borrow an outer map lock on the same thread. Descendant holds do not cover a map
+    for (auto context {SyncContext::GetCurrentOnThisThread()}; context; context = context->_previousContext) {
+        for (auto& owner : context->_heldLockOwners) {
+            if (owner->GetId() != map_id || owner->GetEngine() != this) {
+                continue;
+            }
+
+            if (auto map {owner.as_ptr().dyn_cast<Map>()}) {
+                auto pin {map.hold_ref()};
+                auto frame {_mapSceneRecorder->TryCopyStaleScene(pin.as_ptr())};
+
+                if (IsSimulationPaused() || IsShutdownInProgress()) {
+                    return std::nullopt;
+                }
+
+                return frame;
+            }
+        }
+    }
+
+    return std::nullopt;
 }
 
 auto ServerEngine::InitHealthFileJob() -> std::optional<timespan>

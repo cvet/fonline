@@ -31,6 +31,8 @@ struct MapSceneOptions
     function<bool(ptr<const Item>)> AllowViewItem {};
     function<void()> OnFailure {};
     function<void(ident_t, nanotime)> OnMissedSample {};
+    // Positive only for boundary recorders with nonblocking view predicates
+    timespan SupplementAfter {};
 };
 
 struct MapSceneEquipment
@@ -139,7 +141,19 @@ public:
     void CompleteDeferredSample(ptr<Map> map) noexcept;
     void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
 
+    // Detached observation under the caller's exclusive cover. Does not publish or acknowledge a periodic request
+    auto TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>;
+
 private:
+    struct Supplement
+    {
+        nanotime Previous {};
+        optional<uint64_t> Request {};
+        shared_ptr<const vector<ident_t>> BlockedStatic {};
+    };
+
+    bool PrepareSupplement(ident_t id, hstring proto, Supplement& state) const noexcept FO_TSA_REQUIRES(_delivery);
+    bool CommitSupplement(ident_t id, const Supplement& state, nanotime stamp) noexcept FO_TSA_REQUIRES(_delivery);
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
     auto RecordSample(ptr<Map> map) -> bool;
     auto OnBusyMap(ident_t map_id, bool last_attempt) -> bool;
@@ -150,7 +164,9 @@ private:
     MapSceneOptions _options;
     function<bool(MapSceneFrame&&)> _consume;
     mutex _delivery {};
-    unordered_map<hstring, vector<ident_t>> _blockedStatic FO_TSA_GUARDED_BY(_delivery) {};
+    unordered_map<hstring, shared_ptr<const vector<ident_t>>> _blockedStatic FO_TSA_GUARDED_BY(_delivery) {};
+    // A copy cooldown, not a receipt for downstream admission, persistence or delivery
+    unordered_map<ident_t, nanotime> _lastCopy FO_TSA_GUARDED_BY(_delivery) {};
 
     // Retain a completed entry until the sampler acknowledges it. A later cycle has its own request number
     unordered_map<ident_t, optional<uint64_t>> _requests FO_TSA_GUARDED_BY(_delivery) {};

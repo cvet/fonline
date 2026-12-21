@@ -359,6 +359,113 @@ void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment)
     }
 }
 
+auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>
+{
+    FO_TRACE_ZONE(Entity);
+
+    if (_options.SupplementAfter <= timespan::zero || !_options.IncludeBoundaries || !_active) {
+        return std::nullopt;
+    }
+
+    auto owner {map->GetEntityLock()};
+
+    if (!owner || !owner->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying() || !map->_sceneStarted.load(std::memory_order_acquire)) {
+        return std::nullopt;
+    }
+
+    ident_t id {map->GetId()};
+    hstring proto {map->GetProtoId()};
+    Supplement state {};
+
+    // Only the two no-throw bookkeeping steps touch the delivery mutex. Never wait for a competing handoff
+    if (!_delivery.try_lock()) {
+        return std::nullopt;
+    }
+
+    bool prepared {PrepareSupplement(id, proto, state)};
+    _delivery.unlock();
+
+    if (!prepared) {
+        return std::nullopt;
+    }
+
+    MapSceneFrame frame {CaptureMapSceneInstance(map, _options)};
+
+    if (state.BlockedStatic) {
+        frame.BlockedStaticItems = *state.BlockedStatic;
+    }
+
+    if (map->GetEntityLock() != owner || !owner->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying() ||
+        !map->_sceneStarted.load(std::memory_order_acquire) || map->GetId() != id || map->GetProtoId() != proto || map->GetLocId() != frame.LocationId) {
+        return std::nullopt;
+    }
+    if (!_delivery.try_lock()) {
+        return std::nullopt;
+    }
+
+    nanotime stamp {nanotime::now()};
+    bool accepted {CommitSupplement(id, state, stamp)};
+    _delivery.unlock();
+
+    if (!accepted) {
+        return std::nullopt;
+    }
+
+    frame.CaptureToHandoff = stamp - frame.Time;
+    frame.Time = stamp;
+    return frame;
+}
+
+bool MapSceneRecorder::PrepareSupplement(ident_t id, hstring proto, Supplement& state) const noexcept
+{
+    auto last {_lastCopy.find(id)};
+
+    if (!_active || last == _lastCopy.end() || nanotime::now() - last->second < _options.SupplementAfter) {
+        return false;
+    }
+
+    // A pending request stays pending. A completed request belongs to the sampler until acknowledged
+    if (auto request {_requests.find(id)}; request != _requests.end()) {
+        if (!request->second) {
+            return false;
+        }
+
+        state.Request = request->second;
+    }
+
+    if (_options.AllowViewCritter && _options.AllowViewItem) {
+        auto layer {_blockedStatic.find(proto)};
+
+        if (layer == _blockedStatic.end()) {
+            return false;
+        }
+
+        // Pin only immutable storage. The potentially allocating vector copy happens after unlocking
+        state.BlockedStatic = layer->second;
+    }
+
+    state.Previous = last->second;
+    return true;
+}
+
+bool MapSceneRecorder::CommitSupplement(ident_t id, const Supplement& state, nanotime stamp) noexcept
+{
+    auto last {_lastCopy.find(id)};
+
+    if (!_active || last == _lastCopy.end() || last->second != state.Previous) {
+        return false;
+    }
+
+    auto request {_requests.find(id)};
+
+    if (request == _requests.end() ? state.Request.has_value() : !request->second || request->second != state.Request) {
+        return false;
+    }
+
+    last->second = stamp;
+    return true;
+}
+
 auto MapSceneRecorder::Capture(ptr<const Map> map) -> MapSceneFrame
 {
     MapSceneFrame frame {CaptureMapSceneInstance(map, _options)};
@@ -367,20 +474,27 @@ auto MapSceneRecorder::Capture(ptr<const Map> map) -> MapSceneFrame
         return frame;
     }
 
+    shared_ptr<const vector<ident_t>> layer {};
     {
         scoped_lock lock {_delivery};
 
         if (auto it {_blockedStatic.find(frame.MapProto)}; it != _blockedStatic.end()) {
-            frame.BlockedStaticItems = it->second;
-            return frame;
+            layer = it->second;
         }
+    }
+
+    if (layer) {
+        frame.BlockedStaticItems = *layer;
+        return frame;
     }
 
     // Different instances share the same immutable base. Never run predicates under the delivery lock
     frame.BlockedStaticItems = CaptureBlockedStaticItems(map, _options);
+    layer = safe_alloc::make_shared<const vector<ident_t>>(frame.BlockedStaticItems);
+
     {
         scoped_lock lock {_delivery};
-        _blockedStatic.try_emplace(frame.MapProto, frame.BlockedStaticItems);
+        _blockedStatic.try_emplace(frame.MapProto, std::move(layer));
     }
 
     return frame;
@@ -455,11 +569,24 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment, 
     frame.CaptureToHandoff = handoff - frame.Time;
     frame.Time = handoff;
 
+    ident_t id {frame.MapId};
+
     if (!_consume(std::move(frame))) {
         _active = false;
+        return;
     }
-    else if (request) {
+
+    if (request) {
         _jobSamples.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    if (_options.SupplementAfter > timespan::zero) {
+        if (moment == MapSceneMoment::Destroy || moment == MapSceneMoment::Final) {
+            _lastCopy.erase(id);
+        }
+        else {
+            _lastCopy.insert_or_assign(id, handoff);
+        }
     }
 }
 
