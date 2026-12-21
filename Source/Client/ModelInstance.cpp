@@ -108,11 +108,7 @@ void ModelInstance::PrewarmParticles()
         return;
     }
 
-    auto has_particles {[](ptr<const ModelInstance> model, const auto& recurse) -> bool { //
-        return !model->_modelParticles.empty() || std::ranges::any_of(model->_children, [&recurse](const auto& child) { return recurse(child.as_ptr(), recurse); });
-    }};
-
-    if (!has_particles(this, has_particles)) {
+    if (!HasParticlesInTree()) {
         return;
     }
 
@@ -148,7 +144,11 @@ void ModelInstance::AddMoveOffset(ipos32 offset)
     vec3 diff {pos - pos_zero};
 
     _moveOffset += diff;
-    RequestRedraw();
+
+    // The map already moves the sprite. Only world-space particles need a new image to compensate for that motion
+    if (HasParticlesInTree()) {
+        RequestRedraw();
+    }
 }
 
 void ModelInstance::SetAnimData(ModelAnimationData& data, bool clear)
@@ -1984,6 +1984,11 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
             _animEventCallback(event.Name, event.Bone);
         }
     }
+}
+
+auto ModelInstance::HasParticlesInTree() const noexcept -> bool
+{
+    return !_modelParticles.empty() || std::ranges::any_of(_children, [](const auto& child) noexcept { return child->HasParticlesInTree(); });
 }
 
 void ModelInstance::InitializePendingParticles()

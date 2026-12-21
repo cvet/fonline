@@ -436,6 +436,9 @@ can therefore refresh in two frames when all poses are due. An actor playing
 a one-shot action uses the action queue even while moving. This cap leaves
 the action queue, player, hovered actors and fixed quality modes unchanged.
 It affects the rendered pose only. Map positions still advance every tick.
+Moving the sprite alone does not force an atlas update. A particle system
+on the model or any of its attachments still requests an immediate redraw
+to compensate for the movement of the emitter in world space.
 
 An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 

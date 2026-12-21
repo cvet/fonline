@@ -230,6 +230,7 @@ private:
     auto TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool;
     void ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale);
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
+    [[nodiscard]] auto HasParticlesInTree() const noexcept -> bool;
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void InvalidateSceneFrame() noexcept;

@@ -2684,6 +2684,11 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
         CHECK(point.y < control->Rect.y + control->Rect.height);
         CHECK(control->RequiredFrameSize.width <= 512);
         CHECK(control->RequiredFrameSize.height <= 512);
+
+        model->ScheduleSprite(2, false);
+        REQUIRE_FALSE(model->NeedForceDraw());
+        model->AddMoveOffset(ipos32 {4, 2});
+        CHECK(model->NeedForceDraw());
     }
 
     SECTION("UnposedRequestWaitsForTheFirstPoseAndThenExpires")
@@ -3467,9 +3472,16 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
     ipos32 pivot {model->GetFramePivot()};
 
     for (int32_t level : {3, 2, 0, 1}) {
+        int32_t previous_quality {model->GetSpriteQuality()};
         model->ScheduleSprite(level, false);
         CHECK_FALSE(model->NeedDraw());
+        model->AddMoveOffset(ipos32 {4, 2});
+        CHECK_FALSE(model->NeedForceDraw());
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == previous_quality);
+
         model->RequestRedraw();
+        model->AddMoveOffset(ipos32 {-4, -2});
         REQUIRE(model->NeedForceDraw());
         REQUIRE_NOTHROW(sprite->Update());
         CHECK(model->GetSpriteQuality() == level);
