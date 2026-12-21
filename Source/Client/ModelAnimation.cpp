@@ -566,7 +566,7 @@ static auto SnapModelAnimationRuntimeSampleTime(float32_t source_time, const_spa
 static auto IsModelAnimationRuntimeJointPresent(const ModelAnimationRuntimeResolvedTrackInput& track, size_t joint) noexcept -> bool;
 static void SampleModelAnimationRuntimeTrack(const ModelAnimationRuntimeResolvedTrackInput& track, ozz::animation::SamplingJob::Context& context, ozz::span<ozz::math::SoaTransform> locals);
 static void BlendModelAnimationRuntimeTracks(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> rest_pose, ozz::span<const ozz::math::SoaTransform> track_locals0, ozz::span<const ozz::math::SoaTransform> track_locals1, ozz::span<ozz::math::SimdFloat4> joint_weights0, ozz::span<ozz::math::SimdFloat4> joint_weights1, ozz::span<ozz::math::SoaTransform> output);
-static void SelectModelAnimationRuntimeMovementPose(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& movement_tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> body_locals, ozz::span<const ozz::math::SoaTransform> movement_locals, ozz::span<ozz::math::SimdFloat4> body_joint_weights, ozz::span<ozz::math::SimdFloat4> movement_joint_weights, ozz::span<ozz::math::SoaTransform> output);
+static void SelectModelAnimationRuntimeJoints(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> fallback, ozz::span<const ozz::math::SoaTransform> source, ozz::span<ozz::math::SoaTransform> output);
 
 class ModelAnimationRuntimeClip::Impl final
 {
@@ -968,8 +968,20 @@ void ModelAnimationRuntimePose::Evaluate(const array<TrackInput, 2>& body_tracks
 
     SampleModelAnimationRuntimeTrack(resolved_movement[0], _impl->_movementContext0, ozz::make_span(_impl->_movementTrackLocals0));
     SampleModelAnimationRuntimeTrack(resolved_movement[1], _impl->_movementContext1, ozz::make_span(_impl->_movementTrackLocals1));
-    BlendModelAnimationRuntimeTracks(resolved_movement, joint_count, ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig).joint_rest_poses(), ozz::make_span(_impl->_movementTrackLocals0), ozz::make_span(_impl->_movementTrackLocals1), ozz::make_span(_impl->_jointWeights0), ozz::make_span(_impl->_jointWeights1), ozz::make_span(_impl->_movementLocals));
-    SelectModelAnimationRuntimeMovementPose(resolved_movement, joint_count, ozz::make_span(_impl->_bodyLocals), ozz::make_span(_impl->_movementLocals), ozz::make_span(_impl->_jointWeights0), ozz::make_span(_impl->_jointWeights1), ozz::make_span(_impl->_finalLocals));
+    auto movement {ozz::make_span(resolved_movement[0].Active ? _impl->_movementTrackLocals0 : _impl->_movementTrackLocals1)};
+
+    if (resolved_movement[0].Active && resolved_movement[1].Active) {
+        BlendModelAnimationRuntimeTracks(resolved_movement, joint_count, ModelAnimationRuntimeAccess::GetSkeleton(*_impl->_rig).joint_rest_poses(), ozz::make_span(_impl->_movementTrackLocals0), ozz::make_span(_impl->_movementTrackLocals1), ozz::make_span(_impl->_jointWeights0), ozz::make_span(_impl->_jointWeights1), ozz::make_span(_impl->_movementLocals));
+        movement = ozz::make_span(_impl->_movementLocals);
+    }
+
+    SelectModelAnimationRuntimeJoints(resolved_movement, joint_count, ozz::make_span(_impl->_bodyLocals), movement, ozz::make_span(_impl->_finalLocals));
+
+    // Keep the final blend normalization even for joints without a movement channel
+    for (auto& local : _impl->_finalLocals) {
+        local.rotation = ozz::math::NormalizeEst(local.rotation);
+    }
+
     ApplyModelAnimationRuntimeProceduralRotations(procedural_rotations, ozz::make_span(_impl->_finalLocals));
     BuildModelMatrices(root_matrix);
 }
@@ -1608,6 +1620,13 @@ static void SampleModelAnimationRuntimeTrack(const ModelAnimationRuntimeResolved
 static void BlendModelAnimationRuntimeTracks(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> rest_pose, ozz::span<const ozz::math::SoaTransform> track_locals0, ozz::span<const ozz::math::SoaTransform> track_locals1, ozz::span<ozz::math::SimdFloat4> joint_weights0, ozz::span<ozz::math::SimdFloat4> joint_weights1, ozz::span<ozz::math::SoaTransform> output)
 {
     FO_STRONG_ASSERT(joint_weights0.size() == rest_pose.size() && joint_weights1.size() == rest_pose.size(), "Animation runtime pose blend-weight buffers have invalid sizes");
+
+    // A sole contributor has full weight wherever its clip and mask provide the joint
+    if (!tracks[0].Active || !tracks[1].Active) {
+        SelectModelAnimationRuntimeJoints(tracks, joint_count, rest_pose, tracks[0].Active ? track_locals0 : track_locals1, output);
+        return;
+    }
+
     bool nearest_transition {tracks[0].Nearest || tracks[1].Nearest};
 
     for (size_t soa_joint {0}; soa_joint < rest_pose.size(); soa_joint++) {
@@ -1728,40 +1747,42 @@ static void BlendModelAnimationRuntimeTracks(const array<ModelAnimationRuntimeRe
     }
 }
 
-static void SelectModelAnimationRuntimeMovementPose(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& movement_tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> body_locals, ozz::span<const ozz::math::SoaTransform> movement_locals, ozz::span<ozz::math::SimdFloat4> body_joint_weights, ozz::span<ozz::math::SimdFloat4> movement_joint_weights, ozz::span<ozz::math::SoaTransform> output)
+static void SelectModelAnimationRuntimeJoints(const array<ModelAnimationRuntimeResolvedTrackInput, 2>& tracks, size_t joint_count, ozz::span<const ozz::math::SoaTransform> fallback, ozz::span<const ozz::math::SoaTransform> source, ozz::span<ozz::math::SoaTransform> output)
 {
-    FO_STRONG_ASSERT(body_joint_weights.size() == body_locals.size() && movement_joint_weights.size() == body_locals.size(), "Animation runtime pose selection-weight buffers have invalid sizes");
+    FO_STRONG_ASSERT(output.size() == fallback.size() && output.size() == source.size(), "Animation runtime pose selection buffers have invalid sizes");
 
-    for (size_t soa_joint {0}; soa_joint < body_locals.size(); soa_joint++) {
-        array<float32_t, 4> body_weights {1.0f, 1.0f, 1.0f, 1.0f};
-        array<float32_t, 4> movement_weights {};
+    if (!tracks[0].Active && !tracks[1].Active) {
+        std::copy(fallback.begin(), fallback.end(), output.begin());
+        return;
+    }
 
-        for (size_t lane {0}; lane < 4; lane++) {
-            size_t joint {soa_joint * 4 + lane};
+    // The overlay is binary per joint. Select complete transforms and leave padding lanes at the fallback
+    for (size_t block {0}; block < output.size(); block++) {
+        array<int32_t, 4> lanes {};
 
-            if (joint < joint_count && (IsModelAnimationRuntimeJointPresent(movement_tracks[0], joint) || IsModelAnimationRuntimeJointPresent(movement_tracks[1], joint))) {
-                body_weights[lane] = 0.0f;
-                movement_weights[lane] = 1.0f;
+        for (size_t lane {0}; lane < lanes.size(); lane++) {
+            size_t joint {block * 4 + lane};
+
+            if (joint < joint_count && (IsModelAnimationRuntimeJointPresent(tracks[0], joint) || IsModelAnimationRuntimeJointPresent(tracks[1], joint))) {
+                lanes[lane] = -1;
             }
         }
 
-        body_joint_weights[soa_joint] = ozz::math::simd_float4::LoadPtrU(body_weights.data());
-        movement_joint_weights[soa_joint] = ozz::math::simd_float4::LoadPtrU(movement_weights.data());
+        auto mask {ozz::math::simd_int4::LoadPtrU(lanes.data())};
+        const auto& src {source[block]};
+        const auto& base {fallback[block]};
+        auto& dst {output[block]};
+        dst.translation.x = ozz::math::Select(mask, src.translation.x, base.translation.x);
+        dst.translation.y = ozz::math::Select(mask, src.translation.y, base.translation.y);
+        dst.translation.z = ozz::math::Select(mask, src.translation.z, base.translation.z);
+        dst.rotation.x = ozz::math::Select(mask, src.rotation.x, base.rotation.x);
+        dst.rotation.y = ozz::math::Select(mask, src.rotation.y, base.rotation.y);
+        dst.rotation.z = ozz::math::Select(mask, src.rotation.z, base.rotation.z);
+        dst.rotation.w = ozz::math::Select(mask, src.rotation.w, base.rotation.w);
+        dst.scale.x = ozz::math::Select(mask, src.scale.x, base.scale.x);
+        dst.scale.y = ozz::math::Select(mask, src.scale.y, base.scale.y);
+        dst.scale.z = ozz::math::Select(mask, src.scale.z, base.scale.z);
     }
-
-    array<ozz::animation::BlendingJob::Layer, 2> layers {};
-    layers[0].weight = 1.0f;
-    layers[0].transform = body_locals;
-    layers[0].joint_weights = body_joint_weights;
-    layers[1].weight = 1.0f;
-    layers[1].transform = movement_locals;
-    layers[1].joint_weights = movement_joint_weights;
-    ozz::animation::BlendingJob blending_job {};
-    blending_job.layers = ozz::make_span(layers);
-    blending_job.rest_pose = body_locals;
-    blending_job.output = output;
-    bool blended {blending_job.Run()};
-    FO_STRONG_ASSERT(blended, "Invalid animation runtime pose movement-selection job");
 }
 
 static auto ComposeModelAnimationRuntimeTransform(const ozz::math::Transform& transform) noexcept -> mat44

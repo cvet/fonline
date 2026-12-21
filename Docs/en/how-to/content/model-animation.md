@@ -77,6 +77,13 @@ events retain insertion order. `ResetEvents` clears schedules and resets event t
 without seeking the current tracks; `Copy` shares animation bindings but creates
 fresh tracks and event time.
 
+A joint supplied by one active track takes its full local transform even while
+the track's weight is below one. A joint absent from both body tracks uses the
+rest pose. Movement replaces only the joints supplied by its active tracks and
+their masks. A stationary character without a movement track skips evaluation
+of that layer. The final rotation still goes through normalization before
+procedural adjustments and the calculation of world matrices.
+
 Tracks loop by default. One-shot actions, frozen poses, initialization and movement
 turns use non-looping sampling; their position at or beyond the clip duration samples
 the final pose instead of wrapping to the first. Reverse playback holds the opposite

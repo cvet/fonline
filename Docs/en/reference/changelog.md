@@ -39,6 +39,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Model animation skips the movement blend when both movement tracks are inactive and selects the local transforms directly for a single contributing track. Masks, crossfades and event timing keep their existing meanings.
 - `buildtools.py format-source` applies the `fix_fos_nullable_suffix` repair to `.cs` files as well, so a format pass no longer tears `?` off a nullable C# type; a ternary whose condition is a literal (`null ? a : b`) is left alone.
 - Packaging leaves the `-baker` resource directories out of Server and Client packages.
 - BuildTools configures Web and Android with Ninja Multi-Config on Linux as on Windows, because a statically linked native script library needs C++ modules; the Linux `web-packages` and `android-packages` host features install `ninja-build`. Android configuration names the `clang-scan-deps` of the NDK as `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS`: CMake would otherwise prefer a versioned host `clang-scan-deps` on `PATH`, which cannot read the precompiled headers of the NDK compiler.

@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2eb0a9222751ecf00cfb4408cfb1fcd34ffacfa87ebe2c42c264b2101634ff40"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"55fc0742e2cd55b406b95e7b461e4e20896b21ea7435ed8851a3a7ab350630ed"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -39,6 +39,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Изменено
 
+- Анимация модели пропускает смешивание выключенных треков движения. При одном активном треке локальные преобразования выбираются напрямую. Правила применения масок, плавных переходов и времени событий сохранены.
 - `buildtools.py format-source` применяет исправление `fix_fos_nullable_suffix` и к файлам `.cs`, поэтому проход форматтера больше не отрывает `?` от nullable-типа C#; тернарник с литералом в условии (`null ? a : b`) остаётся как есть.
 - Упаковка не кладёт каталоги ресурсов `-baker` в пакеты Server и Client.
 - BuildTools настраивает Web и Android генератором Ninja Multi-Config на Linux так же, как на Windows, потому что статически линкуемой нативной библиотеке скриптов нужны модули C++; Linux-фичи хоста `web-packages` и `android-packages` ставят `ninja-build`. Настройка Android передаёт `clang-scan-deps` из NDK как `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS`: иначе CMake предпочёл бы версионный `clang-scan-deps` хоста из `PATH`, который не читает предкомпилированные заголовки компилятора NDK.
