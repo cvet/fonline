@@ -203,6 +203,71 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK(frames[2].Critters.front().Equipment.empty());
 }
 
+TEST_CASE("MapScenePassTimingSeparatesLateStartsFromBusyMaps")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneRecorder recorder {MapSceneOptions {}, [](MapSceneFrame&&) { return true; }};
+    MapSceneSchedule schedule {milliseconds {150}};
+
+    for (int32_t offset : {0, 750, 900}) {
+        nanotime begin {start + milliseconds {offset}};
+        nanotime end {begin + milliseconds {10}};
+        CHECK_FALSE(schedule.BeginPass(begin));
+        timespan delay {schedule.EndPass(end, false)};
+        CHECK(delay == milliseconds {140});
+        recorder.RecordPass(begin, begin, end, delay, false);
+    }
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK(report.Full == 3);
+    CHECK(report.Retry == 0);
+    CHECK(report.MaxFullLag == milliseconds {600});
+    CHECK(report.MaxRetryLag == timespan::zero);
+    CHECK(report.MaxScan == milliseconds {10});
+    CHECK(report.Longest.Start == start);
+    CHECK(report.Longest.Wall == milliseconds {750});
+    CHECK(report.Longest.Active == milliseconds {750});
+    CHECK(report.Longest.Delay == milliseconds {140});
+    CHECK(report.Longest.FullLag == milliseconds {600});
+    CHECK(recorder.GetMissedSampleCount() == 0);
+}
+
+TEST_CASE("MapScenePassTimingKeepsHoldsAndRetriesInTheirOwnCycle")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneRecorder recorder {MapSceneOptions {}, [](MapSceneFrame&&) { return true; }};
+    recorder.RecordPass(start, start, start + milliseconds {2}, milliseconds {148}, false);
+    CHECK(recorder.GetPassReport().Longest.Wall == timespan::zero);
+
+    start += milliseconds {150};
+    recorder.RecordPass(start, start, start + milliseconds {4}, milliseconds {10}, false);
+    recorder.RecordPass(start + milliseconds {325}, start + milliseconds {25}, start + milliseconds {30}, milliseconds {15}, true);
+    recorder.RecordPass(start + milliseconds {352}, start + milliseconds {52}, start + milliseconds {53}, milliseconds {97}, true);
+    recorder.RecordPass(start + milliseconds {454}, start + milliseconds {154}, start + milliseconds {155}, milliseconds {149}, false);
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK(report.Full == 3);
+    CHECK(report.Retry == 2);
+    CHECK(report.MaxFullLag == milliseconds {4});
+    CHECK(report.MaxRetryLag == milliseconds {11});
+    CHECK(report.MaxScan == milliseconds {5});
+
+    const auto& cycle {report.Longest};
+    CHECK(cycle.Start == start);
+    CHECK(cycle.Wall == milliseconds {454});
+    CHECK(cycle.Active == milliseconds {154});
+    CHECK(cycle.Scan == milliseconds {10});
+    CHECK(cycle.Delay == milliseconds {122});
+    CHECK(cycle.FullLag == milliseconds {4});
+    CHECK(cycle.RetryLag == milliseconds {18});
+    CHECK(cycle.Retries == 2);
+    CHECK(cycle.Active == cycle.Scan + cycle.Delay + cycle.FullLag + cycle.RetryLag);
+}
+
 TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
 {
     using std::chrono::milliseconds;

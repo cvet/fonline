@@ -130,6 +130,28 @@ private:
     timespan _offset {};
 };
 
+struct MapSceneCycle
+{
+    nanotime Start {};
+    timespan Wall {};
+    timespan Active {};
+    timespan Scan {};
+    timespan Delay {};
+    timespan FullLag {};
+    timespan RetryLag {};
+    int64_t Retries {};
+};
+
+struct MapScenePassReport
+{
+    int64_t Full {};
+    int64_t Retry {};
+    timespan MaxFullLag {};
+    timespan MaxRetryLag {};
+    timespan MaxScan {};
+    MapSceneCycle Longest {};
+};
+
 // Boundary observers run under the existing map cover and may only hand off detached values.
 // Regular sampling without boundaries still releases the map before calling the consumer
 class MapSceneRecorder final
@@ -146,6 +168,10 @@ public:
     [[nodiscard]] auto GetMissedSampleCount() const noexcept -> uint64_t { return _missedSamples.load(std::memory_order_relaxed); }
 
     [[nodiscard]] auto HasDeferredSamples() const noexcept -> bool { return _waiting.load(std::memory_order_relaxed) != 0 && _active; }
+
+    // Only the sampling job updates timings. Read the report after joining the worker pool
+    void RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry) noexcept;
+    [[nodiscard]] auto GetPassReport() const noexcept -> const MapScenePassReport& { return _passReport; }
 
     // One sampler retries a busy instance until completion or the last attempt. Completion also covers removed maps
     auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
@@ -191,6 +217,12 @@ private:
     std::atomic<uint64_t> _jobSamples {};
     std::atomic<uint64_t> _missedSamples {};
     std::atomic_bool _active {true};
+
+    MapScenePassReport _passReport {};
+    MapSceneCycle _cycle {};
+    nanotime _cycleStart {};
+    nanotime _passEnd {};
+    timespan _passDelay {};
 };
 
 FO_END_NAMESPACE

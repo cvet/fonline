@@ -245,6 +245,43 @@ MapSceneRecorder::MapSceneRecorder(MapSceneOptions options, function<bool(MapSce
     FO_VERIFY_AND_THROW(_consume, "Missing map scene consumer");
 }
 
+void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry) noexcept
+{
+    // The returned delay starts after the job and its cleanup. Measure all excess time on the same active clock
+    timespan lag {_passReport.Full == 0 ? timespan::zero : std::max(timespan::zero, (active_start - _passEnd) - _passDelay)};
+
+    if (retry) {
+        _cycle.Retries++;
+        _cycle.RetryLag += lag;
+        _passReport.Retry++;
+        _passReport.MaxRetryLag = std::max(_passReport.MaxRetryLag, lag);
+    }
+    else {
+        // The wait for this full pass belongs to the cycle that requested it
+        if (_passReport.Full != 0) {
+            _cycle.Wall = wall_start - _cycle.Start;
+            _cycle.Active = active_start - _cycleStart;
+            _cycle.FullLag = lag;
+
+            if (_passReport.Full == 1 || _cycle.Wall > _passReport.Longest.Wall) {
+                _passReport.Longest = _cycle;
+            }
+        }
+
+        _passReport.Full++;
+        _passReport.MaxFullLag = std::max(_passReport.MaxFullLag, lag);
+        _cycle = MapSceneCycle {.Start = wall_start};
+        _cycleStart = active_start;
+    }
+
+    timespan scan {active_end - active_start};
+    _passReport.MaxScan = std::max(_passReport.MaxScan, scan);
+    _cycle.Scan += scan;
+    _cycle.Delay += delay;
+    _passEnd = active_end;
+    _passDelay = delay;
+}
+
 auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool
 {
     bool complete {true};

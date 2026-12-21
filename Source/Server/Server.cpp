@@ -294,8 +294,11 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
             return std::chrono::milliseconds {10};
         }
 
-        bool last_attempt {schedule.BeginPass(_workerPool->GetActiveJobTime(key))};
-        auto maps {pending.empty() ? EntityMngr.GetMaps() : std::exchange(pending, {})};
+        nanotime active_start {_workerPool->GetActiveJobTime(key)};
+        nanotime wall_start {nanotime::now()};
+        bool retry {!pending.empty()};
+        bool last_attempt {schedule.BeginPass(active_start)};
+        auto maps {retry ? std::exchange(pending, {}) : EntityMngr.GetMaps()};
 
         for (refcount_ptr<Map>& map : maps) {
             if (IsShutdownInProgress() || !_mapSceneRecorder->IsActive()) {
@@ -311,7 +314,10 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
             return std::nullopt;
         }
 
-        return schedule.EndPass(_workerPool->GetActiveJobTime(key), !pending.empty());
+        nanotime active_end {_workerPool->GetActiveJobTime(key)};
+        timespan delay {schedule.EndPass(active_end, !pending.empty())};
+        _mapSceneRecorder->RecordPass(wall_start, active_start, active_end, delay, retry);
+        return delay;
     });
 }
 
@@ -1612,6 +1618,18 @@ void ServerEngine::Shutdown()
     if (_mapSceneRecorder) {
         logging::write("Map scene sampling: deferred={} missed={}", _mapSceneRecorder->GetDeferredSampleCount(), _mapSceneRecorder->GetMissedSampleCount());
         logging::write("Map scene samples completed by map owners: {}", _mapSceneRecorder->GetJobSampleCount());
+
+        const auto& passes {_mapSceneRecorder->GetPassReport()};
+        logging::write("Map scene passes: full={} retry={} max_full_lag_ns={} max_retry_lag_ns={} max_scan_ns={}",
+            passes.Full, passes.Retry, passes.MaxFullLag.nanoseconds(), passes.MaxRetryLag.nanoseconds(), passes.MaxScan.nanoseconds());
+
+        if (passes.Full >= 2) {
+            const auto& cycle {passes.Longest};
+            logging::write("Map scene longest cycle: start_ns={} wall_ns={} active_ns={} scan_ns={} delay_ns={} full_lag_ns={} retry_lag_ns={} retries={}",
+                cycle.Start.nanoseconds(), cycle.Wall.nanoseconds(), cycle.Active.nanoseconds(), cycle.Scan.nanoseconds(), cycle.Delay.nanoseconds(),
+                cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries);
+        }
+
         _mapSceneRecorder.reset();
     }
 
