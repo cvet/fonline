@@ -34,7 +34,11 @@ public:
     [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return true; }
     [[nodiscard]] auto GetAtlasRect() const noexcept -> frect32 { return _atlasRect; }
-    [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return true; }
+    // A frame drawn straight into the scene has no atlas picture to cut into strips or ground bands
+    [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return !IsDirectDraw(); }
+    // Colors of the picture columns left and right under a light running from the first color at the left edge of
+    // the lighting span to the second at its right edge; the span is the picture unless the sprite lights a wider frame
+    [[nodiscard]] virtual auto GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>;
     [[nodiscard]] auto ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>;
     // Colors belong to the left and right edge of pos, so a region narrower than pos receives the interpolated pair
     [[nodiscard]] auto PrepareRegionGeometry(fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> optional<PreparedSpriteGeometry>;
@@ -56,6 +60,8 @@ private:
 
 protected:
     [[nodiscard]] auto PrepareAtlasGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> PreparedSpriteGeometry;
+    // The same colors for a lighting span of span_width columns that starts at the picture column span_left
+    static auto InterpolateSpanColors(int32_t left, int32_t right, int32_t span_left, int32_t span_width, const tuple<ucolor, ucolor>& colors) -> tuple<ucolor, ucolor>;
 
     nptr<TextureAtlas> _atlas {};
     frect32 _atlasRect {};

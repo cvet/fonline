@@ -161,6 +161,11 @@ auto AtlasSprite::FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const
     return index_count;
 }
 
+auto AtlasSprite::GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>
+{
+    return InterpolateSpanColors(left, right, 0, _size.width, colors);
+}
+
 auto AtlasSprite::ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>
 {
     if (static_cast<bool>(_meshData) && _meshData->Indices.empty()) {
@@ -301,6 +306,33 @@ auto AtlasSprite::FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 
     dbuf->VertCount += 4;
     dbuf->IndCount += 6;
     return 6;
+}
+
+// Rounds as the per-vertex light of a mesh frame does, so a span edge gets the color the picture has at that column
+auto AtlasSprite::InterpolateSpanColors(int32_t left, int32_t right, int32_t span_left, int32_t span_width, const tuple<ucolor, ucolor>& colors) -> tuple<ucolor, ucolor>
+{
+    FO_VERIFY_AND_THROW(span_width > 0, "Lighting span width must be positive", span_width);
+
+    uint32_t color_width {numeric_cast<uint32_t>(span_width)};
+    ucolor color_left {std::get<0>(colors)};
+    ucolor color_right {std::get<1>(colors)};
+    auto color_at {[span_left, span_width, color_width, color_left, color_right](int32_t column) -> ucolor {
+        int64_t span_x {numeric_cast<int64_t>(column) - numeric_cast<int64_t>(span_left)};
+        uint32_t color_x {numeric_cast<uint32_t>(std::clamp<int64_t>(span_x, 0, numeric_cast<int64_t>(span_width)))};
+        auto interpolate_component {[color_x, color_width](uint8_t left_component, uint8_t right_component) noexcept -> uint8_t {
+            uint32_t weighted {numeric_cast<uint32_t>(left_component) * (color_width - color_x) + numeric_cast<uint32_t>(right_component) * color_x};
+            return numeric_cast<uint8_t>((weighted + color_width / 2) / color_width);
+        }};
+
+        return {
+            interpolate_component(color_left.comp.r, color_right.comp.r),
+            interpolate_component(color_left.comp.g, color_right.comp.g),
+            interpolate_component(color_left.comp.b, color_right.comp.b),
+            interpolate_component(color_left.comp.a, color_right.comp.a),
+        };
+    }};
+
+    return {color_at(left), color_at(right)};
 }
 
 static auto MakeUniformSpriteTimelines(int32_t frames, timespan duration, int32_t dirs) -> vector<vector<timespan>>

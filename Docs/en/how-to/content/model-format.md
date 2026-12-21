@@ -570,7 +570,7 @@ Use [Model Animation](model-animation.md) for:
 
 Descriptions and meshes are cached by name. Clips, remaps, bindings and skeletons belong to `ModelInformation`; poses, matrices and children belong to `ModelInstance`. Unlinked joints follow parents. Layer changes reuse links by baked id and remove unmatched children and particles.
 
-Combined mesh generation merges compatible visible meshes until effect, texture, or bone-capacity differences require a new batch. Cuts are applied after parent and child meshes have been combined.
+Combined mesh generation merges compatible visible meshes while their effects, textures, skin bindings and vertex indices fit the same draw buffer. The runtime uses the vertex count after cuts. When appending a mesh would exceed the index range, the runtime selects another compatible batch or starts a new one. This also applies to mounted characters and their equipment.
 
 Do not mutate or parse the baked binary `.fo3d`, `.fbx`, or `.obj` payloads from project scripts. Their binary layout is a private baker/runtime contract.
 

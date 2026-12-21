@@ -151,6 +151,9 @@ endif()
 if(FO_NATIVE_SCRIPTS_STATIC_PROJECT)
     SetValue(FO_NATIVE_SCRIPT_STATIC ON)
     get_filename_component(FO_NATIVE_SCRIPT_SDK_DIR "${FO_NATIVE_SCRIPTING_DIR}/Sdk" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    # The modules come from the checkout this build configures, so a project exported from a bake on another host
+    # links like one left beside its sources
+    SetValue(FO_NATIVE_SCRIPT_SOURCE_DIR "${CMAKE_SOURCE_DIR}")
     add_subdirectory("${FO_NATIVE_SCRIPTS_STATIC_PROJECT}" "${CMAKE_CURRENT_BINARY_DIR}/NativeScripts" EXCLUDE_FROM_ALL)
 endif()
 

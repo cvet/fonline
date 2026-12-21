@@ -205,7 +205,6 @@ Render.CritterHeadTurnFactor = 0.4f
 Render.ModelProjFactor = 40.0f
 Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
-Render.ModelDirectDraw = False
 Render.ModelShadowBlur = 0.0f
 Render.ParallelSpriteUpdateMinCount = 4
 Render.ParallelSpriteGeometryMinCount = 128

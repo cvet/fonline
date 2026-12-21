@@ -214,7 +214,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             "`VULKAN_FRAMES_IN_FLIGHT = 2`",
             "`TextureAtlasLayout`",
             "`Game.SetResolution`",
-            "`Render.ModelDirectDraw`",
+            "`MapSprite::SetBodyStrip(left, right, sortHex)`",
             "`SpriteManager::AcquireSceneBackground()`",
             "`Render.DrawWireframe`",
             "`Render.ForceSDLGpu = True`",

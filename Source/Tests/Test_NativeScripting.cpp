@@ -1808,6 +1808,40 @@ TEST_CASE("NativeScriptFuncSelfRelease", "[native][scripting]")
     CHECK(probe.Log[1] == "released one-shot");
 }
 
+TEST_CASE("NativeScriptFindScriptFunc", "[native][scripting]")
+{
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    BakerServerEngine engine {resources};
+    engine.MapScriptTypes(&engine);
+
+    using Note = NativeApi::ScriptFunc<void(int32_t)>;
+    NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
+    probe = {};
+
+    // A function without a result is found by its name and parameters, while another result or parameter list misses it
+    NativeScriptHost host {&engine, nullptr, BuildNativeScriptManifest(engine, "Baker")};
+    NativeScriptingTests::DirectLibrary library {host.GetApi(), [](NativeApi::Detail::ContextBase& context) {
+                                                     NativeScriptingTests::SdkProbe& library_probe {NativeScriptingTests::GetSdkProbe()};
+                                                     context.GetModuleState<Note>() = context.MakeGlobalScriptFunc("NativeProbe::Note", [](int32_t value) { NativeScriptingTests::GetSdkProbe().Log.emplace_back(std::to_string(value)); });
+
+                                                     Note found {context.FindScriptFunc<void(int32_t)>("NativeProbe::Note")};
+                                                     library_probe.Log.emplace_back(found ? "found" : "missing");
+
+                                                     if (found) {
+                                                         found(7);
+                                                     }
+
+                                                     library_probe.Log.emplace_back(context.FindScriptFunc<int32_t(int32_t)>("NativeProbe::Note") ? "found" : "missing");
+                                                     library_probe.Log.emplace_back(context.FindScriptFunc<void(std::string)>("NativeProbe::Note") ? "found" : "missing");
+                                                 }};
+
+    REQUIRE(probe.Log.size() == 4);
+    CHECK(probe.Log[0] == "found");
+    CHECK(probe.Log[1] == "7");
+    CHECK(probe.Log[2] == "missing");
+    CHECK(probe.Log[3] == "missing");
+}
+
 TEST_CASE("NativeScriptLoading", "[native][scripting]")
 {
     FileSystem resources {NativeScriptingTests::MakeMetadataResources()};

@@ -170,8 +170,8 @@ finishes it there; the re-poses that converge the frame size stay serial, since 
 run inside the GPU-owning stage anyway. A sprite carrying a prepared pose keeps the frame that pose was built
 against — settling the frame again would move the root under an already evaluated skeleton.
 
-Direct-draw models (`Render.ModelDirectDraw`), GUI previews and `Prewarm` keep the single-pass path: their poses
-happen on demand, inside drawing, where no batch boundary exists.
+GUI previews and `Prewarm` keep the single-pass path: their poses happen on demand, inside drawing, where no
+batch boundary exists.
 
 ## Particle CPU Updates
 

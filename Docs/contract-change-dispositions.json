@@ -23712,6 +23712,90 @@
       "release_note": "No release note: the change corrects an explanation and alters no behavior.",
       "compatibility": "Documentation-only rationale; image baking, sprite resources and runtime behavior are unchanged.",
       "owner": "image-format"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.a40c1d916dc45f6f",
+      "baseline_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "current_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory shrinks from 2662 to 2661 symbols with the removal of the Render.ModelDirectDraw setting. SymbolCount and InventorySha256 are updated for owner review; the remaining symbols keep their identities.",
+      "migration": "Delete every Render.ModelDirectDraw assignment from configurations, sub-configurations, local-config caches and launch command lines, and drop script reads of it; follow the Render.ModelDirectDraw removal record in the changelog.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
+      "compatibility": "The removed setting leaves the generated compatibility version, so clients, servers and resources must come from one build; the manual compatibility marker, network messages and resource schemas are unchanged.",
+      "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.e7929daf0948f62f",
+      "baseline_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "current_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
+      "classification": "breaking",
+      "rationale": "Render.ModelDirectDraw drew map 3D models straight into the scene instead of through their cached atlas frames. Every map model now renders as a cached atlas sprite that is cut into strips and ground bands like any atlas frame, so ADR-0002 removes the setting instead of keeping a second model drawing path; no replacement setting exists.",
+      "migration": "Delete each Render.ModelDirectDraw assignment; an assignment left in any configuration fails while the settings load with SettingsException \"Map 3D models always render as cached atlas sprites, remove the setting\", and a script that read the setting no longer compiles. False already had the current behavior. With True, models now draw from their atlas frames, and a distortion node attached to a model fails its particle closed; move such an effect to a standalone DrawInScene particle.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
+      "compatibility": "The setting name enters the generated compatibility version, so clients, servers and resources must come from one build; the refusal is a temporary FO_TEMPORARY_COMPAT RetiredModelDirectDraw check until 2027-03-31, after which an unknown key is an ordinary custom setting.",
+      "owner": "runtime-rendering"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.bf59b80c385ebbcf",
+      "baseline_contract_sha256": "cb95562be95b9bded96081478834f621504fff2bf8b5401ba90d20c1a1498f64",
+      "current_contract_sha256": "cb17ac4b74d6bf6ef3daf51567a3ba37806a2dbd02d5fb9d2ea3e9b218b3ea98",
+      "classification": "breaking",
+      "rationale": "The requirement named a direct-scene scale that no longer exists after the Render.ModelDirectDraw removal: every model pose is the atlas pose, so GetBonePos projects through the frame projection with the frame pivot and FRAME_SCALE. The source anchors follow the current GetBonePos body and the renamed ModelBoneDepthKeepsThePosedPoint test; the returned pixels, depth and invalid-point behavior are unchanged.",
+      "migration": "Not required: both GetBonePos overloads keep the units and meaning of their results; only the removed render path leaves the wording.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
+      "compatibility": "No format, schema or runtime marker change; the generated model-format contract digest changes with the wording.",
+      "owner": "runtime-rendering"
+    },
+    {
+      "domain": "particle-format",
+      "change_id": "particle-format-change.modified.131df69556ee17fc",
+      "baseline_contract_sha256": "76a6066e8fe9fa8ecacdfe937ce14bda1ddd5fa8d1b621d8219c4c4708ae35b3",
+      "current_contract_sha256": "4cc8b52e90588535e9e904df830de96a18d5e004b144e99e07ace679734d9a19",
+      "classification": "breaking",
+      "rationale": "Critter.GetBoneSpriteMapAnchor loses its direct-scene branch with the Render.ModelDirectDraw removal: every displayed model is an atlas model, so the anchor always resolves the submitted bitmap point and plane, and GetBoneMapAnchor keeps the physical depth of the pose.",
+      "migration": "A project that ran Render.ModelDirectDraw = True now receives the atlas bitmap point and plane where it received the physical bone point; holders keep applying the returned hex, Offset and DepthOffset unchanged. Follow the Render.ModelDirectDraw removal record in the changelog.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
+      "compatibility": "No format, schema or runtime marker change beyond the Render.ModelDirectDraw removal; the generated particle-format contract digest changes with the wording.",
+      "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.ef58592aa56e5e75",
+      "baseline_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
+      "current_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "classification": "breaking",
+      "rationale": "An already attached critter entering view needs the master ID before the client observes the attached flag. No subsequent attachment update is guaranteed.",
+      "migration": "Rebuild client and server together. External AddCritter decoders must read an ident_t after the attached flag and before the attached ID count, including zero for an unattached critter.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.243-dev, Fixed and Migration.",
+      "compatibility": "The migration version advances from 0 0 99 to 0 0 100 because the AddCritter packet layout changed. Old and new endpoints cannot be mixed. CritterAttachments, script signatures and persisted records keep their formats.",
+      "owner": "networking"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.b1eeaa3fdad7c068",
+      "baseline_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "current_contract_sha256": "de7afbe8021c4f6926336606588f8245bdff9f0bccf4d8dd76da8b0cc1392da5",
+      "classification": "breaking",
+      "rationale": "Against the master inventory of 2661 symbols, the merged native-codegen inventory has 2673: the four Client.Multithreading worker settings, Render.ParallelSpriteUpdateMinCount and Render.ParallelSpriteGeometryMinCount, the client Game.PrepareTextLayouts and Game.CanPrepareTextLayoutsInParallel methods, and TextLayoutResult with its Width, Height and Lines fields. Every master symbol keeps its ID, signature and stability label; SymbolCount and InventorySha256 are updated for owner review.",
+      "migration": "Regenerate native API models and enabled script bindings, rebuild every role and rebake matching metadata. Main configs that list every Engine setting add the six worker and threshold settings. Client.Multithreading stays false by default. See Docs/en/explanation/runtime/client-multithreading.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-21, Added and Migration.",
+      "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 100 is unchanged. Engine binaries, generated metadata and baked resources update together.",
+      "owner": "client-runtime"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.8be2d135f377165c",
+      "baseline_contract_sha256": "cb17ac4b74d6bf6ef3daf51567a3ba37806a2dbd02d5fb9d2ea3e9b218b3ea98",
+      "current_contract_sha256": "4c96263352743ff2b527404de123645af2e916daa6e7f0e6f88dd492eef82809",
+      "classification": "breaking",
+      "rationale": "The rationale now matches the runtime: a Parent texture resolves to the parent's current static MeshTexture at the requested slot and has no per-instance phase, and a Parent effect resolves to the parent's current effect. The requirement and accepted descriptions are unchanged.",
+      "migration": "No authored model changes. Regenerate the model-format reference pages.",
+      "release_note": "No release note: the change corrects an explanation and alters no behavior.",
+      "compatibility": "Documentation-only rationale; bakers, model descriptions and runtime behavior are unchanged.",
+      "owner": "model-format"
     }
   ]
 }

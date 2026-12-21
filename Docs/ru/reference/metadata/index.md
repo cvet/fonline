@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"75bc36d48a1f4a0b168dd7a30df77113d4bacadfe9368c6d3c0e5aaf374b2cfb"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"0dc1c0afd7d43fe4dc655cdc2cbe381ce1bd43e640855c79cf0b6dff2271b8e2"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -853,6 +853,8 @@ python Engine/BuildTools/docs_metadata.py \
 ```
 
 После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, пределы каждого аргумента по selector, например `MaxCount` или `Item.MaxBytes`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Запись каждого baked-аргумента должна заканчиваться числом объявленных пределов и парой selector/value для каждого. Намеренно публикуется только hint source file, потому что baked format не сохраняет repository-relative path и line. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
+
+Для объявлений в модулях `.cppm` и `.ixx` поле `script_backend` содержит `native-cpp`. Оба поля атрибута обработчика содержат пустые строки. Библиотека на принимающей стороне регистрирует обработчик через `NativeApi::ModuleContext::Bind_<Name>(fn)`. Первым аргументом обработчик получает вызывающую сущность, которая может отсутствовать, затем идут аргументы из объявления. Каталог показывает `Send_<Name>` для обоих направлений и `SendToObservers_<Name>` для вызовов на клиенте. Подсказка с именем файла указывает на объявление. Обработчик может регистрироваться в другом модуле.
 
 Полный контракт declaration, runtime, authority, compatibility и troubleshooting приведён в разделе [Remote calls](../../reference/scripting/remote-calls.md). Принадлежащий движку minimal project проверяет decoder по реальному baker output, не создавая зависимости репозитория от внешней игры.
 

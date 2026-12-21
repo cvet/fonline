@@ -45,6 +45,7 @@ namespace
         source->AddFile("HitTestMap.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoMap>(proto_engine, proto_engine.Hashes.to_hashed_string("Map"), maps));
         vector<pair<string, function<void(ProtoCritter&)>>> critters {};
         critters.emplace_back("HitTestCritter", [](ProtoCritter&) { });
+        critters.emplace_back("HitTestBigCritter", [](ProtoCritter& proto) { proto.SetMultihex(1); });
         source->AddFile("HitTestCritter.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoCritter>(proto_engine, proto_engine.Hashes.to_hashed_string("Critter"), critters));
         vector<pair<string, function<void(ProtoItem&)>>> items {};
         items.emplace_back("HitTestWall", [&proto_engine](ProtoItem& proto) {
@@ -95,6 +96,7 @@ namespace
         });
         source->AddFile("HitTestItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), items));
         source->AddFile("HitTest.png", BakerTests::MakeMinimalBakedSprite(32, 16));
+        source->AddFile("HitTestWide.png", BakerTests::MakeMinimalBakedSprite(96, 16));
         source->AddDefaultFont();
 
         for (auto& [path, data] : BakerTests::MakeAngleSpriteResources()) {
@@ -1100,6 +1102,184 @@ TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")
     CHECK(cr->GetMapSprite()->GetDrawOrder() == DrawOrderType::Critter);
     CHECK_FALSE(cr->GetMapSprite()->GetClipY().has_value());
     CHECK_FALSE(cr->HasExtraMapSprites());
+}
+
+TEST_CASE("MapViewMultihexCritterIsDrawnAsBodyStrips")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        constexpr int32_t hex_width {GameSettings::MAP_HEX_WIDTH};
+        constexpr int32_t open_left {std::numeric_limits<int32_t>::min()};
+        constexpr int32_t open_right {std::numeric_limits<int32_t>::max()};
+
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+        settings.ApplyAutoSettings({});
+        BakerTests::ApplySelfContainedClientSettings(settings);
+        BakerTests::OverrideSetting(settings.Common.Packaged, false);
+        BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+        // Model-less critters draw the stub, which three hex widths wide reaches every column of a one-hex-radius body
+        BakerTests::OverrideSetting(settings.Render.CritterStubSpriteName, string {"HitTestWide.png"});
+        auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+
+        mpos body_hex {8, 8};
+        mpos west {body_hex};
+        mpos south_west {body_hex};
+        mpos south_east {body_hex};
+        mpos east {body_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(west, mdir(hdir::West), map->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(south_west, mdir(hdir::SouthWest), map->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(south_east, mdir(hdir::SouthEast), map->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(east, mdir(hdir::East), map->GetSize()));
+
+        // The outer columns front on hexes of the body row, the inner ones on the nearer row of the front hexes
+        int32_t body_row {GeometryHelper::GetHexScreenRow(body_hex)};
+        REQUIRE(GeometryHelper::GetHexScreenRow(west) == body_row);
+        REQUIRE(GeometryHelper::GetHexScreenRow(east) == body_row);
+        REQUIRE(GeometryHelper::GetHexScreenRow(south_west) == body_row + 1);
+        REQUIRE(GeometryHelper::GetHexScreenRow(south_east) == body_row + 1);
+
+        // A single-hex critter on the body row stands west of the body and overlaps its western column
+        mpos small_hex {10, 7};
+        REQUIRE(GeometryHelper::GetHexScreenRow(small_hex) == body_row);
+
+        ptr<CritterHexView> big {map->AddMapperCritter(client->Hashes.to_hashed_string("HitTestBigCritter"), body_hex, mdir {0}, nullptr)};
+        ptr<CritterHexView> small {map->AddMapperCritter(client->Hashes.to_hashed_string("HitTestCritter"), small_hex, mdir {0}, nullptr)};
+        ptr<ItemHexView> front_item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), south_west, nullptr)};
+        map->InstantScrollTo(body_hex);
+        map->RebuildMap();
+
+        // Drawing rebuilds the map and sorts its sprites
+        REQUIRE_NOTHROW(map->DrawMap());
+        REQUIRE(big->IsMapSpriteVisible());
+        REQUIRE(small->IsMapSpriteVisible());
+        REQUIRE(front_item->IsMapSpriteVisible());
+
+        // The parts of a critter picture from the screen left
+        auto get_parts {[](ptr<CritterHexView> cr) {
+            vector<ptr<const MapSprite>> parts {cr->GetMapSprite()};
+
+            if (auto extras {cr->GetExtraMapSprites()}) {
+                for (auto&& [part, valid] : *extras) {
+                    if (valid) {
+                        parts.emplace_back(part);
+                    }
+                }
+            }
+
+            std::ranges::sort(parts, std::ranges::less {}, [](ptr<const MapSprite> part) { return part->GetClipX().value_or(pair<int32_t, int32_t> {}).first; });
+            return parts;
+        }};
+
+        auto parts {get_parts(big)};
+        REQUIRE(parts.size() == 4);
+
+        irect32 body_rect {big->GetMapSprite()->GetDrawRect()};
+        int32_t root_x {big->GetMapSprite()->GetDrawRootPos().x};
+        int32_t middle_y {body_rect.y + body_rect.height / 2};
+        ipos32 west_point {map->MapToScreenPos({root_x - hex_width - 8, middle_y})};
+        ipos32 south_west_point {map->MapToScreenPos({root_x - 8, middle_y})};
+        ipos32 south_east_point {map->MapToScreenPos({root_x + 8, middle_y})};
+
+        SECTION("EveryColumnSortsWithTheRowOfItsFrontHex")
+        {
+            vector<pair<int32_t, int32_t>> ranges {{open_left, -hex_width}, {-hex_width, 0}, {0, hex_width}, {hex_width, open_right}};
+
+            for (size_t i {0}; i < parts.size(); i++) {
+                CAPTURE(i);
+                REQUIRE(parts[i]->GetClipX().has_value());
+                CHECK(*parts[i]->GetClipX() == ranges[i]);
+                CHECK(parts[i]->IsBodyStrip());
+                CHECK(parts[i]->GetHex() == body_hex);
+                CHECK(parts[i]->GetDrawOrder() == DrawOrderType::Critter);
+                CHECK(parts[i]->GetLight() == big->GetMapSprite()->GetLight());
+                CHECK(parts[i]->GetPSprOffset() == big->GetMapSprite()->GetPSprOffset());
+                CHECK_FALSE(parts[i]->IsHidden());
+            }
+
+            // The sprite root stands in the south-eastern column, which the critter sprite itself draws
+            CHECK(parts[2] == big->GetMapSprite());
+
+            uint32_t front_sort {front_item->GetMapSprite()->GetSortValue()};
+            CHECK(parts[0]->GetSortValue() < front_sort);
+            CHECK(parts[3]->GetSortValue() < front_sort);
+            CHECK(front_sort < parts[1]->GetSortValue());
+            CHECK(front_sort < parts[2]->GetSortValue());
+        }
+
+        SECTION("PickingFollowsThePartDrawnUnderThePoint")
+        {
+            // The western column sorts on the body row before the critter standing farther along it
+            CHECK(parts[0]->GetSortValue() < small->GetMapSprite()->GetSortValue());
+            CHECK(small->GetMapSprite()->GetSortValue() < big->GetMapSprite()->GetSortValue());
+
+            auto west_hit {map->GetCritterAtScreen(west_point, false, 0, false)};
+            CHECK(west_hit.first == small);
+
+            auto south_west_hit {map->GetCritterAtScreen(south_west_point, false, 0, false)};
+            CHECK(south_west_hit.first == big);
+            CHECK(south_west_hit.second == parts[1]);
+
+            auto south_east_hit {map->GetCritterAtScreen(south_east_point, false, 0, false)};
+            CHECK(south_east_hit.first == big);
+            CHECK(south_east_hit.second == parts[2]);
+
+            // The list of hits is ordered as the single pick resolves the point
+            auto west_hits {map->GetCrittersAtScreen(west_point, 0)};
+            REQUIRE(west_hits.size() == 2);
+            CHECK(west_hits[0] == small);
+            CHECK(west_hits[1] == big);
+        }
+
+        SECTION("HidingTheCritterHidesEveryStrip")
+        {
+            big->SetSpriteVisiblity(false);
+
+            for (ptr<const MapSprite> part : parts) {
+                CHECK(part->IsHidden());
+            }
+
+            CHECK_FALSE(map->GetCritterAtScreen(south_east_point, false, 0, false).first);
+
+            big->SetSpriteVisiblity(true);
+
+            for (ptr<const MapSprite> part : parts) {
+                CHECK_FALSE(part->IsHidden());
+            }
+        }
+
+        SECTION("SingleHexCritterStaysWhole")
+        {
+            CHECK_FALSE(small->GetMapSprite()->GetClipX().has_value());
+            CHECK_FALSE(small->GetMapSprite()->IsBodyStrip());
+            CHECK_FALSE(small->HasExtraMapSprites());
+        }
+
+        SECTION("FlattenedBodyIsCutIntoGroundBandsInstead")
+        {
+            big->SetDrawFlatten(true);
+            CHECK(big->GetMapSprite()->GetDrawOrder() == DrawOrderType::GroundCritter);
+            CHECK(big->GetMapSprite()->GetClipY().has_value());
+
+            for (ptr<const MapSprite> part : get_parts(big)) {
+                CHECK_FALSE(part->GetClipX().has_value());
+                CHECK_FALSE(part->IsBodyStrip());
+                CHECK(part->GetDrawOrder() == DrawOrderType::GroundCritter);
+            }
+
+            big->SetDrawFlatten(false);
+            auto standing_parts {get_parts(big)};
+            REQUIRE(standing_parts.size() == 4);
+
+            for (ptr<const MapSprite> part : standing_parts) {
+                CHECK(part->IsBodyStrip());
+                CHECK_FALSE(part->GetClipY().has_value());
+            }
+        }
+    }
 }
 
 TEST_CASE("MapViewPathfindingUsesProjectObstacleProperty")

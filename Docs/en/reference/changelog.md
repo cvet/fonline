@@ -29,9 +29,64 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 99`, because the client-only settings and methods change no network message, stored property or resource format.
+- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 100`, because the client-only settings and methods change no network message, stored property or resource format.
 - `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
 - Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
+
+## 2026.1.243-dev - 2026-12-21
+
+### Fixed
+
+- Riders already attached when they enter view now retain their master ID. A passenger joining a vehicle can see the driver even if the driver never changes seats.
+- When combining meshes, the renderer starts another draw buffer if the new vertices would exceed the index range. Large models with mounted characters keep their geometry.
+- `BuildTools/docs_metadata.py` now recognizes remote calls declared in native `.cppm` and `.ixx` modules and documents their `Bind_<Name>`, `Send_<Name>` and client-target `SendToObservers_<Name>` methods.
+
+### Migration
+
+- Rebuild and deploy client and server together. The compatibility marker in `Source/Common/Common.h` advances from `0 0 99` to `0 0 100`. In `NetMessage::AddCritter`, `Player::SendCritter` now writes the master's `ident_t` between the attached flag and the child count. Update any external decoders of that message to read this field even when the flag is false. The identifier is zero for an unattached critter. The old layout cannot decode the new packet. `CritterAttachments` keeps its layout. The client sets `AttachMaster` before `IsAttached` for both messages.
+- No script, saved-data or model conversion is needed. The mesh split only affects runtime batching.
+- Regenerate project remote-call catalogs with `BuildTools/docs_metadata.py --write` using server and client metadata from the same bake. For `native-cpp` records, both handler attribute fields are empty strings.
+
+## 2026.1.242-dev - 2026-12-21
+
+### Removed
+
+- `Render.ModelDirectDraw` (`bool Render.ModelDirectDraw = false`, `setting.common.Render.ModelDirectDraw`, read-only, present since `2022.1.0.wip`): with `true`, map 3D models were drawn straight into the scene and its depth buffer instead of through their cached atlas frames. Every map model now renders as a cached atlas sprite, which is cut into strips and ground bands like any other atlas frame; the direct path posed, lit and placed the particles of a model a second way and could not be cut. A configuration that still names the key fails while the settings load with `SettingsException` `Map 3D models always render as cached atlas sprites, remove the setting` instead of becoming a custom setting.
+- Native client API of the direct model path: the `ModelSprite::IsDirectDraw` and `ModelSprite::DrawInScene` overrides (a `ModelSprite` keeps the `Sprite` defaults: not a direct draw, no scene draw), `ModelInstance::PrepareSceneFrame`, `ModelInstance::DrawPreparedInScene`, `ModelInstance::DrawInScene`, the free function `ResolveModelParticleSceneBackground`, the trailing `ParticleSceneBackgroundProvider scene_background_provider` parameter of the `ModelManager` constructor and `ParticleSceneBackgroundState::Deferred`. The particles of a model get no scene background, so a distortion node attached to a model fails the particle closed, as it already did for an atlas model.
+- AnimationViewer: the `Direct draw` toggle and its persisted `DirectDraw` preference. A 3D model is always shown as its cached atlas frame.
+
+### Fixed
+
+- A standing critter with a positive `Multihex` radius whose picture is an atlas frame, a 3D model frame included, is cut into vertical body strips. Each strip sorts with the row of the footprint hex nearest to the camera in its column, so the body no longer draws over the standing sprites beside its far side or under the ones its front hexes reach.
+- A flattened 3D model draws in ground bands again, as in `2026.1.237-dev`, now through the sprite capability instead of a model cast in `SpriteManager::DrawSprites`: standing objects cover the parts of the model behind them, and the bands join without a light seam.
+- A particle drawn directly into the scene as the picture of a flattened critter, a dynamic flat item or a standing item with sprite geometry is drawn once, in the part that holds its hex center, instead of once per band or strip.
+
+### Changed
+
+- Client rendering: `AtlasSprite::IsRegionDrawable` is `!IsDirectDraw()` by default, so a `ParticleSprite` in scene mode is cut neither into strips nor into bands and `ItemHexView::GetStrips` gives such an item no strips, while a `ModelSprite` is region-drawable like any atlas frame. `SpriteManager::DrawSprites` draws a sprite without a usable atlas region whole, once, in the part that holds the hex center on both axes (`MapSprite::IsClipXOrigin`, `MapSprite::IsClipYOrigin`).
+- Client rendering: `AtlasSprite::GetSpanColors(left, right, colors)` returns the light colors at two picture columns, interpolated over the lighting span with the per-vertex rounding of a mesh frame; `ModelSprite` overrides it to span its lighting frame rather than its pose crop. Body strips and ground bands take their edge colors from it, so a picture cut into parts keeps the light of the whole picture; item strips keep the light of their own hexes.
+- Client rendering: `MapSprite::SetBodyStrip(left, right, sortHex)` and `MapSprite::IsBodyStrip()` make a body strip. Its column range is measured from the sprite root and moves with it, its map-sprite hex (light, depth, entity hex queries, hiding) stays the critter hex, and only its sort key follows `sortHex`; `SetClipX`, `ResetClipX` and the sprite pool end it. `MapView::AddBodyStrips` builds the strips with `SpriteGeometryHelper::ComputeStrips`, which returns `SpriteGeometryStrips` by the column rule that bakes item strips.
+- Client picking: `MapView::GetCrittersAtScreen` orders critters by the part drawn under the point, as `GetCritterAtScreen` does, so a body cut into strips or bands is ordered by the part drawn there.
+- The `Critter.GetBoneSpriteMapAnchor` client method always projects through the atlas picture plane.
+
+### Migration
+
+- Base `2026.1.241-dev`; update `2026.1.242-dev`. `Render.ModelDirectDraw`: find every use with `rg -n 'ModelDirectDraw'` over the main configuration, sub-configurations, local-config caches, launch command lines (`--Render.ModelDirectDraw`), generators and AngelScript, Managed and native scripts. Delete each assignment; a script that read the setting drops the read and treats the value as `false`, and fails to compile until it does, because the generated settings surfaces no longer declare it. An assignment of `False` had the current behavior, so nothing else changes. With `True`, the models draw as atlas sprites: their pictures come from the cached frames at the native model scale and get the depth slope of standing sprites instead of per-pixel mesh depth, and a distortion node attached to a model fails its particle closed with the log line `distortion nodes need a scene background, which this draw target has none of`; move such an effect to a standalone particle with `DrawInScene`, which keeps the scene background. `Critter.GetBoneSpriteMapAnchor` then returns the bitmap point and plane of the atlas picture where it returned the physical bone point; a holder keeps applying its hex, `Offset` and `DepthOffset` unchanged. No replacement setting exists.
+- Native code: a call to `ModelInstance::PrepareSceneFrame`, `DrawPreparedInScene` or `DrawInScene`, to `ResolveModelParticleSceneBackground`, a `ModelManager` constructed with a scene-background provider and a use of `ParticleSceneBackgroundState::Deferred` fail to compile. Draw a model through its `ModelSprite` with the `SpriteManager` sprite calls, or, below the sprite, through `ModelInstance::PoseSpriteFrame` and `DrawSpriteFrame` into the bound sprite render target; drop the provider argument; return `Unavailable` where a provider returned `Deferred`. Native code that called `DrawInScene` on a `ModelSprite` drew the model directly and now draws nothing; draw the sprite as an atlas sprite instead. A native `AtlasSprite` subclass that keeps the default `IsRegionDrawable` and returns true from `IsDirectDraw` is no longer region-drawable; override `IsRegionDrawable` only if such a frame really has an atlas picture to cut. A subclass whose lighting spans more than its picture overrides `GetSpanColors` as `ModelSprite` does.
+- Ordered steps: remove the setting from configurations and scripts; reconfigure and regenerate the script API, Managed bindings and metadata; rebuild Client, Server, Mapper, Baker, native extensions and unit tests; rebake and deploy server and client resources from one bake; repackage. Roll back binaries, configurations and resources together.
+- Persisted data: none. No entity property, `MigrationRule` operation, stored document or save conversion is introduced; `Multihex`, sprite and model resources keep their meaning.
+- Compatibility: the manual `MigrationRule Version` marker stays `0.0.99`. No network message, serialization, resource schema, updater format or client runtime host ABI (`3`) changes. The removed setting is hashed by codegen into `FO_COMPATIBILITY_VERSION`, so clients, servers and resources built before and after this change reject each other; deploy matching binaries and resources together.
+- Acceptance: a configuration that still assigns `Render.ModelDirectDraw` fails at settings load, before gameplay; a project without it keeps its results except the intended cuts of standing multihex critters and flattened models; a standing multihex critter is drawn in body strips and a flattened model in ground bands that sort with the standing sprites of their rows. Native unit tests cover the strip geometry, body strips, ground bands, span colors, picking, the settings refusal and model particle posing; a visible client check of a multihex critter and a corpse beside walls and other critters is a separate gate.
+
+## 2026.1.241-dev - 2026-12-21
+
+### Changed
+
+- Revert the ground-band drawing of flattened atlas model sprites published in `2026.1.237-dev` (`93384c8ae1`) for rework: `SpriteManager::DrawSprites` recognized an atlas `ModelSprite` through `ModelSprites.h` and a cast instead of a sprite capability. Such a model is drawn whole again, once, by the band that holds its hex center. The other changes of `2026.1.237-dev` stay. The client sources, tests, documentation and exception-safety rows of this path are again those of `2026.1.236-dev`.
+
+### Migration
+
+- Baseline `a7377f3e63` (`2026.1.240-dev`) to `2026.1.241-dev`. Rebuild clients and Mapper: standing objects no longer cover the parts of a flattened atlas model behind them. `ModelSprite::GetCropColors`, public in `2026.1.237-dev`, is removed; native code outside the Engine that called it draws the model through `FillData`. No script, content, network or saved data changes are required.
 
 ## 2026.1.240-dev - 2026-12-21
 
@@ -107,12 +162,15 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Migration Guard reads the `.cppm` and `.ixx` native script modules of `Metadata` packs as script sources, as `MetadataBaker` does.
 - The Linux `common-packages` host feature installs `ninja-build`, which the native script baker needs whenever the configured generator cannot build C++ modules.
 - Packaging runs `Packaging.CodeSigningHook` on a Windows client native script library before its resource pack seals the bytes, as on the other staged Windows binaries.
+- Managed scripts create a dictionary or a dictionary of lists that the engine hands them through a delegate made once per key and value type, as they already did for lists, instead of a generic type construction and `Activator` on every dictionary property read.
+- An engine build that links a role library compiles its native script modules from the checkout it configures: `CoreLibs` sets `FO_NATIVE_SCRIPT_SOURCE_DIR` to the source directory of the build, so a project that `native-scripts-export` copied from a bake on another host links like one left beside its sources.
 
 ### Fixed
 
 - A flattened 3D model rendered into the sprite atlas now draws in ground bands. Standing objects can cover the parts of the model behind them. Each band retains the lighting of the cropped frame. Direct scene draws and vertical strips of standing items keep their previous behavior.
 - Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
 - The generated entry of a role library names its module context only when the role has modules, so MSVC no longer reports the unused context as warning C4100, which the warnings-as-errors build of the library rejected.
+- `FindScriptFunc` of a native script library finds a script function without a result: the host looked every name up through the registry search that requires a result type, so a `void` signature never matched.
 
 ### Migration
 

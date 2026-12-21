@@ -1,5 +1,36 @@
 # Documentation Verification Report
 
+## 2026-12-22 - Integrate client workers with master 243
+
+Merge the integration `5b85fa0e178eaaab650a9a4f43037b780eac0fbd` with published
+master `95cfa473944d320e878c67a5b12aafdfd37be3ea` (`2026.1.243-dev`). Audit all 5
+incoming commits: the ground-band revert, the removal of direct model drawing
+with body strips, the Managed dictionary factories, the native script projects
+and the mounted-character visibility fix. The branch's three-phase model pose
+now serves only the atlas path. `ModelManager` takes the work scheduler without
+a scene background provider, and the scene-frame preparation is removed with
+master's direct drawing. The first integration had missed master's particle wind
+transform on the worker path. Both model-particle paths now set it in
+`SetupParticle`. The branch's `Current` changelog entry stays on top; master's
+entry becomes `2026.1.243-dev`, the next version is `2026.1.244-dev`, the native
+inventory has 2673 symbols and the runtime marker stays at master's `0 0 100`.
+
+The exception-safety baseline is merged row by row. Six removed rows are pruned,
+`PrepareAnimationPose`, `PrepareFramePose` and the `ModelManager` constructor are
+classified, and ten changed bodies are accepted after review. This includes
+`NativeScriptHost::FindScriptFunc`, whose master body change had not refreshed
+its hash. The API and description-translation tests now count the merged
+inventory; master's own API test still expected 2662 symbols.
+
+Description translations are 5621/5621 current and required document
+translations 238/238. Documentation preparation passes with the retrieval
+evaluation at 36 tasks and 100% success; validation passes 484 Markdown entries.
+The contract comparison against master passes 23 changes across 17 domains with
+3 exact dispositions and none missing. All 119 Python commands of `validate.yml`
+pass, including the version check, the native audits and the exception-safety
+audit (8656 functions, 0 errors, 13 warnings); `format-source` changes nothing.
+The Windows `LF_UnitTests` run passes 1338 test cases with 6 skips.
+
 ## 2026-12-21 - Integrate client workers with master 240
 
 Merge published client-worker tip `ce474e57f3233cc9abe7100076de3900d5d33bb6`

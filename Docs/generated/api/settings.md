@@ -890,9 +890,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-mapmaxelevation-0032b0ef25"></a>
 - [`symbol-setting-common-render-mapmaxelevation-0032b0ef25`](../../en/reference/script-api/settings.md#symbol-setting-common-render-mapmaxelevation-0032b0ef25)
 
-<a id="symbol-setting-common-render-modeldirectdraw-3699b14208"></a>
-- [`symbol-setting-common-render-modeldirectdraw-3699b14208`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modeldirectdraw-3699b14208)
-
 <a id="symbol-setting-common-render-modellayerproperties-c35dab9210"></a>
 - [`symbol-setting-common-render-modellayerproperties-c35dab9210`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modellayerproperties-c35dab9210)
 

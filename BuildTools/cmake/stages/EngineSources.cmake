@@ -757,7 +757,6 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptServerScriptMethods.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ClientEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_FontLayout.cpp"
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_MapModelPose.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ModelLayoutException.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ModelMeshGenerationException.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_MapperFrameAbort.cpp"

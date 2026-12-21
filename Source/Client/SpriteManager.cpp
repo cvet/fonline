@@ -5,7 +5,6 @@
 
 #include "Application.h"
 #include "DefaultSprites.h"
-#include "ModelSprites.h"
 #include "ParticleSprites.h"
 
 FO_BEGIN_NAMESPACE
@@ -1112,21 +1111,8 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             clip_atlas = AtlasSprite::FindRegionDrawable(spr);
         }
 
-#if FO_ENABLE_3D
-        // A ground band spans the full width of the cached model crop. Standing geometry strips still require a bitmap
-        nptr<const ModelSprite> band_model {};
-        if (clip_y && !clip_atlas && !spr->IsDirectDraw()) {
-            auto model {AtlasSprite::FindAtlasFrame(spr).dyn_cast<const ModelSprite>()};
-            if (model && !model->IsDirectDraw()) {
-                band_model = model;
-                clip_atlas = band_model;
-                clip_x.reset();
-            }
-        }
-#endif
-
-        // Ground bands of a picture that cannot be cut would repeat it, so only the band at the hex center draws it
-        if (clip_y && !clip_atlas && !mspr->IsClipYOrigin()) {
+        // Parts of a picture that cannot be cut would repeat it, so only the part at the origin draws it whole
+        if ((clip_x || clip_y) && !clip_atlas && (!mspr->IsClipXOrigin() || !mspr->IsClipYOrigin())) {
             continue;
         }
 
@@ -1261,14 +1247,15 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
                 fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
 
-                tuple<ucolor, ucolor> colors {color_l, color_r};
-#if FO_ENABLE_3D
-                if (band_model) {
-                    colors = band_model->GetCropColors(colors);
-                }
-#endif
+                // An item footprint strip is lit by its own hex; body strips and ground bands keep one hex and take
+                // their share of the light of the whole picture
+                tuple<ucolor, ucolor> region_colors {color_l, color_r};
 
-                ind_count = FillSpriteRegionGeometry(clip_atlas, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, colors, transform);
+                if (!clip_x || mspr->IsBodyStrip()) {
+                    region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
+                }
+
+                ind_count = FillSpriteRegionGeometry(clip_atlas, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors, transform);
             }
 
             batch_texture = clip_atlas->GetBatchTexture();

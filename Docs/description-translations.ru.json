@@ -4475,8 +4475,8 @@
           "translation": "Проецирует локальную точку кости в авторских единицах модели в логические пиксели относительно спрайта; возвращает false при отсутствии модели/кости, некорректной или непредставимой точке, оставляя смещение спрайта; выбрасывает исключение вне карты."
         },
         "/symbols/@id=script.method.client.Critter.GetBoneSpriteMapAnchor/description": {
-          "source_sha256": "50e10661449c00d081b8cb2c80aa8e93468bb1a46c60666094e2f09cc64a279c",
-          "translation": "Проецирует локальную точку кости в XY держателя и глубину отображаемой модели в логических пикселях. Использует bitmap-плоскость atlas либо точку direct-сцены; скрытый или недоступный якорь даёт false, существо вне карты вызывает исключение."
+          "source_sha256": "a80ed6882ed4fdfa368a3d80a1c5041c37eb2fe39de9aefdcb1c425c6620e488",
+          "translation": "Проецирует локальную точку кости в XY держателя и глубину отображаемой модели в логических пикселях. Использует bitmap-плоскость atlas; скрытый или недоступный якорь даёт false, существо вне карты вызывает исключение."
         },
         "/symbols/@id=script.method.client.Critter.GetItem%2320907df3571a66a9/description": {
           "source_sha256": "b7d8dfd569eb8e12b2ef27b17b8cd5bd00a9999078ce7f3a7e62bfb24e119123",
@@ -11081,10 +11081,6 @@
         "/symbols/@id=setting.common.Render.MapMaxElevation/description": {
           "source_sha256": "a31591f03abd2219b7ebf275cbd8e54bbbeafa5f5c2930cc85edb13d02e7fe58",
           "translation": "Максимальное абсолютное возвышение спрайта в пикселях для размера диапазона глубины сцены вида карты; меньшее значение повышает точность depth buffer и уменьшает z-fighting, но спрайты за пределами диапазона будут отсечены по глубине"
-        },
-        "/symbols/@id=setting.common.Render.ModelDirectDraw/description": {
-          "source_sha256": "47436e1b9a94c07933c0a19f69a1c5ebfa1ce4f4c779ad7fcb91f079d819ed81",
-          "translation": "Если true, 3D-модели карты рендерятся напрямую в depth buffer сцены; иначе они рендерятся как кешированные спрайты атласа"
         },
         "/symbols/@id=setting.common.Render.ModelLayerProperties/description": {
           "source_sha256": "302d5b6ca22125573a8adc656ab97f76881744f2682191134c2fac3bbc04e371",
@@ -17990,8 +17986,8 @@
           "translation": "Экранные XY не различают глубины вдоль луча камеры."
         },
         "/rules/@id=model-format.rule.bone-point-depth/requirement": {
-          "source_sha256": "ffb7dcdaec6ec8e4f625f71096e484311c66dce868fd3d0f88c9215401750f48",
-          "translation": "Перегрузка ModelInstance.GetBonePos с глубиной проецирует авторские единицы модели в целочисленные пиксели относительно спрайта и логическую глубину вида из одной позы, независимо от pivot и масштаба прямого рендеринга. Сохраняйте 2D-результат метода с двумя аргументами; некорректная точка не имеет позиции и обнуляет запрошенную глубину."
+          "source_sha256": "0feee380d8d2fbc5ec1c8f780185b5932967eacc17f54d96af06d2f63c414c2e",
+          "translation": "Перегрузка ModelInstance.GetBonePos с глубиной проецирует авторские единицы модели в целочисленные пиксели относительно спрайта и логическую глубину вида из одной позы, независимо от pivot кадра и FRAME_SCALE. Сохраняйте 2D-результат метода с двумя аргументами; некорректная точка не имеет позиции и обнуляет запрошенную глубину."
         },
         "/rules/@id=model-format.rule.first-animation-wins/name": {
           "source_sha256": "2b12d8e38b381cab1614f933ecfb4cb2dc0c323a7cd9a98adf03fb4d04eb2abe",
@@ -18994,8 +18990,8 @@
           "translation": "При копировании в bitmap atlas-модель теряет физическую глубину отдельных пикселей. Физическая глубина кости может скрыть независимую частицу за её отображаемым носителем."
         },
         "/integration_rules/@id=particle-format.integration.bone-sprite-map-anchor/requirement": {
-          "source_sha256": "e30e2f40f01f8bf2e935a66e983031bdf6e7f82421bde99542bfb1ff33332206",
-          "translation": "Вызывайте Critter.GetBoneSpriteMapAnchor в авторских локальных единицах кости. Запрос использует ту же позу кости, что и GetBoneMapAnchor, и возвращает нарисованную bitmap-точку/плоскость для atlas-модели либо физическую точку direct-модели. Применяйте текущий гекс, Offset и DepthOffset к одному держателю и заново прикрепляйте после движения или перестроения. Скрытый, недоступный или некорректный якорь даёт false со смещением спрайта и нулевой глубиной; существо вне карты вызывает исключение. GetBoneMapAnchor сохраняет физическую глубину в обоих режимах отрисовки."
+          "source_sha256": "b2555eef25d44c60d8c39a51d8d8a71a478580219e133ad00027412569e1c4bd",
+          "translation": "Вызывайте Critter.GetBoneSpriteMapAnchor в авторских локальных единицах кости. Запрос использует ту же позу кости, что и GetBoneMapAnchor, и возвращает нарисованную bitmap-точку/плоскость atlas-модели. Применяйте текущий гекс, Offset и DepthOffset к одному держателю и заново прикрепляйте после движения или перестроения. Скрытый, недоступный или некорректный якорь даёт false со смещением спрайта и нулевой глубиной; существо вне карты вызывает исключение. GetBoneMapAnchor сохраняет физическую глубину позы."
         },
         "/integration_rules/@id=particle-format.integration.client-script/name": {
           "source_sha256": "60b2ee2d720b775a1d974f13afd1b111a37caa1dda21572185898cf4b37f2eeb",

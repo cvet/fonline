@@ -5,7 +5,7 @@ locale: ru
 document_id: client-multithreading
 permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 ---
-<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"b69faa714de5528417aec25e4d268f0c4ea334a47fa5e1372e8b878550471254"} -->
+<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"ac425721af2b2ac8d58b015b248ca917597f43670126d32c2d6c0538cbece16a"} -->
 
 # Необязательная многопоточность клиента
 
@@ -137,7 +137,7 @@ else {
 
 Ozz пишет в буферы конкретной pose: sampling contexts, track locals, joint weights и model matrices. Skeleton и clips общие и неизменные. Ozz allocator устанавливается до создания поз и передаёт выделения thread-safe `safe_alloc`.
 
-Первый проход подбора размера кадра в `ModelSpriteFactory::DrawModelToAtlas` потребляет и завершает подготовленную позу. Дополнительные позы для сходимости размера остаются последовательными внутри GPU-стадии и редки после прогрева. Подготовленная поза сохраняет исходный кадр: повторная предварительная подгонка сдвинула бы корень уже вычисленного skeleton. `Render.ModelDirectDraw`, GUI previews и `Prewarm` используют однопроходный путь: они вычисляют позу по требованию во время рисования, без границы пакета.
+Первый проход подбора размера кадра в `ModelSpriteFactory::DrawModelToAtlas` потребляет и завершает подготовленную позу. Дополнительные позы для сходимости размера остаются последовательными внутри GPU-стадии и редки после прогрева. Подготовленная поза сохраняет исходный кадр: повторная предварительная подгонка сдвинула бы корень уже вычисленного skeleton. GUI previews и `Prewarm` используют однопроходный путь: они вычисляют позу по требованию во время рисования, без границы пакета.
 
 ## CPU-обновление частиц
 

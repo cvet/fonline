@@ -1266,13 +1266,9 @@ private:
             return;
         }
 
-        // Without a scene to refract there is nothing to draw. A direct-scene model has one auxiliary atlas refresh
-        // before its actual draw; skip only that explicitly deferred preview without poisoning the live attachment
+        // Without a scene to refract there is nothing to draw
         ParticleSceneBackgroundResult background {_sceneBackgroundProvider ? _sceneBackgroundProvider() : ParticleSceneBackgroundResult {}};
 
-        if (background.State == ParticleSceneBackgroundState::Deferred) {
-            return;
-        }
         if (background.State != ParticleSceneBackgroundState::Available || !background.Texture) {
             FailEffekseerSystem(system, "distortion nodes need a scene background, which this draw target has none of");
             return;

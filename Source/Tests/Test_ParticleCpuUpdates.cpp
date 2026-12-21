@@ -844,7 +844,7 @@ static auto RunModelParticleGeometryScenario() -> ModelParticleWorkerEvidence
 
         for (size_t mode = 0; mode < 3; mode++) {
             nptr<WorkScheduler> scheduler = mode == 0 ? nullptr : mode == 1 ? &zero_scheduler : &client->WorkSched;
-            auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, ParticleSceneBackgroundProvider {}, scheduler);
+            auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, scheduler);
             auto model = manager->CreateModel("Models/Cpu.fo3d");
             REQUIRE(model);
             REQUIRE(model->FindBone(manager->GetBoneHashedString("Models/Cpu.fbx")));
@@ -2213,7 +2213,7 @@ static auto RunModelRootCallbackScenario() -> uint64_t
     CritterActionAnim action = static_cast<CritterActionAnim>(1);
 
     for (size_t mode = 0; mode < 3; mode++) {
-        auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, ParticleSceneBackgroundProvider {}, mode == 0 ? nullptr : mode == 1 ? &zero : &parallel);
+        auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, mode == 0 ? nullptr : mode == 1 ? &zero : &parallel);
         auto model = manager->CreateModel("Models/OrderRoot.fo3d");
         REQUIRE(model);
         REQUIRE(model->FindBone(manager->GetBoneHashedString("Models/OrderRoot.fbx")));

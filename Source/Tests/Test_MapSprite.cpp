@@ -369,6 +369,97 @@ TEST_CASE("MapSpriteGroundBand")
     }
 }
 
+TEST_CASE("MapSpriteBodyStrip")
+{
+    constexpr mpos BODY_HEX {100, 100};
+    constexpr mpos FARTHER_ROW {100, 99};
+    constexpr mpos NEARER_ROW {100, 101};
+    constexpr int32_t OPEN_LEFT {std::numeric_limits<int32_t>::min()};
+    constexpr int32_t OPEN_RIGHT {std::numeric_limits<int32_t>::max()};
+
+    SECTION("StripFollowsTheSpriteRootAndSortsWithTheRowOfItsColumnHex")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        ipos32 body_offset {6, -3};
+        auto origin {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &body_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto nearer {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &body_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetBodyStrip(OPEN_LEFT, 16, BODY_HEX);
+        nearer->SetBodyStrip(16, OPEN_RIGHT, NEARER_ROW);
+
+        // The range starts at the sprite root, which a walking body carries between hexes
+        REQUIRE(nearer->GetClipMapX().has_value());
+        CHECK(nearer->GetClipMapX()->first == 112 + 6 + 16);
+        CHECK(nearer->GetClipMapX()->second == OPEN_RIGHT);
+        body_offset.x = -10;
+        CHECK(nearer->GetClipMapX()->first == 112 - 10 + 16);
+        CHECK(origin->GetClipMapX()->first == OPEN_LEFT);
+        CHECK(origin->GetClipMapX()->second == 112 - 10 + 16);
+
+        CHECK(origin->IsBodyStrip());
+        CHECK(nearer->IsBodyStrip());
+        CHECK(origin->IsClipXOrigin());
+        CHECK_FALSE(nearer->IsClipXOrigin());
+        CHECK(nearer->GetHex() == BODY_HEX);
+        CHECK_FALSE(nearer->GetClipY().has_value());
+
+        auto far_wall {list.AddSprite(DrawOrderType::Item, FARTHER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto near_wall {list.AddSprite(DrawOrderType::Item, NEARER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        list.SortIfNeeded();
+
+        CHECK(far_wall->GetSortValue() < origin->GetSortValue());
+        CHECK(origin->GetSortValue() < near_wall->GetSortValue());
+        CHECK(near_wall->GetSortValue() < nearer->GetSortValue());
+    }
+
+    SECTION("PlainColumnRangeEndsTheStripAndKeepsTheHexCenter")
+    {
+        // Item footprint strips belong to their hexes and do not follow the sprite offset
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        ipos32 item_offset {6, -3};
+        auto strip {list.AddSprite(DrawOrderType::Item, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &item_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        strip->SetBodyStrip(-8, 8, BODY_HEX);
+        strip->SetClipX(-8, 8);
+
+        CHECK_FALSE(strip->IsBodyStrip());
+        CHECK(strip->GetClipMapX()->first == 112 - 8);
+    }
+
+    SECTION("OnlyStandingDrawOrdersWithAColumnRangeTakeAStrip")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto flat {list.AddSprite(DrawOrderType::FlatCritter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto band {list.AddSprite(DrawOrderType::GroundCritter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto body {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        CHECK_THROWS_AS(flat->SetBodyStrip(OPEN_LEFT, 0, BODY_HEX), VerificationException);
+        CHECK_THROWS_AS(band->SetBodyStrip(OPEN_LEFT, 0, BODY_HEX), VerificationException);
+        CHECK_THROWS_AS(body->SetBodyStrip(8, 8, BODY_HEX), VerificationException);
+        CHECK_FALSE(flat->GetClipX().has_value());
+        CHECK_FALSE(band->GetClipX().has_value());
+        CHECK_FALSE(body->GetClipX().has_value());
+        CHECK_FALSE(body->IsBodyStrip());
+    }
+
+    SECTION("PoolReuseClearsTheStrip")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto strip {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        strip->SetBodyStrip(16, OPEN_RIGHT, NEARER_ROW);
+        strip->Invalidate();
+        auto replacement {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        // Invalidate pushes this object onto the same LIFO pool AddSprite reads
+        REQUIRE(replacement == strip);
+        CHECK_FALSE(replacement->IsBodyStrip());
+        CHECK_FALSE(replacement->GetClipX().has_value());
+        CHECK(replacement->IsClipXOrigin());
+    }
+}
+
 TEST_CASE("MapSpriteDepthOffsetKeepsTheScreenAnchor")
 {
     MapSpriteList list {};
