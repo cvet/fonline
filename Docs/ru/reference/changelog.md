@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0f5a72da22a39b431a15eeb030562af996b0657dbf7c1390bbb068bd6241777a"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"850543ee3eb805bfa87580441e02c6ca55f3cb1a926176ba7e6d15d65db7ef10"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-21
+
+### Изменено
+
+- CI: каждая ветка `unit-tests-sanitizers` в `validate.yml` раз в минуту печатает строку `[heartbeat]` с расходом памяти и диска runner-а и последней строкой журнала unit-тестов. Ветка thread sanitizer не раз теряла runner во время тестов с единственным сообщением `The runner has received a shutdown signal`, и файловый журнал пропадал; теперь последнее состояние ресурсов и ход тестов остаются в журнале задания.
+
+### Исправлено
+
+- Рецепт механики `map-transition` перечисляет `script.property.Item.TriggerPolicy` в символах своего манифеста (`Examples/MechanicsSandbox/recipes.json`), поэтому `mechanics_recipes.py --check` снова принимает ссылку страницы на это свойство. `Map::VerifyTrigger` отформатирован так, как требует `format-source`.
+
+### Миграция
+
+- Heartbeat санитайзеров в собственном CI-workflow движка, символ в манифесте рецепта и форматирование `Map::VerifyTrigger` не требуют миграции проекта.
+
+## 2026.1.238-dev - 2026-12-21
 
 ### Добавлено
 

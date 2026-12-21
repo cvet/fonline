@@ -2240,11 +2240,11 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return selected;
     }};
 
-    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) {
+    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) { //
         return select_triggers(touched, other, step_arrival, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); });
     }};
 
-    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) {
+    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) { //
         return select_triggers(touched, other, step_arrival, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); });
     }};
 

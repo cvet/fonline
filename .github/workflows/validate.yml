@@ -582,7 +582,16 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh linux-packages
-    - run: BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
+    # A runner that dies under memory or disk pressure discards the file log, so the console keeps a heartbeat
+    - run: |
+        (while sleep 60; do
+          echo "[heartbeat] $(date -u +%H:%M:%S) $(free -m | awk '/^Mem:/ {printf "memory %d/%d MB", $3, $2}') $(df -m . | awk 'NR == 2 {printf "disk %d/%d MB", $3, $2}')"
+          test_log=$(find Workspace -name '*_UnitTests-*.log' -mmin -2 2>/dev/null | head -n 1)
+          if [ -n "$test_log" ]; then echo "[heartbeat] $(wc -l < "$test_log") log lines, last: $(tail -n 1 "$test_log" | cut -c1-200)"; fi
+        done) &
+        heartbeat_pid=$!
+        trap 'pkill -P "$heartbeat_pid"; kill "$heartbeat_pid"' EXIT
+        BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
   code-coverage:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage

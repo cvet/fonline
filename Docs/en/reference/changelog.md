@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Changed
+
+- CI: each `unit-tests-sanitizers` leg of `validate.yml` prints a `[heartbeat]` line every minute with the runner's memory and disk use and the newest unit-test log line. The thread-sanitizer leg has repeatedly lost its runner during the test run with only `The runner has received a shutdown signal`, which discards the file log; the heartbeat keeps the last resource state and test progress in the job log.
+
+### Fixed
+
+- The `map-transition` mechanics recipe lists `script.property.Item.TriggerPolicy` among its manifest symbols (`Examples/MechanicsSandbox/recipes.json`), so `mechanics_recipes.py --check` accepts the page citation of that property again. `Map::VerifyTrigger` is formatted as `format-source` requires.
+
+### Migration
+
+- The sanitizer heartbeat in the Engine's own CI workflow, the recipe manifest symbol and the formatting of `Map::VerifyTrigger` need no project migration.
+
+## 2026.1.238-dev - 2026-12-21
+
 ### Added
 
 - Server items can select `TriggerPolicy` (`TriggerPolicyType`) for movement across a trigger. The default `GroupBoundary` keeps connected identical items together. `ItemBoundary` tracks individual items. `EachStep` sends one arrival per step touching a group at the destination, including steps within one mesh.
