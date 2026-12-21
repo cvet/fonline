@@ -51,6 +51,7 @@ void MapSprite::Reset() noexcept
     _itemHitTestWhenHidden = false;
     _pSprOffsetOverride = nullptr;
     _clipX.reset();
+    _bodyStrip = false;
     _clipY.reset();
     _drawEffectOverride = nullptr;
 }
@@ -66,6 +67,12 @@ auto MapSprite::GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>
     }
 
     int64_t center_x {numeric_cast<int64_t>(_hexOffset.x) + numeric_cast<int64_t>(_pHexOffset->x)};
+
+    // A body strip follows the body while it walks between hexes
+    if (_bodyStrip && _pSprOffset) {
+        center_x += numeric_cast<int64_t>(_pSprOffset->x);
+    }
+
     auto to_map_x {[center_x](int32_t value) -> int32_t {
         // An open side stays open whatever the hex position
         if (value == std::numeric_limits<int32_t>::min() || value == std::numeric_limits<int32_t>::max()) {
@@ -95,6 +102,11 @@ auto MapSprite::GetClipMapY() const noexcept -> optional<pair<int32_t, int32_t>>
     }};
 
     return pair<int32_t, int32_t> {to_map_y(_clipY->first), to_map_y(_clipY->second)};
+}
+
+auto MapSprite::IsClipXOrigin() const noexcept -> bool
+{
+    return !_clipX || (_clipX->first <= 0 && 0 < _clipX->second);
 }
 
 auto MapSprite::IsClipYOrigin() const noexcept -> bool
@@ -303,11 +315,27 @@ void MapSprite::SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_
 void MapSprite::SetClipX(int32_t left, int32_t right) noexcept
 {
     _clipX = pair<int32_t, int32_t> {left, right};
+    _bodyStrip = false;
 }
 
 void MapSprite::ResetClipX() noexcept
 {
     _clipX.reset();
+    _bodyStrip = false;
+}
+
+void MapSprite::SetBodyStrip(int32_t left, int32_t right, mpos sort_hex)
+{
+    FO_VERIFY_AND_THROW(_owner, "Body strip needs a sprite of a sprite list", _hex);
+    FO_VERIFY_AND_THROW(_drawOrder >= DrawOrderType::NormalBegin && _drawOrder <= DrawOrderType::NormalEnd && !MapSpriteList::IsGroundBandDrawOrder(_drawOrder), "Body strip needs a standing draw order", _hex, _drawOrder);
+    FO_VERIFY_AND_THROW(left < right, "Body strip has an empty column range", _hex, left, right);
+
+    // Light, depth and the entity hex queries stay with the sprite hex; only the sort follows the column hex
+    _clipX = pair<int32_t, int32_t> {left, right};
+    _bodyStrip = true;
+    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, GeometryHelper::GetHexScreenRow(sort_hex), sort_hex, _subLayer);
+    _owner->_needSort = true;
+    _owner->_orderBroken = true;
 }
 
 void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift)
@@ -441,6 +469,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_pRootOffset = root_offset;
     mspr->_pSprOffsetOverride = nullptr;
     mspr->_clipX.reset();
+    mspr->_bodyStrip = false;
     mspr->_clipY.reset();
     mspr->_subLayer = sub_layer;
     mspr->_alpha = alpha;

@@ -1662,21 +1662,21 @@
     {
       "id": "model-format.rule.bone-point-depth",
       "name": "Bone-local point projection",
-      "requirement": "The depth-capable ModelInstance.GetBonePos projects authored model units to sprite-relative integer pixels and logical view depth from one pose, independent of pivot/direct-scene scale. Keep the two-argument 2D result; invalid points have no position and clear requested depth.",
+      "requirement": "The depth-capable ModelInstance.GetBonePos projects authored model units to sprite-relative integer pixels and logical view depth from one pose, independent of the frame pivot and FRAME_SCALE. Keep the two-argument 2D result; invalid points have no position and clear requested depth.",
       "rationale": "Screen XY cannot distinguish depths along the camera ray.",
       "source": [
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
             "GetBonePos(hstring bone_name, vec3 local_offset, nptr<float32_t> view_depth)",
-            "_poseToSpriteFrame",
+            "root->_frameProj, viewport, screen_pos",
             "*view_depth = 0.0f"
           ]
         },
         {
           "path": "Source/Tests/Test_ClientEngine.cpp",
           "anchors": [
-            "ModelBoneDepthKeepsThePosedPointAcrossRenderPaths",
+            "ModelBoneDepthKeepsThePosedPoint",
             "BoneMapAnchorPreservesTheCarrierAndModelDepth"
           ]
         }
@@ -1785,5 +1785,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "30a6b3d0a761d89a8a48aa25bc7cfa4eccc998c37b923913f15bdccd999e5320"
+  "contract_digest": "5b2fa3254900c1674d4e1b64cadacd4eb5fc1726c2c19c2ff63d3abd9406925e"
 }

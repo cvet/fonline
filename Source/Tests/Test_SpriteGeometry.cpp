@@ -860,6 +860,51 @@ TEST_CASE("SpriteGeometryGetWalkOrder")
     }
 }
 
+TEST_CASE("SpriteGeometryComputeStrips")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        constexpr int32_t hex_width {GameSettings::MAP_HEX_WIDTH};
+
+        SECTION("RadiusOneDiscSplitsAtTheHexCentreAndBetweenItsFrontHexes")
+        {
+            // Hex columns alternate their neighbour layout, so both parities must give the same strips
+            for (ipos32 raw_origin : {ipos32 {10, 10}, ipos32 {11, 10}}) {
+                CAPTURE(raw_origin.x, raw_origin.y);
+
+                vector<ipos32> disc {};
+
+                for (int32_t i {0}; i < GeometryHelper::HexesInRadius(1); i++) {
+                    ipos32 raw_hex {raw_origin};
+                    GeometryHelper::MoveHexAroundAwayUnsafe(raw_hex, i);
+                    disc.emplace_back(raw_hex);
+                }
+
+                SpriteGeometryStrips strips {SpriteGeometryHelper::ComputeStrips(disc)};
+
+                CHECK(strips.Cuts == vector<int32_t> {-hex_width, 0, hex_width});
+                REQUIRE(strips.Hexes.size() == 4);
+                CHECK(disc[numeric_cast<size_t>(strips.Hexes[0])] == MoveRawHex(raw_origin, 4));
+                CHECK(disc[numeric_cast<size_t>(strips.Hexes[1])] == MoveRawHex(raw_origin, 3));
+                CHECK(disc[numeric_cast<size_t>(strips.Hexes[2])] == MoveRawHex(raw_origin, 2));
+                CHECK(disc[numeric_cast<size_t>(strips.Hexes[3])] == MoveRawHex(raw_origin, 1));
+            }
+        }
+
+        SECTION("SingleHexIsOneStrip")
+        {
+            SpriteGeometryStrips strips {SpriteGeometryHelper::ComputeStrips(vector<ipos32> {ipos32 {3, 4}})};
+
+            CHECK(strips.Cuts.empty());
+            CHECK(strips.Hexes == vector<int32_t> {0});
+        }
+
+        SECTION("EmptyFootprintIsRefused")
+        {
+            CHECK_THROWS(SpriteGeometryHelper::ComputeStrips(vector<ipos32> {}));
+        }
+    }
+}
+
 TEST_CASE("ItemFootprintStrips")
 {
     if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {

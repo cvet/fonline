@@ -113,6 +113,8 @@ public:
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
     [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
     [[nodiscard]] auto GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>;
+    [[nodiscard]] auto IsClipXOrigin() const noexcept -> bool;
+    [[nodiscard]] auto IsBodyStrip() const noexcept -> bool { return _bodyStrip; }
     [[nodiscard]] auto GetClipY() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipY; }
     [[nodiscard]] auto GetClipMapY() const noexcept -> optional<pair<int32_t, int32_t>>;
     [[nodiscard]] auto IsClipYOrigin() const noexcept -> bool;
@@ -134,6 +136,7 @@ public:
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
     void SetClipX(int32_t left, int32_t right) noexcept;
     void ResetClipX() noexcept;
+    void SetBodyStrip(int32_t left, int32_t right, mpos sort_hex);
     void SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift);
     void SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept;
     void CreateExtraChain(ptr<MapSprite*> mspr);
@@ -162,8 +165,10 @@ private:
     nptr<const ipos32> _pRootOffset {};
     // Borrowed HexView-owned frame offset override; absent falls back to the sprite's own offset
     nptr<const optional<ipos32>> _pSprOffsetOverride {};
-    // Horizontal draw and hit range [left, right) in map pixels from the hex center; absent draws the whole sprite
+    // Horizontal draw and hit range [left, right) in map pixels from the hex center, or from the sprite root for a body
+    // strip; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipX {};
+    bool _bodyStrip {};
     // Vertical draw and hit range [top, bottom) in map pixels from the hex center raised by the elevation; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipY {};
     int8_t _subLayer {};
