@@ -1921,6 +1921,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-tilelayer-0255036e37"></a>
 - [`symbol-script-enum-value-itemproperty-tilelayer-0255036e37`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-tilelayer-0255036e37)
 
+<a id="symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f"></a>
+- [`symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f)
+
 <a id="symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9"></a>
 - [`symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9)
 
@@ -2574,6 +2577,22 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-transparenteggtarget-structure-fa4786d402"></a>
 - [`symbol-script-enum-value-transparenteggtarget-structure-fa4786d402`](../../en/reference/script-api/types.md#symbol-script-enum-value-transparenteggtarget-structure-fa4786d402)
+
+<a id="symbol-script-enum-triggerpolicytype-0def98cf5a"></a>
+- [`symbol-script-enum-triggerpolicytype-0def98cf5a`](../../en/reference/script-api/types.md#symbol-script-enum-triggerpolicytype-0def98cf5a)
+
+### <code>TriggerPolicyType</code>
+
+Continue with the [canonical reference](../../en/reference/script-api/types.md).
+
+<a id="symbol-script-enum-value-triggerpolicytype-eachstep-fbc0cf743d"></a>
+- [`symbol-script-enum-value-triggerpolicytype-eachstep-fbc0cf743d`](../../en/reference/script-api/types.md#symbol-script-enum-value-triggerpolicytype-eachstep-fbc0cf743d)
+
+<a id="symbol-script-enum-value-triggerpolicytype-groupboundary-056061217b"></a>
+- [`symbol-script-enum-value-triggerpolicytype-groupboundary-056061217b`](../../en/reference/script-api/types.md#symbol-script-enum-value-triggerpolicytype-groupboundary-056061217b)
+
+<a id="symbol-script-enum-value-triggerpolicytype-itemboundary-a1b725fb43"></a>
+- [`symbol-script-enum-value-triggerpolicytype-itemboundary-a1b725fb43`](../../en/reference/script-api/types.md#symbol-script-enum-value-triggerpolicytype-itemboundary-a1b725fb43)
 
 ## Value Types
 

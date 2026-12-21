@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-20
+## Current - 2026-12-21
+
+### Added
+
+- Server items can select `TriggerPolicy` (`TriggerPolicyType`) for movement across a trigger. The default `GroupBoundary` keeps connected identical items together. `ItemBoundary` tracks individual items. `EachStep` sends one arrival per step touching a group at the destination, including steps within one mesh.
+
+### Migration
+
+- Rebuild binaries and scripts and rebake resources together. The new server property and enum change generated metadata and advance the compatibility marker from `0 0 98` to `0 0 99`. Existing maps, prototypes and saved items default to `GroupBoundary` without data conversion. Callback signatures and existing entry and exit behavior are unchanged unless a different policy is selected.
+
+## 2026.1.237-dev - 2026-12-20
 
 ### Added
 

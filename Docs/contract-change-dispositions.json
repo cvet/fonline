@@ -22332,6 +22332,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Added and Migration.",
       "compatibility": "Signature, result and runtime behavior are unchanged; only the metadata flag that permits calls from gameplay hooks is added.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.b0cc8161ad4bd702",
+      "baseline_contract_sha256": "0a6bb51e0f2a5e557a02b0f81a145fd5e9bf480c9d3457734ff06e5139b787b0",
+      "current_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows by six symbols for TriggerPolicyType, its three values, Item.TriggerPolicy and the matching ItemProperty key. Appending the property preserves existing Engine item keys.",
+      "migration": "Rebuild binaries and scripts and rebake resources together. Existing trigger items use GroupBoundary without save conversion. Select ItemBoundary or EachStep only for items that need different notifications.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.238-dev, Added and Migration.",
+      "compatibility": "Runtime metadata changes. Do not mix builds or resource sets. Existing callback signatures and default trigger behavior are preserved.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.61650aea5fef05e5",
+      "baseline_contract_sha256": "0a6bb51e0f2a5e557a02b0f81a145fd5e9bf480c9d3457734ff06e5139b787b0",
+      "current_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "classification": "breaking",
+      "rationale": "The compatibility marker advances from 0 0 98 to 0 0 99 because server item metadata now includes the persistent TriggerPolicy property.",
+      "migration": "Rebuild binaries and scripts and rebake resources together. Existing trigger items use GroupBoundary without save conversion. Select ItemBoundary or EachStep only for items that need different notifications.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.238-dev, Added and Migration.",
+      "compatibility": "Runtime metadata changes. Do not mix builds or resource sets. Existing callback signatures and default trigger behavior are preserved.",
+      "owner": "server-runtime"
     }
   ]
 }

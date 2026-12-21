@@ -2970,9 +2970,25 @@
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
         },
+        "/symbols/@id=script.enum-value.ItemProperty.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
+        },
         "/symbols/@id=script.enum-value.ItemProperty.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
+          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
+          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
+          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
+          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
+          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
+          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
         },
         "/symbols/@id=script.enum-value.KeyCode.A/description": {
           "source_sha256": "8ef0bfa4c3845b2873a645d4c15ea59ae623094652c7a7aaf7eae06caec01fea",
@@ -3917,6 +3933,10 @@
         "/symbols/@id=script.enum.ItemProperty/description": {
           "source_sha256": "0b4a489e7239e3413061363346e02e3afa159f363c04be301942e2eaa4596314",
           "translation": "Сгенерированные идентификаторы свойств, экспортированных скриптовой сущностью Item. Значения назначаются в порядке экспорта и предназначены для метаданных свойств и уведомлений об изменениях."
+        },
+        "/symbols/@id=script.enum.TriggerPolicyType/description": {
+          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
+          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
         },
         "/symbols/@id=script.enum.KeyCode/description": {
           "source_sha256": "79e786a1144fcd38e8d6fb4c5e2488dab1a95681ef23e9d1804dabb859b1b6ee",
@@ -9221,6 +9241,10 @@
         "/symbols/@id=script.property.Item.TileLayer/description": {
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
+        },
+        "/symbols/@id=script.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
         },
         "/symbols/@id=script.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
@@ -17301,6 +17325,10 @@
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
         },
+        "/properties/@id=map-format.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
+        },
         "/properties/@id=map-format.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
@@ -20759,6 +20787,10 @@
         "/properties/@id=prototype-format.property.Item.TileLayer/description": {
           "source_sha256": "a406efdae80c13b34e1cd584889d5d940a6943a27c70fd1f486b7f7a37b131cf",
           "translation": "Индекс с нуля слоя отрисовки земли или крыши для предмета-тайла."
+        },
+        "/properties/@id=prototype-format.property.Item.TriggerPolicy/description": {
+          "source_sha256": "53a5e987a2be4c7a45176341d05ba929f76650421cdce992ac0f8cdbd99259b7",
+          "translation": "Определяет, при каких изменениях контакта с триггером вызываются обработчики движения"
         },
         "/properties/@id=prototype-format.property.Item.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",

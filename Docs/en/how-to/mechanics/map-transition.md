@@ -44,6 +44,7 @@ Walking onto a hex must start a map change, and the Engine's hook for "a critter
 | --- | --- | --- |
 | `script.property.Item.IsTrigger` | server | Includes the pad in trigger lookup and movement-trigger processing |
 | `script.property.Item.TriggerScript` | server | Names the `[[ItemTrigger]]` function the Engine calls for each entry and exit |
+| `script.property.Item.TriggerPolicy` | server | The pad uses the default `GroupBoundary`. See [movement trigger policy](../content/map-format.md) for individual pads and repeated arrivals. |
 | `script.property.Item.NoBlock` | server | Must be true on the pad, or the walk cannot end on its hex |
 | `script.property.Item.ShootThru` | server | Must be true too; a pad that stops shots also blocks movement |
 | `script.event.server.Game.OnStaticItemWalk` | server | Fires for the same crossing after the trigger script; the test counts it |

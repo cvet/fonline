@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2656,
-      "inventory_sha256": "1932c02b7dd23cdffd3f0c49bcf26f0e98c9e5585432079f7a3e20bb8335141e",
+      "symbol_count": 2662,
+      "inventory_sha256": "93f854118afab1b370559fd2730379b12101034fd1240541c051d473c9cbb286",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,15 +68,15 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2656,
+    "symbol_count": 2662,
     "symbols_by_kind": {
       "entity": 7,
-      "enum": 59,
-      "enum-value": 709,
+      "enum": 60,
+      "enum-value": 713,
       "event": 113,
       "method": 1106,
       "migration-rule": 26,
-      "property": 126,
+      "property": 127,
       "ref-field": 43,
       "ref-method": 30,
       "ref-type": 7,
@@ -85,17 +85,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2655,
+      "experimental": 2661,
       "internal": 1
     },
     "explicit_contract_declaration_count": 18,
-    "explicit_contract_symbol_count": 2656,
+    "explicit_contract_symbol_count": 2662,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2655,
+      "experimental": 2661,
       "internal": 1
     },
-    "described_symbol_count": 2656,
+    "described_symbol_count": 2662,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -168,7 +168,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 305
+        "line": 308
       },
       "contract": {
         "explicit": true,
@@ -204,7 +204,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 296
+        "line": 299
       },
       "contract": {
         "explicit": true,
@@ -240,7 +240,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 298
+        "line": 301
       },
       "contract": {
         "explicit": true,
@@ -276,7 +276,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 300
+        "line": 303
       },
       "contract": {
         "explicit": true,
@@ -312,7 +312,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 264
+        "line": 267
       },
       "contract": {
         "explicit": true,
@@ -996,7 +996,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 443
+        "line": 446
       },
       "contract": {
         "explicit": true,
@@ -1032,7 +1032,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 373
+        "line": 376
       },
       "contract": {
         "explicit": true,
@@ -1059,7 +1059,7 @@
         "mapper"
       ],
       "receiver": null,
-      "signature": "Version 0 0 98",
+      "signature": "Version 0 0 99",
       "description": "Force change of compatability version",
       "flags": [],
       "stability": "experimental",
@@ -1081,7 +1081,7 @@
       },
       "rule_kind": "Version",
       "scope": "0",
-      "replacement": "98"
+      "replacement": "99"
     },
     {
       "id": "script.entity.Critter",
@@ -1410,7 +1410,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1041
+        "line": 1050
       },
       "contract": {
         "explicit": true,
@@ -1446,7 +1446,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1044
+        "line": 1053
       },
       "contract": {
         "explicit": true,
@@ -1482,7 +1482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1043
+        "line": 1052
       },
       "contract": {
         "explicit": true,
@@ -1518,7 +1518,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1039
+        "line": 1048
       },
       "contract": {
         "explicit": true,
@@ -1554,7 +1554,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1042
+        "line": 1051
       },
       "contract": {
         "explicit": true,
@@ -1590,7 +1590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1040
+        "line": 1049
       },
       "contract": {
         "explicit": true,
@@ -2202,7 +2202,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 319
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -2238,7 +2238,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 307
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -2346,7 +2346,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 281
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -2382,7 +2382,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 334
+        "line": 337
       },
       "contract": {
         "explicit": true,
@@ -2418,7 +2418,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 278
+        "line": 281
       },
       "contract": {
         "explicit": true,
@@ -2490,7 +2490,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 272
+        "line": 275
       },
       "contract": {
         "explicit": true,
@@ -2526,7 +2526,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 275
+        "line": 278
       },
       "contract": {
         "explicit": true,
@@ -2562,7 +2562,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 322
+        "line": 325
       },
       "contract": {
         "explicit": true,
@@ -2598,7 +2598,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 266
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -2634,7 +2634,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 316
+        "line": 319
       },
       "contract": {
         "explicit": true,
@@ -2670,7 +2670,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 310
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -2706,7 +2706,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 313
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -2742,7 +2742,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 284
+        "line": 287
       },
       "contract": {
         "explicit": true,
@@ -2778,7 +2778,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 355
+        "line": 358
       },
       "contract": {
         "explicit": true,
@@ -2814,7 +2814,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 349
+        "line": 352
       },
       "contract": {
         "explicit": true,
@@ -2850,7 +2850,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 352
+        "line": 355
       },
       "contract": {
         "explicit": true,
@@ -2886,7 +2886,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 346
+        "line": 349
       },
       "contract": {
         "explicit": true,
@@ -2922,7 +2922,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 343
+        "line": 346
       },
       "contract": {
         "explicit": true,
@@ -2958,7 +2958,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 340
+        "line": 343
       },
       "contract": {
         "explicit": true,
@@ -2994,7 +2994,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 269
+        "line": 272
       },
       "contract": {
         "explicit": true,
@@ -3030,7 +3030,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 302
+        "line": 305
       },
       "contract": {
         "explicit": true,
@@ -3066,7 +3066,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 287
+        "line": 290
       },
       "contract": {
         "explicit": true,
@@ -3102,7 +3102,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 325
+        "line": 328
       },
       "contract": {
         "explicit": true,
@@ -3138,7 +3138,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 290
+        "line": 293
       },
       "contract": {
         "explicit": true,
@@ -3174,7 +3174,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 337
+        "line": 340
       },
       "contract": {
         "explicit": true,
@@ -3243,7 +3243,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 331
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -3279,7 +3279,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 293
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -3315,7 +3315,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 328
+        "line": 331
       },
       "contract": {
         "explicit": true,
@@ -3351,7 +3351,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 358
+        "line": 361
       },
       "contract": {
         "explicit": true,
@@ -20063,6 +20063,42 @@
       "generated": true
     },
     {
+      "id": "script.enum-value.ItemProperty.TriggerPolicy",
+      "family_id": "script.enum-value.ItemProperty.TriggerPolicy",
+      "kind": "enum-value",
+      "name": "TriggerPolicy",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.TriggerPolicy = 51",
+      "description": "Selects which footprint transitions dispatch walk events for this trigger",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 252
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "51",
+      "evaluated_value": 51,
+      "generated": true
+    },
+    {
       "id": "script.enum-value.ItemProperty.TriggerScript",
       "family_id": "script.enum-value.ItemProperty.TriggerScript",
       "kind": "enum-value",
@@ -24006,7 +24042,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 445
+        "line": 448
       },
       "contract": {
         "explicit": true,
@@ -24042,7 +24078,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 448
+        "line": 451
       },
       "contract": {
         "explicit": true,
@@ -24111,7 +24147,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1081
+        "line": 1090
       },
       "contract": {
         "explicit": true,
@@ -24147,7 +24183,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1077
+        "line": 1086
       },
       "contract": {
         "explicit": true,
@@ -24183,7 +24219,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1080
+        "line": 1089
       },
       "contract": {
         "explicit": true,
@@ -24219,7 +24255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1074
+        "line": 1083
       },
       "contract": {
         "explicit": true,
@@ -24255,7 +24291,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1073
+        "line": 1082
       },
       "contract": {
         "explicit": true,
@@ -24291,7 +24327,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1079
+        "line": 1088
       },
       "contract": {
         "explicit": true,
@@ -24327,7 +24363,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1075
+        "line": 1084
       },
       "contract": {
         "explicit": true,
@@ -24363,7 +24399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1078
+        "line": 1087
       },
       "contract": {
         "explicit": true,
@@ -24399,7 +24435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1076
+        "line": 1085
       },
       "contract": {
         "explicit": true,
@@ -24435,7 +24471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 384
+        "line": 387
       },
       "contract": {
         "explicit": true,
@@ -24579,7 +24615,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 414
+        "line": 417
       },
       "contract": {
         "explicit": true,
@@ -24615,7 +24651,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 420
+        "line": 423
       },
       "contract": {
         "explicit": true,
@@ -24651,7 +24687,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 375
+        "line": 378
       },
       "contract": {
         "explicit": true,
@@ -24687,7 +24723,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 387
+        "line": 390
       },
       "contract": {
         "explicit": true,
@@ -24723,7 +24759,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 378
+        "line": 381
       },
       "contract": {
         "explicit": true,
@@ -24759,7 +24795,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 381
+        "line": 384
       },
       "contract": {
         "explicit": true,
@@ -24795,7 +24831,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 424
+        "line": 427
       },
       "contract": {
         "explicit": true,
@@ -24831,7 +24867,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 428
+        "line": 431
       },
       "contract": {
         "explicit": true,
@@ -24867,7 +24903,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 411
+        "line": 414
       },
       "contract": {
         "explicit": true,
@@ -24903,7 +24939,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 417
+        "line": 420
       },
       "contract": {
         "explicit": true,
@@ -24972,7 +25008,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 390
+        "line": 393
       },
       "contract": {
         "explicit": true,
@@ -25008,7 +25044,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 402
+        "line": 405
       },
       "contract": {
         "explicit": true,
@@ -25044,7 +25080,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 399
+        "line": 402
       },
       "contract": {
         "explicit": true,
@@ -25080,7 +25116,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 393
+        "line": 396
       },
       "contract": {
         "explicit": true,
@@ -25116,7 +25152,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 405
+        "line": 408
       },
       "contract": {
         "explicit": true,
@@ -25152,7 +25188,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 408
+        "line": 411
       },
       "contract": {
         "explicit": true,
@@ -25188,7 +25224,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 396
+        "line": 399
       },
       "contract": {
         "explicit": true,
@@ -26052,7 +26088,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1053
+        "line": 1062
       },
       "contract": {
         "explicit": true,
@@ -26088,7 +26124,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1051
+        "line": 1060
       },
       "contract": {
         "explicit": true,
@@ -26124,7 +26160,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1052
+        "line": 1061
       },
       "contract": {
         "explicit": true,
@@ -26589,7 +26625,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1065
+        "line": 1074
       },
       "contract": {
         "explicit": true,
@@ -26625,7 +26661,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1062
+        "line": 1071
       },
       "contract": {
         "explicit": true,
@@ -26661,7 +26697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1061
+        "line": 1070
       },
       "contract": {
         "explicit": true,
@@ -26697,7 +26733,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1063
+        "line": 1072
       },
       "contract": {
         "explicit": true,
@@ -26733,7 +26769,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1064
+        "line": 1073
       },
       "contract": {
         "explicit": true,
@@ -26894,6 +26930,114 @@
       "generated": false
     },
     {
+      "id": "script.enum-value.TriggerPolicyType.EachStep",
+      "family_id": "script.enum-value.TriggerPolicyType.EachStep",
+      "kind": "enum-value",
+      "name": "EachStep",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "TriggerPolicyType",
+      "signature": "TriggerPolicyType.EachStep = 2",
+      "description": "Enter once per step touching the group at the destination and leave on last contact loss",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Common.h",
+        "line": 1041
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.TriggerPolicyType",
+      "value": "2",
+      "evaluated_value": 2,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.TriggerPolicyType.GroupBoundary",
+      "family_id": "script.enum-value.TriggerPolicyType.GroupBoundary",
+      "kind": "enum-value",
+      "name": "GroupBoundary",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "TriggerPolicyType",
+      "signature": "TriggerPolicyType.GroupBoundary = 0",
+      "description": "Enter and leave a connected group of identical triggers once",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Common.h",
+        "line": 1039
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.TriggerPolicyType",
+      "value": "0",
+      "evaluated_value": 0,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.TriggerPolicyType.ItemBoundary",
+      "family_id": "script.enum-value.TriggerPolicyType.ItemBoundary",
+      "kind": "enum-value",
+      "name": "ItemBoundary",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "TriggerPolicyType",
+      "signature": "TriggerPolicyType.ItemBoundary = 1",
+      "description": "Enter and leave each item independently, including its whole mesh",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Common.h",
+        "line": 1040
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.TriggerPolicyType",
+      "value": "1",
+      "evaluated_value": 1,
+      "generated": false
+    },
+    {
       "id": "script.enum.CornerType",
       "family_id": "script.enum.CornerType",
       "kind": "enum",
@@ -26913,7 +27057,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1036
+        "line": 1045
       },
       "contract": {
         "explicit": true,
@@ -28564,7 +28708,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1070
+        "line": 1079
       },
       "contract": {
         "explicit": true,
@@ -28697,7 +28841,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1048
+        "line": 1057
       },
       "contract": {
         "explicit": true,
@@ -28796,7 +28940,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1058
+        "line": 1067
       },
       "contract": {
         "explicit": true,
@@ -28865,6 +29009,40 @@
       "source": {
         "path": "Source/Client/SpriteManager.h",
         "line": 39
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "underlying_type": "uint8",
+      "generated": false
+    },
+    {
+      "id": "script.enum.TriggerPolicyType",
+      "family_id": "script.enum.TriggerPolicyType",
+      "kind": "enum",
+      "name": "TriggerPolicyType",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "enum TriggerPolicyType : uint8",
+      "description": "Movement notifications for a critter footprint touching trigger items",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Common.h",
+        "line": 1036
       },
       "contract": {
         "explicit": true,
@@ -92883,7 +93061,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 319
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -92922,7 +93100,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 307
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -93044,7 +93222,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 281
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -93086,7 +93264,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 334
+        "line": 337
       },
       "contract": {
         "explicit": true,
@@ -93128,7 +93306,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 278
+        "line": 281
       },
       "contract": {
         "explicit": true,
@@ -93209,7 +93387,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 272
+        "line": 275
       },
       "contract": {
         "explicit": true,
@@ -93249,7 +93427,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 275
+        "line": 278
       },
       "contract": {
         "explicit": true,
@@ -93291,7 +93469,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 322
+        "line": 325
       },
       "contract": {
         "explicit": true,
@@ -93333,7 +93511,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 266
+        "line": 269
       },
       "contract": {
         "explicit": true,
@@ -93372,7 +93550,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 316
+        "line": 319
       },
       "contract": {
         "explicit": true,
@@ -93410,7 +93588,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 310
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -93450,7 +93628,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 313
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -93488,7 +93666,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 284
+        "line": 287
       },
       "contract": {
         "explicit": true,
@@ -93527,7 +93705,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 355
+        "line": 358
       },
       "contract": {
         "explicit": true,
@@ -93566,7 +93744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 349
+        "line": 352
       },
       "contract": {
         "explicit": true,
@@ -93605,7 +93783,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 352
+        "line": 355
       },
       "contract": {
         "explicit": true,
@@ -93644,7 +93822,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 346
+        "line": 349
       },
       "contract": {
         "explicit": true,
@@ -93683,7 +93861,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 343
+        "line": 346
       },
       "contract": {
         "explicit": true,
@@ -93725,7 +93903,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 340
+        "line": 343
       },
       "contract": {
         "explicit": true,
@@ -93765,7 +93943,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 269
+        "line": 272
       },
       "contract": {
         "explicit": true,
@@ -93804,7 +93982,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 302
+        "line": 305
       },
       "contract": {
         "explicit": true,
@@ -93847,7 +94025,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 287
+        "line": 290
       },
       "contract": {
         "explicit": true,
@@ -93884,7 +94062,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 325
+        "line": 328
       },
       "contract": {
         "explicit": true,
@@ -93924,7 +94102,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 290
+        "line": 293
       },
       "contract": {
         "explicit": true,
@@ -93966,7 +94144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 337
+        "line": 340
       },
       "contract": {
         "explicit": true,
@@ -94008,7 +94186,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 331
+        "line": 334
       },
       "contract": {
         "explicit": true,
@@ -94050,7 +94228,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 293
+        "line": 296
       },
       "contract": {
         "explicit": true,
@@ -94088,7 +94266,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 328
+        "line": 331
       },
       "contract": {
         "explicit": true,
@@ -94127,7 +94305,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 358
+        "line": 361
       },
       "contract": {
         "explicit": true,
@@ -96630,6 +96808,45 @@
       "persistent": true
     },
     {
+      "id": "script.property.Item.TriggerPolicy",
+      "family_id": "script.property.Item.TriggerPolicy",
+      "kind": "property",
+      "name": "TriggerPolicy",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Item",
+      "signature": "TriggerPolicyType Item.TriggerPolicy",
+      "description": "Selects which footprint transitions dispatch walk events for this trigger",
+      "flags": [
+        "Mutable",
+        "Persistent",
+        "CoreProperty"
+      ],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 252
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "access": "server",
+      "type": "TriggerPolicyType",
+      "nullable": false,
+      "mutability": "mutable",
+      "persistent": true
+    },
+    {
       "id": "script.property.Item.TriggerScript",
       "family_id": "script.property.Item.TriggerScript",
       "kind": "property",
@@ -96819,7 +97036,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 445
+        "line": 448
       },
       "contract": {
         "explicit": true,
@@ -96857,7 +97074,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 448
+        "line": 451
       },
       "contract": {
         "explicit": true,
@@ -96895,7 +97112,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 384
+        "line": 387
       },
       "contract": {
         "explicit": true,
@@ -97056,7 +97273,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 414
+        "line": 417
       },
       "contract": {
         "explicit": true,
@@ -97094,7 +97311,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 420
+        "line": 423
       },
       "contract": {
         "explicit": true,
@@ -97136,7 +97353,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 375
+        "line": 378
       },
       "contract": {
         "explicit": true,
@@ -97174,7 +97391,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 387
+        "line": 390
       },
       "contract": {
         "explicit": true,
@@ -97212,7 +97429,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 378
+        "line": 381
       },
       "contract": {
         "explicit": true,
@@ -97250,7 +97467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 381
+        "line": 384
       },
       "contract": {
         "explicit": true,
@@ -97289,14 +97506,14 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 424
+        "line": 427
       },
       "contract": {
         "explicit": true,
         "selector": "script.property.Map.ManualScroll",
         "source": {
           "path": "Source/Common/EntityProperties.h",
-          "line": 422
+          "line": 425
         },
         "notes": ""
       },
@@ -97328,14 +97545,14 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 428
+        "line": 431
       },
       "contract": {
         "explicit": true,
         "selector": "script.property.Map.ManualScrollSpeed",
         "source": {
           "path": "Source/Common/EntityProperties.h",
-          "line": 426
+          "line": 429
         },
         "notes": ""
       },
@@ -97366,7 +97583,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 411
+        "line": 414
       },
       "contract": {
         "explicit": true,
@@ -97404,7 +97621,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 417
+        "line": 420
       },
       "contract": {
         "explicit": true,
@@ -97445,7 +97662,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 390
+        "line": 393
       },
       "contract": {
         "explicit": true,
@@ -97485,7 +97702,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 402
+        "line": 405
       },
       "contract": {
         "explicit": true,
@@ -97523,7 +97740,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 399
+        "line": 402
       },
       "contract": {
         "explicit": true,
@@ -97563,7 +97780,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 393
+        "line": 396
       },
       "contract": {
         "explicit": true,
@@ -97601,7 +97818,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 405
+        "line": 408
       },
       "contract": {
         "explicit": true,
@@ -97639,7 +97856,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 408
+        "line": 411
       },
       "contract": {
         "explicit": true,
@@ -97679,7 +97896,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 396
+        "line": 399
       },
       "contract": {
         "explicit": true,
