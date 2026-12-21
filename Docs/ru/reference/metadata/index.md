@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"7ecb3b5a028b51c156e10393cb1ca63c5c8e27f105bd44f1bfcbec59a5a1729f"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"75bc36d48a1f4a0b168dd7a30df77113d4bacadfe9368c6d3c0e5aaf374b2cfb"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -61,9 +61,9 @@ Generated files являются build artifacts. Документируйте �
 - `BuildTools/VideoInterface.json`
 - `BuildTools/docs_video.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/AiControlProtocol.json`
-- `BuildTools/docs_ai_control_protocol.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/AgentProtocol.json`
+- `BuildTools/docs_agent_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/docs_metadata.py`
 - `BuildTools/docs_public_api.py`
 - `BuildTools/tests/test_docs_public_api.py`
@@ -153,8 +153,8 @@ Generated files являются build artifacts. Документируйте �
 - `Docs/generated/video.json`
 - `Docs/en/reference/video/*.md`
 - `Docs/generated/video/*.md` (legacy routes)
-- `Docs/generated/ai-control-protocol.json`
-- `Docs/en/reference/ai-control-protocol/*.md`
+- `Docs/generated/agent-protocol.json`
+- `Docs/en/reference/agent-protocol/*.md`
 - `Examples/PublicRepositories.json`
 - `Examples/PublicRepositoryTemplate/`
 - `Docs/generated/public-examples.json`
@@ -276,7 +276,7 @@ Generated `summary` сообщает число symbols по kind и stability, 
 - обычный соседний комментарий или inline-комментарий export-тега описывает экспортируемый type, entity, method, event, property или setting;
 - fields и methods внутри блоков `///@ ExportRefType` используют соседние или inline-комментарии своих members;
 - явные enum values используют trailing comment в строке своего объявления: `Entry = 10, // Entry description`;
-- fields layout value type используют обычные комментарии `// fieldName: description` непосредственно перед тегом `ExportValueType`, рядом с описанием типа. Это работает и для alias или strong type, у которых script layout не имеет соответствующего field declaration рядом с alias; строки fields не попадают в описание самого типа.
+- Поля layout value type у `struct` описываются комментарием в конце строки члена (`int32_t Count {}; // Описание`) или строками комментария прямо над ним. Поле alias или strong type, у которых script layout не имеет соответствующего объявления члена рядом с alias, описывается обычными комментариями `// fieldName: description` непосредственно перед тегом `ExportValueType`, рядом с описанием типа; такие строки не попадают в описание самого типа, а двойное описание одного поля является ошибкой.
 - сгенерированные enum values от `GameProperty` до `LocationProperty` наследуют точное описание и source location своего owning `ExportProperty`; каждое сгенерированное значение `None` явно означает, что идентификатор свойства не выбран.
 - wrappers `ImGui_*` и `KeyCode` следуют тому же правилу trailing comment, включая нулевые/составные значения и synthetic input events. Их описания находятся в headers деклараций Engine; parser не извлекает prose через vendored aliases или таблицы application mapping.
 
@@ -388,7 +388,7 @@ Focused test сравнивает generated top-level help с executable `buildt
 
 Generator также сканирует `BuildTools/**/*.py` через AST Python. Новая top-level `create_parser()` должна входить в helper manifest либо быть явно исключена как принадлежащая другой канонической модели; иначе генерация завершается ошибкой. Так поверхности `buildtools.py` и `package.py` остаются раздельными, а новый executable helper не может обойти документацию.
 
-Каждый helper, argument и subcommand имеет стабильный ID `helper-cli.*`. Текущая модель покрывает code generation, компиляцию Mono scripts, сбор и отчёты coverage, gameplay process tests, client протокола AiControl, проверку PE imports для Windows 7, управление Android device, packaged local web server и создание MSI. Она записывает точный 80-column help, parser type/default/choice/cardinality, source, ownership, audience и invocation context. Scope равен `internal` и revision-pinned; публикация точного синтаксиса не обещает cross-revision compatibility.
+Каждый helper, argument и subcommand имеет стабильный ID `helper-cli.*`. Текущая модель покрывает code generation, компиляцию Mono scripts, сбор и отчёты coverage, gameplay process tests, client Agent Protocol, MCP gateway агентов, проверку PE imports для Windows 7, управление Android device, packaged local web server и создание MSI. Она записывает точный 80-column help, parser type/default/choice/cardinality, source, ownership, audience и invocation context. Scope равен `internal` и revision-pinned; публикация точного синтаксиса не обещает cross-revision compatibility.
 
 Регенерация и проверка из корня движка:
 
@@ -470,8 +470,7 @@ human projection raw-синтаксиса `.fotxt`, упорядоченной �
 prototype `$Text`, runtime lookup, цветовых tags renderer и validation.
 `BuildTools/TextFormatInterface.json` владеет стабильными records rules и methods;
 `BuildTools/docs_text_format.py` проверяет их live source anchors, выводит defaults
-движка для `Baking.BakeLanguages` и `Client.Language`, сопоставляет пять prototype
-output packs с `ProtoTextBaker` и создаёт [generated/text-format.json](../../../generated/text-format.json)
+движка для `Baking.BakeLanguages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
 вместе с шестью Markdown pages.
 
 Регенерация и проверка из корня движка:
@@ -560,14 +559,14 @@ integration scripts/models, diagnostics и project-owned visual validation.
 ## Сгенерированный справочник форматов шрифтов
 
 [Справочник форматов шрифтов](../../reference/font-format/index.md) является human
-projection descriptors FOFNT и AngelCode BMFont, доставки ресурсов, font slots,
-bind-time scale, измерения и переноса текста, rendering flags, inline colors,
+projection привязки только TrueType-лиц, шрифта по умолчанию, цветных лиц,
+конвертера bitmap-шрифтов, font slots, измерения и переноса текста, rendering flags, inline colors,
 поведения atlas/cache и validation. `BuildTools/FontFormatInterface.json` владеет
-reviewed records formats, fields, binding, layout, rendering и validation.
-`BuildTools/docs_font_format.py` выводит live registries extensions, parser keys,
-binary constants, signed reads metrics, enums, scale guards, поведение atlas/cache
-и evidence bundled descriptors, затем создаёт [generated/font-format.json](../../../generated/font-format.json)
-и восемь Markdown pages.
+reviewed records formats, binding, authoring, layout, rendering и validation.
+`BuildTools/docs_font_format.py` выводит live registries extensions, привязку шрифта
+по умолчанию, значение ёмкости Embedded, флаги загрузки цветных лиц, константы
+конвертера, enums, поведение atlas/cache и evidence поставляемых лиц, затем создаёт
+[generated/font-format.json](../../../generated/font-format.json) и семь Markdown pages.
 
 Регенерация и проверка из корня движка:
 
@@ -636,7 +635,7 @@ guide по delivery, runtime use, diagnostics, project policy и visible accepta
 
 [сгенерированный справочник пакетов](../packages/index.md) является human entry point для package declarations и payloads. `BuildTools/PackageInterface.json` моделирует текущие возможности `DefinePackage`/`package.py` для документации и проверки; packager этот manifest не читает. `BuildTools/docs_package.py` также вызывает executable `package.py::create_parser()` и создаёт [generated/package.json](../../../generated/package.json) вместе со страницами declaration, matrix, payload/artifact и CLI.
 
-Модель присваивает стабильные IDs `package.*` конструкции `DefinePackage`, двум её clauses, per-binary modifier `POSTFIX`, шести targets, шести platforms, девятнадцати pack tokens, шести platform payloads и тринадцати arguments packager. Набор targets включает standalone packages `AnimationViewer` и `ParticleViewer`. Реализованные platforms/packs отделяются от explicit unsupported и placeholders, а комментарии не выдаются за поддержку. Runtime validation до output staging отвергает неизвестные или повторные packs/architectures, unsupported platforms, несовместимые комбинации target/platform/pack, отсутствие обязательного `NoRes` и списки только из modifiers. Windows matrix включает selectors `win32-win7` и `win64-win7` и описывает их canonical architecture с explicit postfix.
+Модель присваивает стабильные IDs `package.*` конструкции `DefinePackage`, двум её clauses, per-binary modifier `POSTFIX`, семи targets, шести platforms, девятнадцати pack tokens, шести platform payloads и тринадцати arguments packager. Набор targets включает standalone packages `AnimationViewer`, `ParticleViewer` и `GeometryViewer`. Реализованные platforms/packs отделяются от explicit unsupported и placeholders, а комментарии не выдаются за поддержку. Runtime validation до output staging отвергает неизвестные или повторные packs/architectures, unsupported platforms, несовместимые комбинации target/platform/pack, отсутствие обязательного `NoRes` и списки только из modifiers. Windows matrix включает selectors `win32-win7` и `win64-win7` и описывает их canonical architecture с explicit postfix.
 
 Scope package сейчас равен `internal` и revision-pinned. Он не импортирует package matrix или release policy проекта и исключает schema project configuration keys, provisioning secrets, точный состав ресурсов, deployment topology и работу внешних signing tools. Эти обязанности документирует встраиваемый проект.
 
@@ -651,33 +650,35 @@ python BuildTools/docs_package.py --check
 
 Focused Python test покрывает согласие manifest/parser, runtime validation packs, executable help, стабильные IDs, детерминированный escaped Markdown и обнаружение stale output. Структурный CMake test выполняет реальный macro `DefinePackage` и проверяет `CONFIG`, повторные `BINARY`, per-entry storage `POSTFIX` и изоляцию соседних entries. Standalone validator и documentation CI требуют обе проверки и byte-for-byte generated outputs.
 
-## Сгенерированный справочник протокола AiControl
+## Сгенерированный справочник Agent Protocol
 
-[Справочник протокола AiControl](../../reference/ai-control-protocol/index.md)
-является human entry point experimental project-neutral envelope управления AI.
-`BuildTools/AiControlProtocol.json` владеет 49 стабильными entries wire, methods,
-errors, common commands, security, integration и validation.
-`BuildTools/docs_ai_control_protocol.py` проверяет declarations по reference client
-на standard library и runnable sample, затем создаёт
-[generated/ai-control-protocol.json](../../../generated/ai-control-protocol.json)
+[Справочник Agent Protocol](../../reference/agent-protocol/index.md)
+является human entry point experimental интерфейса агентов движка.
+`BuildTools/AgentProtocol.json` владеет 61 стабильной entry wire, methods, errors,
+scopes, shapes, event topics, security, integration и validation.
+`BuildTools/docs_agent_protocol.py` выводит лимиты протокола из reference client
+на standard library, сверяет их и dispatch методов с native host, требует
+документировать каждый method, scope и error code, затем создаёт
+[generated/agent-protocol.json](../../../generated/agent-protocol.json)
 и шесть проверяемых reference pages.
 
-Модель намеренно исключает project observations, имена игровых actions,
-administrator commands, readiness semantics, namespaces MCP и launch policy.
-`Examples/AiControlSample` доказывает authorization, framing request/response,
-bounded state commands/events, correlation accepted commands, asynchronous
-completion, replacement observations и cursors событий, не притворяясь native
-клиентом FOnline. Project evidence native/script/server authority и shipping build
-остаётся обязательным по разделу [Протокол AiControl](../../how-to/ai-control-protocol.md).
+Модель намеренно исключает имена tools проекта, документы resources, event
+topics сверх встроенных, условия готовности, профили gateway и launch policy.
+`Examples/AgentSample` доказывает initialize, tokens и scopes, проверку input,
+operations с progress и отменой, resources и cursors событий, не притворяясь
+native приложением FOnline; у native host есть собственные unit tests в
+`Source/Tests/Test_AgentHost.cpp`. Project evidence tools, политики информации и
+shipping build остаётся обязательным по разделу [Agent Protocol](../../how-to/agent-protocol.md).
 
 Регенерация и проверка из корня движка:
 
 ```bash
-python BuildTools/tests/test_ai_control_protocol.py
-python BuildTools/tests/test_docs_ai_control_protocol.py
-python Examples/AiControlSample/run_protocol_smoke.py
-python BuildTools/docs_ai_control_protocol.py --write
-python BuildTools/docs_ai_control_protocol.py --check
+python BuildTools/tests/test_agent_protocol.py
+python BuildTools/tests/test_docs_agent_protocol.py
+python -m pytest BuildTools/tests/test_agent_mcp.py
+python Examples/AgentSample/run_smoke.py
+python BuildTools/docs_agent_protocol.py --write
+python BuildTools/docs_agent_protocol.py --check
 ```
 
 ## Сгенерированный реестр публичных репозиториев-примеров
@@ -786,7 +787,7 @@ Machine-oriented entry layer создаётся из того же [documentatio
 
 [ai-evaluation.json](../../../ai-evaluation.json) является reviewed versioned source задач по architecture, scripting, content, debugging, migration и release. `BuildTools/docs_ai_eval.py` проверяет ownership задач и sentinels answer evidence, пропускает каждый retrieval query через тот же ranking contract `docs_site.search_documents`, что использует browser search, и записывает [generated/ai-evaluation-report.json](https://fonline.ru/Docs/generated/ai-evaluation-report.json). Детерминированный report доказывает только выбор route и текущее evidence; runs ответов model family остаются отдельным reviewed evidence по разделу [Оценка AI-документации](../../contributing/documentation/ai-evaluation.md).
 
-Full-context output намеренно исключает generated detail pages. Их канонические JSON models точнее и компактнее несут полные inventories methods, types, properties, settings, CMake, CLI, native extensions, prototypes, maps, models, text, effects, images, particles, fonts, audio, video, GUI runtime, protocol AiControl, packages и public examples. Generated indexes остаются в bundle, чтобы agent мог выбрать правильные model и source.
+Full-context output намеренно исключает generated detail pages. Их канонические JSON models точнее и компактнее несут полные inventories methods, types, properties, settings, CMake, CLI, native extensions, prototypes, maps, models, text, effects, images, particles, fonts, audio, video, Agent Protocol, packages и public examples. Generated indexes остаются в bundle, чтобы agent мог выбрать правильные model и source.
 
 После изменения manifest или inventoried Markdown регенерируйте и проверяйте из корня движка:
 
@@ -831,7 +832,7 @@ npm --prefix BuildTools/docs-browser run audit
 
 ## Multi-domain diff и оформление изменений
 
-`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/GUI runtime/protocol AiControl сравниваются по стабильным IDs.
+`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
 
 Breaking changes используют baseline stability. Удалённая или изменённая entry уровня `stable`, `experimental` или `deprecated` не проходит `--enforce` без точной domain-bound записи в `Docs/contract-change-dispositions.json`; смена текущего label на `internal` не обходит gate. Изменения model source, model scope и model-level contract всегда требуют disposition. Изменения internal declarations остаются видимыми, не становясь случайными compatibility promises.
 
@@ -839,7 +840,7 @@ Aggregate diff записывает `Workspace/contract-diff.json` и `.md`; CI 
 
 ## Проектное дополнение remote calls
 
-Remote calls объявляются в project script sources (`.fos` для AngelScript или `.cs` для Managed C#) и разбираются `Source/Tools/MetadataBaker.cpp`, поэтому параллельный source parser не должен добавлять их в `api.json`. После project bake инструмент `BuildTools/docs_metadata.py` строго декодирует authoritative outputs `Metadata.fometa-server` и `Metadata.fometa-client`, проверяет совпадение сигнатур и structural limits на обеих сторонах и создаёт project-owned каталог JSON/Markdown. Backend-specific binding и текущее покрытие типов описаны в [Remote Calls](../scripting/remote-calls.md).
+Remote calls объявляются в project script sources (`.fos` для AngelScript или `.cs` для Managed C#) и разбираются `Source/Tools/MetadataBaker.cpp`, поэтому параллельный source parser не должен добавлять их в `api.json`. После project bake инструмент `BuildTools/docs_metadata.py` строго декодирует authoritative outputs `Metadata.fometa-server` и `Metadata.fometa-client`, проверяет совпадение сигнатур и пределов аргументов на обеих сторонах и создаёт project-owned каталог JSON/Markdown. Backend-specific binding и текущее покрытие типов описаны в [Remote Calls](../scripting/remote-calls.md).
 
 Из корня встраиваемого проекта:
 
@@ -851,7 +852,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, per-call значения `MaxBytes` / `MaxCollectionSize`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Каждая baked-запись должна содержать trailer `Limits`, включая явные нули для деклараций без структурных пределов. Намеренно публикуется только hint source file, потому что baked format не сохраняет repository-relative path и line. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
+После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, пределы каждого аргумента по selector, например `MaxCount` или `Item.MaxBytes`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Запись каждого baked-аргумента должна заканчиваться числом объявленных пределов и парой selector/value для каждого. Намеренно публикуется только hint source file, потому что baked format не сохраняет repository-relative path и line. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
 
 Полный контракт declaration, runtime, authority, compatibility и troubleshooting приведён в разделе [Remote calls](../../reference/scripting/remote-calls.md). Принадлежащий движку minimal project проверяет decoder по реальному baker output, не создавая зависимости репозитория от внешней игры.
 
@@ -883,8 +884,8 @@ Hand-authored declarations находятся в `Source/Common/MetadataRegistra
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 - `SetupBakersHook(...)`
-- `CheckCritterVisibilityHook(...)`
-- `CheckItemVisibilityHook(...)`
+
+Политика видимости не является hook времени линковки: сервер спрашивает её через `ServerEngine::Hooks`, владельцем которого становится нативный скриптовый модуль или `ServerInitHook`.
 
 `ClientStartupSettingsHook` вызывается entry points приложения непосредственно перед созданием client engine. Используйте его для project-owned корректировок startup settings, а не для обхода gameplay authority.
 
@@ -937,7 +938,7 @@ EntityHolder фильтруется по стороне до поиска тип
 
 Один `FO_COMPATIBILITY_VERSION` не может обеспечить этот invariant. Codegen видит metadata sources движка и C++-код встраивающего проекта, а project declarations `///@ Property` регистрируются runtime из baked script metadata. Поэтому binary compatibility version описывает executables, а layout properties принадлежит ресурсам.
 
-`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию.
+`MetadataBaker` детерминированно выводит metadata version из всех разобранных codegen tags до target filtering. Client, server и mapper outputs одной bake получают общую версию, хотя их итоговые sections различаются. Любое изменение tag-level contract — порядок properties, layout fixed type, enum values, events, settings или remote calls — меняет эту версию. С backend Native в неё входит и текст native script modules из папок `Common` и `Client`, без учёта концов строк: client, слинковавший свою library, несёт этот код скомпилированным, поэтому client из другой bake должен увидеть другую версию. Modules Server и Mapper в неё не входят, поэтому server или mapper, слинковавший свою library, собирается из сгенерированного проекта той же bake.
 
 Каждый файл `Metadata.fometa-*` начинается с fixed header перед section table:
 
@@ -950,8 +951,10 @@ EntityHolder фильтруется по стороне до поиска тип
 Изменение token layout любой metadata section меняет file layout и требует bump
 `METADATA_FILE_VERSION`. Metadata version не заменяет эту защиту: она хеширует
 code-generation tags, поэтому изменение tokens reader/writer может не изменить
-hash. Текущая file version равна `6`; более старый layout отклоняется с verdict
+hash. Текущая file version равна `8`; более старый layout отклоняется с verdict
 о необходимости rebake до начала decoding sections.
+
+Помимо sections codegen tags, `Target` называет target файла, а `NativeScript` содержит role этого target, когда bake собрала для role native script library. `EngineMetadata::HasNativeScriptLibrary()` сообщает об этом loader; engine, собранный без backend Native, отклоняет такой pack.
 
 `MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `Network.ForceMetadataVersion` существует только для имитации mismatch в tests.
 
@@ -1059,7 +1062,7 @@ python BuildTools/docs_public_api.py --check
 - `BuildTools/tests/test_docs_native_extension.py`
 - `BuildTools/tests/test_docs_audio.py`
 - `BuildTools/tests/test_docs_video.py`
-- `BuildTools/tests/test_docs_ai_control_protocol.py`
+- `BuildTools/tests/test_docs_agent_protocol.py`
 - `BuildTools/tests/test_docs_public_api.py`
 - `BuildTools/tests/test_docs_metadata.py`
 - `Source/Tests/Test_Properties.cpp`
@@ -1084,7 +1087,7 @@ python BuildTools/docs_public_api.py --check
 - Delivery, decoding, playback и mixing аудио: `BuildTools/AudioInterface.json`, `BuildTools/docs_audio.py` и [аудиоресурсы](../../how-to/content/audio.md).
 - Delivery и playback Ogg/Theora: `BuildTools/VideoInterface.json`, `BuildTools/docs_video.py` и [видеоресурсы](../../how-to/content/video.md).
 - Native GUI render/input exports и граница проектного владения: generated script API, [Frontend и рендеринг](../../explanation/rendering/) и [граница интеграции GUI](../../how-to/runtime/gui.md).
-- Project-neutral envelope AI control и reference client: `BuildTools/AiControlProtocol.json`, `BuildTools/docs_ai_control_protocol.py` и [протокол AiControl](../../how-to/ai-control-protocol.md).
+- Интерфейс агентов движка, reference client и MCP gateway: `BuildTools/AgentProtocol.json`, `BuildTools/docs_agent_protocol.py` и [Agent Protocol](../../how-to/agent-protocol.md).
 - Aggregate human routing контрактов: `BuildTools/docs_public_api.py` и [индекс публичных контрактов](../../reference/public-contract/index.md).
 - Discovery evidence внешних проектов и visual assets документации: `BuildTools/docs_external_evidence.py`, `BuildTools/docs_diagrams.py` и `BuildTools/docs_screenshots.py`.
 - Сравнение revisions generated contracts и dispositions: `BuildTools/docs_contract_diff.py`, native layer `BuildTools/docs_api_diff.py` и [управление изменениями контрактов](../../contributing/contract-change-management.md).

@@ -193,6 +193,7 @@ namespace ServerEngineTest
     int ModuleInitOrder = 0;
     int ImmediateInitOrder = 0;
     int DeferredInitOrder = 0;
+    int RearmCalls = 0;
 
     [[ModuleInit]]
     void RegisterHooks()
@@ -220,6 +221,32 @@ namespace ServerEngineTest
         CritterInitCalls++;
         LastCritterId = cr.Id.value;
         LastCritterFirstTime = firstTime;
+
+        // The restart-safe timer pattern: a restored critter re-arms unless its timer already exists
+        if (!firstTime && cr.ProtoId == "UnitTestRearmRat".hstr() && cr.CountTimeEvent(UnitTestRearmTimer) == 0) {
+            cr.StartTimeEvent(timespan(3600, 3), UnitTestRearmTimer);
+            RearmCalls++;
+        }
+    }
+
+    [[TimeEvent]]
+    void UnitTestRearmTimer(Critter cr)
+    {
+    }
+
+    void UnitTestArmRearmTimer(Critter cr)
+    {
+        cr.StartTimeEvent(timespan(3600, 3), UnitTestRearmTimer);
+    }
+
+    int UnitTestCountRearmTimers(Critter cr)
+    {
+        return cr.CountTimeEvent(UnitTestRearmTimer);
+    }
+
+    int UnitTestGetRearmCalls()
+    {
+        return RearmCalls;
     }
 
     void UnitTestNoop() {}
@@ -401,7 +428,8 @@ namespace ServerEngineInitGateTest
     }
 #endif
 
-    inline auto MakeServerTestResources(ServerTestScriptMode script_mode = ServerTestScriptMode::Default, vector<uint8_t> metadata_blob = BakerTests::MakeEmptyMetadataBlob()) -> FileSystem
+    // Standard server fixtures plus one script resource compiled against their metadata; an empty name adds no script
+    inline auto MakeServerTestResourcesWithScript(string_view script_resource, function<vector<uint8_t>(const FileSystem&)> make_script, vector<uint8_t> metadata_blob = BakerTests::MakeEmptyMetadataBlob()) -> FileSystem
     {
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ServerEngineCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
@@ -415,31 +443,42 @@ namespace ServerEngineInitGateTest
         hstring map_type {proto_engine.Hashes.to_hashed_string("Map")};
         hstring item_type {proto_engine.Hashes.to_hashed_string("Item")};
         auto proto_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, "UnitTestRat")};
+        auto rearm_proto_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, "UnitTestRearmRat")};
         auto location_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoLocation>(proto_engine, location_type, "UnitTestLocation")};
         auto map_blob {MakeMapProtoBlob(proto_engine, map_type, "UnitTestMap", SERVER_TEST_MAP_SIZE)};
         auto item_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem")};
         auto fomap_blob {MakeEmptyMapBlob()};
-#if FO_ANGELSCRIPT_SCRIPTING
-        auto script_blob {script_mode == ServerTestScriptMode::Default ? MakeScriptBinary(compiler_resources) : MakeInitGateScriptBinary(compiler_resources, script_mode)};
-#else
-        REQUIRE(script_mode == ServerTestScriptMode::Default);
-#endif
 
         auto runtime_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ServerEngineRuntimeResources")};
         runtime_source->AddFile("Metadata.fometa-server", metadata_blob);
         runtime_source->AddFile("ServerEngineTest.fopro-bin-server", proto_blob);
+        runtime_source->AddFile("ServerEngineRearmTest.fopro-bin-server", rearm_proto_blob);
         runtime_source->AddFile("UnitTestLocation.fopro-bin-server", location_blob);
         runtime_source->AddFile("UnitTestMap.fopro-bin-server", map_blob);
         runtime_source->AddFile("UnitTestItem.fopro-bin-server", item_blob);
         runtime_source->AddFile("UnitTestMap.fomap-bin-server", fomap_blob);
-#if FO_ANGELSCRIPT_SCRIPTING
-        runtime_source->AddFile(script_mode == ServerTestScriptMode::Default ? "ServerEngineTest.fos-bin-server" : "ServerEngineInitGateTest.fos-bin-server", std::move(script_blob));
-#endif
+
+        if (!script_resource.empty()) {
+            runtime_source->AddFile(script_resource, make_script(compiler_resources));
+        }
 
         FileSystem resources {};
         resources.AddCustomSource(std::move(runtime_source));
 
         return resources;
+    }
+
+    inline auto MakeServerTestResources(ServerTestScriptMode script_mode = ServerTestScriptMode::Default, vector<uint8_t> metadata_blob = BakerTests::MakeEmptyMetadataBlob()) -> FileSystem
+    {
+#if FO_ANGELSCRIPT_SCRIPTING
+        string_view script_resource {script_mode == ServerTestScriptMode::Default ? "ServerEngineTest.fos-bin-server" : "ServerEngineInitGateTest.fos-bin-server"};
+
+        return MakeServerTestResourcesWithScript(script_resource, [script_mode](const FileSystem& compiler_resources) { return script_mode == ServerTestScriptMode::Default ? MakeScriptBinary(compiler_resources) : MakeInitGateScriptBinary(compiler_resources, script_mode); }, std::move(metadata_blob));
+#else
+        REQUIRE(script_mode == ServerTestScriptMode::Default);
+
+        return MakeServerTestResourcesWithScript({}, {}, std::move(metadata_blob));
+#endif
     }
 
     inline auto WaitForServerStart(ptr<ServerEngine> server) -> string
@@ -504,7 +543,7 @@ namespace ServerEngineInitGateTest
     inline auto CreateStandalonePlayer(ptr<ServerEngine> server, string_view name) -> refcount_ptr<Player>
     {
         shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings)};
-        auto connection {safe_alloc::make_unique<ServerConnection>(server->Settings, std::move(net_connection), BakerTests::MakeTestChannelIdentity())};
+        auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, std::move(net_connection), BakerTests::MakeTestChannelIdentity())};
         auto player {safe_alloc::make_refcounted<Player>(server, ident_t {}, std::move(connection))};
 
         SyncContext ctx {};

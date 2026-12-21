@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/quality/profiling.html
 ---
 
 # Профилирование
-<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"2ef8e969fec2c7e9a58eaa25b89efbf832955a4f9954949c9b1ad376a0286baa"} -->
+<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"d0338430c0f33a7c4ad82a75dd2da7b2233cdb624880967bacf2b7b813479bf8"} -->
 > Документация движка о переиспользуемой интеграции Tracy, границах захвата
 > и сопоставимых измерениях производительности. Рабочие сцены, оркестрация
 > процессов и критерии приемки конкретной игры принадлежат игровому проекту.
@@ -83,7 +83,7 @@ process. В client route не переносите его раньше readiness
 - `Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain`
 - `Examples/MinimalMultiplayer/README.md`
 - `Examples/MinimalMultiplayer/run_tutorial_smoke.py`
-- upstream-исходники Tracy v0.13.1: [`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/capture/src/capture.cpp) и [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/csvexport/src/csvexport.cpp)
+- upstream-исходники Tracy v0.15.0: [`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/capture/src/capture.cpp) и [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/csvexport/src/csvexport.cpp)
 
 ## Что инструментирует движок
 
@@ -156,15 +156,15 @@ binary.
 
 ## Подготовка совместимых инструментов Tracy
 
-Сейчас движок поставляет Tracy `0.13.1`. Checkout намеренно сокращен до
+Сейчас движок поставляет Tracy `0.15.0`. Checkout намеренно сокращен до
 клиентской библиотеки в `ThirdParty/tracy`: upstream-исходников `capture`,
 `csvexport` и GUI profiler в нем нет. Протокол захвата должен совпадать,
-поэтому используйте [релиз Tracy v0.13.1](https://github.com/wolfpld/tracy/releases/tag/v0.13.1)
+поэтому используйте [релиз Tracy v0.15.0](https://github.com/wolfpld/tracy/releases/tag/v0.15.0)
 или собирайте инструменты из точно этого tag.
 
 Документированные параметры захвата и экспорта проверены по
-[`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/capture/src/capture.cpp)
-и [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.13.1/csvexport/src/csvexport.cpp)
+[`capture.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/capture/src/capture.cpp)
+и [`csvexport.cpp`](https://github.com/wolfpld/tracy/blob/v0.15.0/csvexport/src/csvexport.cpp)
 того же tag, а не перенесены из более новой локальной установки.
 
 Следующие команды создают headless capture и CSV-export tools вне authored
@@ -172,7 +172,7 @@ source:
 
 ```bash
 cmake -E make_directory Workspace/Tracy
-git clone --depth 1 --branch v0.13.1 https://github.com/wolfpld/tracy.git Workspace/Tracy/src
+git clone --depth 1 --branch v0.15.0 https://github.com/wolfpld/tracy.git Workspace/Tracy/src
 cmake -S Workspace/Tracy/src/capture -B Workspace/Tracy/capture -DCMAKE_BUILD_TYPE=Release -DNO_FILESELECTOR=ON
 cmake --build Workspace/Tracy/capture --config Release
 cmake -S Workspace/Tracy/src/csvexport -B Workspace/Tracy/csvexport -DCMAKE_BUILD_TYPE=Release -DNO_FILESELECTOR=ON
@@ -265,7 +265,7 @@ New-Item -ItemType Directory -Force -Path Workspace\Profiling | Out-Null
 tracy-capture -o Workspace\Profiling\client.tracy -f -s 30 -m 80 -p 8086
 ```
 
-В Tracy 0.13.1 параметр `-f` разрешает заменить указанный output, `-s 30`
+В Tracy 0.15.0 параметр `-f` разрешает заменить указанный output, `-s 30`
 задает 30 секунд захвата, `-m 80` ограничивает память capture 80 процентами
 физической памяти, а `-p 8086` выбирает стандартный порт Tracy. Сохраняйте
 stdout capture вместе с результатом: там записаны frame count, time span, zone

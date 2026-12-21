@@ -89,24 +89,56 @@ TEST_CASE("Model animation timelines retain nanoseconds and reject partial advan
 #endif
 }
 
-TEST_CASE("Model animation callback phases preserve endpoint-cycle semantics")
+TEST_CASE("Model animation controllers keep the playback events of every registered animation")
 {
 #if FO_ENABLE_3D
-    CHECK(IsModelAnimationCallbackReached(timespan {4}, timespan {5}, timespan {10}, 0.5f));
-    CHECK_FALSE(IsModelAnimationCallbackReached(timespan {5}, timespan {6}, timespan {10}, 0.5f));
-    CHECK(IsModelAnimationCallbackReached(timespan {6}, timespan {24}, timespan {10}, 0.5f));
-    CHECK(IsModelAnimationCallbackReached(timespan {4}, timespan {16}, timespan {10}, 0.5f));
-    CHECK(IsModelAnimationCallbackReached(timespan {-6}, timespan {-5}, timespan {10}, 0.5f));
-    CHECK_FALSE(IsModelAnimationCallbackReached(timespan {6}, timespan {4}, timespan {10}, 0.5f));
-    CHECK_FALSE(IsModelAnimationCallbackReached(timespan {5}, timespan {5}, timespan {10}, 0.5f));
-    CHECK(IsModelAnimationCallbackReached(timespan {9}, timespan {10}, timespan {10}, 0.0f));
-    CHECK(IsModelAnimationCallbackReached(timespan {9}, timespan {10}, timespan {10}, 1.0f));
+    hash_storage hashes {};
+    hstring step {hashes.to_hashed_string("FootstepL")};
+    hstring bone {hashes.to_hashed_string("L_Toes")};
+    timespan duration {std::chrono::seconds {1}};
+    timespan quarter {std::chrono::milliseconds {250}};
+
+    ModelAnimationController controller {2};
+    int32_t walk {controller.RegisterAnimation(0, duration, false, {}, {ModelAnimationPlaybackEvent {.Name = step, .Bone = bone, .Time = quarter}})};
+    int32_t idle {controller.RegisterAnimation(1, duration, false, {})};
+
+    REQUIRE(controller.GetAnimEvents(walk).size() == 1);
+    CHECK(controller.GetAnimEvents(walk)[0].Bone == bone);
+    CHECK(controller.GetAnimEvents(idle).empty());
+    CHECK(controller.GetTrackAnimation(0) == -1);
+
+    // Copies share the registered table, as model instances share their information
+    ModelAnimationController copy {controller.Copy()};
+    copy.SetTrackAnimation(0, walk, nullptr);
+    CHECK(copy.GetTrackAnimation(0) == walk);
+    CHECK(copy.GetAnimEvents(walk)[0].Time == quarter);
+
+    CHECK_THROWS(controller.RegisterAnimation(2, duration, false, {}, {ModelAnimationPlaybackEvent {.Name = step, .Bone = {}, .Time = duration + timespan {1}}}));
+    CHECK_THROWS(controller.RegisterAnimation(2, duration, false, {}, {ModelAnimationPlaybackEvent {.Name = {}, .Bone = {}, .Time = quarter}}));
+    CHECK_THROWS(controller.RegisterAnimation(2, duration, false, {}, {ModelAnimationPlaybackEvent {.Name = step, .Bone = {}, .Time = duration}, ModelAnimationPlaybackEvent {.Name = step, .Bone = {}, .Time = quarter}}));
+    CHECK_THROWS(controller.GetAnimEvents(5));
+    CHECK_THROWS(controller.GetTrackAnimation(2));
+#endif
+}
+
+TEST_CASE("Model animation event times preserve endpoint-cycle semantics")
+{
+#if FO_ENABLE_3D
+    CHECK(IsModelAnimationTimeReached(timespan {4}, timespan {5}, timespan {10}, timespan {5}));
+    CHECK_FALSE(IsModelAnimationTimeReached(timespan {5}, timespan {6}, timespan {10}, timespan {5}));
+    CHECK(IsModelAnimationTimeReached(timespan {6}, timespan {24}, timespan {10}, timespan {5}));
+    CHECK(IsModelAnimationTimeReached(timespan {4}, timespan {16}, timespan {10}, timespan {5}));
+    CHECK(IsModelAnimationTimeReached(timespan {-6}, timespan {-5}, timespan {10}, timespan {5}));
+    CHECK_FALSE(IsModelAnimationTimeReached(timespan {6}, timespan {4}, timespan {10}, timespan {5}));
+    CHECK_FALSE(IsModelAnimationTimeReached(timespan {5}, timespan {5}, timespan {10}, timespan {5}));
+    CHECK(IsModelAnimationTimeReached(timespan {9}, timespan {10}, timespan {10}, timespan {0}));
+    CHECK(IsModelAnimationTimeReached(timespan {9}, timespan {10}, timespan {10}, timespan {10}));
 
     constexpr int64_t maximum {std::numeric_limits<int64_t>::max()};
-    CHECK(IsModelAnimationCallbackReached(timespan {maximum - 1}, timespan {maximum}, timespan {maximum}, 1.0f));
-    CHECK(IsModelAnimationCallbackReached(timespan {-1}, timespan {0}, timespan {maximum}, 0.0f));
-    CHECK(IsModelAnimationCallbackReached(timespan {std::numeric_limits<int64_t>::min()}, timespan {maximum}, timespan {maximum}, 0.5f));
-    CHECK(IsModelAnimationCallbackReached(timespan {std::numeric_limits<int64_t>::min()}, timespan {maximum / 2 + 1}, timespan {maximum}, 0.5f));
+    CHECK(IsModelAnimationTimeReached(timespan {maximum - 1}, timespan {maximum}, timespan {maximum}, timespan {maximum}));
+    CHECK(IsModelAnimationTimeReached(timespan {-1}, timespan {0}, timespan {maximum}, timespan {0}));
+    CHECK(IsModelAnimationTimeReached(timespan {std::numeric_limits<int64_t>::min()}, timespan {maximum}, timespan {maximum}, timespan {maximum / 2}));
+    CHECK(IsModelAnimationTimeReached(timespan {std::numeric_limits<int64_t>::min()}, timespan {maximum / 2 + 1}, timespan {maximum}, timespan {maximum / 2}));
 #endif
 }
 
@@ -315,7 +347,7 @@ TEST_CASE("Model animation timeline applies zero-delta and simultaneous events o
 #endif
 }
 
-TEST_CASE("Model animation callbacks distinguish one-shot endpoints and loop crossings")
+TEST_CASE("Model animation events distinguish one-shot endpoints and loop crossings")
 {
 #if FO_ENABLE_3D
     timespan duration {std::chrono::seconds {1}};
@@ -323,12 +355,12 @@ TEST_CASE("Model animation callbacks distinguish one-shot endpoints and loop cro
     timespan four_fifths {std::chrono::milliseconds {800}};
     timespan one_and_two_fifths {std::chrono::milliseconds {1400}};
 
-    CHECK(IsModelAnimationCallbackReached(four_fifths, duration, duration, 1.0f, false));
-    CHECK_FALSE(IsModelAnimationCallbackReached(four_fifths, duration, duration, 0.0f, false));
-    CHECK_FALSE(IsModelAnimationCallbackReached(duration, duration, duration, 1.0f, false));
-    CHECK(IsModelAnimationCallbackReached(four_fifths, duration, duration, 0.0f, true));
-    CHECK(IsModelAnimationCallbackReached(four_fifths, one_and_two_fifths, duration, 0.3f, true));
-    CHECK_FALSE(IsModelAnimationCallbackReached(zero, zero, duration, 0.0f, true));
+    CHECK(IsModelAnimationTimeReached(four_fifths, duration, duration, duration, false));
+    CHECK_FALSE(IsModelAnimationTimeReached(four_fifths, duration, duration, zero, false));
+    CHECK_FALSE(IsModelAnimationTimeReached(duration, duration, duration, duration, false));
+    CHECK(IsModelAnimationTimeReached(four_fifths, duration, duration, zero, true));
+    CHECK(IsModelAnimationTimeReached(four_fifths, one_and_two_fifths, duration, timespan {std::chrono::milliseconds {300}}, true));
+    CHECK_FALSE(IsModelAnimationTimeReached(zero, zero, duration, zero, true));
 #endif
 }
 

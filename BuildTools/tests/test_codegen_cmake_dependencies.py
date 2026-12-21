@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -69,6 +70,9 @@ endmacro()
 macro(RequirePackage)
     find_package(${ARGV})
 endmacro()
+macro(StatusMessage)
+    message(STATUS ${ARGV})
+endmacro()
 macro(FileWrite)
     file(WRITE ${ARGV})
 endmacro()
@@ -86,7 +90,8 @@ set(FO_DEV_NAME Test)
 set(FO_NICE_NAME Test)
 set(FO_EMBEDDED_DATA_CAPACITY 100)
 '''
-        cmake += f'''set(FO_CODEGEN_SCRIPT "{fake_generator.as_posix()}")
+        cmake += f'''include("{(stage.parent.parent / 'helpers/Options.cmake').as_posix()}")
+set(FO_CODEGEN_SCRIPT "{fake_generator.as_posix()}")
 set(FO_SOURCE_META_FILES "{self.metadata.as_posix()}")
 include("{(stage.parents[1] / 'helpers/Options.cmake').as_posix()}")
 include("{stage.as_posix()}")
@@ -118,6 +123,16 @@ add_dependencies(Consumer CodeGeneration)
 
     def mtimes(self) -> dict[str, int]:
         return {name: self.output(name).stat().st_mtime_ns for name in OUTPUTS}
+
+    def skip_untracked_msbuild_tree(self) -> None:
+        # MSBuild FileTracker drops inputs under the temporary and application-data folders from its dependency
+        # logs, so a Visual Studio tree there reruns every custom command and cannot show an up-to-date build
+        if 'CMAKE_GENERATOR:INTERNAL=Visual Studio' not in (self.build_dir / 'CMakeCache.txt').read_text():
+            return
+        for variable in ('TEMP', 'TMP', 'LOCALAPPDATA', 'APPDATA', 'ProgramData'):
+            excluded = Path(os.environ[variable]).resolve() if os.environ.get(variable) else None
+            if excluded is not None and self.source.resolve().is_relative_to(excluded):
+                pytest.skip(f'MSBuild does not track custom command inputs under %{variable}% ({excluded})')
 
 
 @pytest.mark.parametrize('generator', (None, *GENERATORS))
@@ -173,6 +188,7 @@ def test_engine_version_edit_reconfigures_and_regenerates(tmp_path: Path, genera
 def test_reconfigured_codegen_arguments_invalidate_outputs(tmp_path: Path, generator: str | None) -> None:
     project = CodegenProject(tmp_path, generator)
     project.configure()
+    project.skip_untracked_msbuild_tree()
     project.build()
     header = project.output('EngineConfig.gen.h')
     assert 'first-revision' in header.read_text()

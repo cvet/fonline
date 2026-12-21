@@ -9,6 +9,7 @@
 #include "ConfigFile.h"
 #include "DiagnosticSelfTest.h"
 #include "FileSystem.h"
+#include "TextPack.h"
 #include "WebRelated.h"
 
 FO_BEGIN_NAMESPACE
@@ -38,6 +39,7 @@ void ApplicationInitHook(AppInitFlags flags, GlobalSettings& settings);
 
 static auto IsPackaged() -> bool;
 static void SetupExceptionCallback(bool show_message_on_exception);
+static auto IsReportedErrorFatalForProcess() -> bool;
 static void InitAppImpl(CommandLineArgs args, AppInitFlags flags, bool unit_testing);
 static auto LoadTestingAppSettings() -> GlobalSettings;
 static auto ResolveAppSettingDirectory(const CommandLineArgs& args, string_view name, string directory) -> string;
@@ -189,6 +191,11 @@ static void SetupExceptionCallback(bool show_message_on_exception)
 
     exceptions::set_callback([show_message_on_exception, bootstrap_packaged](string_view message, const stack_trace::catched_data& st, bool fatal_error) FO_DEFERRED {
         if (IsNonInteractiveMode()) {
+            if (!fatal_error && !IsReportedErrorFatalForProcess()) {
+                logging::write_message(logging::type::error, message, &st);
+                return;
+            }
+
             Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
             return;
         }
@@ -205,18 +212,45 @@ static void SetupExceptionCallback(bool show_message_on_exception)
 #endif
         }
 
-        nptr<const GlobalSettings> settings {IsAppInitialized() ? &GetApp()->Settings : ErrorMessagePolicy->InitializingSettings};
+        bool initialized {IsAppInitialized()};
+        nptr<const GlobalSettings> settings {initialized ? &GetApp()->Settings : ErrorMessagePolicy->InitializingSettings};
         bool packaged {bootstrap_packaged};
+        optional<bool> running_dialog_setting {};
 
         if (settings) {
             ptr<const GlobalSettings> current_settings {settings};
             packaged = current_settings->Common.Packaged;
+
+            if (initialized) {
+                running_dialog_setting = current_settings->Common.ReportedErrorDialog;
+            }
         }
 
-        if (show_message_on_exception || (!packaged && (fatal_error || !IsAppInitialized()))) {
-            Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
+        if (IsErrorDialogWanted(show_message_on_exception, packaged, fatal_error, running_dialog_setting)) {
+            // A stripped build shows the error alone: its stack is module offsets, which only the log needs
+            if (stack_trace::has_own_symbols()) {
+                Application::ShowErrorMessage(message, stack_trace::format(st), fatal_error);
+            }
+            else {
+                Application::ShowErrorMessage(message, "", fatal_error);
+            }
         }
     });
+}
+
+// Before the application exists a reported error always ends the process, there is nothing to keep serving
+static auto IsReportedErrorFatalForProcess() -> bool
+{
+    return !IsAppInitialized() || GetApp()->Settings.Common.FatalOnReportedError;
+}
+
+auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool
+{
+    if (fatal_error || !running_dialog_setting.has_value()) {
+        return show_message_on_exception || !packaged;
+    }
+
+    return show_message_on_exception && *running_dialog_setting;
 }
 
 static auto LoadTestingAppSettings() -> GlobalSettings
@@ -304,7 +338,7 @@ auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags) -> GlobalSettings
         FO_VERIFY_AND_CONTINUE(sub_configs.empty(), "Sub configs are not available in a packaged build", sub_configs.front().Value.value_or(string_view {}));
 
         resources_dir = ReadInternalConfigValue(SettingNames::Common_ResourcesPath);
-        auto resolved_dir {ResolveSettingValue(SettingNames::Common_ResourcesPath, resources_dir, "", false)};
+        auto resolved_dir {ResolveSettingValue(SettingNames::Common_ResourcesPath, resources_dir, GetEmbeddedConfigDir(), false)};
 
         if (resolved_dir) {
             resources_dir = std::move(*resolved_dir);
@@ -370,6 +404,16 @@ void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args)
         if (cache.HasEntry(LOCAL_CONFIG_NAME)) {
             auto config {ConfigFile(cache.GetString(LOCAL_CONFIG_NAME))};
             settings.ApplyConfigFile(config, "");
+
+            // A saved language the build does not bake would leave the client without texts
+            if (!settings.Baking.BakeLanguages.empty()) {
+                auto bake_languages {TextPack::ParseBakeLanguages(settings.Baking.BakeLanguages)};
+
+                if (!vec_exists(bake_languages.Languages, settings.Client.Language)) {
+                    logging::write(logging::type::warning, "Saved language '{}' is not baked, using '{}'", settings.Client.Language, bake_languages.Languages.front());
+                    settings.SetSettingValue(SettingNames::Client_Language, bake_languages.Languages.front());
+                }
+            }
         }
     }
 
@@ -458,8 +502,8 @@ static auto ResolveAppSettingDirectory(const CommandLineArgs& args, string_view 
     for (const CommandLineSetting& setting : args.GetSettings(name)) {
         string raw_value {strex(setting.Value.value_or("1")).trim().str()};
         bool append {!raw_value.empty() && raw_value.front() == '+'};
-        string_view value {append ? string_view(raw_value).substr(1) : raw_value};
-        auto resolved {ResolveSettingValue(name, raw_value, "", false)};
+        string value {append ? raw_value.substr(1) : raw_value};
+        auto resolved {ResolveSettingValue(name, value, "", false)};
 
         if (resolved) {
             value = *resolved;

@@ -34,10 +34,6 @@ ENGINE_HOOK_NAMES = (
     'ClientInitHook',
     'ClientStartupSettingsHook',
     'SetupBakersHook',
-    'CheckCritterVisibilityHook',
-    'CheckItemVisibilityHook',
-    'CheckViewMapCritterVisibilityHook',
-    'CheckViewMapItemVisibilityHook',
 )
 INTERNAL_CONFIG_CAPACITY = 40000
 
@@ -50,6 +46,7 @@ class TagMetaRecord:
     tag_context: TagContext
     comment: CommentLines
     comment_sources: list[SourceLocation] = field(default_factory=list)
+    member_docs: dict[str, tuple[str, SourceLocation]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -558,6 +555,44 @@ def find_following_declaration(lines: list[str], line_index: int) -> str | None:
     return None
 
 
+VALUE_TYPE_MEMBER_PATTERN = re.compile(r'[A-Za-z_][\w:<>, *&]*?\s+\*?&?([A-Za-z_]\w*)\s*(?:\{[^{}]*\}|=[^;]*)?;\s*(?://\s*(.*))?')
+
+
+def collect_value_type_member_docs(lines: list[str], abs_path: str, tag_line_index: int) -> dict[str, tuple[str, SourceLocation]]:
+    # A member is described by the comment on its own line or by the comment lines right above it
+    docs: dict[str, tuple[str, SourceLocation]] = {}
+    declaration_index = None
+    for index in range(tag_line_index + 1, len(lines)):
+        stripped = lines[index].strip()
+        if stripped and not stripped.startswith('//'):
+            declaration_index = index
+            break
+    if declaration_index is None or not lines[declaration_index].strip().startswith(('struct ', 'class ')):
+        return docs
+
+    pending: list[tuple[str, int]] = []
+    in_body = False
+    for index in range(declaration_index, len(lines)):
+        stripped = lines[index].strip()
+        if not in_body:
+            in_body = stripped == '{'
+            continue
+        if stripped.startswith('};'):
+            break
+        if stripped.startswith('//'):
+            pending.append((stripped[2:].strip(), index + 1))
+            continue
+        member = VALUE_TYPE_MEMBER_PATTERN.fullmatch(stripped) if '(' not in stripped.split('//')[0] else None
+        if member is not None:
+            name, trailing = member.group(1), member.group(2)
+            if trailing:
+                docs[name] = (trailing.strip(), SourceLocation(abs_path, index + 1))
+            elif pending:
+                docs[name] = (' '.join(text for text, _ in pending), SourceLocation(abs_path, pending[0][1]))
+        pending = []
+    return docs
+
+
 def infer_declared_type_name(declaration: str) -> str:
     if declaration.startswith('struct ') or declaration.startswith('class '):
         return declaration.split()[1]
@@ -652,7 +687,8 @@ def parse_meta_file(abs_path: str) -> None:
 
                 tag_context = resolve_tag_context(tag_name, lines, line_index, tag_pos)
 
-                tag_metas[tag_name].append(TagMetaRecord(abs_path, line_index, tag_info, tag_context, comment, last_comment_sources))
+                member_docs = collect_value_type_member_docs(lines, abs_path, line_index) if tag_name == 'ExportValueType' else {}
+                tag_metas[tag_name].append(TagMetaRecord(abs_path, line_index, tag_info, tag_context, comment, last_comment_sources, member_docs))
                 last_comment = []
                 last_comment_sources = []
 
@@ -960,12 +996,37 @@ def normalize_default_arg_value(default_value: str, arg_type: str) -> str:
     return default_value
 
 
+# Tag flag of a Persistent property whose database storage follows an engine define: the property stays persistent for
+# text and maps, and the runtime NoDataBase flag keeps it out of the database while the define is 0
+CONFIGURED_DATABASE_FLAGS: dict[str, str] = {
+    'CritterPosition': 'FO_PERSISTENT_CRITTER_POSITION',
+}
+
+
+def resolve_configured_database_flags(flags: list[str]) -> list[str]:
+    result: list[str] = []
+    for flag in flags:
+        define_name = CONFIGURED_DATABASE_FLAGS.get(flag)
+        if define_name is None:
+            result.append(flag)
+            continue
+        if not hasattr(args, 'enginedefine'):
+            # Documentation tools read declarations without a build configuration, so no database exclusion applies
+            continue
+        assert 'Persistent' in flags, 'Property flag ' + flag + ' requires the Persistent flag'
+        define_value = get_engine_define(define_name)
+        assert define_value in ('0', '1'), 'Property flag ' + flag + ' requires engine define ' + define_name + ' set to 0 or 1'
+        if define_value == '0':
+            result.append('NoDataBase')
+    return result
+
+
 def parse_export_property_definition(tag_context: str, export_flags: list[str], valid_types: set[str]) -> tuple[str, str, str, str, list[str]]:
     entity = tag_context[:tag_context.find(' ')]
 
     access = export_flags[0]
     assert access in ['Common', 'Server', 'Client'], 'Invalid export property target ' + access
-    property_flags = export_flags[1:]
+    property_flags = resolve_configured_database_flags(export_flags[1:])
 
     tokens = [token.strip() for token in tag_context[tag_context.find('(') + 1:tag_context.find(')')].split(',')]
     assert len(tokens) == 2
@@ -1587,6 +1648,11 @@ def parse_value_type_field_comments(value_type: ExportValueTypeTag, tag_meta: Ta
         assert description, 'Value field documentation comment is required for ' + value_type.name + '.' + field_name
         assert field_name not in value_type.field_docs, 'Duplicate value field documentation for ' + value_type.name + '.' + field_name
         source = tag_meta.comment_sources[index] if index < len(tag_meta.comment_sources) else get_tag_source(tag_meta)
+        value_type.field_docs[field_name] = ValueTypeFieldDoc([description], source)
+    for field_name, (description, source) in tag_meta.member_docs.items():
+        if field_name not in layout_fields:
+            continue
+        assert field_name not in value_type.field_docs, 'Duplicate value field documentation for ' + value_type.name + '.' + field_name
         value_type.field_docs[field_name] = ValueTypeFieldDoc([description], source)
     value_type.comment = type_comment
 
@@ -2315,29 +2381,6 @@ def generate_generic_code() -> None:
         global_lines.append('class BaseBaker;')
         global_lines.append('class BakingContext;')
         global_lines.append('void SetupBakersHook(span<const string>, vector<unique_ptr<BaseBaker>>&, shared_ptr<BakingContext>) { /* Stub */ }')
-    if not is_engine_hook_enabled('CheckCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; }')
-    if not is_engine_hook_enabled('CheckViewMapCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckViewMapItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; }')
     global_lines.append('')
     
     # Engine properties
@@ -2526,6 +2569,18 @@ def hash_resolved_value_type_layouts() -> None:
             hash_recursive(compatibility_hasher, (value_type_tag.name, get_resolved_value_type_layout(value_type_tag)))
 
     run_codegen_step(hash_resolved_value_type_layouts_impl, 'Can\'t resolve value type layouts')
+
+
+def hash_native_script_abi_version() -> None:
+    def hash_native_script_abi_version_impl() -> None:
+        # A native script library binds only to an engine of its compatibility version, so the C boundary
+        # layout joins it whether or not this build compiles the native backend
+        abi_header = Path(__file__).resolve().parents[1] / 'Source' / 'Scripting' / 'Native' / 'Sdk' / 'NativeScriptAbi.h'
+        match = re.search(r'^#define FO_NATIVE_SCRIPT_ABI_VERSION (\d+)u$', abi_header.read_text(encoding='utf-8'), re.MULTILINE)
+        assert match, 'FO_NATIVE_SCRIPT_ABI_VERSION not found in ' + str(abi_header)
+        hash_recursive(compatibility_hasher, ('NativeScriptAbi', int(match.group(1))))
+
+    run_codegen_step(hash_native_script_abi_version_impl, 'Can\'t read the native script ABI version')
 
 
 def append_value_type_registration(helper_lines: list[str], register_lines: list[str]) -> None:
@@ -2718,6 +2773,7 @@ def append_method_registration(extern_lines: list[str], helper_lines: list[str],
                     (', .PassOwnership = true' if 'PassOwnership' in method_tag.flags else '') +
                     (', .ReturnNullable = true' if method_tag.ret_nullable else '') +
                     (', .Async = true' if 'Async' in method_tag.flags else '') +
+                    (', .ReadOnly = true' if 'ReadOnly' in method_tag.flags else '') +
                     (', .ReturnProvidesCover = true' if method_tag.ret_provides_cover else '') +
                     (', .ReturnIsParent = true' if method_tag.ret_is_parent else '') +
                     (', .ReturnIsAncestor = true' if method_tag.ret_is_ancestor else '') +
@@ -2833,7 +2889,6 @@ def generate_metadata_registration(target: str, is_stub: bool) -> None:
     append_event_registration(helper_lines, register_lines, target)
     append_migration_rule_registration(helper_lines, register_lines)
     include_lines = build_common_header_include_lines()
-    
     generated_output.create_file('MetadataRegistration-' + target + ('Stub' if is_stub else '') + '.gen.cpp', args.genoutput)
     generated_output.write_codegen_template('MetadataRegistration')
     generated_output.insert_codegen_lines(register_lines, 'Register')
@@ -2922,6 +2977,7 @@ def run_codegen() -> None:
     parse_meta_files()
     parse_all_tags()
     hash_resolved_value_type_layouts()
+    hash_native_script_abi_version()
     run_generic_codegen()
     run_metadata_registration_codegen()
     write_embedded_resources()

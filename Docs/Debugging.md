@@ -98,6 +98,10 @@ Continue with the [canonical English guide](en/troubleshooting/debugging.md#ange
 
 Continue with the [canonical English guide](en/troubleshooting/debugging.md#unified-frame-ordering).
 
+### Traces without symbols
+
+Continue with the [canonical English guide](en/troubleshooting/debugging.md#traces-without-symbols).
+
 ### API surface
 
 Continue with the [canonical English guide](en/troubleshooting/debugging.md#api-surface).

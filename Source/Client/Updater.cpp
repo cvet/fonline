@@ -23,7 +23,12 @@ static constexpr string_view StrConnectionFailure {"Connection failure!"};
 static constexpr string_view StrFilesystemError {"File system error!"};
 static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
 static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
+#if FO_WEB
+// The page itself delivers the client, so a reload brings the current one
+static constexpr string_view StrPlatformUnsupported {"Client outdated, please reload the page"};
+#else
 static constexpr string_view StrPlatformUnsupported {"Client outdated, please update via your app store"};
+#endif
 static constexpr string_view StrUpdateFailed {"Client update failed. Please install the latest full client package."};
 static constexpr string_view StrRestartRequired {"Update downloaded. Please restart the client to apply the update."};
 static constexpr string_view StrMetadataMismatch {"Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later."};
@@ -47,6 +52,53 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view;
 static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) noexcept;
 static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeader& advertised) -> bool;
 
+auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>
+{
+    if (value == "Fit") {
+        return UpdaterSplashLayout::Fit;
+    }
+    if (value == "Stretch") {
+        return UpdaterSplashLayout::Stretch;
+    }
+    if (value == "Fill") {
+        return UpdaterSplashLayout::Fill;
+    }
+    if (value == "Center") {
+        return UpdaterSplashLayout::Center;
+    }
+
+    return std::nullopt;
+}
+
+auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout layout) -> frect32
+{
+    if (source.width <= 0 || source.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
+        return {};
+    }
+    if (layout == UpdaterSplashLayout::Stretch) {
+        return {0, 0, viewport.width, viewport.height};
+    }
+
+    float64_t width {numeric_cast<float64_t>(source.width)};
+    float64_t height {numeric_cast<float64_t>(source.height)};
+    float64_t view_width {numeric_cast<float64_t>(viewport.width)};
+    float64_t view_height {numeric_cast<float64_t>(viewport.height)};
+    if (layout == UpdaterSplashLayout::Fit) {
+        float64_t scale {std::min(view_width / width, view_height / height)};
+        width = std::max(1.0, std::round(width * scale));
+        height = std::max(1.0, std::round(height * scale));
+    }
+    else if (layout == UpdaterSplashLayout::Fill) {
+        float64_t scale {std::max(view_width / width, view_height / height)};
+        width = std::max(view_width, std::ceil(width * scale));
+        height = std::max(view_height, std::ceil(height * scale));
+    }
+
+    float64_t x {std::floor((view_width - width) / 2.0 + 0.5)};
+    float64_t y {std::floor((view_height - height) / 2.0 + 0.5)};
+    return {numeric_cast<float32_t>(x), numeric_cast<float32_t>(y), numeric_cast<float32_t>(width), numeric_cast<float32_t>(height)};
+}
+
 // The updater screen draws before any client exists, so its sprite manager gets no work scheduler and stays serial
 Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _settings {settings},
@@ -56,7 +108,7 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _gameTime(settings),
     _effectMngr(settings, make_ptr(&_resources), window->GetRender()),
     _sprMngr(settings, window, make_ptr(&_gameTime), make_ptr(&_effectMngr), make_ptr(&_hashStorage), nullptr),
-    _resMngr(make_ptr(&_resources), make_ptr(&_sprMngr)),
+    _resMngr(make_ptr(&_resources), make_ptr(&_sprMngr), nullptr),
     _fontMngr(make_ptr(&_sprMngr), make_ptr(&_resMngr))
 {
     FO_TRACE_ZONE(Engine);
@@ -75,6 +127,13 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _effectMngr.LoadMinimalEffects();
 
     _resMngr.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&_sprMngr, &_resMngr));
+
+    if (auto splash_layout {ParseUpdaterSplashLayout(settings->Client.UpdaterSplashLayout)}) {
+        _splashLayout = *splash_layout;
+    }
+    else {
+        logging::write(logging::type::warning, "Client updater: unknown splash layout '{}', using Fit", settings->Client.UpdaterSplashLayout);
+    }
 
     // Wait screen. The splash pack is one of the packs this run repairs, so a damaged copy costs the picture, never the run
     try {
@@ -97,14 +156,12 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     _sprMngr.BeginScene();
 
-    if (_splashPic) {
-        _sprMngr.DrawSpriteSize(_splashPic, {0, 0}, _sprMngr.GetScreenSize(), true, true, Color::Neutral);
-    }
+    DrawSplash();
 
     _sprMngr.EndScene();
 
     // Load font
-    _fontMngr.BindFoFont(FontType::Default, FontDefaults::Updater, AtlasType::IfaceSprites, false, true);
+    _fontMngr.BindDefaultFont(true);
 
     // Network handlers
     _conn.SetConnectHandler([this](ClientConnection::ConnectResult result) FO_DEFERRED { Net_OnConnect(result); });
@@ -121,6 +178,20 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 }
 
 Updater::~Updater() = default;
+
+void Updater::DrawSplash()
+{
+    if (!_splashPic) {
+        return;
+    }
+
+    frect32 rect {GetUpdaterSplashRect(_splashPic->GetSize(), _sprMngr.GetScreenSize(), _splashLayout)};
+    if (rect.width <= 0 || rect.height <= 0) {
+        return;
+    }
+
+    _sprMngr.DrawSpriteSizeExt(_splashPic, rect.pos(), rect.size(), false, false, true, Color::Neutral);
+}
 
 auto Updater::Process() -> bool
 {
@@ -204,9 +275,7 @@ auto Updater::Process() -> bool
     _fontMngr.FrameUpdate();
     _sprMngr.BeginScene();
 
-    if (_splashPic) {
-        _sprMngr.DrawSpriteSize(_splashPic, {0, 0}, _sprMngr.GetScreenSize(), true, true, Color::Neutral);
-    }
+    DrawSplash();
 
     if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
         auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
@@ -1020,12 +1089,10 @@ void Updater::Net_OnInitData()
 
     // Parsed and validated whole before anything acts on it, so a malformed list changes nothing on disk
     vector<UpdateDescriptorEntry> entries {ReadUpdateDescriptor(data)};
-    bool accept_binaries {_binariesMode || CanSelfUpdateNativeModules(GetCurrentUpdatePlatform())};
-    string runtime_local_prefix {accept_binaries ? GetCurrentClientRuntimeLibraryName() : string {}};
-
+    string runtime_local_prefix {_binariesMode ? GetCurrentClientRuntimeLibraryName() : string {}};
     string runtime_server_prefix {};
 
-    if (accept_binaries) {
+    if (_binariesMode) {
         runtime_server_prefix = _settings->GetPackagedRuntimeName();
 
         if (runtime_server_prefix.empty()) {
@@ -1062,7 +1129,7 @@ void Updater::Net_OnInitData()
         bool try_patch {true};
 
         if (target == UpdateFileTarget::ClientBinaries) {
-            if (!accept_binaries) {
+            if (!_binariesMode) {
                 continue;
             }
 
@@ -1079,20 +1146,8 @@ void Updater::Net_OnInitData()
 
             string file_path {strex(_binaryDir).combine_path(local_name).str()};
 
-            if (remapped_basename == strex("{}.pdb", runtime_local_prefix).str()) {
-                if (fs::exists(file_path)) {
-                    continue;
-                }
-            }
-            else {
-                if (!_binariesMode) {
-                    continue;
-                }
-
-                _hasMatchingEntries = true;
-                logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
-            }
-
+            _hasMatchingEntries = true;
+            logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
             is_client_binary = true;
 
             if (IsDiskFileHashMatch(file_path, size, hash)) {
@@ -1183,12 +1238,7 @@ void Updater::Net_OnHashList()
 
     for (uint32_t i {0}; i < count; i++) {
         string str {_conn.InBuf->Read<string>()};
-
         (void)_hashStorage.to_hashed_string(str);
-    }
-
-    if (count != 0) {
-        logging::write("Client updater: learned {} previously unresolved hash(es) from server", count);
     }
 }
 
@@ -1507,7 +1557,7 @@ auto Updater::IsDownloadedFileHashMatch(string_view file_path, const UpdateFile&
 
 auto Updater::IsResourcePackName(string_view file_name) noexcept -> bool
 {
-    return strex(file_name).get_file_extension() == "fores";
+    return strex(file_name).get_file_extension() == ResourceExtensions::Fores;
 }
 
 auto Updater::IsDataHashMatch(const vector<uint8_t>& data, uint64_t expected_size, uint64_t expected_hash) noexcept -> bool

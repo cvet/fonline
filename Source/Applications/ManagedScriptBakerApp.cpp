@@ -6,6 +6,7 @@
 #if FO_MANAGED_SCRIPTING
 
 #include "Application.h"
+#include "BatchAppAgent.h"
 #include "FileSystem.h"
 #include "ManagedScriptBaker.h"
 #include "MetadataBaker.h"
@@ -28,12 +29,20 @@ int main(int argc, char** argv)
     try {
         InitApp(args, AppInitFlags::DisableLogTags);
 
+        // exit_app runs no destructors, so every exit below finishes the agent report first
+        BatchAppAgent agent {&GetApp()->Settings, "ManagedScriptBaker", false};
+
         FO_VERIFY_AND_THROW(!GetApp()->Settings.Baking.BakeOutput.empty(), "Bake output directory is not configured");
+
+        const_span<ResourcePackInfo> res_packs {GetApp()->Settings.GetResourcePacks()};
+        // The report shows the current stage and pack as baker.progress, the same way the Baker publishes its own
+        MasterBakerProgress progress {};
 
         logging::write("Prepare metadata");
         FileSystem metadata_files {};
+        progress.PacksTotal = numeric_cast<size_t>(std::ranges::count_if(res_packs, [](const ResourcePackInfo& res_pack) { return vec_exists(res_pack.Bakers, MetadataBaker::NAME); }));
 
-        for (const auto& res_pack : GetApp()->Settings.GetResourcePacks()) {
+        for (const auto& res_pack : res_packs) {
             if (!vec_exists(res_pack.Bakers, MetadataBaker::NAME)) {
                 continue;
             }
@@ -69,9 +78,14 @@ int main(int argc, char** argv)
             auto baking_ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = settings_ptr, .PackName = res_pack.Name, .WriteData = write_file, .ForceSyncMode = true})};
             auto metadata_baker {MetadataBaker(std::move(baking_ctx))};
 
+            progress.Stage = "metadata";
+            progress.Order = metadata_baker.GetOrder();
+            agent.ReportProgress(progress);
+
             try {
                 metadata_baker.BakeFiles(res_files.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns), "");
                 metadata_files.AddDirSource(strex(GetApp()->Settings.Baking.BakeOutput).combine_path(res_pack.Name), false);
+                progress.PacksDone++;
             }
             catch (const MetadataBakerException& ex) {
                 const_span<string> params {ex.params()};
@@ -84,18 +98,22 @@ int main(int argc, char** argv)
                 }
 
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
             catch (const std::exception& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
 
         logging::write("Generate and bake Managed scripts");
+        progress.PacksDone = 0;
+        progress.PacksTotal = numeric_cast<size_t>(std::ranges::count_if(res_packs, [](const ResourcePackInfo& res_pack) { return vec_exists(res_pack.Bakers, ManagedScriptBaker::NAME); }));
 
-        for (const auto& res_pack : GetApp()->Settings.GetResourcePacks()) {
+        for (const auto& res_pack : res_packs) {
             if (!vec_exists(res_pack.Bakers, ManagedScriptBaker::NAME)) {
                 continue;
             }
@@ -129,25 +147,39 @@ int main(int argc, char** argv)
 
             auto settings_ptr {make_nptr(&GetApp()->Settings)};
             auto metadata_files_ptr {make_nptr(&metadata_files)};
-            auto baking_ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = settings_ptr, .PackName = res_pack.Name, .WriteData = write_file, .BakedFiles = metadata_files_ptr, .ForceSyncMode = true})};
+            // Compiling a target takes minutes, so each one is a stage of its own
+            auto report_step {[&agent, &progress](string_view step) {
+                progress.Stage = step;
+                agent.ReportProgress(progress);
+            }};
+
+            auto baking_ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = settings_ptr, .PackName = res_pack.Name, .WriteData = write_file, .BakedFiles = metadata_files_ptr, .ForceSyncMode = true, .Step = report_step})};
             auto managed_baker {ManagedScriptBaker(std::move(baking_ctx))};
+
+            progress.Stage = "scripts";
+            progress.Order = managed_baker.GetOrder();
+            agent.ReportProgress(progress);
 
             try {
                 managed_baker.BakeFiles(res_files.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns), "");
+                progress.PacksDone++;
             }
             catch (const ManagedScriptBakerException& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Managed scripts generation failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
             catch (const std::exception& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Managed scripts generation failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
 
         logging::write("Managed scripts generation succeeded!");
+        agent.Finish(true, {});
         exit_app(true);
     }
     catch (const std::exception& ex) {

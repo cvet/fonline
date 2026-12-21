@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/packaging.html
 ---
 
 # Упаковка и выпуск
-<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"6e29a7eab5363b63ec2c01f3a64607017c04ae7414578a74c37e894c8085cb71"} -->
+<!-- docs-translation: {"document_id":"packaging-and-release","locale":"ru","source_path":"Docs/en/how-to/release/packaging.md","source_sha256":"ee7c2d7eeb080d00219ae77c9819cd937e16ac5a6023a40bda7f84d0981f7719"} -->
 Точная текущая grammar, совместимость target/platform, pack tokens, payloads и
 command-line arguments находятся в сгенерированном
 [package interface](../../reference/packages/index.md). Перед тем как
@@ -52,7 +52,7 @@ matrix, release policy, signing credentials, distribution, acceptance, rollout
 release-signed artifact.
 
 Текущие допустимые targets: `Server`, `Client`, `Mapper`, `Baker`,
-`AnimationViewer` и `ParticleViewer`. Упаковка payload реализована для
+`AnimationViewer`, `ParticleViewer` и `GeometryViewer`. Упаковка payload реализована для
 `Windows`, `Linux`, `Android` и `Web`; `macOS` и `iOS` являются принимаемыми
 parser dimensions, package implementations которых имеют статус `unsupported`.
 Реализованные payloads: native PE с companion files, native ELF с companion
@@ -199,8 +199,8 @@ compiled inputs недоступны в одном `FO_OUTPUT_PATH`. Отдел�
 владение cross-build и диагностику failures.
 
 Packager изменяет зарезервированные data regions после linking. Он встраивает
-resources и выбранный baked config, записывает packaged build name и может
-изменять PE PDB paths. Он не генерирует и не исполняет код в этих regions.
+resources и выбранный baked config, записывает packaged build name и указывает
+PE images соседний PDB по имени, без пути build-машины. Он не генерирует и не исполняет код в этих regions.
 Если настроена подпись, она выполняется после patching и до создания archives
 или installers.
 
@@ -331,6 +331,27 @@ path controls остаются доступны мышью и через про�
 - `TotalProfiling` и `OnDemandProfiling` добавляют отдельно скомпилированные
   profiling variants там, где они допустимы.
 
+### Переносимый Linux runtime
+<a id="portable-linux-runtime"></a>
+
+`Portable` готовит отдельный переносимый `.AppDir` для каждой архитектуры, роли и profiling variant. Выберите артефакт, например `Portable+Raw+TarGz`. `AppImage` включает ту же подготовку и создаёт отдельный образ type-2 с SHA-256 sidecar. Остальные artifact tokens работают с подготовленными AppDir; соседние AppImage остаются самостоятельными выходами, как MSI/APK в своих lanes. `POSTFIX` также разделяет portable target directories.
+
+Сборка и выпечка остаются обычными. Упаковка выполняется в соответствующей Linux build/runtime-среде и требует `readelf`, C compiler и development archive его статической C library. Флаги линковки приложения не меняются; сборка приложения с musl и отключение client/mapper не нужны. Статически линкуется только небольшой независимый launcher `AppRun`. Для перелинковки включены его исходник и сжатый relocatable object.
+
+`PortableTools.json` закрепляет версионные release assets и SHA-256 deployment tool, image creator и type-2 runtime для x64, arm64, arm и x86. `-linux-portable-tools` или `FO_LINUX_PORTABLE_TOOLS` задаёт content-addressed cache; по умолчанию используется пользовательский cache. Замена upstream asset вызывает отказ проверки, а не выбор новой версии. Shell launcher инструмента заменяется на `AppRun`. Ресурсы и updater data копируются после сбора runtime: неактивный update другой архитектуры не рассматривается как native library текущего процесса.
+
+В пакет входят частные ELF loader, GLIBC, C++ libraries и транзитивные зависимости, включая versioned `.so`. Managed inputs с `ManagedRuntime/` дополнительно включают OpenSSL 3 для динамического crypto backend Mono; существующая линковка приложения с LibreSSL не меняется. Другие dlopen modules задаются повторяемым `-linux-extra-library <path-or-soname>`. Валидация отклоняет отсутствующие filenames/interpreters, escaping links, смешанные архитектуры, неоднозначные providers и отсутствующие symbol versions. Это доказательство заявленного ELF closure, а не всех возможных plugins или игровых путей.
+
+SONAME скомпилированных SDL backends определяются по точным строкам в активных application ELF, включая транзитивные библиотеки; прочие пользовательские плагины задаются через `-linux-extra-library`. Необязательные ALSA plugins и данные библиотеки берутся из среды упаковки. Конфигурация устройств и звуковые сервисы принадлежат хосту.
+
+После deployment восстанавливаются байты application ELF: сохраняются patched identities и hashes обычного packager для host/runtime и updater. `AppRun` использует `--library-path` частного loader и очищает унаследованные loader injection variables, не экспортируя частные пути внешним helpers. Путь executable определяется по отображению основных program headers через `/proc/self/map_files`, включая переименование программы. Если этот интерфейс ограничен, при явном запуске loader используется абсолютный `AT_EXECFN`; обычный динамический запуск сохраняет `/proc/self/exe`. Отложенная нативная символизация использует ту же идентичность основного образа и хранит имя файла всё время жизни symbol engine. Небезопасный старый `DT_RPATH` отклоняется; origin-relative RPATH должен оставаться внутри пакета. Имена providers должны быть однозначны и для dlopen-only модулей. Launcher передаёт foreground terminal приложению и сохраняет приостановку/продолжение. No-resource tools сохраняют CWD вызывающего процесса; приложения с ресурсами работают из `usr/share/fonline`.
+
+AppImage по умолчанию использует внешнее хранилище через `Common.UserWritablePath = *`. Writable Portable пишет в `<AppDir>/data`; read-only каталог переходит на внешнее хранилище. Явный `--Common.UserWritablePath <path>` приоритетен, включая значение `0`. Для сервера задавайте стабильный внешний каталог логов, cache, updates и файловой БД, сохраняемый при замене пакета. MongoDB остаётся внешним сервисом. Launcher остаётся foreground-процессом до завершения потомков, включая daemon: управляйте им как foreground service. Extract-and-run отслеживает подтверждённый внешний AppImage process, чтобы его завершение останавливало потомков; внешний runtime может сохранить signal exit status.
+
+CA bundle включён в пакет. `-linux-ca-bundle` или `FO_LINUX_CA_BUNDLE` заменяет системный trust bundle среды упаковки. Launcher задаёт `SSL_CERT_FILE`, если он не передан явно. Если native TLS consumer требует настройку приложения, `-linux-ca-setting` или `FO_LINUX_CA_SETTING` задаёт её имя; launcher передаёт CA path, если настройка не указана явно. Доверенные и недоверенные цепочки проверяются отдельно.
+
+`portable-manifest.json` содержит конечные hashes/modes, исходные application hashes, identity, ELF dependencies/versions и pinned tools. Создание образа проверяет полный логический состав файлов, hashes и modes до и после вызова image tool. Архивы могут материализовать внутренние aliases обычными файлами; определяющими остаются их логические байты и режимы. Сохраняйте конечные outer hashes и выполняйте acceptance matrix: перенос/пробелы, read-only, FUSE и `APPIMAGE_EXTRACT_AND_RUN=1`, остановку daemon, managed crypto, TLS, persistence и обычный GUI/client update route. Требования kernel/CPU, device/GPU drivers, конфигурация машины/сети, внешние сервисы и входы developer tools остаются вне этого native library bundle. Client module с более новым private runtime требует полной замены пакета/AppImage; module/resource updates не обновляют GLIBC.
+
 Packager назначает target executables логический mode `0755` независимо от
 packaging host и записывает эти modes в metadata ZIP и TAR. Для Raw или Root
 output также создаётся package-root handoff `.lf-package-modes.json`: versioned
@@ -406,6 +427,29 @@ Server package включает server resources и client update resource packs
 наличии совместимых client runtime libraries он также staging-ит platform
 runtime payloads для updater. Перед публикацией server с самообновляющимися
 clients прочитайте [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md).
+
+Client packages и staged payloads не несут символов: packager не включает PDB и
+снимает символы с ELF client binaries через `llvm-strip`, `strip` или инструмент
+из `FO_STRIP`. Server package хранит unstripped client binaries, их PDB и
+символы клиентских скриптов в `ClientSymbols/`, который никто не загружает.
+
+Пак ресурсов хранит только библиотеку нативных скриптов цели своего пакета,
+`<Platform>-<Arch>` в именовании binary entry, и упаковка падает, если у роли с
+запечёнными библиотеками нет библиотеки этой цели; пакеты Web, Android и iOS
+библиотек не берут, их клиент компонует библиотеку в себя. Bake собирает
+библиотеки своей цели, а `buildtools.py native-scripts-build` собирает другую цель из
+сгенерированного проекта того же bake и добавляет её в выпечку до упаковки
+([BuildTools](../../../../BuildTools/README.ru.md#нативные-библиотеки-скриптов-других-целей)). Общие клиентские паки
+server package библиотек не содержат: каждый клиент получает библиотеку своей
+цели в payload пака под `PlatformBinaries/<target>/`, а `-expect-client-runtime`
+падает, если у объявленной цели этого payload нет. С клиентской библиотеки
+снимаются символы, как с client binaries, а библиотека Windows называет свой PDB
+без пути машины сборки и проходит `Packaging.CodeSigningHook` до того, как пак
+запечатает её байты. `ClientSymbols/NativeScripts/` server package хранит
+unstripped клиентские библиотеки и PDB, которые отложил бейкер.
+Архивируйте этот каталог вместе с пакетом: отчёт игрока разрешается только
+символами той же сборки через
+[`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).
 
 `Service` и `Daemon` — binary variants, а не deployment systems. Игра должна
 версионировать и проверять:
@@ -495,7 +539,8 @@ Windows signing является optional и по умолчанию отклю�
 непосредственно используемый несекретный path в project config; packager не
 разрешает для него target directives. Затем он вызывает hook по одному
 разу для каждого staged `.exe` и `.dll` после binary patching и до создания
-archive/MSI. Ненулевой exit hook завершает packaging ошибкой. Hook владеет
+archive/MSI, включая каждую клиентскую нативную библиотеку скриптов Windows до
+записи её resource pack. Ненулевой exit hook завершает packaging ошибкой. Hook владеет
 signing provider, certificate, timestamp service, retry policy, credential
 environment и verification.
 
@@ -594,6 +639,10 @@ compatibility или безопасный rollback.
 
 - `BuildTools/PackageInterface.json`
 - `BuildTools/package.py`
+- `BuildTools/linux_portable.py`
+- `BuildTools/linux_elf.py`
+- `BuildTools/linux_apprun.c`
+- `BuildTools/PortableTools.json`
 - `BuildTools/cmake/helpers/Build.cmake`
 - `BuildTools/cmake/stages/Packages.cmake`
 - `BuildTools/tests/test_docs_package.py`

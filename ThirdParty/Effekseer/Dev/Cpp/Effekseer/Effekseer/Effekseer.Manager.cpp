@@ -1017,6 +1017,20 @@ void ManagerImplemented::SetTargetLocation(Handle handle, const Vector3D& locati
 	}
 }
 
+// (FOnline Patch)
+void ManagerImplemented::SetExternalVelocity(Handle handle, const Vector3D& velocity)
+{
+	if (drawSets_.count(handle) > 0)
+	{
+		DrawSet& drawSet = drawSets_[handle];
+
+		InstanceGlobal* instanceGlobal = drawSet.GlobalPointer;
+		instanceGlobal->SetExternalVelocity(velocity);
+
+		drawSet.IsParameterChanged = true;
+	}
+}
+
 float ManagerImplemented::GetDynamicInput(Handle handle, int32_t index)
 {
 	auto it = drawSets_.find(handle);

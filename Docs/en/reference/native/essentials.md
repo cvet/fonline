@@ -124,7 +124,9 @@ This order is exact, not thematic. `Essentials.h` imposes a strict DAG: headers 
 
 New essentials APIs must not depend on `Source/Common/`, `Source/Client/`, `Source/Server/`, `Source/Tools/`, or project headers.
 
-`global_data::destroy(observer, context)` sends each registered set name to the observer immediately before that set's delete callback. This identifies stuck teardown without making the observer depend on globals already destroyed. Hosts/runtime modules destroy only sets they created and join their own workers before returning to a continuing host. Process-lifetime crash records stay outside this sweep.
+The include check also rejects local Essentials headers missing from the umbrella order. Linux main-image lookup is an internal helper declared in `BasicCore.h` and implemented in `BasicCore.cpp`, shared by `Posix` and the earlier `StackTrace` module. The libbacktrace filename policy and filename storage remain local to `StackTrace.cpp`.
+
+`global_data::destroy(observer, context)` calls the observer with each registered set name immediately before its delete callback. This makes a stuck teardown attributable to a set without letting the observer depend on global data that may already be gone. A host/runtime module must destroy only a set it created, and it must join its own workers before returning to a continuing host. Process-lifetime crash-record state stays outside this sweep.
 
 ## Subsystem map
 
@@ -244,6 +246,7 @@ Vendored vkd3d-shader has no allocator hook. Bake-scoped calls use plain `malloc
 | libpng | `safe_alloc::*_raw` | `Tools/ImageBaker-Png.cpp`, via `png_create_read_struct_2` |
 | libbson / mongo-c | `safe_alloc::*_raw` + aligned | `Server/DataBase-Mongo.cpp`; only the Mongo factory installs the process-global vtable before constructing its backend |
 | SQLite | `safe_alloc::*_raw` | `Server/DataBase-SQLite.cpp`, via `sqlite3_config(SQLITE_CONFIG_MALLOC)` before `sqlite3_initialize()` |
+| FreeType | `safe_alloc::*_raw` | `Client/FontRasterizer.cpp`, via the `FT_MemoryRec_` passed to `FT_New_Library`; the library keeps that record by pointer for its whole life, so it lives in the same heap object as the library handle, and every face shares ownership of that object |
 
 Read the bson vtable before copying it: it supplies `aligned_alloc` but frees through plain `free` without recording alignment. Both routes must share a release function. With rpmalloc, `rpaligned_alloc` and `rpmalloc` end in `rpfree`; on POSIX without it, `posix_memalign` blocks are `free()`-able. Windows without rpmalloc breaks this: sanitizer configs disable it through `expr_RpmallocEnabled` for interposition, leaving `_aligned_malloc`/`_aligned_free`. Only there, `BsonAlignedAlloc` uses plain `safe_alloc::malloc_raw`, matching bson's MSVC default and its rationale (`_aligned_alloc_impl` in libbson `memory.c` deliberately avoids `_aligned_malloc`). Mongoc aligned requests are all `BSON_ALIGNOF` of ordinary C structs, covered by malloc's fundamental alignment. The Mongo factory installs identical process-global callbacks before backend allocation; later changes could pair old allocations with new free callbacks. Omitting `aligned_alloc` is invalid: bson's fallback discards requested alignment on every platform, not only Windows.
 
@@ -315,7 +318,7 @@ Call checked arithmetic as `checked_add(left, right)` (likewise `checked_sub`, `
 
 Align numeric types before adding conversions. Counts, lengths, dimensions and their indices normally use `int32_t`; use a wider fixed-width signed type when the complete intermediate range requires it. Keep `size_t` only where the target container, byte-buffer or external API expects that type, and retain unsigned types for identities, bit patterns and serialized/external fields. Use `numeric_cast` for every transition between different numeric types, including widening, container indices and buffer lengths. Compute important arithmetic with matching fixed-width types before converting its result at the target boundary. Validate negative quantities before allocation/indexing and preserve checked arithmetic when aligning the types.
 
-`span_align_pos` checks alignment arithmetic before changing the position. `data_writer` checks final byte length and computes its complete geometric growth target before reserving storage, including recovery from zero capacity; object-array byte counts use checked multiplication. These checks preserve serialized layouts and ordinary byte counts.
+`span_align_pos` checks alignment arithmetic before changing the position. `data_writer` reserves `BUF_RESERVE_SIZE` bytes up front unless its constructor names another size, such as zero for a small value copied out at once. It checks final byte length and computes its complete geometric growth target before reserving storage, including recovery from zero capacity; object-array byte counts use checked multiplication. These checks preserve serialized layouts and ordinary byte counts.
 
 ### Filesystem, compression, sockets, and work threads
 

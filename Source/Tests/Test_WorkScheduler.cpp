@@ -399,6 +399,7 @@ static auto MakeWorkSchedulerTestEngine(GlobalSettings& settings) -> refcount_pt
     vector<uint8_t> metadata = BakerTests::MakeEmptyMetadataBlob();
     auto source = safe_alloc::make_unique<BakerTests::MemoryDataSource>("WorkScheduler");
     source->AddFile("Metadata.fometa-client", metadata);
+    source->AddDefaultFont();
 #if FO_ANGELSCRIPT_SCRIPTING
     auto compiler_source = safe_alloc::make_unique<BakerTests::MemoryDataSource>("WorkSchedulerCompiler");
     compiler_source->AddFile("Metadata.fometa-client", metadata);
@@ -881,13 +882,15 @@ TEST_CASE("WorkSchedulerTracePartialFailure", "[.][scheduler-trace]")
     WorkScheduler scheduler {"trace-fixture", 3};
     std::atomic<size_t> completed {0};
 
-    CHECK_THROWS_AS(scheduler.RunBatch("trace-proof-fault", 8, 8, [&](size_t index) {
-        if (index == 2) {
-            throw GenericException("Trace fixture intentional item failure");
-        }
+    CHECK_THROWS_AS(scheduler.RunBatch("trace-proof-fault", 8, 8,
+                        [&](size_t index) {
+                            if (index == 2) {
+                                throw GenericException("Trace fixture intentional item failure");
+                            }
 
-        completed.fetch_add(1, std::memory_order_relaxed);
-    }), GenericException);
+                            completed.fetch_add(1, std::memory_order_relaxed);
+                        }),
+        GenericException);
 
     REQUIRE(completed.load(std::memory_order_relaxed) == 2);
     logging::write("Trace fixture oracle: scenario=fault;plannedItems=8;completedItems=2");

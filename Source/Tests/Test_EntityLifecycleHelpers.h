@@ -16,9 +16,9 @@
 
 FO_BEGIN_NAMESPACE
 
-// The global-map group fan-out is a script-driven follow-up to initial info, so its cover contract is pinned
+// The off-map group fan-out is a script-driven follow-up to initial info, so its cover contract is pinned
 // through the script export itself
-void Server_Critter_SendGlobalMapGroupInfo(ptr<Critter> self);
+void Server_Critter_SendOffMapGroupInfo(ptr<Critter> self);
 
 namespace EntityLifecycleTests
 {
@@ -270,7 +270,7 @@ namespace EntityLifecycle
         Game.OnLocationFinish.Subscribe(OnLocationFinish);
         Game.OnCritterLoad.Subscribe(OnCritterLoad);
         Game.OnCritterUnload.Subscribe(OnCritterUnload);
-        Game.OnGlobalMapCritterIn.Subscribe(OnGlobalMapCritterIn);
+        Game.OnOffMapCritterIn.Subscribe(OnOffMapCritterIn);
         Game.OnPlayerLogin.Subscribe(OnPlayerLogin);
         Game.OnPlayerLogout.Subscribe(OnPlayerLogout);
         Game.OnPlayerDirCritter.Subscribe(OnPlayerDirCritter);
@@ -303,7 +303,7 @@ namespace EntityLifecycle
             CritterLoadOrder = cr.MapId == ZERO_IDENT && CritterLoadOrder == 0 ? 1 : -1;
 
             try {
-                cr.TransferToGlobal();
+                cr.TransferOffMap();
             }
             catch {
                 CritterPreLoadTransferBlocked = true;
@@ -314,7 +314,7 @@ namespace EntityLifecycle
             Game.DestroyCritter(cr);
         }
         else if (CritterLifecycleEventMode == 5) {
-            cr.TransferToGlobal();
+            cr.TransferOffMap();
         }
     }
 
@@ -462,13 +462,13 @@ namespace EntityLifecycle
         if (CritterLifecycleEventMode == 1) {
             if (cr.MapId != ZERO_IDENT) {
                 CritterUnloadSawOnMapCalls++;
-                cr.TransferToGlobal();
+                cr.TransferOffMap();
             }
         }
     }
 
     [[Event]]
-    void OnGlobalMapCritterIn(Critter cr)
+    void OnOffMapCritterIn(Critter cr)
     {
         if (CritterLifecycleEventMode == 3) {
             CritterLoadOrder = CritterLoadOrder == 1 ? 2 : -2;
@@ -677,7 +677,7 @@ namespace EntityLifecycle
     inline auto MakeSpectatorPlayer(ptr<ServerEngine> server) -> refcount_ptr<Player>
     {
         shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
-        auto connection {safe_alloc::make_unique<ServerConnection>(server->Settings, std::move(net_connection), BakerTests::MakeTestChannelIdentity())};
+        auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, std::move(net_connection), BakerTests::MakeTestChannelIdentity())};
 
         return safe_alloc::make_refcounted<Player>(server, ident_t {}, std::move(connection));
     }

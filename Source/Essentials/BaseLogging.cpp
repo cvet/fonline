@@ -340,6 +340,7 @@ void logging::safe_write_stack_trace(const stack_trace::data& st) noexcept
 
     try {
         auto resolved {stack_trace::resolve(st)};
+        std::string modules {stack_trace::format_modules(resolved)};
 
         for (const auto& frame : resolved) {
             logging::write_base("- [");
@@ -361,6 +362,11 @@ void logging::safe_write_stack_trace(const stack_trace::data& st) noexcept
                 logging::write_base(")");
             }
 
+            logging::write_base("\n");
+        }
+
+        if (!modules.empty()) {
+            logging::write_base(modules);
             logging::write_base("\n");
         }
 

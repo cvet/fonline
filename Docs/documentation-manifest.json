@@ -23,8 +23,9 @@
       "Examples/ContentShowcase/README.ru.md",
       "Examples/NativeExtensionSample/README.md",
       "Examples/NativeExtensionSample/README.ru.md",
+      "Examples/AgentSample/README.md",
+      "Examples/AgentSample/README.ru.md",
       "Examples/AiControlSample/README.md",
-      "Examples/AiControlSample/README.ru.md",
       "Examples/PublicRepositoryTemplate/README.md"
     ],
     "exclude": []
@@ -136,9 +137,9 @@
         "en": "Examples/NativeExtensionSample/README.md",
         "ru": "Examples/NativeExtensionSample/README.ru.md"
       },
-      "ai-control-sample-readme": {
-        "en": "Examples/AiControlSample/README.md",
-        "ru": "Examples/AiControlSample/README.ru.md"
+      "agent-sample-readme": {
+        "en": "Examples/AgentSample/README.md",
+        "ru": "Examples/AgentSample/README.ru.md"
       },
       "source-readme": {
         "en": "Source/README.md",
@@ -183,7 +184,7 @@
         "script-lifecycle-concurrency",
         "testing",
         "gameplay-testing",
-        "ai-control-protocol-guide",
+        "agent-protocol-guide",
         "native-extensions-guide",
         "project-local-dependencies",
         "prototype-format-guide",
@@ -209,8 +210,7 @@
         "script-methods-map",
         "buildtools-readme",
         "documentation-site-publication",
-        "script-owned-sprite-animations",
-        "unit-tests-readme"
+        "script-owned-sprite-animations"
       ]
     },
     "public_manifest": {
@@ -297,6 +297,39 @@
         ]
       },
       {
+        "id": "project",
+        "title": "Run a game project",
+        "title_ru": "Ведение игрового проекта",
+        "document_ids": [
+          "project-lifecycle",
+          "project-workstation-setup",
+          "project-create-repository",
+          "choosing-a-script-backend",
+          "project-vscode-workspace",
+          "choosing-a-data-representation",
+          "project-quality-gates",
+          "project-tests",
+          "project-continuous-integration",
+          "project-data-migrations",
+          "project-versioning-and-releases",
+          "project-ai-assisted-maintenance",
+          "setup-troubleshooting",
+          "project-agent-mcp",
+          "project-content-and-diagnostics-tools",
+          "project-documentation-checks",
+          "project-engine-contract-analyzers",
+          "project-format-content",
+          "project-migration-guard",
+          "project-native-safety-audits",
+          "project-native-source-audits",
+          "project-reading-engine-formats",
+          "project-release-tooling",
+          "project-script-and-binding-checks",
+          "project-script-test-harness",
+          "project-agent-host"
+        ]
+      },
+      {
         "id": "build-ship",
         "title": "Build and ship",
         "title_ru": "Сборка и выпуск",
@@ -342,6 +375,25 @@
         ]
       },
       {
+        "id": "mechanics",
+        "title": "Build game mechanics",
+        "title_ru": "Создание игровых механик",
+        "document_ids": [
+          "mechanics-recipes",
+          "recipe-persistent-state",
+          "recipe-validated-action",
+          "recipe-timed-effect",
+          "mechanics-cover-transactions",
+          "recipe-data-driven-item",
+          "recipe-equip-slot",
+          "recipe-derived-stats",
+          "recipe-container-transfer",
+          "recipe-map-transition",
+          "recipe-npc-patrol",
+          "recipe-long-action"
+        ]
+      },
+      {
         "id": "content",
         "title": "Author content",
         "title_ru": "Создание контента",
@@ -358,6 +410,7 @@
           "generated-effect-format-index",
           "image-format-guide",
           "generated-image-format-index",
+          "choosing-item-presentation",
           "particle-format-guide",
           "particle-authoring-tools",
           "generated-particle-format-index",
@@ -389,7 +442,8 @@
           "networking",
           "persistence",
           "frontend-rendering",
-          "gui-runtime-guide"
+          "gui-runtime-guide",
+          "runtime-log-files"
         ]
       },
       {
@@ -398,16 +452,17 @@
         "title_ru": "Расширение движка",
         "document_ids": [
           "native-extensions-guide",
-          "ai-control-protocol-guide",
-          "generated-ai-control-protocol-index",
-          "ai-control-sample-readme",
+          "agent-protocol-guide",
+          "generated-agent-protocol-index",
+          "agent-sample-readme",
           "project-local-dependencies",
           "generated-native-extension-index",
           "native-essentials",
           "source-tree",
           "applications-entry-points",
           "source-readme",
-          "buildtools-readme"
+          "buildtools-readme",
+          "contributing-vscode-extensions"
         ]
       },
       {
@@ -446,7 +501,8 @@
           "adr-manifest-backed-ai-documentation-delivery",
           "adr-manifest-backed-site-navigation-search",
           "adr-public-example-repository-ownership",
-          "adr-documentation-version-locale-routing"
+          "adr-documentation-version-locale-routing",
+          "adr-agent-interface-for-engine-applications"
         ]
       }
     ]
@@ -515,7 +571,7 @@
         "font-format": "Docs/generated/font-format.json",
         "audio": "Docs/generated/audio.json",
         "video": "Docs/generated/video.json",
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json"
+        "agent-protocol": "Docs/generated/agent-protocol.json"
       },
       "source_references": {
         "api": "Docs/en/reference/script-api/index.md",
@@ -534,7 +590,7 @@
         "font-format": "Docs/en/reference/font-format/index.md",
         "audio": "Docs/en/reference/audio/index.md",
         "video": "Docs/en/reference/video/index.md",
-        "ai-control-protocol": "Docs/en/reference/ai-control-protocol/index.md"
+        "agent-protocol": "Docs/en/reference/agent-protocol/index.md"
       }
     },
     "external_project_evidence": {
@@ -828,25 +884,22 @@
       "paths": [
         "Docs/en/reference/font-format/index.md",
         "Docs/en/reference/font-format/formats.md",
-        "Docs/en/reference/font-format/fofnt.md",
-        "Docs/en/reference/font-format/bmfont.md",
         "Docs/en/reference/font-format/binding.md",
+        "Docs/en/reference/font-format/authoring.md",
         "Docs/en/reference/font-format/layout.md",
         "Docs/en/reference/font-format/rendering.md",
         "Docs/en/reference/font-format/validation.md",
         "Docs/ru/reference/font-format/index.md",
         "Docs/ru/reference/font-format/formats.md",
-        "Docs/ru/reference/font-format/fofnt.md",
-        "Docs/ru/reference/font-format/bmfont.md",
         "Docs/ru/reference/font-format/binding.md",
+        "Docs/ru/reference/font-format/authoring.md",
         "Docs/ru/reference/font-format/layout.md",
         "Docs/ru/reference/font-format/rendering.md",
         "Docs/ru/reference/font-format/validation.md",
         "Docs/generated/font-format/index.md",
         "Docs/generated/font-format/formats.md",
-        "Docs/generated/font-format/fofnt.md",
-        "Docs/generated/font-format/bmfont.md",
         "Docs/generated/font-format/binding.md",
+        "Docs/generated/font-format/authoring.md",
         "Docs/generated/font-format/layout.md",
         "Docs/generated/font-format/rendering.md",
         "Docs/generated/font-format/validation.md"
@@ -909,35 +962,36 @@
         "Docs/generated/video/validation.md"
       ]
     },
-    "ai_control_protocol_reference": {
-      "source_manifest": "BuildTools/AiControlProtocol.json",
-      "model": "Docs/generated/ai-control-protocol.json",
-      "generator": "BuildTools/docs_ai_control_protocol.py",
+    "agent_protocol_reference": {
+      "source_manifest": "BuildTools/AgentProtocol.json",
+      "model": "Docs/generated/agent-protocol.json",
+      "generator": "BuildTools/docs_agent_protocol.py",
       "schema_version": 1,
-      "directory": "Docs/en/reference/ai-control-protocol",
+      "directory": "Docs/en/reference/agent-protocol",
       "paths": [
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/en/reference/ai-control-protocol/wire.md",
-        "Docs/en/reference/ai-control-protocol/methods.md",
-        "Docs/en/reference/ai-control-protocol/commands-events.md",
-        "Docs/en/reference/ai-control-protocol/security.md",
-        "Docs/en/reference/ai-control-protocol/integration-validation.md",
-        "Docs/ru/reference/ai-control-protocol/index.md",
-        "Docs/ru/reference/ai-control-protocol/wire.md",
-        "Docs/ru/reference/ai-control-protocol/methods.md",
-        "Docs/ru/reference/ai-control-protocol/commands-events.md",
-        "Docs/ru/reference/ai-control-protocol/security.md",
-        "Docs/ru/reference/ai-control-protocol/integration-validation.md",
-        "Docs/generated/ai-control-protocol/index.md",
-        "Docs/generated/ai-control-protocol/wire.md",
-        "Docs/generated/ai-control-protocol/methods.md",
-        "Docs/generated/ai-control-protocol/commands-events.md",
-        "Docs/generated/ai-control-protocol/security.md",
-        "Docs/generated/ai-control-protocol/integration-validation.md"
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/generated/agent-protocol/index.md",
+        "Docs/generated/agent-protocol/wire.md",
+        "Docs/generated/agent-protocol/methods.md",
+        "Docs/generated/agent-protocol/scopes-events.md",
+        "Docs/generated/agent-protocol/security.md",
+        "Docs/generated/agent-protocol/integration-validation.md"
       ],
-      "reference_client": "BuildTools/ai_control_client.py",
-      "sample": "Examples/AiControlSample",
-      "smoke": "Examples/AiControlSample/run_protocol_smoke.py"
+      "reference_client": "BuildTools/agent_client.py",
+      "gateway": "BuildTools/agent_mcp",
+      "sample": "Examples/AgentSample",
+      "smoke": "Examples/AgentSample/run_smoke.py"
     },
     "package_reference": {
       "source_manifest": "BuildTools/PackageInterface.json",
@@ -1027,7 +1081,7 @@
     "description_translation_status": {
       "source_catalog": "Docs/description-translations.ru.json",
       "models": {
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json",
+        "agent-protocol": "Docs/generated/agent-protocol.json",
         "api": "Docs/generated/api.json",
         "audio": "Docs/generated/audio.json",
         "cli": "Docs/generated/cli.json",
@@ -1119,7 +1173,7 @@
         "font-format": "BuildTools/docs_contract_diff.py",
         "audio": "BuildTools/docs_contract_diff.py",
         "video": "BuildTools/docs_contract_diff.py",
-        "ai-control-protocol": "BuildTools/docs_contract_diff.py"
+        "agent-protocol": "BuildTools/docs_contract_diff.py"
       },
       "source_models": {
         "api": "Docs/generated/api.json",
@@ -1138,7 +1192,7 @@
         "font-format": "Docs/generated/font-format.json",
         "audio": "Docs/generated/audio.json",
         "video": "Docs/generated/video.json",
-        "ai-control-protocol": "Docs/generated/ai-control-protocol.json"
+        "agent-protocol": "Docs/generated/agent-protocol.json"
       },
       "dispositions": "Docs/contract-change-dispositions.json",
       "schema_version": 1,
@@ -1601,8 +1655,8 @@
         "Docs/en/reference/audio/index.md",
         "Docs/generated/video.json",
         "Docs/en/reference/video/index.md",
-        "Docs/generated/ai-control-protocol.json",
-        "Docs/en/reference/ai-control-protocol/index.md"
+        "Docs/generated/agent-protocol.json",
+        "Docs/en/reference/agent-protocol/index.md"
       ]
     },
     "PUBLIC_API.md": {
@@ -1840,9 +1894,9 @@
         "Docs/en/how-to/native-extensions/project-dependencies.md"
       ]
     },
-    "Examples/AiControlSample/README.md": {
-      "id": "ai-control-sample-readme",
-      "title": "AiControl Protocol Sample",
+    "Examples/AgentSample/README.md": {
+      "id": "agent-sample-readme",
+      "title": "Agent Protocol Sample",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -1859,15 +1913,43 @@
       "owner": "tooling",
       "state": "current",
       "disposition": "retain",
-      "target": "Examples/AiControlSample/README.md",
+      "target": "Examples/AgentSample/README.md",
       "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Examples/AiControlSample/validate.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "Docs/AiControlProtocol.md"
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_client.py",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/run_smoke.py",
+        "Examples/AgentSample/validate.py",
+        "BuildTools/tests/test_agent_protocol.py",
+        "Docs/en/how-to/agent-protocol.md"
+      ]
+    },
+    "Examples/AiControlSample/README.md": {
+      "id": "ai-control-sample-readme",
+      "title": "AiControl Protocol Sample (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Examples/AgentSample/README.md",
+        "Examples/AgentSample/README.ru.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Examples/PublicRepositoryTemplate/README.md": {
@@ -2233,7 +2315,15 @@
         "BuildTools/cmake/helpers/Build.cmake",
         "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
         "Source/Applications",
-        "Source/Tools"
+        "Source/Tools",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/tests/test_cmake_baker_runtime_copy.py",
+        "Examples/MinimalProject/CMakeLists.txt",
+        "Examples/MinimalProject/FOnlineStarter.fomain",
+        "Examples/MinimalProject/README.md",
+        "Examples/MinimalMultiplayer/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain",
+        "Source/Frontend/ApplicationInit.cpp"
       ]
     },
     "Docs/EmbeddingProject.md": {
@@ -2285,8 +2375,8 @@
         "Examples/MinimalProject",
         "Examples/MinimalMultiplayer",
         "Examples/GameplayTestHarness",
-        "Examples/AiControlSample",
-        "BuildTools/AiControlProtocol.json",
+        "Examples/AgentSample",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/ExternalProjectEvidence.json",
         "BuildTools/docs_examples.py",
         "BuildTools/tests/test_docs_examples.py",
@@ -2574,7 +2664,10 @@
         "Docs/en/reference/platforms/support-matrix.md",
         "Docs/en/how-to/platforms/web-debugging.md",
         "Docs/en/how-to/platforms/android-debugging.md",
-        "Docs/en/explanation/runtime/client-updater.md"
+        "Docs/en/explanation/runtime/client-updater.md",
+        "Examples/PackagingMatrix/",
+        "Examples/MinimalProject/",
+        "Examples/MinimalMultiplayer/"
       ]
     },
     "Docs/PackagingAndRelease.md": {
@@ -2771,7 +2864,27 @@
         "BuildTools/tests/validate_package_interface.cmake",
         "Docs/en/reference/cmake/index.md",
         "Docs/en/reference/helper-cli/index.md",
-        "Docs/generated/package/index.md"
+        "Docs/generated/package/index.md",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/ProjectOptions.cmake",
+        "BuildTools/cmake/stages/ThirdParty.cmake",
+        "BuildTools/cmake/stages/EngineSources.cmake",
+        "BuildTools/cmake/stages/Codegen.cmake",
+        "BuildTools/cmake/helpers/EnsureCodegenOutputs.cmake.in",
+        "BuildTools/cmake/stages/CoreLibs.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "BuildTools/cmake/stages/Packages.cmake",
+        "BuildTools/cmake/stages/Finalize.cmake",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/cmake/helpers/Commands.cmake",
+        "BuildTools/cmake/helpers/Options.cmake",
+        "BuildTools/cmake/RunTestExecutable.cmake",
+        "BuildTools/cmake/helpers/State.cmake",
+        "BuildTools/cmake/helpers/WriteBuildHash.cmake",
+        "BuildTools/EffekseerEditor/build.ps1",
+        "BuildTools/tests/test_package_include.py"
       ]
     },
     "Docs/BuildToolsPipeline.md": {
@@ -2851,7 +2964,87 @@
         "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
         "BuildTools/cmake/helpers/WriteBuildHash.cmake",
         "BuildTools/managed_runtime_payload.py",
-        "Source/Tests/Test_BakerSetup.cpp"
+        "Source/Tests/Test_BakerSetup.cpp",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "Source/Applications/BakerApp.cpp",
+        "Source/Applications/BakerLib.cpp",
+        "Source/Tools/Baker.h",
+        "Source/Tools/Baker.cpp",
+        "Source/Tools/BakingContext.h",
+        "Source/Tools/BakingContext.cpp",
+        "Source/Tools/BakingReport.h",
+        "Source/Tools/BakingReport.cpp",
+        "Source/Tools/ResourceUsage.h",
+        "Source/Tools/ResourceUsage.cpp",
+        "BuildTools/resource_usage.py",
+        "Source/Tools/MetadataBaker.h",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Tools/ConfigBaker.h",
+        "Source/Tools/ConfigBaker.cpp",
+        "Source/Tools/RawCopyBaker.h",
+        "Source/Tools/RawCopyBaker.cpp",
+        "Source/Tools/AudioBaker.h",
+        "Source/Tools/AudioBaker.cpp",
+        "Source/Tools/ImageBaker.h",
+        "Source/Tools/ImageBaker.cpp",
+        "Source/Tools/SpriteMeshing.h",
+        "Source/Tools/SpriteMeshing.cpp",
+        "Source/Common/SpriteResource.h",
+        "Source/Common/SpriteResource.cpp",
+        "Source/Tools/EffectBaker.h",
+        "Source/Tools/EffectBaker.cpp",
+        "Source/Tools/ProtoBaker.h",
+        "Source/Tools/ProtoBaker.cpp",
+        "Source/Tools/MapBaker.h",
+        "Source/Tools/MapBaker.cpp",
+        "Source/Tools/TextBaker.h",
+        "Source/Tools/TextBaker.cpp",
+        "Source/Tools/ProtoTextBaker.h",
+        "Source/Tools/ProtoTextBaker.cpp",
+        "Source/Tools/ModelMeshBaker.h",
+        "Source/Tools/ModelMeshBaker.cpp",
+        "Source/Common/ModelMeshData.h",
+        "Source/Common/ModelMeshData.cpp",
+        "Source/Tools/ModelInfoBaker.h",
+        "Source/Tools/ModelInfoBaker.cpp",
+        "Source/Tools/ParticleBaker.h",
+        "Source/Tools/ParticleBaker.cpp",
+        "Source/Common/AnimationInfo.h",
+        "Source/Common/AnimationInfo.cpp",
+        "Source/Common/ModelBounds.cpp",
+        "Source/Common/ModelBounds.h",
+        "Source/Tools/ModelBoundsCalculator.h",
+        "Source/Tools/ModelBoundsCalculator.cpp",
+        "Source/Tools/ModelSourceLoader.h",
+        "Source/Tools/ModelSourceLoader.cpp",
+        "Source/Tools/ModelAnimationConverter.h",
+        "Source/Tools/ModelAnimationConverter.cpp",
+        "Source/Common/ModelAnimationData.h",
+        "Source/Common/ModelAnimationData.cpp",
+        "Source/Tools/AngelScriptBaker.h",
+        "Source/Tools/AngelScriptBaker.cpp",
+        "Source/Tools/ManagedScriptBaker.h",
+        "Source/Tools/ManagedScriptBaker.cpp",
+        "Source/Tests/Test_MetadataBaker.cpp",
+        "Source/Tests/Test_ConfigBaker.cpp",
+        "Source/Tests/Test_RawCopyBaker.cpp",
+        "Source/Tests/Test_AudioBaker.cpp",
+        "Source/Tests/Test_ImageBaker.cpp",
+        "Source/Tests/Test_EffectBaker.cpp",
+        "Source/Tests/Test_ProtoBaker.cpp",
+        "Source/Tests/Test_ProtoTextBaker.cpp",
+        "Source/Tests/Test_MapBaker.cpp",
+        "Source/Tests/Test_TextBaker.cpp",
+        "Source/Tests/Test_ModelBaker.cpp",
+        "Source/Tests/Test_ParticleBaker.cpp",
+        "Source/Tests/Test_ModelMeshData.cpp",
+        "Source/Tests/Test_ModelAnimationData.cpp",
+        "Source/Tests/Test_ModelAnimationConverter.cpp",
+        "Source/Tests/Test_ModelSkeletonCompatibility.cpp",
+        "Source/Tests/Test_ModelSourceLoader.cpp",
+        "Source/Tests/Test_OzzAnimation.cpp",
+        "Source/Tests/Test_AngelScriptBaker.cpp",
+        "Source/Tests/Test_ManagedScriptBaker.cpp"
       ]
     },
     "Docs/en/reference/settings/configuration-and-data-sources.md": {
@@ -2877,7 +3070,34 @@
         "Source/Common",
         "Source/Essentials",
         "Source/Frontend/ApplicationInit.cpp",
-        "Source/Tests/Test_Settings.cpp"
+        "Source/Tests/Test_Settings.cpp",
+        "Source/Common/ConfigFile.h",
+        "Source/Common/ConfigFile.cpp",
+        "Source/Common/Settings.h",
+        "Source/Common/Settings.cpp",
+        "Source/Common/DataSource.h",
+        "Source/Common/DataSource.cpp",
+        "Source/Common/FileSystem.h",
+        "Source/Common/FileSystem.cpp",
+        "Source/Common/CacheStorage.h",
+        "Source/Common/CacheStorage.cpp",
+        "Source/Common/SettingsStorage.h",
+        "Source/Common/SettingsStorage.cpp",
+        "Source/Essentials/DiskFileSystem.h",
+        "Source/Essentials/DiskFileSystem.cpp",
+        "Source/Essentials/Platform.h",
+        "Source/Essentials/Platform.cpp",
+        "Source/Client/Client.cpp",
+        "Source/Client/Updater.cpp",
+        "Source/Client/ResourceManager.h",
+        "Source/Client/ResourceManager.cpp",
+        "Source/Tools/Baker.h",
+        "Source/Tools/Baker.cpp",
+        "Source/Tools/ConfigBaker.h",
+        "Source/Tools/ConfigBaker.cpp",
+        "BuildTools/cmake/stages/Codegen.cmake",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "BuildTools/cmake/stages/Packages.cmake"
       ]
     },
     "Docs/ConfigurationAndDataSources.md": {
@@ -2932,7 +3152,10 @@
         "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
         "Examples/MinimalProject/FOnlineStarter.fomain",
         "Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain",
-        "Docs/en/reference/settings/configuration-and-data-sources.md"
+        "Docs/en/reference/settings/configuration-and-data-sources.md",
+        "Source/Tests/Test_Settings.cpp",
+        "Examples/MinimalProject/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/CMakeLists.txt"
       ]
     },
     "Docs/ProjectConfiguration.md": {
@@ -3140,7 +3363,17 @@
         "Docs/en/how-to/build/project-configuration.md",
         "Docs/en/how-to/build/generated-content.md",
         "Docs/en/reference/platforms/support-matrix.md",
-        "Docs/en/contributing/documentation/index.md"
+        "Docs/en/contributing/documentation/index.md",
+        "VERSION",
+        ".gitignore",
+        "BuildTools/docs_engine_version.py",
+        "BuildTools/engine_version.py",
+        "Docs/contract-change-dispositions.json",
+        "Docs/generated",
+        "Docs/en/reference/changelog.md",
+        "Docs/en/how-to/release/versioning.md",
+        "Docs/en/how-to/build/embedding-project.md",
+        "BuildTools/engine_upgrade_report.py"
       ]
     },
     "Docs/EngineUpgradeGuide.md": {
@@ -3495,7 +3728,38 @@
       "sources": [
         "Source/Client",
         "Source/Server",
-        "Source/Common"
+        "Source/Common",
+        "Source/Common/NetBuffer.h",
+        "Source/Common/NetBuffer.cpp",
+        "Source/Common/NoiseProtocol.h",
+        "Source/Common/NoiseProtocol.cpp",
+        "Source/Common/SecureChannel.h",
+        "Source/Common/SecureChannel.cpp",
+        "Source/Common/NetworkUdp.h",
+        "Source/Common/NetworkUdp.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/LinkDelay.cpp",
+        "Source/Essentials/TimeRelated.h",
+        "Source/Tests/Test_LinkDelay.cpp",
+        "Source/Client/NetworkClient.h",
+        "Source/Client/NetworkClient-Interthread.cpp",
+        "Source/Client/NetworkClient-Sockets.cpp",
+        "Source/Client/NetworkClient-UdpSockets.cpp",
+        "Source/Server/NetworkServer.h",
+        "Source/Server/NetworkServer-Interthread.cpp",
+        "Source/Server/NetworkServer-UdpSockets.cpp",
+        "Source/Server/NetworkServer-Asio.cpp",
+        "Source/Server/NetworkServer-WebSockets.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/ServerConnection.h",
+        "Source/Server/ServerConnection.cpp",
+        "Source/Tests/Test_NetworkUdp.cpp",
+        "Source/Tests/Test_NetworkClient.cpp",
+        "Source/Tests/Test_NetworkServer.cpp",
+        "Source/Tests/Test_ClientServerIntegration.cpp",
+        "Source/Tests/Test_Cryptography.cpp",
+        "Source/Tests/Test_NoiseProtocol.cpp",
+        "Source/Tests/Test_SecureChannel.cpp"
       ]
     },
     "Docs/Networking.md": {
@@ -3650,7 +3914,8 @@
         "Source/Tests/Test_Platform.cpp",
         "Source/Tests/Test_Settings.cpp",
         "ThirdParty/rpmalloc/rpmalloc/rpmalloc.c",
-        "BuildTools/ExternalProjectEvidence.json"
+        "BuildTools/ExternalProjectEvidence.json",
+        "BuildTools/tests/test_package_zip_helpers.py"
       ]
     },
     "Docs/FrontendAndRendering.md": {
@@ -3776,7 +4041,40 @@
         "Source/Tools/ManagedScriptBaker.cpp",
         "ThirdParty/AngelScript",
         "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
-        "BuildTools/managed_runtime_payload.py"
+        "BuildTools/managed_runtime_payload.py",
+        "Source/Common/ScriptSystem.h",
+        "Source/Common/ScriptSystem.cpp",
+        "Source/Scripting/AngelScript/AngelScriptScripting.h",
+        "Source/Scripting/AngelScript/AngelScriptScripting.cpp",
+        "Source/Scripting/AngelScript/AngelScriptBackend.h",
+        "Source/Scripting/AngelScript/AngelScriptBackend.cpp",
+        "Source/Scripting/AngelScript/AngelScriptAttributes.cpp",
+        "Source/Scripting/AngelScript/AngelScriptCall.cpp",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Source/Scripting/AngelScript/AngelScriptGlobals.cpp",
+        "Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp",
+        "Source/Scripting/AngelScript/AngelScriptReflection.cpp",
+        "ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp",
+        "Source/Scripting/Managed/ManagedHost/ManagedLoadContextHost.cs",
+        "Source/Scripting/Native",
+        "Source/Tools/NativeScriptBaker.cpp",
+        "Source/Tests/Test_NativeScripting.cpp",
+        "Source/Tests/Test_AngelScriptAttributes.cpp",
+        "Source/Tests/Test_AngelScriptBaker.cpp",
+        "Source/Tests/Test_AngelScriptBytecode.cpp",
+        "Source/Tests/Test_AngelScriptCall.cpp",
+        "Source/Tests/Test_ManagedScriptBaker.cpp",
+        "Source/Tests/Test_ManagedScriptRuntime.cpp",
+        "Source/Tests/Test_ClientDataValidation.cpp",
+        "Source/Tests/Test_AngelScriptCommonScriptMethods.cpp",
+        "Source/Tests/Test_EntityLifecycle.cpp",
+        "Source/Tests/Test_AngelScriptEntityLifecycle.cpp",
+        "Source/Tests/Test_EntitySync.cpp",
+        "Source/Tests/Test_MetadataBaker.cpp",
+        "Source/Tests/Test_NetBuffer.cpp",
+        "Source/Tests/Test_AngelScriptBuiltins.cpp",
+        "Source/Tests/Test_AngelScriptEntityOps.cpp",
+        "Source/Tests/Test_AngelScriptServerScriptMethods.cpp"
       ]
     },
     "Docs/Scripting.md": {
@@ -3955,7 +4253,38 @@
         "Source/Tests/Test_AngelScriptBaker.cpp",
         "Source/Tests/Test_ManagedScriptBaker.cpp",
         "Source/Tests/Test_EntitySync.cpp",
-        "BuildTools/tests/test_docs_script_lifecycle.py"
+        "BuildTools/tests/test_docs_script_lifecycle.py",
+        "Source/Common/ScriptSystem.h",
+        "Source/Common/EntityProperties.h",
+        "Source/Common/Entity.h",
+        "Source/Server/EntityManager.cpp",
+        "Source/Tools/Baker.cpp",
+        "Source/Server/EntitySync.h",
+        "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "Source/Scripting/ServerItemScriptMethods.cpp",
+        "Source/Scripting/ServerLocationScriptMethods.cpp",
+        "Source/Scripting/ServerMapScriptMethods.cpp",
+        "Source/Scripting/AngelScript/AngelScriptAttributes.cpp",
+        "Source/Scripting/AngelScript/AngelScriptBackend.cpp",
+        "Source/Scripting/AngelScript/AngelScriptCall.cpp",
+        "Source/Scripting/AngelScript/AngelScriptContext.cpp",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Source/Scripting/AngelScript/AngelScriptGlobals.cpp",
+        "Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp",
+        "Source/Scripting/Managed/CoreScripts/Initializator.cs",
+        "Source/Scripting/Managed/CoreScripts/ScriptSynchronizationContext.cs",
+        "Source/Scripting/Managed/CoreScripts/Sync.cs",
+        "Source/Scripting/Managed/ManagedScriptBackend.cpp",
+        "Source/Scripting/Managed/ManagedRuntime.cpp",
+        "ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp",
+        "ThirdParty/AngelScript/sdk/angelscript/source/as_scriptengine.cpp",
+        "Source/Tests/Test_AngelScriptCall.cpp",
+        "Source/Tests/Test_EntityLifecycle.cpp",
+        "Source/Tests/Test_AngelScriptEntityLifecycle.cpp",
+        "Source/Tests/Test_ServerMapOperations.cpp",
+        "Source/Tests/Test_AngelScriptServerMapOperations.cpp",
+        "Source/Tests/Test_AngelScriptEntityOps.cpp",
+        "Source/Tests/Test_AngelScriptBuiltins.cpp"
       ]
     },
     "Docs/ScriptLifecycleAndConcurrency.md": {
@@ -4005,7 +4334,7 @@
       "sources": [
         "Source/Tools/MetadataBaker.cpp",
         "Source/Common/MetadataRegistration.cpp",
-        "Source/Server/ClientDataValidation.cpp",
+        "Source/Common/ClientDataValidation.cpp",
         "Source/Server/Server.cpp",
         "Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp",
         "Source/Tests/Test_MetadataBaker.cpp",
@@ -4014,7 +4343,20 @@
         "Source/Tests/Test_NetBuffer.cpp",
         "BuildTools/docs_metadata.py",
         "BuildTools/tests/test_docs_metadata.py",
-        "Examples/MinimalProject"
+        "Examples/MinimalProject",
+        "Source/Common/EngineBase.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/NetBuffer.cpp",
+        "Source/Common/ClientDataValidation.h",
+        "Source/Scripting/AngelScript/AngelScriptAttributes.cpp",
+        "Source/Scripting/Managed/ManagedScriptBackend.cpp",
+        "Source/Scripting/Managed/CoreScripts/RemoteCall.cs",
+        "Source/Scripting/Managed/CoreScripts/RemoteCallScriptFuncs.cs",
+        "Source/Tools/ManagedScriptBaker.cpp",
+        "Source/Tests/Test_ManagedScriptBaker.cpp",
+        "Source/Scripting/Managed/Tests/BootstrapScenarios.cs",
+        "Examples/MinimalProject/Scripts/Starter.fos",
+        "Examples/MinimalProject/run_starter_smoke.py"
       ]
     },
     "Docs/RemoteCalls.md": {
@@ -4082,7 +4424,7 @@
         "BuildTools/docs_font_format.py",
         "BuildTools/docs_audio.py",
         "BuildTools/docs_video.py",
-        "BuildTools/docs_ai_control_protocol.py",
+        "BuildTools/docs_agent_protocol.py",
         "BuildTools/docs_package.py",
         "BuildTools/docs_examples.py",
         "BuildTools/docs_metadata.py",
@@ -4109,7 +4451,7 @@
         "BuildTools/FontFormatInterface.json",
         "BuildTools/AudioInterface.json",
         "BuildTools/VideoInterface.json",
-        "BuildTools/AiControlProtocol.json",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/PackageInterface.json",
         "BuildTools/SupportMatrix.json",
         "BuildTools/ExternalProjectEvidence.json",
@@ -4241,7 +4583,7 @@
         "BuildTools/docs_font_format.py",
         "BuildTools/docs_audio.py",
         "BuildTools/docs_video.py",
-        "BuildTools/docs_ai_control_protocol.py",
+        "BuildTools/docs_agent_protocol.py",
         "BuildTools/docs_contract_diff.py",
         "BuildTools/docs_validate.py",
         "BuildTools/HelperCliInterface.json",
@@ -4256,11 +4598,11 @@
         "BuildTools/FontFormatInterface.json",
         "BuildTools/AudioInterface.json",
         "BuildTools/VideoInterface.json",
-        "BuildTools/AiControlProtocol.json",
+        "BuildTools/AgentProtocol.json",
         "BuildTools/PackageInterface.json",
         "BuildTools/tests/test_docs_api_diff.py",
         "BuildTools/tests/test_docs_contract_diff.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
+        "BuildTools/tests/test_docs_agent_protocol.py",
         "Docs/generated/api.json",
         "Docs/generated/cmake.json",
         "Docs/generated/cli.json",
@@ -4277,7 +4619,7 @@
         "Docs/generated/font-format.json",
         "Docs/generated/audio.json",
         "Docs/generated/video.json",
-        "Docs/generated/ai-control-protocol.json",
+        "Docs/generated/agent-protocol.json",
         "Docs/contract-change-dispositions.json",
         "Docs/en/contributing/decisions/0002-public-api-stability-contract.md",
         ".github/workflows/validate.yml"
@@ -7033,7 +7375,11 @@
         "Source/Client/TextureAtlas.cpp",
         "Source/Tests/Test_ImageBaker.cpp",
         "Source/Tests/Test_TextureAtlas.cpp",
-        "Docs/en/reference/image-format/index.md"
+        "Docs/en/reference/image-format/index.md",
+        "Source/Server/ServerImage.h",
+        "Source/Server/ServerImage.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Source/Tests/Test_ServerImage.cpp"
       ]
     },
     "Docs/ImageFormat.md": {
@@ -8093,60 +8439,9 @@
         "BuildTools/FontFormatInterface.json",
         "Source/Common/Settings.inc",
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "Source/Client/FontRasterizer.cpp",
         "Resources/Core/Fonts",
-        "Docs/generated/font-format.json"
-      ]
-    },
-    "Docs/en/reference/font-format/fofnt.md": {
-      "id": "generated-font-format-fofnt",
-      "title": "FOFNT Field Reference",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "content-data",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/font-format/fofnt.md",
-      "sources": [
-        "BuildTools/FontFormatInterface.json",
-        "Source/Client/FontManager.cpp",
-        "Docs/generated/font-format.json"
-      ]
-    },
-    "Docs/en/reference/font-format/bmfont.md": {
-      "id": "generated-font-format-bmfont",
-      "title": "Binary BMFont Contract",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "content-data",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/font-format/bmfont.md",
-      "sources": [
-        "BuildTools/FontFormatInterface.json",
-        "Source/Client/FontManager.cpp",
-        "Source/Common/FileSystem.h",
-        "Resources/Core/Fonts/CourierNewSmall.fnt",
-        "Resources/Core/Fonts/DefaultExt.fnt",
+        "Resources/Embedded/Fonts",
         "Docs/generated/font-format.json"
       ]
     },
@@ -8174,8 +8469,36 @@
         "Source/Client/FontManager.cpp",
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Source/Common/Settings.inc",
+        "Source/Common/ResourceDefaults.h",
         "Source/Tools/RawCopyBaker.cpp",
         "Source/Client/Updater.cpp",
+        "BuildTools/cmake/ProjectInterface.json",
+        "Docs/generated/font-format.json"
+      ]
+    },
+    "Docs/en/reference/font-format/authoring.md": {
+      "id": "generated-font-format-authoring",
+      "title": "Font Authoring Contract",
+      "audiences": [
+        "game-developer",
+        "content-author",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "frontend",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/font-format/authoring.md",
+      "sources": [
+        "BuildTools/FontFormatInterface.json",
+        "BuildTools/bitmap_font_to_ttf.py",
+        "BuildTools/tests/test_bitmap_font_to_ttf.py",
         "Docs/generated/font-format.json"
       ]
     },
@@ -8313,58 +8636,6 @@
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
-    "Docs/generated/font-format/fofnt.md": {
-      "id": "legacy-generated-font-format-fofnt-route",
-      "title": "Legacy FOFNT Field Reference Route",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "none",
-        "visibility": "public",
-        "human": false,
-        "translation": "not-required"
-      },
-      "owner": "content-data",
-      "state": "redirect",
-      "disposition": "replace",
-      "target": "Docs/en/reference/font-format/fofnt.md",
-      "redirect_to": "generated-font-format-fofnt",
-      "sources": [
-        "Docs/en/reference/font-format/fofnt.md",
-        "Docs/ru/reference/font-format/fofnt.md",
-        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
-      ]
-    },
-    "Docs/generated/font-format/bmfont.md": {
-      "id": "legacy-generated-font-format-bmfont-route",
-      "title": "Legacy Binary BMFont Contract Route",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "none",
-        "visibility": "public",
-        "human": false,
-        "translation": "not-required"
-      },
-      "owner": "content-data",
-      "state": "redirect",
-      "disposition": "replace",
-      "target": "Docs/en/reference/font-format/bmfont.md",
-      "redirect_to": "generated-font-format-bmfont",
-      "sources": [
-        "Docs/en/reference/font-format/bmfont.md",
-        "Docs/ru/reference/font-format/bmfont.md",
-        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
-      ]
-    },
     "Docs/generated/font-format/binding.md": {
       "id": "legacy-generated-font-format-binding-route",
       "title": "Legacy Font Binding Contract Route",
@@ -8388,6 +8659,32 @@
       "sources": [
         "Docs/en/reference/font-format/binding.md",
         "Docs/ru/reference/font-format/binding.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/font-format/authoring.md": {
+      "id": "legacy-generated-font-format-authoring-route",
+      "title": "Legacy Font Authoring Contract Route",
+      "audiences": [
+        "game-developer",
+        "content-author",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "frontend",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/font-format/authoring.md",
+      "redirect_to": "generated-font-format-authoring",
+      "sources": [
+        "Docs/en/reference/font-format/authoring.md",
+        "Docs/ru/reference/font-format/authoring.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
@@ -9853,9 +10150,9 @@
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
-    "Docs/en/how-to/ai-control-protocol.md": {
-      "id": "ai-control-protocol-guide",
-      "title": "AiControl Protocol",
+    "Docs/en/how-to/agent-protocol.md": {
+      "id": "agent-protocol-guide",
+      "title": "Agent Protocol",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -9872,21 +10169,80 @@
       "owner": "tooling",
       "state": "current",
       "disposition": "retain",
-      "target": "Docs/en/how-to/ai-control-protocol.md",
+      "target": "Docs/en/how-to/agent-protocol.md",
       "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "BuildTools/docs_ai_control_protocol.py",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/NativeExtensions.md",
-        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
-        "Docs/en/how-to/testing/gameplay-and-integration.md",
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_client.py",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_mcp/cli.py",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Tests/Test_AgentHost.cpp",
+        "BuildTools/tests/test_agent_protocol.py",
+        "BuildTools/tests/test_agent_mcp.py",
+        "BuildTools/tests/test_docs_agent_protocol.py",
+        "Examples/AgentSample/README.md",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/run_smoke.py",
+        "Docs/en/reference/agent-protocol/index.md",
         "BuildTools/ExternalProjectEvidence.json"
+      ]
+    },
+    "Docs/en/how-to/ai-control-protocol.md": {
+      "id": "ai-control-protocol-guide",
+      "title": "AiControl Protocol (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/ai-control-protocol.md": {
+      "id": "ru-ai-control-protocol-guide-route",
+      "title": "Russian AiControl Protocol Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
+      "sources": [
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/AiControlProtocol.md": {
@@ -9908,43 +10264,70 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/how-to/ai-control-protocol.md",
-      "redirect_to": "ai-control-protocol-guide",
+      "target": "Docs/en/how-to/agent-protocol.md",
+      "redirect_to": "agent-protocol-guide",
       "sources": [
-        "Docs/en/how-to/ai-control-protocol.md",
-        "Docs/ru/how-to/ai-control-protocol.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/ru/how-to/agent-protocol.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/index.md": {
+      "id": "generated-agent-protocol-index",
+      "title": "Generated Agent Protocol Reference",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/index.md": {
+      "id": "legacy-generated-agent-protocol-index-route",
+      "title": "Legacy Generated Agent Protocol Reference Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/index.md": {
       "id": "generated-ai-control-protocol-index",
-      "title": "Generated AiControl Protocol Reference",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/index.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/docs_ai_control_protocol.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/index.md": {
-      "id": "legacy-generated-ai-control-protocol-index-route",
-      "title": "Legacy Generated AiControl Protocol Reference Route",
+      "title": "Generated AiControl Protocol Reference (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -9961,43 +10344,124 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/index.md",
-      "redirect_to": "generated-ai-control-protocol-index",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/index.md",
-        "Docs/ru/reference/ai-control-protocol/index.md",
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/index.md": {
+      "id": "ru-generated-ai-control-protocol-index-route",
+      "title": "Russian Generated AiControl Protocol Reference (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/index.md": {
+      "id": "legacy-generated-ai-control-protocol-index-route",
+      "title": "Legacy Generated AiControl Protocol Reference (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/index.md",
+      "redirect_to": "generated-agent-protocol-index",
+      "sources": [
+        "Docs/en/reference/agent-protocol/index.md",
+        "Docs/ru/reference/agent-protocol/index.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/wire.md": {
+      "id": "generated-agent-protocol-wire",
+      "title": "Agent Protocol Wire Contract",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "networking",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_client.py",
+        "Source/Common/AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/wire.md": {
+      "id": "legacy-generated-agent-protocol-wire-route",
+      "title": "Legacy Agent Protocol Wire Contract Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/wire.md": {
       "id": "generated-ai-control-protocol-wire",
-      "title": "AiControl Wire Contract",
-      "audiences": [
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "networking",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/wire.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/wire.md": {
-      "id": "legacy-generated-ai-control-protocol-wire-route",
-      "title": "Legacy AiControl Wire Contract Route",
+      "title": "AiControl Wire Contract (Retired)",
       "audiences": [
         "native-extension-developer",
         "tool-developer",
@@ -10013,43 +10477,125 @@
       "owner": "networking",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/wire.md",
-      "redirect_to": "generated-ai-control-protocol-wire",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/wire.md",
-        "Docs/ru/reference/ai-control-protocol/wire.md",
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/wire.md": {
+      "id": "ru-generated-ai-control-protocol-wire-route",
+      "title": "Russian AiControl Wire Contract (Retired) Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/wire.md": {
+      "id": "legacy-generated-ai-control-protocol-wire-route",
+      "title": "Legacy AiControl Wire Contract (Retired) Route",
+      "audiences": [
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/wire.md",
+      "redirect_to": "generated-agent-protocol-wire",
+      "sources": [
+        "Docs/en/reference/agent-protocol/wire.md",
+        "Docs/ru/reference/agent-protocol/wire.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/methods.md": {
+      "id": "generated-agent-protocol-methods",
+      "title": "Agent Protocol Methods",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "BuildTools/agent_client.py",
+        "Source/Common/AgentHost.cpp",
+        "Examples/AgentSample/agent_sample.py",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/methods.md": {
+      "id": "legacy-generated-agent-protocol-methods-route",
+      "title": "Legacy Agent Protocol Methods Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/methods.md": {
       "id": "generated-ai-control-protocol-methods",
-      "title": "AiControl Methods",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/methods.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/methods.md": {
-      "id": "legacy-generated-ai-control-protocol-methods-route",
-      "title": "Legacy AiControl Methods Route",
+      "title": "AiControl Methods (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10066,44 +10612,126 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/methods.md",
-      "redirect_to": "generated-ai-control-protocol-methods",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/methods.md",
-        "Docs/ru/reference/ai-control-protocol/methods.md",
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/methods.md": {
+      "id": "ru-generated-ai-control-protocol-methods-route",
+      "title": "Russian AiControl Methods (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/methods.md": {
+      "id": "legacy-generated-ai-control-protocol-methods-route",
+      "title": "Legacy AiControl Methods (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/methods.md",
+      "redirect_to": "generated-agent-protocol-methods",
+      "sources": [
+        "Docs/en/reference/agent-protocol/methods.md",
+        "Docs/ru/reference/agent-protocol/methods.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/scopes-events.md": {
+      "id": "generated-agent-protocol-scopes-events",
+      "title": "Agent Protocol Scopes, Operations, and Events",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/scopes-events.md": {
+      "id": "legacy-generated-agent-protocol-scopes-events-route",
+      "title": "Legacy Agent Protocol Scopes, Operations, and Events Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/commands-events.md": {
       "id": "generated-ai-control-protocol-commands-events",
-      "title": "AiControl Commands and Events",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "tooling",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/commands-events.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/commands-events.md": {
-      "id": "legacy-generated-ai-control-protocol-commands-events-route",
-      "title": "Legacy AiControl Commands and Events Route",
+      "title": "AiControl Commands and Events (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10120,46 +10748,128 @@
       "owner": "tooling",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/commands-events.md",
-      "redirect_to": "generated-ai-control-protocol-commands-events",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/commands-events.md",
-        "Docs/ru/reference/ai-control-protocol/commands-events.md",
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/commands-events.md": {
+      "id": "ru-generated-ai-control-protocol-commands-events-route",
+      "title": "Russian AiControl Commands and Events (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/commands-events.md": {
+      "id": "legacy-generated-ai-control-protocol-commands-events-route",
+      "title": "Legacy AiControl Commands and Events (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/scopes-events.md",
+      "redirect_to": "generated-agent-protocol-scopes-events",
+      "sources": [
+        "Docs/en/reference/agent-protocol/scopes-events.md",
+        "Docs/ru/reference/agent-protocol/scopes-events.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/security.md": {
+      "id": "generated-agent-protocol-security",
+      "title": "Agent Protocol Security Boundary",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "networking",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/security.md": {
+      "id": "legacy-generated-agent-protocol-security-route",
+      "title": "Legacy Agent Protocol Security Boundary Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "networking",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/security.md": {
       "id": "generated-ai-control-protocol-security",
-      "title": "AiControl Security Boundary",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "release-operator",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "runtime",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/security.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/ai_control_client.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/ai_control_sample.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/security.md": {
-      "id": "legacy-generated-ai-control-protocol-security-route",
-      "title": "Legacy AiControl Security Boundary Route",
+      "title": "AiControl Security Boundary (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10177,47 +10887,131 @@
       "owner": "runtime",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/security.md",
-      "redirect_to": "generated-ai-control-protocol-security",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/security.md",
-        "Docs/ru/reference/ai-control-protocol/security.md",
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/security.md": {
+      "id": "ru-generated-ai-control-protocol-security-route",
+      "title": "Russian AiControl Security Boundary (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/security.md": {
+      "id": "legacy-generated-ai-control-protocol-security-route",
+      "title": "Legacy AiControl Security Boundary (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/security.md",
+      "redirect_to": "generated-agent-protocol-security",
+      "sources": [
+        "Docs/en/reference/agent-protocol/security.md",
+        "Docs/ru/reference/agent-protocol/security.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/reference/agent-protocol/integration-validation.md": {
+      "id": "generated-agent-protocol-integration-validation",
+      "title": "Agent Protocol Integration and Validation",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "sources": [
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/docs_agent_protocol.py",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "BuildTools/tests/test_agent_protocol.py",
+        "Source/Tests/Test_AgentHost.cpp",
+        "Docs/generated/agent-protocol.json"
+      ]
+    },
+    "Docs/generated/agent-protocol/integration-validation.md": {
+      "id": "legacy-generated-agent-protocol-integration-validation-route",
+      "title": "Legacy Agent Protocol Integration and Validation Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
     "Docs/en/reference/ai-control-protocol/integration-validation.md": {
       "id": "generated-ai-control-protocol-integration-validation",
-      "title": "AiControl Integration and Validation",
-      "audiences": [
-        "game-developer",
-        "native-extension-developer",
-        "tool-developer",
-        "engine-contributor",
-        "release-operator",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "quality",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/ai-control-protocol/integration-validation.md",
-      "sources": [
-        "BuildTools/AiControlProtocol.json",
-        "BuildTools/tests/test_ai_control_protocol.py",
-        "BuildTools/tests/test_docs_ai_control_protocol.py",
-        "Examples/AiControlSample/README.md",
-        "Examples/AiControlSample/run_protocol_smoke.py",
-        "Docs/generated/ai-control-protocol.json"
-      ]
-    },
-    "Docs/generated/ai-control-protocol/integration-validation.md": {
-      "id": "legacy-generated-ai-control-protocol-integration-validation-route",
-      "title": "Legacy AiControl Integration and Validation Route",
+      "title": "AiControl Integration and Validation (Retired)",
       "audiences": [
         "game-developer",
         "native-extension-developer",
@@ -10235,11 +11029,67 @@
       "owner": "quality",
       "state": "redirect",
       "disposition": "replace",
-      "target": "Docs/en/reference/ai-control-protocol/integration-validation.md",
-      "redirect_to": "generated-ai-control-protocol-integration-validation",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
       "sources": [
-        "Docs/en/reference/ai-control-protocol/integration-validation.md",
-        "Docs/ru/reference/ai-control-protocol/integration-validation.md",
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/reference/ai-control-protocol/integration-validation.md": {
+      "id": "ru-generated-ai-control-protocol-integration-validation-route",
+      "title": "Russian AiControl Integration and Validation (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "quality",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/generated/ai-control-protocol/integration-validation.md": {
+      "id": "legacy-generated-ai-control-protocol-integration-validation-route",
+      "title": "Legacy AiControl Integration and Validation (Retired) Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "quality",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/reference/agent-protocol/integration-validation.md",
+      "redirect_to": "generated-agent-protocol-integration-validation",
+      "sources": [
+        "Docs/en/reference/agent-protocol/integration-validation.md",
+        "Docs/ru/reference/agent-protocol/integration-validation.md",
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
@@ -11288,7 +12138,15 @@
         "Source/Tests",
         "BuildTools/validate.sh",
         "Docs/generated/source-inventory.json",
-        ".github/workflows/validate.yml"
+        ".github/workflows/validate.yml",
+        "Source/Applications/TestingApp.cpp",
+        "Source/Tests/README.md",
+        "BuildTools/cmake/stages/EngineSources.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/RunTestExecutable.cmake",
+        "BuildTools/codecoverage.py",
+        "BuildTools/validate.cmd"
       ]
     },
     "Docs/Testing.md": {
@@ -11598,10 +12456,15 @@
         "Source/Tools/AnimationViewer.cpp",
         "Source/Tools/ParticleViewer.h",
         "Source/Tools/ParticleViewer.cpp",
+        "Source/Tools/GeometryViewer.h",
+        "Source/Tools/GeometryViewer.cpp",
         "Source/Tools/Mapper.h",
         "Source/Tools/Mapper.cpp",
+        "Source/Client/SpriteGeometryOverlay.h",
+        "Source/Client/SpriteGeometryOverlay.cpp",
         "Source/Applications/AnimationViewerApp.cpp",
         "Source/Applications/ParticleViewerApp.cpp",
+        "Source/Applications/GeometryViewerApp.cpp",
         "Source/Common/SettingsStorage.h",
         "Source/Common/SettingsStorage.cpp",
         "Source/Client/ResourceManager.cpp",
@@ -12440,7 +13303,7 @@
         "Docs/generated/api/index.md",
         "Docs/generated/native-extension.json",
         "Docs/generated/native-extension/index.md",
-        "Docs/generated/ai-control-protocol.json",
+        "Docs/generated/agent-protocol.json",
         "Docs/contract-change-dispositions.json",
         "Docs/generated/source-inventory.json",
         "PUBLIC_API.md"
@@ -12692,6 +13555,40 @@
         "Docs/en/contributing/documentation/site-publication.md",
         "Docs/ProductionDocumentationPlan.md",
         "docs-manifest.json"
+      ]
+    },
+    "Docs/en/contributing/decisions/0007-agent-interface-for-engine-applications.md": {
+      "id": "adr-agent-interface-for-engine-applications",
+      "title": "ADR-0007: Agent Interface for Engine Applications",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "tool-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/contributing/decisions/0007-agent-interface-for-engine-applications.md",
+      "sources": [
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Server/WorkerPool.h",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/agent_mcp/cli.py",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/en/contributing/decisions/0002-public-api-stability-contract.md"
       ]
     },
     "Docs/Decisions/0006-documentation-version-locale-routing.md": {
@@ -13090,6 +13987,1409 @@
         "Docs/en/reference/changelog.md"
       ]
     },
+    "Docs/_meta/ProjectLifecycleDocumentationPlan.md": {
+      "id": "project-lifecycle-documentation-plan",
+      "title": "Project Lifecycle Documentation Plan",
+      "audiences": [
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "internal",
+        "human": true,
+        "translation": "not-required"
+      },
+      "owner": "documentation",
+      "state": "active-plan",
+      "disposition": "retain",
+      "target": "Docs/_meta/ProjectLifecycleDocumentationPlan.md",
+      "sources": [
+        "BuildTools/Init.cmake",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/fonline-tools/package.json",
+        "BuildTools/fonline-tools/src/extension.ts",
+        "Docs/ProductionDocumentationPlan.md",
+        "Docs/en/how-to/build/embedding-project.md",
+        "Docs/en/how-to/migration/engine-upgrade.md",
+        "Examples/MinimalProject/validate.py"
+      ]
+    },
+    "Docs/en/how-to/project/index.md": {
+      "id": "project-lifecycle",
+      "title": "Project Lifecycle",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/index.md",
+      "sources": [
+        "BuildTools/Init.cmake",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/fonline-tools/package.json",
+        "Docs/en/how-to/build/embedding-project.md",
+        "Docs/en/how-to/migration/engine-upgrade.md",
+        "Examples/MinimalProject/README.md"
+      ]
+    },
+    "Docs/en/how-to/project/workstation-setup.md": {
+      "id": "project-workstation-setup",
+      "title": "Prepare a Workstation for an FOnline Project",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/workstation-setup.md",
+      "sources": [
+        "BuildTools/README.md",
+        "BuildTools/buildtools.py",
+        "BuildTools/Init.cmake",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/Codegen.cmake",
+        "BuildTools/cmake/stages/ThirdParty.cmake",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/build.cmd",
+        "BuildTools/find-python.sh",
+        "BuildTools/find-python.cmd",
+        "BuildTools/prepare-workspace.sh",
+        "BuildTools/prepare-mac-workspace.sh",
+        "BuildTools/prepare-win-workspace.ps1",
+        "Docs/en/reference/buildtools/commands.md",
+        "Docs/en/reference/platforms/support-matrix.md",
+        "Docs/en/how-to/build/index.md",
+        "Docs/en/how-to/platforms/web-debugging.md",
+        "Examples/MinimalProject/CMakePresets.json",
+        "Examples/MinimalProject/CMakeLists.txt",
+        "Source/Essentials/DiskFileSystem.cpp",
+        "ThirdParty/dotnet-runtime",
+        ".github/workflows/validate.yml"
+      ]
+    },
+    "Docs/en/how-to/project/create-repository.md": {
+      "id": "project-create-repository",
+      "title": "Create an FOnline Game Repository",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/create-repository.md",
+      "sources": [
+        ".gitattributes",
+        "BuildTools/Init.cmake",
+        "BuildTools/buildtools.py",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/Init.cmake",
+        "Docs/en/how-to/build/embedding-project.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/how-to/build/public-example-repositories.md",
+        "Docs/en/how-to/build/generated-content.md",
+        "Docs/en/reference/cmake/stages.md",
+        "Docs/en/tutorials/first-project.md",
+        "Examples/MinimalProject",
+        "Examples/MinimalMultiplayer/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/CMakePresets.json",
+        "Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain",
+        "Examples/NativeExtensionSample",
+        "Examples/PublicRepositoryTemplate",
+        "Examples/PublicRepositories.json"
+      ]
+    },
+    "Docs/en/how-to/project/vscode-workspace.md": {
+      "id": "project-vscode-workspace",
+      "title": "Set Up a VS Code Workspace for an FOnline Project",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/vscode-workspace.md",
+      "sources": [
+        ".vscode/extensions.json",
+        ".gitignore",
+        ".github/workflows/validate.yml",
+        "BuildTools/fonline-tools/package.json",
+        "BuildTools/fonline-tools/tsconfig.json",
+        "BuildTools/fonline-tools/src/extension.ts",
+        "BuildTools/fonline-tools/src/jsonc.ts",
+        "BuildTools/fonline-tools/src/tests/jsonc.test.ts",
+        "BuildTools/fonline-tools/dist/extension.js",
+        "BuildTools/angelscript-debugger/package.json",
+        "BuildTools/angelscript-debugger/src/extension.ts",
+        "BuildTools/angelscript-debugger/src/activateFosDebug.ts",
+        "BuildTools/angelscript-debugger/src/attachDiscovery.ts",
+        "BuildTools/angelscript-debugger/src/fosDebug.ts",
+        "BuildTools/angelscript-debugger/src/fosRuntime.ts",
+        "BuildTools/angelscript-debugger/src/tests/adapter.test.ts",
+        "BuildTools/angelscript-debugger/src/tests/attachDiscovery.test.ts",
+        "BuildTools/tests/test_docs_debugging.py",
+        "BuildTools/build.cmd",
+        "BuildTools/build.sh",
+        "BuildTools/buildtools.py",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/Init.cmake",
+        "Source/Common/Common.h",
+        "Source/Common/Common.cpp",
+        "Examples/MinimalProject/CMakeLists.txt",
+        "Examples/MinimalProject/CMakePresets.json",
+        "Examples/MinimalProject/FOnlineStarter.fomain",
+        "Examples/MinimalProject/README.md",
+        "Docs/en/troubleshooting/debugging.md",
+        "Docs/en/reference/prototype-format/syntax.md"
+      ]
+    },
+    "Docs/en/how-to/project/quality-gates.md": {
+      "id": "project-quality-gates",
+      "title": "Keep a Game Project Healthy: Formatting, Analysis, and Gates",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/quality-gates.md",
+      "sources": [
+        "AGENTS.md",
+        "BuildTools/buildtools.py",
+        "BuildTools/package.py",
+        "BuildTools/docs_support_matrix.py",
+        "BuildTools/README.md",
+        "BuildTools/format-source.sh",
+        "BuildTools/format-source.cmd",
+        "BuildTools/check_native_source_layout.py",
+        "BuildTools/check_native_modules.py",
+        "BuildTools/native_source_audit.py",
+        "BuildTools/native_safety_audit.py",
+        "BuildTools/check_script_bindings.py",
+        "BuildTools/check_angelscript_hygiene.py",
+        "BuildTools/format_content.py",
+        "BuildTools/migration_guard.py",
+        "BuildTools/check_text_packs.py",
+        "BuildTools/markdown_links.py",
+        "BuildTools/NativeModuleExceptions.json",
+        "BuildTools/temporary_compat.py",
+        "BuildTools/docs_metadata.py",
+        "BuildTools/tests/test_docs_angelscript_style.py",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/RunTestExecutable.cmake",
+        "Source/.clang-format",
+        "Source/Common/Settings.inc",
+        "Source/Tools/ManagedScriptBaker.cpp",
+        "Source/Scripting/AngelScript/AngelScriptBackend.cpp",
+        "Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj",
+        "Docs/SyncCoverAnalysis.md",
+        "Docs/en/how-to/scripting/style-and-refactoring.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/how-to/build/generated-content.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/contributing/coding-contracts/nullability.md",
+        "Docs/en/contributing/coding-contracts/thread-safety-analysis.md",
+        "Docs/en/contributing/coding-contracts/exception-safety.md",
+        "Docs/en/contributing/coding-contracts/local-variables.md",
+        "Docs/en/contributing/coding-contracts/smart-pointers.md",
+        "Docs/en/contributing/testing/index.md",
+        "Docs/en/reference/buildtools/commands.md",
+        "Examples/NativeExtensionSample/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/generate_config.py",
+        ".github/workflows/validate.yml"
+      ]
+    },
+    "Docs/en/how-to/project/project-tests.md": {
+      "id": "project-tests",
+      "title": "Add and Run Tests in a Game Project",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/project-tests.md",
+      "sources": [
+        "BuildTools/gameplay_test_runner.py",
+        "BuildTools/cmake/RunTestExecutable.cmake",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/EngineSources.cmake",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "Source/Applications/TestingApp.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/Settings.cpp",
+        "Source/Tests/Test_Settings.cpp",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Tools/ConfigBaker.cpp",
+        "Examples/GameplayTestHarness/README.md",
+        "Examples/GameplayTestHarness/synthetic-smoke.json",
+        "Examples/GameplayTestHarness/ScriptTests/script-tests.json",
+        "Examples/MinimalMultiplayer/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain",
+        "Examples/MinimalMultiplayer/Scripts/Tutorial.fos",
+        "Examples/MinimalMultiplayer/tutorial-smoke.json",
+        "Examples/NativeExtensionSample/CMakeLists.txt",
+        "Examples/NativeExtensionSample/Tests/NativeExtensionCoreTest.cpp",
+        "Docs/en/how-to/testing/gameplay-and-integration.md",
+        "Docs/en/how-to/project/script-test-harness.md",
+        "Docs/en/contributing/testing/index.md",
+        "Docs/en/tutorials/first-test.md",
+        "Docs/en/how-to/native-extensions.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/how-to/build/generated-content.md",
+        "Docs/en/explanation/content-pipeline/baking.md",
+        "Docs/en/reference/metadata/index.md",
+        "Docs/en/reference/script-api/settings.md"
+      ]
+    },
+    "Docs/en/how-to/project/continuous-integration.md": {
+      "id": "project-continuous-integration",
+      "title": "Set Up Continuous Integration for a Game Project",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/continuous-integration.md",
+      "sources": [
+        ".github/workflows/validate.yml",
+        "Examples/PublicRepositoryTemplate/.github/workflows/pinned-engine.template.yml",
+        "Examples/PublicRepositoryTemplate/.github/workflows/current-engine.template.yml",
+        "Examples/PublicRepositoryTemplate/collect-evidence.py",
+        "Examples/PublicRepositoryTemplate/.gitattributes",
+        "BuildTools/README.md",
+        "BuildTools/buildtools.py",
+        "BuildTools/prepare-workspace.sh",
+        "BuildTools/prepare-win-workspace.ps1",
+        "BuildTools/build.sh",
+        "BuildTools/build.cmd",
+        "BuildTools/validate.sh",
+        "BuildTools/validate.cmd",
+        "BuildTools/gameplay_test_runner.py",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "Docs/en/how-to/build/index.md",
+        "Docs/en/how-to/build/embedding-project.md",
+        "Docs/en/how-to/build/public-example-repositories.md",
+        "Docs/en/how-to/release/packaging.md",
+        "Docs/en/how-to/release/security-and-secrets.md",
+        "Docs/en/how-to/testing/gameplay-and-integration.md",
+        "Docs/en/reference/buildtools/commands.md",
+        "Docs/en/reference/platforms/support-matrix.md"
+      ]
+    },
+    "Docs/en/how-to/project/data-migrations.md": {
+      "id": "project-data-migrations",
+      "title": "Migrate Saved Data and Content in a Game Project",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/data-migrations.md",
+      "sources": [
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Common/EngineBase.cpp",
+        "Source/Common/Properties.cpp",
+        "Source/Common/PropertiesSerializer.cpp",
+        "Source/Common/ProtoManager.cpp",
+        "Source/Common/Common.h",
+        "Source/Common/EntityProperties.h",
+        "Source/Scripting/Managed/CoreScripts/DatabaseDocument.cs",
+        "Source/Scripting/Managed/CoreScripts/Native.DatabaseMigrations.cs",
+        "Source/Scripting/AngelScript/AngelScriptDocumentMigrations.cpp",
+        "Source/Tests/Test_MetadataBaker.cpp",
+        "Source/Tests/Test_AngelScriptDocumentMigrations.cpp",
+        "BuildTools/codegen.py",
+        "AGENTS.md",
+        "Docs/en/explanation/persistence/index.md",
+        "Docs/en/reference/script-api/migrations.md",
+        "Docs/en/reference/metadata/index.md",
+        "Docs/en/how-to/scripting/style-and-refactoring.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/how-to/content/prototype-format.md",
+        "Docs/en/how-to/release/versioning.md",
+        "Docs/en/how-to/release/backup-and-recovery.md",
+        "Docs/en/how-to/migration/engine-upgrade.md",
+        "Docs/en/explanation/runtime/client-updater.md",
+        "Docs/en/reference/changelog.md"
+      ]
+    },
+    "Docs/en/how-to/project/versioning-and-releases.md": {
+      "id": "project-versioning-and-releases",
+      "title": "Version and Release a Game Project",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/versioning-and-releases.md",
+      "sources": [
+        "BuildTools/artifact_checksums.py",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/codegen.py",
+        "BuildTools/package.py",
+        "BuildTools/project_version.py",
+        "BuildTools/release_preflight.py",
+        "BuildTools/tests/test_package_wix_installer.py",
+        "Docs/en/explanation/runtime/client-updater.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/how-to/release/backup-and-recovery.md",
+        "Docs/en/how-to/release/operations.md",
+        "Docs/en/how-to/release/packaging.md",
+        "Docs/en/how-to/release/security-and-secrets.md",
+        "Docs/en/how-to/release/versioning.md",
+        "Docs/en/reference/cmake-and-buildtools/pipeline.md",
+        "Docs/en/reference/metadata/index.md",
+        "Docs/en/reference/script-api/settings.md",
+        "Docs/en/reference/settings/configuration-and-data-sources.md",
+        "Source/Common/Common.h",
+        "Source/Common/Settings.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Frontend/ApplicationInit.cpp",
+        "Source/Tests/Test_Settings.cpp"
+      ]
+    },
+    "Docs/en/how-to/project/ai-assisted-maintenance.md": {
+      "id": "project-ai-assisted-maintenance",
+      "title": "Maintain a Project with AI Coding Agents",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "documentation",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/ai-assisted-maintenance.md",
+      "sources": [
+        "AGENTS.md",
+        "BuildTools/docs_ai_delivery.py",
+        "BuildTools/documentation_metadata.py",
+        "BuildTools/docs_prepare.py",
+        "Docs/ai-evaluation.json",
+        "Docs/documentation-manifest.json",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/how-to/migration/engine-upgrade.md",
+        "Docs/en/explanation/content-pipeline/baking.md",
+        "Docs/en/contributing/documentation/index.md",
+        "Docs/en/contributing/documentation/ai-evaluation.md",
+        "Docs/en/contributing/documentation/site-publication.md",
+        "Docs/en/reference/agent-protocol/index.md",
+        "Examples/AgentSample/"
+      ]
+    },
+    "Docs/en/troubleshooting/setup.md": {
+      "id": "setup-troubleshooting",
+      "title": "Troubleshoot Project Setup",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/troubleshooting/setup.md",
+      "sources": [
+        "BuildTools/Init.cmake",
+        "BuildTools/buildtools.py",
+        "BuildTools/package.py",
+        "BuildTools/build.cmd",
+        "BuildTools/prepare-workspace.sh",
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/cmake/helpers/Options.cmake",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/ProjectOptions.cmake",
+        "BuildTools/cmake/stages/Codegen.cmake",
+        "BuildTools/cmake/stages/ThirdParty.cmake",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "Source/Tools/Baker.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/UpdaterBackend.cpp",
+        "Source/Client/Updater.cpp",
+        "Source/Common/MetadataRegistration.cpp",
+        "Docs/contract-change-dispositions.json",
+        "Docs/en/tutorials/first-project.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/how-to/build/generated-content.md",
+        "Docs/en/explanation/content-pipeline/baking.md",
+        "Docs/en/reference/metadata/index.md",
+        "Examples/MinimalProject/CMakeLists.txt",
+        "Examples/MinimalProject/CMakePresets.json"
+      ]
+    },
+    "Docs/en/contributing/tooling/vscode-extensions.md": {
+      "id": "contributing-vscode-extensions",
+      "title": "Maintain the FOnline VS Code Extensions",
+      "audiences": [
+        "engine-contributor",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/contributing/tooling/vscode-extensions.md",
+      "sources": [
+        ".gitignore",
+        ".gitattributes",
+        ".github/workflows/validate.yml",
+        "BuildTools/fonline-tools/package.json",
+        "BuildTools/fonline-tools/tsconfig.json",
+        "BuildTools/fonline-tools/.gitignore",
+        "BuildTools/fonline-tools/src/extension.ts",
+        "BuildTools/fonline-tools/src/jsonc.ts",
+        "BuildTools/fonline-tools/src/tests/jsonc.test.ts",
+        "BuildTools/fonline-tools/dist/extension.js",
+        "BuildTools/angelscript-debugger/package.json",
+        "BuildTools/angelscript-debugger/tsconfig.json",
+        "BuildTools/angelscript-debugger/.gitignore",
+        "BuildTools/angelscript-debugger/src/extension.ts",
+        "BuildTools/angelscript-debugger/src/activateFosDebug.ts",
+        "BuildTools/angelscript-debugger/src/attachDiscovery.ts",
+        "BuildTools/angelscript-debugger/src/debugAdapter.ts",
+        "BuildTools/angelscript-debugger/src/fosDebug.ts",
+        "BuildTools/angelscript-debugger/src/fosRuntime.ts",
+        "BuildTools/angelscript-debugger/src/web-extension.ts",
+        "BuildTools/angelscript-debugger/src/tests/adapter.test.ts",
+        "BuildTools/angelscript-debugger/src/tests/attachDiscovery.test.ts",
+        "BuildTools/angelscript-debugger/dist/extension.js",
+        "BuildTools/angelscript-debugger/dist/debugAdapter.js",
+        "BuildTools/tests/test_docs_debugging.py",
+        "Docs/en/troubleshooting/debugging.md",
+        "Docs/en/how-to/project/vscode-workspace.md",
+        "Docs/en/contributing/documentation/index.md",
+        "Docs/en/how-to/release/versioning.md"
+      ]
+    },
+    "Docs/en/reference/runtime/log-files.md": {
+      "id": "runtime-log-files",
+      "title": "Runtime and Tool Log Files",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "reference",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/reference/runtime/log-files.md",
+      "sources": [
+        "Source/Frontend/ApplicationInit.cpp",
+        "Source/Frontend/Application.h",
+        "Source/Essentials/BaseLogging.cpp",
+        "Source/Essentials/BaseLogging.h",
+        "Source/Essentials/Logging.cpp",
+        "Source/Essentials/Logging.h",
+        "Source/Essentials/DiskFileSystem.cpp",
+        "Source/Applications/ClientApp.cpp",
+        "Source/Applications/ClientLib.cpp",
+        "Source/Applications/ServerApp.cpp",
+        "Source/Applications/BakerLib.cpp",
+        "Source/Applications/TestingApp.cpp",
+        "Source/Client/ClientSessionMarker.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Common/Settings.inc",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/RunTestExecutable.cmake",
+        "Docs/en/explanation/runtime/client-updater.md",
+        "Docs/en/contributing/testing/index.md",
+        "Docs/en/how-to/release/operations.md",
+        "Docs/en/troubleshooting/debugging.md",
+        "Docs/en/how-to/platforms/android-debugging.md",
+        "Docs/en/how-to/platforms/web-debugging.md"
+      ]
+    },
+    "Docs/en/explanation/scripting-runtime/choosing-a-backend.md": {
+      "id": "choosing-a-script-backend",
+      "title": "Choose a Script Backend",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/scripting-runtime/choosing-a-backend.md",
+      "sources": [
+        "BuildTools/cmake/ProjectInterface.json",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/ProjectOptions.cmake",
+        "BuildTools/cmake/stages/Applications.cmake",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "BuildTools/cmake/stages/ThirdParty.cmake",
+        "BuildTools/buildtools.py",
+        "BuildTools/README.md",
+        "BuildTools/SupportMatrix.json",
+        "Source/Common/Settings.inc",
+        "Source/Server/Server.cpp",
+        "Source/Server/EntitySync.cpp",
+        "Source/Tests/Test_ServerEngine.cpp",
+        "Docs/en/explanation/scripting-runtime/index.md",
+        "Docs/en/explanation/runtime/server.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/how-to/scripting/style-and-refactoring.md",
+        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
+        "Docs/en/how-to/build/generated-content.md",
+        "Docs/en/how-to/build/project-configuration.md",
+        "Docs/en/troubleshooting/debugging.md",
+        "Docs/en/reference/platforms/support-matrix.md",
+        "Docs/en/reference/script-api/settings.md",
+        "Docs/en/contributing/coding-contracts/nullability.md",
+        "Examples/MinimalProject/"
+      ]
+    },
+    "Docs/en/explanation/entity-and-property-model/choosing-a-representation.md": {
+      "id": "choosing-a-data-representation",
+      "title": "Choose How to Represent Game Data",
+      "audiences": [
+        "game-developer",
+        "content-author",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/entity-and-property-model/choosing-a-representation.md",
+      "sources": [
+        "BuildTools/codegen.py",
+        "BuildTools/tests/check_resource_usage_pipeline.py",
+        "Source/Common/Settings.inc",
+        "Source/Common/Geometry.h",
+        "Source/Common/Properties.h",
+        "Source/Tests/Test_MetadataBaker.cpp",
+        "Source/Tools/ManagedScriptBaker.cpp",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Examples/MinimalProject/Scripts/Starter.fos",
+        "Examples/MinimalProject/FOnlineStarter.fomain",
+        "Docs/en/explanation/entity-and-property-model/index.md",
+        "Docs/en/explanation/persistence/index.md",
+        "Docs/en/reference/metadata/index.md",
+        "Docs/en/reference/settings/configuration-and-data-sources.md",
+        "Docs/en/reference/script-api/settings.md",
+        "Docs/en/how-to/content/prototype-format.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md"
+      ]
+    },
+    "Docs/en/explanation/content-pipeline/choosing-item-presentation.md": {
+      "id": "choosing-item-presentation",
+      "title": "Choose How to Build Map Items",
+      "audiences": [
+        "game-developer",
+        "content-author",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "content-data",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/content-pipeline/choosing-item-presentation.md",
+      "sources": [
+        "Source/Common/EntityProperties.h",
+        "Source/Common/ItemFootprint.h",
+        "Source/Common/ItemFootprint.cpp",
+        "Source/Common/Geometry.h",
+        "Source/Common/Geometry.cpp",
+        "Source/Common/SpriteGeometry.cpp",
+        "Source/Client/MapSprite.h",
+        "Source/Client/MapSprite.cpp",
+        "Source/Client/MapView.cpp",
+        "Source/Client/ItemHexView.cpp",
+        "Source/Client/ResourceManager.cpp",
+        "Source/Client/SpriteGeometryOverlay.cpp",
+        "Source/Server/Item.cpp",
+        "Source/Server/Map.cpp",
+        "Source/Tools/Mapper.cpp",
+        "Source/Tools/GeometryViewer.cpp",
+        "Source/Tests/Test_Geometry.cpp",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/how-to/content/prototype-format.md",
+        "Docs/en/how-to/content/map-format.md",
+        "Docs/en/how-to/tools/mapper-interactive.md",
+        "Docs/en/how-to/tools/animation-particle-viewers.md",
+        "Docs/en/how-to/project/data-migrations.md",
+        "Docs/en/explanation/maps-and-movement.md",
+        "Docs/en/explanation/rendering/index.md",
+        "Docs/en/explanation/content-pipeline/baking.md"
+      ]
+    },
+    "Docs/en/how-to/project/agent-mcp.md": {
+      "id": "project-agent-mcp",
+      "title": "Connect AI Clients with the Agent MCP Gateway",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
+      "sources": [
+        "BuildTools/agent_mcp/__main__.py",
+        "BuildTools/agent_mcp/cli.py",
+        "BuildTools/agent_mcp/stdio.py",
+        "BuildTools/agent_mcp/server.py",
+        "BuildTools/agent_mcp/registry.py",
+        "BuildTools/agent_mcp/context.py",
+        "BuildTools/agent_mcp/schemas.py",
+        "BuildTools/agent_mcp/app_tools.py",
+        "BuildTools/agent_mcp/core_tools.py",
+        "BuildTools/agent_mcp/session.py",
+        "BuildTools/agent_mcp/launch.py",
+        "BuildTools/agent_mcp/process_owner.py",
+        "BuildTools/agent_mcp/runner.py",
+        "BuildTools/agent_mcp/advisory.py",
+        "BuildTools/agent_client.py",
+        "BuildTools/AgentProtocol.json",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_agent_mcp.py",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Examples/AgentSample/agent_sample.py",
+        "Examples/AgentSample/README.md",
+        "Docs/en/how-to/agent-protocol.md",
+        "Docs/en/how-to/release/security-and-secrets.md"
+      ]
+    },
+    "Docs/en/how-to/project/ai-control-mcp.md": {
+      "id": "project-ai-control-mcp",
+      "title": "Drive a Game with the AiControl MCP Adapter (Retired)",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
+      "redirect_to": "project-agent-mcp",
+      "sources": [
+        "Docs/en/how-to/project/agent-mcp.md",
+        "Docs/ru/how-to/project/agent-mcp.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/project/ai-control-mcp.md": {
+      "id": "ru-project-ai-control-mcp-route",
+      "title": "Russian AiControl MCP Adapter Route",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "tooling",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-mcp.md",
+      "redirect_to": "project-agent-mcp",
+      "sources": [
+        "Docs/en/how-to/project/agent-mcp.md",
+        "Docs/ru/how-to/project/agent-mcp.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/en/how-to/project/content-and-diagnostics-tools.md": {
+      "id": "project-content-and-diagnostics-tools",
+      "title": "Text Pack, Move Sync and Managed Project Tools",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/content-and-diagnostics-tools.md",
+      "sources": [
+        "BuildTools/check_text_packs.py",
+        "BuildTools/move_sync_analysis.py",
+        "BuildTools/buildtools.py",
+        "BuildTools/foconfig.py",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_check_text_packs.py",
+        "BuildTools/tests/test_move_sync_analysis.py",
+        "BuildTools/tests/test_buildtools_managed_project.py",
+        "BuildTools/tests/fixtures/move_sync",
+        "BuildTools/cmake/stages/ScriptsAndBaking.cmake",
+        "BuildTools/cmake/stages/Codegen.cmake",
+        "BuildTools/codegen.py",
+        "Source/Common/TextPack.cpp",
+        "Source/Tools/TextBaker.cpp",
+        "Source/Common/Movement.h",
+        "Source/Common/Movement.cpp",
+        "Source/Common/Geometry.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/Settings.cpp",
+        "Source/Essentials/Logging.cpp",
+        "Source/Client/Client.cpp",
+        "Source/Client/CritterHexView.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/Player.cpp",
+        "Source/Frontend/ApplicationInit.cpp",
+        "Source/Tools/ManagedScriptBaker.cpp",
+        "Docs/en/how-to/content/text-and-localization.md",
+        "Docs/en/explanation/authority-and-networking/index.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/how-to/build/project-configuration.md"
+      ]
+    },
+    "Docs/en/how-to/project/documentation-checks.md": {
+      "id": "project-documentation-checks",
+      "title": "Check Documentation Links in a Game Project",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/documentation-checks.md",
+      "sources": [
+        "BuildTools/markdown_links.py",
+        "BuildTools/tests/test_markdown_links.py",
+        "BuildTools/docs_validate.py",
+        "BuildTools/docs_ai_eval.py",
+        "BuildTools/docs_ai_model_eval.py",
+        "BuildTools/HelperCliInterface.json",
+        ".github/workflows/validate.yml",
+        "Docs/en/how-to/project/quality-gates.md",
+        "Docs/en/how-to/project/continuous-integration.md",
+        "Docs/en/how-to/project/vscode-workspace.md"
+      ]
+    },
+    "Docs/en/how-to/project/engine-contract-analyzers.md": {
+      "id": "project-engine-contract-analyzers",
+      "title": "Engine-Contract Analyzers for Managed C# Projects",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/engine-contract-analyzers.md",
+      "sources": [
+        "Source/Scripting/Managed/Analyzers/EntryPointAnalyzer.cs",
+        "Source/Scripting/Managed/Analyzers/InvariantAnalyzer.cs",
+        "Source/Scripting/Managed/Analyzers/ScriptStaticAnalyzer.cs",
+        "Source/Scripting/Managed/Analyzers/CoverVocabulary.cs",
+        "Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj",
+        "Source/Scripting/Managed/Analyzers/AnalyzerReleases.Unshipped.md",
+        "Source/Scripting/Managed/Analyzers/Acceptance/EngineContractProbe.cs",
+        "Source/Scripting/Managed/Analyzers/Tests/EngineContractTests.cs",
+        "Source/Scripting/Managed/Analyzers/Tests/FOnline.Analyzers.Tests.csproj",
+        "Source/Scripting/Managed/CoreScripts/Attributes.cs",
+        "Source/Scripting/Managed/CoreScripts/DatabaseDocument.cs",
+        "Source/Scripting/Managed/CoreScripts/Invariant.cs",
+        "Source/Scripting/Managed/CoreScripts/ScriptStaticCleanup.cs",
+        "Source/Scripting/Managed/ManagedScriptBackend.cpp",
+        "Source/Scripting/AngelScript/AngelScriptAttributes.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Tools/ManagedScriptBaker.cpp"
+      ]
+    },
+    "Docs/en/how-to/project/format-content.md": {
+      "id": "project-format-content",
+      "title": "Format Game Content Files",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/format-content.md",
+      "sources": [
+        "BuildTools/format_content.py",
+        "BuildTools/foconfig.py",
+        "BuildTools/buildtools.py",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_format_content.py",
+        "Source/Common/ConfigFile.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/Settings.cpp",
+        "Source/Common/FileSystem.cpp",
+        "Source/Tools/Baker.cpp",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Tools/ProtoBaker.cpp",
+        "Source/Client/MapView.cpp",
+        "Source/Tests/Test_ConfigFile.cpp",
+        "Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain"
+      ]
+    },
+    "Docs/en/how-to/project/migration-guard.md": {
+      "id": "project-migration-guard",
+      "title": "Guard Identity Migrations",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/migration-guard.md",
+      "sources": [
+        "BuildTools/migration_guard.py",
+        "BuildTools/fo_formats.py",
+        "BuildTools/tests/test_migration_guard.py",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/codegen.py",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Tools/ProtoBaker.cpp",
+        "Source/Common/EngineBase.cpp",
+        "Source/Common/Properties.cpp",
+        "Source/Common/PropertiesSerializer.cpp",
+        "Source/Common/EntityProperties.h",
+        "Source/Common/Common.h",
+        "Docs/en/how-to/project/data-migrations.md"
+      ]
+    },
+    "Docs/en/how-to/project/native-safety-audits.md": {
+      "id": "project-native-safety-audits",
+      "title": "Audit Entity Cover and Exception Safety in a Game Project",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/native-safety-audits.md",
+      "sources": [
+        "AGENTS.md",
+        "BuildTools/native_safety_audit.py",
+        "BuildTools/native_safety_audit/scope.py",
+        "BuildTools/native_safety_audit/sync_scope.py",
+        "BuildTools/native_safety_audit/exception_safety.py",
+        "BuildTools/native_safety_audit/cpp_parser.py",
+        "BuildTools/audit_baselines/sync-scope.tsv",
+        "BuildTools/audit_baselines/exception-safety.tsv",
+        "BuildTools/tests/test_native_safety_audit_sync_scope.py",
+        "BuildTools/tests/test_native_safety_audit_exception_safety.py",
+        "BuildTools/HelperCliInterface.json",
+        "Source/Server/EntitySync.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
+        "Docs/en/how-to/scripting/managed-csharp.md",
+        "Docs/en/contributing/coding-contracts/exception-safety.md",
+        "Examples/MinimalMultiplayer/SourceExt/ServerExtension.cpp",
+        ".github/workflows/validate.yml"
+      ]
+    },
+    "Docs/en/how-to/project/native-source-audits.md": {
+      "id": "project-native-source-audits",
+      "title": "Audit Native Source Rules in a Game Project",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/native-source-audits.md",
+      "sources": [
+        "AGENTS.md",
+        "BuildTools/native_source_audit.py",
+        "BuildTools/native_source_audit/cli.py",
+        "BuildTools/native_source_audit/common.py",
+        "BuildTools/native_source_audit/allocator.py",
+        "BuildTools/native_source_audit/smart_pointer.py",
+        "BuildTools/native_source_audit/raw_pointer_ast.py",
+        "BuildTools/native_source_audit/local_variables.py",
+        "BuildTools/native_source_audit/explicit_local_types.py",
+        "BuildTools/native_source_audit/clang_support.py",
+        "BuildTools/native_source_audit/clang_audits.py",
+        "BuildTools/native_source_audit/queries/redundant_local_const.query.in",
+        "BuildTools/native_source_audit/queries/explicit_local_types.query.in",
+        "BuildTools/audit_baselines/allocator.tsv",
+        "BuildTools/audit_baselines/smart-pointer.tsv",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_native_source_audit.py",
+        "BuildTools/tests/test_native_source_audit_smart_pointer.py",
+        "BuildTools/tests/test_native_source_audit_clang.py",
+        "Source/Essentials/Containers.h",
+        "Source/Essentials/MemorySystem.h",
+        "Source/Essentials/SmartPointers.h",
+        "Docs/en/contributing/coding-contracts/smart-pointers.md",
+        "Docs/en/contributing/coding-contracts/local-variables.md",
+        "Docs/en/contributing/coding-contracts/exception-safety.md",
+        "Docs/en/contributing/coding-contracts/nullability.md",
+        "Docs/en/reference/native/essentials.md",
+        "Docs/en/how-to/project/quality-gates.md"
+      ]
+    },
+    "Docs/en/how-to/project/reading-engine-formats.md": {
+      "id": "project-reading-engine-formats",
+      "title": "Read Engine Content Formats from Project Tools",
+      "audiences": [
+        "game-developer",
+        "tool-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "tooling",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/reading-engine-formats.md",
+      "sources": [
+        "BuildTools/fo_formats.py",
+        "BuildTools/foconfig.py",
+        "BuildTools/tests/test_fo_formats.py",
+        "BuildTools/tests/data/fo_formats/expected.json",
+        "BuildTools/tests/data/fo_formats/Project/Golden.fomain",
+        "BuildTools/HelperCliInterface.json",
+        "Source/Common/ConfigFile.cpp",
+        "Source/Common/Settings.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/FileSystem.cpp",
+        "Source/Common/DataSource-Directory.cpp",
+        "Source/Essentials/DiskFileSystem.cpp",
+        "Source/Essentials/StringUtils.cpp",
+        "Source/Common/AnyData.cpp",
+        "Source/Common/TextPack.cpp",
+        "Source/Common/EngineBase.cpp",
+        "Source/Tools/ProtoBaker.cpp",
+        "Source/Tools/ProtoTextBaker.cpp",
+        "Source/Tools/TextBaker.cpp",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Tests/Test_ConfigFile.cpp",
+        "Source/Tests/Test_ProtoBaker.cpp",
+        "Source/Tests/Test_ProtoTextBaker.cpp",
+        "Source/Tests/Test_TextPack.cpp",
+        "Docs/generated/prototype-format.json",
+        "Docs/generated/text-format.json"
+      ]
+    },
+    "Docs/en/how-to/project/release-tooling.md": {
+      "id": "project-release-tooling",
+      "title": "Release Tooling for a Game Project",
+      "audiences": [
+        "game-developer",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/release-tooling.md",
+      "sources": [
+        "BuildTools/project_version.py",
+        "BuildTools/release_preflight.py",
+        "BuildTools/artifact_checksums.py",
+        "BuildTools/engine_upgrade_report.py",
+        "BuildTools/engine_version.py",
+        "BuildTools/package.py",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_project_version.py",
+        "BuildTools/tests/test_release_preflight.py",
+        "BuildTools/tests/test_artifact_checksums.py",
+        "BuildTools/tests/test_engine_upgrade_report.py",
+        "Docs/en/how-to/project/versioning-and-releases.md",
+        "Docs/en/how-to/project/continuous-integration.md",
+        "Docs/en/how-to/migration/engine-upgrade.md",
+        "Docs/en/how-to/release/packaging.md"
+      ]
+    },
+    "Docs/en/how-to/project/script-and-binding-checks.md": {
+      "id": "project-script-and-binding-checks",
+      "title": "Check Script Bindings and AngelScript Hygiene",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/script-and-binding-checks.md",
+      "sources": [
+        "BuildTools/check_script_bindings.py",
+        "BuildTools/check_angelscript_hygiene.py",
+        "BuildTools/angelscript_source.py",
+        "BuildTools/finding_baseline.py",
+        "BuildTools/check_native_source_layout.py",
+        "BuildTools/codegen.py",
+        "BuildTools/HelperCliInterface.json",
+        "BuildTools/tests/test_check_script_bindings.py",
+        "BuildTools/tests/test_check_angelscript_hygiene.py",
+        "BuildTools/tests/test_finding_baseline.py",
+        "Source/Scripting/AngelScript/AngelScriptBackend.cpp",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Source/Scripting/AngelScript/AngelScriptHelpers.cpp",
+        "Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp",
+        "Source/Server/Server.h",
+        "ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.cpp",
+        "Examples/MinimalMultiplayer/Scripts/Tutorial.fos",
+        "Docs/en/contributing/coding-contracts/nullability.md",
+        "Docs/en/how-to/scripting/style-and-refactoring.md"
+      ]
+    },
+    "Docs/en/how-to/project/script-test-harness.md": {
+      "id": "project-script-test-harness",
+      "title": "Script Test Harness Pattern for AngelScript and Managed C#",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "quality",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/script-test-harness.md",
+      "sources": [
+        "Examples/GameplayTestHarness/README.md",
+        "Examples/GameplayTestHarness/ScriptTests/AngelScript/Testing.fos",
+        "Examples/GameplayTestHarness/ScriptTests/AngelScript/Test_HarnessExample.fos",
+        "Examples/GameplayTestHarness/ScriptTests/Managed/Testing.cs",
+        "Examples/GameplayTestHarness/ScriptTests/Managed/Test_HarnessExample.cs",
+        "Examples/GameplayTestHarness/ScriptTests/Managed/Verification/ScriptTestHost.cs",
+        "Examples/GameplayTestHarness/ScriptTests/Managed/Verification/ScriptTestHost.csproj",
+        "Examples/GameplayTestHarness/ScriptTests/Managed/Verification/Test_HarnessSelfCheck.cs",
+        "Examples/GameplayTestHarness/ScriptTests/script-tests.fomain",
+        "Examples/GameplayTestHarness/ScriptTests/script-tests.json",
+        "Examples/MinimalMultiplayer/CMakeLists.txt",
+        "Examples/MinimalMultiplayer/run_tutorial_smoke.py",
+        "BuildTools/gameplay_test_runner.py",
+        "BuildTools/tests/test_script_test_harness_example.py",
+        "Source/Common/Settings.inc",
+        "Source/Common/Common.h",
+        "Source/Common/Common.cpp",
+        "Source/Essentials/BasicCore.cpp",
+        "Source/Frontend/Application.cpp",
+        "Source/Scripting/CommonGlobalScriptMethods.cpp",
+        "Source/Scripting/AngelScript/AngelScriptBackend.cpp",
+        "Source/Scripting/AngelScript/AngelScriptGlobals.cpp",
+        "Source/Scripting/Managed/CoreScripts/Attributes.cs",
+        "Source/Scripting/Managed/CoreScripts/TimePlace.cs"
+      ]
+    },
+    "Docs/en/how-to/project/agent-host.md": {
+      "id": "project-agent-host",
+      "title": "Embed the Agent Host in Engine Applications",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/project/agent-host.md",
+      "sources": [
+        "Source/Common/AgentHost.h",
+        "Source/Common/AgentHost.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Client/Client.h",
+        "Source/Client/Client.cpp",
+        "Source/Client/Client-Agent.cpp",
+        "Source/Server/Server.h",
+        "Source/Server/Server.cpp",
+        "Source/Server/Server-Agent.cpp",
+        "Source/Server/WorkerPool.h",
+        "Source/Tools/Mapper.cpp",
+        "Source/Applications/ServerApp.cpp",
+        "Source/Applications/ServerHeadlessApp.cpp",
+        "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Source/Tests/Test_AgentHost.cpp",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/stages/CoreLibs.cmake",
+        "BuildTools/cmake/stages/EngineSources.cmake",
+        "BuildTools/cmake/ProjectInterface.json",
+        "Docs/en/how-to/agent-protocol.md"
+      ]
+    },
+    "Docs/en/how-to/project/native-ai-bridge.md": {
+      "id": "project-native-ai-bridge",
+      "title": "Embed the AiControl Listener in a Game Client (Retired)",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-host.md",
+      "redirect_to": "project-agent-host",
+      "sources": [
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/ru/how-to/project/agent-host.md",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/ru/how-to/project/native-ai-bridge.md": {
+      "id": "ru-project-native-ai-bridge-route",
+      "title": "Russian AiControl Listener Embedding Route",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "public",
+        "human": false,
+        "translation": "not-required"
+      },
+      "owner": "runtime",
+      "state": "redirect",
+      "disposition": "replace",
+      "target": "Docs/en/how-to/project/agent-host.md",
+      "redirect_to": "project-agent-host",
+      "sources": [
+        "Docs/en/how-to/project/agent-host.md",
+        "Docs/ru/how-to/project/agent-host.md",
+        "Docs/en/how-to/content/image-format.md",
+        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
+      ]
+    },
+    "Docs/_meta/MechanicsRecipesDocumentationPlan.md": {
+      "id": "mechanics-recipes-documentation-plan",
+      "title": "Mechanics Recipes Documentation Plan",
+      "audiences": [
+        "engine-contributor",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "none",
+        "visibility": "internal",
+        "human": true,
+        "translation": "not-required"
+      },
+      "owner": "documentation",
+      "state": "active-plan",
+      "disposition": "retain",
+      "target": "Docs/_meta/MechanicsRecipesDocumentationPlan.md",
+      "sources": [
+        "Docs/generated/api.json",
+        "Docs/en/how-to/project/script-test-harness.md",
+        "Docs/en/explanation/entity-and-property-model/choosing-a-representation.md",
+        "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
+        "Examples/MinimalMultiplayer",
+        "Examples/GameplayTestHarness",
+        "Docs/_meta/ProjectLifecycleDocumentationPlan.md"
+      ]
+    },
     "Docs/en/explanation/runtime/client-multithreading.md": {
       "id": "client-multithreading",
       "title": "Optional Client Multithreading",
@@ -13169,6 +15469,389 @@
         "Docs/en/how-to/scripting/lifecycle-and-concurrency.md",
         "Docs/en/how-to/scripting/managed-csharp.md",
         "Docs/en/reference/changelog.md"
+      ]
+    },
+    "Docs/en/how-to/mechanics/index.md": {
+      "id": "mechanics-recipes",
+      "title": "Build Game Mechanics",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/index.md",
+      "sources": [
+        "BuildTools/mechanics_recipes.py",
+        "BuildTools/tests/test_mechanics_recipes.py",
+        "BuildTools/gameplay_test_runner.py",
+        "Docs/generated/api.json",
+        "Examples/MechanicsSandbox/recipes.json",
+        "Examples/GameplayTestHarness/ScriptTests/AngelScript/Testing.fos",
+        "Examples/MinimalMultiplayer/tutorial-smoke.json",
+        ".github/workflows/validate.yml"
+      ]
+    },
+    "Docs/en/how-to/mechanics/persistent-state.md": {
+      "id": "recipe-persistent-state",
+      "title": "Custom persistent character state",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/persistent-state.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/PersistentState.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_PersistentState.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/PersistentState.cs",
+        "Examples/MechanicsSandbox/Content/PersistentState.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Server/Server.cpp",
+        "Source/Server/EntityManager.cpp",
+        "Source/Server/Map.cpp",
+        "Source/Server/DataBase.cpp",
+        "Source/Common/Settings.inc",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/validated-action.md": {
+      "id": "recipe-validated-action",
+      "title": "Validated action request",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/validated-action.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/ValidatedAction.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_ValidatedAction.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Content/ValidatedAction.fopro",
+        "Examples/MechanicsSandbox/Managed/Recipes/ValidatedAction.cs",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Source/Server/Server.cpp",
+        "Source/Common/ClientDataValidation.cpp",
+        "Source/Server/EntitySync.cpp",
+        "Source/Scripting/AngelScript/AngelScriptAttributes.cpp",
+        "Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp",
+        "Source/Scripting/Managed/Analyzers/SyncCoverAnalyzer.cs",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/timed-effect.md": {
+      "id": "recipe-timed-effect",
+      "title": "Timed effect that survives a restart",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/timed-effect.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/TimedEffect.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_TimedEffect.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/TimedEffect.cs",
+        "Examples/MechanicsSandbox/Content/TimedEffect.fopro",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Common/TimeEvents.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/Server.h",
+        "Source/Server/EntityManager.cpp",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/cover-transactions.md": {
+      "id": "mechanics-cover-transactions",
+      "title": "Lock several entities for one action",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/cover-transactions.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/CoverTransaction.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_CoverTransaction.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/CoverTransaction.cs",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Source/Server/EntitySync.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Source/Common/ScriptSystem.h",
+        "Source/Tests/Test_ServerEntityLifetime.cpp",
+        "Source/Scripting/Managed/CoreScripts/Sync.cs",
+        "Source/Scripting/Managed/Analyzers/SyncCoverAnalyzer.cs",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/data-driven-item.md": {
+      "id": "recipe-data-driven-item",
+      "title": "Item behavior selected by data",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/data-driven-item.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/DataDrivenItem.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_DataDrivenItem.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/DataDrivenItem.cs",
+        "Examples/MechanicsSandbox/Content/DataDrivenItem.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Source/Scripting/CommonGlobalScriptMethods.cpp",
+        "Source/Common/Properties.cpp",
+        "Source/Server/EntityManager.cpp",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/equip-slot.md": {
+      "id": "recipe-equip-slot",
+      "title": "Equip into a slot with one shared rule",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/equip-slot.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/EquipSlot.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_EquipSlot.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/EquipSlot.cs",
+        "Examples/MechanicsSandbox/Content/EquipSlot.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "Source/Server/CritterManager.cpp",
+        "Source/Server/Item.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Common/Common.h",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/derived-stats.md": {
+      "id": "recipe-derived-stats",
+      "title": "Derived stats with getters and setters",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/derived-stats.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/DerivedStats.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_DerivedStats.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/DerivedStats.cs",
+        "Examples/MechanicsSandbox/Content/DerivedStats.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Common/Properties.h",
+        "Source/Common/Properties.cpp",
+        "Source/Scripting/AngelScript/AngelScriptEntity.cpp",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/container-transfer.md": {
+      "id": "recipe-container-transfer",
+      "title": "Put and take between a critter and a container",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/container-transfer.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/ContainerTransfer.fos",
+        "Examples/MechanicsSandbox/Scripts/Sandbox.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_ContainerTransfer.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/ContainerTransfer.cs",
+        "Examples/MechanicsSandbox/Content/ContainerTransfer.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Server/Item.cpp",
+        "Source/Server/ItemManager.cpp",
+        "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "Source/Scripting/ServerItemScriptMethods.cpp",
+        "Source/Server/EntitySync.cpp",
+        "Source/Client/Client.cpp",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/map-transition.md": {
+      "id": "recipe-map-transition",
+      "title": "A trigger that sends a critter to another map",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/map-transition.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/MapTransition.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_MapTransition.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/MapTransition.cs",
+        "Examples/MechanicsSandbox/Content/MapTransition.fopro",
+        "Examples/MechanicsSandbox/Maps/MapTransition_Yard.fomap",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Server/Map.cpp",
+        "Source/Server/MapManager.cpp",
+        "Source/Server/StaticMap.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Common/TimeEvents.cpp",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/npc-patrol.md": {
+      "id": "recipe-npc-patrol",
+      "title": "NPC patrol with awareness",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/npc-patrol.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/NpcPatrol.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_NpcPatrol.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/NpcPatrol.cs",
+        "Examples/MechanicsSandbox/Content/NpcPatrol.fopro",
+        "Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/MapManager.cpp",
+        "Source/Common/TimeEvents.cpp",
+        "BuildTools/validation-project/TestServerExtension.cpp",
+        "Docs/en/reference/native-extension/hooks.md",
+        "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/how-to/mechanics/long-action.md": {
+      "id": "recipe-long-action",
+      "title": "Interruptible long action",
+      "audiences": [
+        "game-developer",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/mechanics/long-action.md",
+      "sources": [
+        "Examples/MechanicsSandbox/Scripts/Recipes/LongAction.fos",
+        "Examples/MechanicsSandbox/Scripts/Tests/Test_LongAction.fos",
+        "Examples/MechanicsSandbox/Managed/Recipes/LongAction.cs",
+        "Examples/MechanicsSandbox/Content/LongAction.fopro",
+        "Examples/MechanicsSandbox/mechanics-smoke.json",
+        "Source/Common/TimeEvents.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/MapManager.cpp",
+        "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "Docs/generated/api.json"
       ]
     }
   }

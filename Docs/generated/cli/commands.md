@@ -91,6 +91,41 @@ Continue with the [canonical reference](../../en/reference/buildtools/commands.m
 
 Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
 
+<a id="entry-cli-buildtools-command-format-content-6dc0b07205"></a>
+- [`entry-cli-buildtools-command-format-content-6dc0b07205`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-6dc0b07205)
+
+## `format-content`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-format-content-argument-check-3b86dcf3b7"></a>
+- [`entry-cli-buildtools-command-format-content-argument-check-3b86dcf3b7`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-check-3b86dcf3b7)
+
+<a id="entry-cli-buildtools-command-format-content-argument-project-root-8b1c804f98"></a>
+- [`entry-cli-buildtools-command-format-content-argument-project-root-8b1c804f98`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-project-root-8b1c804f98)
+
+<a id="entry-cli-buildtools-command-format-content-argument-fomain-3b911889ad"></a>
+- [`entry-cli-buildtools-command-format-content-argument-fomain-3b911889ad`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-fomain-3b911889ad)
+
+<a id="entry-cli-buildtools-command-format-content-argument-skip-fomain-a57f30e33e"></a>
+- [`entry-cli-buildtools-command-format-content-argument-skip-fomain-a57f30e33e`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-skip-fomain-a57f30e33e)
+
+<a id="entry-cli-buildtools-command-format-content-argument-skip-protos-f90108b034"></a>
+- [`entry-cli-buildtools-command-format-content-argument-skip-protos-f90108b034`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-skip-protos-f90108b034)
+
+<a id="entry-cli-buildtools-command-format-content-argument-proto-path-990248df57"></a>
+- [`entry-cli-buildtools-command-format-content-argument-proto-path-990248df57`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-proto-path-990248df57)
+
+<a id="entry-cli-buildtools-command-format-content-argument-metadata-7f71a73042"></a>
+- [`entry-cli-buildtools-command-format-content-argument-metadata-7f71a73042`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-metadata-7f71a73042)
+
+<a id="entry-cli-buildtools-command-format-content-argument-fos-e2ccd6169f"></a>
+- [`entry-cli-buildtools-command-format-content-argument-fos-e2ccd6169f`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-format-content-argument-fos-e2ccd6169f)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
 <a id="entry-cli-buildtools-command-toolset-d0a17e5293"></a>
 - [`entry-cli-buildtools-command-toolset-d0a17e5293`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-toolset-d0a17e5293)
 
@@ -117,6 +152,69 @@ Continue with the [canonical reference](../../en/reference/buildtools/commands.m
 
 <a id="entry-cli-buildtools-command-build-auxiliary-argument-config-67f5cbe064"></a>
 - [`entry-cli-buildtools-command-build-auxiliary-argument-config-67f5cbe064`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-build-auxiliary-argument-config-67f5cbe064)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-build-120ebe321d"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-120ebe321d`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-120ebe321d)
+
+## `native-scripts-build`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53)
+
+<a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a>
+- [`entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-62ead617f1`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-62ead617f1)
+
+## `native-scripts-export`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf)
+
+<a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a>
+- [`entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-install-871affcf63"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-871affcf63`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-871affcf63)
+
+## `native-scripts-install`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e)
+
+<a id="entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657"></a>
+- [`entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657)
 
 ### Exact `--help` output
 
@@ -185,6 +283,35 @@ Continue with the [canonical reference](../../en/reference/buildtools/commands.m
 
 <a id="entry-cli-buildtools-command-package-android-debug-argument-configs-bd15b3fbb9"></a>
 - [`entry-cli-buildtools-command-package-android-debug-argument-configs-bd15b3fbb9`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-package-android-debug-argument-configs-bd15b3fbb9)
+
+### Exact `--help` output
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-managed-project-path-dbd9e015f4"></a>
+- [`entry-cli-buildtools-command-managed-project-path-dbd9e015f4`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-dbd9e015f4)
+
+## `managed-project-path`
+
+Continue with the [canonical reference](../../en/reference/buildtools/commands.md).
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-config-53e8370ff8"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-config-53e8370ff8`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-config-53e8370ff8)
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-sub-config-4d7d065a87"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-sub-config-4d7d065a87`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-sub-config-4d7d065a87)
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-build-dir-8c8ae3d886"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-build-dir-8c8ae3d886`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-build-dir-8c8ae3d886)
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-json-08f2b220b1"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-json-08f2b220b1`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-json-08f2b220b1)
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-require-existing-79d2227e6a"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-require-existing-79d2227e6a`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-require-existing-79d2227e6a)
+
+<a id="entry-cli-buildtools-command-managed-project-path-argument-open-c8acf124cc"></a>
+- [`entry-cli-buildtools-command-managed-project-path-argument-open-c8acf124cc`](../../en/reference/buildtools/commands.md#entry-cli-buildtools-command-managed-project-path-argument-open-c8acf124cc)
 
 ### Exact `--help` output
 

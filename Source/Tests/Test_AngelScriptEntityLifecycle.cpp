@@ -247,6 +247,42 @@ TEST_CASE("AngelScriptEntityInitEvents")
         server->MapMngr.DestroyLocation(loc);
     }
 
+    SECTION("CritterUnloadKeepsRecordOfCritterPersistentThroughItsMap")
+    {
+        auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+        server->EntityMngr.MakePersistent(loc, true, true);
+
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+        REQUIRE(map->IsPersistent());
+
+        auto cr {server->CreateCritter(fn("TestCritter"), false)};
+        server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+        REQUIRE(cr->IsPersistent());
+        REQUIRE_FALSE(cr->IsExplicitlyPersistent());
+
+        ident_t cr_id {cr->GetId()};
+        REQUIRE(vec_exists(map->GetCritterIds(), cr_id));
+
+        server->UnloadCritter(cr);
+        server->DbStorage.WaitCommitChanges();
+
+        CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetCritter(cr_id)));
+        CHECK_FALSE(vec_exists(map->GetCritterIds(), cr_id));
+        CHECK(server->DbStorage.Valid(fn("Critters"), cr_id));
+
+        auto loaded {server->LoadCritter(cr_id, false)};
+        CHECK(loaded->GetId() == cr_id);
+        CHECK(loaded->IsPersistent());
+        CHECK(loaded->IsExplicitlyPersistent());
+
+        server->CrMngr.DestroyCritter(loaded);
+        server->DbStorage.WaitCommitChanges();
+        CHECK_FALSE(server->DbStorage.Valid(fn("Critters"), cr_id));
+
+        server->MapMngr.DestroyLocation(loc);
+    }
+
     SECTION("CritterLoadEventMayDestroyLoadedCritterThrows")
     {
         auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
@@ -425,6 +461,82 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         CHECK_THROWS_WITH(server->LoginPlayerToNewRecord(not_logged_in_player), Catch::Matchers::ContainsSubstring("New player login rejected by OnPlayerLogin"));
     }
 
+    SECTION("LoginPlayerToNewRecordStoresPlayerWithOnlyDefaultProperties")
+    {
+        auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
+        REQUIRE(reset_func);
+        REQUIRE(reset_func.Call());
+
+        shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
+        auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
+        not_logged_in_player->SetName("DefaultPropertiesPlayer");
+
+        auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
+        server->DbStorage.WaitCommitChanges();
+
+        auto player_doc {server->DbStorage.Get(fn("Players"), player->GetId())};
+        REQUIRE(player_doc.Contains("_Name"));
+        CHECK(AnyData::ValueToString(player_doc["_Name"]) == "DefaultPropertiesPlayer");
+    }
+
+    SECTION("PlayerRenameAfterLoginPersistsTheRecordName")
+    {
+        auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
+        REQUIRE(reset_func);
+        REQUIRE(reset_func.Call());
+
+        size_t initial_player_count {server->EntityMngr.GetPlayersCount()};
+        shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
+        auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
+        not_logged_in_player->SetName("NameAtRegistration");
+
+        auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
+        ident_t player_id {player->GetId()};
+
+        player->SetName("NameAfterRename");
+        server->DbStorage.WaitCommitChanges();
+
+        auto player_doc {server->DbStorage.Get(fn("Players"), player_id)};
+        REQUIRE(player_doc.Contains("_Name"));
+        CHECK(AnyData::ValueToString(player_doc["_Name"]) == "NameAfterRename");
+
+        player->GetConnection()->HardDisconnect(DisconnectReason::ScriptRequest);
+        REQUIRE(EntityLifecycleTests::WaitForUnlockedServerCondition(server, server_locked, [&server, initial_player_count] { return server->EntityMngr.GetPlayersCount() == initial_player_count; }, std::chrono::milliseconds {10000}));
+
+        // The existing-record login restores the renamed name, and reading it back writes nothing
+        shared_ptr<NetworkServerConnection> reconnect_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
+        auto reconnect_not_logged_in {server->CreateNotLoggedInPlayer(std::move(reconnect_connection))};
+        auto restored_player {server->LoginPlayerToExistentRecord(reconnect_not_logged_in, player_id)};
+        CHECK(restored_player->GetName() == "NameAfterRename");
+
+        restored_player->GetConnection()->HardDisconnect(DisconnectReason::ScriptRequest);
+        REQUIRE(EntityLifecycleTests::WaitForUnlockedServerCondition(server, server_locked, [&server, initial_player_count] { return server->EntityMngr.GetPlayersCount() == initial_player_count; }, std::chrono::milliseconds {10000}));
+    }
+
+    SECTION("TempSessionPlayerRenameWritesNoRecord")
+    {
+        auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
+        REQUIRE(reset_func);
+        REQUIRE(reset_func.Call());
+
+        size_t initial_player_count {server->EntityMngr.GetPlayersCount()};
+        shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
+        auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
+        not_logged_in_player->SetName("TempSessionName");
+
+        auto player {server->LoginPlayerToTempSession(not_logged_in_player)};
+        ident_t player_id {player->GetId()};
+
+        player->SetName("TempSessionRenamed");
+        server->DbStorage.WaitCommitChanges();
+
+        CHECK(player->GetName() == "TempSessionRenamed");
+        CHECK(server->DbStorage.Get(fn("Players"), player_id).Empty());
+
+        player->GetConnection()->HardDisconnect(DisconnectReason::ScriptRequest);
+        REQUIRE(EntityLifecycleTests::WaitForUnlockedServerCondition(server, server_locked, [&server, initial_player_count] { return server->EntityMngr.GetPlayersCount() == initial_player_count; }, std::chrono::milliseconds {10000}));
+    }
+
     SECTION("LoginPlayerToExistentRecordThrowsWhenPlayerLoginStopsChain")
     {
         auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
@@ -514,24 +626,24 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         server->CrMngr.DestroyCritter(cr);
     }
 
-    SECTION("LoginPlayerToExistentRecordUsesCallerProvidedGlobalGroupCover")
+    SECTION("LoginPlayerToExistentRecordUsesCallerProvidedOffMapGroupCover")
     {
         auto reset_func {server->FindFunc<void>(fn("EntityLifecycle::ResetCounters"))};
         REQUIRE(reset_func);
         REQUIRE(reset_func.Call());
 
-        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ReconnectGlobalGroup")};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ReconnectOffMapGroup")};
         auto cr {server->CreateCritter(fn("TestCritter"), true)};
         auto group_member {server->CreateCritter(fn("TestCritter"), false)};
         server->MapMngr.RemoveCritterFromMap(group_member, nullptr);
         server->MapMngr.AddCritterToMap(group_member, nullptr, {}, mdir {}, cr->GetId());
         server->SwitchPlayerCritter(player, cr);
         REQUIRE(player->GetControlledCritter() == cr.get());
-        REQUIRE(cr->GetGlobalMapGroup().size() == 2);
+        REQUIRE(cr->GetOffMapGroup().size() == 2);
 
         REQUIRE(reset_func.Call());
 
-        auto reconnect_not_logged_in {CreatePreparedNotLoggedInPlayer(server, "ReconnectGlobalGroupNext")};
+        auto reconnect_not_logged_in {CreatePreparedNotLoggedInPlayer(server, "ReconnectOffMapGroupNext")};
         small_vector<ptr<ServerEntity>, 4> reconnect_cover {player, reconnect_not_logged_in, cr, group_member};
         server->RequireCurrentSyncContext()->SyncEntities(reconnect_cover);
         auto reconnected_player {server->LoginPlayerToExistentRecord(reconnect_not_logged_in, player->GetId())};

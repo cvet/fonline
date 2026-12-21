@@ -38,6 +38,23 @@ enum class ModelAttachKind : uint8_t
     Model,
 };
 
+// Which passes of the model effects a sprite-frame draw submits; the blurred shadow is drawn alone, before the body
+enum class ModelSpritePasses : uint8_t
+{
+    All,
+    Shadow,
+    Body,
+};
+
+// A joint frame in sprite pixels: the origin and the tips of its unit X, Y and Z axes drawn at a fixed model-space length
+struct ModelAxisTips
+{
+    ipos32 Origin {};
+    ipos32 X {};
+    ipos32 Y {};
+    ipos32 Z {};
+};
+
 struct ModelAttachPoint
 {
     ModelAttachKind Kind {};
@@ -45,6 +62,7 @@ struct ModelAttachPoint
     hstring BoneName {};
     vec3 Move {};
     optional<ipos32> SpritePos {};
+    optional<ModelAxisTips> SpriteAxes {};
     int32_t ParentIndex {-1};
 };
 
@@ -82,6 +100,7 @@ public:
     [[nodiscard]] auto IsAnimationPlaying() const -> bool;
     [[nodiscard]] auto GetDrawSize() const -> isize32;
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
+    [[nodiscard]] auto GetShadowBlur() const noexcept -> float32_t;
     [[nodiscard]] auto GetSpriteBounds() const -> optional<ModelSpriteBounds>;
     [[nodiscard]] auto GetDrawRect() const noexcept -> irect32 { return _drawRect; }
     [[nodiscard]] auto GetFramePivot() const noexcept -> ipos32 { return _framePivot; }
@@ -90,12 +109,17 @@ public:
     [[nodiscard]] auto GetBonePos(hstring bone_name, vec3 local_offset = vec3 {0.0f}) const -> optional<ipos32>;
     [[nodiscard]] auto GetBonePos(hstring bone_name, vec3 local_offset, nptr<float32_t> view_depth) const -> optional<ipos32>;
     [[nodiscard]] auto GetBoneSpritePos(hstring bone_name) const -> optional<ipos32>;
+    [[nodiscard]] auto GetBoneSpriteAxes(hstring bone_name) const -> optional<ModelAxisTips>;
     [[nodiscard]] auto GetAttachPoints() const -> vector<ModelAttachPoint>;
     [[nodiscard]] auto GetParticleCpuUpdateDiagnostics() const -> CpuUpdateDiagnostics;
     [[nodiscard]] auto GetAnimDuration() const -> timespan;
     [[nodiscard]] auto GetAnimDuration(CritterStateAnim state_anim, CritterActionAnim action_anim) -> timespan;
     [[nodiscard]] auto HasBodyRotation() const { return !!_moveAnimController; }
     [[nodiscard]] auto GetMoveDirAngle() const noexcept -> float32_t { return _moveDirAngle; }
+    [[nodiscard]] auto IsMounted() const noexcept -> bool { return _mounted; }
+    [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
+    [[nodiscard]] auto GetSteerAngle() const noexcept -> float32_t { return _steerAngle; }
+    [[nodiscard]] auto GetBodyDirAngle() const noexcept -> float32_t { return _moveDirAngle + (_isMovingBack ? 180.0f : 0.0f); }
     [[nodiscard]] auto GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>;
 
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
@@ -115,19 +139,18 @@ public:
     void PrepareSpriteFramePose(bool advance_animation);
     void EvaluateFramePose();
     void FinalizeFramePose();
-    void DrawSpriteFrame();
+    void DrawSpriteFrame(ModelSpritePasses passes = ModelSpritePasses::All);
     auto PrepareSceneFrame(float32_t scale) -> bool;
     void DrawPreparedInScene(const mat44& proj);
     void DrawInScene(const mat44& proj, float32_t scale);
     void AddMoveOffset(ipos32 offset);
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
     void SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init);
+    void SetAnimationEventCallback(function<void(hstring, hstring)> anim_event);
     void RunParticle(string_view particle_name, hstring bone_name, vec3 move);
-
-    void AddAnimationCallback(ModelAnimationCallback callback);
-    void SetAnimationCallbacks(vector<ModelAnimationCallback> callbacks);
-    auto TakeAnimationCallbacks() -> vector<ModelAnimationCallback>;
-    void ClearAnimationCallbacks();
+    // A mounted model is posed and drawn by this model on its seat bone but animated by its own caller
+    auto MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>;
+    void UnmountModel(ptr<ModelInstance> mounted);
 
 private:
     struct PoseJointBinding
@@ -150,13 +173,16 @@ private:
         nptr<RenderEffect> DrawEffect {};
         unique_ptr<RenderDrawBuffer> MeshBuf;
         size_t EncapsulatedMeshCount {};
-        vector<ptr<MeshData>> Meshes {};
-        vector<uint32_t> MeshVertices {};
-        vector<uint32_t> MeshIndices {};
-        vector<int32_t> MeshAnimLayers {};
+        bool TwoSided {}; // Some batched mesh was opened by a cut, so its inner side is visible
         size_t CurBoneMatrix {};
         vector<SkinBinding> SkinBindings {};
         nptr<const MeshTexture> Textures[MODEL_MAX_TEXTURES] {};
+    };
+
+    struct ActiveCuts
+    {
+        vector<ptr<const ModelCutVolumeData>> Volumes {};
+        vector<ptr<const ModelSeverData>> Severs {};
     };
 
     auto CreateCombinedMesh() -> unique_ptr<CombinedMesh>;
@@ -164,6 +190,7 @@ private:
     auto ProjectPoint(vec3 obj_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectPointClip(vec3 obj_pos, const mat44& clip_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectWorldToSpritePos(vec3 world_pos) const -> optional<ipos32>;
+    auto ProjectWorldAxesToSprite(const mat44& world) const -> optional<ModelAxisTips>;
     void CollectAttachPoints(ptr<const ModelInstance> projector, int32_t parent_index, vector<ModelAttachPoint>& points) const;
     auto CollectActiveAnimationBounds() const -> ModelBounds3D;
     auto UnprojectPoint(vec3 win_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
@@ -176,29 +203,33 @@ private:
     auto GetWorldMatrix(uint32_t joint_index) const -> const mat44&;
     auto GetProceduralJointRotationAngle(uint32_t joint_index) const noexcept -> optional<float32_t>;
     auto FillAnimationProceduralRotations(array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS>& procedural_rotations) const -> size_t;
+    auto GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion;
+    void UpdateSteering(timespan elapsed);
+    void ApplyMountIk();
+    auto GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44;
     auto MakeRootTransformation(ipos32 pos, float32_t scale, bool direct_scene) const -> mat44;
     void GenerateCombinedMeshes();
     void InvalidateCombinedMeshes() noexcept;
-    void FillCombinedMeshes(ptr<ModelInstance> cur);
+    void CollectActiveCuts(ptr<const ModelInstance> cur, ActiveCuts& cuts) const;
+    void FillCombinedMeshes(ptr<ModelInstance> cur, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     void ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot);
-    void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer);
-    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, int32_t anim_layer);
-    void CutCombinedMeshes(ptr<const ModelInstance> cur);
-    void CutCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelCutData> cut);
+    void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
+    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided);
     void PrepareAnimationPose(timespan elapsed, ipos32 pos, float32_t scale);
     void EvaluateAnimationPose();
     void FinalizeAnimationPose();
+    void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
     [[nodiscard]] auto SetupParticle(ModelParticleSystem& model_particle) -> bool;
     auto TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> size_t;
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void PrepareFramePose(float32_t scale, bool advance_animation);
     void InvalidateSceneFrame() noexcept;
-    void DrawPosed(bool draw_particles);
+    void DrawPosed(bool draw_particles, ModelSpritePasses passes);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
     void BuildRestWorldMatrices();
-    void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled);
+    void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes);
     void DrawAllParticles();
     void RefreshSceneParticleTransforms(const mat44& proj);
     void SetAnimData(ModelAnimationData& data, bool clear);
@@ -224,7 +255,7 @@ private:
     vector<unique_ptr<CombinedMesh>> _combinedMeshes {};
     size_t _actualCombinedMeshesCount {};
     uint64_t _combinedMeshGenerationRevision {};
-    bool _disableCulling {};
+    bool _clipBelowGround {}; // A cut or sever is active, so flying parts must not draw below the ground
     vector<unique_ptr<MeshInstance>> _allMeshes {};
     vector<bool> _allMeshesDisabled {};
     ptr<ModelInformation> _modelInfo;
@@ -243,8 +274,11 @@ private:
     size_t _poseProceduralRotationCount {};
     timespan _poseElapsed {};
     timespan _posePrevTrackPos {};
-    timespan _poseNewTrackPos {};
-    bool _poseLooping {true};
+    int32_t _poseBodyEventTrack {-1};
+    int32_t _poseBodyEventAnim {-1};
+    int32_t _poseMoveEventTrack {-1};
+    int32_t _poseMoveEventAnim {-1};
+    timespan _posePrevMoveTrackPos {};
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};
@@ -261,13 +295,16 @@ private:
     float32_t _lookDirAngle {};
     float32_t _moveDirAngle {};
     float32_t _targetMoveDirAngle {};
+    float32_t _steerAngle {};
     vec3 _groundPos {};
     float32_t _animPosProc {};
     timespan _animPosTime {};
     timespan _animDuration {};
     bool _allowMeshGeneration {};
-    vector<ptr<ModelCutData>> _allCuts {};
+    vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
+    vector<ptr<const ModelSeverData>> _allSevers {};
     function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> _animInitCallback {};
+    function<void(hstring, hstring)> _animEventCallback {};
     bool _movementEnabled {};
     bool _isMoving {};
     bool _isMovingBack {};
@@ -295,7 +332,8 @@ private:
     bool _scenePoseMutated {};
     nanotime _scenePoseTime {};
     float32_t _scenePoseScale {};
-    vector<ModelAnimationCallback> _animationCallbacks {};
+    // Root scale of the latest pose: the atlas supersample, or the scale requested by a direct scene draw
+    float32_t _poseScale {1.0f};
 
     // Derived animations
     vector<unique_ptr<ModelInstance>> _children {};
@@ -306,6 +344,8 @@ private:
     vector<ModelPoseJointLink> _linkJoints {};
     ModelAnimationData _animLink {};
     bool _childChecker {};
+    bool _mounted {};
+    hstring _mountSeat {};
 };
 
 FO_END_NAMESPACE

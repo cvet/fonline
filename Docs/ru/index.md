@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"271b630970abd62fde56814620b8775a9e370d93e1b301ffd7f0277ec7c33015"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"5fddea19dad74431ab6d40a5e273f9337a357459afccf4fc868604b62c7dd05d"} -->
 # Документация движка FOnline
 
 [Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
@@ -54,6 +54,39 @@ FOnline. Она предназначена для разработчиков и�
 - [Обновление движка](how-to/migration/engine-upgrade.md) задаёт сверку полного
   диапазона ревизий, проверку совместимости, регенерацию и откат.
 
+## Ведение игрового проекта
+
+- [Жизненный цикл проекта](how-to/project/index.md) ведёт игровую команду от
+  подготовки рабочей станции через создание репозитория, настройку редактора,
+  проверки качества, непрерывную интеграцию, миграции данных, обновления движка
+  и выпуски.
+- [Подготовка рабочей станции](how-to/project/workstation-setup.md),
+  [создание игрового репозитория](how-to/project/create-repository.md) и
+  [устранение проблем настройки](troubleshooting/setup.md) охватывают первый день.
+- [Выбор бэкенда скриптов](explanation/scripting-runtime/choosing-a-backend.md),
+  [выбор представления игровых данных](explanation/entity-and-property-model/choosing-a-representation.md) и
+  [выбор способа построения предметов карты](explanation/content-pipeline/choosing-item-presentation.md)
+  помогают принять ранние проектные решения.
+- [Рабочее пространство VS Code](how-to/project/vscode-workspace.md) описывает
+  расширения FOnline Tools и отладчик AngelScript из Engine и граф задач, который
+  они читают.
+- [Проверки качества](how-to/project/quality-gates.md),
+  [тесты проекта](how-to/project/project-tests.md) и
+  [непрерывная интеграция](how-to/project/continuous-integration.md) поддерживают
+  здоровье проекта; [миграции данных](how-to/project/data-migrations.md),
+  [версии и выпуски](how-to/project/versioning-and-releases.md) и
+  [файлы журналов среды выполнения и инструментов](reference/runtime/log-files.md)
+  охватывают изменения и эксплуатацию.
+- [Сопровождение с ИИ-агентами](how-to/project/ai-assisted-maintenance.md) —
+  необязательный шаблон для команд, работающих с ИИ-агентами для разработки.
+
+## Создание игровых механик
+
+- [Создание игровых механик](how-to/mechanics/index.md) — набор рецептов по
+  задачам (постоянное состояние персонажа, проверяемые действия, временные
+  эффекты, переживающие перезапуск, транзакции cover), каждый подкреплён
+  проверенным модулем в `Examples/MechanicsSandbox`.
+
 ## Создание контента
 
 - [Формат прототипов](how-to/content/prototype-format.md)
@@ -62,6 +95,8 @@ FOnline. Она предназначена для разработчиков и�
   [анимация моделей](how-to/content/model-animation.md)
 - [Форматы изображений и спрайтов](how-to/content/image-format.md) и
   [корневое движение спрайтов](how-to/content/sprite-root-motion.md)
+- [Выбор способа построения предметов карты](explanation/content-pipeline/choosing-item-presentation.md)
+  сравнивает предметы без геометрии спрайта и с ней
 - [Текст и локализация](how-to/content/text-and-localization.md)
 - [Формат эффектов](how-to/content/effect-format.md)
 - [Формат и runtime частиц](how-to/content/particle-format.md)
@@ -113,10 +148,10 @@ FOnline. Она предназначена для разработчиков и�
   [отладка](troubleshooting/debugging.md) и
   [профилирование](how-to/quality/profiling.md) помогают выбрать достаточные
   доказательства для изменения.
-- [Протокол AiControl](how-to/ai-control-protocol.md) и
-  [исполняемый пример протокола](../../Examples/AiControlSample/README.ru.md)
-  определяют нейтральный к проекту транспорт автоматизации и его границу
-  безопасности.
+- [Agent Protocol](how-to/agent-protocol.md),
+  [исполняемый пример протокола](../../Examples/AgentSample/README.ru.md) и
+  [MCP gateway](how-to/project/agent-mcp.md) определяют интерфейс агентов
+  движка для автоматизации и ИИ-клиентов и его границу безопасности.
 
 ## Справочники
 

@@ -3,6 +3,8 @@
 
 #include "UpdateDescriptor.h"
 
+#include "ResourceDefaults.h"
+
 FO_BEGIN_NAMESPACE
 
 void WriteUpdateDescriptor(vector<uint8_t>& desc, const_span<UpdateDescriptorEntry> entries)
@@ -72,7 +74,7 @@ auto ReadUpdateDescriptor(const_span<uint8_t> desc) -> vector<UpdateDescriptorEn
         // A resource entry names a full base; its patch is the client's own and never travels as a file
         bool is_resource {entry.Target == UpdateFileTarget::ClientResources};
         FO_VERIFY_AND_THROW(is_resource == entry.PackHeader.has_value(), "Update target/header mismatch", entry.Name);
-        FO_VERIFY_AND_THROW(!is_resource || (entry.Name.ends_with(".fores") && !entry.Name.ends_with(".patch.fores")), "Update resource entry is not a base pack", entry.Name);
+        FO_VERIFY_AND_THROW(!is_resource || (entry.Name.ends_with(ResourceSuffixes::Fores) && !entry.Name.ends_with(ResourceSuffixes::PatchFores)), "Update resource entry is not a base pack", entry.Name);
         entries.emplace_back(std::move(entry));
     }
 

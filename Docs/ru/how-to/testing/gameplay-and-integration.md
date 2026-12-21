@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/testing/gameplay-and-integration.html
 ---
 
 # Gameplay- и integration-тестирование
-<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"2cd0aa61a8e5ed82840b3fb12048aa4da44a0880a231bd577f713965cbc3d271"} -->
+<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"a4c0d90a66a54b654f538579e00c614653882694143eece657eb30ef091f1ce9"} -->
 > Документация принадлежит движку. Руководство задает переиспользуемые правила
 > выбора test boundary, детерминированных fixtures, process runner, markers,
 > deadline, cleanup и evidence для игр на FOnline.
@@ -32,11 +32,14 @@ Native Catch2 targets, sanitizers и coverage описаны в
 
 Используйте boundary-based test selection и запускайте проверки narrow-first,
 чтобы первый отказ давал focused failure location. Для process smoke объявляйте
-`ready_marker`, упорядоченные `required_markers`, `forbidden_markers` и единый
-deadline; всегда сохраняйте command lines, logs, причины завершения и результаты
-cleanup. Engine владеет этим контрактом runner. Встраивающий проект владеет
+`ready_marker`, `required_markers` (каждый должен появиться в выводе процесса;
+их порядок не проверяется), `forbidden_markers` и единый deadline; всегда
+сохраняйте command lines, logs, причины завершения и результаты cleanup.
+Engine владеет этим контрактом runner. Встраивающий проект владеет
 своими script test registration API, каталогом fixtures, gameplay assertions,
-acceptance thresholds, accounts, databases, scenes и release lanes.
+acceptance thresholds, accounts, databases, scenes и release lanes;
+[Шаблон обвязки скриптовых тестов](../project/script-test-harness.md) даёт ему
+копируемую обвязку для обоих скриптовых backends, которая отчитывается через этот runner.
 
 ## Выберите минимальную владеющую границу
 
@@ -216,12 +219,12 @@ Project-specific orchestration является evidence, а не Engine API. Pr
 продвигается в движок только с Engine-owned implementation, deterministic tests,
 independent guide и real public example.
 
-AiControl/MCP adapter может дать semantic observations/actions внутри project
-smoke, но не заменяет deadline, cleanup, marker и report contracts runner-а.
-Endpoint schemas и gameplay tools остаются проектными; общий wire lifecycle
-описан в [протоколе AiControl](../ai-control-protocol.md). Protocol-only Python
-sample не доказывает, что native FOnline client выполнил command или game server
-применил normal authority.
+Agent host или его MCP gateway может дать semantic observations/actions внутри
+project smoke, но не заменяет deadline, cleanup, marker и report contracts
+runner-а. Словари tools и gameplay tools остаются проектными; общий
+wire-протокол и operation lifecycle описаны в [Agent Protocol](../agent-protocol.md).
+Protocol-only Python sample не доказывает, что приложение FOnline выполнило tool
+или game server применил normal authority.
 
 ## Проверенные исходные пути
 

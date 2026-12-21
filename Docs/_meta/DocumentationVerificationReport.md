@@ -1,5 +1,65 @@
 # Documentation Verification Report
 
+## 2026-12-21 - Integrate client workers with master 240
+
+Merge published client-worker tip `ce474e57f3233cc9abe7100076de3900d5d33bb6`
+with published master `a7377f3e635c19ace0d6c3e759fea7a8afbbcaac`
+(`2026.1.240-dev`). Audit all 108 incoming commits and reconcile native sources,
+tests, structured contracts, generated models and paired translations. The
+worker module `Source/Client/SpriteGeometry` becomes `PreparedSpriteGeometry`
+beside master's common sprite geometry. Worker preparation skips direction-keyed
+geometry sprites, and lazily rasterized TrueType glyphs are filled on the owner
+thread before layout packets. The static-map prefetch window now follows
+master's time-sliced loading: each step opens its own windows and discards
+preparations it did not consume. The branch's `Current` changelog entry moves
+into the new `Current` entry; the next version is `2026.1.241-dev`, the native
+inventory has 2674 symbols and the runtime marker stays at master's `0 0 99`.
+
+The exception-safety baseline is reclassified for the merged sources: 21 removed
+rows are pruned, the new and markerless functions are classified, and changed
+bodies are accepted after review. The review found that the `ProtoBaker` task
+guard was declared before the locals its tasks capture; it now follows them.
+Three new review notes stay as warnings: `ModelSprite::PrepareUpdate`,
+`WorkScheduler::RunBatch` and `Vulkan_Texture::GetTextureRegion`.
+
+Description translations are 5622/5622 current and required document
+translations 238/238. Documentation preparation passes with the retrieval
+evaluation at 36 tasks and 100% success; validation passes 484 Markdown entries.
+The contract comparison against master passes 23 changes across 17 domains with
+3 exact dispositions and none missing. The version check, every example config,
+the native module, layout, comment, allocator, smart-pointer, sync-scope and
+exception-safety audits, the script-binding and AngelScript hygiene checks,
+Markdown links and `format-source` pass. The Windows `LF_UnitTests` run passes
+1334 test cases with 6 skips. Under a concurrent runtime build, the wall-clock
+recovery check in `ModelAnimationUsesProjectLocomotionAndFrozenPose` and the
+UDP updater ping check failed; both pass alone and in the full run on an idle host.
+
+Scope: pages, generated references, description translations, contract dispositions and the change notes for the Engine change that removes critter actions, the life condition, `CritterItemSlot::Main`, global-map trip ids, day time, `Item.PicInv` and `Item.NoHighlight`, the distance tiers, the mini-map and 33 `EngineInfoMessage` values. The global map becomes a neutral off-map group, and the change adds observer remote calls, `Item.IsPublic`, `Game.OnCritterItemMoved`, `Critter.FadeUp`, `Map.GetCrittersAtScreenPos` and the reduced extension-call form of the Managed sync-cover analyzer. Baseline `919bc9f0c51e3c238e7051100f5ca0cd2152e678` (`2026.1.206-dev`) plus the uncommitted Engine source change; the update is `2026.1.207-dev` and advances the compatibility marker from `0 0 97` to `0 0 98`.
+
+Sources: the uncommitted diff of `Source/Common` (`Common.h`, `EngineBase`, `Entity.h`, `EntityProperties.h`, `Movement.h`), `Source/Server` (`Critter`, `CritterManager`, `EntityManager`, `MapManager`, `Player`, `Server`), `Source/Client` (`Client`, `CritterView`, `CritterHexView`, `MapView`), the server and client script methods, the AngelScript and Managed remote-call bindings, `ManagedScriptBaker.cpp`, `Mapper.cpp` and the Managed analyzer sources.
+
+Updated: the server and client runtime, networking, entity model, maps and movement, rendering, exception-safety, testing, lifecycle, Managed C#, remote-call, map-format and interactive Mapper pages in both locales, the sync-cover page, the equip-slot and long-action recipes, the changelog `Current` entry with an exhaustive migration record, the `image-format` marker anchor (`0 0 98`), 179 contract dispositions, the Russian description catalog (133 obsolete locators removed, 33 descriptions refreshed and 14 added), and the generated API, prototype-format, map-format, image-format, model-format and public contract references. The networking, maps and movement and changelog pages keep the baseline's own changes beside this update; the baseline's `Unreleased` notes for mounted riders and steering bones moved into the dated `Current` entry, because this version is the first to ship them. The client runtime page had described condition-based 3D idle freezing that the source no longer implemented; it now describes the `OnCritterAnimationPlaybackInit` selection.
+
+Checks: `docs_engine_version.py --write-next` against the fetched baseline wrote `2026.1.207-dev`, and `--check` passes; `docs_prepare.py` passes with 5356 of 5356 generated descriptions current and the retrieval evaluation at 36 tasks, 83 checks and 100% success; `docs_validate.py` passes (456 Markdown entries) and `tests/test_docs_validate.py` passes 53 tests; `docs_contract_diff.py --baseline-git-ref HEAD --enforce` passes with 221 changes, 179 required dispositions and none missing; the other documentation tool tests, `test_engine_version.py`, `mechanics_recipes.py --check` and `git diff --check` pass, except `test_docs_model_format.py`: the baseline already fails it because it expects 33 token groups and 60 parser tokens, while the baseline's IK tokens give 37 and 64. Open: that test expectation, and a recapture of the `mapper-particle-preview` screenshot because the Mapper Controls window lost its time row and buttons. Outside the documentation pass, the change itself was checked with native builds of every Last Frontier role, the unit tests, a rebake and the Last Frontier gameplay suite.
+
+## 2026-11-25 - TrueType-only client text
+
+Replace the bitmap-font runtime (`.fofnt` loader, binary BMFont loader, bind-time
+scaling, the path overload of `Game.BindFont`, the updater font path, and the
+RawCopy font-image dependency) with TrueType faces only. The Engine binds
+`Fonts/FOnline-Regular.ttf` from the Embedded pack at pixel size 10 on startup,
+renders `COLR` v0 color faces with their own colors, and converts authored
+bitmap fonts to faces with `BuildTools/bitmap_font_to_ttf.py`.
+
+Rewrite `FontFormatInterface.json` and `docs_font_format.py` around the TrueType
+contract: the FOFNT and BMFont collections and pages are removed, authoring rules
+and a default-font, colored-face, and converter derivation are added, and the
+model now holds 45 entries over seven pages. The font guide, both locales, the
+generated references, `Baking.RawCopyFileExtensions` (now `ttf ogv json ini`),
+and the `FO_EMBEDDED_DATA_CAPACITY` default (400000) are reconciled. The
+converter has a unit test that also proves the committed faces equal a fresh
+conversion. Native builds and visible text checks are separate gates.
+
 ## 2026-11-22 - Integrate client workers with master 129
 
 Merge published client-worker tip `dc4f144ecb26162f369a676506dd5c150d32078d`
@@ -22,6 +82,29 @@ against the old feature tip passes 383 changes across 17 domains with 19 exact
 dispositions and none missing. The first native build stops in the unmerged embedding
 project on the documented `Baking.CacheResources` to `Common.CachePath`
 migration; final native verification belongs after the project merge.
+
+## 2026-11-19 - Validate the BSON pointer checks with MSVC
+
+- MSVC 19.52.37029.0 reproduced the three C4047 errors from the Windows server validation job with `/we4047`. With the explicit conditions, all 29 BSON translation units compiled and the static library linked. A Windows executable linked to the library passed the regular BSON regex and UTF-8 checks under Wine.
+- The changes retain the three existing non-null checks and leave BSON validation semantics and project compatibility unchanged. The embedding Windows server workflow remains a separate integration check.
+
+## 2026-11-19 - Reconcile the stop-movement regression fixture
+
+- Audited `2e4e72e4c69cef85637017dce96918e400281ff3..ee6b3e3031aacf404537fbe32a7367a591f70dbe`. The only source change is in `Source/Tests/Test_AngelScriptEntityLifecycle.cpp`. The fixture waits for a real movement step and gives the stop request a window before the next background tick.
+- The published fixture matches the isolated native test candidate byte for byte. Its full Release unit suite passed 1,037 tests with four skipped. The focused stop-movement scenario also passed with an injected delay in the observer thread.
+- The historical update validator reported the missing minor increment at `ee6b3e3031`. The published `e033352195` advances to `2026.1.129-dev` and documents particle prewarm in both locales. The stop-movement fixture already present in master changes no runtime API, ABI, compatibility marker or resource schema.
+
+## 2026-11-07 - Project lifecycle documentation section and defect fixes
+
+Scope: a game-team lifecycle section (`Docs/en/how-to/project/`, Russian mirror) built from three source audits (Engine documentation coverage, Last Frontier practices, TLA practices) recorded in [the project lifecycle plan](ProjectLifecycleDocumentationPlan.md), followed by the owner-authorized fix of every defect those audits found, and a list of extraction candidates in the same plan.
+
+Sources: Engine `BuildTools/` (`buildtools.py`, `Init.cmake`, `cmake/**`, `fonline-tools`, `angelscript-debugger`, wrapper scripts, `docs_*.py`), `Source/Common/Settings.inc`, `Source/Frontend/ApplicationInit.cpp`, the five `Examples/*` projects, and the pinned external-project snapshots.
+
+Added: fifteen English pages with Russian mirrors (lifecycle hub, workstation setup, repository creation, VS Code workspace, quality gates, project tests, continuous integration, data migrations, versioning and releases, optional AI-assisted maintenance, setup troubleshooting, runtime log files, backend choice, data-representation choice, extension maintenance), an extended upgrade guide, six external-project evidence records (38 records: 28 promoted, 6 boundary-owned, 1 promotion-candidate, 3 project-owned), three AI-evaluation tasks (31 tasks, 73 retrieval checks, 103 answer checks), `find-python` wrappers, and tests for the new option-name, host-feature, JSONC and attach-target behavior.
+
+Fixed (see the changelog entry for `2026.1.113-dev` for the migration steps): the removed `FO_MONO_SCRIPTING` in the examples and the silent acceptance of any option name by `SetOption`/`SetOptionValues`; preset schema 8 under a CMake 3.22 minimum; the First Headless Project tutorial and the missing `Engine` link; `prepare-*-workspace` wrappers that dropped or mis-forwarded feature names, host features that mapped to nothing, and a host check that accepted Python 2; FOnline Tools strict JSON parsing, stale hotkey cache, failing typecheck and stale `out/`; the debugger `processId` filter, missing test script and dead `lint` script; AngelScript setting names with the removed `Script.` prefix; the updater `CompatibilityVersion` statement; the unit-test log location and the dead `RunAndLog.cmake`; `RecursiveInput`, `*.fodlg`, `showcase-display-packages`; `Entity`/`EntityHolder` rule kinds; the `.foinfo` extension rule; the unknown-setting statements; the standalone native sample false positive in the layout check; CMake messages that lost semicolons; the raw `git rev-parse` error before a first commit; the `+`-prefixed directory arguments in `ApplicationInit.cpp`; and two provenance and settings-resolution tests that failed on a clean `HEAD`.
+
+Checks: `docs_prepare.py` and `docs_validate.py` pass (430 Markdown entries); `docs_snippets.py --external` passes 431/431 normative fences with 269 external-parser checks; complete EN/RU parity holds at 211 pairs; `docs_contract_diff.py --baseline-git-ref HEAD --enforce` passes (3 changes, 0 required dispositions); `docs_engine_version.py --check` passes for `2026.1.113-dev`; `docs_external_evidence.py --verify-sources` passes. The generated models were regenerated: several had been stale before this work because source line numbers moved when the SPDX header commit landed. A fresh Windows CMake configure of `Examples/MinimalProject` reproduced the documented missing-`Engine` error; the new option diagnostics were exercised in scratch CMake projects. Not performed: a full configure, bake or build of any example, a native compile of the `ApplicationInit.cpp` change, anything on Linux or macOS, a real VS Code window, the rendered Jekyll site and browser gates.
 
 ## 2026-11-02 - Preserve Vulkan frame uniforms across repeated draws
 
@@ -53,6 +136,7 @@ validation passed for 415 Markdown entries. The original accepted application
 binaries were preserved. Ordinary GUI behavior, other hardware backends and
 platforms still require their own qualification; transient CRT effects are not
 disabled or accepted as proof of a threading defect.
+
 ## 2026-11-03 - Image importer and input simulation update 101
 
 Prepare `2026.1.101-dev` from published master

@@ -5,7 +5,7 @@ locale: ru
 document_id: client-multithreading
 permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 ---
-<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"e4acca90aecea6748709c4f0b393b95de958151a42f3dcc4e90c82b2fa2739e7"} -->
+<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"b69faa714de5528417aec25e4d268f0c4ea334a47fa5e1372e8b878550471254"} -->
 
 # Необязательная многопоточность клиента
 
@@ -13,7 +13,7 @@ permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 
 - `Source/Client/WorkScheduler.h` и `Source/Client/WorkScheduler.cpp`
 - `Source/Client/Client.cpp`, `SpriteManager.cpp`, `ModelSprites.cpp` и `ModelInstance.cpp`
-- `Source/Client/FontManager.h`, `FontManager.cpp` и `Source/Tests/Test_FontLayout.cpp`
+- `Source/Client/FontManager.h`, `FontManager.cpp`, `FontRasterizer.cpp` и `Source/Tests/Test_FontLayout.cpp`
 - `Source/Client/MapLightCalculation.h`, `MapLightCalculation.cpp`, `MapView.cpp`, `FogOfWar.h` и `FogOfWar.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Client/ParticleRuntime.cpp`, `VisualParticles.cpp`, `SparkExtension.cpp` и `EffekseerExtension.cpp`
@@ -23,7 +23,7 @@ permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 
 Многопоточность клиента — параметр запуска, а не сборки. Один бинарник поддерживает оба режима: `Client.Multithreading=False` оставляет работу на потоке приложения, `True` разрешает движку запустить дополнительные CPU-потоки. Число потоков движок выбирает по машине при создании клиента. Настройки фиксированного числа потоков, макроса `FO_ENABLE_CLIENT_MULTITHREADING` и отдельного артефакта нет: оба режима должны сравниваться на одной машине с одинаковыми ресурсами.
 
-Реализованы [WorkScheduler](../../../../Source/Client/WorkScheduler.h) с ограниченными синхронными пакетами и владеющими фоновыми задачами на постоянных потоках каждого `ClientEngine`, разделение обновления спрайтов в [SpriteManager](../../../../Source/Client/SpriteManager.cpp) и фазы prepare / evaluate / finalize в [ModelInstance](../../../../Source/Client/ModelInstance.cpp). Workers выполняют вычисление анимационных поз и пакетную геометрию спрайтов/глифов через `SpriteGeometry`, а [FontManager](../../../../Source/Client/FontManager.cpp) подготавливает чистую компоновку измерения и рисования с публикацией кеша только владельцем.
+Реализованы [WorkScheduler](../../../../Source/Client/WorkScheduler.h) с ограниченными синхронными пакетами и владеющими фоновыми задачами на постоянных потоках каждого `ClientEngine`, разделение обновления спрайтов в [SpriteManager](../../../../Source/Client/SpriteManager.cpp) и фазы prepare / evaluate / finalize в [ModelInstance](../../../../Source/Client/ModelInstance.cpp). Workers выполняют вычисление анимационных поз и пакетную геометрию спрайтов/глифов через [PreparedSpriteGeometry](../../../../Source/Client/PreparedSpriteGeometry.cpp), а [FontManager](../../../../Source/Client/FontManager.cpp) подготавливает чистую компоновку измерения и рисования с публикацией кеша только владельцем.
 
 [ResourcePreparation](../../../../Source/Client/ResourcePreparation.h) владеет входами и результатами CPU-декодирования; чтение ресурсов и публикация остаются на потоке владельца, а просмотр следующих статических записей карты ограничен окном.
 
@@ -92,7 +92,7 @@ else {
 
 ## Пакеты компоновки текста
 
-`FontManager::PrepareTextLayouts` подготавливает измерение и окончательный формат рисования в двух синхронных фазах. Каждый worker владеет одним `FontFormatInfo` и читает неизменяемые метрики выбранного шрифта; ему не передаются клиент, сущность, кеш или renderer. Главный поток объединяет одинаковые ключи, обновляет использование кеша, применяет brightness и публикует завершённые форматы после каждого барьера. Форматы рисования используют измеренный размер и фактический цвет, сохраняя раздельные ключи кеша измерения/рисования.
+`FontManager::PrepareTextLayouts` подготавливает измерение и окончательный формат рисования в двух синхронных фазах. Каждый worker владеет одним `FontFormatInfo` и читает неизменяемые метрики выбранного шрифта; ему не передаются клиент, сущность, кеш или renderer. Глифы растеризуются при первом использовании, поэтому поток приложения до начала фазы растеризует недостающие буквы всех ожидающих текстов, и workers только читают шрифт. Кернинг workers по-прежнему запрашивают у FreeType; каждый face сериализует свои запросы глифов, метрик, кернинга и растеризации собственным mutex (`FontFace::Impl::FaceLocker` в `FontRasterizer.cpp`). Главный поток объединяет одинаковые ключи, обновляет использование кеша, применяет brightness и публикует завершённые форматы после каждого барьера. Форматы рисования используют измеренный размер и фактический цвет, сохраняя раздельные ключи кеша измерения/рисования.
 
 Прогретый кеш не создаёт заданий. Предварительный минимум — 32 уникальных промаха и не менее 16 элементов на chunk. `Game.CanPrepareTextLayoutsInParallel()` сообщает о наличии workers, а `Game.PrepareTextLayouts` поддерживает и явные serial вызовы. Скрипты потребителя сохраняют прямой путь без пакетных списков при отсутствии workers. Замена шрифта очищает кеш; подготовленный результат не открывает native cache borrow. См. [пакетную подготовку](../../how-to/content/font-format.md#пакетная-подготовка).
 
@@ -180,7 +180,7 @@ Ozz пишет в буферы конкретной pose: sampling contexts, tra
 
 Без workers draw-вызовы исполняют kernel напрямую, без очередей и удержания mesh owners. При наличии workers `Render.ParallelSpriteGeometryMinCount` выбирает параллельное выполнение во время drain (порог ограничен снизу двумя командами); меньшие очереди исполняет владелец. Начальное значение 128 команд предварительное и требует замеров нагрузок. Минимальный chunk scheduler равен половине порога, не меньше одной команды. Многопоточность по умолчанию выключена.
 
-`SpriteGeometryBatch` — owner-зона Tracy для непустых очередей геометрии. Вложенный `WorkScheduler::RunBatch` получает имя `SpriteGeometry`; существующие metadata и зоны join/wait/chunk scheduler не меняются. Зон на каждый quad или glyph нет. `Test_SpriteGeometry.cpp` проверяет реальные sprite/font вызовы, вручную рассчитанную геометрию, равенство worker/direct, время жизни кадра/mesh, границы выхода и восстановление после ошибки. Эти тесты не доказывают ускорение кадров или визуальную пригодность renderer/backend.
+`SpriteGeometryBatch` — owner-зона Tracy для непустых очередей геометрии. Вложенный `WorkScheduler::RunBatch` получает имя `SpriteGeometry`; существующие metadata и зоны join/wait/chunk scheduler не меняются. Зон на каждый quad или glyph нет. `Test_PreparedSpriteGeometry.cpp` проверяет реальные sprite/font вызовы, вручную рассчитанную геометрию, равенство worker/direct, время жизни кадра/mesh, границы выхода и восстановление после ошибки. Эти тесты не доказывают ускорение кадров или визуальную пригодность renderer/backend.
 
 ## Что остаётся у владельца
 
@@ -191,8 +191,8 @@ Ozz пишет в буферы конкретной pose: sampling contexts, tra
 | Публикация света и тумана | Поля карты, владение источниками, счётчики видимости/global, заимствования смещений и переходы тумана остаются у владельца; workers вычисляют пассивные отметки и геометрию. |
 | Владение частицами | Loading, transforms, prewarm, неподдерживаемая simulation, lifecycle общего manager, создание детей и рисование остаются у владельца; workers используют только описанные выше проверенные kernels. |
 | Сеть | Stream decompression хранит состояние и порядок, handlers меняют сущности. Нужна упорядоченная передача bytes, а не parallel loop. |
-| Чтение и публикация ресурсов | Владелец читает bytes и публикует factories, cache, atlas и GPU. Workers `ResourcePreparation` только разбирают owned bytes; [лимиты и lifetime](../../how-to/content/image-format.md#ограниченная-cpu-подготовка-ресурсов) описаны отдельно. |
-| Скрипты, рендерер, GPU | По контракту имеют одного владельца. Конкурентные C# callbacks и render thread вне этой функции. Маска попадания модели уже приходит через [неблокирующее чтение текстуры](../rendering/index.md#reading-a-texture-back), поэтому picking не создаёт прежнюю синхронную остановку будущего render thread. |
+| Чтение и публикация ресурсов | Владелец читает bytes и публикует factories, cache, atlas и GPU. Workers `ResourcePreparation` только разбирают owned bytes. `PrefetchSpriteResource` пропускает спрайт, метаданные которого объявляют геометрию спрайта: такой спрайт декодирует только запрошенное направление на потоке владельца; [лимиты и lifetime](../../how-to/content/image-format.md#ограниченная-cpu-подготовка-ресурсов) описаны отдельно. |
+| Скрипты, рендерер, GPU | По контракту имеют одного владельца. Конкурентные C# callbacks и render thread вне этой функции. Маска попадания модели уже приходит через [неблокирующее чтение текстуры](../rendering/index.md#чтение-текстуры-на-cpu), поэтому picking не создаёт прежнюю синхронную остановку будущего render thread. |
 
 SDL требует основной поток для [SDL_PollEvent](https://wiki.libsdl.org/SDL3/SDL_PollEvent) и [SDL_GL_MakeCurrent](https://wiki.libsdl.org/SDL3/SDL_GL_MakeCurrent); переносимый renderer остаётся там независимо от CPU workers.
 

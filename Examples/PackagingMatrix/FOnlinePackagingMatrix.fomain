@@ -6,7 +6,9 @@ Common.GameName = FOnline Packaging Matrix
 Common.GameVersion = 0.1.0
 Common.AsyncLogWrite = False
 Common.NonInteractive = False
-Common.SecretSettingTokens = secret token password apikey
+Common.FatalOnReportedError = False
+Common.ReportedErrorDialog = True
+Common.SecretSettingTokens = secret token password apikey dbstorage
 Common.ResourcesPath = Resources
 Common.CachePath = Cache
 Common.PlatformBinariesPath = PlatformBinaries
@@ -36,10 +38,22 @@ ManagedScript.AnalyzerPackages =
 ManagedScript.AdditionalFiles =
 ManagedScript.AnalysisLevel =
 ManagedScript.AnalysisMode =
+ManagedScript.DisableAnalyzers = False
+ManagedScript.ClientDebugSymbols = True
+ManagedScript.DefineConstants =
 ManagedScript.BakerDryRun = False
 ManagedScript.PatchPointWeaver =
 ManagedScript.ServerPatchesEnabled = False
 ManagedScript.ClientPatchesEnabled = False
+
+# NativeScript
+NativeScript.OverrunReportTime = 0
+NativeScript.CMake =
+NativeScript.ConfigureArgs =
+NativeScript.BuildConfig = RelWithDebInfo
+NativeScript.GeneratedDir =
+NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk
+NativeScript.PrebuiltDir =
 
 # Network
 Network.ServerPort = 4020
@@ -48,7 +62,8 @@ Network.NetBufferSize = 4096
 Network.UdpPortOffset = 0
 Network.UdpPacketSize = 1200
 Network.UdpWindowSize = 65536
-Network.UdpResendTimeout = 150
+Network.UdpResendMargin = 150
+Network.UdpMaxResendTimeout = 5000
 Network.UdpConnectRetry = 500
 Network.UdpConnectTimeout = 4000
 Network.UdpSendUpdateInterval = 16
@@ -75,25 +90,28 @@ ServerNetwork.EnableUdp = False
 ServerNetwork.RejectUdpConnections = False
 ServerNetwork.UpdateFilesInMemory = False
 ServerNetwork.ClientPingTime = 10000
-ServerNetwork.InactivityDisconnectTime = 0
-ServerNetwork.LoginTimeout = 0
+ServerNetwork.InactivityDisconnectTime = 60000
+ServerNetwork.HandshakeTimeout = 15000
+ServerNetwork.LoginTimeout = 300000
 ServerNetwork.MaxMessageSize = 1048576
 ServerNetwork.MaxBufferedInputSize = 4194304
 ServerNetwork.MaxRemoteCallPayloadSize = 1048576
+ServerNetwork.MaxPropertyDataSize = 8
 ServerNetwork.MaxMessagesPerProcessPass = 256
 ServerNetwork.RemoteCallWarningTimeMs = 1000
 ServerNetwork.RemoteCallDisconnectTimeMs = 30000
 ServerNetwork.RemoteCallWarningIntervalMs = 10000
 ServerNetwork.MaxPendingRemoteCalls = 256
 ServerNetwork.MaxUdpReorderAhead = 1024
-ServerNetwork.MaxConnections = 0
-ServerNetwork.MaxPlayers = 0
-ServerNetwork.NewConnectionRatePerSec = 0
+ServerNetwork.MaxConnections = 1000
+ServerNetwork.MaxPreLoginConnections = 100
+ServerNetwork.MaxPlayers = 900
+ServerNetwork.NewConnectionRatePerSec = 20
 ServerNetwork.ListenRetryTime = 30000
 ServerNetwork.ListenRetryDelay = 500
 ServerNetwork.WssPrivateKey =
 ServerNetwork.WssCertificate =
-ServerNetwork.ChannelSecretKey =
+ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/PackageSmokeChannel.key}
 
 # ClientNetwork
 ClientNetwork.ServerHost = 127.0.0.1
@@ -108,7 +126,7 @@ ClientNetwork.ProxyPort = 8080
 ClientNetwork.ProxyUser =
 ClientNetwork.ProxyPass =
 ClientNetwork.DebugNet = False
-ClientNetwork.ChannelServerKeys =
+ClientNetwork.ChannelServerKeys = $FILE{Workspace/PackageSmokeChannel.pub}
 
 # Audio
 Audio.DisableAudio = True
@@ -122,6 +140,8 @@ View.ScreenWidth = 1024
 View.ScreenHeight = 768
 View.HideNativeCursor = False
 View.FadingDuration = 1000
+View.DepartedMapRetainTime = 0
+View.MapArrivalFrameBudget = 0
 View.MapZoomEnabled = False
 View.MapDirectDraw = False
 View.MapRenderTargetScale = 1.0f
@@ -151,8 +171,8 @@ SpriteMesh.MaxTriangles = 4096
 SpriteMesh.AreaSavingsWeight = 32.0f
 
 # Animation
-Animation.PreviewStateAnim = CritterStateAnim::None
-Animation.PreviewActionAnim = CritterActionAnim::None
+Animation.PreviewStateAnim = 0
+Animation.PreviewActionAnim = 0
 
 # Render
 Render.Animation3dSmoothTime = 150
@@ -186,6 +206,7 @@ Render.ModelProjFactor = 40.0f
 Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
 Render.ModelDirectDraw = False
+Render.ModelShadowBlur = 0.0f
 Render.ParallelSpriteUpdateMinCount = 4
 Render.ParallelSpriteGeometryMinCount = 128
 Render.MapMaxElevation = 4096
@@ -195,6 +216,7 @@ Render.EggTransparencyTransitionFactor = 0.9f
 Render.AtlasLinearFiltration = False
 Render.DefaultParticleDrawWidth = 128
 Render.DefaultParticleDrawHeight = 128
+Render.ParticleWindResponses =
 Render.RecreateClientOnError = False
 Render.ImGuiColorStyle =
 Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx
@@ -244,15 +266,19 @@ Baking.SingleThreadBaking = False
 Baking.IgnoreMissingBakerWarning = False
 Baking.PrebakeOnStartup = True
 Baking.IgnoreInputDirs =
+Baking.ExcludeContent =
 Baking.PreciseModelBounds = False
 Baking.ModelAttachmentMinExtent = 0.01f
 Baking.ModelAttachmentMaxExtent = 50.0f
-Baking.RawCopyFileExtensions = fofnt bmfc fnt acm ogg wav ogv json ini
+Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
+Baking.FootprintCoverage = 50
 Baking.AudioVorbisQuality = 0.5f
 Baking.Direct3DLevel9Shaders = False
 Baking.ProtoFileExtensions = fopro fomap
 Baking.AllowRepeatedProtoParents = True
 Baking.BakeLanguages = engl
+Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
+Baking.ClientTextCollections =
 Baking.BakeOutput = Baking
 Baking.ResourcePackCompressLevel = 1
 Baking.ResourcePackMinCompressGain = 5
@@ -285,6 +311,24 @@ DataBase.JsonIndent = 4
 DataBase.MongoEscapeChar = :
 DataBase.CustomCollections =
 
+# Agent
+Agent.Enabled = False
+Agent.Host = 127.0.0.1
+Agent.Port = 0
+Agent.PortStride = 1
+Agent.EmbeddedIndex = 0
+Agent.EndpointDir =
+Agent.Tokens =
+Agent.Scopes = observe control develop operate
+Agent.AuditFile =
+Agent.AuditEveryCall = False
+Agent.OperateCallsPerMinute = 30
+Agent.MaxConnections = 4
+Agent.MaxQueuedOperations = 64
+Agent.MaxRunningOperations = 32
+Agent.MaxEvents = 2048
+Agent.ReportFile =
+
 # Input
 Input.DisableGamepad = False
 Input.ConsoleHistorySize = 100
@@ -297,12 +341,14 @@ Mapper.ParticlePreviewEffect =
 Mapper.ParticlePreviewSeed = 0
 Mapper.ParticlePreviewScale = 1.0f
 Mapper.ParticlePreviewPrewarm = False
+Mapper.SparkEditorSource =
 
 # Client
 Client.UpdaterInfoDelay = 1000
 Client.UpdaterInfoPos = 0
 Client.DefaultSplash =
 Client.DefaultSplashPack =
+Client.UpdaterSplashLayout = Fit
 Client.ClientPropertiesPackData = True
 Client.ForceEmbeddedRuntime = False
 Client.Multithreading = False
@@ -358,12 +404,7 @@ ServerNetwork.DisableNetworking = False
 Name = Metadata
 InputDirs = Scripts
 IncludePatterns = *
-Bakers = Metadata
-
-[ResourcePack]
-Name = Configs
-Bakers = Config
-ServerOnly = True
+Bakers = Metadata Config ClientConfig
 
 [ResourcePack]
 Name = Scripts

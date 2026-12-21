@@ -64,6 +64,7 @@ namespace ClientEngineTests
                 "Flush_Fog",
 #if FO_ENABLE_3D
                 "3D_Skinned",
+                "ModelShadow_Blur",
 #endif
 #if FO_EFFEKSEER_PARTICLES
                 "Particles_ColorMulAtlas",
@@ -92,6 +93,9 @@ namespace ClientEngineTests
 #endif
 #if FO_MANAGED_SCRIPTING
         expected.emplace_back(logging::type::info, "No Managed assemblies found for target 'Client', skip");
+#endif
+#if FO_NATIVE_SCRIPTING
+        expected.emplace_back(logging::type::info, "Native scripting: no Client library baked");
 #endif
 
         vector<pair<logging::type, string>> observed;
@@ -144,6 +148,8 @@ namespace ClientEngineTests
         size_t StartIndex {};
         optional<size_t> IndicesToDraw {};
         nptr<const RenderTexture> CustomTexture {};
+        nptr<const RenderTexture> MainTexture {};
+        bool BlendingDisabled {};
     };
 
     inline auto MakeRecordingQuadEffectLoader() -> RenderEffectLoader
@@ -177,6 +183,8 @@ namespace ClientEngineTests
             draw.StartIndex = start_index;
             draw.IndicesToDraw = indices_to_draw;
             draw.CustomTexture = custom_tex;
+            draw.MainTexture = MainTex;
+            draw.BlendingDisabled = DisableBlending;
             Draws.emplace_back(std::move(draw));
         }
 
@@ -230,6 +238,13 @@ namespace ClientEngineTest
 
     int RenderCalls = 0;
     bool DrawDuringRender = false;
+
+    void BindUnitTestFont(int pixelSize)
+    {
+        string[] faces = {"UnitTestFont.ttf"};
+        int[] noRanges;
+        Game.BindFont(FontType::Default, faces, pixelSize, FontOptions(), noRanges);
+    }
 
     [[ModuleInit]]
     void InitClientEngineTest()
@@ -288,7 +303,7 @@ namespace ClientEngineTest
             Game.FreeSprite(spr);
         }
 
-        Game.BindFont(FontType::Default, "UnitTestFont.fofnt");
+        BindUnitTestFont(8);
         // Registering an offscreen effect is what makes the offscreen surface pair usable
         Game.SetEffect(EffectType::Offscreen, 0, "Effects/UnitTestOffscreen.fofx");
 
@@ -1329,7 +1344,7 @@ namespace ClientEngineTest
         if (Game.GetTextCount(TextPackKey(TextPackName("Game".hstr()), "UnitTestMissingKey".hstr(), hstring(), hstring())) != 0) return -2;
 
         // Measurement needs a real font slot, so the fixture font is bound first
-        Game.BindFont(FontType::Default, "UnitTestFont.fofnt");
+        BindUnitTestFont(8);
 
         isize measured;
         int lines = 0;
@@ -1367,10 +1382,10 @@ namespace ClientEngineTest
 
         if (Game.GetTextLines(isize(200, 50), FontType::Default) < 0) return -7;
 
-        // Re-binding with a different scale re-bakes the glyph atlas
-        Game.BindFont(FontType::Default, "UnitTestFont.fofnt", 0.5f);
+        // Re-binding with a different pixel size rebuilds the glyph sheet
+        BindUnitTestFont(4);
         Game.GetTextInfo("rescaled text", isize(200, 50), TextFormat(), measured, lines);
-        Game.BindFont(FontType::Default, "UnitTestFont.fofnt");
+        BindUnitTestFont(8);
 
         string[] batchTexts = {"AB", "A\nB", ""};
         ucolor[] batchColors = {ucolor(30, 40, 50, 120), ucolor(), ucolor()};
@@ -1445,7 +1460,9 @@ namespace ClientEngineTest
         try { Game.PlayMusic("NoSuchMusic.ogg", timespan()); } catch { ClientRejectionCount |= 2; }
         try { Game.PlayVideo("NoSuchVideo.ogv", true, false); } catch { ClientRejectionCount |= 4; }
         try { Game.CreateVideoPlayback("NoSuchVideo.ogv", false); } catch { ClientRejectionCount |= 8; }
-        try { Game.BindFont(FontType::Default, "NoSuchFont"); } catch { ClientRejectionCount |= 16; }
+        string[] noFont = {"NoSuchFont"};
+        int[] noRanges = {};
+        try { Game.BindFont(FontType::Default, noFont, 10, FontOptions(), noRanges); } catch { ClientRejectionCount |= 16; }
         try { Game.SetEffect(EffectType::GenericSprite, 0, "NoSuchEffect.fofx"); } catch { ClientRejectionCount |= 32; }
         try { Game.ChangeLanguage("nolang"); } catch { ClientRejectionCount |= 64; }
         try { Game.SaveScreenshot(""); } catch { ClientRejectionCount |= 128; }
@@ -1589,110 +1606,17 @@ namespace ClientEngineTest
     }
 #endif
 
-    // A minimal BMFont binary: the info/common/pages/chars blocks the loader walks, with one glyph per
-    // ASCII letter so the measurement paths behave the same as with the text descriptor
-    inline auto MakeUnitTestBmfFont(string_view image_name) -> vector<uint8_t>
-    {
-        vector<uint8_t> data {};
-        data_writer writer {data};
-
-        writer.write<uint8_t>(uint8_t {'B'});
-        writer.write<uint8_t>(uint8_t {'M'});
-        writer.write<uint8_t>(uint8_t {'F'});
-        writer.write<uint8_t>(uint8_t {3});
-
-        // Info block: everything up to the padding quad is skipped, the padding itself must read as 1/1/1/1
-        string font_name {"UnitTest"};
-        writer.write<uint8_t>(uint8_t {1});
-        writer.write<uint32_t>(numeric_cast<uint32_t>(14 + font_name.size() + 1));
-        writer.write<uint16_t>(uint16_t {8}); // Font size
-        writer.write<uint8_t>(uint8_t {0}); // Bit field
-        writer.write<uint8_t>(uint8_t {0}); // Char set
-        writer.write<uint16_t>(uint16_t {100}); // Stretch height
-        writer.write<uint8_t>(uint8_t {0}); // Anti-aliasing
-        writer.write<uint8_t>(uint8_t {1}); // Padding up
-        writer.write<uint8_t>(uint8_t {1}); // Padding right
-        writer.write<uint8_t>(uint8_t {1}); // Padding down
-        writer.write<uint8_t>(uint8_t {1}); // Padding left
-        writer.write<uint8_t>(uint8_t {0}); // Spacing horizontal
-        writer.write<uint8_t>(uint8_t {0}); // Spacing vertical
-        writer.write<uint8_t>(uint8_t {0}); // Outline
-
-        for (char ch : font_name) {
-            writer.write<uint8_t>(numeric_cast<uint8_t>(ch));
-        }
-
-        writer.write<uint8_t>(uint8_t {0});
-
-        // Common block
-        writer.write<uint8_t>(uint8_t {2});
-        writer.write<uint32_t>(uint32_t {15});
-        writer.write<uint16_t>(uint16_t {10}); // Line height
-        writer.write<uint16_t>(uint16_t {8}); // Base height
-        writer.write<uint16_t>(uint16_t {16}); // Texture width
-        writer.write<uint16_t>(uint16_t {16}); // Texture height
-        writer.write<uint16_t>(uint16_t {1}); // Pages
-        writer.write<uint8_t>(uint8_t {0}); // Bit field
-        writer.write<uint8_t>(uint8_t {0}); // Alpha channel
-        writer.write<uint8_t>(uint8_t {0}); // Red channel
-        writer.write<uint8_t>(uint8_t {0}); // Green channel
-        writer.write<uint8_t>(uint8_t {0}); // Blue channel
-
-        // Pages block
-        writer.write<uint8_t>(uint8_t {3});
-        writer.write<uint32_t>(numeric_cast<uint32_t>(image_name.size() + 1));
-
-        for (char ch : image_name) {
-            writer.write<uint8_t>(numeric_cast<uint8_t>(ch));
-        }
-
-        writer.write<uint8_t>(uint8_t {0});
-
-        // Chars block: 20 bytes per glyph
-        string glyphs {"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?-"};
-        writer.write<uint8_t>(uint8_t {4});
-        writer.write<uint32_t>(numeric_cast<uint32_t>(glyphs.size() * 20));
-
-        for (char ch : glyphs) {
-            writer.write<uint32_t>(numeric_cast<uint32_t>(numeric_cast<uint8_t>(ch)));
-            writer.write<uint16_t>(uint16_t {0}); // X
-            writer.write<uint16_t>(uint16_t {0}); // Y
-            writer.write<uint16_t>(uint16_t {6}); // Width
-            writer.write<uint16_t>(uint16_t {8}); // Height
-            writer.write<uint16_t>(uint16_t {0}); // X offset
-            writer.write<uint16_t>(uint16_t {0}); // Y offset
-            writer.write<uint16_t>(uint16_t {4}); // X advance
-            writer.write<uint16_t>(uint16_t {0}); // Page and channel
-        }
-
-        return data;
-    }
-
-    // A minimal .fofnt descriptor plus its atlas page. Every glyph shares one cell, which is enough for the
-    // measurement, wrapping and draw paths to run end to end without a real bitmap font
+    // The fixture TrueType font under the name the scripts bind. Its glyphs share one rectangle shape, which is enough for
+    // the measurement, wrapping and draw paths to run end to end
     inline auto MakeUnitTestFontResources() -> vector<pair<string, vector<uint8_t>>>
     {
-        string descriptor {"Version 2\n"};
-        descriptor += "Image UnitTestFont.png\n";
-        descriptor += "LineHeight 8\n";
-        descriptor += "YAdvance 1\n";
-
-        for (char letter : string {"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?-"}) {
-            descriptor += strex("Letter '{}'\nPositionX 0\nPositionY 0\nWidth 4\nHeight 6\nOffsetX 0\nOffsetY 0\nXAdvance 5\n", letter);
-        }
-
-        descriptor += "End\n";
-
-        vector<uint8_t> descriptor_bytes {descriptor.begin(), descriptor.end()};
-
         vector<pair<string, vector<uint8_t>>> resources {};
-        resources.emplace_back("UnitTestFont.fofnt", std::move(descriptor_bytes));
-        resources.emplace_back("UnitTestFont.png", BakerTests::MakeMinimalBakedSprite(16, 16));
-        resources.emplace_back("UnitTestFont.fnt", MakeUnitTestBmfFont("UnitTestFont.png"));
+        resources.emplace_back("UnitTestFont.ttf", BakerTests::MakeDefaultTestFont());
         return resources;
     }
 
-    inline auto MakeClientTestResources(vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
+    // Standard client fixtures with one script resource compiled against their metadata; an empty name adds no script
+    inline auto MakeClientTestResourcesWithScript(string_view script_resource, function<vector<uint8_t>(const FileSystem&)> make_script, vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
 
@@ -1710,18 +1634,17 @@ namespace ClientEngineTest
         critter_protos.emplace_back(string {"UnitTestClientCritter"}, [](ProtoCritter&) { });
         critter_protos.emplace_back(string {"UnitTestModelCritter"}, [&proto_engine](ProtoCritter& proto) { proto.SetModelName(proto_engine.Hashes.to_hashed_string("Models/RuntimeInstance.fo3d")); });
         auto proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, critter_protos)};
-#if FO_ANGELSCRIPT_SCRIPTING
-        auto script_blob {MakeClientScriptBinary(compiler_resources)};
-#endif
 
         auto runtime_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ClientEngineRuntimeResources")};
         runtime_source->AddFile("Metadata.fometa-client", metadata_blob);
         runtime_source->AddFile("ClientEngineTest.fopro-bin-client", proto_blob);
-#if FO_ANGELSCRIPT_SCRIPTING
-        runtime_source->AddFile("ClientEngineTest.fos-bin-client", script_blob);
-#endif
+        runtime_source->AddDefaultFont();
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        if (!script_resource.empty()) {
+            runtime_source->AddFile(script_resource, make_script(compiler_resources));
+        }
+
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
@@ -1733,6 +1656,15 @@ namespace ClientEngineTest
         FileSystem resources {};
         resources.AddCustomSource(std::move(runtime_source));
         return resources;
+    }
+
+    inline auto MakeClientTestResources(vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> FileSystem
+    {
+#if FO_ANGELSCRIPT_SCRIPTING
+        return MakeClientTestResourcesWithScript("ClientEngineTest.fos-bin-client", [](const FileSystem& compiler_resources) { return MakeClientScriptBinary(compiler_resources); }, std::move(extra_resources));
+#else
+        return MakeClientTestResourcesWithScript({}, {}, std::move(extra_resources));
+#endif
     }
 
     inline auto MakeClientEngine(GlobalSettings& settings, FileSystem resources) -> refcount_ptr<ClientEngine>
@@ -1966,6 +1898,7 @@ void main(void)
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
         writer.write<uint32_t>(uint32_t {0});
+        writer.write<uint32_t>(uint32_t {0});
         writer.write<uint8_t>(uint8_t {0});
     }
 
@@ -2093,6 +2026,14 @@ BoundsMaxZ = 1 1 1 1
                                        animation.FileName = path;
                                        animation.Name = "Base";
                                        animation.Duration = 1.0f;
+
+                                       // Authored moments at the endpoints and inside the one-second clip; the middle one carries a point
+                                       animation.Events = {
+                                           ModelAnimationEvent {.Name = "TestStart", .Bone = {}, .Time = 0.0f},
+                                           ModelAnimationEvent {.Name = "TestQuarter", .Bone = {}, .Time = 0.25f},
+                                           ModelAnimationEvent {.Name = "TestMiddle", .Bone = "Root", .Time = 0.5f},
+                                           ModelAnimationEvent {.Name = "TestEnd", .Bone = {}, .Time = 1.0f},
+                                       };
 
                                        ModelAnimationJointSource joint {};
                                        joint.OutputName = "Root";

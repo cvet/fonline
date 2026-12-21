@@ -9,6 +9,7 @@
 #include "EffectManager.h"
 #include "FileSystem.h"
 #include "Rendering.h"
+#include "ResourceDefaults.h"
 
 FO_DISABLE_WARNINGS_PUSH()
 #include "SPARK.h"
@@ -137,6 +138,7 @@ struct SparkParticleRuntimeSystem::Impl
     mat44 ViewProjectionMatrix {};
     mat44 ViewMatrix {};
     mat44 BoundsMatrix {};
+    vec3 ExternalVelocity {};
     random_generator RandomGenerator {};
     CpuUpdateDiagnostics CpuDiagnostics {};
     bool BaseSystemDetached {};
@@ -150,8 +152,7 @@ static auto HasExactSparkType(const SPK::SPKObject& object) -> bool
     return ((typeid(object) == typeid(Types)) || ...);
 }
 
-static auto IsSparkCpuGraphSafe(const SPK::Ref<SPK::SPKObject>& object, const SPK::SPKContext& context,
-    vector<SPK::Ref<SPK::SPKObject>>& visited, vector<SPK::Ref<SPK::SPKObject>>& active) -> bool
+static auto IsSparkCpuGraphSafe(const SPK::Ref<SPK::SPKObject>& object, const SPK::SPKContext& context, vector<SPK::Ref<SPK::SPKObject>>& visited, vector<SPK::Ref<SPK::SPKObject>>& active) -> bool
 {
     if (!object) {
         return true;
@@ -167,12 +168,7 @@ static auto IsSparkCpuGraphSafe(const SPK::Ref<SPK::SPKObject>& object, const SP
     }
     const auto& runtime_object = *object;
 
-    if (!HasExactSparkType<SPK::System, SPK::Group, SPK::FloatDefaultInitializer, SPK::ColorDefaultInitializer,
-            SPK::FloatRandomInitializer, SPK::ColorRandomInitializer, SPK::FloatSimpleInterpolator, SPK::ColorSimpleInterpolator,
-            SPK::FloatRandomInterpolator, SPK::ColorRandomInterpolator, SPK::FloatGraphInterpolator, SPK::ColorGraphInterpolator,
-            SPK::Point, SPK::Sphere, SPK::Plane, SPK::Ring, SPK::Box, SPK::StaticEmitter, SPK::RandomEmitter, SPK::StraightEmitter,
-            SPK::SphericEmitter, SPK::NormalEmitter, SPK::Gravity, SPK::Friction, SPK::Obstacle, SPK::LinearForce, SPK::Vortex,
-            SPK::Rotator, SPK::FO::SparkQuadRenderer>(runtime_object)) {
+    if (!HasExactSparkType<SPK::System, SPK::Group, SPK::FloatDefaultInitializer, SPK::ColorDefaultInitializer, SPK::FloatRandomInitializer, SPK::ColorRandomInitializer, SPK::FloatSimpleInterpolator, SPK::ColorSimpleInterpolator, SPK::FloatRandomInterpolator, SPK::ColorRandomInterpolator, SPK::FloatGraphInterpolator, SPK::ColorGraphInterpolator, SPK::Point, SPK::Sphere, SPK::Plane, SPK::Ring, SPK::Box, SPK::StaticEmitter, SPK::RandomEmitter, SPK::StraightEmitter, SPK::SphericEmitter, SPK::NormalEmitter, SPK::Gravity, SPK::Friction, SPK::Obstacle, SPK::LinearForce, SPK::Vortex, SPK::Rotator, SPK::FO::SparkQuadRenderer>(runtime_object)) {
         return false;
     }
 
@@ -182,9 +178,7 @@ static auto IsSparkCpuGraphSafe(const SPK::Ref<SPK::SPKObject>& object, const SP
         for (size_t index = 0; index < group->getNbModifiers(); index++) {
             const auto& modifier = *group->getModifier(index);
 
-            if (typeid(modifier) == typeid(SPK::Rotator) &&
-                (!group->getParamInterpolator(SPK::PARAM_ANGLE) || !group->getParamInterpolator(SPK::PARAM_ROTATION_SPEED) ||
-                    (group->isInitialized() && (!group->isEnabled(SPK::PARAM_ANGLE) || !group->isEnabled(SPK::PARAM_ROTATION_SPEED))))) {
+            if (typeid(modifier) == typeid(SPK::Rotator) && (!group->getParamInterpolator(SPK::PARAM_ANGLE) || !group->getParamInterpolator(SPK::PARAM_ROTATION_SPEED) || (group->isInitialized() && (!group->isEnabled(SPK::PARAM_ANGLE) || !group->isEnabled(SPK::PARAM_ROTATION_SPEED))))) {
                 return false;
             }
         }
@@ -222,7 +216,7 @@ static auto IsSparkCpuGraphSafe(const SPK::Ref<SPK::SPKObject>& object, const SP
 auto SparkParticleRuntimeSystem::IsCpuGraphSafe(const SPK::Ref<SPK::System>& system) -> bool
 {
 #ifdef SPK_DEBUG
-    // SPARK debug logging reaches its process-wide logger from otherwise pure kernels.
+    // SPARK debug logging reaches its process-wide logger from otherwise pure kernels
     ignore_unused(system);
     return false;
 #else
@@ -234,6 +228,25 @@ auto SparkParticleRuntimeSystem::IsCpuGraphSafe(const SPK::Ref<SPK::System>& sys
     vector<SPK::Ref<SPK::SPKObject>> active;
     return IsSparkCpuGraphSafe(system, system->getContext(), visited, active);
 #endif
+}
+
+// SPARK particles live in placement space, so a rebase and an external drift move them alike
+static void ShiftSparkParticles(const SPK::Ref<SPK::System>& system, vec3 delta) noexcept
+{
+    if (delta == vec3 {}) {
+        return;
+    }
+
+    SPK::Vector3D spark_delta {delta.x, delta.y, delta.z};
+
+    for (size_t group_index {0}; group_index < system->getNbGroups(); group_index++) {
+        auto&& group {system->getGroup(group_index)};
+
+        for (SPK::GroupIterator particle_it {*group}; !particle_it.end(); ++particle_it) {
+            particle_it->position() += spark_delta;
+            particle_it->oldPosition() += spark_delta;
+        }
+    }
 }
 
 static auto SetupSparkSystemRenderers(string_view path, const SPK::Ref<SPK::System>& system, ptr<SparkParticleRuntimeBackend> runtime) -> bool
@@ -263,12 +276,12 @@ SparkParticleRuntimeBackend::~SparkParticleRuntimeBackend()
 
 auto SparkParticleRuntimeBackend::GetExtensions() const -> vector<string>
 {
-    return {"spk"};
+    return {ResourceExtensions::Spk};
 }
 
 void SparkParticleRuntimeBackend::InvalidateResource(string_view path)
 {
-    if (strex(path).get_file_extension() == "spk") {
+    if (strex(path).get_file_extension() == ResourceExtensions::Spk) {
         _impl->BaseSystems.erase(string {path});
     }
     else {
@@ -280,7 +293,7 @@ auto SparkParticleRuntimeBackend::Create(string_view path) -> unique_nptr<Partic
 {
     FO_TRACE_ZONE(Particles);
 
-    if (strex(path).get_file_extension() != "spk") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Spk) {
         return nullptr;
     }
 
@@ -289,7 +302,7 @@ auto SparkParticleRuntimeBackend::Create(string_view path) -> unique_nptr<Partic
     if (auto it {_impl->BaseSystems.find(path)}; it == _impl->BaseSystems.end()) {
         if (auto file {_impl->Services.Resources->ReadFile(path)}) {
             const_span<uint8_t> file_data {file.GetDataSpan()};
-            base_system = _impl->Context.getIOManager().loadFromBuffer("spk", ptr<const uint8_t> {file_data.data()}.reinterpret_as<char>().get(), numeric_cast<unsigned>(file_data.size()));
+            base_system = _impl->Context.getIOManager().loadFromBuffer(std::string {ResourceExtensions::Spk}, ptr<const uint8_t> {file_data.data()}.reinterpret_as<char>().get(), numeric_cast<unsigned>(file_data.size()));
         }
 
         if (base_system && !SetupSparkSystemRenderers(path, base_system, this)) {
@@ -378,20 +391,18 @@ void SparkParticleRuntimeSystem::RebaseWorldParticles(vec3 delta) noexcept
 {
     FO_STRONG_ASSERT(std::isfinite(delta.x) && std::isfinite(delta.y) && std::isfinite(delta.z), "Particle world rebase delta must be finite", delta.x, delta.y, delta.z);
 
-    if (!_impl->RuntimeSystem || delta == vec3 {}) {
+    if (!_impl->RuntimeSystem) {
         return;
     }
 
-    SPK::Vector3D spark_delta {delta.x, delta.y, delta.z};
+    ShiftSparkParticles(_impl->RuntimeSystem, delta);
+}
 
-    for (size_t group_index {0}; group_index < _impl->RuntimeSystem->getNbGroups(); group_index++) {
-        auto&& group {_impl->RuntimeSystem->getGroup(group_index)};
+void SparkParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(velocity.x) && std::isfinite(velocity.y) && std::isfinite(velocity.z), "Particle external velocity must be finite", velocity.x, velocity.y, velocity.z);
 
-        for (SPK::GroupIterator particle_it {*group}; !particle_it.end(); ++particle_it) {
-            particle_it->position() += spark_delta;
-            particle_it->oldPosition() += spark_delta;
-        }
-    }
+    _impl->ExternalVelocity = velocity;
 }
 
 void SparkParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
@@ -503,6 +514,9 @@ void SparkParticleRuntimeSystem::UpdateCpu(float32_t delta_seconds, bool worker,
     }
 
     if (delta_seconds > 0.0f) {
+        // Particles alive before this step drift for its whole duration; newborns start at their emitter
+        ShiftSparkParticles(_impl->RuntimeSystem, _impl->ExternalVelocity * delta_seconds);
+
         _impl->RuntimeSystem->updateParticles(delta_seconds);
 
         if (worker) {

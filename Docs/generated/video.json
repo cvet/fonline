@@ -57,7 +57,9 @@
     "fullscreen_stretches_to_target": true,
     "script_draw_event": "RenderIface",
     "runtime_side": "client",
-    "native_test_files": []
+    "native_test_files": [
+      "Source/Tests/Test_VideoClip.cpp"
+    ]
   },
   "formats": [
     {
@@ -204,13 +206,15 @@
       "id": "video.decoding.ogg-pages",
       "name": "Ogg page and packet ingestion",
       "stability": "experimental",
-      "requirement": "Treat the input as Ogg pages read into the sync layer in 1024-byte portions and support at most ten simultaneously discovered logical streams.",
-      "rationale": "DecodePacket owns a fixed ten-stream state table and copies bounded portions from the in-memory resource.",
+      "requirement": "Treat the input as Ogg pages read into the sync layer in 1024-byte portions and support at most ten simultaneously discovered logical streams; a further beginning-of-stream page is rejected, which fails construction while headers are read.",
+      "rationale": "DecodePacket owns a fixed ten-stream state table released with the clip, refuses a beginning-of-stream page once every slot is used, and copies bounded portions from the in-memory resource.",
       "source": [
         {
           "path": "Source/Client/VideoClip.cpp",
           "anchors": [
             "static constexpr size_t COUNT {10}",
+            "i == _impl->Streams.StreamsState.size()",
+            "ogg_stream_clear",
             "read_bytes = std::min(1024, read_bytes)",
             "ogg_sync_buffer",
             "ogg_stream_packetout"
@@ -454,9 +458,8 @@
         {
           "path": "Source/Client/SpriteManager.cpp",
           "anchors": [
-            "if (!region_from && !region_to)",
-            "width_to_i",
-            "height_to_i"
+            "region_to ? *region_to : irect32 {}",
+            "copy.To.width > 0 ? copy.To : irect32(0, 0, width_to_i, height_to_i)"
           ]
         }
       ]
@@ -659,13 +662,14 @@
       "id": "video.validation.no-native-fixture",
       "name": "Missing native video fixture",
       "stability": "experimental",
-      "requirement": "Treat the lack of Test_*Video* or Test_*Theora* as a coverage gap and keep visible regression evidence mandatory.",
-      "rationale": "The current native test inventory contains no focused video decoder/playback source.",
+      "requirement": "Treat the lack of a native video decoding or playback fixture as a coverage gap and keep visible regression evidence mandatory.",
+      "rationale": "The only focused native video source, Test_VideoClip.cpp, checks the rejection of malformed Ogg input and decodes no frame.",
       "source": [
         {
-          "path": "Source/Tests/README.md",
+          "path": "Source/Tests/Test_VideoClip.cpp",
           "anchors": [
-            "Catch2"
+            "VideoClipRejectsMoreLogicalStreamsThanItsStreamTable",
+            "VideoClipRejectsAStreamWithoutTheoraHeaders"
           ]
         }
       ]
@@ -717,5 +721,5 @@
       "experimental": 34
     }
   },
-  "contract_digest": "40706dbf2c38a6c69bcb09daf8f31e95ccada8d464a29b511c3a2472c48a704a"
+  "contract_digest": "0bc2b3e55df0ad3eb2456847763aeb955d66be04ace74af74f103c855e59a488"
 }

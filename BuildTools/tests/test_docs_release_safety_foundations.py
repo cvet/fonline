@@ -45,14 +45,14 @@ class ReleaseSafetyFoundationsDocumentationTests(unittest.TestCase):
         guide = self._read(BACKUP_GUIDE)
 
         for connection in (
-            'options.front() == "JSON" && !storage_dir.empty()',
-            'options.front() == "DbSQLite" && !storage_dir.empty()',
-            'options.front() == "Mongo" && options.size() == 3',
-            'options.front() == "Memory" && options.size() == 1',
+            'provider == "JSON" && !storage_dir.empty()',
+            'provider == "SQLite" && !storage_dir.empty()',
+            'provider == "Mongo" && options.size() == 3',
+            'provider == "Memory" && options.size() == 1',
         ):
             self.assertIn(connection, database)
         self.assertIn('connection_info = strvex(connection_info).trim();', database)
-        self.assertIn('string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(options.front().size())).trim())};', database)
+        self.assertIn('string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(provider.size())).trim())};', database)
         for provider in ("DataBaseJson", "DataBaseSQLite"):
             self.assertIn(f'{provider}::Create(db_settings, storage_dir, std::move(panic_callback))', database)
         self.assertIn('Execute("PRAGMA journal_mode = WAL"', sqlite)
@@ -75,7 +75,8 @@ class ReleaseSafetyFoundationsDocumentationTests(unittest.TestCase):
 
         self.assertIn('"$TARGET_ENV{"', settings)
         self.assertIn('"$TARGET_FILE{"', settings)
-        self.assertIn('(!baking_mode && (is_target_env || is_target_file))', settings)
+        self.assertIn('if (is_env || is_file || (!baking_mode && (is_target_env || is_target_file))) {', settings)
+        self.assertIn('ResolveSettingValue(setting_name, setting_value, config_dir, _bakingMode)', settings)
         self.assertIn('logging::write("Unknown setting {} = {}", key, value)', baker)
         self.assertIn("ANDROID_RELEASE_STORE_PASSWORD_ENV", packager)
         self.assertIn("ANDROID_RELEASE_KEY_PASSWORD_ENV", packager)

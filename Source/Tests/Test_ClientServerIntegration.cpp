@@ -177,6 +177,457 @@ TEST_CASE("ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport")
     CHECK(exception_reports.load() == 0);
 }
 
+TEST_CASE("ServerRejectsForgedRemoteCallWithoutExceptionReport")
+{
+    using namespace TestClientServerIntegration;
+
+    // Forged calls the server refuses for that connection alone: an undeclared name, a bad size, a payload that
+    // does not fit the declared arguments or leaves bytes over
+    enum class Forgery
+    {
+        UnknownCall,
+        NegativeSize,
+        SizePastFrame,
+        ShortPayload,
+        TrailingBytes,
+    };
+
+    Forgery forgery {GENERATE(Forgery::UnknownCall, Forgery::NegativeSize, Forgery::SizePastFrame, Forgery::ShortPayload, Forgery::TrailingBytes)};
+    CAPTURE(static_cast<int32_t>(forgery));
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableZlibCompression, true);
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(HasInterthreadListener(port));
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    auto send_ping {[](RawChannelClient& client) {
+        NetOutBuffer ping {64};
+        ping.StartMsg(NetMessage::Ping);
+        ping.Write(false);
+        ping.Write(nanotime::now().milliseconds());
+        ping.EndMsg();
+        client.Send(ping.GetData());
+    }};
+
+    auto send_remote_call {[&](RawChannelClient& client, Forgery kind) {
+        NetOutBuffer call {64};
+        call.StartMsg(NetMessage::RemoteCall);
+
+        switch (kind) {
+        case Forgery::UnknownCall:
+            call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestNoSuchRemoteCall"));
+            call.Write<int32_t>(0);
+            break;
+        case Forgery::NegativeSize:
+            call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestWorldStep"));
+            call.Write<int32_t>(-1);
+            break;
+        case Forgery::SizePastFrame:
+            call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestWorldStep"));
+            call.Write<int32_t>(4096);
+            call.Write<int32_t>(7);
+            break;
+        case Forgery::ShortPayload:
+            call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestWorldStep"));
+            call.Write<int32_t>(2);
+            call.Write<int16_t>(7);
+            break;
+        case Forgery::TrailingBytes:
+            call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestWorldStep"));
+            call.Write<int32_t>(8);
+            call.Write<int32_t>(7);
+            call.Write<int32_t>(7);
+            break;
+        }
+
+        call.EndMsg();
+        client.Send(call.GetData());
+    }};
+
+    RawChannelClient live_client {port};
+    RawChannelClient faulty_client {port};
+    REQUIRE(WaitForServerConnectionCount(server, 2));
+
+    SendCompatibleHandshake(live_client, server);
+    SendCompatibleHandshake(faulty_client, server);
+    REQUIRE(WaitForServerMessageCount(live_client, NetMessage::InitData, 1));
+    REQUIRE(WaitForServerMessageCount(faulty_client, NetMessage::InitData, 1));
+
+    send_remote_call(faulty_client, forgery);
+
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+    CHECK(faulty_client.IsDisconnected());
+    CHECK(exception_reports.load() == 0);
+
+    // The independent connection keeps being served after the forged call is refused
+    CHECK_FALSE(live_client.IsDisconnected());
+    send_ping(live_client);
+    CHECK(WaitForServerMessageCount(live_client, NetMessage::TimeSync, 1));
+    CHECK(GetServerConnectionCount(server) == 1);
+    CHECK(exception_reports.load() == 0);
+}
+
+TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
+{
+    using namespace TestClientServerIntegration;
+
+    // Well-framed messages a hostile client sends: out-of-contract values for each handler class, and messages the
+    // session may not send at all. Each one is refused for that connection alone
+    enum class Forgery
+    {
+        UnexpectedMessagePreLogin,
+        UnexpectedMessage,
+        PingStamp,
+        DirAngle,
+        StopMoveAngle,
+        MoveFinishedAngle,
+        MoveStamp,
+        MoveLeaseNotFinite,
+        MoveLeaseOutOfRange,
+        MoveControlStepsBeyondPlan,
+        MovePlanLeavesMap,
+        MoveLeaseDistanceNotFinite,
+        MoveLeaseDistanceZero,
+        MoveLeaseStamp,
+        PropertyUnknownIndex,
+        PropertyUnknownType,
+        PropertyNotSynced,
+        PropertyPublicNotForAnyClient,
+        PropertyTooLong,
+    };
+
+    struct LoginIds
+    {
+        ident_t MapId {};
+        ident_t CritterId {};
+    };
+
+    mutex logins_locker {};
+    vector<LoginIds> logins {};
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableZlibCompression, true);
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(HasInterthreadListener(port));
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+        // The same login for every backend: a session with a controlled critter on its own map
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestLogin"),
+            [&](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto logged {server->LoginPlayerToTempSession(player)};
+                auto cr {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), true)};
+                auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                auto map {loc->GetMapByIndex(0)};
+                server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+                server->SwitchPlayerCritter(logged, cr);
+
+                scoped_lock locker {logins_locker};
+                logins.emplace_back(LoginIds {.MapId = map->GetId(), .CritterId = cr->GetId()});
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    auto send_ping {[](RawChannelClient& client, int64_t stamp) {
+        NetOutBuffer ping {64};
+        ping.StartMsg(NetMessage::Ping);
+        ping.Write(false);
+        ping.Write(stamp);
+        ping.EndMsg();
+        client.Send(ping.GetData());
+    }};
+
+    auto register_session {[&](RawChannelClient& client, bool login) -> LoginIds {
+        SendCompatibleHandshake(client, server);
+        REQUIRE(WaitForServerMessageCount(client, NetMessage::InitData, 1));
+
+        if (!login) {
+            return {};
+        }
+
+        size_t known_logins {};
+
+        {
+            scoped_lock locker {logins_locker};
+            known_logins = logins.size();
+        }
+
+        NetOutBuffer call {32};
+        call.StartMsg(NetMessage::RemoteCall);
+        call.Write<hstring>(server->Hashes.to_hashed_string("UnitTestLogin"));
+        call.Write<int32_t>(0);
+        call.EndMsg();
+        client.Send(call.GetData());
+        REQUIRE(WaitForServerMessageCount(client, NetMessage::LoginSuccess, 1));
+
+        // The login message is sent before the handler has created the critter and the map, so the session is used
+        // only after the handler has recorded them
+        for (int32_t i {0}; i < 2000; i++) {
+            {
+                scoped_lock locker {logins_locker};
+
+                if (logins.size() == known_logins + 1) {
+                    return logins.back();
+                }
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+
+        FAIL("The login handler did not finish");
+        return {};
+    }};
+
+    auto find_property_index {[&](string_view type_name, string_view prop_name) -> uint16_t {
+        auto registrar {server->GetPropertyRegistrar(type_name)};
+        REQUIRE(registrar);
+        auto prop {registrar->FindProperty(prop_name)};
+        REQUIRE(prop);
+        return prop->GetRegIndex();
+    }};
+
+    uint16_t critter_mark_index {find_property_index("Critter", "UnitTestClientMark")};
+    uint16_t login_mark_index {find_property_index("Player", "UnitTestLoginMark")};
+
+    auto send_property {[](RawChannelClient& client, uint32_t declared_size, NetProperty type, ident_t critter_id, uint16_t index, bool with_data) {
+        NetOutBuffer prop {64};
+        prop.StartMsg(NetMessage::SendProperty);
+        prop.Write(declared_size);
+        prop.Write(type);
+
+        if (type == NetProperty::Critter) {
+            prop.Write(critter_id);
+        }
+
+        prop.Write(index);
+
+        if (with_data) {
+            prop.Write<int32_t>(5);
+        }
+
+        prop.EndMsg();
+        client.Send(prop.GetData());
+    }};
+
+    // The same message with every value inside its contract, or with the forged one, so that a control proves the
+    // session is in the state the handler needs and the rejection is the forged value alone
+    auto send_message = [&](RawChannelClient& client, Forgery kind, bool forged, const LoginIds& ids) {
+        int64_t stamp {forged ? std::numeric_limits<int64_t>::max() : nanotime::now().milliseconds()};
+        int64_t now_ms {nanotime::now().milliseconds()};
+        mdir valid_dir {90};
+
+        auto send_move {[&](mpos start_hex, const vector<hdir>& steps, const vector<uint16_t>& control_steps, float32_t lease_distance, int64_t move_stamp) {
+            NetOutBuffer move {256};
+            move.StartMsg(NetMessage::SendCritterMove);
+            move.Write(ids.MapId);
+            move.Write(ids.CritterId);
+            move.Write<uint16_t>(100);
+            move.Write(start_hex);
+            move.Write(numeric_cast<uint16_t>(steps.size()));
+
+            for (hdir step : steps) {
+                move.Write(step);
+            }
+
+            move.Write(numeric_cast<uint16_t>(control_steps.size()));
+
+            for (uint16_t control_step : control_steps) {
+                move.Write(control_step);
+            }
+
+            move.Write(ipos16 {});
+            move.Write<uint32_t>(1);
+            move.Write(lease_distance);
+            move.Write(move_stamp);
+            move.EndMsg();
+            client.Send(move.GetData());
+        }};
+        auto send_lease {[&](float32_t lease_distance, int64_t lease_stamp) {
+            NetOutBuffer lease {64};
+            lease.StartMsg(NetMessage::SendCritterMoveLease);
+            lease.Write(ids.MapId);
+            lease.Write(ids.CritterId);
+            lease.Write<uint32_t>(1);
+            lease.Write(lease_distance);
+            lease.Write(lease_stamp);
+            lease.EndMsg();
+            client.Send(lease.GetData());
+        }};
+        auto send_dir_message {[&](NetMessage msg, optional<int16_t> raw_angle) {
+            NetOutBuffer dir {64};
+            dir.StartMsg(msg);
+            dir.Write(ids.MapId);
+            dir.Write(ids.CritterId);
+
+            if (msg == NetMessage::SendStopCritterMove) {
+                dir.Write(mpos {20, 20});
+                dir.Write(ipos16 {});
+            }
+            else if (msg == NetMessage::SendCritterMoveFinished) {
+                dir.Write(mpos {21, 20});
+                dir.Write(mpos {20, 20});
+                dir.Write(ipos16 {});
+            }
+
+            if (raw_angle) {
+                dir.Write<int16_t>(raw_angle.value());
+            }
+            else {
+                dir.Write(valid_dir);
+            }
+
+            if (msg == NetMessage::SendStopCritterMove) {
+                dir.Write(now_ms);
+            }
+
+            dir.EndMsg();
+            client.Send(dir.GetData());
+        }};
+
+        switch (kind) {
+        case Forgery::UnexpectedMessagePreLogin:
+            send_dir_message(NetMessage::SendCritterDir, {});
+            break;
+        case Forgery::UnexpectedMessage: {
+            NetOutBuffer time_sync {64};
+            time_sync.StartMsg(NetMessage::TimeSync);
+            time_sync.Write<int64_t>(0);
+            time_sync.EndMsg();
+            client.Send(time_sync.GetData());
+        } break;
+        case Forgery::PingStamp:
+            send_ping(client, stamp);
+            break;
+        case Forgery::DirAngle:
+            send_dir_message(NetMessage::SendCritterDir, forged ? optional<int16_t> {1000} : optional<int16_t> {});
+            break;
+        case Forgery::StopMoveAngle:
+            send_dir_message(NetMessage::SendStopCritterMove, forged ? optional<int16_t> {-5} : optional<int16_t> {});
+            break;
+        case Forgery::MoveFinishedAngle:
+            send_dir_message(NetMessage::SendCritterMoveFinished, forged ? optional<int16_t> {360} : optional<int16_t> {});
+            break;
+        case Forgery::MoveStamp:
+            send_move(mpos {20, 20}, {hdir {0}}, {1}, 0.0f, stamp);
+            break;
+        case Forgery::MoveLeaseNotFinite:
+            send_move(mpos {20, 20}, {hdir {0}}, {1}, forged ? std::numeric_limits<float32_t>::quiet_NaN() : 0.0f, now_ms);
+            break;
+        case Forgery::MoveLeaseOutOfRange:
+            send_move(mpos {20, 20}, {hdir {0}}, {1}, forged ? 1.0e30f : 0.0f, now_ms);
+            break;
+        case Forgery::MoveControlStepsBeyondPlan:
+            send_move(mpos {20, 20}, {hdir {0}, hdir {0}}, forged ? vector<uint16_t> {7, 2} : vector<uint16_t> {2}, 0.0f, now_ms);
+            break;
+        case Forgery::MovePlanLeavesMap:
+            send_move(forged ? mpos {0, 0} : mpos {20, 20}, vector<hdir>(8, hdir {0}), {8}, 5.0f, now_ms);
+            break;
+        case Forgery::MoveLeaseDistanceNotFinite:
+            send_lease(forged ? std::numeric_limits<float32_t>::infinity() : 5.0f, now_ms);
+            break;
+        case Forgery::MoveLeaseDistanceZero:
+            send_lease(forged ? 0.0f : 5.0f, now_ms);
+            break;
+        case Forgery::MoveLeaseStamp:
+            send_lease(5.0f, stamp);
+            break;
+        case Forgery::PropertyUnknownIndex:
+            send_property(client, sizeof(int32_t), NetProperty::Chosen, ids.CritterId, forged ? uint16_t {60000} : critter_mark_index, true);
+            break;
+        case Forgery::PropertyUnknownType:
+            send_property(client, sizeof(int32_t), forged ? static_cast<NetProperty>(99) : NetProperty::Chosen, ids.CritterId, critter_mark_index, true);
+            break;
+        case Forgery::PropertyNotSynced:
+            send_property(client, sizeof(int32_t), forged ? NetProperty::Player : NetProperty::Chosen, ids.CritterId, forged ? login_mark_index : critter_mark_index, true);
+            break;
+        case Forgery::PropertyPublicNotForAnyClient:
+            send_property(client, sizeof(int32_t), forged ? NetProperty::Critter : NetProperty::Chosen, ids.CritterId, critter_mark_index, true);
+            break;
+        case Forgery::PropertyTooLong:
+            send_property(client, forged ? numeric_cast<uint32_t>(server->Settings->ServerNetwork.MaxPropertyDataSize) + 1 : sizeof(int32_t), NetProperty::Chosen, ids.CritterId, critter_mark_index, !forged);
+            break;
+        }
+    };
+
+    RawChannelClient live_client {port};
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+    register_session(live_client, true);
+    size_t live_answers {0};
+
+    for (Forgery kind : {Forgery::UnexpectedMessagePreLogin, Forgery::UnexpectedMessage, Forgery::PingStamp, Forgery::DirAngle, Forgery::StopMoveAngle, Forgery::MoveFinishedAngle, Forgery::MoveStamp, Forgery::MoveLeaseNotFinite, Forgery::MoveLeaseOutOfRange, Forgery::MoveControlStepsBeyondPlan, Forgery::MovePlanLeavesMap, Forgery::MoveLeaseDistanceNotFinite, Forgery::MoveLeaseDistanceZero, Forgery::MoveLeaseStamp, Forgery::PropertyUnknownIndex, Forgery::PropertyUnknownType, Forgery::PropertyNotSynced, Forgery::PropertyPublicNotForAnyClient, Forgery::PropertyTooLong}) {
+        CAPTURE(static_cast<int32_t>(kind));
+
+        bool pre_login {kind == Forgery::UnexpectedMessagePreLogin};
+        bool has_control {kind != Forgery::UnexpectedMessagePreLogin && kind != Forgery::UnexpectedMessage};
+
+        RawChannelClient faulty_client {port};
+        REQUIRE(WaitForServerConnectionCount(server, 2));
+        LoginIds ids {register_session(faulty_client, !pre_login)};
+
+        if (has_control) {
+            // The message with every value inside its contract keeps the session, so the rejection below is the value
+            send_message(faulty_client, kind, false, ids);
+            send_ping(faulty_client, nanotime::now().milliseconds());
+            REQUIRE(WaitForServerMessageCount(faulty_client, NetMessage::TimeSync, 1));
+            REQUIRE_FALSE(faulty_client.IsDisconnected());
+        }
+
+        send_message(faulty_client, kind, true, ids);
+
+        REQUIRE(WaitForServerConnectionCount(server, 1));
+        CHECK(faulty_client.IsDisconnected());
+        CHECK(exception_reports.load() == 0);
+
+        // The independent session keeps being served after the forged message is refused
+        CHECK_FALSE(live_client.IsDisconnected());
+        send_ping(live_client, nanotime::now().milliseconds());
+        live_answers++;
+        CHECK(WaitForServerMessageCount(live_client, NetMessage::TimeSync, live_answers));
+        CHECK(GetServerConnectionCount(server) == 1);
+        CHECK(exception_reports.load() == 0);
+    }
+}
+
 TEST_CASE("ServerDisconnectsPreLoginConnectionAfterLoginTimeout")
 {
     using namespace TestClientServerIntegration;
@@ -651,6 +1102,197 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
     CHECK_FALSE(fs::exists(temp_pack));
 }
 
+TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
+{
+    using namespace TestClientServerIntegration;
+
+    string install {PrepareClientUpdaterBakeOutput()};
+    string published_root {MakeTempClientUpdaterBakeDir("published")};
+    string published {strex(published_root).combine_path("Client").str()};
+    auto cleanup_published_root {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(published_root); })};
+    string writable {MakeTempClientUpdaterBakeDir("writable")};
+    auto cleanup {scope_exit([&]() noexcept {
+        (void)fs::remove_dir_tree(install);
+        (void)fs::remove_dir_tree(published);
+        (void)fs::remove_dir_tree(writable);
+    })};
+    REQUIRE(fs::create_directories(published));
+    REQUIRE(fs::create_directories(writable));
+    vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({})};
+
+    for (const string& directory : {install, published}) {
+        ResourcePackWriter writer {strex(directory).combine_path("TestMetadata.fores").str()};
+        writer.AddFile("Metadata.fometa-client", metadata);
+        writer.Finish();
+    }
+
+    // Incompressible, so the link and not the compressor decides how long a response takes to arrive
+    vector<uint8_t> payload {vector<uint8_t>(384 * 1024)};
+    random_generator generator {11};
+
+    for (uint8_t& value : payload) {
+        value = numeric_cast<uint8_t>(generator.next_between(0, 255));
+    }
+
+    string published_pack {strex(published).combine_path("Art.fores").str()};
+
+    {
+        ResourcePackWriter writer {published_pack, {0, 100}};
+        writer.AddFile("Payload.bin", payload);
+        writer.Finish();
+    }
+
+    auto published_bytes {fs::read_file(published_pack)};
+    REQUIRE(published_bytes);
+    string final_pack {strex(writable).combine_path("Resources").combine_path("Art.fores").str()};
+
+    std::mutex log_locker {};
+    vector<string> log_lines {};
+    logging::set_callback("updater-slow-link", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        std::scoped_lock locker {log_locker};
+        log_lines.emplace_back(message);
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("updater-slow-link", {}); })};
+
+    auto count_log_lines {[&](string_view part) {
+        std::scoped_lock locker {log_locker};
+        return std::ranges::count_if(log_lines, [part](const string& line) { return line.find(part) != string::npos; });
+    }};
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
+    auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+    server_settings.ApplyConfigFile(server_pack_config, "");
+    BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
+    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, true);
+
+    // One response may carry the whole pack. A one-packet send window lets the client's pace set the link speed
+    BakerTests::OverrideSetting(server_settings.Network.UpdateFileMaxPortionSize, numeric_cast<int32_t>(published_bytes->size()));
+    BakerTests::OverrideSetting(server_settings.Network.UdpPacketSize, 1024);
+    BakerTests::OverrideSetting(server_settings.Network.UdpWindowSize, 1024);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, true);
+    auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+    client_settings.ApplyConfigFile(client_pack_config, "");
+    client_settings.ApplyWritableRoot(writable);
+    FileSystem metadata_source {};
+    AddClientPackSource(metadata_source, client_settings, METADATA_PACK_NAME, true);
+    REQUIRE_FALSE(ReadResourceConfig(metadata_source, false));
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    nanotime start_time {nanotime::now()};
+    bool finished {false};
+
+    // A client frame acknowledges at most a couple of packets, so the pack needs seconds: several ping intervals
+    for (int32_t i {0}; i < 3000 && !finished; i++) {
+        finished = updater.Process();
+
+        if (!finished) {
+            precise_sleep(std::chrono::milliseconds {8});
+        }
+    }
+
+    timespan elapsed {nanotime::now() - start_time};
+    INFO(strex("Download took {} ms", elapsed.to_ms<int64_t>()).str());
+    REQUIRE(finished);
+
+    // Each ping must pass between the responses instead of waiting behind the whole pack
+    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+    CHECK(count_log_lines("ping timeout") == 0);
+    CHECK(fs::read_file(final_pack) == published_bytes);
+}
+
+TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+
+    auto client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, false);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingPeriod, 0);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    // Hold a real handler behind the same deadline as a partially constructed map
+    string name {"deferred_map_arrival_probe"};
+    hstring probed {server->Hashes.to_hashed_string(name)};
+    NetOutBuffer pending {64};
+    pending.StartMsg(NetMessage::HashList);
+    pending.Write<uint32_t>(1);
+    pending.Write(name);
+    pending.EndMsg();
+
+    auto connection {client->GetConnection()};
+    size_t sent {connection->GetBytesSend()};
+    connection->SetInboundDeadline(nanotime::zero);
+    connection->InBuf->AddData(pending.GetData());
+
+    nanotime until {nanotime::now() + std::chrono::seconds {2}};
+    while (nanotime::now() < until && client->IsConnected()) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    REQUIRE(client->IsConnected());
+    CHECK(GetServerConnectionCount(server) == 1);
+    CHECK(connection->GetBytesSend() > sent);
+    bool failed {false};
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK(failed);
+
+    connection->SetInboundDeadline(std::nullopt);
+    client->MainLoop();
+    failed = false;
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK_FALSE(failed);
+}
+
 TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
 {
     using namespace TestClientServerIntegration;
@@ -701,7 +1343,7 @@ TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
     CHECK(received_post_handshake_packet);
 }
 
-TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
+TEST_CASE("ServerAnswersUnresolvedHashOnlyForHashesItSent")
 {
     using namespace TestClientServerIntegration;
 
@@ -730,25 +1372,85 @@ TEST_CASE("ClientReportsUnresolvedHashAndLearnsWithoutDisconnect")
     client->Connect();
     REQUIRE(WaitForConnected(client, server));
 
-    // A string the server knows but the client doesn't РІР‚вЂќ mimics a runtime hstring the client can't resolve
-    hstring reported {server->Hashes.to_hashed_string("integration_test_only_hash")};
+    // A string the server holds but never sent to this client: answering would let a peer probe server strings
+    hstring probed {server->Hashes.to_hashed_string("integration_test_only_hash")};
 
     // Send the exact wire message ClientEngine emits when it hits an unresolved hash
     client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
+    client->GetConnection()->OutBuf->Write<hstring::hash_t>(probed.as_hash());
     client->GetConnection()->OutBuf->EndMsg();
 
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_only_hash"));
+    for (int32_t i {0}; i < 500; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    bool failed {false};
+    (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
+    CHECK(failed);
     CHECK(client->IsConnected());
     CHECK(GetServerConnectionCount(server) == 1);
+}
 
-    auto second_client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-    auto shutdown_second_client {scope_exit([&second_client]() noexcept { safe_call([&second_client] { second_client->Shutdown(); }); })};
+TEST_CASE("ServerBoundsUnresolvableHashReportsPerConnection")
+{
+    using namespace TestClientServerIntegration;
 
-    second_client->Connect();
-    REQUIRE(WaitForConnected(second_client, server, 2));
-    REQUIRE(WaitForLearnedHash(second_client, reported.as_hash(), "integration_test_only_hash"));
-    CHECK(GetServerConnectionCount(server) == 2);
+    auto port {IntegrationTestPort.fetch_add(1)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    std::atomic<int32_t> report_warnings {};
+    logging::set_callback("unresolvable-hash-budget", [&report_warnings](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("that the server never sent to it") != string_view::npos) {
+            report_warnings.fetch_add(1);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("unresolvable-hash-budget", {}); })};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    constexpr int32_t UNRESOLVABLE_REPORT_COUNT {16};
+
+    for (int32_t i {0}; i < UNRESOLVABLE_REPORT_COUNT; i++) {
+        hstring::hash_t hash {std::numeric_limits<hstring::hash_t>::max() - numeric_cast<hstring::hash_t>(i)};
+        bool failed {false};
+        (void)server->Hashes.resolve_hash(hash, &failed);
+        REQUIRE(failed);
+
+        client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
+        client->GetConnection()->OutBuf->Write(hash);
+        client->GetConnection()->OutBuf->EndMsg();
+    }
+
+    for (int32_t i {0}; i < 500 && report_warnings.load() < UNRESOLVABLE_REPORT_COUNT; i++) {
+        client->MainLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {2});
+    }
+
+    // Distinct values past the budget would each have logged, so the count stays at the connection budget
+    CHECK(report_warnings.load() == 4);
+    CHECK(client->IsConnected());
+    CHECK(GetServerConnectionCount(server) == 1);
 }
 
 TEST_CASE("ClientUpdaterResourcePatchLifecycle")
@@ -944,7 +1646,7 @@ TEST_CASE("ClientUpdaterResourcePatchLifecycle")
 #endif
 }
 
-TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
+TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownload")
 {
     using namespace TestClientServerIntegration;
 
@@ -977,7 +1679,7 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     string binary_dir {strex(published).combine_path("Binaries").str()};
     string platform_dir {strex(binary_dir).combine_path(GetCurrentBinaryUpdateTargetName()).str()};
     REQUIRE(fs::create_directories(platform_dir));
-    string pdb_name {strex("{}.pdb", GetCurrentClientRuntimeLibraryName()).str()};
+    string runtime_file_name {strex("{}{}", GetCurrentClientRuntimeLibraryName(), GetClientRuntimeLibraryExtension()).str()};
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     GlobalSettings client_settings {MakeClientTestSettings(port)};
     string server_prefix {client_settings.GetPackagedRuntimeName()};
@@ -986,9 +1688,9 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         server_prefix = GetCurrentClientRuntimeLibraryName();
     }
 
-    string source_path {strex(platform_dir).combine_path(strex("{}.pdb", server_prefix)).str()};
-    string live_path {strex(writable).combine_path(pdb_name).str()};
-    string temp_path {strex(writable).combine_path(strex("~{}", pdb_name)).str()};
+    string source_path {strex(platform_dir).combine_path(strex("{}{}", server_prefix, GetClientRuntimeLibraryExtension())).str()};
+    string live_path {strex(writable).combine_path(runtime_file_name).str()};
+    string temp_path {strex(writable).combine_path(strex("~{}", runtime_file_name)).str()};
     string staged_path {strex("{}-staging", live_path).str()};
     string expected {string(8192, 'n')};
     string obsolete {string(8192, 'o')};
@@ -996,7 +1698,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     auto expected_hash {fs::hash_file(source_path)};
     REQUIRE(expected_hash);
     bool corrupt_delivery {false};
-    bool keep_existing {false};
     bool hold_temp {false};
 
     SECTION("StalePartialPrefixIsRecoveredInTheSameLaunch")
@@ -1014,11 +1715,6 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     SECTION("OversizedTempIsRemovedBeforeOneFullTransfer")
     {
         REQUIRE(fs::write_file(temp_path, obsolete + obsolete));
-    }
-    SECTION("ExistingHostSymbolsAreNotReplaced")
-    {
-        REQUIRE(fs::write_file(live_path, obsolete));
-        keep_existing = true;
     }
 #if FO_WINDOWS
     SECTION("RefusedCleanupOfCompleteWrongTempFailsWithoutPromotion")
@@ -1077,6 +1773,12 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
     }
 #endif
 
+    // Native modules travel only to a client the server finds outdated
+    string outdated_version {server_settings.Network.CompatibilityVersion};
+    REQUIRE_FALSE(outdated_version.empty());
+    outdated_version.front() = outdated_version.front() == '0' ? '1' : '0';
+
+    BakerTests::OverrideSetting(client_settings.Network.CompatibilityVersion, outdated_version);
     BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
     BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
     auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n")};
@@ -1105,67 +1807,13 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownloadBeforeResourcesReady")
         CHECK(fs::hash_file(temp_path) != expected_hash);
     }
     else {
-        CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+        CHECK(updater.GetResult() == UpdaterResult::BinariesStaged);
         CHECK_FALSE(updater.IsAborted());
-        CHECK(fs::read_file(live_path) == optional<string> {keep_existing ? obsolete : expected});
-
-        if (!keep_existing) {
-            CHECK(fs::hash_file(live_path) == expected_hash);
-            CHECK_FALSE(fs::exists(temp_path));
-            CHECK_FALSE(fs::exists(staged_path));
-        }
+        CHECK(fs::read_file(live_path) == optional<string> {expected});
+        CHECK(fs::hash_file(live_path) == expected_hash);
+        CHECK_FALSE(fs::exists(temp_path));
+        CHECK_FALSE(fs::exists(staged_path));
     }
-}
-
-TEST_CASE("ClientUpdaterConsumesReportedHashListDuringHandshake")
-{
-    using namespace TestClientServerIntegration;
-
-    auto port {IntegrationTestPort.fetch_add(1)};
-
-    auto server_settings {MakeServerTestSettings(port)};
-    auto client_settings {MakeClientTestSettings(port)};
-    string updater_bake_output {PrepareClientUpdaterBakeOutput()};
-    auto cleanup_updater_bake_output {scope_exit([&updater_bake_output]() noexcept { (void)fs::remove_dir_tree(updater_bake_output); })};
-    BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, updater_bake_output);
-
-    // The rig has no resource packs to read a version back from, and this case is about the hash list rather
-    // than about pack reading, so the client reports the version the test metadata carries
-    BakerTests::OverrideSetting(client_settings.Network.ForceMetadataVersion, string(BakerTests::TEST_METADATA_VERSION));
-
-    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
-    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-
-    auto shutdown {scope_exit([&server, &client]() noexcept {
-        safe_call([&client] { client->Shutdown(); });
-
-        safe_call([&server] {
-            if (server->IsStarted()) {
-                server->Shutdown();
-            }
-        });
-    })};
-
-    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
-    INFO(startup_error);
-    REQUIRE(startup_error.empty());
-
-    client->Connect();
-    REQUIRE(WaitForConnected(client, server));
-
-    hstring reported {server->Hashes.to_hashed_string("integration_test_updater_hash")};
-
-    client->GetConnection()->OutBuf->StartMsg(NetMessage::UnresolvedHash);
-    client->GetConnection()->OutBuf->Write<hstring::hash_t>(reported.as_hash());
-    client->GetConnection()->OutBuf->EndMsg();
-
-    REQUIRE(WaitForLearnedHash(client, reported.as_hash(), "integration_test_updater_hash"));
-    client->Disconnect();
-
-    Updater updater {&client_settings, &GetApp()->MainWindow};
-    REQUIRE(WaitForUpdaterResult(updater));
-    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK_FALSE(updater.IsAborted());
 }
 
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")
@@ -1251,7 +1899,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
                 server->SwitchPlayerCritter(logged, cr);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
         server->SetRemoteCallHandler(
             server->Hashes.to_hashed_string("UnitTestWorldStep"),
             [&](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) {
@@ -1262,13 +1910,13 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 world_sum += step;
                 steps_by_player[player->GetId()]++;
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
         client->Connect();
         REQUIRE(WaitForConnected(client, server, expected_connections));
-        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {});
+        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
         nanotime deadline {nanotime::now() + std::chrono::seconds {10}};
 
         while (nanotime::now() < deadline) {
@@ -1297,8 +1945,8 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     writer.write<int32_t>(7);
 
     for (int32_t i {0}; i < 32; i++) {
-        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload);
-        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload);
+        first->SendRemoteCall(first->Hashes.to_hashed_string("UnitTestWorldStep"), first->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+        second->SendRemoteCall(second->Hashes.to_hashed_string("UnitTestWorldStep"), second->GetCurPlayer(), payload, RemoteCallAudience::Owner);
         first->MainLoop();
         second->MainLoop();
     }
@@ -1343,6 +1991,307 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     }
     first->Disconnect();
     second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { observed->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+
+    ident_t observed_id {observed->GetChosen()->GetId()};
+
+    auto observer_sees_offline {[&](bool offline) {
+        auto view {FindMapCritter(observer, observed_id)};
+        return view && view->GetControlledByPlayer() && view->GetIsPlayerOffline() == offline;
+    }};
+
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    // Only the observers learn of the departure: the leaving player is already unlinked from its critter
+    observed->Disconnect();
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return !observed->IsConnected() && !observed->GetChosen() && observer_sees_offline(true); }));
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+
+    // A new session takes the same critter back, and the observers see its player online again
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 2));
+    REQUIRE(observed->GetChosen()->GetId() == observed_id);
+    CHECK_FALSE(observed->GetChosen()->GetIsPlayerOffline());
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return observer_sees_offline(false); }));
+
+    observed->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][map]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    constexpr int32_t retain_time {1500};
+    bool retain {GENERATE(true, false)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto traveller_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainTime, retain ? retain_time : 0);
+    BakerTests::OverrideSetting(traveller_settings.View.FadingDuration, 200);
+    // The retaining traveller also takes its arrival in budgeted steps, the other one in a single frame
+    BakerTests::OverrideSetting(traveller_settings.View.MapArrivalFrameBudget, retain ? 1 : 0);
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto traveller {TestClientServerIntegration::MakeClientEngine(traveller_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { traveller->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        // The world-step call already declared in the test metadata carries the traveller to a map of its own
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Travel requires a controlled critter");
+                auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, traveller, server, 2));
+
+    ident_t traveller_id {traveller->GetChosen()->GetId()};
+    ident_t observer_id {observer->GetChosen()->GetId()};
+    ident_t shared_map_id {traveller->GetCurMap()->GetId()};
+
+    REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !!FindMapCritter(traveller, observer_id); }));
+
+    auto travel {[&]() {
+        ident_t left_map_id {traveller->GetCurMap()->GetId()};
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(0);
+        traveller->SendRemoteCall(traveller->Hashes.to_hashed_string("UnitTestWorldStep"), traveller->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+
+        return PumpClientsUntil(traveller, observer, [&]() {
+            auto map {traveller->GetCurMap()};
+            auto chosen {traveller->GetMapChosen()};
+            return map && map->GetId() != left_map_id && chosen && chosen->GetMap() == map;
+        });
+    }};
+
+    REQUIRE(travel());
+    nanotime placed_time {nanotime::now()};
+
+    auto arrived {traveller->GetCurMap()};
+    REQUIRE(arrived);
+    CHECK_FALSE(arrived->IsStaticDataLoading());
+    CHECK(arrived->GetItem(STATIC_ITEM_ID));
+
+    if (!retain) {
+        CHECK_FALSE(traveller->GetDepartedMap());
+        return;
+    }
+
+    // The map left behind keeps the observer in place while the traveller's own critter fades out of it
+    auto departed {traveller->GetDepartedMap()};
+    REQUIRE(departed);
+    CHECK(departed->GetId() == shared_map_id);
+    CHECK(departed->IsDeparted());
+    CHECK_FALSE(traveller->GetCurMap()->IsDeparted());
+    CHECK(departed != traveller->GetCurMap());
+
+    auto departed_self {departed->GetCritter(traveller_id)};
+    REQUIRE(departed_self);
+    CHECK(departed_self->IsFinishing());
+    CHECK(departed_self != traveller->GetMapChosen());
+    REQUIRE(departed->GetCritter(observer_id));
+    CHECK_FALSE(departed->GetCritter(observer_id)->IsFinishing());
+
+    REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return traveller->GetDepartedMap() && !traveller->GetDepartedMap()->GetCritter(traveller_id); }));
+    CHECK(traveller->GetMapChosen());
+
+    SECTION("RetainTimeEnds")
+    {
+        REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !traveller->GetDepartedMap(); }));
+        CHECK(nanotime::now() - placed_time >= std::chrono::milliseconds {retain_time / 2});
+        CHECK(traveller->GetMapChosen());
+    }
+
+    SECTION("ReleaseEndsTheRetentionAtTheNextFrame")
+    {
+        traveller->ReleaseDepartedMap();
+        CHECK(traveller->GetDepartedMap());
+        traveller->MainLoop();
+        CHECK_FALSE(traveller->GetDepartedMap());
+    }
+
+    SECTION("NextDepartureTakesThePlaceOfTheEarlierOne")
+    {
+        ident_t second_map_id {traveller->GetCurMap()->GetId()};
+        REQUIRE(travel());
+        auto second_departed {traveller->GetDepartedMap()};
+        REQUIRE(second_departed);
+        CHECK(second_departed->GetId() == second_map_id);
+    }
+
+    SECTION("DisconnectDropsTheDepartedMap")
+    {
+        traveller->Disconnect();
+        REQUIRE(PumpClientsUntil(traveller, observer, [&]() { return !traveller->IsConnected(); }));
+        CHECK_FALSE(traveller->GetDepartedMap());
+    }
+
+    traveller->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ClientDoesNotReportAWalkEndingOnTheDepartedMap", "[network][map]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    bool off_map {GENERATE(true, false)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto traveller_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainTime, 3000);
+    // The departed copy of the traveller fades out slowly enough to finish its walk first
+    BakerTests::OverrideSetting(traveller_settings.View.FadingDuration, 2000);
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto traveller {TestClientServerIntegration::MakeClientEngine(traveller_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { traveller->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        // The traveller leaves either for the global map, where the client has no current map, or for another map
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, off_map](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Travel requires a controlled critter");
+
+                if (off_map) {
+                    server->MapMngr.TransferOffMap(cr, {});
+                    return;
+                }
+
+                auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, traveller, server, 2));
+
+    ident_t traveller_id {traveller->GetChosen()->GetId()};
+    ident_t left_map_id {traveller->GetCurMap()->GetId()};
+
+    vector<uint8_t> payload {};
+    data_writer writer {payload};
+    writer.write<int32_t>(0);
+    traveller->SendRemoteCall(traveller->Hashes.to_hashed_string("UnitTestWorldStep"), traveller->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+
+    REQUIRE(PumpClientsUntil(traveller, observer, [&]() {
+        auto map {traveller->GetCurMap()};
+        auto departed {traveller->GetDepartedMap()};
+        bool arrived {off_map ? !map && traveller->GetChosen() : map && map->GetId() != left_map_id && traveller->GetMapChosen()};
+        return arrived && departed && departed->GetCritter(traveller_id);
+    }));
+
+    // A walk of the departed copy reports its arrival like a local prediction would, unless the engine holds it back
+    auto departed {traveller->GetDepartedMap()};
+    REQUIRE(departed);
+    auto walker {departed->GetCritter(traveller_id)};
+    REQUIRE(walker);
+    walker->SetMoving(safe_alloc::make_refcounted<MovingContext>(departed->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, traveller->GameTime.GetFrameTime(), timespan {}, walker->GetHex(), ipos16 {}, ipos16 {}));
+    REQUIRE(walker->IsMoving());
+
+    bool walk_ended {};
+    REQUIRE_NOTHROW(walk_ended = PumpClientsUntil(traveller, observer, [&]() {
+        auto departed_now {traveller->GetDepartedMap()};
+        auto walker_now {departed_now ? departed_now->GetCritter(traveller_id) : nullptr};
+        return !walker_now || !walker_now->IsMoving();
+    }));
+    REQUIRE(walk_ended);
+
+    auto departed_after {traveller->GetDepartedMap()};
+    REQUIRE(departed_after);
+    auto walker_after {departed_after->GetCritter(traveller_id)};
+    REQUIRE(walker_after);
+    CHECK_FALSE(walker_after->IsMoving());
+    CHECK(traveller->IsConnected());
+
+    traveller->Disconnect();
+    observer->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
@@ -1440,7 +2389,7 @@ static void CheckRpcRuntimeTransport(bool disconnect, bool deferred, bool disabl
 
                 probe->Finished.store(true);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     RawChannelClient client {port};

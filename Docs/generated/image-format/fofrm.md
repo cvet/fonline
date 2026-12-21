@@ -21,6 +21,12 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-image-format-field-direction-section-3262daa6d3"></a>
 - [`entry-image-format-field-direction-section-3262daa6d3`](../../en/reference/image-format/fofrm.md#entry-image-format-field-direction-section-3262daa6d3)
 
+<a id="entry-image-format-field-geometry-box-401e1d5f03"></a>
+- [`entry-image-format-field-geometry-box-401e1d5f03`](../../en/reference/image-format/fofrm.md#entry-image-format-field-geometry-box-401e1d5f03)
+
+<a id="entry-image-format-field-dir-angle-section-fe3f75213f"></a>
+- [`entry-image-format-field-dir-angle-section-fe3f75213f`](../../en/reference/image-format/fofrm.md#entry-image-format-field-dir-angle-section-fe3f75213f)
+
 <a id="entry-image-format-field-frame-reference-4da709934b"></a>
 - [`entry-image-format-field-frame-reference-4da709934b`](../../en/reference/image-format/fofrm.md#entry-image-format-field-frame-reference-4da709934b)
 

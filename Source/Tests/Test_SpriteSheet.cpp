@@ -35,6 +35,7 @@ namespace
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
         writer.write<uint8_t>(numeric_cast<uint8_t>(GameSettings::MAP_DIR_COUNT));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
         for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
             writer.write<uint16_t>(uint16_t {3});
@@ -120,6 +121,7 @@ namespace
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
         writer.write<uint8_t>(numeric_cast<uint8_t>(timelines.size()));
+        writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
         for (size_t dir {0}; dir < timelines.size(); dir++) {
             uint64_t total {std::accumulate(timelines[dir].begin(), timelines[dir].end(), uint64_t {})};
@@ -189,7 +191,7 @@ namespace
             source->AddFile("art/critters/Testab.fofrm", std::move(sheet));
             source->AddFile("Quad.png", BakerTests::MakeMinimalBakedSprite(5, 7));
 
-            for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned"}) {
+            for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur"}) {
                 source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
                 source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
             }
@@ -228,7 +230,7 @@ namespace
         EffectManager _effects {&_settings, &_resources, _window->GetRender()};
         WorkScheduler _scheduler;
         SpriteManager _sprites {&_settings, _window, &_timer, &_effects, &_hashes, &_scheduler};
-        ResourceManager _assets {&_resources, &_sprites, &_scheduler};
+        ResourceManager _assets {&_resources, &_sprites, nullptr, &_scheduler};
         nptr<RecordingSpriteSheetFactory> _factory {};
     };
 
@@ -430,6 +432,7 @@ TEST_CASE("SpriteSheetSharedCroppedFramesKeepLogicalAnchors", "[sprite]")
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(uint8_t {1});
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {3});
     writer.write<uint32_t>(uint32_t {300});
 
@@ -748,7 +751,7 @@ TEST_CASE("ResourceManagerDetachesCallbacksAtShutdownAndDestruction", "[sprite]"
     SpriteSheetFixture fixture {};
     size_t updates {0};
     {
-        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites()};
+        ResourceManager resources {&fixture.GetResources(), &fixture.GetSprites(), nullptr};
         auto factory {safe_alloc::make_unique<RecordingSpriteSheetFactory>(&fixture.GetSprites(), &resources)};
         factory->OnUpdate = [&updates] { updates++; };
         resources.RegisterSpriteFactory(std::move(factory));
@@ -932,6 +935,33 @@ TEST_CASE("SpriteSheetVariableTimelines", "[sprite]")
         CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(2));
         CHECK(sheet->AdvanceTime(std::chrono::milliseconds {100}));
         CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(0));
+    }
+
+    SECTION("ScalesElapsedTimeBySpeedWithoutMovingThePhase")
+    {
+        SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};
+        auto sheet {fixture.GetAssets().LoadSprite("Sheet.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
+        REQUIRE(sheet);
+        sheet->Play({}, true, false);
+        sheet->SetSpeed(2.0f);
+        CHECK(sheet->GetPhase() == 0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {50}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->GetCurrentSprite() == sheet->GetSprite(1));
+
+        sheet->SetSpeed(0.0f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {400}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.2f));
+        CHECK(sheet->IsPlaying());
+
+        sheet->SetSpeed(0.5f);
+        CHECK(sheet->AdvanceTime(std::chrono::milliseconds {500}));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
+
+        CHECK_THROWS(sheet->SetSpeed(-1.0f));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::quiet_NaN()));
+        CHECK_THROWS(sheet->SetSpeed(std::numeric_limits<float32_t>::infinity()));
+        CHECK(sheet->GetPhase() == Catch::Approx(0.7f));
     }
 
     SECTION("QueriesTimelineWithoutMutatingPlayback")

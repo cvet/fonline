@@ -4,6 +4,8 @@
 #include "TextBaker.h"
 
 #include "ConfigFile.h"
+#include "ProtoTextBaker.h"
+#include "ResourceDefaults.h"
 #include "TextPack.h"
 
 FO_BEGIN_NAMESPACE
@@ -24,11 +26,23 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
 {
     FO_TRACE_ZONE(Baking);
 
-    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with("fotxt")) {
+    if (!target_path.empty() && !strex(target_path).get_file_extension().starts_with(ResourceExtensions::Fotxt)) {
         return;
     }
 
     BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Baking.BakeLanguages)};
+    const TextBakingRules& text_rules {_context->GetTextRules()};
+    bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};
+    set<string> delegated_packs {};
+
+    if (proto_texts_delegated) {
+        for (const auto& type_pack : ProtoTextBaker::ParseTextPacks(_context->GetSettings()->Baking.ProtoTextPacks)) {
+            delegated_packs.emplace(type_pack.second);
+        }
+    }
+
+    auto is_delegated_pack {[&](const string& text_pack_name) { return delegated_packs.contains(text_pack_name); }};
+    uint64_t excluded_write_time {_context->GetExcludedContentWriteTime()};
 
     // Collect files
     vector<File> filtered_files {};
@@ -38,7 +52,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 
@@ -47,7 +61,11 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         const auto& text_pack_name {name_pair[0]};
         const auto& lang_name {name_pair[1]};
 
-        if (_context->HasBakeChecker() && !_context->CheckOutput(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), text_pack_name, lang_name), file_header.GetWriteTime())) {
+        // ProtoTextBaker owns the output of these packs and merges their raw files with prototype text
+        if (is_delegated_pack(text_pack_name)) {
+            continue;
+        }
+        if (_context->HasBakeChecker() && !_context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), std::max(file_header.GetWriteTime(), excluded_write_time))) {
             continue;
         }
 
@@ -60,7 +78,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     for (const auto& file_header : files) {
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
-        if (ext != "fotxt") {
+        if (ext != ResourceExtensions::Fotxt) {
             continue;
         }
 
@@ -125,12 +143,24 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
             const auto& lang_name {name_pair[1]};
 
             if (lang_name == target_lang) {
-                TextPack text_pack {&hashes};
+                vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
+                vector<FotxtEntry> pack_entries {};
 
-                if (!text_pack.LoadFromString(file.GetStr(), text_pack_name)) {
-                    throw TextPackException("Invalid text file", file.GetPath());
+                // An entry the rules bind to a prototype is a prototype text, which ProtoTextBaker bakes; the text of an
+                // excluded prototype belongs to no pack
+                for (auto& entry : entries) {
+                    RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};
+
+                    if (binding.Kind == RawTextKind::PackText) {
+                        pack_entries.emplace_back(std::move(entry));
+                    }
+                    else if (binding.Kind == RawTextKind::ProtoText && !proto_texts_delegated && !IsProtoExcluded(_context->GetExcludedContent(), binding.ProtoType, binding.ProtoName)) {
+                        throw TextBakerException("Prototype text needs the ProtoText baker in the same resource pack", file.GetPath(), entry.Line, binding.ProtoType, binding.ProtoName);
+                    }
                 }
 
+                TextPack text_pack {&hashes};
+                text_pack.LoadFromFotxtEntries(std::move(pack_entries), text_pack_name, file.GetPath());
                 lang_pack.emplace(text_pack_name, std::move(text_pack));
             }
         }
@@ -149,7 +179,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
     // Save parsed packs
     for (auto&& [lang_name, lang_pack] : lang_packs) {
         for (auto&& [pack_name, text_pack] : lang_pack) {
-            _context->WriteData(strex("{}.{}.{}.fotxt-bin", _context->GetPackName(), pack_name, lang_name), text_pack.GetBinaryData());
+            _context->WriteTextPack(pack_name, lang_name, text_pack);
         }
     }
 }

@@ -32,16 +32,16 @@ Use this cross-contract sequence:
 | Support policy | No versioned package support line is declared; embedding projects must pin an engine revision. |
 | Manifest | [BuildTools/PackageInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PackageInterface.json) |
 | Packager | [BuildTools/package.py](https://github.com/cvet/fonline/blob/master/BuildTools/package.py) |
-| Contract digest | <code>615e9fd2889e44a6f9c61a8c7fc59da57f5c8785ff7909a8f4a970df554ace60</code> |
+| Contract digest | <code>bae2e0f857dabe870b28ea92b9ce5bfbf8e1fd76b88e107566b912cd4395c20b</code> |
 
 ## Coverage
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Declaration](declaration.md) | 2 | CMake clauses and per-binary modifiers. |
-| [Targets/platforms/packs](matrix.md) | 6 / 6 / 18 | Accepted runtime dimensions and support status. |
-| [Payloads and artifacts](payloads.md) | 8 | Implemented output-producing pack tokens. |
-| [Packager CLI](cli.md) | 17 | Exact internal package.py invocation contract. |
+| [Targets/platforms/packs](matrix.md) | 7 / 6 / 19 | Accepted runtime dimensions and support status. |
+| [Payloads and artifacts](payloads.md) | 9 | Implemented output-producing pack tokens. |
+| [Packager CLI](cli.md) | 21 | Exact internal package.py invocation contract. |
 
 ## Boundary
 

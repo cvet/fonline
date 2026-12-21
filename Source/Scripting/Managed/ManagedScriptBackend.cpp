@@ -16,7 +16,8 @@
 #include "Platform.h"
 #include "Properties.h"
 #include "PropertiesSerializer.h"
-#include "RemoteCallWire.h"
+#include "RemoteCall.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 #if FO_WINDOWS
@@ -90,9 +91,9 @@ constexpr char MANAGED_ASSEMBLY_PATH_SEPARATOR {';'};
 #else
 constexpr char MANAGED_ASSEMBLY_PATH_SEPARATOR {':'};
 #endif
-constexpr string_view MANAGED_HOST_ASSEMBLY_FILE_NAME {"FOnline.ManagedHost.dll"};
-constexpr string_view MANAGED_HOST_NAMESPACE {"FOnline.ManagedHost"};
-constexpr string_view MANAGED_HOST_CLASS_NAME {"ManagedLoadContextHost"};
+constexpr string MANAGED_HOST_ASSEMBLY_FILE_NAME {"FOnline.ManagedHost.dll"};
+constexpr string MANAGED_HOST_NAMESPACE {"FOnline.ManagedHost"};
+constexpr string MANAGED_HOST_CLASS_NAME {"ManagedLoadContextHost"};
 
 // Values match InteropProbe.CallbackMode across the managed/native boundary
 enum class ManagedProbeCallbackMode : int32_t
@@ -436,6 +437,7 @@ static auto DescribeManagedException(ptr<const ManagedScriptBackend> backend, Mo
 static auto ReadManagedExceptionFrames(MonoArray* frames) -> vector<pair<ptr<MonoMethod>, int32_t>>;
 static auto MakeManagedExceptionLayer(const vector<pair<ptr<MonoMethod>, int32_t>>& frames) -> stack_trace::script_layer;
 static auto MakeManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>;
+static auto MakeStrippedManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>;
 static auto ReadManagedMethodFullName(ptr<MonoMethod> method, bool with_signature) -> string;
 static void NormalizeManagedMethodFullName(string& name);
 static void AppendRuntimeNativeFrames(MonoDomain* domain, span<const stack_trace::native_frame_address> frames, stack_trace::script_layer& layer);
@@ -474,9 +476,11 @@ static auto NativeGetProtoEntityCount(void* backend_ptr, MonoString* type_name, 
 static auto NativeGetProtoEntityAt(void* backend_ptr, MonoString* type_name, int32_t index, MonoString** error) noexcept -> void*;
 
 // Native ABI: entity lifetime and property access
-static void NativeAddRefEntity(void* entity_ptr) noexcept;
+static void NativeAcquireEntityReference(void* backend_ptr, void* entity_ptr) noexcept;
+static void NativeReleaseEntityReference(void* backend_ptr, void* entity_ptr) noexcept;
 static void NativeReleaseEntity(void* entity_ptr) noexcept;
 static auto FindCoreScriptMethod(ptr<const ManagedScriptBackend> backend, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*;
+static auto RequireCoreMethodInImage(nptr<void> image, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*;
 static auto InvokeEntityWrapperTrackerCollect(ptr<const ManagedScriptBackend> backend, MonoMethod* method, int32_t pass_limit) -> int32_t;
 static auto InvokeEntityWrapperTrackerDump(ptr<const ManagedScriptBackend> backend, MonoMethod* method) -> string;
 static auto NativeIsEntityDestroyed(void* entity_ptr) noexcept -> mono_bool;
@@ -547,7 +551,7 @@ static auto NativeBindAbi(void* backend_ptr, uint64_t hash, int32_t method_count
 static auto NativeInvokeScriptFuncStatus(void* backend_ptr, MonoString* func_name, MonoArray* args, MonoString** error) noexcept -> int32_t;
 static auto NativeRegisterGlobalScriptFunc(void* backend_ptr, MonoString* full_name, MonoString* attr_name, MonoArray* param_type_names, MonoString* ret_type_name, MonoObject* handler) noexcept -> MonoString*;
 static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_str, int32_t param_count, MonoObject* handler) noexcept -> MonoString*;
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*;
 static auto NativeLoopbackRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*;
 
 // Internal-call registration
@@ -1110,7 +1114,6 @@ struct ManagedCallbackPlan
 
 // === Backend binding and lifecycle ===
 
-// Wrappers finalized after this find their engine gone and keep the native references they hold
 void ManagedScriptBackend::UnbindBackend()
 {
     for (nptr<void> unbind : _backendUnbinds) {
@@ -1132,121 +1135,109 @@ void ManagedScriptBackend::EnableDeepEntityWrapperTracking()
         return;
     }
 
-    MonoMethod* enable_method {FindCoreScriptMethod(this, "EntityWrapperTracker", "EnableDeepWrapperTracking", 0)};
-
-    if (enable_method == nullptr) {
-        return;
+    for (auto image : _images) {
+        MonoMethod* method {RequireCoreMethodInImage(image, "EntityWrapperTracker", "EnableDeepWrapperTracking", 0)};
+        (void)InvokeManagedScript(this, method, nullptr, nullptr, "Enabling managed entity wrapper tracking failed");
     }
-
-    MonoObject* exception {nullptr};
-    (void)mono_runtime_invoke(enable_method, nullptr, nullptr, &exception);
-    ThrowIfManagedException(this, exception, "Enabling managed entity wrapper tracking failed");
 }
 
-// A finalizer reports a script resource nobody gave back, but at teardown the engine releases them all itself,
-// so every finalizer that follows is expected and must stay silent
-void ManagedScriptBackend::BeginManagedTeardown() noexcept
+void ManagedScriptBackend::StopEntityFinalizerReleases()
 {
-    if (!_domain) {
+    if (_entityFinalizerReleasesStopped || _images.empty()) {
         return;
     }
 
-    safe_call([this] {
-        MonoMethod* begin_method {FindCoreScriptMethod(this, "Native", "BeginBackendTeardown", 0)};
+    ManagedThreadAttachment managed_thread {GetDomainOrThrow(GetDomain())};
 
-        if (begin_method == nullptr) {
-            return;
-        }
+    for (auto image : _images) {
+        MonoMethod* method {RequireCoreMethodInImage(image, "EntityWrapperTracker", "StopFinalizerReleases", 0)};
+        (void)InvokeManagedScript(this, method, nullptr, nullptr, "Stopping managed entity finalizer releases failed");
+    }
 
-        MonoObject* exception {nullptr};
-        (void)mono_runtime_invoke(begin_method, nullptr, nullptr, &exception);
-        ThrowIfManagedException(this, exception, "Beginning managed backend teardown failed");
-    });
+    _entityFinalizerReleasesStopped = true;
+}
+
+void ManagedScriptBackend::BeginManagedTeardown()
+{
+    for (auto image : _images) {
+        MonoMethod* method {RequireCoreMethodInImage(image, "Native", "BeginBackendTeardown", 0)};
+        (void)InvokeManagedScript(this, method, nullptr, nullptr, "Beginning managed backend teardown failed");
+    }
 }
 
 void ManagedScriptBackend::ClearScriptStatics() noexcept
 {
     FO_TRACE_ZONE(Script);
 
-    if (!_domain) {
-        return;
-    }
-
     // Done in managed code: mono_field_static_set_value leaves the static area disagreeing with the root descriptor the collector
     // scans it by, which a bisection pinned to the very first field written
-    safe_call([this] {
-        // Reading a static through reflection runs the type's static constructor when it has not run yet, and
-        // those reach back into native code, so the backend has to be the active one for this call
-        MonoMethod* clear_method {FindCoreScriptMethod(this, "ScriptStaticCleanup", "ClearScriptStatics", 0)};
+    for (auto image : _images) {
+        safe_call([this, image] {
+            // Reading a static can run its type initializer, which can still call the bound backend
+            MonoMethod* method {RequireCoreMethodInImage(image, "ScriptStaticCleanup", "ClearScriptStatics", 0)};
+            MonoObject* result {InvokeManagedScript(this, method, nullptr, nullptr, "Clearing script statics failed")};
 
-        if (clear_method == nullptr) {
-            return;
-        }
+            if (result != nullptr) {
+                string report {ToStringAndFree(reinterpret_cast<MonoString*>(result))};
 
-        MonoObject* exception {nullptr};
-        MonoObject* result {mono_runtime_invoke(clear_method, nullptr, nullptr, &exception)};
-        ThrowIfManagedException(this, exception, "Clearing script statics failed");
-
-        if (result != nullptr) {
-            string report {ToStringAndFree(reinterpret_cast<MonoString*>(result))};
-
-            if (!report.empty()) {
-                logging::write("Script statics on shutdown: {}", report);
+                if (!report.empty()) {
+                    logging::write("Script statics on shutdown: {}", report);
+                }
             }
-        }
-    });
+        });
+    }
 }
 
 void ManagedScriptBackend::FinalizeManagedObjects() noexcept
 {
     FO_TRACE_ZONE(Script);
 
-    if (!_domain || _images.empty()) {
-        return;
-    }
-
     // A finalized wrapper can drop the last reference to another. Domain unloading is not a root-domain finalizer wait
     constexpr int32_t PASS_LIMIT {8};
 
-    safe_call([this] {
-        MonoMethod* collect_method {FindCoreScriptMethod(this, "EntityWrapperTracker", "CollectAndWaitForFinalizers", 1)};
-        time_meter collect_time {};
+    for (auto image : _images) {
+        safe_call([this, image] {
+            MonoMethod* collect_method {RequireCoreMethodInImage(image, "EntityWrapperTracker", "CollectAndWaitForFinalizers", 1)};
+            time_meter collect_time {};
 
-        int32_t outstanding {-1};
-
-        // A timed-out or failed collection must still leave a wrapper report for diagnosis
-        safe_call([&] {
+            // A timed-out or failed collection must still leave a wrapper report for diagnosis
+            safe_call([&] {
 #if FO_WEB
-            for (int32_t pass {0}; pass < PASS_LIMIT; pass++) {
-                (void)InvokeEntityWrapperTrackerCollect(this, collect_method, 1);
+                for (int32_t pass {0}; pass < PASS_LIMIT; pass++) {
+                    (void)InvokeEntityWrapperTrackerCollect(this, collect_method, 1);
 
-                // Run outside managed collection, while finalizers can still return references through the bound backend
-                mono_background_exec();
-                outstanding = InvokeEntityWrapperTrackerCollect(this, collect_method, 0);
+                    // Run finalizers outside managed collection
+                    mono_background_exec();
+                    int32_t outstanding {InvokeEntityWrapperTrackerCollect(this, collect_method, 0)};
 
-                if (outstanding == 0) {
-                    break;
+                    if (outstanding == 0) {
+                        break;
+                    }
                 }
-            }
 #else
-            outstanding = InvokeEntityWrapperTrackerCollect(this, collect_method, PASS_LIMIT);
+                (void)InvokeEntityWrapperTrackerCollect(this, collect_method, PASS_LIMIT);
 #endif
+            });
+
+            timespan collect_duration {collect_time.get_duration()};
+            MonoMethod* dump_method {RequireCoreMethodInImage(image, "EntityWrapperTracker", "DumpOutstandingWrappers", 0)};
+            string report {InvokeEntityWrapperTrackerDump(this, dump_method)};
+
+            if (!report.empty()) {
+                logging::write("Managed wrapper tracking: {}, collected in {}", report, collect_duration);
+            }
         });
+    }
+}
 
-        timespan collect_duration {collect_time.get_duration()};
-        MonoMethod* dump_method {FindCoreScriptMethod(this, "EntityWrapperTracker", "DumpOutstandingWrappers", 0)};
-        string report {InvokeEntityWrapperTrackerDump(this, dump_method)};
+// Every entry assembly is unbound and its finalizers no longer release, so the wrapper references are final
+void ManagedScriptBackend::DrainEntityReferences()
+{
+    int64_t released {_entityRefs.Drain()};
 
-        // Empty on the ordinary path and not worth a line per destroyed engine; a real report carries the duration, because this phase
-        // is paid per destroyed engine and a parallel run destroys dozens
-        if (!report.empty()) {
-            logging::write("Managed wrapper tracking: {}, collected in {}", report, collect_duration);
-        }
-
-        // Not a gate: what a wrapper still holds does not stop the rest of the shutdown, but it is a native entity
-        // reference nobody gave back, and the report is the only place it is visible
-        FO_VERIFY_AND_CONTINUE(outstanding <= 0, "Managed entity wrappers outlived the script backend", outstanding, report);
-    });
+    if (released != 0) {
+        logging::write("Managed entity references returned at shutdown: {}", released);
+    }
 }
 
 // The calling assembly passes the backend bound to its own load context; zero means that backend is already torn down
@@ -1345,24 +1336,16 @@ static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<Ba
     }
 
     timespan execution_duration {total_duration >= lock_wait_duration ? total_duration - lock_wait_duration : timespan::zero};
-    bool execution_overrun {execution_duration >= overrun_time};
-    bool lock_wait_overrun {lock_wait_duration >= overrun_time};
 
-    if (!execution_overrun && !lock_wait_overrun) {
+    // Resolving an entry crosses back into Mono even when the script itself did almost no work
+    if (execution_duration < overrun_time && lock_wait_duration < overrun_time) {
         return;
     }
 
     if constexpr (!FO_DEBUG) {
         string entry_name {DescribeManagedScriptEntry(backend, get_entry)};
 
-        engine->RegisterScriptOverrun(entry_name, execution_duration, lock_wait_duration);
-
-        if (execution_overrun) {
-            logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", entry_name, execution_duration, lock_wait_duration, total_duration);
-        }
-        if (lock_wait_overrun) {
-            logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", entry_name, lock_wait_duration, execution_duration, total_duration);
-        }
+        engine->ReportScriptOverrun(entry_name, execution_duration, lock_wait_duration, total_duration, overrun_time);
     }
 }
 
@@ -1596,28 +1579,68 @@ static auto MakeManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> 
 
     string name {ReadManagedMethodFullName(method, true)};
 
-    if (!name.empty()) {
-        if (name.starts_with("(wrapper ")) {
-            return std::nullopt;
-        }
+    if (name.starts_with("(wrapper ")) {
+        return std::nullopt;
+    }
 
+    MonoDebugMethodInfo* method_info {mono_debug_enabled() != 0 ? mono_debug_lookup_method(method.get()) : nullptr};
+
+    if (method_info == nullptr) {
+        if (optional<stack_trace::frame> stripped_frame {MakeStrippedManagedStackFrame(method, il_offset)}) {
+            return stripped_frame;
+        }
+    }
+
+    if (!name.empty()) {
         NormalizeManagedMethodFullName(name);
         frame.function.assign(name.data(), name.size());
     }
 
-    if (il_offset >= 0 && mono_debug_enabled() != 0) {
-        if (MonoDebugMethodInfo* method_info {mono_debug_lookup_method(method.get())}; method_info != nullptr) {
-            if (MonoDebugSourceLocation* location {mono_debug_method_lookup_location(method_info, il_offset)}; location != nullptr) {
-                string file {location->source_file != nullptr ? string {location->source_file} : string {}};
-                uint32_t line {location->row};
-                mono_debug_free_source_location(location);
+    if (il_offset >= 0 && method_info != nullptr) {
+        if (MonoDebugSourceLocation* location {mono_debug_method_lookup_location(method_info, il_offset)}; location != nullptr) {
+            string file {location->source_file != nullptr ? string {location->source_file} : string {}};
+            uint32_t line {location->row};
+            mono_debug_free_source_location(location);
 
-                frame.file.assign(file.data(), file.size());
-                frame.line = line;
-            }
+            frame.file.assign(file.data(), file.size());
+            frame.line = line;
         }
     }
 
+    return frame;
+}
+
+// A script assembly shipped without symbols names its frames by metadata token and IL offset, which the assembly
+// identity resolves offline. Framework assemblies carry no symbols anyway and keep their public names
+static auto MakeStrippedManagedStackFrame(ptr<MonoMethod> method, int32_t il_offset) -> optional<stack_trace::frame>
+{
+    uint32_t token {mono_method_get_token(method.get())};
+    MonoClass* method_class {mono_method_get_class(method.get())};
+    MonoImage* image {method_class != nullptr ? mono_class_get_image(method_class) : nullptr};
+
+    if (token == 0 || image == nullptr) {
+        return std::nullopt;
+    }
+
+    const char* image_name {mono_image_get_name(image)};
+    const char* image_guid {mono_image_get_guid(image)};
+
+    if (image_name == nullptr || image_guid == nullptr) {
+        return std::nullopt;
+    }
+
+    string assembly {image_name};
+    bool framework_assembly {assembly == "System" || assembly == "mscorlib" || assembly == "netstandard" || assembly.starts_with("System.") || assembly.starts_with("Microsoft.")};
+
+    if (framework_assembly) {
+        return std::nullopt;
+    }
+
+    stack_trace::frame frame {};
+    frame.type = stack_trace::frame::frame_type::script;
+    frame.function = il_offset >= 0 ? strex("{}!0x{:08X}+IL_0x{:X}", assembly, token, il_offset).str() : strex("{}!0x{:08X}", assembly, token).str();
+    frame.module = assembly;
+    frame.module_id = image_guid;
     return frame;
 }
 
@@ -2212,13 +2235,16 @@ static auto InvokeEntityWrapperTrackerDump(ptr<const ManagedScriptBackend> backe
     return ToStringAndFree(reinterpret_cast<MonoString*>(result));
 }
 
-// A wrapper AddRefs the native entity and releases it only in its finalizer, so one retained past destroy keeps it alive-but-destroyed;
-// what teardown's collection cannot reach is reported by the live entity count rather than taken away behind the wrapper's back
-static void NativeAddRefEntity(void* entity_ptr) noexcept
+// A wrapper's reference keeps a destroyed entity alive-but-destroyed until the finalizer or backend shutdown returns it;
+// the managed side passes only its live bound backend and the non-null pointer of the wrapper it builds or finalizes
+static void NativeAcquireEntityReference(void* backend_ptr, void* entity_ptr) noexcept
 {
-    if (entity_ptr != nullptr) {
-        static_cast<const Entity*>(entity_ptr)->AddRef();
-    }
+    cast_from_void<ManagedScriptBackend*>(backend_ptr)->AcquireEntityReference(make_ptr(static_cast<const Entity*>(entity_ptr)));
+}
+
+static void NativeReleaseEntityReference(void* backend_ptr, void* entity_ptr) noexcept
+{
+    cast_from_void<ManagedScriptBackend*>(backend_ptr)->ReleaseEntityReference(make_ptr(static_cast<const Entity*>(entity_ptr)));
 }
 
 static void NativeReleaseEntity(void* entity_ptr) noexcept
@@ -2228,7 +2254,6 @@ static void NativeReleaseEntity(void* entity_ptr) noexcept
     }
 }
 
-// The tracker is part of the core scripts, so it is reached through whichever loaded image carries them
 static auto FindCoreScriptMethod(ptr<const ManagedScriptBackend> backend, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*
 {
     CountMetadataLookup();
@@ -2246,6 +2271,18 @@ static auto FindCoreScriptMethod(ptr<const ManagedScriptBackend> backend, const 
 
     FO_VERIFY_AND_THROW(backend->GetImages().empty(), "Managed core class not found", class_name);
     return nullptr;
+}
+
+static auto RequireCoreMethodInImage(nptr<void> image, const char* class_name, const char* method_name, int32_t param_count) -> MonoMethod*
+{
+    CountMetadataLookup();
+
+    MonoClass* core_class {mono_class_from_name(image.reinterpret_as<MonoImage>().get(), "FOnline", class_name)};
+    FO_VERIFY_AND_THROW(core_class != nullptr, "Managed core class not found in entry assembly", class_name);
+
+    MonoMethod* method {mono_class_get_method_from_name(core_class, method_name, param_count)};
+    FO_VERIFY_AND_THROW(method != nullptr, "Managed core method not found in entry assembly", class_name, method_name, param_count);
+    return method;
 }
 
 // Backs the managed `Entity.IsDestroyed` property (parity with AngelScript). A null wrapper pointer counts as
@@ -4129,17 +4166,17 @@ static auto NativeReadDatabaseDocument(void* backend_ptr, void* context_ptr, Mon
 
         if (selected) {
             PropertyRawData raw {};
-            PropertiesSerializer::LoadPropertyFromValue(prop.as_ptr(), *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
-            *result = BoxPropertyValue(backend, prop.as_ptr(), {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
+            PropertiesSerializer::LoadPropertyFromValue(prop, *selected, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, meta->Hashes, *meta);
+            *result = BoxPropertyValue(backend, prop, {raw.GetPtrAs<uint8_t>().get(), raw.GetSize()});
         }
-        else if (context.Document->Contains("_Proto")) {
-            const auto& proto_value {(*context.Document)["_Proto"]};
+        else if (context.Document->Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
+            const auto& proto_value {(*context.Document)[PropertiesSerializer::PROTO_DOCUMENT_KEY]};
             FO_VERIFY_AND_THROW(proto_value.Type() == AnyData::ValueType::String, "Document prototype must be a string");
 
             auto proto {meta->GetProtoEntity(context.Registrar->GetTypeName(), meta->Hashes.to_hashed_string(proto_value.AsString()))};
 
             if (proto) {
-                *result = BoxPropertyValue(backend, prop.as_ptr(), proto->GetProperties()->GetRawData(prop.as_ptr()));
+                *result = BoxPropertyValue(backend, prop, proto->GetProperties()->GetRawData(prop));
             }
         }
     });
@@ -4900,6 +4937,13 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
     const RemoteCallDesc& inbound_call {it->second};
 
+#if FO_NATIVE_SCRIPTING
+    // The module that declares a call handles it, so a managed method of that name would never run
+    if (ResourceExtensions::IsNativeScriptModule(inbound_call.SubsystemHint)) {
+        throw ScriptSystemException("Remote call declared in a native module takes its handler from the native library, not a managed method", name, inbound_call.SubsystemHint);
+    }
+#endif
+
     bool managed_declared_call {strvex(inbound_call.SubsystemHint).ends_with("cs")};
     bool client_facade_call {engine->GetSide() == EngineSideKind::ClientSide && strvex(inbound_call.SubsystemHint).ends_with("fos")};
 
@@ -4941,8 +4985,8 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
     // The handler outlives this registration, so the declaration's structural wire limits are copied out of
     // the RemoteCallDesc rather than captured by reference
     hstring call_name {inbound_call.Name};
-    size_t max_payload_size {inbound_call.MaxPayloadSize};
-    size_t max_collection_size {inbound_call.MaxCollectionSize};
+    vector<RemoteCallArgLimits> arg_limits {inbound_call.ArgLimits};
+    FO_VERIFY_AND_THROW(arg_limits.size() == inbound_call.Args.size(), "Remote call limits do not cover every argument", call_name, arg_limits.size(), inbound_call.Args.size());
     vector<string> wire_arg_names {};
     wire_arg_names.reserve(inbound_call.Args.size());
 
@@ -4962,9 +5006,7 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
     engine->SetRemoteCallHandler(
         name_hashed,
-        [backend = backend.as_ptr(), engine, args, plan, handler_handle, server_side, call_name, max_payload_size, max_collection_size, wire_arg_names](hstring, nptr<Entity> entity, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) FO_DEFERRED {
-            FO_VERIFY_AND_THROW(max_payload_size == 0 || data.size() <= max_payload_size, "Remote call payload exceeds structural limit", call_name, data.size(), max_payload_size);
-
+        [backend = backend.as_ptr(), engine, args, plan, handler_handle, server_side, call_name, arg_limits, wire_arg_names](hstring, nptr<Entity> entity, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion) FO_DEFERRED {
             // Attach to the Managed domain up front: building managed List objects for array args (below) invokes mono,
             // and this handler may run on the engine's network-receive thread
             MonoDomain* domain {GetDomainOrThrow(backend->GetDomain())};
@@ -4997,18 +5039,21 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
 
             for (; arg_index < args.size(); arg_index++) {
                 const ComplexTypeDesc& arg_type {args[arg_index]};
+                size_t wire_arg_index {arg_index - (server_side ? 1 : 0)};
+                const string& wire_arg_name {wire_arg_names[wire_arg_index]};
+                RemoteCallArgBounds bounds {RemoteCall::ResolveArgLimits(arg_limits[wire_arg_index], *engine->Settings)};
+                size_t unread_before {reader.get_unread_size()};
 
                 if (arg_type.Kind == ComplexTypeKind::Simple) {
-                    data_storage[arg_index] = ReadRemoteCallSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks).get();
+                    data_storage[arg_index] = RemoteCall::ReadSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks).get();
                 }
                 else {
                     // Array. Wire: int32 count, then each element (shared scalar format). Deserialize into a managed
                     // List rooted by a bridge so the MANAGED_DATA_ACCESSOR can read it back when boxing the argument
-                    const string& wire_arg_name {wire_arg_names[arg_index - (server_side ? 1 : 0)]};
                     int32_t count {reader.read<int32_t>()};
                     FO_VERIFY_AND_THROW(count >= 0, "Remote call array element count is negative");
-                    FO_VERIFY_AND_THROW(max_collection_size == 0 || numeric_cast<size_t>(count) <= max_collection_size, "Arr size exceeds structural remote-call limit", call_name, wire_arg_name, count, max_collection_size);
-                    reader.verify_payload_count(numeric_cast<size_t>(count), GetRemoteCallSimpleValueMinWireSize(arg_type.BaseType));
+                    FO_VERIFY_AND_THROW(bounds.Arg.MaxCount == 0 || numeric_cast<size_t>(count) <= bounds.Arg.MaxCount, "Arr size exceeds structural remote-call limit", call_name, wire_arg_name, count, bounds.Arg.MaxCount);
+                    reader.verify_payload_count(numeric_cast<size_t>(count), RemoteCall::GetSimpleValueMinWireSize(arg_type.BaseType));
 
                     auto& bridge {array_bridges.emplace_back()};
                     bridge.Backend = backend;
@@ -5023,13 +5068,19 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
                     }
                     else {
                         for (int32_t j {0}; j < count; j++) {
-                            auto element {ReadRemoteCallSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks)};
+                            size_t item_unread_before {reader.get_unread_size()};
+                            auto element {RemoteCall::ReadSimple(reader, arg_type.BaseType, engine->Hashes, storage, hooks)};
+                            size_t item_size {item_unread_before - reader.get_unread_size()};
+                            FO_VERIFY_AND_THROW(bounds.Item.MaxBytes == 0 || item_size <= bounds.Item.MaxBytes, "Arr item exceeds structural remote-call size limit", call_name, wire_arg_name, item_size, bounds.Item.MaxBytes);
                             AddManagedListItem(backend, bridge.Root.GetObject(), BoxNativeSimpleValue(backend, arg_type.BaseType, element.get()));
                         }
                     }
 
                     data_storage[arg_index] = make_ptr(&bridge).void_cast();
                 }
+
+                size_t arg_size {unread_before - reader.get_unread_size()};
+                FO_VERIFY_AND_THROW(bounds.Arg.MaxBytes == 0 || arg_size <= bounds.Arg.MaxBytes, "Arg exceeds structural remote-call size limit", call_name, wire_arg_name, arg_size, bounds.Arg.MaxBytes);
             }
 
             reader.verify_end();
@@ -5054,10 +5105,12 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
                 DispatchManagedCallback(backend, handler_handle, *plan, call);
             }
             catch (const std::exception& ex) {
-                exceptions::report_and_continue(ex);
+                engine->ReportRemoteCallHandlerFault(call_name, entity, ex);
             }
         },
-        client_facade_call);
+        // A managed facade for a `.fos`-declared call overrides the fallback handler the AngelScript backend registered; a managed-declared call registers as a fallback
+        // itself, so the native backend can take over a hot path through its own BindRemoteCall without the script-side contract changing
+        client_facade_call ? BaseEngine::RemoteCallHandlerMode::OverrideFallback : BaseEngine::RemoteCallHandlerMode::Fallback);
 }
 
 static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_str, int32_t param_count, MonoObject* handler) noexcept -> MonoString*
@@ -5065,11 +5118,11 @@ static auto NativeRegisterRemoteCallHandler(void* backend_ptr, MonoString* name_
     return CaptureNativeError([&] { NativeRegisterRemoteCallHandlerImpl(backend_ptr, name_str, param_count, handler); });
 }
 
-static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)
+static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, bool to_observers)
 {
     FO_TRACE_ZONE(Script);
 
-    // Managed outbound remote call: serialize the boxed args into the shared RemoteCallWire format and hand them to
+    // Managed outbound remote call: serialize the boxed args into the shared remote-call wire format and hand them to
     // engine->SendRemoteCall (which forwards to the remote peer)
     auto backend {ResolveBoundBackend(backend_ptr)};
     nptr<EngineMetadata> meta {backend->GetMetadata()};
@@ -5094,7 +5147,7 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
     const RemoteCallDesc& outbound_call {it->second};
 
     // A managed caller may send both managed and AngelScript-defined outbound RPCs: arguments use the shared
-    // RemoteCallWire byte format that either inbound handler reads
+    // remote-call wire format that either inbound handler reads
     nptr<Entity> caller_entity {};
 
     if (caller != nullptr) {
@@ -5104,17 +5157,17 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
     FO_VERIFY_AND_THROW(caller_entity, "Managed remote call send requires a caller", name);
     auto data {SerializeManagedRemoteCallArgs(backend, outbound_call.Args, args_array, name)};
 
-    engine->SendRemoteCall(name_hashed, caller_entity, data);
+    engine->SendRemoteCall(name_hashed, caller_entity, data, to_observers ? RemoteCallAudience::Observers : RemoteCallAudience::Owner);
 }
 
-static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array) noexcept -> MonoString*
+static auto NativeSendRemoteCall(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array, mono_bool to_observers) noexcept -> MonoString*
 {
-    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array); });
+    return CaptureNativeError([&] { NativeSendRemoteCallImpl(backend_ptr, caller, name_str, args_array, to_observers != 0); });
 }
 
 static void NativeLoopbackRemoteCallImpl(void* backend_ptr, MonoObject* caller, MonoString* name_str, MonoArray* args_array)
 {
-    // Diagnostic/test helper: serialize the boxed args into the shared RemoteCallWire format and dispatch them
+    // Diagnostic/test helper: serialize the boxed args into the shared remote-call wire format and dispatch them
     // through the engine's real inbound path (HandleInboundRemoteCall) in-process, with no network peer
     auto backend {ResolveBoundBackend(backend_ptr)};
     nptr<EngineMetadata> meta {backend->GetMetadata()};
@@ -5175,7 +5228,8 @@ static void RegisterInternalCalls()
     AddInternalCall("FOnline.Native::ResolveHashInternal", NativeResolveHash);
     AddInternalCall("FOnline.Native::GetEntityId", NativeGetEntityId);
     AddInternalCall("FOnline.Native::GetEntityProtoId", NativeGetEntityProtoId);
-    AddInternalCall("FOnline.Native::AddRefEntity", NativeAddRefEntity);
+    AddInternalCall("FOnline.Native::AcquireEntityReferenceInternal", NativeAcquireEntityReference);
+    AddInternalCall("FOnline.Native::ReleaseEntityReferenceInternal", NativeReleaseEntityReference);
     AddInternalCall("FOnline.Native::ReleaseEntity", NativeReleaseEntity);
     AddInternalCall("FOnline.Native::IsEntityDestroyed", NativeIsEntityDestroyed);
     AddInternalCall("FOnline.Native::IsEntityDestroying", NativeIsEntityDestroying);
@@ -5465,7 +5519,7 @@ static auto TryDispatchManagedCallbackTyped(ptr<ManagedScriptBackend> backend, u
 
     if (IsTypeDefined(plan.Ret)) {
         FO_VERIFY_AND_THROW(call.RetData, "Managed callback result storage is missing");
-        memory::copy(call.RetData.as_ptr(), frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
+        memory::copy(call.RetData, frame.data() + plan.Layout.ResultOffset, plan.Layout.Ret.Size);
     }
 
     return true;
@@ -5534,7 +5588,7 @@ static void DispatchManagedCallbackBoxed(ptr<ManagedScriptBackend> backend, uint
     }
 }
 
-// The managed registration admits one by-ref shape, the dialog start function's string, so anything else here is a
+// The managed registration admits one by-ref shape, (Critter, Critter, ref string), so anything else here is a
 // signature that should never have been registered rather than a case to grow support for
 static void CopyManagedCallbackByRefArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ptr<void> arg_data)
 {
@@ -5551,7 +5605,7 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
         return;
     }
 
-    ptr<void> ret_data {call.RetData.as_ptr()};
+    ptr<void> ret_data {call.RetData};
     ptr<const DataAccessor> accessor {call.Accessor};
 
     if (type.Kind == ComplexTypeKind::Array) {
@@ -5944,7 +5998,7 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
 
 static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, const vector<ArgDesc>& call_args, MonoArray* args_array, string_view name) -> vector<uint8_t>
 {
-    // Serialize boxed managed args into the shared RemoteCallWire byte format (the same format the AngelScript
+    // Serialize boxed managed args into the shared remote-call wire format (the same format the AngelScript
     // backend reads/writes). Scalar args only for now (collections/ref types come later).
     size_t arg_count {args_array != nullptr ? mono_array_length(args_array) : 0};
 
@@ -5980,7 +6034,7 @@ static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, co
         if (arg.Type.Kind == ComplexTypeKind::Simple) {
             ManagedScalarValue storage {};
             void* native {ConvertManagedSimpleObjectToNative(backend, arg.Type.BaseType, arg_obj, storage)};
-            WriteRemoteCallSimple(writer, native, arg.Type.BaseType, hooks);
+            RemoteCall::WriteSimple(writer, native, arg.Type.BaseType, hooks);
         }
         else if (arg.Type.Kind == ComplexTypeKind::Array) {
             // Wire: int32 count, then each element (shared scalar format) — matches AngelScript's array framing
@@ -6000,7 +6054,7 @@ static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, co
                 MonoObject* item {GetManagedListItem(backend, arg_obj, j)};
                 ManagedScalarValue elem_storage {};
                 void* native {ConvertManagedSimpleObjectToNative(backend, arg.Type.BaseType, item, elem_storage)};
-                WriteRemoteCallSimple(writer, native, arg.Type.BaseType, hooks);
+                RemoteCall::WriteSimple(writer, native, arg.Type.BaseType, hooks);
             }
         }
         else {
@@ -7901,7 +7955,7 @@ static auto CollectAssemblyResources(const FileSystem& resources, string_view ta
     string assembly_dir {MakeManagedAssemblyResourceDir(target_name)};
     vector<ManagedAssemblyResource> result {};
 
-    for (const FileHeader& file : resources.FilterFiles("dll", assembly_dir, false)) {
+    for (const FileHeader& file : resources.FilterFiles(ResourceExtensions::Dll, assembly_dir, false)) {
         string resource_path {file.GetPath()};
         string file_name {strex(resource_path).extract_file_name().str()};
         auto assembly_file {resources.ReadFile(resource_path)};
@@ -8178,7 +8232,7 @@ static auto CollectBakeOutputAssemblyPaths(string_view bake_output_dir, string_v
         bool has_entry {false};
 
         for (auto it {std::filesystem::directory_iterator(target_dir)}; it != std::filesystem::directory_iterator(); ++it) {
-            if (!it->is_regular_file() || it->path().extension() != ".dll") {
+            if (!it->is_regular_file() || it->path().extension() != string_view {ResourceSuffixes::Dll}) {
                 continue;
             }
 
@@ -8499,14 +8553,12 @@ ManagedScriptBackend::~ManagedScriptBackend()
             MonoDomain* domain {GetDomainOrThrow(_domain.get())};
             ManagedThreadAttachment managed_thread {domain};
 
-            // Announced before anything is taken apart, so every finalizer from here on knows it runs inside a teardown
+            StopEntityFinalizerReleases();
             BeginManagedTeardown();
 
-            safe_call([this] {
-                for (nptr<void> shutdown : _continuationShutdowns) {
-                    (void)InvokeManagedScript(this, shutdown.reinterpret_as<MonoMethod>().get(), nullptr, nullptr, "Managed continuation shutdown failed");
-                }
-            });
+            for (nptr<void> shutdown : _continuationShutdowns) {
+                (void)InvokeManagedScript(this, shutdown.reinterpret_as<MonoMethod>().get(), nullptr, nullptr, "Managed continuation shutdown failed");
+            }
 
             unordered_map<uint64_t, function<void(bool)>> abandoned_completions {};
 
@@ -8538,6 +8590,7 @@ ManagedScriptBackend::~ManagedScriptBackend()
             // Native RefTypes may retain callback handles too; collect after returning every owned reference
             FinalizeManagedObjects();
             UnbindBackend();
+            DrainEntityReferences();
 
             _images.clear();
             ReleaseLoadScope();
@@ -8772,6 +8825,16 @@ void ManagedScriptBackend::AddInnerEntityVisits(uint64_t count)
     }
 }
 
+void ManagedScriptBackend::AcquireEntityReference(ptr<const Entity> entity) noexcept
+{
+    _entityRefs.Acquire(entity);
+}
+
+void ManagedScriptBackend::ReleaseEntityReference(ptr<const Entity> entity) noexcept
+{
+    _entityRefs.Release(entity);
+}
+
 auto ManagedScriptBackend::GetGlobalEntity() const noexcept -> nptr<Entity>
 {
     return GetMetadata().dyn_cast<Entity>();
@@ -8902,7 +8965,7 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
 
     if (!entry_assembly_paths.empty()) {
         if (!host_assembly_path.has_value()) {
-            throw ScriptSystemException("Managed load-context host assembly not found", string(MANAGED_HOST_ASSEMBLY_FILE_NAME));
+            throw ScriptSystemException("Managed load-context host assembly not found", MANAGED_HOST_ASSEMBLY_FILE_NAME);
         }
 
         vector<nptr<void>> entry_assemblies {CreateLoadScope(*host_assembly_path, assembly_paths, entry_assembly_paths)};
@@ -8936,6 +8999,9 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
             MonoMethod* ref_pump {mono_class_get_method_from_name(ref_lifetime_class, "Drain", 0)};
             MonoMethod* ref_shutdown {mono_class_get_method_from_name(ref_lifetime_class, "Shutdown", 0)};
             FO_VERIFY_AND_THROW(ref_pump != nullptr && ref_shutdown != nullptr, "Managed RefType lifetime methods not found");
+
+            (void)RequireCoreMethodInImage(make_nptr(image), "Native", "BeginBackendTeardown", 0);
+            (void)RequireCoreMethodInImage(make_nptr(image), "EntityWrapperTracker", "StopFinalizerReleases", 0);
 
             _continuationPumps.emplace_back(pump);
             _continuationShutdowns.emplace_back(shutdown);

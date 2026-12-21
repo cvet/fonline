@@ -5,17 +5,17 @@
 
 #include "CritterManager.h"
 #include "EntityManager.h"
+#include "ItemFootprint.h"
 #include "ItemManager.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "Player.h"
 #include "ProtoManager.h"
+#include "ResourceDefaults.h"
 #include "Server.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
-
-CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>);
 
 MapManager::MapManager(ptr<ServerEngine> engine) :
     _engine {engine}
@@ -34,7 +34,7 @@ void MapManager::LoadFromResources()
 
     // Baked map content is read when a map first needs it (GetStaticMap), so unused proto maps cost no memory;
     // startup only checks that every baked map has its prototype
-    for (const auto& map_file_header : _engine->Resources.FilterFiles("fomap-bin-server")) {
+    for (const auto& map_file_header : _engine->Resources.FilterFiles(ResourceExtensions::FomapBinServer)) {
         hstring map_pid {_engine->Hashes.to_hashed_string(map_file_header.GetNameNoExt())};
 
         if (!_engine->GetProtoMap(map_pid)) {
@@ -79,7 +79,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
         sync_ctx.emplace();
     }
 
-    auto map_file {_engine->Resources.ReadFile(strex("{}.fomap-bin-server", map_proto->GetName()))};
+    auto map_file {_engine->Resources.ReadFile(strex("{}.{}", map_proto->GetName(), ResourceExtensions::FomapBinServer))};
 
     if (!map_file) {
         throw MapManagerException("Map file not found", map_proto->GetName());
@@ -198,6 +198,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                 // Sort
                 if (item->GetStatic()) {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
+                    AssignStaticItemFootprint(item, map_size);
                     static_map->AddStaticItem(item_id, item);
                 }
                 else {
@@ -454,6 +455,15 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
     return item_ids;
 }
 
+void MapManager::AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size)
+{
+    auto hexes {ItemFootprint::GetHexes(*_engine, *item, item->GetHex(), item->GetDir(), map_size)};
+
+    // The first hex is the origin, which a static map registers on its own
+    hexes.erase(hexes.begin());
+    item->SetMultihexEntries(std::move(hexes));
+}
+
 void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runtime_static_item_ids)
 {
     FO_TRACE_ZONE(Map);
@@ -576,7 +586,7 @@ auto MapManager::GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos
         id_map.emplace(base_item_id, item->GetId());
         created_ids.emplace_back(item->GetId());
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-        map->AddItem(item, move_hex(base_item->GetHex()), nullptr);
+        map->AddItem(item, move_hex(base_item->GetHex()), base_item->GetDir(), nullptr);
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
     }
 
@@ -663,7 +673,7 @@ void MapManager::DestroyMapContent(ptr<Map> map)
             ValidateEntityAccess(cr);
 
             if (cr->GetControlledByPlayer()) {
-                TransferToGlobal(cr, {});
+                TransferOffMap(cr, {});
             }
             else if (cr->IsDestroying()) {
                 RemoveCritterFromMap(cr, map);
@@ -1159,12 +1169,12 @@ void MapManager::TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, mdir dir
     Transfer(cr, map, hex, dir, safe_radius, {});
 }
 
-void MapManager::TransferToGlobal(ptr<Critter> cr, ident_t global_cr_id)
+void MapManager::TransferOffMap(ptr<Critter> cr, ident_t group_cr_id)
 {
-    Transfer(cr, nullptr, {}, mdir {}, std::nullopt, global_cr_id);
+    Transfer(cr, nullptr, {}, mdir {}, std::nullopt, group_cr_id);
 }
 
-void MapManager::RegroupOnGlobalMap(ptr<Critter> cr, ident_t global_cr_id)
+void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
 {
     FO_TRACE_ZONE(Map);
 
@@ -1184,24 +1194,33 @@ void MapManager::RegroupOnGlobalMap(ptr<Critter> cr, ident_t global_cr_id)
         return;
     }
 
-    // Exit callbacks may take the leader off the global map or merge the groups; the critter then keeps its group
-    auto global_entry {FindGlobalMapGroupEntry(cr, global_cr_id)};
+    // Exit callbacks may put the group critter on a map or merge the groups; the critter then keeps its group
+    auto target_group {group_cr_id ? FindOffMapGroup(cr, group_cr_id) : safe_alloc::make_shared<OffMapGroup>()};
 
-    if (!global_entry.has_value() || global_entry->Group == cr->GetRawGlobalMapGroup()) {
+    if (!target_group || target_group == cr->GetRawOffMapGroup()) {
         return;
     }
 
-    DetachCritterFromMap(cr, nullptr);
-    AttachCritterToMap(cr, nullptr, {}, mdir {}, std::move(global_entry.value()));
+    // No map reload clears the departing client's view when it starts a group of its own
+    if (!group_cr_id) {
+        for (ptr<Critter> member : cr->GetOffMapGroup()) {
+            if (member != cr) {
+                cr->Send_RemoveCritter(member);
+            }
+        }
+    }
 
-    for (ptr<Critter> member : cr->GetGlobalMapGroup()) {
+    DetachCritterFromMap(cr, nullptr);
+    AttachCritterToMap(cr, nullptr, {}, mdir {}, std::move(target_group));
+
+    for (ptr<Critter> member : cr->GetOffMapGroup()) {
         if (member != cr) {
             cr->Send_AddCritter(member);
         }
     }
 }
 
-void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t global_cr_id)
+void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id)
 {
     FO_TRACE_ZONE(Map);
 
@@ -1308,7 +1327,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         }
 
         mpos start_hex {hex};
-        GlobalMapEntry global_entry {};
+        shared_ptr<OffMapGroup> off_map_group {};
 
         if (map) {
             ValidateEntityAccess(map);
@@ -1328,11 +1347,11 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             }
         }
         else {
-            global_entry = PrepareGlobalMapEntry(cr, global_cr_id);
+            off_map_group = PrepareOffMapGroup(cr, group_cr_id);
         }
 
         DetachCritterFromMap(cr, prev_map_ref);
-        AttachCritterToMap(cr, map, start_hex, dir, std::move(global_entry));
+        AttachCritterToMap(cr, map, start_hex, dir, std::move(off_map_group));
 
         if (cr->IsDestroyed()) {
             return;
@@ -1345,7 +1364,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         cr->Send_AddCritter(cr);
 
         if (!map) {
-            for (ptr<Critter> group_cr : cr->GetGlobalMapGroup()) {
+            for (ptr<Critter> group_cr : cr->GetOffMapGroup()) {
                 if (group_cr != cr) {
                     cr->Send_AddCritter(group_cr);
                 }
@@ -1373,7 +1392,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         }
         else {
             ValidateEntityAccess(cr);
-            _engine->OnGlobalMapCritterIn.Fire(cr);
+            _engine->OnOffMapCritterIn.Fire(cr);
 
             if (cr->IsDestroyed()) {
                 return;
@@ -1384,7 +1403,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
             EnsureEntitySynced(cr);
 
-            FO_VERIFY_AND_THROW(cr->GetRawGlobalMapGroup(), "Critter has no global map group");
+            FO_VERIFY_AND_THROW(cr->GetRawOffMapGroup(), "Critter has no off-map group");
         }
 
         ValidateEntityAccess(map);
@@ -1458,7 +1477,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     _engine->OnCritterTransfer.Fire(cr, prev_map_ref);
 }
 
-void MapManager::AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t global_cr_id)
+void MapManager::AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t group_cr_id)
 {
     FO_TRACE_ZONE(Map);
 
@@ -1469,53 +1488,49 @@ void MapManager::AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir 
     cr->LockMapTransfers();
     auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
 
-    GlobalMapEntry global_entry {};
+    shared_ptr<OffMapGroup> off_map_group {};
 
     if (!map) {
-        FO_VERIFY_AND_THROW(!cr->GetRawGlobalMapGroup(), "Critter group is already set");
-        global_entry = PrepareGlobalMapEntry(cr, global_cr_id);
+        FO_VERIFY_AND_THROW(!cr->GetRawOffMapGroup(), "Critter group is already set");
+        off_map_group = PrepareOffMapGroup(cr, group_cr_id);
     }
 
-    AttachCritterToMap(cr, map, hex, dir, std::move(global_entry));
+    AttachCritterToMap(cr, map, hex, dir, std::move(off_map_group));
 }
 
-auto MapManager::PrepareGlobalMapEntry(ptr<Critter> cr, ident_t global_cr_id) -> GlobalMapEntry
+auto MapManager::PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>
 {
-    if (auto leader_entry {FindGlobalMapGroupEntry(cr, global_cr_id)}) {
-        return std::move(leader_entry.value());
+    if (auto group {FindOffMapGroup(cr, group_cr_id)}) {
+        return group;
     }
 
-    // Reserve the trip before unlinking the critter. The Game lock may be cancelled during shutdown
-    auto group {safe_alloc::make_shared<GlobalMapGroup>()};
-
-    _engine->LockForPropertyAccess();
-    auto unlock_prop {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
-
-    uint32_t trip_id {_engine->GetLastGlobalMapTripId() + 1};
-    _engine->SetLastGlobalMapTripId(trip_id);
-
-    return {std::move(group), trip_id};
+    return safe_alloc::make_shared<OffMapGroup>();
 }
 
-auto MapManager::FindGlobalMapGroupEntry(ptr<Critter> cr, ident_t global_cr_id) -> optional<GlobalMapEntry>
+auto MapManager::FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>
 {
-    if (!global_cr_id || global_cr_id == cr->GetId()) {
-        return std::nullopt;
+    if (!group_cr_id || group_cr_id == cr->GetId()) {
+        return nullptr;
     }
 
-    auto global_cr {_engine->EntityMngr.GetCritter(global_cr_id)};
-    ValidateEntityAccess(global_cr);
+    auto group_cr {_engine->EntityMngr.GetCritter(group_cr_id)};
+    ValidateEntityAccess(group_cr);
 
-    if (!global_cr || global_cr->GetMapId()) {
-        return std::nullopt;
+    if (!group_cr || group_cr->GetMapId()) {
+        return nullptr;
     }
 
-    auto& group {global_cr->GetRawGlobalMapGroup()};
-    FO_VERIFY_AND_THROW(group, "Missing required global critter group");
-    return GlobalMapEntry {group, global_cr->GetGlobalMapTripId()};
+    const auto& group {group_cr->GetRawOffMapGroup()};
+    FO_VERIFY_AND_THROW(group, "Off-map critter has no group", group_cr_id);
+    return group;
 }
 
-void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, GlobalMapEntry global_entry)
+auto MapManager::NextOffMapGroupRevision() noexcept -> uint64_t
+{
+    return _offMapGroupRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, shared_ptr<OffMapGroup> off_map_group)
 {
     if (map) {
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot add a critter to an already destroyed map", map->GetId(), cr->GetId());
@@ -1539,16 +1554,15 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
         map->RefreshAreaSpectators(cr);
     }
     else {
-        auto& cr_group {cr->GetRawGlobalMapGroup()};
-        FO_STRONG_ASSERT(!cr_group && global_entry.Group, "Critter global destination must be prepared before attachment");
-        auto group_members {global_entry.Group->GetMembers()};
+        auto& cr_group {cr->GetRawOffMapGroup()};
+        FO_STRONG_ASSERT(!cr_group && off_map_group, "Critter off-map group must be prepared before attachment");
+        auto group_members {off_map_group->GetMembers()};
 
         cr->SetMapId({});
         cr->SetParent(nullptr);
-        cr->SetGlobalMapTripId(global_entry.TripId);
 
-        cr_group = std::move(global_entry.Group);
-        cr_group->AddMember(cr);
+        cr_group = std::move(off_map_group);
+        cr_group->AddMember(cr, NextOffMapGroupRevision());
 
         for (ptr<Critter> group_cr : group_members) {
             group_cr->Send_AddCritter(cr);
@@ -1621,9 +1635,9 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
         EnsureEntitySynced(cr);
     }
     else {
-        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Critter still has a map id before global map insertion");
+        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Off-map critter has a map id");
         ValidateEntityAccess(cr);
-        _engine->OnGlobalMapCritterOut.Fire(cr);
+        _engine->OnOffMapCritterOut.Fire(cr);
 
         if (cr->IsDestroyed()) {
             return false;
@@ -1631,8 +1645,8 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
 
         EnsureEntitySynced(cr);
 
-        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Critter still has a map id before global map insertion");
-        FO_VERIFY_AND_THROW(cr->GetRawGlobalMapGroup(), "Critter has no global map group");
+        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Off-map critter has a map id");
+        FO_VERIFY_AND_THROW(cr->GetRawOffMapGroup(), "Critter has no off-map group");
     }
 
     return true;
@@ -1659,9 +1673,8 @@ void MapManager::DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map)
         }
     }
     else {
-        cr->SetGlobalMapTripId({});
-        auto& cr_group {cr->GetRawGlobalMapGroup()};
-        cr_group->RemoveMember(cr);
+        auto& cr_group {cr->GetRawOffMapGroup()};
+        cr_group->RemoveMember(cr, NextOffMapGroupRevision());
 
         for (ptr<Critter> group_cr : cr_group->GetMembers()) {
             group_cr->Send_RemoveCritter(cr);
@@ -1693,7 +1706,7 @@ void MapManager::ProcessVisibleCritters(ptr<Critter> cr)
         }
     }
     else {
-        FO_VERIFY_AND_THROW(cr->GetRawGlobalMapGroup(), "Critter has no global map group");
+        FO_VERIFY_AND_THROW(cr->GetRawOffMapGroup(), "Critter has no off-map group");
     }
 }
 
@@ -1755,10 +1768,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             ValidateEntityAccess(cr);
             ValidateEntityAccess(target);
             cr->OnCritterAppeared.Fire(target);
-
-            if (is_look_context_changed()) {
-                return;
-            }
         }
         else {
             auto prev_mode {cr->GetVisibleCritterMode(target->GetId())};
@@ -1769,10 +1778,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
                 ValidateEntityAccess(cr);
                 ValidateEntityAccess(target);
                 cr->OnCritterVisibilityModeChanged.Fire(target, vis_mode);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
             }
         }
     }
@@ -1782,90 +1787,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             ValidateEntityAccess(cr);
             ValidateEntityAccess(target);
             cr->OnCritterDisappeared.Fire(target);
-
-            if (is_look_context_changed()) {
-                return;
-            }
-        }
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), target->GetHex())};
-    int32_t show_cr_dist1 {cr->GetShowCritterDist1()};
-    int32_t show_cr_dist2 {cr->GetShowCritterDist2()};
-    int32_t show_cr_dist3 {cr->GetShowCritterDist3()};
-
-    if (show_cr_dist1 != 0) {
-        if (show_cr_dist1 >= dist && is_see) {
-            if (cr->AddCrIntoVisGroup1(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterAppearedDist1.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
-        }
-        else {
-            if (cr->RemoveCrFromVisGroup1(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterDisappearedDist1.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
-        }
-    }
-
-    if (show_cr_dist2 != 0) {
-        if (show_cr_dist2 >= dist && is_see) {
-            if (cr->AddCrIntoVisGroup2(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterAppearedDist2.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
-        }
-        else {
-            if (cr->RemoveCrFromVisGroup2(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterDisappearedDist2.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
-        }
-    }
-
-    if (show_cr_dist3 != 0) {
-        if (show_cr_dist3 >= dist && is_see) {
-            if (cr->AddCrIntoVisGroup3(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterAppearedDist3.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
-        }
-        else {
-            if (cr->RemoveCrFromVisGroup3(target->GetId())) {
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
-                cr->OnCritterDisappearedDist3.Fire(target);
-
-                if (is_look_context_changed()) {
-                    return;
-                }
-            }
         }
     }
 }
@@ -1879,7 +1800,7 @@ auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, 
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
     FO_VERIFY_AND_THROW(!target->IsDestroyed(), "Map transfer target is already destroyed");
 
-    return CheckCritterVisibilityHook(_engine, map, cr, target);
+    return _engine->Hooks.CheckCritterVisibility(map, cr, target);
 }
 
 void MapManager::ProcessVisibleItems(ptr<Critter> cr)

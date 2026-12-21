@@ -234,6 +234,89 @@ TEST_CASE("ModelSourceAssetValidationRejectsInvalidSourceData")
         asset.Animations.front().Joints.front().Hierarchy = {"Root", "Other"};
         CHECK_THROWS_WITH(ValidateModelSourceAsset(asset), Catch::Matchers::ContainsSubstring("absent from its source skeleton"));
     }
+
+    SECTION("EventsAreAcceptedInsideTheClip")
+    {
+        ModelSourceAsset asset {valid};
+        asset.Animations.front().Events = {
+            ModelAnimationEvent {.Name = "FootstepL", .Bone = "Bone", .Time = 0.0f},
+            ModelAnimationEvent {.Name = "Mark", .Bone = {}, .Time = 1.0f},
+        };
+        CHECK_NOTHROW(ValidateModelSourceAsset(asset));
+    }
+
+    SECTION("EventAfterTheClip")
+    {
+        ModelSourceAsset asset {valid};
+        asset.Animations.front().Events = {ModelAnimationEvent {.Name = "FootstepL", .Bone = "Bone", .Time = 1.5f}};
+        CHECK_THROWS_WITH(ValidateModelSourceAsset(asset), Catch::Matchers::ContainsSubstring("invalid events"));
+    }
+
+    SECTION("EventBoneAbsentFromTheFile")
+    {
+        ModelSourceAsset asset {valid};
+        asset.Animations.front().Events = {ModelAnimationEvent {.Name = "FootstepL", .Bone = "Toe", .Time = 0.5f}};
+        CHECK_THROWS_WITH(ValidateModelSourceAsset(asset), Catch::Matchers::ContainsSubstring("bone absent from its model source"));
+    }
+}
+
+TEST_CASE("ModelSourceAnimationEventsFollowTheFbxPropertyGrammar")
+{
+    SECTION("ParsesNamesBonesAndTimesInTimeOrder")
+    {
+        vector<ModelAnimationEvent> events {ParseModelSourceAnimationEvents(" FootstepR:R_Toes@0.75 ;Mark@0.5;FootstepL:L_Toes@0.25;", "grammar")};
+        REQUIRE(events.size() == 3);
+        CHECK(events[0].Name == "FootstepL");
+        CHECK(events[0].Bone == "L_Toes");
+        CHECK(events[0].Time == 0.25f);
+        CHECK(events[1].Name == "Mark");
+        CHECK(events[1].Bone.empty());
+        CHECK(events[2].Name == "FootstepR");
+        CHECK(events[2].Time == 0.75f);
+    }
+
+    SECTION("AnEmptyValueHasNoEvents")
+    {
+        CHECK(ParseModelSourceAnimationEvents("", "empty").empty());
+        CHECK(ParseModelSourceAnimationEvents(" ; ", "separators only").empty());
+    }
+
+    SECTION("RejectsMalformedEntries")
+    {
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL:L_Toes", "no time"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL@soon", "not a number"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("@0.5", "no name"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL:@0.5", "empty bone"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("Foot step@0.5", "space in the name"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL:L:Toes@0.5", "separator in the bone"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL@-0.5", "negative time"), ModelSourceLoaderException);
+        CHECK_THROWS_AS(ParseModelSourceAnimationEvents("FootstepL@inf", "infinite time"), ModelSourceLoaderException);
+    }
+}
+
+TEST_CASE("ModelAnimationPlaybackEventsMirrorReversedBindings")
+{
+    vector<ModelAnimationEvent> authored {
+        ModelAnimationEvent {.Name = "A", .Bone = {}, .Time = 0.0f},
+        ModelAnimationEvent {.Name = "B", .Bone = "Bone", .Time = 0.5f},
+        ModelAnimationEvent {.Name = "C", .Bone = {}, .Time = 1.5f},
+    };
+
+    vector<ModelAnimationEvent> forward {GetModelAnimationPlaybackEvents(authored, 2.0f, false)};
+    REQUIRE(forward.size() == 3);
+    CHECK(forward[1].Name == "B");
+    CHECK(forward[1].Time == 0.5f);
+
+    // A reversed binding plays the clip from its end, so the last authored moment comes first
+    vector<ModelAnimationEvent> reversed {GetModelAnimationPlaybackEvents(authored, 2.0f, true)};
+    REQUIRE(reversed.size() == 3);
+    CHECK(reversed[0].Name == "C");
+    CHECK(reversed[0].Time == 0.5f);
+    CHECK(reversed[1].Name == "B");
+    CHECK(reversed[1].Bone == "Bone");
+    CHECK(reversed[1].Time == 1.5f);
+    CHECK(reversed[2].Name == "A");
+    CHECK(reversed[2].Time == 2.0f);
 }
 
 TEST_CASE("ModelSourceAssetCacheLoadsOneSharedAssetForParallelCallers")

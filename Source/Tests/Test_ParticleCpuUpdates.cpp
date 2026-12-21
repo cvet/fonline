@@ -222,7 +222,7 @@ namespace ParticleCpuTests
     auto MakeGenerationalEffekseerEffect(int32_t parent_life, int32_t child_life) -> vector<uint8_t>
     {
         // Self-contained Editor 1.80.5/version-3 source. The existing in-process compiler produces the runtime
-        // payload; no installed editor, embedding project assets or external executable is needed by this test.
+        // payload; no installed editor, embedding project assets or external executable is needed by this test
         string child = strex(R"XML(<Node><Name>Child</Name>
 <CommonValues><MaxGeneration><Value>2</Value></MaxGeneration><Life><Max>{}</Max><Min>{}</Min></Life>
 <LocationEffectType>0</LocationEffectType><Removal><WhenParentIsRemoved>False</WhenParentIsRemoved></Removal>
@@ -230,7 +230,9 @@ namespace ParticleCpuTests
 <LocationValues><Type>1</Type><PVA><Location><X><Max>2</Max><Min>1</Min></X></Location>
 <Velocity><Y><Max>0.3</Max><Min>0.1</Min></Y></Velocity><Acceleration><X><Max>0.01</Max><Min>0.01</Min></X></Acceleration></PVA></LocationValues>
 <RendererCommonValues><ColorTexture>Texture/Cpu.png</ColorTexture><FadeOutType>1</FadeOutType><FadeOut><Frame>4</Frame></FadeOut></RendererCommonValues>
-<DrawingValues><Type>2</Type><ColorAll><Fixed><R>30</R><G>220</G><B>90</B><A>255</A></Fixed></ColorAll></DrawingValues><Children/></Node>)XML", child_life, child_life).str();
+<DrawingValues><Type>2</Type><ColorAll><Fixed><R>30</R><G>220</G><B>90</B><A>255</A></Fixed></ColorAll></DrawingValues><Children/></Node>)XML",
+            child_life, child_life)
+                           .str();
         string project = strex(R"XML(<EffekseerProject><Root><Name>Root</Name><Children><Node><Name>Parent</Name>
 <CommonValues><MaxGeneration><Value>128</Value></MaxGeneration><Life><Max>{}</Max><Min>{}</Min></Life>
 <Generation><GenerationTime><Max>0</Max><Min>0</Min></GenerationTime></Generation></CommonValues>
@@ -238,7 +240,9 @@ namespace ParticleCpuTests
 <Velocity><X><Max>0.2</Max><Min>0.05</Min></X><Y><Max>0.1</Max><Min>-0.1</Min></Y></Velocity></PVA></LocationValues>
 <RendererCommonValues><ColorTexture>Texture/Cpu.png</ColorTexture><FadeOutType>1</FadeOutType><FadeOut><Frame>4</Frame></FadeOut></RendererCommonValues>
 <DrawingValues><Type>2</Type><ColorAll><Fixed><R>240</R><G>40</G><B>20</B><A>255</A></Fixed></ColorAll></DrawingValues>
-<Children>{}</Children></Node></Children></Root><Dynamic><Inputs/><Equations/></Dynamic><ToolVersion>1.80.5</ToolVersion><Version>3</Version></EffekseerProject>)XML", parent_life, parent_life, child).str();
+<Children>{}</Children></Node></Children></Root><Dynamic><Inputs/><Equations/></Dynamic><ToolVersion>1.80.5</ToolVersion><Version>3</Version></EffekseerProject>)XML",
+            parent_life, parent_life, child)
+                             .str();
         vector<uint8_t> source(project.begin(), project.end());
         return CompileEffekseerProject("Particles/Cpu.efkproj", source).Binary;
     }
@@ -249,14 +253,9 @@ namespace ParticleCpuTests
         ignore_unused(extension);
 
         vector<pair<string, vector<uint8_t>>> resources;
-        auto add_text = [&resources](string_view path, string_view text) {
-            resources.emplace_back(string {path}, vector<uint8_t>(text.begin(), text.end()));
-        };
+        auto add_text = [&resources](string_view path, string_view text) { resources.emplace_back(string {path}, vector<uint8_t>(text.begin(), text.end())); };
 
-        for (string_view effect : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog",
-                 "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned",
-                 "Particles_ColorMul", "Particles_ColorAdd", "Particles_ColorSub", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas",
-                 "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        for (string_view effect : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "Particles_ColorMul", "Particles_ColorAdd", "Particles_ColorSub", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             add_text(strex("Effects/{}.fofx", effect), "[Effect]\nPasses = 1\n");
             add_text(strex("Effects/{}.fofx-1-info", effect), "[EffectInfo]\nMainTex = 0\nProjBuf = 0\nSpriteBorderBuf = 1\nParticleSamplingBuf = 2\nMainTexBuf = 3\n");
         }
@@ -432,7 +431,7 @@ namespace
             size_t state_index = 0;
 
             // The timer does not advance: the existing first-draw rule supplies the same positive millisecond
-            // to each scene sprite. No sleeps, performance deadline or scheduler-only worker evidence is used.
+            // to each scene sprite. No sleeps, performance deadline or scheduler-only worker evidence is used
             for (int32_t frame = 0; frame < 8; frame++) {
                 auto abort_scene = scope_fail([&client]() noexcept { client->SprMngr.AbortScene(); });
                 client->SprMngr.BeginScene();
@@ -480,10 +479,7 @@ namespace
             uint64_t owner_delta = owner_calls - owner_calls_before;
             uint64_t worker_delta = worker_calls - worker_calls_before;
 
-            logging::write("PARTICLESPRITEDIAG extension={} mode={} sprites={} eligible={} batches={} items={} chunks={} ownerBefore={} ownerAfter={} workerBefore={} workerAfter={} firstElapsedNs={} occupied={}",
-                extension, mode, sprites.size(), eligible_sprites, batch_delta, item_delta,
-                scheduler_after.ParallelChunks - scheduler_before.ParallelChunks,
-                owner_calls_before, owner_calls, worker_calls_before, worker_calls, first_elapsed_ns, mode == 2 && occupy_worker);
+            logging::write("PARTICLESPRITEDIAG extension={} mode={} sprites={} eligible={} batches={} items={} chunks={} ownerBefore={} ownerAfter={} workerBefore={} workerAfter={} firstElapsedNs={} occupied={}", extension, mode, sprites.size(), eligible_sprites, batch_delta, item_delta, scheduler_after.ParallelChunks - scheduler_before.ParallelChunks, owner_calls_before, owner_calls, worker_calls_before, worker_calls, first_elapsed_ns, mode == 2 && occupy_worker);
 
             bool worker_allowed = mode == 2;
 #ifdef SPK_DEBUG
@@ -538,8 +534,7 @@ namespace
 TEST_CASE("Particle CPU persistent field sizes", "[.particle-cpu-storage]")
 {
     CHECK(sizeof(CpuUpdateDiagnostics) == 3 * sizeof(uint64_t));
-    logging::write("PARTICLECPUSTORAGE diagnostics={} schedulerBorrow={} eligibilityFlag={} services={}",
-        sizeof(CpuUpdateDiagnostics), sizeof(nptr<WorkScheduler>), sizeof(bool), sizeof(ParticleRuntimeServices));
+    logging::write("PARTICLECPUSTORAGE diagnostics={} schedulerBorrow={} eligibilityFlag={} services={}", sizeof(CpuUpdateDiagnostics), sizeof(nptr<WorkScheduler>), sizeof(bool), sizeof(ParticleRuntimeServices));
 #if FO_SPARK_PARTICLES
     logging::write("PARTICLECPUSTORAGE sparkContext={} sparkContextOwner={}", sizeof(SPK::SPKContext), sizeof(unique_nptr<SPK::SPKContext>));
     logging::write("PARTICLECPUSTORAGE sparkIoManager={} sparkDefaultPoint={}", sizeof(SPK::IO::IOManager), sizeof(SPK::Point));
@@ -667,8 +662,7 @@ TEST_CASE("Project particle runtime CPU admission census", "[.particle-cpu-censu
 
                 worker_assets += total.WorkerKernelCalls != 0;
                 CHECK((parallel || total.WorkerKernelCalls == 0));
-                logging::write("PARTICLECPURUNTIME parallel={} path={} scene={} admitted={} prewarmRequested=true scenePrewarmDeferred={} ownerCalls={} workerCalls={} instances={} active={} exception={}",
-                    parallel, path, scene, admitted, scene, total.OwnerKernelCalls, total.WorkerKernelCalls, total.UpdatedInstances, active, failed);
+                logging::write("PARTICLECPURUNTIME parallel={} path={} scene={} admitted={} prewarmRequested=true scenePrewarmDeferred={} ownerCalls={} workerCalls={} instances={} active={} exception={}", parallel, path, scene, admitted, scene, total.OwnerKernelCalls, total.WorkerKernelCalls, total.UpdatedInstances, active, failed);
             }
 
             sprites.clear();
@@ -677,8 +671,7 @@ TEST_CASE("Project particle runtime CPU admission census", "[.particle-cpu-censu
             client->SprMngr.EndScene();
         }
 
-        logging::write("PARTICLECPUCOUNTS parallel={} walked={} accepted={} createRejected={} updateOrDrawExceptions={} sceneAssets={} admittedAssets={} workerAssets={}",
-            parallel, paths.size(), accepted, create_rejected, update_or_draw_failed, scene_assets, admitted_assets, worker_assets);
+        logging::write("PARTICLECPUCOUNTS parallel={} walked={} accepted={} createRejected={} updateOrDrawExceptions={} sceneAssets={} admittedAssets={} workerAssets={}", parallel, paths.size(), accepted, create_rejected, update_or_draw_failed, scene_assets, admitted_assets, worker_assets);
     }
 }
 #endif
@@ -774,8 +767,7 @@ TEST_CASE("Model particle CPU worker participation qualification", "[.][particle
         ModelParticleWorkerEvidence attempt_evidence = RunModelParticleGeometryScenario();
         attempts++;
 
-        logging::write("PARTICLECPUWORKERQUALIFY attempt={} sparkWorkerCalls={} effekseerWorkerCalls={}",
-            attempt, attempt_evidence.SparkWorkerKernelCalls, attempt_evidence.EffekseerWorkerKernelCalls);
+        logging::write("PARTICLECPUWORKERQUALIFY attempt={} sparkWorkerCalls={} effekseerWorkerCalls={}", attempt, attempt_evidence.SparkWorkerKernelCalls, attempt_evidence.EffekseerWorkerKernelCalls);
 
         total_evidence.SparkWorkerKernelCalls += attempt_evidence.SparkWorkerKernelCalls;
         total_evidence.EffekseerWorkerKernelCalls += attempt_evidence.EffekseerWorkerKernelCalls;
@@ -792,8 +784,7 @@ TEST_CASE("Model particle CPU worker participation qualification", "[.][particle
         }
     }
 
-    logging::write("PARTICLECPUWORKERQUALIFYRESULT attempts={} sparkWorkerCalls={} effekseerWorkerCalls={}",
-        attempts, total_evidence.SparkWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
+    logging::write("PARTICLECPUWORKERQUALIFYRESULT attempts={} sparkWorkerCalls={} effekseerWorkerCalls={}", attempts, total_evidence.SparkWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
 #if FO_SPARK_PARTICLES && !defined(SPK_DEBUG)
     CHECK(total_evidence.SparkWorkerKernelCalls > 0);
 #endif
@@ -830,7 +821,7 @@ static auto RunModelParticleGeometryScenario() -> ModelParticleWorkerEvidence
                 if (name == "Particles/Cpu.efk") {
                     data = std::move(bytes);
 
-                break;
+                    break;
                 }
             }
         }
@@ -853,10 +844,7 @@ static auto RunModelParticleGeometryScenario() -> ModelParticleWorkerEvidence
 
         for (size_t mode = 0; mode < 3; mode++) {
             nptr<WorkScheduler> scheduler = mode == 0 ? nullptr : mode == 1 ? &zero_scheduler : &client->WorkSched;
-            auto manager = safe_alloc::make_unique<ModelManager>(
-                &settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(),
-                [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; },
-                [] { return false; }, ParticleSceneBackgroundProvider {}, scheduler);
+            auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, ParticleSceneBackgroundProvider {}, scheduler);
             auto model = manager->CreateModel("Models/Cpu.fo3d");
             REQUIRE(model);
             REQUIRE(model->FindBone(manager->GetBoneHashedString("Models/Cpu.fbx")));
@@ -1003,15 +991,14 @@ TEST_CASE("Authored SPARK asset reaches workers through the model sprite factory
         REQUIRE(probe_runtime);
         bool original_eligible = probe_runtime->CanUpdateCpu();
         auto probe_base = probe_runtime->GetEditableBaseSystem();
-        logging::write("PARTICLECPUMODELPROBE parallel={} originalEligible={} detachedEligible={} detachedBaseEligible={}",
-            parallel, original_eligible, probe_runtime->CanUpdateCpu(), SparkParticleRuntimeSystem::IsCpuGraphSafe(probe_base));
+        logging::write("PARTICLECPUMODELPROBE parallel={} originalEligible={} detachedEligible={} detachedBaseEligible={}", parallel, original_eligible, probe_runtime->CanUpdateCpu(), SparkParticleRuntimeSystem::IsCpuGraphSafe(probe_base));
         auto sprite = client->ResMngr.LoadSprite(client->Hashes.to_hashed_string("Models/Cpu.fo3d"), AtlasType::MapSprites, false).dyn_cast<ModelSprite>();
         REQUIRE(sprite);
         auto model = sprite->GetModel();
         hstring bone = factory->GetModelMngr()->GetBoneHashedString("Models/Cpu.fbx");
         REQUIRE(model->FindBone(bone));
 
-        // This is an asset-capability fixture with many attachments, not a census of authored model populations.
+        // This is an asset-capability fixture with many attachments, not a census of authored model populations
         for (size_t index = 0; index < 32; index++) {
             model->RunParticle("Particles/FurnaceSmoke.spk", bone, vec3 {});
         }
@@ -1039,8 +1026,7 @@ TEST_CASE("Authored SPARK asset reaches workers through the model sprite factory
         INFO("Missing worker participation leaves this asset-route proof incomplete; it is distinct from a simulation-state mismatch");
         CHECK((parallel ? diagnostics.WorkerKernelCalls > 0 : diagnostics.WorkerKernelCalls == 0));
 #endif
-        logging::write("PARTICLECPUMODELASSET parallel={} asset=Particles/FurnaceSmoke.spk fixtureAttachments=32 ownerCalls={} workerCalls={}",
-            parallel, diagnostics.OwnerKernelCalls, diagnostics.WorkerKernelCalls);
+        logging::write("PARTICLECPUMODELASSET parallel={} asset=Particles/FurnaceSmoke.spk fixtureAttachments=32 ownerCalls={} workerCalls={}", parallel, diagnostics.OwnerKernelCalls, diagnostics.WorkerKernelCalls);
     }
 }
 #endif
@@ -1102,7 +1088,7 @@ TEST_CASE("Unknown SPARK action failure stays on the owner and releases the clie
     CHECK(base->getContext().getRandomSeed() == context_seed);
     CHECK(runtime->GetCpuUpdateDiagnostics().WorkerKernelCalls == 0);
 
-    // Retire through the existing recreate contract after a failed unknown callback; no unsafe worker hook exists.
+    // Retire through the existing recreate contract after a failed unknown callback; no unsafe worker hook exists
     base->getGroup(0)->setBirthAction(SPK_NULL_REF);
     runtime->ReplaceBaseSystem(base);
     REQUIRE(sprite->PlayWithSeed(977));
@@ -1162,7 +1148,7 @@ TEST_CASE("SPARK destination copy preserves consumed draws and bindings on failu
     CHECK(destination.getRandomSeed() == direct_seed);
     CHECK(&emitter->getContext() == &source);
 
-    // A retry reaches the same objects: neither the root nor child copy binding remains installed after unwinding.
+    // A retry reaches the same objects: neither the root nor child copy binding remains installed after unwinding
     emitter->FailCopy = false;
     source.setRandomSeed(123456U);
     auto copied = SPK::SPKObject::copy(base, destination);
@@ -1184,13 +1170,11 @@ TEST_CASE("SPARK destination context preserves old constructor and update stream
     emitter->setTank(8, 12);
     group->addEmitter(emitter);
 
-    // These literals were recorded by the original direct-copy baseline before this overload existed.
+    // These literals were recorded by the original direct-copy baseline before this overload existed
     constexpr array<uint32_t, 4> context_seeds {277396911U, 237697967U, 1772333975U, 1981022945U};
     constexpr array<int32_t, 3> initial_tanks {8, 11, 11};
     constexpr array<array<size_t, 6>, 3> particle_counts {{{0, 0, 1, 3, 3, 5}, {0, 0, 1, 3, 3, 6}, {0, 1, 2, 4, 4, 5}}};
-    constexpr array<array<uint32_t, 6>, 3> system_seeds {{{977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1008878176U},
-        {977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1668491683U},
-        {977U, 1100411457U, 217280010U, 538649845U, 538649845U, 1668491683U}}};
+    constexpr array<array<uint32_t, 6>, 3> system_seeds {{{977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1008878176U}, {977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1668491683U}, {977U, 1100411457U, 217280010U, 538649845U, 538649845U, 1668491683U}}};
 
     for (size_t recreate = 0; recreate < 3; recreate++) {
         SPK::SPKContext destination;
@@ -1368,7 +1352,7 @@ TEST_CASE("SPARK old direct copy and isolated copy preserve mixed-step random dy
     size_t step = 0;
 
     // This is an explicit old-overload direct reference, not a claim about the consumer's wall-clock deltas.
-    // SPARK advances position with the previous velocity, then applies gravity; every live particle is checked.
+    // SPARK advances position with the previous velocity, then applies gravity; every live particle is checked
     for (float32_t delta : {0.0625f, 0.125f, 0.0f, 0.25f, 0.03125f, 0.5f}) {
         CAPTURE(step, delta);
 
@@ -1429,7 +1413,7 @@ public:
         Render {settings},
         Effects {settings, &Resources, &Render},
         Sprites {settings, Window.as_ptr(), timer, &Effects, &Hashes, scheduler},
-        Assets {&Resources, &Sprites, scheduler}
+        Assets {&Resources, &Sprites, nullptr, scheduler}
     {
         Effects.LoadDefaultEffects();
         Assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&Sprites, &Assets));
@@ -1525,17 +1509,14 @@ TEST_CASE("Moving sprite particle CPU worker participation qualification", "[.][
         total_evidence.SparkWorkerKernelCalls += attempt_evidence.SparkWorkerKernelCalls;
         total_evidence.EffekseerWorkerKernelCalls += attempt_evidence.EffekseerWorkerKernelCalls;
 #if FO_SPARK_PARTICLES
-        logging::write("PARTICLECPUWORKERQUALIFY route=moving backend=spk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, attempt_evidence.SparkWorkerKernelCalls, total_evidence.SparkWorkerKernelCalls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=moving backend=spk attempt={} workerCalls={} totalWorkerCalls={}", attempt, attempt_evidence.SparkWorkerKernelCalls, total_evidence.SparkWorkerKernelCalls);
 #endif
 #if FO_EFFEKSEER_PARTICLES
-        logging::write("PARTICLECPUWORKERQUALIFY route=moving backend=efk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, attempt_evidence.EffekseerWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=moving backend=efk attempt={} workerCalls={} totalWorkerCalls={}", attempt, attempt_evidence.EffekseerWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
 #endif
     }
 
-    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=moving samples={} sparkWorkerCalls={} effekseerWorkerCalls={}",
-        sample_count, total_evidence.SparkWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
+    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=moving samples={} sparkWorkerCalls={} effekseerWorkerCalls={}", sample_count, total_evidence.SparkWorkerKernelCalls, total_evidence.EffekseerWorkerKernelCalls);
 
 #if FO_SPARK_PARTICLES
 #ifdef SPK_DEBUG
@@ -1591,7 +1572,7 @@ static auto RunMovingParticleScenario() -> MovingParticleWorkerEvidence
                     if (name == "Particles/Cpu.efk") {
                         data = std::move(payload);
 
-                    break;
+                        break;
                     }
                 }
             }
@@ -1600,7 +1581,7 @@ static auto RunMovingParticleScenario() -> MovingParticleWorkerEvidence
             particles.emplace_back();
 
             for (int32_t index = 0; index < 16; index++) {
-                // The first pair deliberately repeats a seed. Every other system has an independent stream.
+                // The first pair deliberately repeats a seed. Every other system has an independent stream
                 particles.back().emplace_back(rigs.back()->AddParticle(index < 2 ? 977 : 977 + index, extension));
             }
         }
@@ -1703,8 +1684,7 @@ static auto RunMovingParticleScenario() -> MovingParticleWorkerEvidence
             cpu_admission_expected = false;
         }
 #endif
-        logging::write("PARTICLECPUMOVINGDIAG extension={} batches={} items={} workerCalls={} admitted={}",
-            extension, parallel_batches, parallel_items, extension_worker_calls, cpu_admission_expected);
+        logging::write("PARTICLECPUMOVINGDIAG extension={} batches={} items={} workerCalls={} admitted={}", extension, parallel_batches, parallel_items, extension_worker_calls, cpu_admission_expected);
 
         if (cpu_admission_expected) {
             CHECK(parallel_batches > 0);
@@ -1758,19 +1738,16 @@ TEST_CASE("Sprite particle CPU worker participation qualification", "[.][particl
 #if FO_SPARK_PARTICLES
         uint64_t spark_sample_worker_calls = CheckSpriteManagerParticleUpdates("spk", 32);
         spark_worker_calls += spark_sample_worker_calls;
-        logging::write("PARTICLECPUWORKERQUALIFY route=basic backend=spk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, spark_sample_worker_calls, spark_worker_calls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=basic backend=spk attempt={} workerCalls={} totalWorkerCalls={}", attempt, spark_sample_worker_calls, spark_worker_calls);
 #endif
 #if FO_EFFEKSEER_PARTICLES
         uint64_t effekseer_sample_worker_calls = CheckSpriteManagerParticleUpdates("efk", 2);
         effekseer_worker_calls += effekseer_sample_worker_calls;
-        logging::write("PARTICLECPUWORKERQUALIFY route=basic backend=efk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, effekseer_sample_worker_calls, effekseer_worker_calls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=basic backend=efk attempt={} workerCalls={} totalWorkerCalls={}", attempt, effekseer_sample_worker_calls, effekseer_worker_calls);
 #endif
     }
 
-    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=basic samples={} sparkWorkerCalls={} effekseerWorkerCalls={}",
-        sample_count, spark_worker_calls, effekseer_worker_calls);
+    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=basic samples={} sparkWorkerCalls={} effekseerWorkerCalls={}", sample_count, spark_worker_calls, effekseer_worker_calls);
 
 #if FO_SPARK_PARTICLES
 #ifdef SPK_DEBUG
@@ -1801,12 +1778,10 @@ TEST_CASE("Sprite atlas callback particle CPU worker participation qualification
     for (size_t attempt = 0; attempt < sample_count; attempt++) {
         uint64_t sample_worker_calls = RunSpriteAtlasCallbackScenario();
         total_worker_calls += sample_worker_calls;
-        logging::write("PARTICLECPUWORKERQUALIFY route=atlas backend=spk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, sample_worker_calls, total_worker_calls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=atlas backend=spk attempt={} workerCalls={} totalWorkerCalls={}", attempt, sample_worker_calls, total_worker_calls);
     }
 
-    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=atlas samples={} sparkWorkerCalls={}",
-        sample_count, total_worker_calls);
+    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=atlas samples={} sparkWorkerCalls={}", sample_count, total_worker_calls);
 
 #ifdef SPK_DEBUG
     CHECK(total_worker_calls == 0);
@@ -1918,7 +1893,7 @@ static auto RunSpriteAtlasCallbackScenario() -> uint64_t
         vector<shared_ptr<ParticleSprite>> logical;
         vector<string> logical_effects;
 
-        // Calibration observes the stable container order only. This is a separate, explicit seeded setup.
+        // Calibration observes the stable container order only. This is a separate, explicit seeded setup
         for (size_t ordinal = 0; ordinal < count; ordinal++) {
             auto sprite = sprites[order[ordinal]];
             auto runtime = sprite->GetParticle()->GetRuntimeSystem().dyn_cast<SparkParticleRuntimeSystem>();
@@ -2009,7 +1984,7 @@ static auto RunSpriteAtlasCallbackScenario() -> uint64_t
             CHECK(flushes == 2);
             CheckModelParticleDraws(capture(barrier - 1), committed);
             // Respawn occurred inside the atlas callback at the current cached time. The later sprite must
-            // compute its fresh forced-draw delta, rather than consume a descriptor prepared before the barrier.
+            // compute its fresh forced-draw delta, rather than consume a descriptor prepared before the barrier
             CHECK(sprites[barrier + 1]->GetParticle()->GetElapsedTime() == timespan {std::chrono::milliseconds {1}});
 
             for (size_t ordinal = 0; ordinal < count; ordinal++) {
@@ -2024,7 +1999,7 @@ static auto RunSpriteAtlasCallbackScenario() -> uint64_t
                 }
                 else {
                     // Names identify physical entries during calibration. Logical simulation order is compared
-                    // across independent unordered containers; every other captured geometry field stays exact.
+                    // across independent unordered containers; every other captured geometry field stays exact
                     CheckModelParticleDraws(draws, reference[ordinal], false);
                 }
 
@@ -2043,8 +2018,7 @@ static auto RunSpriteAtlasCallbackScenario() -> uint64_t
 #else
     bool cpu_admission_expected = true;
 #endif
-    logging::write("PARTICLECPUATLASDIAG batches={} items={} ownerCalls={} workerCalls={} admitted={}",
-        parallel_batches, parallel_items, owner_calls[2], worker_calls[2], cpu_admission_expected);
+    logging::write("PARTICLECPUATLASDIAG batches={} items={} ownerCalls={} workerCalls={} admitted={}", parallel_batches, parallel_items, owner_calls[2], worker_calls[2], cpu_admission_expected);
 
     for (size_t mode = 0; mode < rigs.size(); mode++) {
         INFO("Completed owner or worker kernel work is required for every execution mode");
@@ -2206,12 +2180,10 @@ TEST_CASE("Model root callback particle CPU worker participation qualification",
     for (size_t attempt = 0; attempt < sample_count; attempt++) {
         uint64_t sample_worker_calls = RunModelRootCallbackScenario();
         total_worker_calls += sample_worker_calls;
-        logging::write("PARTICLECPUWORKERQUALIFY route=root backend=spk attempt={} workerCalls={} totalWorkerCalls={}",
-            attempt, sample_worker_calls, total_worker_calls);
+        logging::write("PARTICLECPUWORKERQUALIFY route=root backend=spk attempt={} workerCalls={} totalWorkerCalls={}", attempt, sample_worker_calls, total_worker_calls);
     }
 
-    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=root samples={} sparkWorkerCalls={}",
-        sample_count, total_worker_calls);
+    logging::write("PARTICLECPUWORKERQUALIFYRESULT route=root samples={} sparkWorkerCalls={}", sample_count, total_worker_calls);
 
 #ifdef SPK_DEBUG
     CHECK(total_worker_calls == 0);
@@ -2241,10 +2213,7 @@ static auto RunModelRootCallbackScenario() -> uint64_t
     CritterActionAnim action = static_cast<CritterActionAnim>(1);
 
     for (size_t mode = 0; mode < 3; mode++) {
-        auto manager = safe_alloc::make_unique<ModelManager>(
-            &settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(),
-            [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; },
-            [] { return false; }, ParticleSceneBackgroundProvider {}, mode == 0 ? nullptr : mode == 1 ? &zero : &parallel);
+        auto manager = safe_alloc::make_unique<ModelManager>(&settings, &client->Resources, client.as_ptr(), &effects, &render, &client->GameTime, client.as_ptr(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }, ParticleSceneBackgroundProvider {}, mode == 0 ? nullptr : mode == 1 ? &zero : &parallel);
         auto model = manager->CreateModel("Models/OrderRoot.fo3d");
         REQUIRE(model);
         REQUIRE(model->FindBone(manager->GetBoneHashedString("Models/OrderRoot.fbx")));
@@ -2280,9 +2249,8 @@ static auto RunModelRootCallbackScenario() -> uint64_t
         return draws;
     };
 
-    // Fixed zero-force point bursts have no seed-dependent visible state and remain in world space after birth.
-    // Fresh authored bursts below observe birth placement at new joints, not rebasing of old stationary particles.
-    // Child attachments belong to the child instance; RunParticle on the root would not exercise this boundary.
+    // Zero-force point bursts keep no seed-dependent state and stay in world space, so fresh bursts observe birth at new
+    // joints; child attachments belong to the child instance, which RunParticle on the root would not exercise
     client->GameTime.FrameAdvance(false);
 
     for (auto& model : models) {
@@ -2296,7 +2264,7 @@ static auto RunModelRootCallbackScenario() -> uint64_t
     for (size_t frame = 0; frame < 4; frame++) {
         for (auto& model : models) {
             model->ClearAnimationCallbacks();
-            // The return value reports changed mesh configuration, not whether the timeline restarted.
+            // The return value reports changed mesh configuration, not whether the timeline restarted
             (void)model->PlayAnim(state, action, layers.data(), 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
             REQUIRE(model->GetStateAnim() == state);
             REQUIRE(model->GetActionAnim() == action);
@@ -2344,11 +2312,12 @@ static auto RunModelRootCallbackScenario() -> uint64_t
                 .StateAnim = state,
                 .ActionAnim = action,
                 .NormalizedTime = 0.0625f,
-                .Callback = [&] {
-                    callbacks++;
-                    callback_root = capture(model.as_ptr(), "Root");
-                    callback_child = capture(model.as_ptr(), "Child");
-                },
+                .Callback =
+                    [&] {
+                        callbacks++;
+                        callback_root = capture(model.as_ptr(), "Root");
+                        callback_child = capture(model.as_ptr(), "Child");
+                    },
             });
             auto clear_callbacks = scope_exit([&model]() noexcept { model->ClearAnimationCallbacks(); });
             model->PrepareSpriteFramePose(true);
@@ -2366,7 +2335,7 @@ static auto RunModelRootCallbackScenario() -> uint64_t
             const auto& child_before = old_child.front().Vertices.front();
             const auto& child_after = new_child.front().Vertices.front();
             // The root Anchor track moves only on Y; the child's parent Limb track also moves on X.
-            // These decoded draw coordinates observe the authored axes, separately from mode equality.
+            // These decoded draw coordinates observe the authored axes, separately from mode equality
             CHECK(root_after.PosX == root_before.PosX);
             CHECK(root_after.PosY != root_before.PosY);
             CHECK(child_after.PosX != child_before.PosX);
@@ -2408,8 +2377,7 @@ static auto RunModelRootCallbackScenario() -> uint64_t
 #else
     bool cpu_admission_expected = true;
 #endif
-    logging::write("PARTICLECPUMODELROOTDIAG batches={} items={} ownerCalls={} workerCalls={} admitted={}",
-        parallel_batches, parallel_items, owner_calls[2], worker_calls[2], cpu_admission_expected);
+    logging::write("PARTICLECPUMODELROOTDIAG batches={} items={} ownerCalls={} workerCalls={} admitted={}", parallel_batches, parallel_items, owner_calls[2], worker_calls[2], cpu_admission_expected);
 
     for (size_t mode = 0; mode < models.size(); mode++) {
         INFO("Completed owner or worker kernel work is required for every execution mode");

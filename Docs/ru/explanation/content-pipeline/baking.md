@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"0daa024ea01976470e18130a528a399af12a21fc41b476f90c1a08302b59c6ac"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"bcb988c80ac2f4233f729161eacaa3f79087d7ccbd772fa60e79ba9d11a6fa6e"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -43,6 +43,10 @@ Bake выдаёт loose outputs для каждого target. Затем packagi
 - `Source/Tools/AudioBaker.cpp`
 - `Source/Tools/ImageBaker.h`
 - `Source/Tools/ImageBaker.cpp`
+- `Source/Tools/SpriteGeometryBaker.h`
+- `Source/Tools/SpriteGeometryBaker.cpp`
+- `Source/Common/SpriteGeometry.h`
+- `Source/Common/SpriteGeometry.cpp`
 - `Source/Tools/SpriteMeshing.h`
 - `Source/Tools/SpriteMeshing.cpp`
 - `Source/Common/SpriteResource.h`
@@ -123,7 +127,7 @@ Bake выдаёт loose outputs для каждого target. Затем packagi
 
 Это необходимо на файловых системах без учёта регистра: запись файла или создание каталога повторно использует старую directory entry, outdated sweep сравнивает пути без учёта регистра, а incremental bake может пропустить якобы актуальный artifact. Runtime lookup остаётся точным, поэтому старое написание превращается в неразрешимый ресурс.
 
-Ожидаемые имена поступают из `BakeChecker`, поэтому baker с отличающимся от исходника выходным именем регистрирует путь результата. `ImageBaker` регистрирует Fallout-кадры криттеров `.frm` в нижнем регистре, а набор направлений `.fr0`..`.fr5` — как один `.fofrm` для криттеров или `.frm` в остальных каталогах. Так согласование не заменяет имя, ожидаемое runtime lookup, написанием исходника. `ScanModeRegistersTheResourceEachSourceBakesTo` сравнивает зарегистрированные имена с записанными ресурсами.
+Ожидаемые имена поступают из `BakeChecker`, поэтому baker с отличающимся от исходника выходным именем регистрирует путь результата. `ImageBaker` регистрирует Fallout-кадры существ `.frm` в нижнем регистре, а набор направлений `.fr0`..`.fr5` — как один `.fofrm` для существ или `.frm` в остальных каталогах. Так согласование не заменяет имя, ожидаемое runtime lookup, написанием исходника. `ScanModeRegistersTheResourceEachSourceBakesTo` сравнивает зарегистрированные имена с записанными ресурсами.
 
 Согласование выполняется один раз за bake по уже созданным output, не добавляет работу к каждой записи, не удаляет и не пересоздаёт содержимое и исправляет даже пропущенные как up-to-date artifacts. На case-sensitive файловой системе старое имя удаляет обычный sweep. Контракт закреплён тестами `BakerMasterRenamesStaleCasedOutputAfterCaseOnlyInputRename`, `BakerMasterRenamesStaleCasedOutputDirAfterCaseOnlyInputDirRename` и `DiskFileSystemNameCase`.
 
@@ -222,7 +226,7 @@ SpriteInfo, ModelAnimationInfo и стандартные эффекты движ
 `CollectResourceDependencies`. `CheckOutput` регистрирует и cache hit,
 `WriteData` — записанные выходы.
 
-При включённой фильтрации отбор обходит runtime-зависимости: страницы шрифтов, текущие проходы и стадии
+При включённой фильтрации отбор обходит runtime-зависимости: эффекты FOFRM, текущие проходы и стадии
 эффектов, меши, attachments, текстуры, эффекты и cuts моделей, внешние файлы частиц.
 Входы FOFRM нужны при bake; сплющенному спрайту исходные изображения при загрузке
 не нужны. Полный локальный кеш изображений также допускает самостоятельный выход
@@ -240,7 +244,7 @@ Effekseer (модели, материалы, curves и waves) сохраняют
 объявленные текущими baker-ами, кандидатами не становятся. Причины включения на карте
 группируются по исходной карте, типу сущности и свойству, без повтора каждого ID.
 
-При включённой фильтрации встраивающий проект задаёт принудительные включения обычными метаданными и `.foinfo`:
+При включённой фильтрации встраивающий проект задаёт принудительные включения обычными метаданными и строками FixedType:
 
 ```text
 ///@ FixedType Common ResourceSet
@@ -258,6 +262,17 @@ Files = "Interface/Example With Space.png" \
 точные запечённые имена; маски и каталоги не поддерживаются. Проект сопровождает
 прямые пути скриптов, GUI и настроек, вычисляемые семейства и внешние ссылки внутри
 непрозрачных JSON/INI/Spine-данных. Конструкторы скриптов для сбора регистра не выполняются.
+
+Такие строки являются обычными секциями прототипов. Baker `Proto` читает их только
+в pack, у которого `Bakers` содержит `Proto`, и только из файлов с расширением из
+`Baking.ProtoFileExtensions` (по умолчанию `fopro`). Поэтому для строк в файле
+`.foinfo` добавьте `foinfo` в этот список, например
+`Baking.ProtoFileExtensions = fopro foinfo` в
+`BuildTools/tests/check_resource_usage_pipeline.py` (сохраните расширения, которые
+проект уже перечисляет, например `fomap`); иначе разместите их в файле `.fopro`.
+Файлы `.foinfo`, которые пишут сами baker-ы Engine, `SpriteInfo/<PackName>.foinfo`
+и `ModelAnimationInfo.foinfo`, являются запечёнными индексами спрайтов и анимаций
+моделей, а не авторскими каталогами.
 
 Эксклюзивная блокировка bake захватывается до инвалидирования старого манифеста.
 Успешный проход публикует временный файл переименованием после согласования выходов,
@@ -349,6 +364,8 @@ Windows пытается применить OS/filesystem-specific POSIX rename 
 
 `BakerDataSource` адаптирует входы и выходы к интерфейсу `DataSource`, хранит resource packs, output resources, cache checks и построение output paths. `Reindex()` пересоздаёт mounts, baker-ы, collections и output index и сообщает, изменились ли пути или source write times. Это позволяет долгоживущим tools обнаруживать и лениво запекать новые или изменённые ресурсы без постоянного полного сканирования диска. Dry-run обнаружения output и последующее per-file запекание не подключают collector `MasterBaker` и поэтому намеренно отсутствуют в его отчёте.
 
+У output, для которого baker вместо времени записи источника сообщает `ALWAYS_STALE_INPUT_WRITE_TIME` (например, конфиг `ConfigBaker`), сравнивать нечего. Первое ленивое обращение после индексации запекает его заново и запоминает время записи свежего output, поэтому последующие обращения до следующего `Reindex()` используют этот output без повторного запекания.
+
 ## Отчёт полного прохода
 
 Каждая попытка `MasterBaker::BakeAll()` с непустым `BakeOutput` пересоздаёт `Baking.report.json`. Успешный полный rebuild дополнительно обновляет `Baking.full.report.json`:
@@ -372,7 +389,7 @@ Cleanup устаревших runtime resources пропускает любой `
 - `status` и `failureMessage`;
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, `mode.singleThread`;
-- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `missing_build_hash`.
+- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Успешный bake записывает итоговые входы packs, `Baking.ExcludeContent` и `Baking.ClientTextCollections` в `Resources.content-selection`; другой набор при следующем запуске, например другой профиль, вызывает полную пересборку, потому что возвращённые входы старше outputs иначе выглядели бы актуальными, а коллекция текстов, перенесённая на другую сторону, сохранила бы output под другим расширением.
 
 `measurementScope` не позволяет принять incremental-выборку за статистику всего corpus. Input counts описывают полный настроенный набор, тогда как output activity и baker details относятся к текущему проходу. В частности, `Image.details.spriteMesh` измеряет только перестроенные кадры. `completeCorpusDetails` истинен лишь при `mode.fullRebuild`; для распределений по всей графике нужен force bake.
 
@@ -435,6 +452,21 @@ Discovery model-info регистрирует пути выходов без п�
 - обычный authored source задаётся через `InputDirs`, archives/data packs — через `InputFiles`; baked output не редактируется как исходник;
 - после смены ревизии Engine, контракта baker-а, глобальных metadata или dependency graph выполняется force bake, если timestamp-инкрементальность не может доказать эквивалентность.
 
+`Baking.IgnoreInputDirs` (`string[]`, по умолчанию пуст) исключает входные каталоги
+из bake. `Settings.inc` описывает её как «Каталоги входов ресурсных пакетов,
+исключаемые из всех пакетов относительно конфигурации, объявившей пакет; каждый
+должен быть входом какого-либо пакета». Каждая запись разрешается от `ConfigDir` каждого pack и удаляет
+совпадающую запись `InputDirs`; подкаталог другого перечисленного входа она не
+отфильтровывает, поскольку входные каталоги монтируются рекурсивно. Задайте её в
+поставочной sub-config, чтобы отдельный каталог, например тестовые скрипты, не
+попал в поставляемые packs. Запись, не являющаяся входом ни одного pack, приводит
+к сбою применения настроек с `SettingsException`, поэтому опечатка не отправит
+каталог в поставку незаметно. Оба поведения закреплены в
+`Source/Tests/Test_Settings.cpp`; настройка показана в
+[Project Tests](../../how-to/project/project-tests.md#исключение-тестовых-исходников-из-поставляемых-пакетов).
+
+`Baking.ExcludeContent` (`string[]`, по умолчанию пуст) выбирает контент профиля с точностью до файла. Каждая запись — resource glob (`*`, `**`, `?`), который сопоставляется с путём входного файла относительно `ConfigDir` объявившего pack, например `Maps/Dev/**` или `Quests/Test_*.foinfo`. Совпавший файл исключается из всех packs и всех сторон до запуска bakers, поэтому ни сервер, ни клиент не получают его outputs, а `Baking.FilterResources` отбрасывает ресурсы, на которые ссылался только он. Запись, не совпавшая ни с одним входным файлом, проваливает bake с `Excluded content pattern matches no resource pack input file`. После bakers `MasterBaker` проверяет, что оставшийся контент не зависит от исключённого: он называет каждый исключённый файл по stem, а каждую proto-секцию исключённого proto-файла — по `$Name`, разбивает каждую строку запечённых server proto и map packs по символам, кроме букв, цифр, `_`, `.`, `-` и `/`, и при совпадении токена с таким именем падает с `Included content references content the profile excludes`, записывая в лог ссылающийся pack и исключённый источник. Server packs несут каждую авторскую строку bake, включая server-only значения, поэтому видны и типизированные ссылки, и составные id. Строки, которые собирают скрипты, не видны и остаются заботой gameplay-тестов профиля. `BakerMasterExcludedContent` в `Source/Tests/Test_BakerSetup.cpp` закрепляет исключение, сбой несовпавшего шаблона и сбой замыкания. Бейкеры текстов читают то же исключённое содержимое: исходная запись, которую правила текстов проекта привязывают к исключённому прототипу, не попадает ни в один текстовый пакет без ошибки запекания, а фильтры текстов проекта получают исключённое содержимое с каждым записываемым пакетом; см. [Текст и локализация](../../how-to/content/text-and-localization.md#исключённое-содержимое-и-фильтры-текстов).
+
 Точный синтаксис и precedence описаны в [Configure a Game Project](../../how-to/build/project-configuration.md), а порядок generated sources и восстановление — в [Generated Content Workflow](../../how-to/build/generated-content.md).
 
 ## Встроенные baker-ы
@@ -449,6 +481,7 @@ Discovery model-info регистрирует пути выходов без п�
 | `RawCopy` | `RawCopyBaker` | 4 | всегда |
 | `Audio` | `AudioBaker` | 4 | всегда |
 | `Image` | `ImageBaker` | 4 | всегда |
+| `SpriteGeometry` | `SpriteGeometryBaker` | 4 | всегда |
 | `Effect` | `EffectBaker` | 4 | всегда |
 | `Text` | `TextBaker` | 4 | всегда |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
@@ -480,11 +513,84 @@ Discovery model-info регистрирует пути выходов без п�
 с причиной. Baker по-прежнему дожидается всех запланированных conversions;
 любая ошибка завершает pack с отказом, а не разрешает неполный output.
 
+### Индекс геометрии спрайтов
+
+`SpriteGeometryBaker` (имя в конфигурации `SpriteGeometry`, порядок 4)
+превращает боксы объектов из дескрипторов `.fofrm` в данные размещения, чтобы
+сервер, клиент и Mapper выводили один и тот же футпринт карты без декодирования
+пикселей. Его может выбрать любой пак; поведение не ветвится по `PackName`.
+Baker разбирает каждый `.fofrm` своего пака и пропускает дескрипторы без `GeometryBox`; yaw
+бокса, если он задан, прибавляется к углу каждой секции.
+Для каждой секции `[DirAngle N]` он ищет сдвиги основания бокса внутри исходной
+клетки относительно главного гекса: центр клетки, её вершины, середины рёбер,
+общих с соседом, и сетку с шагом в одну восьмую `GameSettings::MAP_HEX_WIDTH`.
+Для одного сдвига он измеряет долю каждой ближней клетки, покрытую основанием.
+Исходный гекс занимается всегда, каково бы ни было покрытие; любая другая клетка
+занимается, когда покрыто не менее `Baking.FootprintCoverage` процентов (по
+умолчанию `50`, допустимо `1..100`, иное значение завершает бейк ошибкой). Сдвиг
+подходит, только когда занятые клетки связны. Среди подходящих сдвигов побеждает
+тот, у которого наибольшее пересечение к объединению основания и занятых клеток,
+затем наибольший запас от порога покрытия у самой спорной задетой основанием
+клетки, затем кратчайший сдвиг и, наконец, более ранний кандидат. Каждый
+критерий оставляет все сдвиги в пределах своего допуска от лучшего значения,
+`0.0001` для двух отношений и `0.001` наземной единицы для длины сдвига, поэтому
+почти равные сдвиги переходят к следующему критерию, а выбор не зависит от
+порядка сравнения. Дескриптор без подходящего сдвига завершает бейк ошибкой.
+
+Результат — один индекс `SpriteGeometry/<PackName>.foinfo` на пак, по секции на
+дескриптор с боксом; секция названа путём ресурса, секции отсортированы по этому
+пути. Секция хранит `SourcePath`, `GeometryVersion` (сейчас `1`),
+`FootprintCoverage`, `GeometryBox` и параллельные массивы по углам в порядке возрастания.
+`GeometryBox` — это `Width Depth Height`, за которыми идёт нормализованный `Yaw`, только когда
+он не равен `0`; поэтому индекс боксов без yaw совпадает с записанным до появления
+yaw, а читатель принимает обе формы. Основание каждого угла повёрнуто на угол плюс
+yaw бокса. `DirAngles`, `GroundShifts` и `ScreenShifts` задают каждый угол и сдвиг бокса
+относительно главного гекса в наземных единицах и в пикселях спрайта.
+`LineCounts` и `Lines` несут `MultihexLines` угла — футпринт относительно главного
+гекса. `StripCounts`, `StripCuts` и `StripHexes` описывают вертикальные экранные
+полосы и гекс футпринта каждой полосы. `StripCuts` — возрастающие экранные
+смещения по X от центра главного гекса, а `StripHexes` индексируют обход первого
+посещения `Lines` от главного гекса, чей индекс равен `0`. Клиент читает их через
+`ItemFootprint::GetStrips`, чтобы рисовать стоящий предмет отсечёнными полосами, как
+описывает [руководство по рендерингу](../rendering/index.md#полосы-предметов-с-геометрией-спрайта).
+Пак без дескрипторов с боксом публикует пустой индекс. Запись и чтение отклоняют
+направление в `Lines`, не меньшее `GameSettings::MAP_DIR_COUNT`, и значение
+`StripHexes`, не меньшее длины этого обхода: числа различных гексов, которые
+проходят линии, считая главный гекс и гексы, оставленные размещением за краем
+карты.
+
+Инкрементальное правило перезаписывает индекс, когда любой `.fofrm` пака новее его.
+Оно также перезаписывает индекс, когда прежний записан для другой `GeometryVersion`
+или другого `Baking.FootprintCoverage`, либо когда набор дескрипторов с боксом
+изменился, поэтому смена настройки или удалённый `GeometryBox` не оставляют устаревшую
+геометрию рядом со спрайтом. Отчёт бейка считает `spriteGeometries` и
+`spriteGeometryAngles`.
+
+`EngineMetadata` при старте читает все смонтированные `SpriteGeometry/*.foinfo`
+и индексирует записи по имени ресурса, как индексы анимации. Если один ресурс
+есть в нескольких паках, побеждает последний смонтированный (с наивысшим
+приоритетом) пак, как для `SpriteInfo`. Геометрия лишь описывает спрайт, поэтому
+ставьте пак с этим baker на каждую runtime-сторону, которой она нужна: сервер
+для футпринтов, блокировки и дистанций, клиент для выбора угла и того же
+футпринта и Mapper. Индекс может прийти из отдельного пака над теми же входами,
+как `ModelInfo`, но он должен быть на каждой стороне, загружающей `.fofrm` с
+боксом: без индекса загрузчик читает спрайт целиком, поэтому число углов, не
+равное `1` или `GameSettings::MAP_DIR_COUNT`, падает при загрузке с
+`Sprite file direction count is unsupported`, а ровно
+`GameSettings::MAP_DIR_COUNT` углов молча загружается как hex-направления. Все
+стороны должны загружать индексы одного бейка: футпринт, посчитанный по разным
+данным, рассинхронизирует блокировку сервера и клиента. Загрузка отклоняет
+индекс с неподдерживаемой `GeometryVersion`, поэтому смена layout требует
+совпадающих бинарников и полного перебейка. Как разрешается футпринт, см. в
+[картах и движении](../../explanation/maps-and-movement.md#направление-и-футпринт-предмета),
+клиентскую сторону — в
+[руководстве по рендерингу](../rendering/index.md#загрузка-одного-угла-спрайта).
+
 ### Общие metadata анимации
 
 `AnimationInfo` объединяет `SpriteInfo` для 2D frame count/duration/directions/bounds и, при `FO_ENABLE_3D`, `ModelAnimationInfo` для model/animation AABB и typed durations. `ReadSpriteResource` заполняет sprite payload из baked header/table. Для запросов без загрузки pixels `ImageBaker` пишет компактный index версии 2 `SpriteInfo/<PackName>.foinfo` для каждого pack.
 
-Index объединяет опубликованные корни: у направлений отдельные counts, у кадров durations. Пак без корней публикует пустой index до запуска зависимых bakers. Удаление последнего корня не оставляет устаревшие метаданные текстур доступными до финальной очистки выходов. Успешные dependency snapshots сохраняют полные entries; full/lazy baking восстанавливает отсутствующий index без декодирования неизменённых pixels. Поглощённые входы и промежуточные FOFRM исключены. Pack-local outputs отделены от cross-pack winners. Смена sprite schema требует согласованных бинарников и полной выпечки. `ReadAnimationInfo` загружает 2D indexes во всех builds, добавляет `ModelAnimationInfo.foinfo` в 3D и объединяет их по resource name в `EngineMetadata`.
+Index объединяет опубликованные корни: у направлений отдельные counts, у кадров durations. Пак без корней публикует пустой index до запуска зависимых bakers. Удаление последнего корня не оставляет устаревшие метаданные текстур доступными до финальной очистки выходов. Пустой index регистрируется со временем записи `NO_SOURCES_INPUT_WRITE_TIME`, наименьшим допустимым, потому что `BakerDataSource` отвергает `0` как недоступное время записи. Успешные dependency snapshots сохраняют полные entries; full/lazy baking восстанавливает отсутствующий index без декодирования неизменённых pixels. Поглощённые входы и промежуточные FOFRM исключены. Pack-local outputs отделены от cross-pack winners. Смена sprite schema требует согласованных бинарников и полной выпечки. `ReadAnimationInfo` загружает 2D indexes во всех builds, добавляет `ModelAnimationInfo.foinfo` в 3D и объединяет их по resource name в `EngineMetadata`.
 
 `ModelInfoBaker` пишет model descriptions и companion `ModelAnimationInfo.foinfo` версии 2. Контракт включает:
 
@@ -566,15 +672,15 @@ Model pipeline разделён на извлечение source, compatibility 
 - [Map Format](../../how-to/content/map-format.md) и его [reference](../../reference/map-format/index.md) — `.fomap`, placement ownership и coupled server/client blobs;
 - [Model Format](../../how-to/content/model-format.md) — `.fo3d`, includes, layers, attachments, materials, cuts и composition;
 - [Model Animation](../../how-to/content/model-animation.md) — tuples, `AnimSpeed`, aliases, durations и runtime lookup;
-- [Text and Localization](../../how-to/content/text-and-localization.md) и [text reference](../../reference/text-format/index.md) — `.fotxt`, normalization и `$Text`;
+- [Text and Localization](../../how-to/content/text-and-localization.md) и [text reference](../../reference/text-format/index.md) — `.fotxt`, normalization, `$Text`, `Baking.ProtoTextPacks`, правила запекания текстов `TextBakingRules` и исходные записи, которые привязчик проекта привязывает к прототипам, а `ProtoTextBaker` объединяет с `$Text`;
 - [Image and Sprite Formats](../../how-to/content/image-format.md) и [image reference](../../reference/image-format/index.md) — import, FOFRM, baked sprites, atlases и caches;
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) - `Motion` и movement phase;
 - [Particle Format](../../how-to/content/particle-format.md) и [particle reference](../../reference/particle-format/index.md) — SPARK/Effekseer;
-- [Font Formats](../../how-to/content/font-format.md) и [font reference](../../reference/font-format/index.md) — descriptors и layout;
+- [Font Formats](../../how-to/content/font-format.md) и [font reference](../../reference/font-format/index.md) — TrueType-лица и layout;
 - [Audio](../../how-to/content/audio.md), [audio reference](../../reference/audio/index.md), [Video](../../how-to/content/video.md), [video reference](../../reference/video/index.md) — audio baking и video raw-copy/runtime decoding;
 - [Effect Format](../../how-to/content/effect-format.md) и [effect reference](../../reference/effect-format/index.md) — `.fofx`, SPIR-V и backend resources.
 
-Audio имеет отдельный `AudioBaker`: PCM/IEEE-float `.wav` нормализуется в signed 16-bit PCM и кодируется в Vorbis, а `.ogg` проверяется и проходит без смены logical path. Runtime использует единый Vorbis decoder и не принимает legacy ACM. Video `.ogv` и bitmap-font descriptors остаются raw-copy ресурсами, а изображения fonts обрабатывает `ImageBaker`. `EffectBaker` компилирует pass через glslang в native `-spv`, cross-compiled forms и opt-in SDL_GPU `-spv_sdl`/MSL. `[EffectInfo]` обслуживает GL/D3D/Vulkan, `[EffectInfoSdl]` хранит per-stage slots/counts; превышение 4 UBO или 16 samplers на stage, storage resources, duplicate/missing bindings и unused declarations являются hard errors.
+Audio имеет отдельный `AudioBaker`: PCM/IEEE-float `.wav` нормализуется в signed 16-bit PCM и кодируется в Vorbis, а `.ogg` проверяется и проходит без смены logical path. Runtime использует единый Vorbis decoder и не принимает legacy ACM. Video `.ogv` и TrueType-лица (`.ttf`) остаются raw-copy ресурсами; bitmap fonts преобразует в лица `BuildTools/bitmap_font_to_ttf.py` вне запекания. `EffectBaker` компилирует pass через glslang в native `-spv`, cross-compiled forms и opt-in SDL_GPU `-spv_sdl`/MSL. `[EffectInfo]` обслуживает GL/D3D/Vulkan, `[EffectInfoSdl]` хранит per-stage slots/counts; превышение 4 UBO или 16 samplers на stage, storage resources, duplicate/missing bindings и unused declarations являются hard errors.
 
 `SpriteMesh.*` управляет polygonal sprite generation: `Enabled`, `AlphaThreshold`, `MaxTriangles`, `AreaSavingsWeight`. Все четыре значения объявляются проектом даже при disabled; threshold находится в `0..254`, triangle budget положителен, weight finite и non-negative. `SpriteMeshing` владеет mask/contours/candidates/triangulation/validation/scoring, а `ImageBaker` — decode, animation/shared frames, padding/cropping, serialization и report.
 
@@ -588,14 +694,14 @@ Coverage проверяется по полной unit-square area каждог�
 
 Baked spritev3 хранит count/total по направлениям, duration, int32 placement и int16 движение по логическим кадрам. Shared объединяет только pixels/geometry; concrete хранит RGBA и mesh kind. `SpriteResource` является единственным строгим codec для client, particle editor и server-side image loader. Decoder проверяет exact slice consumption, footer, counts, indices, bounds и shared references. Mesh хранит fixed-width coordinates/indices, original logical size и cropped origin, который может быть negative. Runtime legacy fallback отсутствует. Plain rectangular consumers восстанавливают original canvas; font sheets загружаются через `ResourceManager::LoadSpriteAsQuad`. Изменение схемы требует полного согласованного rebake.
 
-`MapBaker` пишет отдельные server/client blobs. Client blob содержит видимые static items; его hash dictionary включает их client properties, client properties скрытых static items и все строки, собранные для server blob. Поэтому авторские `Server` values и overrides криттеров/dynamic items разрешаются после загрузки карты, но сами entities и server property records в client blob не появляются.
+`MapBaker` пишет отдельные server/client blobs. Client blob содержит видимые static items, а его hash dictionary — лишь строки их client properties. Скрытые static items, существа, dynamic items и `Server` values остаются в server blob вместе со строками; значение, пришедшее клиенту в синхронизируемых данных, приносит свою строку с собой ([доставка хешированных строк](../authority-and-networking/index.md#доставка-хешированных-строк)).
 
-`ProtoBaker` аналогично переносит строки server prototype pack в `fopro-bin-client`, сохраняя данные и применимость `Server` properties только на сервере. Если устарел лишь client pack, server side всё равно разбирается для сбора строк, без повторной script validation или записи актуального server pack. Shared future ставит client writing после сбора server strings; ошибки остаются фатальными. Native-секция `ClientPackCarriesStringsOfServerOnlyProperties` и проверки `BakesCrittersAndStaticItems` у `MapBaker` закрепляют эти границы на настоящих output tables. После обновления baker пересоздайте затронутые prototype/map outputs: неизменные source timestamps не доказывают, что старый output содержит расширенный словарь.
+`ProtoBaker` запекает каждую сторону по её собственным metadata: `fopro-bin-client` содержит строки только значений свойств клиентской стороны, а устаревший client pack пересобирается без разбора server side. Native-секция `ClientPackLeavesOutStringsOfServerOnlyProperties` и проверки `BakesCrittersAndStaticItems` у `MapBaker` закрепляют эти границы на настоящих output tables. После обновления baker пересоздайте затронутые prototype/map outputs: неизменные source timestamps не доказывают, что старый output уже не содержит серверных строк.
 
 Оба blob начинаются с `BAKED_MAP_FILE_MAGIC` и
 `BAKED_MAP_FILE_VERSION` из `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` проверяет header до чтения payload в
-`MapManager::LoadStaticMaps` или `MapView::LoadStaticData`. Hash table использует
+`MapManager::LoadStaticMaps` или `MapView::StartStaticDataLoading`. Hash table использует
 парный контракт `DataWriter::WriteString` / `DataReader::ReadString`, а каждый
 последующий count или byte size проверяется через
 `DataReader::VerifyPayloadCount` до allocation или loop. Поэтому отсутствующие,
@@ -634,7 +740,7 @@ Baker не использует `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` build ho
 
 Schema 1 остаётся native-endian для little-endian targets; big-endian потребует новой схемы.
 
-Перед записью `ModelMeshBaker` проверяет matrices, attributes, colors, weights/offsets и limits; top-four positive influences нормализуются и повторно проверяются. Ошибка всегда называет source/node/field/element/component, invalid values не clamp-ятся. После `ufbx_generate_indices` pinned meshoptimizer v1.2 (`9d9890c73011d75920af614485296d1e03e95448`) выполняет vertex-cache и vertex-fetch reorder во временных buffers. Input/output ranges проверяются до commit; allocator использует `SafeAllocator`. Это lossless reorder без смены schema. Overdraw, quantization, codecs, LOD, meshlets и packed layout требуют отдельной измеренной schema 2.
+Перед записью `ModelMeshBaker` проверяет matrices, attributes, colors, weights/offsets и limits; top-four positive influences нормализуются и повторно проверяются. Ошибка всегда называет source/node/field/element/component, invalid values не clamp-ятся. После `ufbx_generate_indices` pinned meshoptimizer v1.3 (`9e1f07b159d3cb777f1c67ed31fc11fd117986f4`) выполняет vertex-cache и vertex-fetch reorder во временных buffers. Input/output ranges проверяются до commit; allocator использует `SafeAllocator`. Это lossless reorder без смены schema. Overdraw, quantization, codecs, LOD, meshlets и packed layout требуют отдельной измеренной schema 2.
 
 Animation extraction принадлежит `ModelSourceLoader`. Он извлекает skeleton/clips через `ufbx`, требует case-insensitive unique clip names, positive finite duration, valid hierarchy/output pairing, finite strictly ordered S/R/T keys, limits и normalized quaternions. `ModelSourceAssetCache` single-flight разделяет один parse или одно exception между parallel descriptions без удержания mutex во время FBX parsing.
 

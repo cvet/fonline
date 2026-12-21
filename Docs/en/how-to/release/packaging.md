@@ -50,7 +50,7 @@ Gradle `assembleDebug`, whose development artifact is signed with the Gradle
 debug key; it is debug-signed, not unsigned and not production release-signed.
 
 The current accepted targets are `Server`, `Client`, `Mapper`, `Baker`,
-`AnimationViewer`, and `ParticleViewer`. Payload packaging is implemented for
+`AnimationViewer`, `ParticleViewer`, and `GeometryViewer`. Payload packaging is implemented for
 `Windows`, `Linux`, `Android`, and `Web`; `macOS` and `iOS` are accepted parser
 dimensions whose package implementations are `unsupported`. The implemented
 payloads are native PE plus companion files, native ELF plus companion files,
@@ -167,7 +167,7 @@ cmake --build Build/release-host --config Release --target MakePackage-ReleaseWi
 
 Do not run several platform entries from one package ID unless all of their compiled inputs are available in the same `FO_OUTPUT_PATH`. Separate package IDs make cross-build ownership and failures easier to audit.
 
-The packager patches reserved data regions after linking. It embeds resources and the selected baked config, writes the packaged build name, and may adjust PE PDB paths. It does not generate or execute code in those reserved regions. Signing, when configured, happens after patching and before archives or installers are emitted.
+The packager patches reserved data regions after linking. It embeds resources and the selected baked config, writes the packaged build name, and points PE images at a sibling PDB by name, without the build-machine path. It does not generate or execute code in those reserved regions. Signing, when configured, happens after patching and before archives or installers are emitted.
 
 Each embedded-data or configuration patch locates the first matching marker, checks the payload size and reservation bounds, and writes only that fixed-size region in place. The binary length and surrounding bytes stay unchanged; missing markers, oversized payloads and truncated reservations fail before that field is modified. This is a per-field guard, not an atomic transaction across all package patches. The packaged-name field uses its own fixed-size write and NUL padding. `BuildTools/tests/test_package_internal_config.py` checks the combined three-field result, variant configuration, first-marker selection and invalid fields that leave the input intact.
 
@@ -190,6 +190,8 @@ Each route builds the client, headless client, server, headless server, host ser
 
 The verifier writes `FOPKG-PackageSmoke/packaging-manifest.json` with the exact Engine revision, archive hashes and sizes, complete payload inventories, role presence, and runtime results. Preserve the manifest and archives in the embedding project's release lane when this evidence is required; the current Engine workflow does not publish them.
 
+The package never contains the server's secure-channel secret. Before every bake, the fixture's `ProvisionPackageSmokeChannelKey` target runs `BuildTools/secure_channel_key.py ensure-pair` and keeps a throwaway local pair in the fixture's ignored `Workspace/`. The bake embeds only the public pin from `ClientNetwork.ChannelServerKeys = $FILE{Workspace/PackageSmokeChannel.pub}` in the client config, while the server config keeps the `ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/PackageSmokeChannel.key}` directive, which the packaged server resolves from the directory of its executable, the server package root. For the runtime check, the verifier copies the local secret to that path inside the raw server payload, as an operator would on the server host, and removes it before taking the inventory, so payload inventories and archives never include it. A real deployment generates its own secret on the server host, places it where that directive points, and bakes clients with the matching public pin; see [Security and Secrets](security-and-secrets.md).
+
 This fixture provides opt-in evidence for the Windows x64 or Ubuntu/Linux x64 Engine package path on the host where it is run. It does not qualify another game's package declaration, signing, installer, store, deployment host, database, renderer, or rollback. Copy the evidence pattern into the embedding project's required release lane and keep its concrete acceptance there.
 
 ### Public multiplayer package acceptance
@@ -199,7 +201,9 @@ Its `Tutorial` package force-bakes the automated gameplay configuration and
 emits native raw plus ZIP/tar.gz client/server payloads. The example-owned
 verifier checks archive/payload parity, records SHA-256 for every archive and
 payload file, and runs the packaged headless server/client map and item
-interaction through the shared gameplay process runner.
+interaction through the shared gameplay process runner. Its
+`ProvisionTutorialChannelKey` target and verifier handle the secure-channel key
+the same way as the packaging fixture.
 
 The checked-in `.fomain` is generated from current `Settings.inc` defaults plus
 reviewed tutorial overrides and sections. `CheckTutorialConfig` runs before
@@ -249,6 +253,26 @@ The installation-directory dialog must run after `CostFinalize`, when Windows In
 - `Daemon` includes the Linux daemon server variant.
 - `TotalProfiling` and `OnDemandProfiling` add separately compiled profiling variants where valid.
 
+### Portable Linux runtime
+
+`Portable` prepares one relocatable `.AppDir` per architecture, role and profiling variant. Select an artifact such as `Portable+Raw+TarGz`. `AppImage` implies portable preparation and emits one type-2 image plus a SHA-256 sidecar per variant. Other artifact tokens operate on the staged AppDirs; sibling AppImages remain separate outputs, like MSI/APK artifacts in their own lanes. Per-entry `POSTFIX` also isolates the portable target directory.
+
+Build and bake normally. Packaging runs in the matching Linux build/runtime environment and needs `readelf` and a C compiler with its static C library development archive. Application link flags remain unchanged; neither a musl application build nor disabling client/mapper is required. Only the small independent `AppRun` launcher is linked statically. Its source and compressed relocatable object are included for relinking.
+
+`PortableTools.json` pins versioned deployment, image creation and type-2 runtime release assets by SHA-256 for x64, arm64, arm and x86. `-linux-portable-tools` or `FO_LINUX_PORTABLE_TOOLS` selects their content-addressed cache; otherwise the user cache is used. Replaced upstream assets fail verification instead of selecting a newer version. The deployment tool's shell launcher is replaced by `AppRun`. Resource/updater data is copied after runtime collection, so an inert update for another architecture is not treated as an active library.
+
+The bundle carries a private ELF loader, GLIBC, C++ libraries and transitive dependencies, including versioned `.so` companions. Managed inputs carrying `ManagedRuntime/` also add OpenSSL 3 for Mono's dynamically loaded crypto backend; existing application LibreSSL linkage is unchanged. Add other dlopen modules with repeatable `-linux-extra-library <path-or-soname>`. Validation rejects missing filenames/interpreters, escaping links, mixed architectures, ambiguous providers and missing symbol versions. This proves the declared ELF closure, not every possible plugin or gameplay path.
+
+Compiled SDL backend SONAMEs are collected from exact strings in active application ELF files, including their transitive libraries; other custom plugins must be declared with `-linux-extra-library`. Optional ALSA plugins and library data come from the packaging environment. Device configuration and audio services remain host-owned.
+
+Application ELF bytes are restored after deployment, preserving the ordinary packager's patched host/runtime identities and updater hashes. `AppRun` uses the private loader's `--library-path` and clears inherited loader injection variables without exporting private library paths to external helpers. Executable identity follows the main program-header mapping through `/proc/self/map_files`, including executable renames. Where that interface is restricted, an explicitly invoked loader uses absolute `AT_EXECFN`; ordinary dynamic launches retain `/proc/self/exe`. Lazy native symbolization uses the same main-image identity and retains its filename for the symbol engine lifetime. Unsafe old `DT_RPATH` entries are rejected; origin-relative RPATH must remain inside the bundle. Provider names must be unambiguous even for dlopen-only modules. The launcher transfers foreground terminal ownership and preserves stop/continue behavior. No-resource tools retain the caller's working directory; resource-bearing applications use `usr/share/fonline`.
+
+AppImage defaults to external storage through `Common.UserWritablePath = *`. Writable Portable directories default to `<AppDir>/data`; read-only ones fall back to external storage. Explicit `--Common.UserWritablePath <path>` wins, including values such as `0`. Give servers a stable explicit directory for logs, cache, updates and file databases across package replacements. MongoDB remains external. The launcher stays in the foreground while application descendants, including daemons, live: supervise it as a foreground service. Extract-and-run watches a verified outer AppImage process so terminating that process also stops its descendants; the outer runtime may retain its signal exit status.
+
+A CA bundle is included. `-linux-ca-bundle` or `FO_LINUX_CA_BUNDLE` overrides the packaging environment's system trust bundle. The launcher sets `SSL_CERT_FILE` unless explicitly supplied. For native TLS consumers requiring an application setting, `-linux-ca-setting` or `FO_LINUX_CA_SETTING` names that setting; the launcher supplies its CA path unless explicitly passed. Qualify trusted and untrusted chains separately.
+
+`portable-manifest.json` records final file hashes/modes, source application hashes, identity, ELF dependencies/versions and pinned tools. Image creation checks the complete logical file set, hashes and modes before and after the image tool runs. Internal aliases may be materialized by archive formats; their logical bytes and modes remain authoritative. Retain final outer hashes and run the acceptance matrix: relocation/spaces, read-only operation, FUSE and `APPIMAGE_EXTRACT_AND_RUN=1`, daemon shutdown, managed crypto, TLS, persistence and an ordinary GUI/client update route. Kernel/CPU requirements, device/GPU drivers, machine/network configuration, external services and developer-tool inputs remain outside this native library bundle. A client module needing a newer private runtime requires full package/AppImage replacement; module/resource updates do not upgrade GLIBC.
+
 The packager assigns logical `0755` modes to target executables independently of the packaging host and writes those modes into ZIP and TAR metadata. Raw or Root output also produces the package-root `.lf-package-modes.json` handoff: a versioned map of normalized POSIX-relative payload paths to the only accepted logical modes, `0644` and `0755`. A publisher that copies or repacks raw trees must validate and apply that handoff, then omit it from the public payload; unsafe, escaping, drive-qualified, or backslash paths are rejected. Qualify the actual Linux distribution, runtime libraries, filesystem paths, process account, signals, logs, and service manager used by the game.
 
 ### Managed C# payload
@@ -287,6 +311,10 @@ and absence of unrequested sibling names before signing or publishing.
 ### Server, service, and daemon
 
 A server package includes server resources and client update resource packs. When matching client runtime libraries are available, it also stages platform runtime payloads used by the updater. Review [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md) before publishing a server whose clients self-update.
+
+Client packages and the staged payloads carry no symbols: the packager leaves PDBs out and strips ELF client binaries with `llvm-strip`, `strip` or the tool named by `FO_STRIP`. The server package keeps the unstripped client binaries, their PDBs and the client script symbols in `ClientSymbols/`, which no process loads.
+
+A resource pack keeps only the native script library of its package target, `<Platform>-<Arch>` as the binary entry names it, and packaging fails when a role with baked libraries has none for that target; Web, Android and iOS packages take none, since their client links the library. A bake builds the libraries of its own target, and `buildtools.py native-scripts-build` builds another target from the generated project of the same bake and adds it to the baked output before packaging ([BuildTools](../../../../BuildTools/README.md#native-script-libraries-of-other-targets)). The generic client packs of a server package leave the libraries out: each client receives the library of its own target in the `PlatformBinaries/<target>/` payload of the pack, and `-expect-client-runtime` fails a declared target without that payload. A client library is stripped like the client binaries, and a Windows one names its PDB without the build-machine path and goes through `Packaging.CodeSigningHook` before the pack seals its bytes. `ClientSymbols/NativeScripts/` of the server package keeps the unstripped client libraries and the PDBs the baker filed away. Archive that directory with the package: a player's report resolves only against the symbols of the same build, through [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901).
 
 `Service` and `Daemon` are binary variants, not deployment systems. The game must version and test:
 
@@ -342,11 +370,11 @@ For every candidate, emit or retain an artifact manifest containing at least:
 - third-party license/provenance inventory;
 - updater generation/runtime ABI when the artifact participates in native updates.
 
-Generate hashes from the files that will actually be published, after signing and final packaging. Store immutable manifests beside immutable artifacts. Comparing two hashes is meaningful only when their declared input and signing policies match.
+Generate hashes from the files that will actually be published, after signing and final packaging. `BuildTools/artifact_checksums.py` writes them as `<name>.sha256` sidecars and an optional `sha256sum`-format manifest once the last package writer has stopped, and `--verify` rechecks them; `package.py` does not write them ([Release Tooling for a Game Project](../project/release-tooling.md#write-package-checksums)). Store immutable manifests beside immutable artifacts. Comparing two hashes is meaningful only when their declared input and signing policies match.
 
 ## Signing and secret boundaries
 
-Windows signing is optional and off by default. `Packaging.CodeSigningHook` points to a project-owned executable through a directly usable non-secret path in project config; the packager does not resolve target directives for it. The packager invokes the hook once per staged `.exe` and `.dll` after binary patching and before archive/MSI creation. A nonzero hook exit fails packaging. The hook owns the signing provider, certificate, timestamp service, retry policy, credential environment, and verification.
+Windows signing is optional and off by default. `Packaging.CodeSigningHook` points to a project-owned executable through a directly usable non-secret path in project config; the packager does not resolve target directives for it. The packager invokes the hook once per staged `.exe` and `.dll` after binary patching and before archive/MSI creation, including each Windows client native script library before its resource pack is written. A nonzero hook exit fails packaging. The hook owns the signing provider, certificate, timestamp service, retry policy, credential environment, and verification.
 
 Android release fields come from `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` in the baked effective target config. Password strings are passed to Gradle through dedicated environment variables rather than written into the generated project, but they have already traversed baked config and target directives are not resolved. The current Engine therefore has no host-only Android signing-secret handoff; keep production credentials out of Engine config and use a protected project-owned signing stage.
 
@@ -413,6 +441,10 @@ Promote a package row to project-qualified only when the named lane is versioned
 
 - `BuildTools/PackageInterface.json`
 - `BuildTools/package.py`
+- `BuildTools/linux_portable.py`
+- `BuildTools/linux_elf.py`
+- `BuildTools/linux_apprun.c`
+- `BuildTools/PortableTools.json`
 - `BuildTools/cmake/helpers/Build.cmake`
 - `BuildTools/cmake/stages/Packages.cmake`
 - `BuildTools/tests/test_docs_package.py`

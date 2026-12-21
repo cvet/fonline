@@ -13,12 +13,15 @@ FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(ManagedScriptBakerException);
 
-// Analysis and post-compile profile of the generated managed script project, from the ManagedScript.* settings.
-// An empty field emits nothing, and the profile covers the script project only, never the managed host
+// Compilation, analysis and post-compile profile of the generated managed script project, from the ManagedScript.*
+// settings. An empty field emits nothing, and the profile covers the script project only, never the managed host
 struct ManagedProjectAnalysis
 {
     string Level {};
     string Mode {};
+    bool DisableAnalyzers {false};
+    bool ClientDebugSymbols {true};
+    vector<string> DefineConstants {};
     vector<string> AnalyzerProjects {};
     vector<pair<string, string>> AnalyzerPackages {};
     vector<string> AdditionalFiles {};
@@ -28,7 +31,7 @@ struct ManagedProjectAnalysis
 class ManagedScriptBaker final : public BaseBaker
 {
 public:
-    static constexpr string_view_nt NAME {"Managed"};
+    static constexpr string_view NAME {"Managed"};
 
     explicit ManagedScriptBaker(shared_ptr<BakingContext> ctx);
     ManagedScriptBaker(const ManagedScriptBaker&) = delete;

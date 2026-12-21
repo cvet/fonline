@@ -54,6 +54,37 @@ documentation.
 - [Engine Upgrade Guide](how-to/migration/engine-upgrade.md) defines full-range
   revision reconciliation, compatibility review, regeneration, and rollback.
 
+## Run a game project
+
+- [Project Lifecycle](how-to/project/index.md) routes a game team from
+  workstation preparation through repository creation, editor setup, quality
+  gates, continuous integration, data migrations, Engine updates and releases.
+- [Prepare a Workstation](how-to/project/workstation-setup.md),
+  [Create a Game Repository](how-to/project/create-repository.md), and
+  [Troubleshoot Project Setup](troubleshooting/setup.md) cover the first day.
+- [Choose a Script Backend](explanation/scripting-runtime/choosing-a-backend.md),
+  [Choose How to Represent Game Data](explanation/entity-and-property-model/choosing-a-representation.md) and
+  [Choose How to Build Map Items](explanation/content-pipeline/choosing-item-presentation.md)
+  support the early design decisions.
+- [VS Code Workspace](how-to/project/vscode-workspace.md) documents the Engine's
+  FOnline Tools and AngelScript debugger extensions and the task graph they read.
+- [Quality Gates](how-to/project/quality-gates.md),
+  [Project Tests](how-to/project/project-tests.md), and
+  [Continuous Integration](how-to/project/continuous-integration.md) keep a
+  project healthy; [Data Migrations](how-to/project/data-migrations.md),
+  [Versioning and Releases](how-to/project/versioning-and-releases.md), and
+  [Runtime and Tool Log Files](reference/runtime/log-files.md) cover change and
+  operation.
+- [AI-Assisted Maintenance](how-to/project/ai-assisted-maintenance.md) is an
+  optional pattern for teams that work with AI coding agents.
+
+## Build game mechanics
+
+- [Build Game Mechanics](how-to/mechanics/index.md) is a set of task-shaped recipes
+  (persistent character state, validated actions, timed effects that survive a
+  restart, cover transactions), each backed by a tested module in
+  `Examples/MechanicsSandbox`.
+
 ## Author content
 
 - [Prototype Format](how-to/content/prototype-format.md)
@@ -62,6 +93,8 @@ documentation.
   [Model Animation](how-to/content/model-animation.md)
 - [Image and Sprite Formats](how-to/content/image-format.md) and
   [Sprite Root Motion](how-to/content/sprite-root-motion.md)
+- [Choose How to Build Map Items](explanation/content-pipeline/choosing-item-presentation.md)
+  compares items built without and with sprite geometry
 - [Text and Localization](how-to/content/text-and-localization.md)
 - [Effect Format](how-to/content/effect-format.md)
 - [Particle Format and Runtime](how-to/content/particle-format.md)
@@ -109,9 +142,10 @@ balance, quests, dialog content, visual policy, and localization policy.
   [Testing](contributing/testing/index.md), [Debugging](troubleshooting/debugging.md),
   and [Profiling](how-to/quality/profiling.md) route changes to appropriate
   evidence.
-- [AiControl Protocol](how-to/ai-control-protocol.md) and the
-  [runnable protocol sample](../../Examples/AiControlSample/README.md) define the
-  project-neutral automation transport and its security boundary.
+- [Agent Protocol](how-to/agent-protocol.md), the
+  [runnable protocol sample](../../Examples/AgentSample/README.md), and the
+  [MCP gateway](how-to/project/agent-mcp.md) define the Engine agent interface
+  for automation and AI clients and its security boundary.
 
 ## Reference
 

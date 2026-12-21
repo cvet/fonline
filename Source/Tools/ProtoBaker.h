@@ -19,7 +19,7 @@ class ProtoEntity;
 class ProtoBaker final : public BaseBaker
 {
 public:
-    static constexpr string_view_nt NAME {"Proto"};
+    static constexpr string_view NAME {"Proto"};
 
     explicit ProtoBaker(shared_ptr<BakingContext> ctx);
     ProtoBaker(const ProtoBaker&) = delete;
@@ -34,7 +34,7 @@ public:
     void BakeFiles(const FileCollection& files, string_view target_path) const override;
 
 private:
-    auto BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSystem> script_sys, const vector<File>& files, const set<string>& extra_hash_strings, nptr<set<string>> out_hash_strings) const -> vector<uint8_t>;
+    auto BakeProtoFiles(ptr<EngineMetadata> meta, nptr<const ScriptSystem> script_sys, const vector<File>& files, const unordered_set<string>& all_side_sections) const -> vector<uint8_t>;
 };
 
 FO_END_NAMESPACE

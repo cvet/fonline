@@ -1036,7 +1036,7 @@ void Properties::RestoreAllData(const vector<uint8_t>& all_data)
             FO_VERIFY_AND_THROW(prop, "Serialized overlay property index does not resolve to a registered property", _registrar->GetTypeName(), prop_index, _registrar->_registeredProperties.size());
             auto data_size {reader.read<uint32_t>()};
             const_span<uint8_t> data {reader.read_bytes(data_size)};
-            VerifyRestoredPropertyData(prop.as_ptr(), data_size);
+            VerifyRestoredPropertyData(prop, data_size);
             SetRawData(prop, data);
         }
     }
@@ -1206,7 +1206,7 @@ void Properties::RestoreData(const vector<nptr<const uint8_t>>& all_data, const 
             FO_VERIFY_AND_THROW(prop, "Serialized separate property index does not resolve to a registered property", _registrar->GetTypeName(), prop_index, i, property_data_count);
             auto data_size {separate_sizes[1 + i]};
             auto data {separate_data[1 + i]};
-            VerifyRestoredPropertyData(prop.as_ptr(), data_size);
+            VerifyRestoredPropertyData(prop, data_size);
             SetRawData(prop, read_raw_data_span(data, data_size));
         }
     }};
@@ -1372,7 +1372,7 @@ void Properties::ApplyFromText(const map<string_view, string_view>& key_values)
         }
 
         try {
-            bool first_seen {seen_properties.emplace(prop.as_ptr()).second};
+            bool first_seen {seen_properties.emplace(prop).second};
             FO_VERIFY_AND_THROW(first_seen, "Duplicate persisted property", key);
             ApplyPropertyFromText(prop, value);
         }
@@ -1836,10 +1836,20 @@ auto Properties::GetPlainDataValueAsInt(ptr<const Property> prop) const -> int32
 
     if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            return numeric_cast<int32_t>(GetValue<uint8_t>(prop));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return numeric_cast<int32_t>(GetValue<int8_t>(prop));
+            }
+            else {
+                return numeric_cast<int32_t>(GetValue<uint8_t>(prop));
+            }
         }
         if (base_type.Size == 2) {
-            return numeric_cast<int32_t>(GetValue<uint16_t>(prop));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return numeric_cast<int32_t>(GetValue<int16_t>(prop));
+            }
+            else {
+                return numeric_cast<int32_t>(GetValue<uint16_t>(prop));
+            }
         }
         if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -1901,10 +1911,20 @@ auto Properties::GetPlainDataValueAsAny(ptr<const Property> prop) const -> any_t
     }
     else if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            return any_t {strex("{}", GetValue<uint8_t>(prop))};
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return any_t {strex("{}", GetValue<int8_t>(prop))};
+            }
+            else {
+                return any_t {strex("{}", GetValue<uint8_t>(prop))};
+            }
         }
         if (base_type.Size == 2) {
-            return any_t {strex("{}", GetValue<uint16_t>(prop))};
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return any_t {strex("{}", GetValue<int16_t>(prop))};
+            }
+            else {
+                return any_t {strex("{}", GetValue<uint16_t>(prop))};
+            }
         }
         if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -1963,10 +1983,20 @@ void Properties::SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value)
 
     if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -2031,10 +2061,20 @@ void Properties::SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& v
         int64_t enum_value {ResolveAnyEnumValue(value, base_type, *_registrar->GetNameResolver())};
 
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(enum_value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(enum_value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(enum_value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(enum_value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(enum_value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(enum_value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -2190,10 +2230,20 @@ void Properties::SetValueAsIntProps(int32_t property_index, int32_t value)
     }
     else if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -2618,6 +2668,10 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             FO_VERIFY_AND_THROW(!prop->_isPersistent, "Property declaration contains duplicate Persistent tag", _typeName, prop->GetName(), i);
             prop->_isPersistent = true;
         }
+        else if (tokens[i] == "NoDataBase") {
+            FO_VERIFY_AND_THROW(!prop->_isNoDataBase, "Property declaration contains duplicate NoDataBase tag", _typeName, prop->GetName(), i);
+            prop->_isNoDataBase = true;
+        }
         else if (tokens[i] == "Virtual") {
             FO_VERIFY_AND_THROW(!prop->_isVirtual, "Property declaration contains duplicate Virtual tag", _typeName, prop->GetName(), i);
             prop->_isVirtual = true;
@@ -2710,6 +2764,7 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isModifiableByAnyClient || prop->_isPublicSync, "Any-client-modifiable property is not public synchronized");
     FO_VERIFY_AND_THROW(!(prop->_isModifiableByClient || prop->_isModifiableByAnyClient) || prop->_isMutable, "Client-modifiable property is not mutable");
     FO_VERIFY_AND_THROW(!prop->_isPersistent || (prop->_isMutable || prop->_isCoreProperty), "Persistent property must be mutable or core");
+    FO_VERIFY_AND_THROW(!prop->_isNoDataBase || prop->_isPersistent, "NoDataBase property must be persistent");
     FO_VERIFY_AND_THROW(!prop->_isVirtual || !prop->_isSynced, "Virtual property cannot be synchronized");
     FO_VERIFY_AND_THROW(!prop->_isVirtual || !prop->_isPersistent, "Virtual property cannot be persistent");
     FO_VERIFY_AND_THROW(!prop->_isNullGetterForProto || prop->_isVirtual, "Null getter for proto is allowed only on virtual properties");

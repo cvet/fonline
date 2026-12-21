@@ -5,6 +5,7 @@
 
 #include "Common.h"
 
+#include "AgentHost.h"
 #include "Critter.h"
 #include "CritterManager.h"
 #include "DataBase.h"
@@ -18,10 +19,13 @@
 #include "Map.h"
 #include "MapManager.h"
 #include "NetworkServer.h"
+#include "OutboundHashes.h"
 #include "Player.h"
 #include "ProtoManager.h"
 #include "ScriptSystem.h"
 #include "ServerConnection.h"
+#include "ServerHooks.h"
+#include "ServerImage.h"
 #include "Settings.h"
 #include "UpdaterBackend.h"
 #include "WorkerPool.h"
@@ -152,7 +156,12 @@ public:
     [[nodiscard]] auto IsSimulationPaused() const noexcept -> bool { return _simulationPaused.load(std::memory_order_acquire); }
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
     [[nodiscard]] auto GetHealthInfo() const -> string;
+#if FO_HAVE_AGENT_SERVER
+    [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
+#endif
     [[nodiscard]] auto GetLangPack() const -> const TextPack& { return _defaultLang; }
+    [[nodiscard]] auto FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>;
+    [[nodiscard]] auto GetOutboundHashes() const -> const OutboundHashCollector&;
     [[nodiscard]] auto GetCurrentSyncContext() const noexcept -> nptr<SyncContext> { return SyncContext::GetCurrentOnThisThread(); }
     [[nodiscard]] auto RequireCurrentSyncContext() const -> ptr<SyncContext>;
     [[nodiscard]] auto GetEntityLock() const noexcept -> ptr<EntityLock> { return _entityLock; }
@@ -260,12 +269,12 @@ public:
     // Runs after a critter transfer completes; `prevMap` is absent when the critter did not come from a local map
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterTransfer, ptr<Critter> /*cr*/, nptr<Map> /*prevMap*/);
-    // Runs when a critter enters the global-map container
+    // Runs after a critter joins an off-map group, whether transferred, created or restored there
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnGlobalMapCritterIn, ptr<Critter> /*cr*/);
-    // Runs when a critter leaves the global-map container
+    FO_ENTITY_EVENT(OnOffMapCritterIn, ptr<Critter> /*cr*/);
+    // Runs before a critter leaves its off-map group
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnGlobalMapCritterOut, ptr<Critter> /*cr*/);
+    FO_ENTITY_EVENT(OnOffMapCritterOut, ptr<Critter> /*cr*/);
     // Runs once before a location's own initialization script; `firstTime` distinguishes creation from restore
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLocationInit, ptr<Location> /*location*/, bool /*firstTime*/);
@@ -327,13 +336,13 @@ public:
     MapManager MapMngr;
     CritterManager CrMngr;
     ItemManager ItemMngr;
+    ServerHooks Hooks {};
 
     DataBase DbStorage {};
     const hstring GameCollectionName {Hashes.to_hashed_string("Game")};
     const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
-    const hstring HashReportsCollectionName {Hashes.to_hashed_string("HashReports")};
 
     EventObserver<> OnWillFinish {};
     EventObserver<> OnDidFinish {};
@@ -344,7 +353,7 @@ public:
         int32_t Count {};
     };
 
-    static auto ShouldAcceptConnection(size_t cur_connections, size_t cur_players, int32_t max_connections, int32_t max_players) noexcept -> bool;
+    static auto ShouldAcceptConnection(size_t cur_connections, size_t cur_players, size_t cur_pre_login, int32_t max_connections, int32_t max_players, int32_t max_pre_login) noexcept -> bool;
     static auto EvaluateConnectionRate(ConnRateState& state, int64_t now_sec, int32_t rate_per_sec) noexcept -> bool;
 
 private:
@@ -388,7 +397,7 @@ private:
     void SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Player>> additional_players = {});
     void SuspendSimulationWork();
     void RestoreSimulationWork();
-    void RestoreSnapshotTimeEvents();
+    void RestoreSnapshotTimeEvents(bool entity_owners);
     void RestoreSnapshotCritterMovements();
     auto CaptureCritterMovements() -> vector<SerializableCritterMovement>;
     auto CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) const -> bool;
@@ -396,22 +405,22 @@ private:
 
     void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
-    void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player);
-    void ProcessPlayer(ptr<Player> player);
-    void ProcessConnection(ptr<Player> player);
-    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) override;
+    void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
+    void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
+    void ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection);
+    void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) override;
+    void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept override;
 
-    void LoadReportedHashes();
     void RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash);
     void ProcessPendingUnresolvedHash(ptr<ServerConnection> connection);
-    void SendAllReportedHashes(ptr<Player> player);
-    void BroadcastReportedString(string_view reported_string);
 
     auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult override;
 
     void Process_Handshake(ptr<Player> player);
     void Process_Ping(ptr<Player> player);
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
+    void Process_SendLanguage(ptr<ServerConnection> connection);
+    void ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time);
     void Process_Move(ptr<Player> player);
     void Process_MoveLease(ptr<Player> player);
     void Process_StopMove(ptr<Player> player);
@@ -434,7 +443,7 @@ private:
     void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
-    void OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop);
+    void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);
 
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
@@ -459,8 +468,17 @@ private:
     auto InitClientPacksJob() -> std::optional<timespan>;
     auto InitGameLogicJob() -> std::optional<timespan>;
     auto InitDoneJob() -> std::optional<timespan>;
+#if FO_HAVE_AGENT_SERVER
+    void CreateAgentHost();
+    void StartAgentHost();
+    void StopAgentHost();
+    void UpdateAgentStatus(nanotime cur_time);
+    void PublishAgentScriptOverrun(const ScriptOverrunRecord& overrun);
+    auto AgentDispatchJob() -> std::optional<timespan>;
+#endif
     auto SyncPointJob() -> std::optional<timespan>;
     auto FrameTimeJob() -> std::optional<timespan>;
+    void ReportScriptOverruns();
     void UpdateJobStats(nanotime cur_time);
     void UpdateCpuStats(nanotime cur_time);
     auto CalculateBusyCpuLoad(uint64_t previous_idle, uint64_t current_idle, uint64_t previous_total, uint64_t current_total) noexcept -> float32_t;
@@ -506,6 +524,9 @@ private:
     ServerStats _stats {};
     optional<UpdaterBackend> _updaterBackend {};
     TextPack _defaultLang {make_ptr(&Hashes)};
+    // The collections the server keeps to itself, in every bake language; loaded before any listener starts and unchanged after
+    vector<pair<string, shared_ptr<const TextPack>>> _serverTexts {};
+    vector<string> _serverTextCollections {};
     vector<unique_ptr<NetworkServer>> _connectionServers {};
     // Loaded before any listener starts and unchanged after, which is what lets their threads read it unlocked
     optional<SecureChannelIdentity> _channelIdentity {};
@@ -525,9 +546,20 @@ private:
     mutable mutex _connRateLocker {};
     unordered_map<string, ConnRateState> _connRates FO_TSA_GUARDED_BY(_connRateLocker) {};
 
+    unique_nptr<OutboundHashCollector> _outboundHashes {};
     mutable mutex _reportedHashesLocker {};
-    unordered_set<string> _reportedStrings FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
-    unordered_set<hstring::hash_t> _unresolvableReportedHashes FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
+    unordered_set<hstring::hash_t> _loggedUnsentHashes FO_TSA_GUARDED_BY(_reportedHashesLocker) {};
+
+#if FO_HAVE_AGENT_SERVER
+    // Exists only when Agent.Enabled; stopped with the network listeners and released after OnFinish
+    unique_nptr<AgentHost> _agentHost {};
+    // Built by the main worker with the sync point stats, read by server.status on host threads
+    mutable mutex _agentStatusLocker {};
+    string _agentStatusJson FO_TSA_GUARDED_BY(_agentStatusLocker) {};
+    // Latest drained script overruns as JSON objects, oldest first, for server.status
+    deque<string> _agentRecentOverruns FO_TSA_GUARDED_BY(_agentStatusLocker) {};
+    nanotime _agentStatusTime {};
+#endif
 
     EventDispatcher<> _willFinishDispatcher {&OnWillFinish};
     EventDispatcher<> _didFinishDispatcher {&OnDidFinish};

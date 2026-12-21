@@ -10,8 +10,10 @@
 #include "Geometry.h"
 #include "Properties.h"
 #include "ProtoManager.h"
+#include "RemoteCall.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
+#include "SpriteGeometry.h"
 #include "TimeEvents.h"
 #include "Timer.h"
 
@@ -39,6 +41,8 @@ public:
 
     [[nodiscard]] auto GetSide() const noexcept -> EngineSideKind { return _side; }
     [[nodiscard]] auto GetMetadataVersion() const noexcept -> string_view { return _metadataVersion; }
+    // Whether the bake of this metadata built a native script library for the role, which then cannot start without it
+    [[nodiscard]] auto HasNativeScriptLibrary(string_view role) const noexcept -> bool;
     [[nodiscard]] auto GetPropertyRegistrar(hstring type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrar(string_view type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrarForEdit(string_view type_name) -> ptr<PropertyRegistrar>;
@@ -60,11 +64,14 @@ public:
     [[nodiscard]] auto GetFixedTypes() const noexcept -> const map<hstring, EntityTypeDesc>&;
     [[nodiscard]] auto GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) const -> ptr<const Property>;
     [[nodiscard]] auto GetAllEnums() const noexcept -> const auto& { return _enums; }
+    [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>;
     [[nodiscard]] auto GetOutboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_outboundRemoteCalls; }
     [[nodiscard]] auto GetInboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_inboundRemoteCalls; }
     [[nodiscard]] auto GetGameSetting(string_view name) const -> const BaseTypeDesc&;
     [[nodiscard]] auto GetGameSettings() const noexcept -> const auto& { return _gameSettings; }
     [[nodiscard]] auto CheckMigrationRule(hstring rule_name, hstring extra_info, hstring target) const noexcept -> optional<hstring> override;
+    [[nodiscard]] auto GetStructLayouts() const noexcept -> const auto& { return _structLayouts; }
+    [[nodiscard]] auto GetRefTypes() const noexcept -> const auto& { return _refTypes; }
     [[nodiscard]] auto GetAllProtos() const noexcept -> const auto& { return _protoMngr.GetAllProtos(); }
     [[nodiscard]] auto GetProtoItems() const noexcept -> const auto& { return _protoMngr.GetProtoItems(); }
     [[nodiscard]] auto GetProtoCritters() const noexcept -> const auto& { return _protoMngr.GetProtoCritters(); }
@@ -77,11 +84,14 @@ public:
     [[nodiscard]] auto GetProtoEntity(hstring type_name, hstring proto_id) const noexcept -> nptr<const ProtoEntity> override;
     [[nodiscard]] auto GetProtoEntities(hstring type_name) const noexcept -> const unordered_map<hstring, refcount_ptr<ProtoEntity>>&;
     [[nodiscard]] auto GetAnimationInfo(hstring resource_name) const noexcept -> nptr<const AnimationInfo>;
+    [[nodiscard]] auto GetSpriteGeometry(hstring resource_name) const noexcept -> nptr<const SpriteGeometry>;
+    [[nodiscard]] auto GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>;
     [[nodiscard]] auto GetProtoMigrators() const noexcept -> const auto& { return _protoMigrators; }
     [[nodiscard]] auto ResolveDocumentProto(hstring owner, hstring target, const AnyData::Document& document) const -> hstring;
 
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
+    void RegisterNativeScriptLibrary(string_view role);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
     void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
@@ -108,6 +118,7 @@ public:
     void BindProtoMigrator(hstring owner, hstring target, function<optional<hstring>(hstring, const AnyData::Document&)> callback);
     void RegisterProtos(const FileSystem& resources);
     void RegisterAnimationInfo(const FileSystem& resources);
+    void RegisterSpriteGeometry(const FileSystem& resources);
     void RegisterProto(hstring type_name, refcount_ptr<ProtoEntity> proto);
     void FinalizeRegistration();
 
@@ -118,6 +129,7 @@ private:
 
     EngineSideKind _side {};
     string _metadataVersion {};
+    vector<string> _nativeScriptLibraries {};
     bool _registrationFinalized {};
     map<hstring, EntityTypeDesc> _entityTypes {};
     map<hstring, EntityTypeDesc> _fixedTypes {};
@@ -126,6 +138,7 @@ private:
     unordered_map<string_view, ptr<EntityTypeDesc>> _fixedTypesByStr {};
     ProtoManager _protoMngr;
     unordered_map<hstring, AnimationInfo> _animationInfos {};
+    unordered_map<hstring, SpriteGeometry> _spriteGeometries {};
     unordered_map<hstring, unordered_map<hstring, unordered_map<hstring, hstring>>> _entityEntries {};
     unordered_map<string, unordered_map<string, int32_t>> _enums {};
     unordered_map<string, unordered_map<int32_t, string>> _enumsRev {};
@@ -153,10 +166,34 @@ struct ScriptOverrunRecord
     int32_t Count {};
 };
 
+// Repeats of one overrunning script entry that wait for its next summary line, with the worst of them kept
+struct ScriptOverrunLogRecord
+{
+    string Entry {};
+    timespan MaxExecution {};
+    timespan MaxLockWait {};
+    timespan MaxTotal {};
+    int32_t Repeats {};
+    int32_t ExecutionOverruns {};
+    int32_t LockWaitOverruns {};
+    int32_t WindowTicks {1};
+    int32_t TicksLeft {1};
+};
+
 class BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
 {
 public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
+
+    enum class RemoteCallHandlerMode : uint8_t
+    {
+        // Reject any existing handler
+        Strict,
+        // Register a handler that a later authoritative backend may replace
+        Fallback,
+        // Replace only a fallback; reject duplicate authoritative handlers
+        OverrideFallback,
+    };
 
     BaseEngine(const BaseEngine&) = delete;
     BaseEngine(BaseEngine&&) noexcept = delete;
@@ -188,10 +225,17 @@ public:
     void RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait);
     auto TakeScriptOverruns() -> vector<ScriptOverrunRecord>;
 
-    void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data);
-    void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace = false);
+    // The first overrun of an entry is one line per kind at once; its repeats are counted and become one summary
+    // line when their window closes, so an entry that overruns every frame cannot bury the lines around it
+    void ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time);
+    void FlushScriptOverrunLog();
+
+    void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
+    void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
+    void VerifyInboundRemoteCallLimits() const;
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
+    virtual void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept;
 
     ptr<GlobalSettings> Settings;
     FileSystem Resources;
@@ -201,9 +245,9 @@ public:
 
 protected:
     explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar);
-    ~BaseEngine() override = default;
+    ~BaseEngine() override;
 
-    virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data) { ignore_unused(name, caller, data); } // Managed by derived class
+    virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
 
 private:
     refcount_ptr<ScriptImGui> _imgui;
@@ -211,9 +255,13 @@ private:
     std::atomic_bool _startingUp {true};
     mutex _scriptOverrunLocker {};
     vector<ScriptOverrunRecord> _scriptOverruns FO_TSA_GUARDED_BY(_scriptOverrunLocker) {};
+    mutex _scriptOverrunLogLocker {};
+    vector<ScriptOverrunLogRecord> _scriptOverrunLog FO_TSA_GUARDED_BY(_scriptOverrunLogLocker) {};
+    time_meter _scriptOverrunLogTimer {};
     mutable mutex _randomGeneratorLocker {};
     mutable random_generator _randomGenerator FO_TSA_GUARDED_BY(_randomGeneratorLocker) {};
     unordered_map<hstring, RemoteCallHandler> _inboundRemoteCallHandlers {};
+    unordered_set<hstring> _fallbackInboundRemoteCallHandlers {};
 };
 
 FO_END_NAMESPACE

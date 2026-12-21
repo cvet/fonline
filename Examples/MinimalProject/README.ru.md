@@ -3,7 +3,7 @@ permalink: /Examples/MinimalProject/README.ru.html
 locale: ru
 document_id: minimal-project-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"799fea6770f5d2181da542f6fb7487ba088c594b8c22e9b636c4dbcce6e13631"} -->
+<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"f5d4c16d7dba6eb36a839dceffa13dc93368811bedc19f8b6829a214bdd95ede"} -->
 # Минимальный проект FOnline
 
 Это принадлежащий движку исполняемый starter и opt-in проект проверки. Он
@@ -11,11 +11,13 @@ document_id: minimal-project-readme
 
 - `CMakeLists.txt` компонует FOnline через публичные helper-команды стадий и
   направляет одну server-only dependency `INTERFACE` через текущий привязанный
-  к ревизии integration list `FO_SERVER_LIBS`;
+  к ревизии integration list `FO_SERVER_LIBS`, и перед каждой сборкой ресурсов
+  создаёт временный локальный ключ канала;
 - `CMakePresets.json` предоставляет отдельные пресеты конфигурации и smoke-теста
   для Windows x64 и Linux GCC;
-- `FOnlineStarter.fomain` объявляет один smoke sub-config и минимальные
-  переиспользуемые пакеты ресурсов;
+- `FOnlineStarter.fomain` объявляет один smoke sub-config, минимальные
+  переиспользуемые пакеты ресурсов и настройки, нужные неупакованному серверу
+  при старте с нуля (типы сеток карт и ключ канала);
 - `Scripts/Starter.fos` подписывается на событие запуска сервера и объявляет по
   одному remote call в каждом направлении;
 - `StarterServerExtension.cpp` демонстрирует серверный нативный экспорт в
@@ -24,16 +26,19 @@ document_id: minimal-project-readme
   жизненного цикла и парные запечённые метаданные remote call;
 - `validate.py` выбирает поддерживаемый пресет хоста и запускает полный маршрут
   конфигурации, сборки и smoke-теста;
-- `Engine/` предоставляется как ссылка или подмодуль validation wrapper либо
-  checkout игрового проекта.
+- `Engine/` — подмодуль в checkout игрового проекта. При запуске на месте внутри
+  репозитория движка это должна быть junction или symlink на корень репозитория;
+  `.gitignore` примера её исключает.
 
-В проекте нет карт, криттеров, предметов, диалогов, GUI, аутентификации или
+В проекте нет карт, существ, предметов, диалогов, GUI, аутентификации или
 продуктовой политики. Они принадлежат последующим руководствам и публичным
 демонстрационным репозиториям.
 
 ## Автоматизированный smoke-тест
 
-Из корня движка:
+Из корня примера с инициализированным `Engine/` (внутри репозитория движка
+сначала создайте ссылку: `New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)`
+в Windows или `ln -s ../.. Engine` в Linux):
 
 ```bash
 cd Examples/MinimalProject
@@ -75,6 +80,24 @@ opt-in local evidence и не входят в текущий обязатель�
 helper-командой, объявленной в `BuildTools/cmake/ProjectInterface.json`.
 Проверяйте его заново при каждом изменении pin Engine.
 
+## Настройки и локальный ключ канала
+
+Неупакованный сервер стартует с нулевыми настройками: значения по умолчанию из
+`Settings.inc` не применяются, поэтому `FOnlineStarter.fomain` задаёт всё, что
+нужно запуску. У `Server.ProtoMapGridType` и `Server.MapInstanceGridType` нет
+допустимого нулевого значения. `ServerNetwork.ChannelSecretKey` обязателен,
+потому что каждое соединение, включая внутрипроцессные, работает через
+защищённый канал, даже в подконфигурации `StarterSmoke` с
+`ServerNetwork.DisableNetworking = True`.
+
+Цель `ProvisionStarterChannelKey`, от которой зависит `BakeResources`,
+выполняет `Engine/BuildTools/secure_channel_key.py ensure-pair` и хранит
+временную пару `Workspace/StarterChannel.key` и `Workspace/StarterChannel.pub` в
+игнорируемом каталоге `Workspace/`. Конфигурация читает секрет во время работы
+через `$TARGET_FILE{Workspace/StarterChannel.key}`. Это локальная тестовая
+идентичность, а не рабочий ключ. `run_starter_smoke.py` останавливается с
+подсказкой, если ключа нет.
+
 ## Намеренные ограничения
 
 Starter не включает `Config` baker, потому что распространяемая конфигурация
@@ -95,11 +118,14 @@ Starter не включает `Config` baker, потому что распрос
 -ApplyConfig <project-root>/FOnlineStarter.fomain -ApplySubConfig StarterSmoke
 ```
 
+Репозиторий движка содержит свои зависимости внутри и не имеет `.gitmodules`,
+поэтому пустой вывод `git submodule status` внутри `Engine/` ожидаем.
+
 После инициализации `Engine/` отдельный маршрут пресетов выглядит так:
 
 ```bash
 # Debian/Ubuntu host prerequisites (first Linux run only)
-Engine/BuildTools/prepare-workspace.sh linux-packages linux
+Engine/BuildTools/prepare-workspace.sh linux-packages
 
 # Cross-platform wrapper (Windows or Linux)
 python validate.py

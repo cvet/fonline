@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-package-index","locale":"ru","source_path":"Docs/en/reference/packages/index.md","source_sha256":"0f9c8eaa64e26809eb870b070cbb7e4f842b8933b6d4014bf45e9b03110dafbe"} -->
+<!-- docs-translation: {"document_id":"generated-package-index","locale":"ru","source_path":"Docs/en/reference/packages/index.md","source_sha256":"cd54dd72aed5e65e8eb7801ad58f13f31fbe9f7b70376aa8fe928bc57d43c0ab"} -->
 
 # Сгенерированный интерфейс пакетов
 
@@ -34,16 +34,16 @@ generated: true
 | Support policy | Версионируемая линия поддержки пакетов не объявлена; встраивающие проекты должны фиксировать ревизию движка. |
 | Manifest | [BuildTools/PackageInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PackageInterface.json) |
 | Packager | [BuildTools/package.py](https://github.com/cvet/fonline/blob/master/BuildTools/package.py) |
-| Contract digest | <code>615e9fd2889e44a6f9c61a8c7fc59da57f5c8785ff7909a8f4a970df554ace60</code> |
+| Contract digest | <code>bae2e0f857dabe870b28ea92b9ce5bfbf8e1fd76b88e107566b912cd4395c20b</code> |
 
 ## Покрытие
 
 | Справочник | Записи | Назначение |
 | --- | --- | --- |
 | [Declaration](declaration.md) | 2 | CMake clauses and per-binary modifiers. |
-| [Targets/platforms/packs](matrix.md) | 6 / 6 / 18 | Accepted runtime dimensions and support status. |
-| [Payloads and artifacts](payloads.md) | 8 | Implemented output-producing pack tokens. |
-| [Packager CLI](cli.md) | 17 | Exact internal package.py invocation contract. |
+| [Targets/platforms/packs](matrix.md) | 7 / 6 / 19 | Accepted runtime dimensions and support status. |
+| [Payloads and artifacts](payloads.md) | 9 | Implemented output-producing pack tokens. |
+| [Packager CLI](cli.md) | 21 | Exact internal package.py invocation contract. |
 
 ## Граница ответственности
 

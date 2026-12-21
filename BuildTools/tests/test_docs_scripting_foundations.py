@@ -54,7 +54,7 @@ class DocumentationScriptingFoundationsTests(unittest.TestCase):
     def test_remote_call_validation_precedes_cover_and_dispatch(self) -> None:
         guide = self._read("Docs/en/reference/scripting/remote-calls.md")
         server = self._read("Source/Server/Server.cpp")
-        validator = self._read("Source/Server/ClientDataValidation.cpp")
+        validator = self._read("Source/Common/ClientDataValidation.cpp")
         process = server[server.index("void ServerEngine::Process_RemoteCall") :]
 
         self.assertLess(
@@ -75,8 +75,7 @@ class DocumentationScriptingFoundationsTests(unittest.TestCase):
         for marker in (
             "reader.verify_end();",
             "reader.verify_payload_count",
-            "Negative array size",
-            "Negative dict size",
+            "Negative collection size",
         ):
             self.assertIn(marker, validator)
 

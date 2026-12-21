@@ -2,7 +2,7 @@
 
 import { createServer } from "node:http";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -59,6 +59,10 @@ const MIME_TYPES = new Map([
   [".webp", "image/webp"]
 ]);
 const ENGINE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+// Chromium cannot rasterize a full-page capture past its bitmap limit, and the changelog grows with every publication step;
+// a taller page keeps its first screens as evidence while every layout assertion still covers the whole page
+const EVIDENCE_CAPTURE_MAX_PIXELS = 134217728;
+const clippedScreenshots = [];
 
 function usage() {
   return [
@@ -646,6 +650,27 @@ async function waitForSearch(page) {
   });
 }
 
+// Captures the whole page, or its first rows when the full bitmap would exceed the evidence budget
+async function captureEvidence(page, profile, path, clipped, maxPixels = EVIDENCE_CAPTURE_MAX_PIXELS) {
+  const size = await page.evaluate(() => ({
+    width: Math.max(1, Math.ceil(document.documentElement.scrollWidth)),
+    height: Math.max(1, Math.ceil(document.documentElement.scrollHeight))
+  }));
+  const pixelsPerRow = size.width * (profile.deviceScaleFactor || 1) ** 2;
+  const capturedHeight = Math.floor(maxPixels / pixelsPerRow);
+  if (size.height <= capturedHeight) {
+    await page.screenshot({ path, fullPage: true });
+    return;
+  }
+
+  await page.screenshot({ path, fullPage: true, clip: { x: 0, y: 0, width: size.width, height: capturedHeight } });
+  clipped.push({
+    name: basename(path),
+    page_height: size.height,
+    captured_height: capturedHeight
+  });
+}
+
 async function auditDesktopInteractions(browser, baseUrl, routePath, screenshotDir, screenshotPaths) {
   const context = await browser.newContext({
     viewport: PROFILES[0].viewport,
@@ -717,7 +742,7 @@ async function auditDesktopInteractions(browser, baseUrl, routePath, screenshotD
 
     await page.evaluate(() => window.scrollTo(0, 0));
     const screenshotPath = join(screenshotDir, "desktop-documentation.png");
-    await page.screenshot({ path: screenshotPath, fullPage: true });
+    await captureEvidence(page, PROFILES[0], screenshotPath, clippedScreenshots);
     screenshotPaths.push("desktop-documentation.png");
   } catch (error) {
     errors.push(`desktop interaction audit failed: ${error.message}`);
@@ -913,7 +938,7 @@ async function auditMobileInteractions(browser, baseUrl, routePath, screenshotDi
 
     await page.evaluate(() => window.scrollTo(0, 0));
     const screenshotPath = join(screenshotDir, "mobile-documentation.png");
-    await page.screenshot({ path: screenshotPath, fullPage: true });
+    await captureEvidence(page, PROFILES[1], screenshotPath, clippedScreenshots);
     screenshotPaths.push("mobile-documentation.png");
   } catch (error) {
     errors.push(`mobile interaction audit failed: ${error.message}`);
@@ -1081,7 +1106,7 @@ async function auditLocaleInteractions(
 
     await page.goto(`${baseUrl}${russianPath}`, { waitUntil: "load" });
     const screenshotPath = join(screenshotDir, screenshotName);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
+    await captureEvidence(page, PROFILES[0], screenshotPath, clippedScreenshots);
     screenshotPaths.push(screenshotName);
   } catch (error) {
     errors.push(`locale interaction audit failed: ${error.message}`);
@@ -1179,7 +1204,7 @@ async function auditEngineVersionInteractions(browser, baseUrl, engineVersion, s
         }
         errors.push(...(await inspectLayout(page, profile)).map((error) => `${profile.id}/${locale}: ${error}`));
         const screenshotName = `engine-changelog-${locale}-${profile.id}.png`;
-        await page.screenshot({ path: join(screenshotDir, screenshotName), fullPage: true });
+        await captureEvidence(page, profile, join(screenshotDir, screenshotName), clippedScreenshots);
         screenshotPaths.push(screenshotName);
         const pairedLocale = locale === "en" ? "ru" : "en";
         await page.locator(`.locale-switch a[lang="${pairedLocale}"]`).click();
@@ -1402,6 +1427,7 @@ async function main() {
       profiles,
       interactions,
       screenshots: screenshots.sort(),
+      clipped_screenshots: clippedScreenshots.sort((left, right) => left.name.localeCompare(right.name)),
       error_count: errors.length,
       errors
     };
@@ -1437,7 +1463,7 @@ async function main() {
   return 0;
 }
 
-export { auditDiagramRendering };
+export { auditDiagramRendering, captureEvidence };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main();

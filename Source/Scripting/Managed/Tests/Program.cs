@@ -29,8 +29,8 @@ internal static class Program
                            "The report must distinguish an account with the same name and id");
                  }
                  finally {
-                     EntityWrapperTracker.Unregister(critterId);
-                     EntityWrapperTracker.Unregister(playerId);
+                     EntityWrapperTracker.Unregister(new IntPtr(1), critterId);
+                     EntityWrapperTracker.Unregister(new IntPtr(2), playerId);
                      GC.KeepAlive(critter);
                      GC.KeepAlive(player);
                  }
@@ -150,6 +150,22 @@ internal static class Program
                  ScriptFunc.Invoke("DispatchProbe::TakeEnum", "CritterProperty::strength");
                  Check(ExampleGame.DispatchProbe.EnumValue == CritterProperty.Strength, "Wrong enum value");
              }),
+            ("agent tool descriptors describe parameters",
+             ExampleGame.AgentToolScenarios.DescriptorsDescribeParameters),
+            ("agent tool invalid declarations are rejected",
+             ExampleGame.AgentToolScenarios.InvalidDeclarationsAreRejected),
+            ("agent tool registration follows host availability",
+             ExampleGame.AgentToolScenarios.RegistrationFollowsHostAvailability),
+            ("agent tool calls complete their operations", ExampleGame.AgentToolScenarios.CallsCompleteTheirOperations),
+            ("agent tool task results complete later", ExampleGame.AgentToolScenarios.TaskResultsCompleteLater),
+            ("agent tool waits follow frames",
+             ExampleGame.AgentToolScenarios.WaitsFollowFramesUntilDoneCancelledOrTimedOut),
+            ("agent tool token follows the cancel request",
+             ExampleGame.AgentToolScenarios.CancellationTokenFollowsCancelRequest),
+            ("agent tool result defects fail the operation",
+             ExampleGame.AgentToolScenarios.ResultSerializationDefectFailsTheOperation),
+            ("agent tool detached calls run without the host",
+             ExampleGame.AgentToolScenarios.DetachedCallsRunWithoutTheHost),
             ("qualified module", () => ScriptFunc.Invoke("ExampleGame.DispatchProbe::NoArgs")),
             ("nested module type",
              () =>
@@ -466,7 +482,8 @@ internal static class Program
                  Check(Game.LastTimerDuration.nanoseconds == 1 && !delay.IsCompleted,
                        "A typed delay was rounded or completed before the engine callback");
 
-                 Action timerCallback = Game.LastTimerCallback ?? throw new InvalidOperationException("The engine timer callback is missing");
+                 Action timerCallback = Game.LastTimerCallback ??
+                                        throw new InvalidOperationException("The engine timer callback is missing");
 
                  timerCallback();
 
@@ -475,7 +492,9 @@ internal static class Program
                  var millisecondDelay = ScriptTask.Delay(17);
                  Check(Game.LastTimerDuration.nanoseconds == 17_000_000, "The integer overload lost millisecond units");
 
-                 Action millisecondCallback = Game.LastTimerCallback ?? throw new InvalidOperationException("The millisecond timer callback is missing");
+                 Action millisecondCallback =
+                     Game.LastTimerCallback ??
+                     throw new InvalidOperationException("The millisecond timer callback is missing");
 
                  millisecondCallback();
 

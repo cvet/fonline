@@ -93,11 +93,10 @@ public sealed class NoPatchPointAttribute : Attribute
 
 // Marks a static parameterless method that registers attributed script functions into the engine's
 // cross-backend function registry (ScriptFuncRegistration.RegisterAttributedScriptFuncs with
-// project-supplied attribute types, e.g. dialog demand/result markers). Registrars run in the
-// registration phase (InitializeEarly, right after the engine attribute funcs), NOT at [ModuleInit]
-// time: registration must also happen inside bake-time validation engines, which load the compiled
-// assembly to restore the script subsystem for reflection (ScriptSystem::FindFunc) but never run
-// game module initialization
+// project-supplied attribute types). Registrars run in the registration phase (InitializeEarly, right
+// after the engine attribute funcs), NOT at [ModuleInit] time: registration must also happen inside
+// bake-time validation engines, which load the compiled assembly to restore the script subsystem for
+// reflection (ScriptSystem::FindFunc) but never run game module initialization
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class ScriptFuncRegistrarAttribute : Attribute
 {
@@ -178,11 +177,6 @@ public sealed class LocationInitAttribute : Attribute
 {
 }
 
-[AttributeUsage(AttributeTargets.All)]
-public sealed class AnimCallbackAttribute : Attribute
-{
-}
-
 // Entities reachable from an annotated one that share its cover requirement. Element-wise application
 // over a collection parameter needs no syntax at all -- it follows from the parameter's own type.
 //
@@ -237,7 +231,7 @@ public enum CoverReach
 // point discharges it by carrying the annotation for what the engine already covers.
 // FOSYNC001/FOSYNC002 check both halves at compile time; the model mirrors the FO_TSA_* Clang Thread
 // Safety annotations used on the native side (Engine/Docs/ThreadSafetyAnalysis.md).
-// On a METHOD it names the receiver instead of a parameter: `cr.SendGlobalMapGroupInfo()` needs `cr`
+// On a METHOD it names the receiver instead of a parameter: `cr.SendOffMapGroupInfo()` needs `cr`
 // covered, and the receiver is not in the parameter list. That is the dominant shape among the engine's
 // own exports -- 44 of the 74 native cover contracts are exactly "the receiver" -- so it is the form
 // codegen emits for a server entity export by default
@@ -284,7 +278,7 @@ public sealed class ReturnsAncestorAttribute : Attribute
 {
 }
 
-// For a helper that ACQUIRES cover through Sync for entities it does not take as parameters -- a global-map group's
+// For a helper that ACQUIRES cover through Sync for entities it does not take as parameters -- an off-map group's
 // members, the carrier and map an item resolves to -- and answers whether it succeeded, possibly with a record naming
 // what it covered. A body calling it counts as acquiring, the same as a body calling Sync directly; a helper that
 // covers an entity it returns or takes says so with [ProvidesCover] instead, the more precise statement whenever there

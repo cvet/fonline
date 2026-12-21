@@ -7,6 +7,12 @@ endforeach()
 get_filename_component(test_log_dir "${TEST_LOG}" DIRECTORY)
 file(MAKE_DIRECTORY "${test_log_dir}")
 
+# The tools keep their preferences in the per-user data store, which concurrent test runs of one user on one host
+# would share, so each run gets a user-data root of its own beside its log
+set(test_user_data "${test_log_dir}/UserData")
+file(MAKE_DIRECTORY "${test_user_data}")
+set(ENV{XDG_DATA_HOME} "${test_user_data}")
+
 execute_process(
     COMMAND "${TEST_EXECUTABLE}"
     WORKING_DIRECTORY "${TEST_WORKING_DIRECTORY}"

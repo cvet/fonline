@@ -1,3 +1,128 @@
+libmongoc 2.5.9
+===============
+
+## Fixes
+
+* Redact URI values in errors and logs.
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+  * Colby Pike
+
+libmongoc 2.5.8
+===============
+
+## Fixes
+
+* Fix abort when parsing a cursor namespace without a dot separator.
+* Fix possible abort in `mongoc_gridfs_bucket_download_to_stream` on invalid file metadata.
+* Fix handling of embedded NUL bytes in namespaces.
+* Fix a missing bounds check when reading GridFS files.
+* Fix a memory leak when an OP_COMPRESSED reply fails to parse.
+* Report `writeConcernError` consistently, as mandated by the CRUD spec.
+
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+  * Sabrina Chang
+
+
+libmongoc 2.5.7
+===============
+
+## Fixes
+
+* Fix handling of large usernames for GSSAPI on Windows.
+* Fix container client metadata.
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+  * Sabrina Chang
+
+libmongoc 2.5.6
+===============
+
+No changes since 2.5.5. Version incremented to match the libbson version.
+
+
+libmongoc 2.5.5
+===============
+
+## Fixes
+
+* Fix handling of polled streams in single-threaded topology scanner.
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+
+libmongoc 2.5.4
+===============
+
+## Fixes
+
+* Fix allocation in Windows Secure Channel.
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+
+libmongoc 2.5.3
+===============
+
+## Fixes
+
+* Use exact match for file ID in GridFS delete methods
+* Validate SASL username
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Connor MacDonald
+  * Kevin Albertson
+
+libmongoc 2.5.2
+===============
+
+## Fixes
+
+* Fix OCSP error handling.
+* Fix unsafe casts during JSON parsing.
+* Fix possible unsafe truncation when logging base64.
+* Fix unsafe calls to `bson_next_power_of_two`.
+
+libmongoc 2.5.1
+===============
+
+## Fixes
+- Validate database and collection name arguments against "." and NUL bytes
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+
+libmongoc 2.5.0
+===============
+
+## New Features
+
+* Honor the server-supplied `baseBackoffMS` on responses labeled `SystemOverloadedError`, using it in place of the driver's default base delay when calculating how long to wait before retrying.
+* Add collection bulk write getters.
+
+## Improvements
+
+* Update bundled utf8proc to 2.11.3.
+
+Thanks to everyone who contributed to the development of this release.
+
+  * Kevin Albertson
+  * Christian Schmitz
+  * Connor MacDonald
+  * dfengliu
+
+
 libmongoc 2.4.0
 ===============
 

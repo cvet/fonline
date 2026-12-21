@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"e05ca437217ff4b3889c5acf6f821df66f5fe08ffb95b44d15ad9c98162bbd62"} -->
+<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"b76b7ad52ac3eb6c45b6f862e2b658373064f2ae345687fa6bc7f4748b86db8f"} -->
 
 # Команды BuildTools
 
@@ -156,6 +156,46 @@ options:
   -h, --help  show this help message and exit
 ```
 
+<a id="entry-cli-buildtools-command-format-content-6dc0b07205"></a>
+## `format-content`
+
+Форматировать файлы .fomain, прототипов и необязательные файлы AngelScript проекта.
+
+Стабильный ID: `cli.buildtools.command.format-content`
+
+```text
+usage: buildtools.py format-content [-h] [--check] [--project-root PROJECT_ROOT] [--fomain FOMAIN] [--skip-fomain] [--skip-protos] [--proto-path PATH] [--metadata PATH] [--fos PATTERN]
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-format-content-argument-check-3b86dcf3b7"></a><code>cli.buildtools.command.format-content.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Сообщить о файлах, которым нужно форматирование, и завершиться с кодом 1, ничего не записывая. |
+| <a id="entry-cli-buildtools-command-format-content-argument-project-root-8b1c804f98"></a><code>cli.buildtools.command.format-content.argument.project_root</code> | <code>--project-root</code> | <code>option</code> | нет | <code>1</code> | - | - | Корень проекта для относительных путей и поиска .fomain (по умолчанию FO_PROJECT_ROOT, затем текущий каталог). |
+| <a id="entry-cli-buildtools-command-format-content-argument-fomain-3b911889ad"></a><code>cli.buildtools.command.format-content.argument.fomain</code> | <code>--fomain</code> | <code>option</code> | нет | <code>1</code> | - | - | Путь к основной конфигурации (по умолчанию единственный файл *.fomain в корне проекта). |
+| <a id="entry-cli-buildtools-command-format-content-argument-skip-fomain-a57f30e33e"></a><code>cli.buildtools.command.format-content.argument.skip_fomain</code> | <code>--skip-fomain</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Не форматировать основную конфигурацию. |
+| <a id="entry-cli-buildtools-command-format-content-argument-skip-protos-f90108b034"></a><code>cli.buildtools.command.format-content.argument.skip_protos</code> | <code>--skip-protos</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Не форматировать файлы прототипов. |
+| <a id="entry-cli-buildtools-command-format-content-argument-proto-path-990248df57"></a><code>cli.buildtools.command.format-content.argument.proto_path</code> | <code>--proto-path</code> | <code>option</code> | нет | <code>1</code> | - | - | Форматировать только эти файлы или каталоги прототипов вместо пакетов ресурсов Proto (можно повторять). |
+| <a id="entry-cli-buildtools-command-format-content-argument-metadata-7f71a73042"></a><code>cli.buildtools.command.format-content.argument.metadata</code> | <code>--metadata</code> | <code>option</code> | нет | <code>1</code> | - | - | Читать порядок свойств и настроек из этих файлов в указанном порядке вместо пакетов ресурсов Metadata (можно повторять). |
+| <a id="entry-cli-buildtools-command-format-content-argument-fos-e2ccd6169f"></a><code>cli.buildtools.command.format-content.argument.fos</code> | <code>--fos</code> | <code>option</code> | нет | <code>1</code> | - | - | Также форматировать через clang-format 20 файлы AngelScript, подходящие под этот glob относительно корня проекта (можно повторять). |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py format-content [-h] [--check] [--project-root PROJECT_ROOT] [--fomain FOMAIN] [--skip-fomain] [--skip-protos] [--proto-path PATH] [--metadata PATH] [--fos PATTERN]
+
+options:
+  -h, --help            show this help message and exit
+  --check               report files that need formatting and exit with 1 without writing
+  --project-root PROJECT_ROOT
+                        project root for relative paths and the .fomain lookup (default: FO_PROJECT_ROOT, then the current directory)
+  --fomain FOMAIN       main config path (default: the only *.fomain file in the project root)
+  --skip-fomain         do not format the main config
+  --skip-protos         do not format prototype files
+  --proto-path PATH     format only these prototype files or directories instead of the Proto resource packs (repeatable)
+  --metadata PATH       read property and setting order from these files, in this order, instead of the Metadata resource packs (repeatable)
+  --fos PATTERN         also format AngelScript files matching this glob relative to the project root with clang-format 20 (repeatable)
+```
+
 <a id="entry-cli-buildtools-command-toolset-d0a17e5293"></a>
 ## `toolset`
 
@@ -210,6 +250,101 @@ positional arguments:
 
 options:
   -h, --help          show this help message and exit
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-build-120ebe321d"></a>
+## `native-scripts-build`
+
+Собрать нативные библиотеки скриптов цели пакета из сгенерированного проекта bake.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-build`
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9"></a><code>cli.buildtools.command.native-scripts-build.argument.platform</code> | <code>platform</code> | <code>positional</code> | да | <code>1</code> | <code>linux</code>, <code>win32</code>, <code>win32-win7</code>, <code>win64</code>, <code>win64-win7</code> | - | Ключ платформы движка для цели пакета. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a><code>cli.buildtools.command.native-scripts-build.argument.project</code> | <code>--project</code> | <code>option</code> | да | <code>1</code> | - | - | Сгенерированный проект нативных скриптов из bake. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a><code>cli.buildtools.command.native-scripts-build.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который ложится &lt;Pack&gt;/NativeScripts/ в раскладке выпечки. |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a><code>cli.buildtools.command.native-scripts-build.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | <code>Debug</code>, <code>RelWithDebInfo</code>, <code>Release</code>, <code>MinSizeRel</code> | <code>RelWithDebInfo</code> | Конфигурация сборки CMake (по умолчанию: RelWithDebInfo). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a><code>cli.buildtools.command.native-scripts-build.argument.sanitizer</code> | <code>--sanitizer</code> | <code>option</code> | нет | <code>1</code> | <code>address</code>, <code>undefined</code> | - | Инструментировать библиотеки для сервера, собранного с этим санитайзером (Windows: только address). |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a><code>cli.buildtools.command.native-scripts-build.argument.baker</code> | <code>--baker</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Собрать и библиотеку Baker для бейкера, который берёт разложенные библиотеки; пакеты её не несут. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+
+positional arguments:
+  {linux,win32,win32-win7,win64,win64-win7}
+                        engine platform key of the package target
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT     generated native script project of the bake
+  --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out
+  --config {Debug,RelWithDebInfo,Release,MinSizeRel}
+                        CMake build configuration (default: RelWithDebInfo)
+  --sanitizer {address,undefined}
+                        instrument the libraries for a server built with this sanitizer (Windows: address only)
+  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
+## `native-scripts-export`
+
+Скопировать сгенерированные исходники проекта нативных скриптов для сборки на другом хосте.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-export`
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | нет | <code>1</code> | - | - | Сгенерированный проект нативных скриптов (по умолчанию: NativeScript.GeneratedDir главного конфига, иначе проект toolset-сборки). |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a><code>cli.buildtools.command.native-scripts-export.argument.output</code> | <code>--output</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог, в который копируются исходники проекта. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+
+options:
+  -h, --help         show this help message and exit
+  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)
+  --output OUTPUT    directory that receives the project sources
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-install-871affcf63"></a>
+## `native-scripts-install`
+
+Добавить собранные нативные библиотеки скриптов в выпечку и её манифест использования ресурсов.
+
+Стабильный ID: `cli.buildtools.command.native-scripts-install`
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e"></a><code>cli.buildtools.command.native-scripts-install.argument.libraries</code> | <code>--libraries</code> | <code>option</code> | да | <code>1</code> | - | - | Выходной каталог native-scripts-build; можно указать несколько раз. |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657"></a><code>cli.buildtools.command.native-scripts-install.argument.baking</code> | <code>--baking</code> | <code>option</code> | да | <code>1</code> | - | - | Выпечка с файлом Resources.usage.json. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+
+options:
+  -h, --help            show this help message and exit
+  --libraries LIBRARIES
+                        output directory of native-scripts-build; repeatable
+  --baking BAKING       baked output that holds Resources.usage.json
 ```
 
 <a id="entry-cli-buildtools-command-prepare-workspace-82abeebbaf"></a>
@@ -328,6 +463,45 @@ options:
   -h, --help            show this help message and exit
 ```
 
+<a id="entry-cli-buildtools-command-managed-project-path-dbd9e015f4"></a>
+## `managed-project-path`
+
+Вывести пути сгенерированного управляемого проекта C# и его решения.
+
+Стабильный ID: `cli.buildtools.command.managed-project-path`
+
+```text
+usage: buildtools.py managed-project-path [-h] [--sub-config SUB_CONFIG] [--build-dir BUILD_DIR] [--json] [--require-existing] [--open] config
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-config-53e8370ff8"></a><code>cli.buildtools.command.managed-project-path.argument.config</code> | <code>config</code> | <code>positional</code> | да | <code>1</code> | - | - | Основная конфигурация .fomain, которую применяет бейкер управляемых скриптов. |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-sub-config-4d7d065a87"></a><code>cli.buildtools.command.managed-project-path.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | нет | <code>1</code> | - | - | Подконфигурация, применяемая поверх основной секции (по умолчанию: никакой, как в CompileManagedScripts). |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-build-dir-8c8ae3d886"></a><code>cli.buildtools.command.managed-project-path.argument.build_dir</code> | <code>--build-dir</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог сборки CMake; обязателен, когда ManagedScript.GeneratedDir пуст. |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-json-08f2b220b1"></a><code>cli.buildtools.command.managed-project-path.argument.json</code> | <code>--json</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Вывести пути и наличие проекта и решения в виде JSON. |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-require-existing-79d2227e6a"></a><code>cli.buildtools.command.managed-project-path.argument.require_existing</code> | <code>--require-existing</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Завершиться с кодом 1, если сгенерированный проект или решение отсутствует. |
+| <a id="entry-cli-buildtools-command-managed-project-path-argument-open-c8acf124cc"></a><code>cli.buildtools.command.managed-project-path.argument.open</code> | <code>--open</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Открыть сгенерированное решение через файловую ассоциацию рабочего стола. |
+
+### Точный вывод `--help`
+
+```text
+usage: buildtools.py managed-project-path [-h] [--sub-config SUB_CONFIG] [--build-dir BUILD_DIR] [--json] [--require-existing] [--open] config
+
+positional arguments:
+  config                main .fomain config the managed script baker applies
+
+options:
+  -h, --help            show this help message and exit
+  --sub-config SUB_CONFIG
+                        sub-config applied over the main section (default: none, as CompileManagedScripts)
+  --build-dir BUILD_DIR
+                        CMake build directory; required when ManagedScript.GeneratedDir is empty
+  --json                print the paths and whether the project and solution exist as JSON
+  --require-existing    exit 1 when the generated project or solution is missing
+  --open                open the generated solution with its desktop file association
+```
+
 <a id="entry-cli-buildtools-command-host-check-20b3f27def"></a>
 ## `host-check`
 
@@ -366,13 +540,13 @@ options:
 ```text
 usage: buildtools.py prepare-host-workspace [-h] [--check]
                                             {linux,windows,macos}
-                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,linux,web,android-arm32,android-arm64,android-x86,toolset,dotnet,windows-cross,wix,msan-libcxx,all} ...]
+                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-host-8fb8276bf1"></a><code>cli.buildtools.command.prepare-host-workspace.argument.host</code> | <code>host</code> | <code>positional</code> | да | <code>1</code> | <code>linux</code>, <code>windows</code>, <code>macos</code> | - | Подготавливаемая host-платформа. |
-| <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-features-1d7026db67"></a><code>cli.buildtools.command.prepare-host-workspace.argument.features</code> | <code>features</code> | <code>positional</code> | нет | <code>*</code> | <code>common-packages</code>, <code>linux-packages</code>, <code>web-packages</code>, <code>android-packages</code>, <code>windows-cross-packages</code>, <code>msi-packages</code>, <code>all-packages</code>, <code>linux</code>, <code>web</code>, <code>android-arm32</code>, <code>android-arm64</code>, <code>android-x86</code>, <code>toolset</code>, <code>dotnet</code>, <code>windows-cross</code>, <code>wix</code>, <code>msan-libcxx</code>, <code>all</code> | - | Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию. |
+| <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-features-1d7026db67"></a><code>cli.buildtools.command.prepare-host-workspace.argument.features</code> | <code>features</code> | <code>positional</code> | нет | <code>*</code> | <code>common-packages</code>, <code>linux-packages</code>, <code>web-packages</code>, <code>android-packages</code>, <code>windows-cross-packages</code>, <code>msi-packages</code>, <code>all-packages</code>, <code>toolset</code>, <code>web</code>, <code>android-arm32</code>, <code>android-arm64</code>, <code>android-x86</code>, <code>dotnet</code>, <code>windows-cross</code>, <code>msan-libcxx</code>, <code>all</code>, <code>wix</code> | - | Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы. |
 | <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-check-f990629a92"></a><code>cli.buildtools.command.prepare-host-workspace.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Проверить доступность без установки или сборки. |
 
 ### Точный вывод `--help`
@@ -380,13 +554,15 @@ usage: buildtools.py prepare-host-workspace [-h] [--check]
 ```text
 usage: buildtools.py prepare-host-workspace [-h] [--check]
                                             {linux,windows,macos}
-                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,linux,web,android-arm32,android-arm64,android-x86,toolset,dotnet,windows-cross,wix,msan-libcxx,all} ...]
+                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
 
 positional arguments:
   {linux,windows,macos}
                         host platform to prepare
-  {common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,linux,web,android-arm32,android-arm64,android-x86,toolset,dotnet,windows-cross,wix,msan-libcxx,all}
-                        feature groups to prepare; omit to use the host defaults
+  {common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix}
+                        feature groups to prepare; omit to use the host defaults; a name the host does not support is an error: linux accepts common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-
+                        packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (default: all); windows accepts toolset, web, wix, all (default: toolset); macos accepts no
+                        features; prepare-host-workspace macos only runs the host check
 
 options:
   -h, --help            show this help message and exit

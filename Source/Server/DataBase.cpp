@@ -74,6 +74,12 @@ auto DataBase::GetDbRequestsPerMinute() const -> size_t
     return _impl->GetDbRequestsPerMinute();
 }
 
+auto DataBase::GetDbRequestsTotal() const -> size_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetDbRequestsTotal();
+}
+
 auto DataBase::GetAllIds(hstring collection_name) const -> vector<DataBaseKey>
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -344,7 +350,10 @@ void DataBaseImpl::InitializeOpLogs()
     open_log_file(_pendingChangesLog, oplog_path, "pending database changes file");
     open_log_file(_committedChangesLog, strex(oplog_path).replace(".oplog", "-committed.oplog").str(), "committed database changes file");
 
-    if (_committedChangesLog->GetContent().size() > _pendingChangesLog->GetContent().size()) {
+    const_span<string> pending_changes_content {_pendingChangesLog->GetContent()};
+    const_span<string> committed_changes_content {_committedChangesLog->GetContent()};
+
+    if (!pending_changes_content.empty() && committed_changes_content.size() > pending_changes_content.size()) {
         throw DataBaseException("Committed database changes file line count is greater than pending database changes file line count");
     }
 }
@@ -363,104 +372,122 @@ void DataBaseImpl::RestorePendingChanges()
     const_span<string> pending_changes_content {_pendingChangesLog->GetContent()};
     const_span<string> committed_changes_content {_committedChangesLog->GetContent()};
 
-    if (committed_changes_content.size() > pending_changes_content.size()) {
-        throw DataBaseException("Committed database changes file has more lines than pending database changes file");
-    }
-
-    for (size_t i {0}; i < committed_changes_content.size(); i++) {
-        FO_VERIFY_AND_THROW(i < pending_changes_content.size(), "Committed oplog line index is outside the pending oplog content", i, pending_changes_content.size(), committed_changes_content.size(), _settings->DataBase.OpLogPath);
-        size_t line_index {i + 1};
-
-        if (pending_changes_content[i] != committed_changes_content[i]) {
-            throw DataBaseException("Committed oplog line doesn't match pending oplog line", line_index, _settings->DataBase.OpLogPath);
+    // An empty pending log marks a retired recovery generation; remaining progress belongs to interrupted cleanup
+    if (!pending_changes_content.empty()) {
+        if (committed_changes_content.size() > pending_changes_content.size()) {
+            throw DataBaseException("Committed database changes file has more lines than pending database changes file");
         }
-    }
 
-    size_t pending_commands_to_replay {pending_changes_content.size() - committed_changes_content.size()};
-    size_t replayed_commands {0};
+        for (size_t i {0}; i < committed_changes_content.size(); i++) {
+            FO_VERIFY_AND_THROW(i < pending_changes_content.size(), "Committed oplog line index is outside the pending oplog content", i, pending_changes_content.size(), committed_changes_content.size(), _settings->DataBase.OpLogPath);
+            size_t line_index {i + 1};
 
-    try {
-        for (size_t i {committed_changes_content.size()}; i < pending_changes_content.size(); i++) {
-            const auto& line {pending_changes_content[i]};
-            auto line_view {string_view {line}};
-            auto first_space {line_view.find(' ')};
-            auto second_space {line_view.find(' ', first_space + 1)};
-            FO_VERIFY_AND_THROW(first_space != string_view::npos && first_space != 0, "Pending database oplog command has no collection name", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space);
-            FO_VERIFY_AND_THROW(second_space != string_view::npos && second_space != first_space + 1, "Pending database oplog command has no record id", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space, second_space);
-
-            auto command {line_view.substr(0, first_space)};
-            auto collection {line_view.substr(first_space + 1, second_space - first_space - 1)};
-            string_view record_id_str {};
-            string_view other {};
-
-            auto third_space {line_view.find(' ', second_space + 1)};
-
-            if (third_space == string_view::npos) {
-                FO_VERIFY_AND_THROW(second_space + 1 < line_view.size(), "Pending database oplog command has no record id after the second separator", i + 1, command, collection, second_space, line_view.size());
-                record_id_str = line_view.substr(second_space + 1);
-            }
-            else {
-                FO_VERIFY_AND_THROW(third_space != second_space + 1 && third_space + 1 < line_view.size(), "Pending database oplog command has an empty record id or missing payload", i + 1, command, collection, second_space, third_space, line_view.size());
-                record_id_str = line_view.substr(second_space + 1, third_space - second_space - 1);
-                other = line_view.substr(third_space + 1);
-            }
-
-            hstring collection_name {ResolveCollectionName(collection)};
-            auto key_type {GetCollectionKeyType(collection_name)};
-            auto record_id {DecodeStorageDbKey(record_id_str, key_type, GetStringKeyEscaping())};
-            auto storage_record_id {EncodeBackendDbKey(record_id, key_type, GetStringKeyEscaping())};
-            auto current_doc {GetRecord(collection_name, storage_record_id)};
-
-            if (command == "delete") {
-                if (!current_doc.Empty()) {
-                    DeleteRecord(collection_name, storage_record_id);
-                }
-            }
-            else {
-                auto doc {DataBaseSerialization::FromJson(nlohmann::json::parse(other))};
-
-                if (command == "insert") {
-                    if (current_doc.Empty()) {
-                        InsertRecord(collection_name, storage_record_id, doc);
-                    }
-                    else if (!AreDocumentsEqual(current_doc, doc)) {
-                        throw DataBaseException("Pending database insert replay conflict", record_id, _settings->DataBase.OpLogPath);
-                    }
-                }
-                else if (!DoesDocumentContain(current_doc, doc)) {
-                    UpdateRecord(collection_name, storage_record_id, doc);
-                }
-            }
-
-            if (!_committedChangesLog->Append(strex("{}\n", line).str())) {
-                throw DataBaseException("Committed pending database changes file append failed during restore");
-            }
-
-            if (++replayed_commands % 100 == 0) {
-                logging::write("Replayed {}/{} pending database commands", replayed_commands, pending_commands_to_replay);
+            if (pending_changes_content[i] != committed_changes_content[i]) {
+                throw DataBaseException("Committed oplog line doesn't match pending oplog line", line_index, _settings->DataBase.OpLogPath);
             }
         }
+
+        size_t pending_commands_to_replay {pending_changes_content.size() - committed_changes_content.size()};
+        size_t replayed_commands {0};
+
+        try {
+            for (size_t i {committed_changes_content.size()}; i < pending_changes_content.size(); i++) {
+                const auto& line {pending_changes_content[i]};
+                auto line_view {string_view {line}};
+                auto first_space {line_view.find(' ')};
+                auto second_space {line_view.find(' ', first_space + 1)};
+                FO_VERIFY_AND_THROW(first_space != string_view::npos && first_space != 0, "Pending database oplog command has no collection name", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space);
+                FO_VERIFY_AND_THROW(second_space != string_view::npos && second_space != first_space + 1, "Pending database oplog command has no record id", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space, second_space);
+
+                auto command {line_view.substr(0, first_space)};
+                auto collection {line_view.substr(first_space + 1, second_space - first_space - 1)};
+                string_view record_id_str {};
+                string_view other {};
+
+                auto third_space {line_view.find(' ', second_space + 1)};
+
+                if (third_space == string_view::npos) {
+                    FO_VERIFY_AND_THROW(second_space + 1 < line_view.size(), "Pending database oplog command has no record id after the second separator", i + 1, command, collection, second_space, line_view.size());
+                    record_id_str = line_view.substr(second_space + 1);
+                }
+                else {
+                    FO_VERIFY_AND_THROW(third_space != second_space + 1 && third_space + 1 < line_view.size(), "Pending database oplog command has an empty record id or missing payload", i + 1, command, collection, second_space, third_space, line_view.size());
+                    record_id_str = line_view.substr(second_space + 1, third_space - second_space - 1);
+                    other = line_view.substr(third_space + 1);
+                }
+
+                hstring collection_name {ResolveCollectionName(collection)};
+                auto key_type {GetCollectionKeyType(collection_name)};
+                auto record_id {DecodeStorageDbKey(record_id_str, key_type, GetStringKeyEscaping())};
+                auto storage_record_id {EncodeBackendDbKey(record_id, key_type, GetStringKeyEscaping())};
+                auto current_doc {GetRecord(collection_name, storage_record_id)};
+
+                if (command == "delete") {
+                    if (!current_doc.Empty()) {
+                        DeleteRecord(collection_name, storage_record_id);
+                    }
+                }
+                else {
+                    auto doc {DataBaseSerialization::FromJson(nlohmann::json::parse(other))};
+
+                    if (command == "insert") {
+                        if (current_doc.Empty()) {
+                            InsertRecord(collection_name, storage_record_id, doc);
+                        }
+                        else if (!AreDocumentsEqual(current_doc, doc)) {
+                            throw DataBaseException("Pending database insert replay conflict", record_id, _settings->DataBase.OpLogPath);
+                        }
+                    }
+                    else if (!DoesDocumentContain(current_doc, doc)) {
+                        UpdateRecord(collection_name, storage_record_id, doc);
+                    }
+                }
+
+                if (!_committedChangesLog->Append(strex("{}\n", line).str())) {
+                    throw DataBaseException("Committed pending database changes file append failed during restore");
+                }
+
+                if (++replayed_commands % 100 == 0) {
+                    logging::write("Replayed {}/{} pending database commands", replayed_commands, pending_commands_to_replay);
+                }
+            }
+        }
+        catch (const DataBaseException&) {
+            throw;
+        }
+        catch (const std::exception& ex) {
+            throw DataBaseException("Pending database command parsing failed", ex.what(), _settings->DataBase.OpLogPath);
+        }
+
+        FO_VERIFY_AND_THROW(_pendingChangesLog->GetLinesCount() == _committedChangesLog->GetLinesCount(), "Pending and committed database logs have different command counts", _pendingChangesLog->GetLinesCount(), _committedChangesLog->GetLinesCount());
+        FO_VERIFY_AND_THROW(std::ranges::equal(_pendingChangesLog->GetContent(), _committedChangesLog->GetContent()), "Pending and committed database logs contain different command payloads");
+        logging::write("Pending database changes successfully restored, total {} commands replayed", replayed_commands);
     }
-    catch (const DataBaseException&) {
-        throw;
-    }
-    catch (const std::exception& ex) {
-        throw DataBaseException("Pending database command parsing failed", ex.what(), _settings->DataBase.OpLogPath);
+    else if (!committed_changes_content.empty()) {
+        logging::write("Completing interrupted database recovery log cleanup");
     }
 
-    FO_VERIFY_AND_THROW(_pendingChangesLog->GetLinesCount() == _committedChangesLog->GetLinesCount(), "Pending and committed database logs have different command counts", _pendingChangesLog->GetLinesCount(), _committedChangesLog->GetLinesCount());
-    FO_VERIFY_AND_THROW(std::ranges::equal(_pendingChangesLog->GetContent(), _committedChangesLog->GetContent()), "Pending and committed database logs contain different command payloads");
-    logging::write("Pending database changes successfully restored, total {} commands replayed", replayed_commands);
-
-    if (!_committedChangesLog->Truncate()) {
-        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog").str());
-    }
-    if (!_pendingChangesLog->Truncate()) {
-        throw DataBaseException("Pending database changes file can't be truncated after successful restore", _settings->DataBase.OpLogPath);
-    }
+    _recoveryLogCleanupPending = true;
+    FinishRecoveryLogCleanup();
 
     _backendFailed = false;
     OnPendingChangesRestored();
+}
+
+void DataBaseImpl::FinishRecoveryLogCleanup()
+{
+    FO_TRACE_ZONE(Database);
+
+    // Retire and sync pending commands before discarding their durable replay progress.
+    // Re-sync an already empty pending log as well when resuming interrupted cleanup
+    if (!_pendingChangesLog->Truncate()) {
+        throw DataBaseException("Pending database changes file can't be truncated after successful restore", _settings->DataBase.OpLogPath);
+    }
+    if (!_committedChangesLog->Truncate()) {
+        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog").str());
+    }
+
+    _recoveryLogCleanupPending = false;
 }
 
 auto DataBaseImpl::InValidState() const noexcept -> bool
@@ -471,6 +498,12 @@ auto DataBaseImpl::InValidState() const noexcept -> bool
 auto DataBaseImpl::GetDbRequestsPerMinute() const -> size_t
 {
     return _dbRequestsPerMinute.load(std::memory_order_relaxed);
+}
+
+// Monotonic, unlike the sliding per-minute window, whose old buckets age out between two reads of a slow caller
+auto DataBaseImpl::GetDbRequestsTotal() const -> size_t
+{
+    return _dbRequestsTotal.load(std::memory_order_relaxed);
 }
 
 auto DataBaseImpl::GetAllDocumentIds(hstring collection_name) const -> vector<DataBaseKey>
@@ -875,7 +908,7 @@ void DataBaseImpl::WaitCommitChanges()
 
     while (!_pendingCommitOperations.empty()) {
         if (!InValidState()) {
-            logging::write("Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
+            logging::write(logging::type::error, "Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
             break;
         }
 
@@ -1136,7 +1169,20 @@ void DataBaseImpl::CommitThreadEntry() noexcept
                     if (_commitThreadStopRequested) {
                         break;
                     }
+
                     if (_backendFailed) {
+                        // The owner that met the failure usually shuts the database down at once, so let its stop request
+                        // arrive before the panic; a failure nobody stops still panics one poll interval later
+                        nanotime panic_deadline {nanotime::now() + FAILED_BACKEND_POLL_INTERVAL};
+
+                        while (!_commitThreadStopRequested && !_commitThreadActive && nanotime::now() < panic_deadline) {
+                            _commitThreadSignal.wait_until(locker, panic_deadline.value());
+                        }
+
+                        if (_commitThreadStopRequested || _commitThreadActive || !_backendFailed) {
+                            continue;
+                        }
+
                         StartPanic("Database backend is in failed state and commit thread is not active, can't recover");
                         break;
                     }
@@ -1234,6 +1280,11 @@ void DataBaseImpl::CommitNextChange() noexcept
                 return;
             }
 
+            // Cleanup can fail after retiring pending commands; finish it before reusing that file
+            if (_recoveryLogCleanupPending) {
+                FinishRecoveryLogCleanup();
+            }
+
             string log_data {};
 
             switch (op->Type) {
@@ -1327,6 +1378,7 @@ void DataBaseImpl::RegisterDbRequests(size_t request_count) const
     }
 
     _dbRequestsPerMinute.store(requests_per_minute, std::memory_order_relaxed);
+    _dbRequestsTotal.fetch_add(request_count, std::memory_order_relaxed);
 }
 
 void DataBaseImpl::ValidateCollectionKey(hstring collection_name, const DataBaseKey& id) const
@@ -1348,7 +1400,7 @@ void DataBaseImpl::StartPanic(string_view message)
         return;
     }
 
-    logging::write("Critical database failure: {}", message);
+    logging::write(logging::type::error, "Critical database failure: {}", message);
     _panicStarted = true;
 
     if (_panicCallback) {
@@ -1577,43 +1629,48 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
     connection_info = strvex(connection_info).trim();
 
     if (auto options {strvex(connection_info).split(' ')}; !options.empty()) {
-        logging::write("Connect to {} data base", options.front());
-        string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(options.front().size())).trim())};
+        string_view provider {options.front()};
+
+        if (provider == "JSON" || provider == "SQLite" || provider == "Mongo" || provider == "Memory") {
+            logging::write("Connect to {} data base", provider);
+        }
+
+        string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(provider.size())).trim())};
         ignore_unused(storage_dir);
 
 #if FO_DATABASE_JSON
-        if (options.front() == "JSON" && !storage_dir.empty()) {
+        if (provider == "JSON" && !storage_dir.empty()) {
             return finish_connect(DataBaseJson::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
 #else
-        if (options.front() == "JSON") {
+        if (provider == "JSON") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_JSON");
         }
 #endif
 #if FO_DATABASE_SQLITE
-        if (options.front() == "DbSQLite" && !storage_dir.empty()) {
+        if (provider == "SQLite" && !storage_dir.empty()) {
             return finish_connect(DataBaseSQLite::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
 #else
-        if (options.front() == "DbSQLite") {
+        if (provider == "SQLite") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_SQLITE");
         }
 #endif
 #if FO_DATABASE_MONGO
-        if (options.front() == "Mongo" && options.size() == 3) {
+        if (provider == "Mongo" && options.size() == 3) {
             return finish_connect(DataBaseMongo::Create(db_settings, options[1], options[2], std::move(panic_callback)));
         }
 #else
-        if (options.front() == "Mongo") {
+        if (provider == "Mongo") {
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_MONGO");
         }
 #endif
-        if (options.front() == "Memory" && options.size() == 1) {
+        if (provider == "Memory" && options.size() == 1) {
             return finish_connect(DataBaseMemory::Create(db_settings, std::move(panic_callback)));
         }
     }
 
-    throw DataBaseException("Wrong storage options", connection_info);
+    throw DataBaseException("Wrong storage options");
 }
 
 static void ValidateFiniteAnyValue(const AnyData::Value& value)

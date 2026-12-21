@@ -53,7 +53,7 @@ class AudioDocumentationTests(unittest.TestCase):
                 "Source/Tests/Test_AudioManager.cpp",
             ],
         )
-        self.assertEqual(self.model["summary"]["entry_count"], 33)
+        self.assertEqual(self.model["summary"]["entry_count"], 35)
 
     def test_validation_names_live_native_suites_and_keeps_device_gate(self) -> None:
         validation = docs_audio._render_validation(self.model)
@@ -83,7 +83,7 @@ class AudioDocumentationTests(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertIn('{"wav"}', baker)
+        self.assertIn("{ResourceExtensions::Wav}", baker)
         self.assertIn("ext == NATIVE_EXTENSION", baker)
         self.assertIn("VerifyVorbisStream", baker)
         self.assertIn("ov_open_callbacks", manager)

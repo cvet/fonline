@@ -13,6 +13,8 @@
 
 FO_BEGIN_NAMESPACE
 
+class AgentHost;
+
 #if FO_ENABLE_3D
 struct ModelBone;
 struct ModelAttachPoint;
@@ -44,6 +46,17 @@ public:
     // settings store. Loaded in the constructor (the ImGui layout applies lazily on the first Draw); a host calls SaveSettings() before teardown
     void SaveSettings();
 
+#if FO_HAVE_AGENT_VIEWERS
+    // viewer.state and viewer.select of a standalone viewer host; the handlers run in the viewer frame
+    void RegisterAgentTools(AgentHost& host);
+    // The preview target frontend.capture reads; null until the first preview frame
+    [[nodiscard]] auto GetAgentCaptureTexture() const noexcept -> nptr<const RenderTexture>;
+#endif
+
+    // Row order of the animation list as indices into the label table: rows whose lower-case label contains the
+    // search text, in table order or sorted by label
+    static auto MakeAnimationListOrder(const vector<string>& lower_labels, bool sort_by_name, string_view search) -> vector<int32_t>;
+
 private:
     struct AnimationEntry
     {
@@ -52,6 +65,9 @@ private:
         string Label {};
     };
 
+#if FO_HAVE_AGENT_VIEWERS
+    auto BuildAgentStateJson(bool include_list) const -> string;
+#endif
     void DrawCritterList();
     void DrawPreview();
     void DrawDebugToggles();
@@ -59,21 +75,22 @@ private:
     void DrawHierarchy();
 #if FO_ENABLE_3D
     void DrawHierarchyNode(ptr<const ModelBone> bone, const vector<ModelAttachPoint>& attach_points);
+    void DrawAttachedBoneNode(hstring name, const vector<ModelAttachPoint>& attach_points);
     void DrawAttachNode(const vector<ModelAttachPoint>& attach_points, int32_t index);
     static auto AttachKey(const ModelAttachPoint& point) -> string;
 #endif
 
     void LoadSettings();
     void SelectCritter(hstring proto_id);
-    void CollectModelLayers(ptr<const ProtoCritter> proto);
     void ApplyDir();
     void CollectAnimations();
     void PlayAnimation(const AnimationEntry& entry, bool looped, bool instant = false);
     void PlayIdle(bool instant = false);
     void PrewarmModel();
-    void RenderPreview();
-    void DrawRootCrosshair(ipos32 anchor);
-    void DrawOverlays(ipos32 sprite_pos, isize32 sprite_size, float32_t draw_scale);
+    // image_pos is the screen position of the preview's top-left corner, where the frame and its overlays are drawn
+    void RenderPreview(fpos32 image_pos);
+    void DrawRootCrosshair(fpos32 origin, ipos32 anchor);
+    void DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 sprite_size, float32_t draw_scale);
 
     auto MakeAnimationLabel(CritterStateAnim state_anim, CritterActionAnim action_anim) const -> string;
     static auto BoneColor(hstring bone_name) -> ucolor;
@@ -96,10 +113,13 @@ private:
     unique_nptr<RenderTexture> _renderTarget {};
     isize32 _renderTargetSize {};
     vector<AnimationEntry> _animations {};
+    vector<string> _animationLowerLabels {}; // lower-case labels of _animations, for search and sorting
     vector<int32_t> _modelLayers {};
     int32_t _protoNameOffset {}; // per-critter NameOffset from the selected proto
     int32_t _playingIndex {-1};
     bool _looped {true};
+    bool _sortAnimations {};
+    array<char, 128> _animationSearchBuf {};
     // Facing is an angle in degrees, as in the engine: 210° is hex direction 3 (dir * 60 + 30), the
     // front-facing review angle
     float32_t _dirAngle {210.0f};

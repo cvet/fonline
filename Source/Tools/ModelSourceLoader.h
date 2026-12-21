@@ -8,11 +8,16 @@
 #if FO_ENABLE_3D
 
 #include "FileSystem.h"
+#include "ModelAnimationData.h"
 
 FO_BEGIN_NAMESPACE
 
 inline constexpr float32_t MODEL_ANIMATION_HALF_MAX {65504.0f};
 inline constexpr float32_t MODEL_ANIMATION_QUATERNION_NORM_TOLERANCE {1.0e-4f};
+
+// User string property of an FBX animation stack: `Name[:Bone]@Seconds` entries separated by ';', with seconds
+// counted from the stack start
+inline constexpr string_view MODEL_SOURCE_ANIMATION_EVENTS_PROPERTY {"AnimationEvents"};
 
 struct ModelAnimationVec3Track
 {
@@ -41,6 +46,7 @@ struct ModelAnimationSource
     string Name {};
     float32_t Duration {};
     vector<ModelAnimationJointSource> Joints {};
+    vector<ModelAnimationEvent> Events {};
 };
 
 struct ModelSkeletonJoint
@@ -76,6 +82,7 @@ struct ModelSourceAsset
 
 auto LoadModelSourceAsset(string_view path, const File& file) -> ModelSourceAsset;
 void ValidateModelSourceAsset(const ModelSourceAsset& asset);
+auto ParseModelSourceAnimationEvents(string_view value, string_view context) -> vector<ModelAnimationEvent>;
 
 // One cache belongs to one immutable FileCollection/bake pass. Concurrent Get()
 // calls for the same path share both a successful result and a failing load

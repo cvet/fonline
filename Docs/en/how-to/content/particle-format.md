@@ -255,6 +255,40 @@ compensating simulation root keeps future births at the current emitter.
 Non-finite deltas or overflowing accumulated coordinates are ignored before
 mutation. Respawn and handle retirement clear the old translation base.
 
+### Particle wind
+
+`ParticleManager::SetWind(velocity)` sets a wind in map world units per second:
++X is screen right, +Y is up and +Z points toward the camera. Client scripts set
+it with `Game.SetParticleWind(x, y, z)`, which updates the sprite and model
+particle managers together. Only effects listed in `Render.ParticleWindResponses`
+respond. Each entry is `path,response`, where the path is the baked runtime
+reference such as `Particles/Smoke.efk` and the response is the finite
+non-negative share of the wind. A missing comma, an empty path, a non-numeric,
+negative or non-finite response and a repeated path fail manager construction.
+
+The wind drifts particles that already live in the world. It adds to their own
+motion and does not change emission: newborns still start at the emitter, so a
+plume leans downwind with the age of its particles. Calm air stops the drift
+without pulling particles back. `ParticleSystem` applies `wind * response`
+before every `Update` and `Prewarm`, so a prewarmed plume is already bent and a
+changed wind takes effect from the next update. The velocity survives
+`Respawn`.
+
+Each system maps the wind into its placement space through `SetWindTransform`.
+The default identity suits standalone sprites, whose placement space is the
+untilted map world. A model particle receives its root's posed space: atlas
+poses add the camera tilt and both modes add the root pose scale, such as the
+atlas supersample.
+
+Effekseer applies the velocity per handle through the Engine's
+`Manager::SetExternalVelocity` patch. It is added to the global offset of
+particles whose translation binding is `NotBind`, `NotBind_Root` or
+`WhenCreating`. Particles bound to their parent with `Always` or a
+follow-parent mode move with that parent and receive no drift of their own.
+The offset belongs to each particle and ends with it, so a looping effect does
+not accumulate a growing coordinate. SPARK shifts every live particle by
+`velocity * delta` before each positive simulation step.
+
 Every active Effekseer render refresh still runs `UpdateHandle(0)`. The shared
 Manager reuses its rendering snapshot while placement and handles are unchanged;
 creation or placement changes from any handle require the next refresh to `Flip`.
@@ -284,12 +318,14 @@ may use either atlas or direct-scene rendering. Model-bone particles follow the
 model atlas/direct-scene route, including GUI atlas previews. Both routes still depend on the embedding project's
 effect state, image resources, camera settings, and draw order.
 
-Effekseer rejects a nonzero `ParticleRuntimeSetup::LookDirectionAngle`; CPU
-parallelism does not widen this capability. A model's ordinary `RunParticle`
-captures its current look angle. Native model fixtures therefore establish a
-zero look angle with `SetDir(mdir {180}, false)` before creating an Effekseer
-attachment. This proves the supported model route, not support for every
-character direction. Model world transforms still apply through `Setup`.
+Effekseer accepts any finite `ParticleRuntimeSetup::LookDirectionAngle` and
+rejects only a non-finite hint: the `Setup` world matrix already contains the
+complete bone pose, including the model facing, so the hint never rotates the
+pose a second time. CPU parallelism does not change this placement.
+
+Before prewarming model-bone particles, the root model prepares its frame layout
+and poses the whole hierarchy. It then prewarms emitters on the root and its
+descendants. World-space particles keep the position they had at birth.
 
 ## Integration
 

@@ -19,6 +19,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--check', action='store_true', help='Validate without writing files.')
     parser.add_argument('--write-next', action='store_true', help='Write the next master version after validating the fetched baseline and notes.')
+    parser.add_argument('--repair-baseline', action='store_true', help='Allow --write-next to remove empty Current headings from the fetched baseline.')
+    parser.add_argument('--allow-unpublished-baseline', action='store_true', help='Allow --write-next to use the exact local HEAD when origin/master is its ancestor.')
     parser.add_argument('--branch', help='Publication target: master or release/YEAR.MAJOR.')
     parser.add_argument('--baseline-git-ref', help='Exact base revision; omitted for a source-only check.')
     parser.add_argument('--target-git-ref', help='Check a committed target instead of the working tree.')
@@ -87,6 +89,17 @@ def release_blocks(version: str, text: str) -> list[tuple[str, str, str]]:
     return blocks
 
 
+def remove_empty_current_headings(text: str) -> str:
+    repaired = text
+    for heading in reversed(list(RELEASE_RE.finditer(text))):
+        release, _ = heading.groups()
+        following = re.search(r'^## ', text[heading.end():], re.MULTILINE)
+        end = heading.end() + following.start() if following else len(text)
+        if release == 'Current' and not text[heading.end():end].strip():
+            repaired = repaired[:heading.start()] + repaired[heading.end():]
+    return repaired
+
+
 def validate_existing_version(root: Path, baseline: str, previous: str, current: str, data: bytes) -> None:
     text = data.decode('utf-8').replace('\r\n', '\n')
     if text in (previous, previous + '\n', current, current + '\n'):
@@ -103,14 +116,20 @@ def validate_existing_version(root: Path, baseline: str, previous: str, current:
         raise ValueError('VERSION is not the exact fetched baseline, next version or current merge conflict')
 
 
-def write_next_master_version(root: Path, baseline: str, date: datetime.date) -> str:
+def write_next_master_version(root: Path, baseline: str, date: datetime.date, repair_baseline: bool = False,
+                              allow_unpublished_baseline: bool = False) -> str:
     if not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', baseline):
         raise ValueError('The fetched master baseline must be an exact full commit id')
 
     fetched = git(root, 'rev-parse', '--verify', 'refs/remotes/origin/master^{commit}')
     resolved = git(root, 'rev-parse', '--verify', f'{baseline}^{{commit}}')
     if baseline != fetched or resolved != baseline:
-        raise ValueError('The baseline is not the current fetched origin/master commit')
+        if not allow_unpublished_baseline:
+            raise ValueError('The baseline is not the current fetched origin/master commit')
+        head = git(root, 'rev-parse', '--verify', 'HEAD')
+        if baseline != head or resolved != head:
+            raise ValueError('An unpublished baseline must be the exact local HEAD')
+        git(root, 'merge-base', '--is-ancestor', fetched, baseline)
 
     previous = git(root, 'show', f'{baseline}:VERSION', strip=False).removesuffix('\n').removesuffix('\r')
     if previous == '2022.1.0.wip':
@@ -126,6 +145,11 @@ def write_next_master_version(root: Path, baseline: str, date: datetime.date) ->
     validate_changelog_texts(current, texts)
     if previous != '2022.1.0.wip':
         old_texts = [git(root, 'show', f'{baseline}:{path}', strip=False) for path in CHANGELOG_PATHS]
+        if repair_baseline:
+            repaired_texts = [remove_empty_current_headings(text) for text in old_texts]
+            if repaired_texts == old_texts:
+                raise ValueError('Baseline repair requires an empty Current heading')
+            old_texts = repaired_texts
         validate_changelog_texts(previous, old_texts)
         for path, old_text, text in zip(CHANGELOG_PATHS, old_texts, texts, strict=True):
             old_blocks = release_blocks(previous, old_text)
@@ -155,8 +179,12 @@ def write_next_master_version(root: Path, baseline: str, date: datetime.date) ->
             temporary_path = Path(output.name)
             output.write((current + '\n').encode('utf-8'))
         os.chmod(temporary_path, old_mode)
-        if git(root, 'rev-parse', '--verify', 'refs/remotes/origin/master^{commit}') != baseline:
+        if git(root, 'rev-parse', '--verify', 'refs/remotes/origin/master^{commit}') != fetched:
             raise ValueError('The fetched origin/master changed during version preparation')
+        if not allow_unpublished_baseline and fetched != baseline:
+            raise ValueError('The fetched origin/master changed during version preparation')
+        if allow_unpublished_baseline and git(root, 'rev-parse', '--verify', 'HEAD') != baseline:
+            raise ValueError('The local HEAD changed during version preparation')
         if [(root / path).read_text(encoding='utf-8') for path in CHANGELOG_PATHS] != texts:
             raise ValueError('The change notes changed during version preparation')
         if version_path.is_symlink() or version_path.read_bytes() != old_bytes or stat.S_IMODE(version_path.stat().st_mode) != old_mode:
@@ -172,10 +200,14 @@ def main() -> int:
     parser = create_parser()
     args = parser.parse_args()
     try:
+        if args.repair_baseline and not args.write_next:
+            raise ValueError('--repair-baseline requires --write-next')
+        if args.allow_unpublished_baseline and not args.write_next:
+            raise ValueError('--allow-unpublished-baseline requires --write-next')
         if args.write_next:
             if args.check or args.branch != 'master' or not args.baseline_git_ref or args.target_git_ref or args.history:
                 raise ValueError('--write-next requires master and an exact baseline, without --check, --target-git-ref or --history')
-            current = write_next_master_version(args.root, args.baseline_git_ref, datetime.datetime.now(datetime.timezone.utc).date())
+            current = write_next_master_version(args.root, args.baseline_git_ref, datetime.datetime.now(datetime.timezone.utc).date(), args.repair_baseline, args.allow_unpublished_baseline)
             print(f'Engine next version written: {current}')
             return 0
         if args.target_git_ref and not args.baseline_git_ref:

@@ -1,4 +1,4 @@
-/* $OpenBSD: s3_lib.c,v 1.258 2025/12/04 21:16:17 beck Exp $ */
+/* $OpenBSD: s3_lib.c,v 1.266.2.1 2026/11/10 21:32:51 bluhm Exp $ */
 /* Copyright (C) 1995-1998 Eric Young (eay@cryptsoft.com)
  * All rights reserved.
  *
@@ -165,6 +165,7 @@
 #include "ssl_sigalgs.h"
 #include "ssl_tlsext.h"
 #include "tls_content.h"
+#include "tls12_record.h"
 
 #define SSL3_NUM_CIPHERS	(sizeof(ssl3_ciphers) / sizeof(SSL_CIPHER))
 
@@ -722,7 +723,7 @@ const SSL_CIPHER ssl3_ciphers[] = {
 
 #ifdef LIBRESSL_HAS_TLS1_3
 	/*
-	 * TLSv1.3 cipher suites (RFC 8446).
+	 * TLSv1.3 cipher suites (RFC 9846).
 	 */
 	{
 		.value = 0x1301,
@@ -1154,19 +1155,14 @@ ssl3_get_cipher_by_value(uint16_t value)
 int
 ssl3_pending(const SSL *s)
 {
-	if (s->s3->rcontent == NULL)
-		return 0;
-	if (tls_content_type(s->s3->rcontent) != SSL3_RT_APPLICATION_DATA)
+	struct tls_content *rcontent;
+
+	rcontent = tls12_record_layer_rcontent(s->rl);
+
+	if (tls_content_type(rcontent) != SSL3_RT_APPLICATION_DATA)
 		return 0;
 
-	return tls_content_remaining(s->s3->rcontent);
-}
-
-int
-ssl3_handshake_msg_hdr_len(SSL *s)
-{
-	return (SSL_is_dtls(s) ? DTLS1_HM_HEADER_LENGTH :
-            SSL3_HM_HEADER_LENGTH);
+	return tls_content_remaining(rcontent);
 }
 
 int
@@ -1216,18 +1212,8 @@ ssl3_handshake_msg_finish(SSL *s, CBB *handshake)
 	s->init_off = 0;
 
 	if (SSL_is_dtls(s)) {
-		unsigned long len;
-		uint8_t msg_type;
-		CBS cbs;
-
-		CBS_init(&cbs, data, outlen);
-		if (!CBS_get_u8(&cbs, &msg_type))
+		if (!dtls12_handshake_msg_built(s))
 			goto err;
-
-		len = outlen - ssl3_handshake_msg_hdr_len(s);
-
-		dtls1_set_message_header(s, msg_type, len, 0, len);
-		dtls1_buffer_message(s, 0);
 	}
 
 	ret = 1;
@@ -1274,7 +1260,8 @@ ssl3_free(SSL *s)
 	ssl3_release_read_buffer(s);
 	ssl3_release_write_buffer(s);
 
-	tls_content_free(s->s3->rcontent);
+	tls12_record_free(s->s3->tls_rrec);
+	tls12_record_free(s->s3->tls_wrec);
 
 	tls_buffer_free(s->s3->alert_fragment);
 	tls_buffer_free(s->s3->handshake_fragment);
@@ -1360,8 +1347,10 @@ ssl3_clear(SSL *s)
 	rlen = s->s3->rbuf.len;
 	wlen = s->s3->wbuf.len;
 
-	tls_content_free(s->s3->rcontent);
-	s->s3->rcontent = NULL;
+	tls12_record_free(s->s3->tls_rrec);
+	s->s3->tls_rrec = NULL;
+	tls12_record_free(s->s3->tls_wrec);
+	s->s3->tls_wrec = NULL;
 
 	tls1_transcript_free(s);
 	tls1_transcript_hash_free(s);
@@ -1396,7 +1385,7 @@ ssl3_clear(SSL *s)
 	s->s3->hs.state = SSL_ST_BEFORE|((s->server) ? SSL_ST_ACCEPT : SSL_ST_CONNECT);
 }
 
-long
+static long
 _SSL_get_shared_group(SSL *s, long n)
 {
 	size_t count;
@@ -1429,7 +1418,7 @@ _SSL_get_shared_group(SSL *s, long n)
 	return nid;
 }
 
-long
+static long
 _SSL_get_peer_tmp_key(SSL *s, EVP_PKEY **key)
 {
 	EVP_PKEY *pkey = NULL;
@@ -2512,9 +2501,6 @@ ssl3_renegotiate(SSL *s)
 	if (s->handshake_func == NULL)
 		return 1;
 
-	if (s->s3->flags & SSL3_FLAGS_NO_RENEGOTIATE_CIPHERS)
-		return 0;
-
 	s->s3->renegotiate = 1;
 
 	return 1;
@@ -2525,7 +2511,8 @@ ssl3_renegotiate_check(SSL *s)
 {
 	if (!s->s3->renegotiate)
 		return 0;
-	if (SSL_in_init(s) || s->s3->rbuf.left != 0 || s->s3->wbuf.left != 0)
+	if (SSL_in_init(s) || s->s3->rbuf.left != 0 || s->s3->wbuf.left != 0 ||
+	    s->s3->tls_wrec != NULL)
 		return 0;
 
 	s->s3->hs.state = SSL_ST_RENEGOTIATE;

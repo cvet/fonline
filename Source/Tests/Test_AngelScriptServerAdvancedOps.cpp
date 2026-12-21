@@ -179,20 +179,6 @@ namespace AdvOps
 
     // ========== Advanced Critter Operations ==========
 
-    int TestCritterCondition()
-    {
-        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr is null) return -1;
-
-        // Default state is alive
-        if (!cr.IsAlive()) return -2;
-        if (cr.IsDead()) return -3;
-        if (cr.IsKnockout()) return -4;
-
-        Game.DestroyCritter(cr);
-        return 0;
-    }
-
     int TestCritterDirection()
     {
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
@@ -1055,11 +1041,6 @@ TEST_CASE("AdvancedEntityManager")
 TEST_CASE("AdvancedCritterOperations")
 {
     MAKE_ADVANCED_OPS_SERVER();
-
-    SECTION("Condition")
-    {
-        RUN_ADVANCED_OPS_SCRIPT_FUNC("TestCritterCondition");
-    }
 
     SECTION("Direction")
     {

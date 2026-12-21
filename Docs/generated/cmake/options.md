@@ -75,6 +75,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-cmake-option-fo-max-call-args-ab5f6fd626"></a>
 - [`entry-cmake-option-fo-max-call-args-ab5f6fd626`](../../en/reference/cmake/options.md#entry-cmake-option-fo-max-call-args-ab5f6fd626)
 
+<a id="entry-cmake-option-fo-agent-interface-roles-ddb6dc8307"></a>
+- [`entry-cmake-option-fo-agent-interface-roles-ddb6dc8307`](../../en/reference/cmake/options.md#entry-cmake-option-fo-agent-interface-roles-ddb6dc8307)
+
 <a id="entry-cmake-option-fo-trace-categories-728085cc69"></a>
 - [`entry-cmake-option-fo-trace-categories-728085cc69`](../../en/reference/cmake/options.md#entry-cmake-option-fo-trace-categories-728085cc69)
 
@@ -98,6 +101,12 @@ The canonical generated reference moved to locale-specific paths.
 
 <a id="entry-cmake-option-fo-native-scripting-a1e2650595"></a>
 - [`entry-cmake-option-fo-native-scripting-a1e2650595`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripting-a1e2650595)
+
+<a id="entry-cmake-option-fo-native-scripting-static-roles-77636d0aa0"></a>
+- [`entry-cmake-option-fo-native-scripting-static-roles-77636d0aa0`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripting-static-roles-77636d0aa0)
+
+<a id="entry-cmake-option-fo-native-scripts-generated-dir-774609a467"></a>
+- [`entry-cmake-option-fo-native-scripts-generated-dir-774609a467`](../../en/reference/cmake/options.md#entry-cmake-option-fo-native-scripts-generated-dir-774609a467)
 
 <a id="entry-cmake-option-fo-angelscript-scripting-e9acfd5025"></a>
 - [`entry-cmake-option-fo-angelscript-scripting-e9acfd5025`](../../en/reference/cmake/options.md#entry-cmake-option-fo-angelscript-scripting-e9acfd5025)
@@ -125,6 +134,9 @@ The canonical generated reference moved to locale-specific paths.
 
 <a id="entry-cmake-option-fo-database-mongo-14a49240d3"></a>
 - [`entry-cmake-option-fo-database-mongo-14a49240d3`](../../en/reference/cmake/options.md#entry-cmake-option-fo-database-mongo-14a49240d3)
+
+<a id="entry-cmake-option-fo-persistent-critter-position-0083e0fe2e"></a>
+- [`entry-cmake-option-fo-persistent-critter-position-0083e0fe2e`](../../en/reference/cmake/options.md#entry-cmake-option-fo-persistent-critter-position-0083e0fe2e)
 
 <a id="entry-cmake-option-fo-image-frm-1dfd9fbf0c"></a>
 - [`entry-cmake-option-fo-image-frm-1dfd9fbf0c`](../../en/reference/cmake/options.md#entry-cmake-option-fo-image-frm-1dfd9fbf0c)

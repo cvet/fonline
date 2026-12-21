@@ -5,6 +5,8 @@ import subprocess
 
 import pytest
 
+from _timeouts import CMAKE_TIMEOUT_SECONDS
+
 
 RUNNER = Path(__file__).resolve().parents[1] / 'cmake/RunTestExecutable.cmake'
 SKIPPED_SUMMARY = (
@@ -49,7 +51,7 @@ def test_runner_requires_successful_exit_and_complete_catch_summary(
         '-DTEST_WORKING_DIRECTORY=' + tmp_path.as_posix(),
         '-DTEST_LOG=' + log.as_posix(),
         '-P', str(RUNNER),
-    ], capture_output=True, text=True, timeout=30)
+    ], capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
 
     assert (result.returncode == 0) is accepted, result.stdout + result.stderr
     assert log.read_bytes() == output_file.read_bytes()

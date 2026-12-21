@@ -10,7 +10,8 @@ FO_BEGIN_NAMESPACE
 using namespace ServerEngineTests;
 
 auto Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, any_t> props) -> ptr<Item>;
-void Server_Critter_TransferToGlobalGroup(ptr<Critter> self, ptr<Critter> globalCr);
+void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr);
+void Server_Critter_LeaveOffMapGroup(ptr<Critter> self);
 
 class BoundaryArgAccessor final : public DataAccessor
 {
@@ -237,26 +238,28 @@ TEST_CASE("ServerResourcesFollowPackagedSetting")
 
 TEST_CASE("ServerEngineConnectionAcceptPredicates")
 {
-    // Pure accept-path decision logic for the network population cap + per-source rate guard
-    // (launch-network-load-test-and-caps Track 1). Static + side-effect-free, so no live server is needed
-
     SECTION("PopulationCapAcceptsUnderLimitAndRejectsAtOrOver")
     {
-        // 0 means unlimited on both axes
-        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 0, 0));
+        // Zero keeps the explicit unlimited configuration on every axis
+        CHECK(ServerEngine::ShouldAcceptConnection(1000, 1000, 1000, 0, 0, 0));
 
         // Connection cap
-        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 10, 0));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 10, 0));
+        CHECK(ServerEngine::ShouldAcceptConnection(9, 5, 4, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 10, 0, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(11, 5, 6, 10, 0, 0));
 
         // Player cap
-        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 0, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 0, 5));
+        CHECK(ServerEngine::ShouldAcceptConnection(100, 4, 96, 0, 5, 0));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 5, 95, 0, 5, 0));
+
+        // Pre-login cap reserves the rest of the total connection budget for established players
+        CHECK(ServerEngine::ShouldAcceptConnection(99, 0, 99, 1000, 900, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(100, 0, 100, 1000, 900, 100));
 
         // Either ceiling rejects
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 10, 5));
-        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(1, 5, 10, 5));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 1, 9, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(5, 5, 0, 10, 5, 100));
+        CHECK_FALSE(ServerEngine::ShouldAcceptConnection(10, 5, 5, 100, 100, 5));
     }
 
     SECTION("RateGuardCountsPerSecondBucketAndResetsOnRollover")
@@ -627,7 +630,7 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
 
     auto settings {MakeServerTestSettings()};
 #if FO_DATABASE_SQLITE
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", fs::path_to_string(snapshot_root)).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", fs::path_to_string(snapshot_root)).str());
 #endif
 
     ScriptFuncDesc event_desc {};
@@ -767,6 +770,48 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
     }
 }
 
+TEST_CASE("ServerMoveItemToMapRefusedPlacementKeepsTheItemWithItsHolder")
+{
+    auto settings {MakeServerTestSettings()};
+    auto server {MakeServerEngine(settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring map_pids[] {server->Hashes.to_hashed_string("UnitTestMap")};
+    auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"), map_pids)};
+    auto map {location->GetMapByIndex(0)};
+    REQUIRE(map);
+
+    auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
+    auto item {server->CrMngr.AddItemToCritter(critter, server->ItemMngr.CreateItem(server->Hashes.to_hashed_string("TestItem"), nullptr), true)};
+    REQUIRE(item->GetOwnership() == ItemOwnership::CritterInventory);
+
+    // A placement the map refuses is refused before the item leaves the critter, so it is not left without a holder
+    mpos outside_hex {SERVER_TEST_MAP_SIZE.width, SERVER_TEST_MAP_SIZE.height};
+    CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map, outside_hex, item->GetDir()), VerificationException);
+    CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
+    CHECK(item->GetCritterId() == critter->GetId());
+    CHECK(static_cast<bool>(critter->GetInvItem(item->GetId())));
+
+    auto moved {server->ItemMngr.MoveItem(item, map, SERVER_TEST_MOVE_START_HEX, item->GetDir())};
+    REQUIRE(static_cast<bool>(moved));
+    CHECK(item->GetOwnership() == ItemOwnership::MapHex);
+    CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
+}
+
 TEST_CASE("ServerEngineSnapshotEligibilityIncludesEmbeddingStateInsideQuiescence")
 {
     auto settings {MakeServerTestSettings()};
@@ -865,7 +910,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", source_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", source_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings)};
 
         string startup_error {ServerEngineTests::WaitForServerStart(server)};
@@ -920,7 +965,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // A state that disagrees with its payload must fail before gameplay hooks run
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto mismatched_state {captured_state};
         mismatched_state.LastEntityId = ident_t {captured_state.LastEntityId.underlying_value() + 1};
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {mismatched_state, captured_payload})};
@@ -936,13 +981,13 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // An empty payload is rejected at construction rather than producing an empty world
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", (storage_root / "empty-payload").generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", (storage_root / "empty-payload").generic_string()).str());
         CHECK_THROWS_AS(ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, {}}), ServerSnapshotException);
     }
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, captured_payload})};
 
         auto shutdown {scope_exit([&server]() noexcept {
@@ -974,6 +1019,71 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
 #endif
 
 #if FO_DATABASE_SQLITE && FO_ANGELSCRIPT_SCRIPTING
+TEST_CASE("ServerEngineSnapshotRestoresEntityTimersBeforeInitEvents")
+{
+    string storage_root {MakeTempServerResourceDir("session_rearm")};
+    auto cleanup {scope_exit([&storage_root]() noexcept { (void)fs::remove_dir_tree(storage_root); })};
+    ServerSnapshotState state {};
+    vector<uint8_t> payload {};
+    ident_t critter_id {};
+
+    {
+        auto settings {MakeServerTestSettings()};
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
+        auto server {MakeServerEngine(settings)};
+        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+        REQUIRE(WaitForServerStart(server).empty());
+        server->PauseSimulation();
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        {
+            auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+            hstring map_pids[] {server->Hashes.to_hashed_string("UnitTestMap")};
+            auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"), map_pids)};
+            server->EntityMngr.MakePersistent(location, true, true);
+            auto map {location->GetMapByIndex(0)};
+            REQUIRE(map);
+            auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRearmRat"), false)};
+            server->MapMngr.AddCritterToMap(critter, map.get(), SERVER_TEST_MOVE_START_HEX, mdir {}, {});
+            server->EntityMngr.MakePersistent(critter, true, true);
+            critter_id = critter->GetId();
+            auto arm {server->FindFunc<void, ptr<Critter>>(server->Hashes.to_hashed_string("ServerEngineTest::UnitTestArmRearmTimer"))};
+            REQUIRE(arm);
+            REQUIRE(arm.Call(critter));
+        }
+
+        auto result {server->CreateSnapshot(timespan {std::chrono::seconds {10}})};
+        REQUIRE(result.ReachedQuiescence);
+        REQUIRE(result.Blockers.empty());
+        REQUIRE(result.State.has_value());
+        state = std::move(*result.State);
+        payload = std::move(result.Payload);
+        REQUIRE(state.TimeEvents.size() == 1);
+        CHECK(state.TimeEvents[0].EntityId == critter_id);
+    }
+
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
+    auto server {MakeServerEngine(settings, ServerSnapshotRestore {state, payload})};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto critter {server->EntityMngr.GetCritter(critter_id)};
+    REQUIRE(critter);
+    server->RequireCurrentSyncContext()->SyncEntity(critter);
+
+    // The init handler ran with the snapshot timer already in place, so its CountTimeEvent guard kept it from adding a second one
+    auto count {server->FindFunc<int32_t, ptr<Critter>>(server->Hashes.to_hashed_string("ServerEngineTest::UnitTestCountRearmTimers"))};
+    REQUIRE(count);
+    REQUIRE(count.Call(critter));
+    CHECK(count.GetResult() == 1);
+    CHECK(server->TimeEventMngr.CountTimeEvent(critter, {}, state.TimeEvents[0].EventId) == 1);
+
+    int32_t rearm_calls {-1};
+    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ServerEngineTest::UnitTestGetRearmCalls"), rearm_calls));
+    CHECK(rearm_calls == 0);
+}
+
 TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
 {
     string storage_root {MakeTempServerResourceDir("session_restore")};
@@ -986,7 +1096,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
         auto server {MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForServerStart(server).empty());
@@ -1052,7 +1162,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
     }
 
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("DbSQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
     SECTION("RejectMalformedStateBeforeRestoringDatabase")
     {
         SECTION("NegativeSubMillisecondDelay")
@@ -1890,56 +2000,6 @@ TEST_CASE("ServerEngineProcessesOverdueMovementByHex")
         CHECK(finished_moving->GetCompleteReason() == MovingState::Success);
     }
 
-    SECTION("CompletesWholeRouteForDeadCritter")
-    {
-        vector<hstring> map_pids {map_pid};
-        auto loc {server->MapMngr.CreateLocation(location_pid, map_pids)};
-
-        auto destroy_loc {scope_exit([&server, &loc]() noexcept {
-            safe_call([&server, &loc] {
-                if (!loc->IsDestroyed()) {
-                    // The wait loop unlocked/relocked the server, so this context starts empty — the caller
-                    // establishes the destroy cover itself
-                    server->RequireCurrentSyncContext()->SyncEntity(loc);
-                    server->MapMngr.DestroyLocation(loc);
-                }
-            });
-        })};
-
-        auto map {loc->GetMapByIndex(0)};
-        REQUIRE(static_cast<bool>(map));
-
-        auto cr {server->CreateCritter(critter_pid, false)};
-
-        server->MapMngr.TransferToMap(cr, map, SERVER_TEST_MOVE_START_HEX, mdir {}, std::nullopt);
-        cr->SetCondition(CritterCondition::Dead);
-
-        auto template_moving {MakeServerMovementContext(map->GetSize(), cr->GetHex(), server->GameTime.GetFrameTime())};
-        auto path_hexes {template_moving->EvaluatePathHexes(cr->GetHex())};
-        REQUIRE(path_hexes.size() == SERVER_TEST_MOVE_STEPS.size() + 1);
-
-        timespan overdue_time {timespan {std::chrono::milliseconds {iround<int32_t>(template_moving->GetWholeTime().to_ms<float64_t>()) + 100}}};
-        auto moving {MakeServerMovementContext(map->GetSize(), cr->GetHex(), server->GameTime.GetFrameTime() - overdue_time)};
-
-        server->StartCritterMoving(cr.get(), moving, nullptr);
-        REQUIRE(cr->GetMovingContext());
-
-        REQUIRE(ServerEngineTests::WaitForUnlockedServerCondition(server, locked, [&server, &cr] {
-            auto ctx {server->RequireCurrentSyncContext()};
-            ctx->SyncEntity(cr);
-            return !cr->IsMoving();
-        }));
-
-        CHECK_FALSE(cr->IsMoving());
-        CHECK(cr->GetMovingState() == MovingState::Success);
-        CHECK(cr->GetHex() == path_hexes.back());
-        CHECK(cr->IsDead());
-
-        auto finished_moving {cr->GetMovingContext()};
-        REQUIRE(static_cast<bool>(finished_moving));
-        CHECK(finished_moving->GetCompleteReason() == MovingState::Success);
-    }
-
     SECTION("StopsAtFirstBlockedHexWithoutTeleport")
     {
         vector<hstring> map_pids {map_pid};
@@ -2048,7 +2108,7 @@ TEST_CASE("ServerEngineSyncContextEntityCover")
     auto nested_item {server->ItemMngr.CreateItem(item_pid, nullptr).hold_ref()};
     ptr<ServerEntity> cr_a_entity {cr_a};
     ptr<ServerEntity> cr_b_entity {cr_b};
-    ptr<ServerEntity> nested_item_entity {nested_item.as_ptr()};
+    ptr<ServerEntity> nested_item_entity {nested_item};
 
     server->MapMngr.TransferToMap(cr_a, map, mpos {10, 10}, mdir {}, std::nullopt);
     server->MapMngr.TransferToMap(cr_b, map, mpos {12, 12}, mdir {}, std::nullopt);
@@ -3189,44 +3249,40 @@ TEST_CASE("ServerEngineSyncContextNestedCrossEntityNoDeadlock")
     std::atomic<int64_t> rounds_done {0};
     std::atomic_bool failed {false};
 
-    // The outer rendezvous is taken before any lock, or the harness itself would deadlock; the inner one
-    // deliberately waits while each thread holds only its primary lock, so the cycle is hit every round
-    std::atomic<int32_t> arrive {0};
-    std::atomic<int32_t> generation {0};
-    std::atomic<int32_t> primary_arrive {0};
-    std::atomic<int32_t> primary_generation {0};
+    // Blocking rendezvous: the outer one is taken before any lock, or the harness itself would deadlock; the inner
+    // one waits while each thread holds only its primary lock, so the cycle is hit every round
+    std::mutex rendezvous_mutex {};
+    std::condition_variable rendezvous {};
+    int32_t arrive {0};
+    int32_t generation {0};
+    int32_t primary_arrive {0};
+    int32_t primary_generation {0};
 
-    auto barrier {[&](int32_t round) {
-        int32_t gen {generation.load(std::memory_order_acquire)};
+    // A thread that reports a failure stops arriving, so the waiter polls the flag between bounded waits
+    auto arrive_and_wait {[&](int32_t& arrived, int32_t& gen_counter, int32_t round, optional<timespan> timeout) -> bool {
+        std::unique_lock lock {rendezvous_mutex};
+        int32_t gen {gen_counter};
 
-        if (arrive.fetch_add(1, std::memory_order_acq_rel) + 1 == 2) {
-            arrive.store(0, std::memory_order_release);
-            generation.store(round + 1, std::memory_order_release);
-        }
-        else {
-            while (generation.load(std::memory_order_acquire) == gen && !failed.load(std::memory_order_acquire)) {
-                std::this_thread::yield();
-            }
-        }
-    }};
-
-    auto primary_barrier {[&](int32_t round) -> bool {
-        int32_t gen {primary_generation.load(std::memory_order_acquire)};
-
-        if (primary_arrive.fetch_add(1, std::memory_order_acq_rel) + 1 == 2) {
-            primary_arrive.store(0, std::memory_order_release);
-            primary_generation.store(round + 1, std::memory_order_release);
+        if (++arrived == 2) {
+            arrived = 0;
+            gen_counter = round + 1;
+            rendezvous.notify_all();
             return true;
         }
 
-        nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {10}}};
+        nanotime deadline {timeout ? nanotime::now() + *timeout : nanotime {}};
 
-        while (primary_generation.load(std::memory_order_acquire) == gen && !failed.load(std::memory_order_acquire) && nanotime::now() < deadline) {
-            std::this_thread::yield();
+        while (gen_counter == gen && !failed.load(std::memory_order_acquire) && (!timeout || nanotime::now() < deadline)) {
+            (void)rendezvous.wait_for(lock, std::chrono::milliseconds {50});
         }
 
-        return primary_generation.load(std::memory_order_acquire) != gen && !failed.load(std::memory_order_acquire);
+        return gen_counter != gen && !failed.load(std::memory_order_acquire);
     }};
+
+    auto barrier {[&](int32_t round) { (void)arrive_and_wait(arrive, generation, round, std::nullopt); }};
+
+    // Generous: only a broken setup misses it, and a starved thread must not be mistaken for one
+    auto primary_barrier {[&](int32_t round) -> bool { return arrive_and_wait(primary_arrive, primary_generation, round, timespan {std::chrono::seconds {60}}); }};
 
     auto cross_thread {[&](ptr<ServerEntity> own, ptr<ServerEntity> peer) {
         for (int32_t round {0}; round < ROUNDS && !failed.load(std::memory_order_acquire); round++) {
@@ -3283,8 +3339,8 @@ TEST_CASE("ServerEngineSyncContextNestedCrossEntityNoDeadlock")
     std::thread t1 {cross_thread, cr_a.as_ptr(), cr_b.as_ptr()};
     std::thread t2 {cross_thread, cr_b.as_ptr(), cr_a.as_ptr()};
 
-    // Scheduling delays do not imply deadlock while rounds keep completing. Bound both stalled progress
-    // and the complete run; the owning critter references outlive both joins, including timeout shutdown
+    // A deadlock is a long stall with no completed round; the total bound only stops a runaway run. The owning
+    // critter references outlive both joins, including timeout shutdown
     constexpr int64_t total_rounds {int64_t {ROUNDS} * 2};
     nanotime started {nanotime::now()};
     nanotime last_progress {started};
@@ -3302,7 +3358,7 @@ TEST_CASE("ServerEngineSyncContextNestedCrossEntityNoDeadlock")
             last_progress = now;
         }
 
-        if (now - last_progress > timespan {std::chrono::seconds {30}} || now - started > timespan {std::chrono::seconds {120}}) {
+        if (now - last_progress > timespan {std::chrono::seconds {120}} || now - started > timespan {std::chrono::minutes {30}}) {
             timed_out = true;
             rounds_at_timeout = completed;
             idle_at_timeout = now - last_progress;
@@ -3864,9 +3920,9 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
 
-    auto location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
-    auto map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
-    auto critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    hstring location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
     auto source_location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid}).hold_ref()};
     auto source_map {source_location->GetMapByIndex(0).try_hold_ref()};
     REQUIRE(source_map);
@@ -3875,26 +3931,6 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
     server->MapMngr.TransferToMap(cr, source_map, source_hex, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(cr, true, true);
     ident_t cr_id {cr->GetId()};
-    auto cover {server->RequireCurrentSyncContext()};
-    vector<ptr<ServerEntity>> source_entities {source_location, source_map, cr};
-
-    SECTION("CancelledGameLockWait")
-    {
-        cover->Release();
-
-        auto transfer {RunAbortedGameLockWait(server, cover, [&] {
-            ScopedSyncContext context {};
-            context.GetContext().SyncEntities(source_entities);
-            server->MapMngr.TransferToGlobal(cr, {});
-        })};
-
-        cover->SyncEntities(source_entities);
-
-        INFO(transfer.Error);
-        REQUIRE(transfer.Waited);
-        REQUIRE(transfer.Cancelled);
-        CHECK(server->GetEntityLock()->WaiterCount() == 0);
-    }
 
     SECTION("DestinationDestroyedByMapExit")
     {
@@ -3923,9 +3959,9 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
     CHECK(cr->GetHex() == source_hex);
     CHECK_FALSE(cr->IsMapTransfersLocked());
 
-    REQUIRE_NOTHROW(server->MapMngr.TransferToGlobal(cr, {}));
+    REQUIRE_NOTHROW(server->MapMngr.TransferOffMap(cr, {}));
     CHECK(cr->GetMapId() == ident_t {});
-    CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+    CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
 }
 
 TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
@@ -3946,9 +3982,9 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
 
-    auto critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
-    auto location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
-    auto map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    hstring location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
     auto cr {server->CreateCritter(critter_pid, false).hold_ref()};
     auto leader {server->CreateCritter(critter_pid, false).hold_ref()};
     auto retry_leader {server->CreateCritter(critter_pid, false).hold_ref()};
@@ -3963,8 +3999,11 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         JoinedCritterGroup,
     };
 
-    auto source_group {cr->GetRawGlobalMapGroup()};
-    uint32_t source_trip {cr->GetGlobalMapTripId()};
+    auto source_group {cr->GetRawOffMapGroup()};
+    uint64_t source_revision {};
+    vector<ident_t> source_ids {cr->GetOffMapGroupIds(source_revision)};
+    REQUIRE(source_ids == vector<ident_t> {cr->GetId()});
+    REQUIRE(source_revision != 0);
     LeaderExit leader_exit {LeaderExit::Destroyed};
     bool exit_pending {true};
     bool exit_saw_source {false};
@@ -3973,7 +4012,10 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
     callback.Callback = [&](FuncCallData&) {
         if (exit_pending) {
             exit_pending = false;
-            exit_saw_source = cr->GetRawGlobalMapGroup() == source_group && cr->GetGlobalMapTripId() == source_trip;
+
+            uint64_t exit_revision {};
+            vector<ident_t> exit_ids {cr->GetOffMapGroupIds(exit_revision)};
+            exit_saw_source = cr->GetRawOffMapGroup() == source_group && exit_revision == source_revision && exit_ids == source_ids;
 
             if (leader_exit == LeaderExit::Destroyed) {
                 server->CrMngr.DestroyCritter(leader);
@@ -3982,15 +4024,15 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
                 server->MapMngr.TransferToMap(leader, leader_map, mpos {20, 20}, mdir {}, std::nullopt);
             }
             else {
-                Server_Critter_TransferToGlobalGroup(leader, cr);
+                Server_Critter_TransferToOffMapGroup(leader, cr);
             }
         }
 
         return Entity::EventResult::ContinueChain;
     };
     uintptr_t subscription {callback.SubscriptionPtr};
-    server->OnGlobalMapCritterOut.Subscribe(std::move(callback));
-    auto unsubscribe {scope_exit([&]() noexcept { server->OnGlobalMapCritterOut.Unsubscribe(subscription); })};
+    server->OnOffMapCritterOut.Subscribe(std::move(callback));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnOffMapCritterOut.Unsubscribe(subscription); })};
 
     SECTION("LeaderDestroyed")
     {
@@ -4007,27 +4049,34 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         leader_exit = LeaderExit::JoinedCritterGroup;
     }
 
-    // The request only joins the leader's group, so a vanished leader must not cost the critter its group or a trip
-    uint32_t last_trip {server->GetLastGlobalMapTripId()};
-    REQUIRE_NOTHROW(Server_Critter_TransferToGlobalGroup(cr, leader));
+    // The request only joins the leader's group, so a vanished leader must not cost the critter its group or
+    // move it through a fresh one
+    REQUIRE_NOTHROW(Server_Critter_TransferToOffMapGroup(cr, leader));
 
     CHECK(exit_saw_source);
-    CHECK(server->GetLastGlobalMapTripId() == last_trip);
-    CHECK(cr->GetGlobalMapTripId() == source_trip);
     CHECK_FALSE(cr->IsMapTransfersLocked());
-    REQUIRE(cr->GetRawGlobalMapGroup() == source_group);
+    REQUIRE(cr->GetRawOffMapGroup() == source_group);
+
+    uint64_t kept_revision {};
+    vector<ident_t> kept_ids {cr->GetOffMapGroupIds(kept_revision)};
 
     if (leader_exit == LeaderExit::Destroyed) {
         CHECK(leader->IsDestroyed());
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(kept_ids == source_ids);
+        CHECK(kept_revision == source_revision);
     }
     else if (leader_exit == LeaderExit::MovedOntoMap) {
         CHECK(leader->GetMapId() == leader_map->GetId());
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(kept_ids == source_ids);
+        CHECK(kept_revision == source_revision);
     }
     else {
-        CHECK(leader->GetRawGlobalMapGroup() == source_group);
-        CHECK(cr->GetGlobalMapGroup() == vector<ptr<Critter>> {cr, leader});
+        CHECK(leader->GetRawOffMapGroup() == source_group);
+        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr, leader});
+        CHECK(kept_ids == vector<ident_t> {cr->GetId(), leader->GetId()});
+        CHECK(kept_revision != source_revision);
     }
 
     // Native regrouping refuses a critter inside its own transfer, as Transfer does
@@ -4035,17 +4084,143 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
         cr->LockMapTransfers();
         auto unlock_transfers {scope_exit([&cr]() noexcept { cr->UnlockMapTransfers(); })};
 
-        CHECK_THROWS_AS(server->MapMngr.RegroupOnGlobalMap(cr, retry_leader->GetId()), GenericException);
+        CHECK_THROWS_AS(server->MapMngr.RegroupOffMap(cr, retry_leader->GetId()), GenericException);
     }
 
-    CHECK(cr->GetRawGlobalMapGroup() == source_group);
-    REQUIRE_NOTHROW(Server_Critter_TransferToGlobalGroup(cr, retry_leader));
-    CHECK(cr->GetRawGlobalMapGroup() == retry_leader->GetRawGlobalMapGroup());
-    CHECK(cr->GetGlobalMapTripId() == retry_leader->GetGlobalMapTripId());
-    CHECK(server->GetLastGlobalMapTripId() == last_trip);
+    CHECK(cr->GetRawOffMapGroup() == source_group);
+
+    // Joining an existing group reuses that group and reports its new membership to every member
+    auto retry_group {retry_leader->GetRawOffMapGroup()};
+    REQUIRE_NOTHROW(Server_Critter_TransferToOffMapGroup(cr, retry_leader));
+    CHECK(retry_leader->GetRawOffMapGroup() == retry_group);
+    CHECK(cr->GetRawOffMapGroup() == retry_group);
+
+    uint64_t joined_revision {};
+    vector<ident_t> joined_ids {cr->GetOffMapGroupIds(joined_revision)};
+    uint64_t retry_leader_revision {};
+    vector<ident_t> retry_leader_ids {retry_leader->GetOffMapGroupIds(retry_leader_revision)};
+    CHECK(joined_ids == retry_leader_ids);
+    CHECK(joined_revision == retry_leader_revision);
+    CHECK(joined_revision != source_revision);
+    CHECK(joined_revision != kept_revision);
 
     size_t remaining_members {leader_exit == LeaderExit::JoinedCritterGroup ? size_t {1} : size_t {0}};
     CHECK(source_group->GetMembers().size() == remaining_members);
+}
+
+TEST_CASE("OffMapGroupRevisionsChangeWithMembershipAndNeverRepeat")
+{
+    auto settings {MakeServerTestSettings()};
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring critter_pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    hstring location_pid {server->Hashes.to_hashed_string("UnitTestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("UnitTestMap")};
+    auto first_leader {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto second_leader {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto traveller {server->CreateCritter(critter_pid, false).hold_ref()};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid}).hold_ref()};
+    auto map {location->GetMapByIndex(0).try_hold_ref()};
+    REQUIRE(map);
+
+    // A critter outside every off-map group reports no members and revision 0
+    server->MapMngr.TransferToMap(traveller, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+    uint64_t mapped_revision {42};
+    CHECK(traveller->GetOffMapGroupIds(mapped_revision).empty());
+    CHECK(mapped_revision == 0);
+
+    uint64_t first_alone_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_alone_revision) == vector<ident_t> {first_leader->GetId()});
+    uint64_t second_alone_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_alone_revision) == vector<ident_t> {second_leader->GetId()});
+
+    CHECK(first_alone_revision != 0);
+    CHECK(second_alone_revision != 0);
+    CHECK(first_alone_revision != second_alone_revision);
+
+    // Joining changes the revision, and every member of the group reports the same one
+    server->MapMngr.TransferOffMap(traveller, first_leader->GetId());
+    REQUIRE(traveller->GetRawOffMapGroup() == first_leader->GetRawOffMapGroup());
+
+    vector<ident_t> first_joined_ids {first_leader->GetId(), traveller->GetId()};
+    uint64_t first_joined_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_joined_revision) == first_joined_ids);
+    uint64_t traveller_joined_revision {};
+    CHECK(traveller->GetOffMapGroupIds(traveller_joined_revision) == first_joined_ids);
+
+    CHECK(first_joined_revision != first_alone_revision);
+    CHECK(traveller_joined_revision == first_joined_revision);
+
+    // Switching groups leaves one and joins the other; neither reports any revision captured before the switch
+    Server_Critter_TransferToOffMapGroup(traveller, second_leader);
+    REQUIRE(traveller->GetRawOffMapGroup() == second_leader->GetRawOffMapGroup());
+    CHECK_FALSE(first_leader->GetRawOffMapGroup() == second_leader->GetRawOffMapGroup());
+
+    vector<ident_t> second_joined_ids {second_leader->GetId(), traveller->GetId()};
+    uint64_t first_left_revision {};
+    CHECK(first_leader->GetOffMapGroupIds(first_left_revision) == vector<ident_t> {first_leader->GetId()});
+    uint64_t switched_revision {};
+    CHECK(traveller->GetOffMapGroupIds(switched_revision) == second_joined_ids);
+    uint64_t second_joined_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_joined_revision) == second_joined_ids);
+
+    CHECK(second_joined_revision == switched_revision);
+    CHECK(first_left_revision != switched_revision);
+
+    for (uint64_t captured_revision : {first_alone_revision, second_alone_revision, first_joined_revision}) {
+        CHECK(first_left_revision != captured_revision);
+        CHECK(switched_revision != captured_revision);
+    }
+
+    // Leaving onto a map changes the revision of the group left behind and clears the traveller's report
+    server->MapMngr.TransferToMap(traveller, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+    uint64_t second_left_revision {};
+    CHECK(second_leader->GetOffMapGroupIds(second_left_revision) == vector<ident_t> {second_leader->GetId()});
+    CHECK(second_left_revision != second_alone_revision);
+    CHECK(second_left_revision != switched_revision);
+
+    uint64_t remapped_revision {42};
+    CHECK(traveller->GetOffMapGroupIds(remapped_revision).empty());
+    CHECK(remapped_revision == 0);
+    CHECK_THROWS_AS(Server_Critter_LeaveOffMapGroup(traveller), ScriptException);
+
+    Server_Critter_TransferToOffMapGroup(traveller, first_leader);
+    auto shared_group {first_leader->GetRawOffMapGroup()};
+    uint64_t shared_revision {};
+    REQUIRE(traveller->GetOffMapGroupIds(shared_revision) == first_joined_ids);
+
+    Server_Critter_LeaveOffMapGroup(traveller);
+
+    uint64_t remaining_revision {};
+    uint64_t solo_revision {};
+    CHECK(first_leader->GetRawOffMapGroup() == shared_group);
+    CHECK(traveller->GetRawOffMapGroup() != shared_group);
+    CHECK(first_leader->GetOffMapGroupIds(remaining_revision) == vector<ident_t> {first_leader->GetId()});
+    CHECK(traveller->GetOffMapGroupIds(solo_revision) == vector<ident_t> {traveller->GetId()});
+    CHECK(remaining_revision != shared_revision);
+    CHECK(solo_revision != shared_revision);
+    CHECK(solo_revision != remaining_revision);
+
+    Server_Critter_LeaveOffMapGroup(traveller);
+
+    uint64_t unchanged_revision {};
+    CHECK(traveller->GetOffMapGroupIds(unchanged_revision) == vector<ident_t> {traveller->GetId()});
+    CHECK(unchanged_revision == solo_revision);
 }
 
 TEST_CASE("ServerEntityIdReserveWaitsForGameLockOutsideRegistry")

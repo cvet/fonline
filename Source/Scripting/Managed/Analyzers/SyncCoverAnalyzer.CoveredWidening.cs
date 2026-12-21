@@ -945,6 +945,20 @@ public sealed partial class SyncCoverAnalyzer
                 return false;
             }
 
+            (ExpressionSyntax Receiver, IParameterSymbol Parameter)? extended = ExtensionReceiver(call, method);
+
+            if (extended != null && Model.Declarations.HasPassesCover(extended.Value.Parameter)) {
+                return CoveredValue(extended.Value.Receiver,
+                                    needParent,
+                                    owner,
+                                    body,
+                                    site,
+                                    proof,
+                                    semantics,
+                                    cancellationToken,
+                                    depth + 1);
+            }
+
             foreach (IParameterSymbol passed in method.Parameters) {
                 if (!Model.Declarations.HasPassesCover(passed)) {
                     continue;
@@ -963,7 +977,7 @@ public sealed partial class SyncCoverAnalyzer
                                                         depth + 1);
             }
 
-            int? reach = Model.Declarations.DeclaredReach(method.GetReturnTypeAttributes());
+            int? reach = Model.Declarations.DeclaredReach(CoverVocabulary.ReturnAttributes(method));
 
             if (reach == null) {
                 return false;
@@ -1190,8 +1204,7 @@ public sealed partial class SyncCoverAnalyzer
                     continue;
                 }
 
-                IEnumerable < ExpressionSyntax
-                    ? > returned =
+                IEnumerable<ExpressionSyntax?> returned =
                           declared.ExpressionBody != null
                               ? new[] { declared.ExpressionBody.Expression }
                               : body.DescendantNodes(descend => descend is not AnonymousFunctionExpressionSyntax &&

@@ -39,6 +39,14 @@ FO_BEGIN_NAMESPACE
 
 using namespace ClientEngineTests;
 
+// Unhinted outlines keep every fixture metric on the exact pixel its font units give
+static void BindLayoutTestFont(FontManager& fonts, int32_t pixel_size)
+{
+    FontOptions options {};
+    options.Hinting = FontHinting::Unhinted;
+    fonts.BindTrueTypeFont(FontType::Default, {"UnitTestFont.ttf"}, pixel_size, options, {}, AtlasType::IfaceSprites);
+}
+
 TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
 {
     CheckMinimalClientDiagnostics([&] {
@@ -47,7 +55,7 @@ TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
         BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, int32_t {2});
         auto client = MakeClientEngine(settings, MakeClientTestResources(MakeUnitTestFontResources()));
         auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false);
+        BindLayoutTestFont(client->FontMngr, 20);
         if (!client->WorkSched.IsParallel()) {
             SKIP("Text-layout worker diagnostics require a thread-capable host with spare cores");
         }
@@ -56,7 +64,7 @@ TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
 
         for (int32_t i = 0; i < 64; i++) {
             requests.emplace_back(TextLayoutRequest {
-                .Text = strex("AB {}", i).str(),
+                .Text = strex("A{} {}", string(numeric_cast<size_t>(i % 8), 'a'), string(numeric_cast<size_t>(i / 8 + 1), 'V')).str(),
                 .Size = {200, 500},
                 .Format = {FontType::Default, combine_enum(FontFlag::CenterX, FontFlag::AlignBottom, FontFlag::Bordered), 0},
                 .Color = {100, 150, 200, 120},
@@ -66,8 +74,9 @@ TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
         auto before = client->WorkSched.GetDiagnostics();
         vector<TextLayoutResult> results = client->FontMngr.PrepareTextLayouts(requests);
         REQUIRE(results.size() == requests.size());
-        CHECK(isize32 {results[0].Width, results[0].Height} == isize32 {20, 8});
-        CHECK(isize32 {results[10].Width, results[10].Height} == isize32 {25, 8});
+        // At 20 px the fixture advances A and V by 12, a by 10 and a space by 6 on a 20 px line
+        CHECK(isize32 {results[0].Width, results[0].Height} == isize32 {30, 20});
+        CHECK(isize32 {results[10].Width, results[10].Height} == isize32 {62, 20});
         CHECK(results[0].Lines == 1);
         auto cold = client->WorkSched.GetDiagnostics();
         CHECK(cold.ParallelBatches - before.ParallelBatches == 2);
@@ -82,7 +91,7 @@ TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
         }
 
         CHECK(client->WorkSched.GetDiagnostics().ParallelBatches == cold.ParallelBatches);
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false);
+        BindLayoutTestFont(client->FontMngr, 20);
         vector<TextLayoutRequest> repeated(64, requests.front());
         (void)client->FontMngr.PrepareTextLayouts(repeated);
         CHECK(client->WorkSched.GetDiagnostics().ParallelBatches == cold.ParallelBatches);
@@ -90,7 +99,7 @@ TEST_CASE("FontLayoutBatchPreparesColdDrawAndReusesWarmLayouts")
         (void)client->FontMngr.PrepareTextLayouts(small);
         CHECK(client->WorkSched.GetDiagnostics().ParallelBatches == cold.ParallelBatches);
 
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false);
+        BindLayoutTestFont(client->FontMngr, 20);
         vector<TextLayoutRequest> invalid = requests;
         invalid.back().Format.SkipLines = 200;
         CHECK_THROWS(client->FontMngr.PrepareTextLayouts(invalid));
@@ -108,19 +117,9 @@ TEST_CASE("FontLayoutBatchMatchesMetricAndOwnerDrawOracles")
             BakerTests::OverrideSetting(settings.Client.Multithreading, parallel);
             BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, int32_t {2});
             BakerTests::OverrideSetting(settings.Render.Brightness, int32_t {10});
-            auto resources = MakeUnitTestFontResources();
-            string descriptor(resources[0].second.begin(), resources[0].second.end());
-            descriptor.resize(descriptor.size() - 4);
-
-            for (string_view letter : {"\xD0\x96", "\xD1\x8F"}) {
-                descriptor += strex("Letter '{}'\nPositionX 0\nPositionY 0\nWidth 4\nHeight 6\nOffsetX 0\nOffsetY 0\nXAdvance 5\n", letter);
-            }
-
-            descriptor += "End\n";
-            resources[0].second.assign(descriptor.begin(), descriptor.end());
-            auto client = MakeClientEngine(settings, MakeClientTestResources(std::move(resources)));
+            auto client = MakeClientEngine(settings, MakeClientTestResources(MakeUnitTestFontResources()));
             auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-            client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false);
+            BindLayoutTestFont(client->FontMngr, 20);
 
             struct Oracle
             {
@@ -132,13 +131,14 @@ TEST_CASE("FontLayoutBatchMatchesMetricAndOwnerDrawOracles")
                 int32_t Lines {};
             };
 
+            // At 20 px the fixture advances A and V by 12, W by 18 and the Cyrillic Zhe by 16; lines are 20 px with no gap
             vector<Oracle> oracles {
-                {"\xD0\x96\xD1\x8F", {200, 500}, FontFlag::None, 0, {10, 8}, 1},
-                {"A@color:0x0000FF@B@color@C", {200, 500}, FontFlag::CenterX, 0, {15, 8}, 1},
-                {"ABCD", {10, 500}, FontFlag::None, 0, {10, 17}, 2},
-                {"A\nB\nC", {200, 500}, FontFlag::AlignRight, 1, {5, 17}, 2},
-                {"A\nB\nC", {200, 500}, FontFlag::AlignBottom, 1, {5, 17}, 2},
-                {"ABC\nA", {200, 500}, combine_enum(FontFlag::CenterX, FontFlag::AlignBottom), 0, {15, 17}, 2},
+                {"A\xD0\x96", {200, 500}, FontFlag::None, 0, {28, 20}, 1},
+                {"A@color:0x0000FF@V@color@W", {200, 500}, FontFlag::CenterX, 0, {42, 20}, 1},
+                {"AAAA", {24, 500}, FontFlag::None, 0, {24, 40}, 2},
+                {"A\nA\nA", {200, 500}, FontFlag::AlignRight, 1, {12, 40}, 2},
+                {"A\nA\nA", {200, 500}, FontFlag::AlignBottom, 1, {12, 40}, 2},
+                {"AAA\nA", {200, 500}, combine_enum(FontFlag::CenterX, FontFlag::AlignBottom), 0, {36, 40}, 2},
                 {"", {200, 500}, FontFlag::None, 0, {}, 0},
             };
             vector<TextLayoutRequest> requests;
@@ -191,23 +191,26 @@ TEST_CASE("FontLayoutBatchMatchesMetricAndOwnerDrawOracles")
             client->SprMngr.Flush();
             CHECK(client->FontMngr.GetCachedLayoutCount() == cached_before_draw);
             REQUIRE(effect.Draws.size() == 1);
+            // An A cell is its 10x14 px bitmap plus a pixel on every side, one bearing pixel right of the pen and 2 px below the
+            // 16 px ascender; the second text centers its 12 px last line in 36 px
             const auto& vertices = effect.Draws[0].Vertices;
             REQUIRE(vertices.size() == 28);
-            CHECK(vertices[0].PosX == Catch::Approx(9));
-            CHECK(vertices[0].PosY == Catch::Approx(27));
-            CHECK(vertices[1].PosY == Catch::Approx(19));
-            CHECK(vertices[4].PosX == Catch::Approx(14));
+            CHECK(vertices[0].PosX == Catch::Approx(10));
+            CHECK(vertices[0].PosY == Catch::Approx(37));
+            CHECK(vertices[1].PosY == Catch::Approx(21));
+            CHECK(vertices[4].PosX == Catch::Approx(22));
             CHECK(vertices[0].Color == ucolor {40, 50, 60, 120});
             CHECK(vertices[4].Color == ucolor {255, 10, 10, 120});
             CHECK(vertices[8].Color == ucolor {50, 60, 70, 120});
-            CHECK(vertices[24].PosX == Catch::Approx(14));
-            CHECK(vertices[24].PosY == Catch::Approx(36));
-            CHECK(vertices[25].PosY == Catch::Approx(28));
+            CHECK(vertices[24].PosX == Catch::Approx(22));
+            CHECK(vertices[24].PosY == Catch::Approx(57));
+            CHECK(vertices[25].PosY == Catch::Approx(41));
 
-            client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false, 0.5f);
+            // Rebinding at half the size drops the cached layouts, so the same requests measure the 10 px face
+            BindLayoutTestFont(client->FontMngr, 10);
             results = client->FontMngr.PrepareTextLayouts(requests);
-            CHECK(isize32 {results[0].Width, results[0].Height} == isize32 {6, 4});
-            CHECK(isize32 {results[1].Width, results[1].Height} == isize32 {9, 4});
+            CHECK(isize32 {results[0].Width, results[0].Height} == isize32 {14, 10});
+            CHECK(isize32 {results[1].Width, results[1].Height} == isize32 {21, 10});
         });
     }
 }
@@ -220,16 +223,16 @@ TEST_CASE("FontLayoutBatchWithoutWorkersKeepsDirectSemantics")
         BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, int32_t {0});
         auto client = MakeClientEngine(settings, MakeClientTestResources(MakeUnitTestFontResources()));
         auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::IfaceSprites, false, false);
+        BindLayoutTestFont(client->FontMngr, 20);
         REQUIRE_FALSE(client->WorkSched.IsParallel());
         vector<TextLayoutRequest> requests {
-            {"ABC", {200, 500}, {}, {30, 40, 50, 120}},
+            {"AAA", {200, 500}, {}, {30, 40, 50, 120}},
             {"", {200, 500}, {}, {}},
         };
         vector<TextLayoutResult> results = client->FontMngr.PrepareTextLayouts(requests);
         REQUIRE(results.size() == 2);
-        CHECK(results[0].Width == 15);
-        CHECK(results[0].Height == 8);
+        CHECK(results[0].Width == 36);
+        CHECK(results[0].Height == 20);
         CHECK(results[0].Lines == 1);
         CHECK(results[1].Width == 0);
         CHECK(results[1].Height == 0);

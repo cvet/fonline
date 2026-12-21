@@ -32,6 +32,7 @@ struct Application::Context
     RenderType ActiveRendererType {};
     nptr<RenderTexture> RenderTargetTex {};
     ucolor ClearColor {150, 150, 150, 255};
+    bool MouseGrabNeedsUpdate {};
     vector<unique_ptr<HeadlessWindowStub>> NullWindowStubs {};
     vector<InputEvent> EventsQueue {};
     vector<InputEvent> NextFrameEventsQueue {};
@@ -206,6 +207,20 @@ static auto ScreenPosToWindowPos(ptr<const Renderer> renderer, isize32 screen_si
     int32_t win_y {vp.y + iround<int32_t>(numeric_cast<float32_t>(pos.y) / numeric_cast<float32_t>(screen_size.height) * numeric_cast<float32_t>(vp.height))};
 
     return {win_x, win_y};
+}
+
+static auto GetSdlWindowPixelDensity(nptr<SDL_Window> window) -> float32_t
+{
+    float32_t density {window ? SDL_GetWindowPixelDensity(window.get()) : 0.0f};
+
+    return density > 0.0f ? density : 1.0f;
+}
+
+static auto WindowPointToScreenPos(ptr<const Renderer> renderer, isize32 screen_size, nptr<SDL_Window> window, float32_t x, float32_t y) -> ipos32
+{
+    float32_t density {GetSdlWindowPixelDensity(window)};
+
+    return WindowPosToScreenPos(renderer, screen_size, {iround<int32_t>(x * density), iround<int32_t>(y * density)});
 }
 
 static auto MakeSdlWindowHolder(ptr<SDL_Window> window) noexcept -> unique_del_ptr<SDL_Window>
@@ -923,6 +938,10 @@ void Application::SyncMainWindowBackbufferSize()
     if (backbuffer_size.width > 0 && backbuffer_size.height > 0) {
         auto active_renderer {GetActiveRenderer(_ctx)};
         active_renderer->OnResizeWindow(backbuffer_size);
+
+        if (MainWindow._grabbed) {
+            _ctx->MouseGrabNeedsUpdate = true;
+        }
     }
 }
 
@@ -1591,10 +1610,12 @@ void Application::BeginFrame()
         switch (sdl_event.type) {
         case SDL_EVENT_MOUSE_MOTION: {
             InputEvent::MouseMoveEvent ev {};
-            ipos32 screen_pos {WindowPosToScreenPos(active_renderer, ScreenState.Size, {iround<int32_t>(sdl_event.motion.x), iround<int32_t>(sdl_event.motion.y)})};
+            auto motion_window {make_nptr(SDL_GetWindowFromID(sdl_event.motion.windowID))};
+            ipos32 screen_pos {WindowPointToScreenPos(active_renderer, ScreenState.Size, motion_window, sdl_event.motion.x, sdl_event.motion.y)};
             irect32 vp {active_renderer->GetViewPort()};
-            float32_t x_ratio {numeric_cast<float32_t>(ScreenState.Size.width) / numeric_cast<float32_t>(vp.width)};
-            float32_t y_ratio {numeric_cast<float32_t>(ScreenState.Size.height) / numeric_cast<float32_t>(vp.height)};
+            float32_t motion_density {GetSdlWindowPixelDensity(motion_window)};
+            float32_t x_ratio {numeric_cast<float32_t>(ScreenState.Size.width) / numeric_cast<float32_t>(vp.width) * motion_density};
+            float32_t y_ratio {numeric_cast<float32_t>(ScreenState.Size.height) / numeric_cast<float32_t>(vp.height) * motion_density};
             ipos32 host_delta {ipos32 {iround<int32_t>(sdl_event.motion.xrel * x_ratio), iround<int32_t>(sdl_event.motion.yrel * y_ratio)}};
 
             switch_active_to_hovered_child(screen_pos);
@@ -1621,7 +1642,7 @@ void Application::BeginFrame()
         } break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-            ipos32 button_screen_pos {WindowPosToScreenPos(active_renderer, ScreenState.Size, {iround<int32_t>(sdl_event.button.x), iround<int32_t>(sdl_event.button.y)})};
+            ipos32 button_screen_pos {WindowPointToScreenPos(active_renderer, ScreenState.Size, make_nptr(SDL_GetWindowFromID(sdl_event.button.windowID)), sdl_event.button.x, sdl_event.button.y)};
             switch_active_to_hovered_child(button_screen_pos);
 
             bool button_to_client {!imgui_capture_mouse || host_pos_inside_active_virtual(button_screen_pos)};
@@ -1847,7 +1868,7 @@ void Application::BeginFrame()
             InputEvent::MouseWheelEvent ev {};
             ev.Delta = iround<int32_t>(sdl_event.wheel.y);
 
-            ipos32 wheel_screen_pos {WindowPosToScreenPos(active_renderer, ScreenState.Size, {iround<int32_t>(sdl_event.wheel.mouse_x), iround<int32_t>(sdl_event.wheel.mouse_y)})};
+            ipos32 wheel_screen_pos {WindowPointToScreenPos(active_renderer, ScreenState.Size, make_nptr(SDL_GetWindowFromID(sdl_event.wheel.windowID)), sdl_event.wheel.mouse_x, sdl_event.wheel.mouse_y)};
             switch_active_to_hovered_child(wheel_screen_pos);
 
             if (!imgui_capture_mouse || host_pos_inside_active_virtual(wheel_screen_pos)) {
@@ -2023,6 +2044,10 @@ void Application::BeginFrame()
         } break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: {
             io.AddFocusEvent(true);
+
+            if (MainWindow._grabbed && SDL_GetWindowFromID(sdl_event.window.windowID) == MainWindow._windowHandle.reinterpret_as<SDL_Window>().get()) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
         } break;
         case SDL_EVENT_WINDOW_FOCUS_LOST: {
             io.AddFocusEvent(false);
@@ -2084,6 +2109,10 @@ void Application::BeginFrame()
                 active_renderer->OnResizeWindow(backbuffer_size);
             }
 
+            if (is_main && MainWindow._grabbed) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
+
             for (ptr<AppWindow> window : copy(_allWindows)) {
                 if ((window->_windowHandle ? window->_windowHandle.reinterpret_as<SDL_Window>() : nullptr) == resized_window) {
                     window->_onWindowSizeChangedDispatcher();
@@ -2101,6 +2130,10 @@ void Application::BeginFrame()
             auto display_id {SDL_GetDisplayForWindow(window.get())};
             auto display_mode {GetSdlDisplayMode(display_id)};
             UpdateMonitorSettings(Settings, display_mode);
+
+            if (MainWindow._grabbed && window == MainWindow._windowHandle.reinterpret_as<SDL_Window>()) {
+                _ctx->MouseGrabNeedsUpdate = true;
+            }
         } break;
         case SDL_EVENT_QUIT: {
             RequestQuit();
@@ -2136,7 +2169,11 @@ void Application::BeginFrame()
 
         auto main_sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
         FO_VERIFY_AND_THROW(main_sdl_window, "Window handle does not reference a valid SDL window");
-        SDL_SetWindowMouseGrab(main_sdl_window.get(), MainWindow._grabbed);
+
+        if (_ctx->MouseGrabNeedsUpdate) {
+            MainWindow.GrabInput(MainWindow._grabbed);
+            _ctx->MouseGrabNeedsUpdate = false;
+        }
 
 #if FO_WINDOWS || FO_LINUX || FO_MAC
         bool is_app_focused {main_sdl_window == SDL_GetKeyboardFocus()};
@@ -2164,7 +2201,7 @@ void Application::BeginFrame()
                     int32_t window_y {};
                     SDL_GetWindowPosition(main_sdl_window.get(), &window_x, &window_y);
 
-                    ipos32 screen_pos {WindowPosToScreenPos(active_renderer, ScreenState.Size, {iround<int32_t>(mouse_x_global) - window_x, iround<int32_t>(mouse_y_global) - window_y})};
+                    ipos32 screen_pos {WindowPointToScreenPos(active_renderer, ScreenState.Size, main_sdl_window, mouse_x_global - numeric_cast<float32_t>(window_x), mouse_y_global - numeric_cast<float32_t>(window_y))};
                     if (!mouse_motion_event_seen && (!_lastMouseMoveHostPosValid || screen_pos != _lastMouseMoveHostPos)) {
                         InputEvent::MouseMoveEvent ev {};
                         ipos32 host_delta {_lastMouseMoveHostPosValid ? ipos32 {screen_pos.x - _lastMouseMoveHostPos.x, screen_pos.y - _lastMouseMoveHostPos.y} : ipos32 {}};
@@ -2494,6 +2531,11 @@ void AppWindow::SetScreenSize(isize32 size)
         if (size.width != _app->ScreenState.Size.width || size.height != _app->ScreenState.Size.height) {
             _app->ScreenState.Size.width = size.width;
             _app->ScreenState.Size.height = size.height;
+
+            if (_app->MainWindow._grabbed) {
+                _app->_ctx->MouseGrabNeedsUpdate = true;
+            }
+
             WebRelated::ApplyCanvasLayout(_app->Settings, _app->ScreenState);
             _onScreenSizeChangedDispatcher();
         }
@@ -2700,6 +2742,43 @@ void AppWindow::SetTitle(string_view title)
 
 void AppWindow::GrabInput(bool enable)
 {
+    if (_grabbed == enable && (this != &_app->MainWindow || !_app->_ctx->MouseGrabNeedsUpdate)) {
+        return;
+    }
+
+    if (this == &_app->MainWindow && _app->_ctx->ActiveRendererType != RenderType::Null) {
+        auto sdl_window {ResolveWindowHandle().reinterpret_as<SDL_Window>()};
+        SDL_Rect mouse_rect {};
+
+        if (enable) {
+            auto active_renderer {GetActiveRenderer(_app->_ctx)};
+            irect32 viewport {active_renderer->GetViewPort()};
+            isize32 window_size {};
+            bool have_window_size {SDL_GetWindowSizeInPixels(sdl_window.get(), &window_size.width, &window_size.height)};
+
+            if (have_window_size && viewport != irect32 {{0, 0}, window_size}) {
+                float32_t density {GetSdlWindowPixelDensity(sdl_window)};
+                auto to_window_point {[density](int32_t pixel) { return iround<int32_t>(std::ceil(numeric_cast<float32_t>(pixel) / density)); }};
+
+                // SDL confines the cursor in window coordinates, while the viewport uses backbuffer pixels
+                int32_t left {to_window_point(viewport.x)};
+                int32_t top {to_window_point(viewport.y)};
+                int32_t right {to_window_point(viewport.x + viewport.width)};
+                int32_t bottom {to_window_point(viewport.y + viewport.height)};
+                mouse_rect = {left, top, right - left, bottom - top};
+            }
+        }
+
+        if (!SDL_RectEmpty(&mouse_rect)) {
+            (void)SDL_SetWindowMouseRect(sdl_window.get(), &mouse_rect);
+        }
+        else if (SDL_GetWindowMouseRect(sdl_window.get()) != nullptr) {
+            (void)SDL_SetWindowMouseRect(sdl_window.get(), nullptr);
+        }
+
+        (void)SDL_SetWindowMouseGrab(sdl_window.get(), enable);
+    }
+
     _grabbed = enable;
 }
 
@@ -2863,7 +2942,7 @@ auto AppInput::GetMousePosition() const -> ipos32
     }
 
     auto active_renderer {GetActiveRenderer(_app->_ctx)};
-    ipos32 host_pos {WindowPosToScreenPos(active_renderer, _app->ScreenState.Size, {iround<int32_t>(x), iround<int32_t>(y)})};
+    ipos32 host_pos {WindowPointToScreenPos(active_renderer, _app->ScreenState.Size, _app->MainWindow._windowHandle.reinterpret_as<SDL_Window>(), x, y)};
     return _app->TranslateHostPosToActiveWindow(host_pos);
 }
 
@@ -2890,7 +2969,8 @@ void AppInput::SetMousePosition(ipos32 pos, nptr<const IAppWindow> relative_to)
             if (auto handle {relative_to->GetWindowHandleForInput()}; handle) {
                 auto sdl_window {handle.reinterpret_as<SDL_Window>()};
                 FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
-                SDL_WarpMouseInWindow(sdl_window.get(), numeric_cast<float32_t>(window_pos.x), numeric_cast<float32_t>(window_pos.y));
+                float32_t density {GetSdlWindowPixelDensity(sdl_window)};
+                SDL_WarpMouseInWindow(sdl_window.get(), numeric_cast<float32_t>(window_pos.x) / density, numeric_cast<float32_t>(window_pos.y) / density);
             }
         }
         else {

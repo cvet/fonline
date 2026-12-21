@@ -7,6 +7,7 @@
 
 #include "AngelScriptBaker.h"
 #include "Application.h"
+#include "BatchAppAgent.h"
 #include "FileSystem.h"
 #include "MetadataBaker.h"
 #include "ScriptSystem.h"
@@ -27,6 +28,9 @@ int main(int argc, char** argv)
 
     try {
         InitApp(args, AppInitFlags::DisableLogTags);
+
+        // exit_app runs no destructors, so every exit below finishes the agent report first
+        BatchAppAgent agent {&GetApp()->Settings, "ASCompiler", false};
 
         FO_VERIFY_AND_THROW(!GetApp()->Settings.Baking.BakeOutput.empty(), "AngelScript compiler cannot prepare metadata without a bake output directory", GetApp()->Settings.GetResourcePacks().size());
 
@@ -84,11 +88,13 @@ int main(int argc, char** argv)
                 }
 
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
             catch (const std::exception& ex) {
                 logging::write("{}", ex.what());
                 logging::write("Metadata preparing failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
@@ -138,11 +144,13 @@ int main(int argc, char** argv)
             catch (const std::exception& ex) {
                 logging::write("AngelScript compile error: {}", ex.what());
                 logging::write("Scripts compilation failed!");
+                agent.Finish(false, ex.what());
                 exit_app(false);
             }
         }
 
         logging::write("Scripts compilation succeeded!");
+        agent.Finish(true, {});
         exit_app(true);
     }
     catch (const std::exception& ex) {

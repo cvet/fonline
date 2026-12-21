@@ -55,6 +55,7 @@ static auto MakePreparationInput(string path, ucolor pixel = {17, 29, 43, 255}, 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(uint8_t {1});
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
     writer.write<uint16_t>(uint16_t {1});
     writer.write<uint32_t>(uint32_t {80});
@@ -82,6 +83,7 @@ static auto MakePreparationDirections(const vector<vector<uint32_t>>& timelines,
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(numeric_cast<uint8_t>(timelines.size()));
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
     for (size_t direction_index = 0; direction_index < timelines.size(); direction_index++) {
         uint64_t total_duration = 0;
@@ -132,6 +134,7 @@ static auto MakeExpandedPreparationInput() -> ResourcePreparation::Input
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(uint8_t {2});
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
     for (uint8_t direction_index = 0; direction_index < 2; direction_index++) {
         writer.write<uint16_t>(frame_count);
@@ -334,8 +337,9 @@ TEST_CASE("ResourcePreparationDistinguishesMalformedMissingAndBudgetDecline", "[
         expected_diagnostic = "Sprite frame pixel data is truncated";
         break;
     case 2:
-        malformed.Bytes[25] = 1;
-        malformed.Bytes[26] = malformed.Bytes[27] = 0;
+        // Turns the first frame into a reference to frame 0, which nothing has decoded yet
+        malformed.Bytes[27] = 1;
+        malformed.Bytes[28] = malformed.Bytes[29] = 0;
         expected_diagnostic = "Sprite frame reference points outside previously decoded frames";
         break;
     case 3: {
@@ -655,13 +659,14 @@ TEST_CASE("ResourcePreparationCapacityOracleAndDriftFallback", "[resource-prepar
     CHECK(lane.GetDiagnostics().ReservedBytes == 0);
 }
 
-TEST_CASE("SpriteResourceEstimateBoundsTruncatedAndPartialV3Records", "[resource-preparation]")
+TEST_CASE("SpriteResourceEstimateBoundsTruncatedAndPartialRecords", "[resource-preparation]")
 {
     vector<uint8_t> metadata_only;
     data_writer writer {metadata_only};
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
     writer.write<uint8_t>(uint8_t {2});
+    writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {65535});
     writer.write<uint32_t>(uint32_t {2621400});
 
@@ -852,6 +857,7 @@ static auto MakePreparationMapResources(shared_ptr<PreparationReadObservation> o
     BakerClientEngine compiler {compiler_resources};
     auto source = safe_alloc::make_unique<PreparationMapSource>(std::move(observation));
     source->AddFile("Metadata.fometa-client", metadata);
+    source->AddFile(FontDefaults::Default, BakerTests::MakeDefaultTestFont());
 #if FO_ANGELSCRIPT_SCRIPTING
     source->AddFile("Preparation.fos-bin-client", BakerTests::CompileInlineScripts(&compiler, "PreparationScripts", {{"Scripts/Preparation.fos", "void PreparationEntry() {}"}}, [](string_view message) { FAIL(message); }));
 #endif
@@ -933,6 +939,13 @@ static auto ReadPreparationAtlasPixel(ptr<const Sprite> sprite) -> ucolor
     return pixels[0];
 }
 
+// A load without a deadline reads every static record in one step
+static void LoadPreparationStaticData(MapView& map)
+{
+    map.StartStaticDataLoading();
+    REQUIRE(map.ContinueStaticDataLoading(std::nullopt));
+}
+
 TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutDrain", "[resource-preparation]")
 {
     STATIC_REQUIRE(details::function_target_fits_inline<decltype(&ReadSpriteResource)>);
@@ -952,7 +965,7 @@ TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutD
     WorkScheduler scheduler {"preparation-recovery", 1};
     auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
-    ResourceManager assets {&resources, &sprites, &scheduler, [gate](const_span<uint8_t> bytes) mutable {
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [gate](const_span<uint8_t> bytes) mutable {
                                 gate->Enter();
                                 return ReadSpriteResource(bytes);
                             }};
@@ -1007,7 +1020,7 @@ TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutD
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds {10};
 
     while (!sentinel && std::chrono::steady_clock::now() < deadline) {
-        sentinel = scheduler.TrySubmitBackground(sentinel_group, []() {});
+        sentinel = scheduler.TrySubmitBackground(sentinel_group, []() { });
         std::this_thread::yield();
     }
 
@@ -1062,7 +1075,7 @@ TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "
     WorkScheduler scheduler {"preparation-budget", 1};
     auto decode_observation = safe_alloc::make_shared<PreparationDecodeObservation>();
     SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
-    ResourceManager assets {&resources, &sprites, &scheduler, [decode_observation](const_span<uint8_t> bytes) mutable {
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [decode_observation](const_span<uint8_t> bytes) mutable {
                                 decode_observation->Calls.fetch_add(1);
 
                                 if (std::this_thread::get_id() != decode_observation->Owner) {
@@ -1187,110 +1200,113 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
         }
     }
 
-    ClientEngineTests::CheckMinimalClientDiagnostics([&] {
-        GlobalSettings settings {false};
-        settings.SetupDefaultSettings();
-        settings.ApplyAutoSettings({});
-        BakerTests::ApplySelfContainedClientSettings(settings);
-        BakerTests::OverrideSetting(settings.Common.Packaged, false);
-        BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
-        BakerTests::OverrideSetting(settings.Client.Multithreading, mode != 0);
-        BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, mode == 1 ? 0 : 1);
-        auto observation = safe_alloc::make_shared<PreparationReadObservation>();
-        auto client = safe_alloc::make_refcounted<PreparationClientEngine>(&settings, MakePreparationMapResources(observation), &GetApp()->MainWindow);
-        auto shutdown = scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); });
-        auto map = safe_alloc::make_refcounted<MapView>(client, ident_t {5001}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
-        observation->Map = map;
-        auto destroy_map = scope_exit([&]() noexcept {
-            observation->Map = nullptr;
-            safe_call([&] { map->DestroySelf(); });
-        });
-
-        if (remove_corrupt_record) {
-            map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
-            REQUIRE_NOTHROW(map->LoadStaticData());
-        }
-        else {
-            CHECK_THROWS_MATCHES(map->LoadStaticData(), DataReadingException, Catch::Matchers::Predicate<DataReadingException>([](const DataReadingException& ex) { return ex.message() == "Unexpected end of buffer"; }));
-        }
-
-        auto first = map->GetItem(ident_t {101});
-        REQUIRE(first);
-        CHECK(first->GetPicMap().as_str() == "First.png");
-        CHECK(first->GetAnim()->GetOffset() == ipos32 {3, -2});
-        CHECK(ReadPreparationAtlasPixel(first->GetAnim()) == ucolor {17, 29, 43, 255});
-        CHECK_FALSE(map->GetItem(ident_t {102}));
-        CHECK(map->GetItems().size() == (remove_corrupt_record ? 2 : 1));
-        CHECK(map->GetItems()[0]->GetId() == ident_t {101});
-        CHECK_FALSE(observation->ForeignRead.load());
-        REQUIRE(observation->SpriteReads.size() == (remove_corrupt_record ? 2 : 1));
-        CHECK(observation->SpriteReads[0] == pair<string, size_t> {"First.png", 0});
-
-        if (remove_corrupt_record) {
-            auto second = map->GetItem(ident_t {103});
-            REQUIRE(second);
-            CHECK(second->GetPicMap().as_str() == "Second.png");
-            CHECK(ReadPreparationAtlasPixel(second->GetAnim()) == ucolor {201, 19, 7, 255});
-            CHECK(map->GetItems()[1]->GetId() == ident_t {103});
-            CHECK(observation->SpriteReads[1] == pair<string, size_t> {"Second.png", mode == 2 ? 0 : 1});
-        }
-
-        auto diagnostics = client->ResMngr.GetResourcePreparationDiagnostics();
-        CHECK(diagnostics.Submitted == (mode == 2 ? remove_corrupt_record ? 2 : 1 : 0));
-        CHECK(diagnostics.Consumed == diagnostics.Submitted);
-        CHECK(diagnostics.Outstanding == 0);
-        CHECK(diagnostics.ReservedBytes == 0);
-
-        if (mode == 2 && remove_corrupt_record) {
-            hstring third_path = client->Hashes.to_hashed_string("Third.png");
-            REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
-            REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
-            client->ResMngr.DrainPreparedSpriteResources();
-            auto held = client->ResMngr.GetResourcePreparationDiagnostics();
-            REQUIRE(held.Outstanding == 1);
-            size_t reads_before_warm = observation->SpriteReads.size();
-            auto warm_map = safe_alloc::make_refcounted<MapView>(client, ident_t {5002}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
-            observation->Map = warm_map;
-            auto destroy_warm_map = scope_exit([&]() noexcept {
-                observation->Map = map;
-                safe_call([&] { warm_map->DestroySelf(); });
+    ClientEngineTests::CheckMinimalClientDiagnostics(
+        [&] {
+            GlobalSettings settings {false};
+            settings.SetupDefaultSettings();
+            settings.ApplyAutoSettings({});
+            BakerTests::ApplySelfContainedClientSettings(settings);
+            BakerTests::OverrideSetting(settings.Common.Packaged, false);
+            BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+            BakerTests::OverrideSetting(settings.Client.Multithreading, mode != 0);
+            BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, mode == 1 ? 0 : 1);
+            auto observation = safe_alloc::make_shared<PreparationReadObservation>();
+            auto client = safe_alloc::make_refcounted<PreparationClientEngine>(&settings, MakePreparationMapResources(observation), &GetApp()->MainWindow);
+            auto shutdown = scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); });
+            auto map = safe_alloc::make_refcounted<MapView>(client, ident_t {5001}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
+            observation->Map = map;
+            auto destroy_map = scope_exit([&]() noexcept {
+                observation->Map = nullptr;
+                safe_call([&] { map->DestroySelf(); });
             });
-            warm_map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
-            REQUIRE_NOTHROW(warm_map->LoadStaticData());
-            REQUIRE(warm_map->GetItem(ident_t {103}));
-            CHECK(ReadPreparationAtlasPixel(warm_map->GetItem(ident_t {103})->GetAnim()) == ucolor {201, 19, 7, 255});
-            CHECK(observation->SpriteReads.size() == reads_before_warm);
-            auto after_warm = client->ResMngr.GetResourcePreparationDiagnostics();
-            CHECK(after_warm.Submitted == held.Submitted);
-            CHECK(after_warm.Consumed == held.Consumed);
-            CHECK(after_warm.Outstanding == 1);
-            CHECK(after_warm.ReservedBytes == held.ReservedBytes);
-            auto third = client->ResMngr.LoadSprite(third_path, AtlasType::MapSprites);
-            REQUIRE(third);
-            CHECK(ReadPreparationAtlasPixel(third.as_ptr()) == ucolor {77, 81, 99, 255});
-            CHECK(observation->SpriteReads.size() == reads_before_warm);
 
-            hstring fourth_path = client->Hashes.to_hashed_string("Fourth.png");
-            REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
-            client->ResMngr.DrainPreparedSpriteResources();
-            bool cancelled_before_event = false;
-            Entity::EventCallbackData observer;
-            observer.Callback = [&](FuncCallData&) {
-                cancelled_before_event = client->ResMngr.GetResourcePreparationDiagnostics().Outstanding == 0;
-                return Entity::EventResult::ContinueChain;
-            };
-            observer.SubscriptionPtr = 1;
-            client->OnMapUnload.Subscribe(std::move(observer));
-            auto unsubscribe = scope_exit([&]() noexcept { client->OnMapUnload.Unsubscribe(1); });
-            client->UnloadMap();
-            CHECK(cancelled_before_event);
-            REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
-            client->ResMngr.DrainPreparedSpriteResources();
-            auto fourth = client->ResMngr.LoadSprite(fourth_path, AtlasType::MapSprites);
-            REQUIRE(fourth);
-            CHECK(ReadPreparationAtlasPixel(fourth.as_ptr()) == ucolor {8, 27, 66, 255});
-        }
-    }, false, ClientEngineTests::MinimalClientEffects::Missing);
+            if (remove_corrupt_record) {
+                map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
+                REQUIRE_NOTHROW(LoadPreparationStaticData(*map));
+            }
+            else {
+                map->StartStaticDataLoading();
+                CHECK_THROWS_MATCHES(map->ContinueStaticDataLoading(std::nullopt), DataReadingException, Catch::Matchers::Predicate<DataReadingException>([](const DataReadingException& ex) { return ex.message() == "Unexpected end of buffer"; }));
+            }
+
+            auto first = map->GetItem(ident_t {101});
+            REQUIRE(first);
+            CHECK(first->GetPicMap().as_str() == "First.png");
+            CHECK(first->GetAnim()->GetOffset() == ipos32 {3, -2});
+            CHECK(ReadPreparationAtlasPixel(first->GetAnim()) == ucolor {17, 29, 43, 255});
+            CHECK_FALSE(map->GetItem(ident_t {102}));
+            CHECK(map->GetItems().size() == (remove_corrupt_record ? 2 : 1));
+            CHECK(map->GetItems()[0]->GetId() == ident_t {101});
+            CHECK_FALSE(observation->ForeignRead.load());
+            REQUIRE(observation->SpriteReads.size() == (remove_corrupt_record ? 2 : 1));
+            CHECK(observation->SpriteReads[0] == pair<string, size_t> {"First.png", 0});
+
+            if (remove_corrupt_record) {
+                auto second = map->GetItem(ident_t {103});
+                REQUIRE(second);
+                CHECK(second->GetPicMap().as_str() == "Second.png");
+                CHECK(ReadPreparationAtlasPixel(second->GetAnim()) == ucolor {201, 19, 7, 255});
+                CHECK(map->GetItems()[1]->GetId() == ident_t {103});
+                CHECK(observation->SpriteReads[1] == pair<string, size_t> {"Second.png", mode == 2 ? 0 : 1});
+            }
+
+            auto diagnostics = client->ResMngr.GetResourcePreparationDiagnostics();
+            CHECK(diagnostics.Submitted == (mode == 2 ? remove_corrupt_record ? 2 : 1 : 0));
+            CHECK(diagnostics.Consumed == diagnostics.Submitted);
+            CHECK(diagnostics.Outstanding == 0);
+            CHECK(diagnostics.ReservedBytes == 0);
+
+            if (mode == 2 && remove_corrupt_record) {
+                hstring third_path = client->Hashes.to_hashed_string("Third.png");
+                REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
+                REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
+                client->ResMngr.DrainPreparedSpriteResources();
+                auto held = client->ResMngr.GetResourcePreparationDiagnostics();
+                REQUIRE(held.Outstanding == 1);
+                size_t reads_before_warm = observation->SpriteReads.size();
+                auto warm_map = safe_alloc::make_refcounted<MapView>(client, ident_t {5002}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
+                observation->Map = warm_map;
+                auto destroy_warm_map = scope_exit([&]() noexcept {
+                    observation->Map = map;
+                    safe_call([&] { warm_map->DestroySelf(); });
+                });
+                warm_map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
+                REQUIRE_NOTHROW(LoadPreparationStaticData(*warm_map));
+                REQUIRE(warm_map->GetItem(ident_t {103}));
+                CHECK(ReadPreparationAtlasPixel(warm_map->GetItem(ident_t {103})->GetAnim()) == ucolor {201, 19, 7, 255});
+                CHECK(observation->SpriteReads.size() == reads_before_warm);
+                auto after_warm = client->ResMngr.GetResourcePreparationDiagnostics();
+                CHECK(after_warm.Submitted == held.Submitted);
+                CHECK(after_warm.Consumed == held.Consumed);
+                CHECK(after_warm.Outstanding == 1);
+                CHECK(after_warm.ReservedBytes == held.ReservedBytes);
+                auto third = client->ResMngr.LoadSprite(third_path, AtlasType::MapSprites);
+                REQUIRE(third);
+                CHECK(ReadPreparationAtlasPixel(third.as_ptr()) == ucolor {77, 81, 99, 255});
+                CHECK(observation->SpriteReads.size() == reads_before_warm);
+
+                hstring fourth_path = client->Hashes.to_hashed_string("Fourth.png");
+                REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
+                client->ResMngr.DrainPreparedSpriteResources();
+                bool cancelled_before_event = false;
+                Entity::EventCallbackData observer;
+                observer.Callback = [&](FuncCallData&) {
+                    cancelled_before_event = client->ResMngr.GetResourcePreparationDiagnostics().Outstanding == 0;
+                    return Entity::EventResult::ContinueChain;
+                };
+                observer.SubscriptionPtr = 1;
+                client->OnMapUnload.Subscribe(std::move(observer));
+                auto unsubscribe = scope_exit([&]() noexcept { client->OnMapUnload.Unsubscribe(1); });
+                client->UnloadMap(false);
+                CHECK(cancelled_before_event);
+                REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
+                client->ResMngr.DrainPreparedSpriteResources();
+                auto fourth = client->ResMngr.LoadSprite(fourth_path, AtlasType::MapSprites);
+                REQUIRE(fourth);
+                CHECK(ReadPreparationAtlasPixel(fourth.as_ptr()) == ucolor {8, 27, 66, 255});
+            }
+        },
+        false, ClientEngineTests::MinimalClientEffects::Missing);
 }
 
 FO_END_NAMESPACE

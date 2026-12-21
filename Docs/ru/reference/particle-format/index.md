@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-particle-format-index","locale":"ru","source_path":"Docs/en/reference/particle-format/index.md","source_sha256":"b1156c33fd278f579ec3d75d32bdd5d4253ecdd00e312db393d46cfca5412922"} -->
+<!-- docs-translation: {"document_id":"generated-particle-format-index","locale":"ru","source_path":"Docs/en/reference/particle-format/index.md","source_sha256":"131cf8f1f7f5f2305a8424e26ed8ed7e89365b568752ce33461f48afef1b1e11"} -->
 
 # Сгенерированный справочник форматов частиц
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | SPARK и Effekseer являются независимыми необязательными backend-ами. Подключаемые проекты должны закреплять ревизию Engine и явно включать, проверять и поддерживать поставляемые ими форматы. |
 | Исходный манифест | <code>BuildTools/ParticleFormatInterface.json</code> |
-| Дайджест контракта | <code>22b5ef6c67ed46a7a6f66fe912d3c5a391c29e9b0b3dd4beb61c117fa46e35ca</code> |
+| Дайджест контракта | <code>4624bde536521f1dd7979431e5aac4b9423fbe9f4fbf1fb8e32f0362cb45ff92</code> |
 | Авторские расширения | <code>spark</code>, <code>efkproj</code> |
 | Расширения runtime | <code>spk</code>, <code>efk</code> |
 | Сторона runtime | <code>client</code> |

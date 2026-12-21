@@ -34,6 +34,9 @@ Continue with the [canonical reference](../../en/reference/text-format/runtime.m
 <a id="entry-text-format-runtime-server-boundary-2b4580120e"></a>
 - [`entry-text-format-runtime-server-boundary-2b4580120e`](../../en/reference/text-format/runtime.md#entry-text-format-runtime-server-boundary-2b4580120e)
 
+<a id="entry-text-format-runtime-server-text-delivery-78ffc2d4d4"></a>
+- [`entry-text-format-runtime-server-text-delivery-78ffc2d4d4`](../../en/reference/text-format/runtime.md#entry-text-format-runtime-server-text-delivery-78ffc2d4d4)
+
 ## Renderer-owned inline tags
 
 Continue with the [canonical reference](../../en/reference/text-format/runtime.md).

@@ -13,9 +13,6 @@
 
 FO_BEGIN_NAMESPACE
 
-auto CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) -> CritterVisibilityMode;
-auto CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) -> bool;
-
 static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
 {
     GlobalSettings settings {false};
@@ -107,7 +104,7 @@ static auto MakeServerEntityLifetimeOwners(ptr<ServerEngine> server, ptr<StaticM
     entities.emplace_back(safe_alloc::make_refcounted<Location>(server, ident_t {4}, location_proto));
 
     auto network {NetworkServer::CreateDummyConnection(server->Settings)};
-    auto connection {safe_alloc::make_unique<ServerConnection>(server->Settings, std::move(network), BakerTests::MakeTestChannelIdentity())};
+    auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, std::move(network), BakerTests::MakeTestChannelIdentity())};
     entities.emplace_back(safe_alloc::make_refcounted<Player>(server, ident_t {5}, std::move(connection)));
     return entities;
 }
@@ -208,7 +205,7 @@ TEST_CASE("ServerMapGridSelectionPreservesFieldBehavior", "[server][map][grid]")
         }
 
         mpos entity_hex {side * 2 + 1, side * 2 + 1};
-        auto item {server->ItemMngr.CreateItemOnHex(map, entity_hex, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+        auto item {server->ItemMngr.CreateItemOnHex(map, entity_hex, mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
         CHECK(map->GetItem(item->GetId()) == item);
         CHECK(map->GetItemsOnHex(entity_hex).size() == 1);
         CHECK_FALSE(other_map->GetItem(item->GetId()));
@@ -332,7 +329,7 @@ static void MeasureServerMapGridMemory(string_view grid_type)
 
         for (auto map : maps) {
             for (int32_t index {0}; index < items_per_map; index++) {
-                auto item {server->ItemMngr.CreateItemOnHex(map, hex_for_index(index), server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+                auto item {server->ItemMngr.CreateItemOnHex(map, hex_for_index(index), mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
                 item->SetNoBlock(true);
                 item->SetShootThru(true);
             }
@@ -564,7 +561,7 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
                     }
                 }
                 for (mpos hex : item_hexes) {
-                    auto item {server->ItemMngr.CreateItemOnHex(map, hex, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+                    auto item {server->ItemMngr.CreateItemOnHex(map, hex, mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
                     item->SetNoBlock(true);
                     item->SetShootThru(true);
                 }
@@ -1388,6 +1385,34 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
     CHECK_FALSE(took_map.load());
 }
 
+TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][observation][native]")
+{
+    ServerHooks hooks {};
+    CHECK_FALSE(hooks.HasAllVisibilityHooks());
+
+    string_view missing {GENERATE("", "CritterVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
+    CAPTURE(missing);
+
+    if (missing != "CritterVisibility") {
+        hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ItemVisibility") {
+        hooks.SetItemVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; });
+    }
+    if (missing != "ViewMapCritterVisibility") {
+        hooks.SetViewMapCritterVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "ViewMapItemVisibility") {
+        hooks.SetViewMapItemVisibility("Test", [](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; });
+    }
+
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+
+    hooks.Seal();
+    CHECK_THROWS_AS(hooks.SetItemVisibility("Late", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return false; }), ServerHooksException);
+    CHECK(hooks.HasAllVisibilityHooks() == missing.empty());
+}
+
 TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
@@ -1403,9 +1428,9 @@ TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
         ptr<Map> map {owners[2].dyn_cast<Map>()};
         ptr<Player> full {owners[4].dyn_cast<Player>()};
         auto network {NetworkServer::CreateDummyConnection(server->Settings)};
-        auto connection {safe_alloc::make_unique<ServerConnection>(server->Settings, std::move(network), BakerTests::MakeTestChannelIdentity())};
+        auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, std::move(network), BakerTests::MakeTestChannelIdentity())};
         auto bounded {safe_alloc::make_refcounted<Player>(server, ident_t {6}, std::move(connection))};
-        auto second {safe_alloc::make_refcounted<Player>(server, ident_t {7}, safe_alloc::make_unique<ServerConnection>(server->Settings, NetworkServer::CreateDummyConnection(server->Settings), BakerTests::MakeTestChannelIdentity()))};
+        auto second {safe_alloc::make_refcounted<Player>(server, ident_t {7}, safe_alloc::make_shared<ServerConnection>(server->Settings, NetworkServer::CreateDummyConnection(server->Settings), BakerTests::MakeTestChannelIdentity()))};
         SyncContext ctx {};
         ctx.Activate();
         auto release {scope_exit([&ctx]() noexcept {
@@ -1417,7 +1442,7 @@ TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
         ctx.SyncEntities(roots);
         cr->SetHex(mpos {10, 10});
         map->AddCritter(cr);
-        map->AddItem(item, mpos {10, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         auto clear {scope_exit([&]() noexcept {
             safe_call([&] {
                 full->ResetViewMap();
@@ -1480,8 +1505,8 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_map};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(2);
         observer->SetHex(mpos {0, 0});
         ipos32 subject_hex {10, 10};
@@ -1493,7 +1518,7 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         mpos subject_pos {map->GetSize().from_raw_pos(subject_hex)};
         target->SetHex(subject_pos);
         map->AddCritter(target);
-        map->AddItem(item, subject_pos, nullptr);
+        map->AddItem(item, subject_pos, mdir {}, nullptr);
         auto clear {scope_exit([&]() noexcept {
             safe_call([&] {
                 player->ResetViewMap();
@@ -1504,19 +1529,19 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         })};
 
         player->SetViewMap(map, mpos {10, 10}, 5, observer);
-        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == CheckViewMapCritterVisibilityHook(server, map, observer, mpos {10, 10}, target));
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == server->Hooks.CheckViewMapCritterVisibility(map, observer, mpos {10, 10}, target));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
 
         observer->SetLookDistance(4);
         player->RefreshViewMapVisibility(map);
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
         item->SetHidden(true);
         map->RefreshAreaSpectators(item);
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, observer, mpos {10, 10}, item));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
 
         player->SetViewMap(map, mpos {10, 10}, 5, map);
-        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == CheckViewMapCritterVisibilityHook(server, map, map, mpos {10, 10}, target));
-        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == CheckViewMapItemVisibilityHook(server, map, map, mpos {10, 10}, item));
+        CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == server->Hooks.CheckViewMapCritterVisibility(map, map, mpos {10, 10}, target));
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, map, mpos {10, 10}, item));
 
         player->SetViewMap(map, mpos {10, 10}, 5, nullptr);
         CHECK(map->IsSpectatorEntityVisible(player->GetId(), target->GetId()));
@@ -1564,10 +1589,10 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
-        map->AddItem(item, mpos {10, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 3, observer);
 
         sync.Sync(map);
@@ -1642,8 +1667,8 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, observer};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
         target->SetHex(mpos {10, 10});
         map->AddCritter(target);
@@ -1662,7 +1687,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         sync.Sync(map);
         map->RefreshAreaSpectators(target);
         CHECK(map->GetSpectatorPlayersForSend(target->GetId(), target->GetHex()).empty());
-        target->SetCondition(CritterCondition::Dead);
+        target->ChangeDir(mdir {60});
         server->ScheduleDelayedCallback(timespan::zero, [drained]() mutable FO_DEFERRED { drained->store(true); });
     })};
     REQUIRE(prepared);
@@ -1697,8 +1722,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
             CHECK(input.Read<hstring>(server->Hashes) == target->GetProtoId());
             CHECK(input.Read<mpos>() == mpos {11, 10});
             (void)input.Read<decltype(target->GetHexOffset())>();
-            (void)input.Read<mdir>();
-            CHECK(input.Read<CritterCondition>() == CritterCondition::Dead);
+            CHECK(input.Read<mdir>() == mdir {60});
         }
 
         player->ResetViewMap();
@@ -1731,15 +1755,15 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_item};
         sync.GetContext().SyncEntities(roots);
-        observer->GetRawGlobalMapGroup() = safe_alloc::make_shared<GlobalMapGroup>();
-        observer->GetRawGlobalMapGroup()->AddMember(observer);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
         target->SetHex(mpos {10, 12});
         item->SetNoBlock(false);
         other_item->SetNoBlock(false);
         map->AddCritter(target);
-        map->AddItem(item, mpos {10, 10}, nullptr);
-        map->AddItem(other_item, mpos {11, 10}, nullptr);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
+        map->AddItem(other_item, mpos {11, 10}, mdir {60}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 5, observer);
         REQUIRE(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
         REQUIRE(map->IsSpectatorEntityVisible(player->GetId(), other_item->GetId()));
@@ -1786,6 +1810,9 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
             REQUIRE(input.NeedProcess());
             CHECK(input.ReadMsg() == NetMessage::AddItemOnMap);
             (void)input.Read<mpos>();
+
+            // The placement direction travels explicitly, because the item property is not synchronized
+            CHECK(input.Read<mdir>() == (expected_id == other_item->GetId() ? mdir {60} : mdir {}));
             CHECK(input.Read<ident_t>() == expected_id);
             (void)input.Read<hstring>(server->Hashes);
             vector<vector<uint8_t>> data {};

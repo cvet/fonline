@@ -27,6 +27,7 @@ integration, but it is not yet a versioned production media subsystem:
 - decoding and YCbCr-to-RGBA conversion run on the client CPU;
 - the Ogg container's audio is not decoded;
 - there is no focused native video decoder, rendering, queue, or loop fixture;
+  `Test_VideoClip.cpp` checks only the rejection of malformed Ogg input;
 - there is no built-in subtitle, accessibility, aspect-fit, streaming, or
   cinematic-state layer.
 
@@ -92,6 +93,10 @@ Treat that command as an authoring example, not a compatibility proof. Inspect
 the produced stream, bake its exact bytes, and run it in every supported client.
 Choose dimensions and frame rate from measured platform budgets. Avoid assuming
 that another codec in an Ogg container will work.
+
+Keep the file to at most ten logical streams. The decoder has a fixed table of
+ten stream states and rejects a further beginning-of-stream page; while headers
+are read, that rejection fails the clip with `Decode header packet failed`.
 
 The video path does not decode audio from the container. Export sound
 separately in a format accepted by [Audio Resources and Playback](audio.md).
@@ -276,7 +281,8 @@ Then validate each representative asset in a visible client:
 9. For looped playback, observe several complete cycles.
 10. Repeat on every native, web, Android, and mapper target the project claims.
 
-There is currently no focused native video fixture. Source-backed checks keep
+Apart from the malformed-input checks in `Test_VideoClip.cpp`, there is no
+focused native video fixture. Source-backed checks keep
 the documentation honest; they do not replace player-visible evidence.
 
 ## Project boundary

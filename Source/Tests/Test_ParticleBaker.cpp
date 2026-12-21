@@ -62,11 +62,7 @@ TEST_CASE("ParticleBaker preserves Effekseer model dependency names", "[particle
         usage.AddReference("Particles/Nested/Dependency.efk", "Particle dependency fixture");
 
         string manifest;
-        REQUIRE_NOTHROW(manifest = usage.CreateManifest("build", "config", true,
-            [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); },
-            [&](const ResourceOutput& output) {
-                return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {};
-            }));
+        REQUIRE_NOTHROW(manifest = usage.CreateManifest("build", "config", true, [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); }, [&](const ResourceOutput& output) { return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {}; }));
 
         nlohmann::json parsed = nlohmann::json::parse(manifest);
         CHECK(parsed.at("Packs").at("Visual") == nlohmann::json::array({"Particles/Nested/Dependency.efk", model_path}));
@@ -111,11 +107,7 @@ TEST_CASE("ParticleBaker requires full Effekseer model provider identity", "[par
         usage.AddReference(descriptor_path, "Particle dependency fixture");
 
         string manifest;
-        REQUIRE_NOTHROW(manifest = usage.CreateManifest("build", "config", true,
-            [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); },
-            [&](const ResourceOutput& output) {
-                return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {};
-            }));
+        REQUIRE_NOTHROW(manifest = usage.CreateManifest("build", "config", true, [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); }, [&](const ResourceOutput& output) { return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {}; }));
 
         nlohmann::json parsed = nlohmann::json::parse(manifest);
         CHECK(parsed.at("Packs").at("Visual") == nlohmann::json::array({descriptor_path, full_model_path}));
@@ -137,11 +129,7 @@ TEST_CASE("ParticleBaker requires full Effekseer model provider identity", "[par
         usage.RegisterOutput("Visual", alias_model_path, "RawCopy", BakingOutputKind::Resource);
         usage.AddReference(descriptor_path, "Particle dependency fixture");
 
-        CHECK_THROWS_WITH(usage.CreateManifest("build", "config", true,
-            [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); },
-            [&](const ResourceOutput& output) {
-                return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {};
-            }), Catch::Matchers::ContainsSubstring("Referenced resource has no baked output"));
+        CHECK_THROWS_WITH(usage.CreateManifest("build", "config", true, [&](const ResourceOutput& output) { return rig.BakedFiles.IsFileExists(output.Path); }, [&](const ResourceOutput& output) { return output.Baker == "Particle" ? dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), output.Path) : vector<string> {}; }), Catch::Matchers::ContainsSubstring("Referenced resource has no baked output"));
     }
 }
 
@@ -1748,7 +1736,6 @@ Bakers = Particle
 #endif
 }
 
-
 #if FO_SPARK_PARTICLES
 TEST_CASE("SPARK clone initialization baseline", "[particle][spark][.cpu-baseline]")
 {
@@ -1765,13 +1752,11 @@ TEST_CASE("SPARK clone initialization baseline", "[particle][spark][.cpu-baselin
     REQUIRE(&emitter->getZone()->getContext() == &context);
 
     // Captured before destination-context copying existed. Constructor draws belong to the backend stream,
-    // so the same requested system seed deliberately does not make these three emission schedules identical.
+    // so the same requested system seed deliberately does not make these three emission schedules identical
     constexpr array<uint32_t, 4> context_seeds {277396911U, 237697967U, 1772333975U, 1981022945U};
     constexpr array<int32_t, 3> initial_tanks {8, 11, 11};
     constexpr array<array<size_t, 6>, 3> particle_counts {{{0, 0, 1, 3, 3, 5}, {0, 0, 1, 3, 3, 6}, {0, 1, 2, 4, 4, 5}}};
-    constexpr array<array<uint32_t, 6>, 3> system_seeds {{{977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1008878176U},
-        {977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1668491683U},
-        {977U, 1100411457U, 217280010U, 538649845U, 538649845U, 1668491683U}}};
+    constexpr array<array<uint32_t, 6>, 3> system_seeds {{{977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1008878176U}, {977U, 977U, 1100411457U, 1982395933U, 1982395933U, 1668491683U}, {977U, 1100411457U, 217280010U, 538649845U, 538649845U, 1668491683U}}};
 
     for (size_t recreate = 0; recreate < 3; recreate++) {
         uint32_t before_copy = context.getRandomSeed();
@@ -1800,10 +1785,7 @@ TEST_CASE("SPARK clone initialization baseline", "[particle][spark][.cpu-baselin
 
             for (size_t index = 0; index < system->getGroup(0)->getNbParticles(); index++) {
                 auto particle = system->getGroup(0)->getParticle(index);
-                logging::write("SPARKSTATE index={} pos=({},{},{}) vel=({},{},{}) age={} life={} rgba={}", index,
-                    particle.position().x, particle.position().y, particle.position().z,
-                    particle.velocity().x, particle.velocity().y, particle.velocity().z,
-                    particle.getAge(), particle.getLifeTime(), particle.getColor().getRGBA());
+                logging::write("SPARKSTATE index={} pos=({},{},{}) vel=({},{},{}) age={} life={} rgba={}", index, particle.position().x, particle.position().y, particle.position().z, particle.velocity().x, particle.velocity().y, particle.velocity().z, particle.getAge(), particle.getLifeTime(), particle.getColor().getRGBA());
             }
 
             step++;
@@ -1903,8 +1885,7 @@ TEST_CASE("SPARK decoded graph census", "[.census]")
             class_list += strex("{};", name);
         }
 
-        logging::write("SPARKCENSUS path=Particles/{} nodes={} aliases={} cycles={} unbound={} maximumParticles={} classes={}", relative,
-            visited.size(), aliases, cycles, unbound, maximum_particles, class_list);
+        logging::write("SPARKCENSUS path=Particles/{} nodes={} aliases={} cycles={} unbound={} maximumParticles={} classes={}", relative, visited.size(), aliases, cycles, unbound, maximum_particles, class_list);
         walked++;
     }
 

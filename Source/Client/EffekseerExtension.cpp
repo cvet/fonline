@@ -3,24 +3,23 @@
 
 #include "EffekseerExtension.h"
 
-#include "ResourceDefaults.h"
-
 #if FO_EFFEKSEER_PARTICLES
 
 #include "Application.h"
 #include "EffectManager.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 #include "WorkScheduler.h"
 
 FO_DISABLE_WARNINGS_PUSH()
 #include "Effekseer.h"
 #include "Effekseer/Effekseer.EffectImplemented.h"
+#include "Effekseer/Effekseer.EffectNodeModel.h"
+#include "Effekseer/Effekseer.EffectNodeRibbon.h"
+#include "Effekseer/Effekseer.EffectNodeRing.h"
 #include "Effekseer/Effekseer.EffectNodeRoot.h"
 #include "Effekseer/Effekseer.EffectNodeSprite.h"
-#include "Effekseer/Effekseer.EffectNodeRing.h"
-#include "Effekseer/Effekseer.EffectNodeRibbon.h"
 #include "Effekseer/Effekseer.EffectNodeTrack.h"
-#include "Effekseer/Effekseer.EffectNodeModel.h"
 #include "Effekseer/Effekseer.ManagerImplemented.h"
 FO_DISABLE_WARNINGS_POP()
 
@@ -412,6 +411,7 @@ struct EffekseerParticleRuntimeSystem::Impl
     vec3 BakedPositionMax {};
     float32_t BakedBillboardRadius {};
     vec3 BaseOffset {};
+    vec3 ExternalVelocity {};
     bool HasBaseMatrix {};
     bool RebasePending {};
     mutable optional<ParticleBounds3D> LiveBounds {};
@@ -446,7 +446,7 @@ public:
     void Fail(string_view reason)
     {
         if (_currentSystem) {
-            FailEffekseerSystem(_currentSystem.as_ptr(), reason);
+            FailEffekseerSystem(_currentSystem, reason);
         }
     }
 
@@ -944,7 +944,7 @@ static auto ResolveEffekseerNodeTexture(ptr<EffekseerParticleRuntimeSystem::Impl
         return std::nullopt;
     }
 
-    ptr<RenderTexture> render_texture {texture->RenderTextureRef.as_ptr()};
+    ptr<RenderTexture> render_texture {texture->RenderTextureRef};
 
     return EffekseerNodeTexture {.Texture = render_texture, .AtlasRect = texture->AtlasRect, .PointSampled = filter == Effekseer::TextureFilterType::Nearest && render_texture->LinearFiltered};
 }
@@ -1140,7 +1140,7 @@ public:
             StableSortSnapshotsByCameraDepth(_instances, true);
         }
 
-        Render(_binding->GetCurrentSystem().as_ptr());
+        Render(_binding->GetCurrentSystem());
         _instances.clear();
         _node.reset();
         _declaredInstanceCount = 0;
@@ -1225,7 +1225,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -1330,7 +1330,7 @@ private:
         _distortionDrawBuffer->IndCount = index_count;
         _distortionDrawBuffer->Upload(EffectUsage::Model, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -1529,7 +1529,7 @@ public:
             StableSortSnapshotsByCameraDepth(_instances, true);
         }
 
-        Render(_binding->GetCurrentSystem().as_ptr());
+        Render(_binding->GetCurrentSystem());
         ResetState();
     }
 
@@ -1712,7 +1712,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -2050,7 +2050,7 @@ private:
         _drawBuffer->IndCount = index_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, index_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = CullModeType::None;
@@ -2184,7 +2184,7 @@ public:
 
         // A band needs two instances to span a segment; a shorter group draws nothing, exactly as upstream leaves it
         if (_binding->GetCurrentSystem() && _node && !_binding->GetCurrentSystem()->Failed && _chain.size() >= 2) {
-            _geometry.Draw(_binding->GetCurrentSystem().as_ptr(), *_node, _chain, _declaredInstanceCount);
+            _geometry.Draw(_binding->GetCurrentSystem(), *_node, _chain, _declaredInstanceCount);
         }
 
         ResetGroup();
@@ -2381,7 +2381,7 @@ public:
         ignore_unused(parameter, count, user_data);
 
         if (_binding->GetCurrentSystem() && _node && !_binding->GetCurrentSystem()->Failed && _instances.size() >= 2) {
-            _geometry.Draw(_binding->GetCurrentSystem().as_ptr(), *_node, MakeWidthChain(), _declaredInstanceCount);
+            _geometry.Draw(_binding->GetCurrentSystem(), *_node, MakeWidthChain(), _declaredInstanceCount);
         }
 
         ResetGroup();
@@ -2610,7 +2610,7 @@ public:
             return;
         }
         if (!_instances.empty()) {
-            Render(_binding->GetCurrentSystem().as_ptr());
+            Render(_binding->GetCurrentSystem());
         }
 
         ResetState();
@@ -2758,7 +2758,7 @@ private:
         _drawBuffer->IndCount = vertex_count;
         _drawBuffer->Upload(EffectUsage::QuadSprite, vertex_count, vertex_count);
 
-        ptr<RenderEffect> effect {render_state->Effect.as_ptr()};
+        ptr<RenderEffect> effect {render_state->Effect};
         effect->DisableBlending = render_state->DisableBlending;
         effect->DepthVariant = render_state->DepthVariant;
         effect->CullMode = _node->CullMode;
@@ -2928,9 +2928,7 @@ static auto IsEffekseerCpuNodeSafe(ptr<Effekseer::EffectNode> node) -> bool
     const auto& runtime_node {*node};
     const auto& type {typeid(runtime_node)};
 
-    if (type != typeid(Effekseer::EffectNodeRoot) && type != typeid(Effekseer::EffectNodeImplemented) &&
-        type != typeid(Effekseer::EffectNodeSprite) && type != typeid(Effekseer::EffectNodeRing) &&
-        type != typeid(Effekseer::EffectNodeRibbon) && type != typeid(Effekseer::EffectNodeTrack) && type != typeid(Effekseer::EffectNodeModel)) {
+    if (type != typeid(Effekseer::EffectNodeRoot) && type != typeid(Effekseer::EffectNodeImplemented) && type != typeid(Effekseer::EffectNodeSprite) && type != typeid(Effekseer::EffectNodeRing) && type != typeid(Effekseer::EffectNodeRibbon) && type != typeid(Effekseer::EffectNodeTrack) && type != typeid(Effekseer::EffectNodeModel)) {
         return false;
     }
 
@@ -2939,8 +2937,7 @@ static auto IsEffekseerCpuNodeSafe(ptr<Effekseer::EffectNode> node) -> bool
     if (implementation.Sound.SoundType == Effekseer::ParameterSoundType_Use || implementation.GpuParticlesResource || implementation.Collisions.IsSceneCollisionWithExternal) {
         return false;
     }
-    if (implementation.GenerationLocation.type == Effekseer::ParameterGenerationLocation::TYPE_MODEL &&
-        implementation.GenerationLocation.model.Reference != Effekseer::ModelReferenceType::File) {
+    if (implementation.GenerationLocation.type == Effekseer::ParameterGenerationLocation::TYPE_MODEL && implementation.GenerationLocation.model.Reference != Effekseer::ModelReferenceType::File) {
         return false;
     }
 
@@ -3207,7 +3204,7 @@ public:
         _manager->SetModelRenderer(_modelRenderer);
     }
 
-    [[nodiscard]] auto GetBinding() noexcept -> ptr<EffekseerDrawBinding> { return _binding.as_ptr(); }
+    [[nodiscard]] auto GetBinding() noexcept -> ptr<EffekseerDrawBinding> { return _binding; }
     [[nodiscard]] auto GetManager() const noexcept -> const Effekseer::ManagerRef& { return _manager; }
     [[nodiscard]] auto GetScheduler() const noexcept -> nptr<WorkScheduler> { return _scheduler; }
     [[nodiscard]] auto GetGpuParticleFactory() const noexcept -> const Effekseer::RefPtr<DetectingGpuParticleFactory>& { return _gpuParticleFactory; }
@@ -3315,6 +3312,14 @@ static void ApplyEffekseerRootMatrix(ptr<EffekseerParticleRuntimeSystem::Impl> s
     system->RebasePending = false;
 }
 
+static void ApplyEffekseerExternalVelocity(ptr<EffekseerParticleRuntimeSystem::Impl> system)
+{
+    // Effekseer integrates in frames, so the per-second velocity becomes a per-frame step
+    vec3 per_frame {system->ExternalVelocity / EFFEKSEER_FRAMES_PER_SECOND};
+
+    system->Runtime->GetManager()->SetExternalVelocity(system->Handle, Effekseer::Vector3D {per_frame.x, per_frame.y, per_frame.z});
+}
+
 static void RetireEffekseerHandle(ptr<EffekseerParticleRuntimeSystem::Impl> system)
 {
     FO_TRACE_ZONE(Particles);
@@ -3371,7 +3376,7 @@ EffekseerParticleRuntimeSystem::EffekseerParticleRuntimeSystem(unique_ptr<Impl>&
 
 EffekseerParticleRuntimeSystem::~EffekseerParticleRuntimeSystem()
 {
-    RetireEffekseerHandle(_impl.as_ptr());
+    RetireEffekseerHandle(_impl);
 }
 
 auto EffekseerParticleRuntimeSystem::IsActive() const -> bool
@@ -3422,7 +3427,7 @@ auto EffekseerParticleRuntimeSystem::GetLiveBounds() const noexcept -> optional<
         const EffekseerLiveBoundsCollector& measured {runtime->MeasureLiveBounds(_impl->Handle, _impl->ViewProjMatrix)};
 
         if (measured.IsInvalid()) {
-            safe_call([this] { FailEffekseerSystem(_impl.as_ptr(), "live bounds contain non-finite geometry"); });
+            safe_call([this] { FailEffekseerSystem(_impl, "live bounds contain non-finite geometry"); });
             return std::nullopt;
         }
         if (measured.GetBounds()) {
@@ -3443,7 +3448,7 @@ auto EffekseerParticleRuntimeSystem::GetLiveBounds() const noexcept -> optional<
         return bounds;
     }
     catch (const std::exception&) {
-        safe_call([this] { FailEffekseerSystem(_impl.as_ptr(), "live bounds could not be measured"); });
+        safe_call([this] { FailEffekseerSystem(_impl, "live bounds could not be measured"); });
         return std::nullopt;
     }
 }
@@ -3467,10 +3472,25 @@ void EffekseerParticleRuntimeSystem::RebaseWorldParticles(vec3 delta) noexcept
     // The model caller pairs its new absolute placement with a zero-time refresh before drawing
 }
 
+void EffekseerParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
+{
+    FO_VERIFY_AND_THROW(std::isfinite(velocity.x) && std::isfinite(velocity.y) && std::isfinite(velocity.z), "Particle external velocity must be finite", velocity.x, velocity.y, velocity.z);
+
+    if (_impl->ExternalVelocity == velocity) {
+        return;
+    }
+
+    _impl->ExternalVelocity = velocity;
+
+    if (_impl->Handle >= 0 && _impl->Runtime->GetManager()->Exists(_impl->Handle)) {
+        ApplyEffekseerExternalVelocity(_impl);
+    }
+}
+
 void EffekseerParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
 {
     if (!std::isfinite(setup.LookDirectionAngle)) {
-        FailEffekseerSystem(_impl.as_ptr(), "look-direction hint is not finite");
+        FailEffekseerSystem(_impl, "look-direction hint is not finite");
         return;
     }
 
@@ -3507,7 +3527,7 @@ auto EffekseerParticleRuntimeSystem::Prewarm() -> float32_t
     _impl->LiveBoundsValid = false;
 
     if (_impl->Handle >= 0 && !_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
     if (!IsActive()) {
         return 0.0f;
@@ -3538,7 +3558,7 @@ auto EffekseerParticleRuntimeSystem::Prewarm() -> float32_t
     }
 
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
 
     return EFFEKSEER_PREWARM_SECONDS;
@@ -3548,7 +3568,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
 {
     FO_TRACE_ZONE(Particles);
 
-    RetireEffekseerHandle(_impl.as_ptr());
+    RetireEffekseerHandle(_impl);
 
     if (_impl->Failed) {
         return;
@@ -3557,7 +3577,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
     InvokeEffekseerManagerOperation([this] { _impl->Handle = _impl->Runtime->GetManager()->Play(_impl->Effect, 0.0f, 0.0f, 0.0f); });
 
     if (_impl->Handle < 0) {
-        FailEffekseerSystem(_impl.as_ptr(), "Effekseer manager failed to play the effect");
+        FailEffekseerSystem(_impl, "Effekseer manager failed to play the effect");
         return;
     }
 
@@ -3565,6 +3585,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
     int32_t resolved_seed {seed ? *seed : std::bit_cast<int32_t>(static_cast<uint32_t>(_impl->RandomGenerator.next()))};
     _impl->Runtime->GetManager()->SetAutoDrawing(_impl->Handle, false);
     _impl->Runtime->GetManager()->SetRandomSeed(_impl->Handle, resolved_seed);
+    ApplyEffekseerExternalVelocity(_impl);
     ApplyEffekseerRootMatrix(_impl);
 }
 
@@ -3586,8 +3607,7 @@ static void RetireEffekseerHandle(ptr<Effekseer::Manager> manager, int32_t& hand
     handle = -1;
 }
 
-void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& handle, const Effekseer::Matrix43& matrix,
-    float32_t delta_seconds, nptr<Effekseer::CpuUpdateExecutor> executor, Effekseer::CpuUpdateResult& result)
+void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& handle, const Effekseer::Matrix43& matrix, float32_t delta_seconds, nptr<Effekseer::CpuUpdateExecutor> executor, Effekseer::CpuUpdateResult& result)
 {
     FO_VERIFY_AND_THROW(std::isfinite(delta_seconds) && delta_seconds >= 0.0f, "Invalid Effekseer update delta", delta_seconds);
 
@@ -3601,7 +3621,7 @@ void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& han
 
     bool begun {};
     auto retire_failed_update {scope_fail([&]() noexcept {
-        // The synchronous executor has already joined before UpdateHandle can unwind into this owner scope.
+        // The synchronous executor has already joined before UpdateHandle can unwind into this owner scope
         if (begun) {
             safe_call([&] { manager->EndUpdate(); });
         }
@@ -3633,12 +3653,10 @@ public:
     {
     }
 
-    // This foreign ABI borrows the vendor's per-generation descriptors only until RunBatch has drained.
+    // This foreign ABI borrows the vendor's per-generation descriptors only until RunBatch has drained
     void Execute(size_t count, void* context, Job job) override
     {
-        _scheduler->RunBatch("particles-effekseer-cpu", count, 1, [&](size_t index) {
-            (void)job(context, index, std::this_thread::get_id() != _owner);
-        });
+        _scheduler->RunBatch("particles-effekseer-cpu", count, 1, [&](size_t index) { (void)job(context, index, std::this_thread::get_id() != _owner); });
     }
 
 private:
@@ -3663,7 +3681,7 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
         return;
     }
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
         return;
     }
 
@@ -3719,7 +3737,7 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
     }
 
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
 }
 
@@ -3755,7 +3773,7 @@ void EffekseerParticleRuntimeSystem::Draw()
     }
 
     if (_impl->Failed) {
-        RetireEffekseerHandle(_impl.as_ptr());
+        RetireEffekseerHandle(_impl);
     }
 }
 
@@ -3770,7 +3788,7 @@ EffekseerParticleRuntimeBackend::~EffekseerParticleRuntimeBackend()
 
 auto EffekseerParticleRuntimeBackend::GetExtensions() const -> vector<string>
 {
-    return {"efk"};
+    return {ResourceExtensions::Efk};
 }
 
 void EffekseerParticleRuntimeBackend::InvalidateResource(string_view path)
@@ -3782,7 +3800,7 @@ auto EffekseerParticleRuntimeBackend::Create(string_view path) -> unique_nptr<Pa
 {
     FO_TRACE_ZONE(Particles);
 
-    if (strex(path).get_file_extension() != "efk") {
+    if (strex(path).get_file_extension() != ResourceExtensions::Efk) {
         LogEffekseerRejection(path, "unsupported file extension");
         return {};
     }

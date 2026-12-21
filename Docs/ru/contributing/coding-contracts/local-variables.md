@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/local-variables.html
 ---
 
 # Локальные переменные
-<!-- docs-translation: {"document_id":"local-variables","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/local-variables.md","source_sha256":"660e9606abd242516141d2762fb2d3d546e879e7a6084f9f33cf588e4a68d4bb"} -->
+<!-- docs-translation: {"document_id":"local-variables","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/local-variables.md","source_sha256":"d2e57b8221f772643738c7d49dd60d90be40e557caa09e585f8eca6a1502c052"} -->
 Этот документ определяет правила собственного C++-кода для инициализации переменных,
 явного написания локальных типов, избыточного верхнеуровневого `const` и диагностики
 использования после перемещения.
@@ -38,6 +38,13 @@ C++ и не требуют аннотации при записи.
 в элемент. Явно создайте нужное значение и используйте его внутри инициализатора
 с фигурными скобками. Для сохранённого выведения используйте `auto value {expression};`;
 `auto value = {expression};` выводит список инициализации.
+
+`nlohmann::json` (или контейнер таких значений) нельзя инициализировать фигурными
+скобками из другого значения JSON: на Clang 20 и новее
+`nlohmann::json schema {nlohmann::json::object()};` выбирает конструктор
+`initializer_list`, и значение превращается в массив из одного элемента.
+Объявляйте пустыми скобками и присваивайте:
+`nlohmann::json schema {}; schema = nlohmann::json::object();`.
 
 Именованный scoped guard создавайте непосредственно, если его конструктор несёт
 аннотации захвата Clang Thread Safety Analysis: `scoped_lock locker {bufferMutex};`
@@ -161,9 +168,12 @@ CHECK(value.empty()); // FO_USE_AFTER_MOVE_SUPPRESS: test verifies the moved-fro
 с `compile_commands.json` для Clang 20+:
 проверку явных типов и проверки `clang-query` / `clang-tidy` для избыточной
 локальной константности и использования после перемещения. Движок владеет
-только описанными правилами и маркерами `FO_REDUNDANT_CONST_SUPPRESS` /
-`FO_USE_AFTER_MOVE_SUPPRESS`. Реализация анализатора, создание базы компиляции,
-выбор области и политика CI принадлежат подключающему проекту.
+описанными правилами, маркерами `FO_REDUNDANT_CONST_SUPPRESS` /
+`FO_USE_AFTER_MOVE_SUPPRESS` и самим анализатором: аудитами
+`explicit-local-types` и `local-variables` из `BuildTools/native_source_audit.py`.
+Создание базы компиляции, выбор области, baseline-файлы и политика CI
+принадлежат подключающему проекту, который запускает те же команды над своими
+native-каталогами; см. [Аудит правил нативного кода в игровом проекте](../../how-to/project/native-source-audits.md).
 
 Перед публикацией выполняйте все три проверки над изменёнными исходниками
 движка. Проект может распространить тот же gate на собственные native

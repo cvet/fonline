@@ -5,8 +5,8 @@
 
 #define PACKAGE_NAME "vkd3d"
 #define PACKAGE_TARNAME "vkd3d"
-#define PACKAGE_VERSION "2.1"
-#define PACKAGE_STRING "vkd3d 2.1"
+#define PACKAGE_VERSION "2.2"
+#define PACKAGE_STRING "vkd3d 2.2"
 #define PACKAGE_BUGREPORT "https://bugs.winehq.org"
 #define PACKAGE_URL "https://gitlab.winehq.org/wine/vkd3d"
 

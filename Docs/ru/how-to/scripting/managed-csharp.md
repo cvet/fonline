@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"cdb5ab25c57a4ca0022c569e9324cd3160ac938d9023667cc9fca8ec7be0c116"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"f0a5b55e857ea02bf658944a14d3f8907d881ccdc09272dcd95d8b3597f41e18"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -65,6 +65,7 @@ Immutable startup settings группы `ManagedScript` определяют gen
 | `ManagedScript.AnalyzerPackages` | NuGet packages Roslyn analyzer в виде точных пар `name,version`. |
 | `ManagedScript.AdditionalFiles` | Файлы конфигурации analyzer, передаваемые как MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Необязательные overrides analysis level/mode SDK. |
+| `ManagedScript.DisableAnalyzers` | По умолчанию `False`. `True` добавляет `RunAnalyzers=false` в проект скриптов: ни один Roslyn-анализатор не запускается, и диагностики не гейтят сборку; это обмен гейта на время сборки, managed host он не затрагивает. Смена значения перегенерирует проект и перекомпилирует скрипты. |
 | `ManagedScript.BakerDryRun` | Структурный режим baker для тестов; он не доказывает наличие исполняемых assemblies. |
 | `ManagedScript.PatchPointWeaver` | Необязательный путь к Engine-проекту weaver точек подмены. При заданном значении методы серверных и клиентских скриптов обрабатываются при компиляции; Mapper не обрабатывается. |
 | `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Разрешение применять патчи отдельно на сервере и клиенте; оба значения по умолчанию `false`. Каждый клиент читает собственный переключатель. Стоимость вплетённых точек от них не зависит. |
@@ -105,6 +106,10 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 
 `<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll` зависят от роли. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
 
+Каждая цель компилируется с `TRACE` и символом своей роли, `SERVER`, `CLIENT` или `MAPPER`, поэтому `#if SERVER` не пускает серверный код в клиентскую assembly. `ManagedScript.DefineConstants` перечисляет символы проекта, которые каждая цель определяет дополнительно. Поставочный sub-config может очистить такой символ, например охраняющий инструменты разработки, и тогда охраняемый код не попадёт ни в одну из трёх assemblies. Запись должна быть идентификатором C# и не может повторять `TRACE` или символ роли; managed host этих символов не получает.
+
+Каждая цель встраивает свой portable PDB, поэтому кадры скриптов несут файл и строку. Клиентская assembly попадает к игрокам, поэтому её цель никогда не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version. `ManagedScript.ClientDebugSymbols = False` дополнительно собирает её с отдельным portable PDB, который не попадает ни в один resource pack, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; сервер и маппер свои символы сохраняют. Тогда её кадры выглядят как `<pack>.Client!0x<token>+IL_0x<offset>`, а MVID сборки попадает в таблицу `Modules:` trace. Bake пишет PDB и копию assembly в `Assemblies/ClientSymbols-server/`, server package хранит их в `ClientSymbols/Managed/`, а [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) разрешает кадры до метода, файла и строки.
+
 `ManagedScript.PatchPointWeaver` запускает Engine Mono.Cecil tool на промежуточных server/client assemblies после компиляции, до копирования/упаковки. Исходники и inputs weaver вызывают перекомпиляцию и повторную обработку; уже обработанные assemblies пропускаются. Инструмент не поставляется как script dependency.
 
 Компоненты свойств создают Has и доступ к полям для сущностей и их прототипов; см. [авторинг и миграцию компонентов](../content/prototype-format.md#компоненты-свойств). Механизм не ограничен предметами.
@@ -138,6 +143,11 @@ value types повторяют native API (`ipos.x`, `hstr()`, `timespan.millise
 `internal`, хотя Mono lookup умеет находить непубличные методы. Это входы
 dispatcher, а не обычные вспомогательные методы для прямого вызова; изменения
 учитывают контракт владельца dispatcher, синхронизации и времени жизни callback.
+`FOENTRY002` анализаторов движка сообщает о таком методе и любом другом методе,
+который движок вызывает или регистрирует через attribute, если он не `internal`;
+`FOENTRY001` отдельно сообщает о прямых вызовах entry points, привязанных к
+dispatcher, например handlers `[Event]`. См.
+[Анализаторы контрактов движка для проектов на Managed C#](../project/engine-contract-analyzers.md).
 
 У каждого backend изолированный load context, но gameplay state требует явного per-engine owner: `Game`, entity, property или ref type. Static constants и immutable type metadata допустимы; mutable caches, registries, timer gates и collections не получают владение от C# static fields.
 
@@ -156,10 +166,10 @@ Managed marker attributes соответствуют ролям Engine dispatche
 - `[PropertyGetter]` и `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]` и `[AdminRemoteCall]`;
 - `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`;
-- `[AnimCallback]` и зарегистрированные проектом markers;
+- зарегистрированные проектом markers;
 - `[CallableByName]` для functions, намеренно доступных named invocation.
 
-Чтобы вызывать статические вспомогательные методы через экземпляр, используйте обычные extension methods языка C#; отдельный маркер движка не требуется.
+Чтобы вызывать статические вспомогательные методы через экземпляр, используйте обычные extension methods языка C#; отдельный маркер движка не требуется. Анализатор sync-cover применяет атрибуты покрытия объявления, включая атрибуты параметра `this` и возвращаемого значения, и к форме `receiver.Method()` ([два атрибута](https://github.com/cvet/fonline/blob/master/Docs/SyncCoverAnalysis.md#the-two-attributes)).
 
 Generated event wrappers отвергают handler без `[Event]` до создания native subscription. Named calls также закрыты по умолчанию: `Game.Invoke` и administrative dispatch принимают только явно отмеченные functions и подходящий allowlist.
 
@@ -188,13 +198,13 @@ RPC dispatch и ожидающие временные события испол�
 
 ## Async и планирование continuations
 
-`Game.YieldAsync(milliseconds)` — managed-аналог приостановки скрипта. Он завершается через Engine time event и продолжается через принадлежащий backend `ScriptSynchronizationContext`. Не используйте `async void`; возвращайте `Task` или `Task<T>`, чтобы движок мог наблюдать completion и faults.
+`ScriptTask.Delay(milliseconds)` (или `ScriptTask.Delay(timespan)`) из `CoreScripts/ScriptTask.cs` — managed-аналог приостановки скрипта. Он завершается через Engine time event и продолжается через принадлежащий backend `ScriptSynchronizationContext`. Не используйте `async void`; возвращайте `Task` или `Task<T>`, чтобы движок мог наблюдать completion и faults.
 
 Каждый backend владеет отдельной очередью continuation. `BaseEngine::FrameAdvance` обрабатывает только свои backend после освобождения frame-property lock. Каждая продолженная continuation снова входит в свой Engine через `RunScriptContext`; на сервере это создаёт новый synchronization context. Новая continuation ждёт следующего frame, поэтому yielding loop не может занять весь текущий frame.
 
 `Post` поднимает atomic ready flag backend, пока scheduler открыт; idle frame не входит в managed code ради проверки пустой очереди. Частично прерванный pump повторно сигнализирует об оставшейся работе для следующего frame. При shutdown scheduler закрывается до unbind, поэтому поздний post не обращается к освобождённому backend. `Native.GetAndResetContinuationPumps` даёт interop tests счётчик входов в pump.
 
-Synchronous native-result callbacks и module initialization используют private continuation queue и обрабатывают только continuations собственного await. `Game.YieldAsync` в таком контексте запрещён, потому что заблокированный caller не может продвинуть timer pump. Уже completed tasks остаются допустимыми.
+Synchronous native-result callbacks и module initialization используют private continuation queue и обрабатывают только continuations собственного await. `ScriptTask.Delay` в таком контексте запрещён, потому что заблокированный caller не может продвинуть timer pump. Уже completed tasks остаются допустимыми.
 
 `ScriptTask.Delay(timespan)` сохраняет наносекунды; `Delay(int)` переводит миллисекунды.
 Обе перегрузки запрещают синхронный callback. Масштабирование единиц использует checked-арифметику.
@@ -225,7 +235,7 @@ returning path, и лишь затем обходит его callees. Call вн�
 cycles разрастаться экспоненциально. Analyzer self-tests ограничивают этот graph
 по времени и по-прежнему требуют `FOSYNC009` для uncovered use после `await`.
 
-`Sync.Acquire` расширяет связанный cover на месте через `Game.SyncWiden`, не освобождая и не захватывая заново уже покрытые сущности. Нативный cover остаётся непрерывным при проходе по отношениям `[SyncWiden]`, без race window между двумя наборами.
+`Sync.Widen` расширяет cover через `Game.SyncWiden`: движок запрашивает уже удерживаемые владельцы вместе с новыми сущностями и следует отношениям `[SyncWiden]`. Сущность, уже покрытая собственной цепочкой родителей, сохраняется на месте, и нативный cover остаётся непрерывным. Для любой другой сущности движок освобождает удерживаемые блокировки и захватывает расширенный набор одним упорядоченным шагом, поэтому в этот промежуток другие потоки могут изменить ранее удерживаемые сущности: всё, что было прочитано до расширения с новой сущностью, нужно перепроверить.
 
 `FOSYNC010` запрещает отбрасывать boolean результат acquisition, включая отдельный вызов или присваивание `_`: отказ должен влиять на control flow. `FOSYNC011` требует, чтобы helper `Sync`, меняющий удерживаемый cover напрямую либо через другой effectful helper, объявил собственный `[CoverEffect]`. Analyzer считает эти findings ошибками сборки, а не advisory warnings; предложенные redundancy diagnostics `FOSYNC012`–`FOSYNC014` были отозваны.
 
@@ -290,11 +300,11 @@ Proxy writeback удерживает root нового списка до пер�
 
 Мигратор значения объявляется как `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. Свойство должно существовать и иметь `Persistent`; Managed backend связывает одну статическую синхронную функцию с `[PropertyMigrator]` и точной сигнатурой `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` — сгенерированный тип свойства. До загрузки БД отклоняются отсутствующие, неоднозначные, generic, асинхронные, неатрибутированные функции и несовпадающие сигнатуры. Связывание кэшируется; при вызове reflection не выполняется.
 
-Функция меняет отделённое значение до загрузки свойств и событий сущности. Возврат `true` сериализует результат, `false` сохраняет исходное представление точно. `DatabaseDocument.EntityType`, `Read<T>(property)` и `ReadEncoded(field)` дают исходный контекст документа. Типизированное чтение декодирует объявленные свойства и использует базовые значения прототипа при отсутствии поля; encoded-чтение предоставляет произвольное поле без предположения о его смысловом типе. Контекст заканчивается при возврате и не должен сохраняться. Все функции одного документа видят одинаковый исходный контекст, даже когда другая функция меняет соседнее свойство. Декодированные коллекции являются отделёнными копиями.
+Функция выполняется при загрузке сохранённого документа: она меняет отделённое значение до того, как документ декодируется в свойства сущности, и до того, как восстановленную сущность увидит любое событие или скрипт. Возврат `true` сериализует результат, `false` сохраняет исходное представление точно. `DatabaseDocument.EntityType`, `Read<T>(property)` и `ReadEncoded(field)` дают исходный контекст документа. Типизированное чтение декодирует объявленные свойства и использует базовые значения прототипа при отсутствии поля; encoded-чтение предоставляет произвольное поле без предположения о его смысловом типе. Контекст заканчивается при возврате и не должен сохраняться. Все функции одного документа видят одинаковый исходный контекст, даже когда другая функция меняет соседнее свойство. Декодированные коллекции являются отделёнными копиями.
 
 Все результаты подготавливаются до изменения документа. Исключение оставляет документ и очередь записи БД нетронутыми. Успешный перенос ставит только изменённые канонические поля в штатный путь коммита БД. Эта граница применяется к Game, Player, обычным сущностям, пакетной загрузке предметов и постоянным пользовательским сущностям до загрузки свойств. Это атомарная подготовка одного документа, не транзакция всей БД. Проект определяет типы ссылок, условия, коллизии и идемпотентность; движок не угадывает тип прототипа по произвольному `hstring` или `any`.
 
-Переименование имени свойства объявляется как `///@ MigrationRule Property Critter Rename MyPropOld MyPropNew`. Новое имя обязано существовать. Исторические источники указывают на текущее имя; его `Transform`, если задан, обрабатывает и значение под старым именем. Текущий ключ выигрывает у старых. Устаревшие top-level ключи могут оставаться в хранилище, поскольку коммит обновляет отдельные поля. Формы `Enum`, `Entity`, `EntityHolder` и `Version` не меняются. Пользовательские сущности только серверной роли и их правила не включаются в другие роли метаданных. Автоматическое связывание `Transform` реализовано в обоих действующих backend; несвязанная функция отвергает перенос документа, а не пропускается молча. Для удалённого свойства задайте `///@ MigrationRule Property Critter Remove MyPropOld` без замены. Финализация метаданных и bake отклоняют свойство, всё ещё объявленное под этим именем у того же владельца, включая поля RefType. Загрузка документа и текста свойств пропускает его старое значение; исторический ключ верхнего уровня может оставаться в БД. Правило сохраняется как постоянный запрет имени. Property и Proto имеют общую грамматику действий: Rename/Transform содержат пять частей, Remove — четыре; лишний аргумент Remove отклоняется.
+Переименование имени свойства объявляется как `///@ MigrationRule Property Critter Rename MyPropOld MyPropNew`. Новое имя обязано существовать. Исторические источники указывают на текущее имя; его `Transform`, если задан, обрабатывает и значение под старым именем. Текущий ключ выигрывает у старых. Устаревшие top-level ключи могут оставаться в хранилище, поскольку коммит обновляет отдельные поля. Кроме `Property` и `Proto`, runtime учитывает только `///@ MigrationRule Enum <EnumName> <OldValueName> <NewValueName>`, которое переименовывает сохранённое имя значения enum при декодировании persisted data; правило `Version` из четырёх частей в `Source/Common/Common.h` — ручной маркер совместимости Engine, и как переименование оно никогда не используется. Других видов правил с runtime-потребителем нет. Пользовательские сущности только серверной роли и их правила не включаются в другие роли метаданных. Автоматическое связывание `Transform` реализовано в обоих действующих backend; несвязанная функция отвергает перенос документа, а не пропускается молча. Для удалённого свойства задайте `///@ MigrationRule Property Critter Remove MyPropOld` без замены. Финализация метаданных и bake отклоняют свойство, всё ещё объявленное под этим именем у того же владельца, включая поля RefType. Загрузка документа и текста свойств пропускает его старое значение; исторический ключ верхнего уровня может оставаться в БД. Правило сохраняется как постоянный запрет имени. Property и Proto имеют общую грамматику действий: Rename/Transform содержат пять частей, Remove — четыре; лишний аргумент Remove отклоняется.
 
 Для изолированных фикстур используется собственный `DatabaseDocument(entityType, originalValues)` и `Migrate<T>(property, ref value)`. Это вызывает зарегистрированную типизированную функцию без создания сущности; метод не коммитит документ и не имитирует запись в БД. Постоянное сохранение проверяется отдельно настоящей загрузкой БД и перезапуском процесса.
 
@@ -310,7 +320,7 @@ Managed frames являются compact packed buffers, но native code не р
 
 Native-to-managed callbacks, сигнатура которых состоит только из fixed values и handles entity/ref type, используют generated методы `CallbackAdapters.Adapt_<key>`. Один `ManagedCallbackPlan` разрешает adapter при регистрации; wrapper factories и native wrapper classes также регистрируются/кэшируются при ABI bind, поэтому dispatch не повторяет reflection и поиск constructor. Неподдерживаемые callback shapes остаются на boxed `MonoArray`/`DynamicInvoke`. Entity event subscriptions принадлежат native entity, а не одному wrapper: equal handler регистрируется идемпотентно, любой wrapper этой entity может его отписать, destruction удаляет subscriptions.
 
-Каждый generated тип entity wrapper принадлежит одному load context backend. Поэтому внутри этого типа для equality и hashing достаточно native pointer; wrappers разных экземпляров Engine имеют разные runtime types. Живой wrapper проверяет `Native.IsBackendAlive` до выдачи pointer. После того как shutdown отвязывает entry assembly, поздний access бросает `ObjectDisposedException`, а поздний finalizer намеренно сохраняет native reference вместо обращения к уже освобождённому состоянию Engine.
+Каждый сгенерированный тип обёртки сущности принадлежит одному контексту загрузки backend. Внутри этого типа для сравнения и хеширования достаточно нативного указателя. У обёрток разных экземпляров движка типы различаются. Backend считает обёртки каждой сущности на самой сущности, оставляя managed-объекты доступными для сборки мусора, и удерживает для всех них одну нативную ссылку. Создание или финализация обёртки сущности, которую уже удерживают другие обёртки, стоит одного атомарного обновления этого счёта и не трогает общий счётчик ссылок сущности; блокировку backend и эту одну нативную ссылку берут только первая обёртка и последняя финализация. Сгенерированные вызовы удерживают обёртки аргументов до последнего использования их нативных указателей. После отвязки entry assembly доступ к указателю бросает `ObjectDisposedException`. Поздний финализатор обновляет только диагностику, поскольку backend возвращает нативную ссылку при остановке.
 
 Backend-owned caches строятся до hot-path use: managed helper methods, classes по metadata name, accessors dynamic ref type, wrapper constructors, callback adapters, list factories и per-event adapters. Typed custom setting хранит parsed cell за `GlobalSettings::GetCustomSettingsGeneration()`; каждый writer custom settings увеличивает generation, а warmed read выполняет только сравнение generation и копирование value. `ScriptSynchronizationContext` так же создаёт continuation queue только при первом post.
 
@@ -321,13 +331,16 @@ Mono инициализируется один раз на процесс. Пе�
 Однократное присоединение избавляет от повторного создания managed `Thread`,
 но отсоединение worker не удаляет его native registration из preemptive
 stop-the-world Mono. На Windows подготовленный исходник Mono повторяет
-отказавшие `SuspendThread` и `GetThreadContext`, пока worker жив. Пропустить
-thread можно только после его завершения; после пяти секунд отказов живого
-thread runtime сообщает в stderr его id/имя и Windows error и завершает
-процесс вместо продолжения с непросканированным stack и повреждённой managed
-heap. Последующий успешный retry тоже сообщается. Source-patch marker
-инвалидирует старые Windows runtime caches; prebuilt runtime уже должен
-содержать этот патч.
+вызовы `SuspendThread` и `GetThreadContext` при отказах, пока поток жив.
+Если контекст прочитать не удалось, Mono снимает свою приостановку, уступает
+процессор и вновь приостанавливает поток перед повторным чтением. Так поток
+может пройти проблемную точку до начала сканирования стеков. На все повторы
+после первого отказа чтения отведено пять секунд. Пропустить поток можно
+только после его завершения. Если живой поток отказывает в течение пяти
+секунд, среда выводит в stderr его идентификатор, имя и ошибку Windows
+и завершает процесс для защиты управляемой памяти. Об успешном
+повторе она тоже сообщает. Маркер патча сбрасывает старый кеш среды Windows.
+Готовая среда уже должна содержать этот патч.
 
 До выполнения кода или type initializer из entry assembly backend вызывает `Native.BindBackend` со своим pointer. Каждый internal call, которому нужно состояние Engine, явно передаёт этот bound pointer, поэтому static constructors, marshalling constructors, callbacks и continuations определяют правильный Engine без thread-local caller state. Binding определяет только владельца; он не создаёт script synchronization context или server entity cover.
 
@@ -349,11 +362,15 @@ Weaver создаёт точки в методах скриптов с тело�
 
 Weaver записывает в каждую обработанную assembly манифест `FOnline.PatchPoints.Table`. Компилятор по нему проверяет допустимость цели, в том числе при компиляции против image другой стороны. Манифест замен содержит методы и их function pointers. Redirect разделяется методами с одинаковой упрощённой сигнатурой; на JIT runtime он вызывает native code, а Web interpreter использует method handle. Если конкурентный revert оставил redirect с пустым слотом, он вызывает исходный метод, а не устаревшую замену. Стоимость на desktop JIT и расход памяти зависят от подключающего проекта и нагрузки; Web и Android требуют отдельных измерений.
 
-Shutdown сначала вызывает `BeginManagedTeardown`, который до любой другой очистки выполняет `Native.BeginBackendTeardown` и делает `Native.IsBackendTearingDown` истинным, пока backend ещё bound. Так wrapper, завершённый во время обычного runtime, отличается от wrapper, ставшего недостижимым из-за самого teardown. Wrapper с thread-affine native resource, который нельзя освободить из finalizer thread, в последнем случае может не сообщать о leak, потому что владеющая Engine subsystem уже уничтожается. `Native.IsBackendAlive` не позволяет провести это различие: unbind намеренно остаётся более поздним шагом, чтобы собранные во время shutdown entity wrappers ещё могли вернуть свои native references.
+Движок прекращает возврат нативных ссылок на сущности из финализаторов и дожидается возвратов, которые уже начали выполняться. Сервер делает это после остановки сети и скриптовых workers, до взятия блокировок всего мира. Обработчики завершения всё ещё могут создавать обёртки. Хост, встраивающий движок, должен завершить собственные вызовы до его остановки.
 
-Затем shutdown закрывает scheduler continuations и удаляет queued work до освобождения backend state. Он очищает project static references и persistent callback roots, закрывает и освобождает владение нативными RefType на потоке движка, затем выполняет ограниченные collect/finalizer passes, пока Engine и assembly images ещё существуют. Предварительный возврат ссылок RefType также удаляет нативные корни callbacks, способные удерживать обёртки сущностей. Shutdown сообщает оставшиеся entity wrappers (а при deep tracking — их managed-тип, имя сущности и id), затем вызывает `Native.UnbindBackend` для каждой entry assembly до освобождения load scope и native global data. В native runtime ожидание finalizers выполняется на запрошенной Engine pool task с отдельным бюджетом пять секунд, чтобы заблокированный finalizer не остановил teardown thread навсегда. Timeout или оставшиеся wrappers являются diagnostics, и teardown продолжается; wrapper, завершившийся после unbind, не должен освобождать reference через мёртвое native state.
+В начале закрытия backend вызывает `Native.BeginBackendTeardown` для каждой ещё привязанной entry assembly. Это отмечает фазу закрытия для финализаторов ресурсов с привязкой к потоку и прекращает доступ отсоединённых continuations к нативному backend. Backend закрывает планировщики continuations, очищает статики скриптов и постоянные корни обратных вызовов и возвращает ссылки RefType на потоке движка. Затем он выполняет ограниченное число проходов сборки и сообщает о живых managed-обёртках. Глубокая диагностика добавляет их managed-тип, имя сущности и id. На нативных платформах ожидание финализаторов выполняется в пуле с бюджетом пять секунд.
 
-Single-threaded browser runtime не имеет пригодных managed thread pool и finalizer thread. `GC.WaitForPendingFinalizers()` возвращает сразу, а Mono ставит finalizers в очередь main-thread jobs. Native shutdown чередует один managed collection с `mono_background_exec()` после возврата managed-вызова, пока backend, Engine и assembly images ещё живы. Затем он читает число wrappers без новой сборки и останавливается при нуле либо после восьми проходов. Лимит проходов не прерывает уже выполняющийся finalizer. Оставшиеся wrappers проходят ту же диагностическую проверку, что и на native-платформах; клиент по-прежнему требует ноль живых сущностей перед уничтожением Engine. Unbind следует после finalization, поэтому собранные entity wrappers успевают вернуть native references. Поздний post не может выполниться на disposed Engine. Managed exceptions учитываются и логируются общим script exception path; deferred task fault наблюдается один раз. Managed frames и вложенные managed causes встраиваются в общий native stack trace, а native exceptions при проходе через managed code сохраняют identity через GC handles.
+Backend отвязывает все entry assemblies, возвращает нативную ссылку, которую держит для каждой сущности с живыми обёртками, и освобождает контекст загрузки. Так нативные ссылки возвращаются и в случае, когда Mono удерживает managed-обёртки через консервативные корни. Тайм-аут сборки и живые обёртки остаются диагностикой. Нативные проверки сущностей и ссылок на движок обязательны. Для установки вызовов учёта ссылок и методов закрытия пересоберите managed-сборки соответствующим Baker.
+
+В однопоточном браузерном runtime `GC.WaitForPendingFinalizers()` возвращает сразу, а Mono ставит финализаторы в очередь основного потока. Нативное закрытие чередует один проход managed-сборки с вызовом `mono_background_exec()` после возврата из managed-кода. Backend читает счётчик обёрток после обработки очереди и останавливается при нуле или после восьми проходов. Лимит проходов не прерывает уже выполняющийся финализатор. Браузер использует тот же возврат ссылок из реестров и нативные проверки времени жизни.
+
+Общий обработчик скриптовых исключений учитывает и записывает managed-исключения. Ошибка отложенной задачи наблюдается один раз. Managed-кадры и вложенные причины входят в общий нативный стек. Нативные исключения при проходе через managed-код сохраняют идентичность через GC handles.
 
 ## Сборка и baking
 
@@ -406,7 +423,9 @@ Managed-обработчик события, который бросает ис�
 
 `ScriptExceptions.OpenCaptureScope()` позволяет harness проверять намеренно зарегистрированные ошибки без native-уведомления и завершения unattended-приложения. Текст исключения по-прежнему записывается в лог; все охватывающие scope и `GlobalCount` учитывают ошибку. Harness обязан проверить и подтвердить точное число наблюдаемых ошибок. Перехват действует только в своём логическом async-потоке, прекращается при Dispose даже у сохранившего его дочернего потока и не перехватывает отложенные ошибки Task. Обычный `OpenScope()` и регистрация вне перехвата сохраняют поведение.
 
-Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server и mapper не публикуют event в своих циклах. Overrun из subscriber попадёт в следующую отправку. Прежние suppression по threshold и debugger сохраняются.
+Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server забирает буфер на каждом такте синхронизации и, если есть agent host, публикует каждую запись agent-событием `server.script_overrun` (см. [agent host](../project/agent-host.md)) вместо script event; mapper буфер не забирает. Overrun из subscriber попадёт в следующую отправку. Прежние suppression по threshold и debugger сохраняются. Лог сообщает о превышении так же: первое превышение entry записывается сразу, а его повторы становятся одной строкой сводки на окно.
+
+Управляемая среда запрашивает имя обработчика через Mono только при достижении порога времени выполнения или ожидания блокировки.
 
 `InteropProbe` сравнивает runtime invoke, classic thunk и `UnmanagedCallersOnly` transports там, где runtime их предоставляет, затем измеряет production dispatch и его части synchronization, attachment и overrun reporting. Каждая серия проверяет delivery/arguments и сообщает GC handles, metadata lookups, managed objects, wrapper construction и — под Tracy — native allocations per call. Counters thread-local и выключены вне measured stretch. Latency служит evidence для сравнения на quiet host, а не shared-CI threshold; allocation и delivery counts остаются hard assertions.
 
@@ -416,7 +435,7 @@ Managed-обработчик события, который бросает ис�
 
 Имена методов и source locations один раз разрешаются в process-wide table, общую для всех managed backend, а затем читаются под shared lock. В именах зон нет parameter lists и запятых, потому что Tracy CSV hotspot exporter не заключает это поле в кавычки. Callbacks Mono profiler являются `noexcept` C-ABI boundaries и не должны разворачивать стек через JIT-generated code. Как читать эти зоны под entry `Script execution overrun`, описано в [профилировании](../quality/profiling.md#зоны-managed-скриптов).
 
-Используйте generated solution/project для IDE navigation и Roslyn diagnostics. Native startup и P/Invoke отлаживайте на границе host process; managed behavior — через runtime logs и focused callbacks, если подключающий проект не поддерживает проверенный managed debugger attach. UDP debugger AngelScript не отлаживает C#, и его settings нельзя выдавать за managed debugger.
+Используйте generated solution/project для IDE navigation и Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` печатает, куда `ManagedScriptBaker` их записал, а `--open` открывает solution; см. [Поиск сгенерированного управляемого проекта](../project/content-and-diagnostics-tools.md#поиск-сгенерированного-управляемого-проекта). Native startup и P/Invoke отлаживайте на границе host process; managed behavior — через runtime logs и focused callbacks, если подключающий проект не поддерживает проверенный managed debugger attach. UDP debugger AngelScript не отлаживает C#, и его settings нельзя выдавать за managed debugger.
 
 Первичные маршруты диагностики:
 
@@ -432,6 +451,7 @@ Managed-обработчик события, который бросает ис�
 | Package не находит framework type | `ManagedRuntime/runtime.manifest` и target-specific замена pack. |
 | ABI bind падает до module initialization | Stale generated `*Abi.gen.cs`, несовпадение native manifest/hash или пропущенная managed rebuild. |
 | Unsubscribe через wrapper оставляет callback активным | Ownership subscription на native entity и delegate equality; wrapper-local event state запрещён. |
+| `FOENTRY*`, `FOVERIFY*` или `FOSTATIC001` ломает сборку | Контракт правила и уровень серьёзности в `.editorconfig` в [Анализаторах контрактов движка](../project/engine-contract-analyzers.md). |
 
 ## Снимки сессии
 
@@ -466,7 +486,7 @@ Source port завершён только тогда, когда перенес�
 
 Сохраняйте public metadata names, declarations remote-call wire, property layouts, persisted identifiers и behavior, если migration намеренно их не меняет. Backend-neutral metadata не должна меняться только из-за нового синтаксиса. Запускайте оба backend во временном сравнительном lane только по явному плану проекта; не допускайте случайно двух handlers одного event или remote call.
 
-Замените AngelScript `[[ModuleInit]]`, `[[Event]]`, `[[Async]]`/`Yield` и динамические комментарии синхронизации на managed `[ModuleInit]`, `[Event]`, `Task`/`YieldAsync` и contracts cover attributes/analyzer. Портируйте Engine helpers по семантике, а не транслитерацией синтаксиса или сохранением no-op compatibility shims.
+Замените AngelScript `[[ModuleInit]]`, `[[Event]]`, `[[Async]]`/`Yield` и динамические комментарии синхронизации на managed `[ModuleInit]`, `[Event]`, `Task`/`ScriptTask.Delay` и contracts cover attributes/analyzer. Портируйте Engine helpers по семантике, а не транслитерацией синтаксиса или сохранением no-op compatibility shims.
 
 ## Граница документации проекта
 

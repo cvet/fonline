@@ -19,7 +19,7 @@ Read this page together with:
 - [Entity Model](../entity-and-property-model/) for the entity/property/prototype model that client views wrap.
 - [Maps, Movement, and Geometry](../maps-and-movement.md) for map positions, path finding, line tracing, and movement contexts.
 - [Image And Sprite Formats](../../how-to/content/image-format.md) for image import, FOFRM composition, baked sprite loading, atlases, and cache behavior.
-- [Font Formats And Text Layout](../../how-to/content/font-format.md) for bitmap-font descriptors, slot binding, bind-time scaling, text layout, rendering flags, and inline colors.
+- [Font Formats And Text Layout](../../how-to/content/font-format.md) for TrueType face binding, the default font, colored faces, the bitmap-font converter, text layout, rendering flags, and inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) for 2D per-frame offsets and movement-driven walk/run cycle alignment.
 - [Video.md](../../../Video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
 - [Networking](../authority-and-networking/) for command buffers, transports, and property sync.
@@ -36,6 +36,8 @@ Read this page together with:
 - `Source/Client/ResourceManager.cpp`
 - `Source/Client/FontManager.h`
 - `Source/Client/FontManager.cpp`
+- `Source/Client/FontRasterizer.h`
+- `Source/Client/FontRasterizer.cpp`
 - `Source/Client/MapView.h`
 - `Source/Client/MapView.cpp`
 - `Source/Scripting/ClientMapScriptMethods.cpp`
@@ -169,6 +171,10 @@ existing semantics (`Test_ClientEntityLifetime.cpp`).
 
 Script GUI `ItemView` widgets cache the item handles bound to their cells. `Resort()` drops destroyed handles returned by a stale supplier, keeps a cell only when the source returns the same live handle instance, and rebinds a replacement clone with the same entity id so item draw callbacks observe its current count and other projected properties.
 
+`Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
+
+For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
+
 ## 3D model runtime architecture
 
 The removed `3dAnimation` / `3dStuff` umbrellas are replaced in the client 3D path by same-named `Model*.h` / `Model*.cpp` pairs, each owning one boundary. No `ModelMesh` utility exists: mesh types belong to `ModelHierarchy`. No separate `ModelPoseRuntime` exists: renderer-independent pose/link operations belong to `ModelAnimation`.
@@ -232,29 +238,45 @@ For moving 2D critters, `MovingContext` owns logical path/hex progress. `Critter
 
 ## `MapView`: map presentation and local spatial state
 
-`MapView`, the largest client view, bridges these subsystems:
+`MapView` is the largest client view class because it bridges several subsystems:
 
-- map/static-data loading through `LoadFromFile()` and `LoadStaticData()`;
-- one-way per-instance static item removal: `LoadStaticData()` skips removals, `ApplyStaticItemRemovals()` applies them live from `RemovedStaticItemIds`; loaded maps never reverse removal — see [Maps and Movement](../maps-and-movement.md#static-item-removal);
-- processing through `Process()`;
-- drawing through `DrawMap()` and `ClientEngine` render stages;
-- item/critter field indexes;
-- picking active map/indoor-mask sprites: drawables retain their `ItemHexView` owners, hidden primaries are skipped, eligible extra/multihex sprites remain selectable. Move/destruction updates the active set directly, excluding stale padded viewport cells;
-- coordinates, zoom, scrolling, screen/map conversions;
-- pathfinding/cutting through `PathFinding::FindPath()`;
-- bullet/light tracing: `MapView::ApplyLightFan` traces each light's full hex `Distance` (>= 1), passing falloff through `PrimitivePoint::EggData` to attribute slot 3 (`InTexEggCoord`). `LightFanToPrimitves` writes traced hex radius/normalized centre alpha for per-fragment hex-distance-from-edge and fixed-hex-band fading independent of light length. Critter fans must follow sprite offsets (`HexView::GetSpriteOffsetPtr()`) exactly. `MovingContext::EvaluateRawProgress`'s `current_hex` may lag smooth interpolation; rapid-tap reconciliation in `ReceiveCritterMoving` may add inter-hex deltas. `CritterHexView::StopMoving` folds accumulated offsets into the reached hex, retaining sub-hex remainders and invariant `hex + offset` to avoid jumps. Normalization retains the original offset if a different target hex is movement-blocked, avoiding reporting a hex the server cannot path to. Bounded offsets keep fans under critters. Items also use `GetSpriteOffsetPtr()`;
-- fog layers;
-- local lights/render targets;
-- engine-tool mapper helpers.
+- map file/static-data loading through `LoadFromFile()`, `StartStaticDataLoading()` and `ContinueStaticDataLoading()`;
+- per-instance static item removal, skipped in `ContinueStaticDataLoading()` and applied live by `ApplyStaticItemRemovals()`, driven by the map's `RemovedStaticItemIds` property; removal is one-way and never reversed on a loaded map — see [Maps and Movement](../maps-and-movement.md#static-item-removal);
+- map processing through `Process()`;
+- map rendering through `DrawMap()` and staged render events on `ClientEngine`;
+- field indexes for items and critters;
+- item hit testing over active map and indoor-mask sprites: each drawable keeps
+  its `ItemHexView` owner, hidden primary sprites are skipped, and eligible
+  extra/multihex sprites remain selectable. Moving or destroying an item changes
+  the active-sprite set directly, so stale padded viewport cells cannot win;
+- coordinate conversion, zoom, scrolling, screen-to-map and map-to-screen transformations;
+- path finding and cut-path helpers built on `PathFinding::FindPath()`;
+- line tracing for bullets and light fans; `MapView::ApplyLightFan` traces every light source out to its full `Distance` in hexes (kept at >= 1) and forwards per-light falloff metadata to primitive shaders via `PrimitivePoint::EggData` → vertex attribute slot 3 (`InTexEggCoord`): `LightFanToPrimitves` writes the traced radius (hexes) and the normalized center alpha so a shader can reconstruct each fragment's hex-distance-from-edge and fade over a fixed hex band independent of the light's total length. A critter's light fan follows the critter's sprite offset (`HexView::GetSpriteOffsetPtr()`) so the light stays exactly under the sprite — the two must never diverge. The offset is kept bounded at the source: `MovingContext::EvaluateRawProgress`'s `current_hex` can lag the smooth lerp, and client prediction reconciliation in `ReceiveCritterMoving` can fold an inter-hex delta into the offset during rapid step taps, but `CritterHexView::StopMoving` cashes any accumulated offset back into the hex (snapping to the hex the sprite actually reached and keeping only the sub-hex remainder, with `hex + offset` invariant so the sprite never jumps). Normalization refuses a different target hex when that field is movement-blocked and retains the original offset, preventing client reconciliation from reporting a hex the server cannot path to. The offset therefore cannot run away and drag the fan off the critter. Items use the same `GetSpriteOffsetPtr()`;
+- fog-of-war layers;
+- local lighting sources and render targets;
+- mapper mode helpers used by engine tools.
 
-`map.GetEntityAtScreenPos(pos, ignoreTransparentEgg = false)` returns the picked entity, or null for empty points. Default picking prefers non-egg items over egg-faded sprites. `true` removes only that preference, retaining alpha checks/draw order so tools can target faded structures; neither render mask changes. Native `MapView::GetItemAtScreen` / `GetEntityAtScreen` share this default-false option. AngelScript and Managed C# expose the same default; projects choose which input modes opt in.
+`map.GetEntityAtScreenPos(pos, ignoreTransparentEgg = false)` returns the picked
+entity or null at an empty point. The default prefers non-egg items over sprites
+faded by an egg. Passing `true` removes that preference while retaining sprite
+alpha checks and ordinary entity draw-order selection; a tool can target the
+faded structure itself. It changes picking policy, not either render mask.
+Native `MapView::GetItemAtScreen` and `GetEntityAtScreen` expose the same
+default-false option. The script default applies to both AngelScript and Managed
+C#; an embedding project owns when its input mode opts in.
 
 `map.GetVisibleItemOnHex(itemId, hex)` resolves an exact item ID only when a
 valid, nonhidden sprite represents it at the requested occupied hex. This
 includes drawn multihex copies whose primary sprite is hidden or outside the
 viewport. The requested hex must be inside the bounded view area; the item's
 origin may be outside it. Zero IDs and invalid hexes throw; unknown IDs, hidden
-or invalid copies, physical-only mesh cells and removed items return null.
+or invalid copies, physical-only mesh cells and removed items return null. An
+item drawn as [strips](../rendering/index.md#strips-of-items-with-sprite-geometry)
+counts as having a visible sprite at each hex of its strips, the strip being that
+sprite, so the query and `item.GetSpriteMapAnchor` accept those hexes too.
+With a manual `MultihexLines` footprint on an item with geometry, the strips keep following the box lines while the
+field footprint follows the manual footprint, so the query returns null at a strip hex
+outside it, where `item.GetSpriteMapAnchor` still accepts it.
 `item.GetSpriteMapAnchor(hex, localOffset, mapOffset, depthOffset)` uses the
 item's owning map and the same exact-copy visibility rule. It returns a logical
 pixel offset and depth correction for an independent map holder on that bitmap
@@ -329,13 +351,25 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 
 ### Map unload and native storage lifetime
 
-`ClientEngine::UnloadMap()` destroys the old `MapView` before constructing another. Script handles can retain its destroyed shell: Managed references survive until finalization, and either backend supports explicit handles. Unload therefore releases the grid, view/light buffers, entity collections, deferred item owners, fog, and scratch capacity without awaiting destruction. `MapSpriteList::InvalidateAll()` retains camera-rebuild pools; permanent `Clear()` detaches holders/frees pools. Preparation cancels the old generation before `OnMapUnload`; active CPU requests own inputs until quiescence and cannot publish into the next generation.
+`ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool. Resource preparation advances its generation before `OnMapUnload`, so active CPU requests keep their inputs until they finish and cannot publish into the next generation.
 
 Unload retires all three manager-owned map targets; failed construction frees targets already created. Queued draws flush before teardown, and matching cached indoor-mask borrows clear before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite eviction also frees empty atlas pages/targets while preserving live allocations. Model mesh/animation definitions remain resource-identity caches, not retired-map owners.
 
-`CritterView::OnDestroySelf()` clears this view’s attachment IDs and inventory without destroying passengers or a successor sharing its entity ID. Map/global removal use it; `ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease` tests delayed release and successor registration.
+`CritterView::OnDestroySelf()` clears this view’s attachment IDs and inventory without destroying passengers or a successor sharing its entity ID. Map and off-map removal use it; `ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease` tests delayed release and successor registration.
 
 `Test_ClientEntityLifetime.cpp` covers retained handles, pending item owners, construction failure and empty/live atlas pages. Its retained-storage bound runs only when debug/profiling allocator statistics are available. Process private bytes and working set also include allocator, managed-runtime and renderer/driver caches; a remaining high-water mark alone is not proof of a loaded map, and headless target counts do not qualify hardware memory behavior.
+
+#### Departed map
+
+With a positive `View.DepartedMapRetainTime`, a map change (`Net_OnLoadMap`) keeps the map being left as the departed map instead of destroying it, so a script transition can show that map still living. `OnMapUnload` fires first and still sees it as the current map. `ClientEngine::DepartMap()` then freezes its camera: auto and manual scrolling stop, the zoom target becomes the current zoom, and `MapView::MarkDeparted()` suppresses `OnScreenScroll` for it. The chosen critter on that map starts the ordinary `HexView::Finish()` fade, and `_chosen` is cleared, so the next map's `AddCritter` registers the successor under the same entity ID. The departed map keeps its entities, which go on moving along their received paths and playing animations. It receives no further network updates and sends none: a walk that ends on it, the departed copy of the chosen critter included, is not reported to the server, which has already moved that critter away.
+
+`MainLoop()` processes the departed map after the current one. The engine, not a script, decides when the departed map ends. It ends when `View.DepartedMapRetainTime` has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown. Scripts read it through `Game.HasDepartedMap` and `Game.DepartedMap`, tell it and its critters from the current ones with `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`, and may end it early with `Game.ReleaseDepartedMap()`. A release only moves the deadline to the current frame. The destruction then happens at the start of the next departed-map processing, outside any script call, so a handler raised by that map's entities never sees its map destroyed. Map critter views borrow frames from `CritterFramesCache`, so `CleanupSpriteCache()` trims that cache only while neither a current nor a departed map is alive. With the default `0`, map changes destroy the map at once as before. `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` covers retention, the fading chosen critter, timer and script release, replacement by the next departure, disconnect and the disabled setting; `ClientDoesNotReportAWalkEndingOnTheDepartedMap` covers a walk ending there after a move to the global map or to another map.
+
+#### Map arrival budget
+
+A map change constructs the new `MapView` inside `Net_OnLoadMap`, but `MapView::StartStaticDataLoading()` only reads the baked map file there. `ClientEngine::ContinueMapArrival()` then creates the static items with `MapView::ContinueStaticDataLoading()`, which stops at a deadline after at least one item and ends with the roof numbering and `RebuildMapNow()`. Gameplay messages after the map change wait in the connection's input buffer until the map holds every static item. Only then do `OnMapLoad` and the `Start load map` log follow. Until `PlaceToGameComplete` the rest of the arrival messages are dispatched under the same per-frame deadline, set through `ClientConnection::SetInboundDeadline()`, and later frames continue it before `ClientConnection::Process()`. Receiving and sending continue. Once the handshake is complete, ping requests and replies can pass deferred messages even after the deadline. The client examines only complete frames and leaves the other messages in their original order. A stalled main loop that cannot service the connection can still time out. The custom entities of the location and the map are read with the map-change message, before its static items.
+
+`View.MapArrivalFrameBudget` sets the least deadline in milliseconds per frame. A frame slower than that gives the arrival as long as the rest of the previous frame took, so a low frame rate costs the arrival at most about half of each frame instead of stretching it out. With a positive value, an arrival that takes longer than a frame is spread over several frames, so the departed map, the interface and script transitions keep animating instead of freezing for the whole load. Scripts see `Game.CurMap` as the arriving map from `OnPreLoadMap` on, without a chosen critter and with only part of its static items until `OnMapLoad`. With the default `0`, the whole arrival happens in the frame that received it, as before. The retaining variant of `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` travels with a positive budget and checks that the arrived map holds its static item.
 
 The client resource path starts with a `FileSystem` from `GetClientResources()` and is organized by runtime managers:
 
@@ -350,7 +384,7 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
 - `FontManager` loads fonts and formats/draws text with inline colors.
 - `RenderTargetManager` creates, resizes, pushes, pops, reads, clears, dumps, and deletes offscreen targets.
 
-3D critter alive-state idles restart at the beginning; dead idles freeze at the final frame, other non-alive idles at the first. Projects must author that first frame as the condition's resting pose.
+3D critter idle refresh plays the identifiers, start position and flags that `OnCritterAnimationPlaybackInit` selects. A selection with `CritterAnimationFlags::Freeze` holds the pose at its `normalizedPosition` instead of playing, so projects express resting poses of their own critter states, such as the last frame of a death animation, through that selection.
 
 These managers use `IAppRender` / `Renderer` abstractions rather than a specific renderer, supporting OpenGL, Direct3D, or null rendering according to platform/build configuration.
 
@@ -386,7 +420,9 @@ sampling rectangle is not the source sprite silhouette.
 
 `FontManager::FormatText()` strips `@color:0xBBGGRR@` / `@color:0xAABBGGRR@`, recording parsed `ucolor` per glyph during draw formatting. `@color@` restores the previous inline color, or base draw color if none is active. `FontFlag::NoColorize` strips tags but renders with the caller's base color.
 
-`Game.BindFont(font, path, defaultScale = 1.0)` downscales bound slots once at bind time: it re-rasterizes glyphs in their atlas region with area-average filtering and rounds advances, offsets, line height, and space width to target integers. `Game.GetTextInfo(...)`, `Game.GetTextLines(...)`, and `Game.DrawText(...)` then use integer pixels, like a smaller authored font, without fractional glyph positions. Scale must be `(0..1]`; bitmap upscaling fails, so author larger assets for larger text.
+`Game.BindFont(font, faces, pixelSize, options, preloadRanges)` binds a slot to TrueType faces that `FontRasterizer` (FreeType) rasterizes on first use into one glyph sheet per font; rebinding rebuilds the font and releases the old sheet, and the caller re-lays out any cached text. The [font guide](../../how-to/content/font-format.md#truetype-fonts) owns the fallback, metric, and limit contract.
+
+The client and the Mapper bind the engine default font `Fonts/FOnline-Regular.ttf` (pixel size 10, Embedded pack) to `FontType::Default` in their constructors, and the updater binds it too, so a bare executable can draw text before any script runs; a script that binds the slot replaces it. Every metric (advances, offsets, line height, space width) is rounded to integers at the bound pixel size. The runtime text pipeline (`Game.GetTextInfo(...)`, `Game.GetTextLines(...)`, `Game.DrawText(...)`) therefore always works in plain integer pixel coordinates — a font behaves the same at every pixel size, with no fractional glyph positions. Bind a slot at the pixel size the text needs; there is no bind-time scale.
 
 ## Input and script-facing hooks
 
@@ -400,7 +436,7 @@ sampling rectangle is not the source sprite silhouette.
 
 `Source/Frontend/Application.h` owns input semantics; projects own game UI in scripts/GUI resources.
 
-**Client runtime filters typed text.** `ProcessInputEvent()` removes C0 controls and `DEL` from `KeyDown.Text` before `OnKeyDown`, dropping control-only `KeyCode::Text` events. Windows Alt+numpad delivers ordinary OS text: below `0x20` these are bare controls, rendered as CP437 junk pseudographics by bitmap fonts. Character filtering preserves AltGr, ordinary typing, and printable Alt codes (`Alt+0169`) rather than rejecting Alt modifiers. Byte filtering is UTF-8-safe: multi-byte sequence bytes are `>= 0x80`.
+**Typed text is filtered here, not in the frontend layer.** `ProcessInputEvent()` strips C0 control characters and `DEL` from `KeyDown.Text` before raising `OnKeyDown`, and drops a `KeyCode::Text` event whose payload was nothing but control characters. Windows delivers Alt+numpad as an ordinary OS text-input event, so codes below `0x20` arrive as bare control characters, which would otherwise surface as junk glyphs in chat and text fields. Filtering by *character* rather than by the Alt modifier keeps AltGr, ordinary typing, and printable Alt codes (`Alt+0169`) working. Byte-wise filtering is safe for UTF-8 because every byte of a multi-byte sequence is `>= 0x80`.
 
 `ProcessInputEvent()` receives every source: SDL through `ProcessInputEvents()`, scripted `Game.Simulate*`, and project automation bridges. Frontend/SDL filtering would cover only OS input, missing simulated-input tests.
 

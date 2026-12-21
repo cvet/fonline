@@ -36,6 +36,12 @@ size into an element. Construct the intended value explicitly and use it as the
 braced initializer. Use `auto value {expression};` for retained deduction;
 `auto value = {expression};` deduces an initializer list.
 
+Never brace-initialize an `nlohmann::json` (or a container of it) from another JSON
+value: on Clang 20 and later `nlohmann::json schema {nlohmann::json::object()};`
+selects the `initializer_list` constructor and the value becomes a one-element
+array. Declare it with empty braces and assign:
+`nlohmann::json schema {}; schema = nlohmann::json::object();`.
+
 Construct a named scoped guard directly when its constructor carries Clang Thread
 Safety Analysis acquisition annotations: `scoped_lock locker {bufferMutex};` or
 `ServerConnection::OutBufAccessor output {connection, NetMessage::Ping};`.
@@ -154,10 +160,13 @@ The reason is mandatory and must contain at least eight characters.
 
 The type, constness and use-after-move rules use a Clang 20+ `compile_commands.json` analyzer:
 an explicit-type checker plus `clang-query` / `clang-tidy` checks for redundant
-local constness and use after move. The engine owns only the rules above and the
-`FO_REDUNDANT_CONST_SUPPRESS` / `FO_USE_AFTER_MOVE_SUPPRESS` markers. An
-embedding project owns analyzer implementation, compile-database generation,
-scope selection, and CI policy.
+local constness and use after move. The engine owns the rules above, the
+`FO_REDUNDANT_CONST_SUPPRESS` / `FO_USE_AFTER_MOVE_SUPPRESS` markers, and the
+analyzer: the `explicit-local-types` and `local-variables` audits of
+`BuildTools/native_source_audit.py`. An embedding project owns
+compile-database generation, scope selection, baselines and CI policy, and
+runs the same commands on its native directories; see
+[Audit Native Source Rules in a Game Project](../../how-to/project/native-source-audits.md).
 
 Run all three checks over changed engine sources before publication. A project
 may extend the same gate to its native extensions, but project paths, task

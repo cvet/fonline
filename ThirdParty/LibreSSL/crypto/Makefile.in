@@ -124,22 +124,24 @@ host_triplet = @host@
 @ENABLE_LIBTLS_ONLY_TRUE@am__append_1 = libcrypto.la
 @HAVE_EXPLICIT_BZERO_FALSE@am__append_2 = libcompatnoopt.la
 @OPENSSLDIR_DEFINED_TRUE@am__append_3 = -DOPENSSLDIR=\"@OPENSSLDIR@\"
-@OPENSSLDIR_DEFINED_FALSE@am__append_4 = -DOPENSSLDIR=\"$(sysconfdir)/ssl\"
+# A Unix-style $(sysconfdir) is drive-relative on Windows, where any local
+# user can create it. Use the same default as the CMake build.
+@HOST_WIN_TRUE@@OPENSSLDIR_DEFINED_FALSE@am__append_4 = -DOPENSSLDIR=\"C:/Windows/libressl/ssl\"
+@HOST_WIN_FALSE@@OPENSSLDIR_DEFINED_FALSE@am__append_5 = -DOPENSSLDIR=\"$(sysconfdir)/ssl\"
 
 # compatibility functions that need to be built without optimizations
-@HAVE_EXPLICIT_BZERO_FALSE@am__append_5 = libcompatnoopt.la
-@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_TRUE@am__append_6 = compat/explicit_bzero_win.c
-@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_FALSE@am__append_7 = compat/explicit_bzero.c
-@HAVE_STRLCAT_FALSE@am__append_8 = compat/strlcat.c
-@HAVE_STRLCPY_FALSE@am__append_9 = compat/strlcpy.c
-@HAVE_STRNDUP_FALSE@am__append_10 = compat/strndup.c
+@HAVE_EXPLICIT_BZERO_FALSE@am__append_6 = libcompatnoopt.la
+@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_TRUE@am__append_7 = compat/explicit_bzero_win.c
+@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_FALSE@am__append_8 = compat/explicit_bzero.c
+@HAVE_STRLCAT_FALSE@am__append_9 = compat/strlcat.c
+@HAVE_STRLCPY_FALSE@am__append_10 = compat/strlcpy.c
+@HAVE_STRNDUP_FALSE@am__append_11 = compat/strndup.c
 # the only user of strnlen is strndup, so only build it if needed
-@HAVE_STRNDUP_FALSE@@HAVE_STRNLEN_FALSE@am__append_11 = compat/strnlen.c
-@HAVE_STRSEP_FALSE@am__append_12 = compat/strsep.c
-@HAVE_STRTONUM_FALSE@am__append_13 = compat/strtonum.c
-@HAVE_ASPRINTF_FALSE@am__append_14 = compat/bsd-asprintf.c
-@HAVE_FREEZERO_FALSE@am__append_15 = compat/freezero.c
-@HAVE_FTRUNCATE_FALSE@am__append_16 = compat/ftruncate.c
+@HAVE_STRNDUP_FALSE@@HAVE_STRNLEN_FALSE@am__append_12 = compat/strnlen.c
+@HAVE_STRSEP_FALSE@am__append_13 = compat/strsep.c
+@HAVE_STRTONUM_FALSE@am__append_14 = compat/strtonum.c
+@HAVE_ASPRINTF_FALSE@am__append_15 = compat/bsd-asprintf.c
+@HAVE_FREEZERO_FALSE@am__append_16 = compat/freezero.c
 @HAVE_GETDELIM_FALSE@am__append_17 = compat/getdelim.c
 @HAVE_GETLINE_FALSE@am__append_18 = compat/getline.c
 @HAVE_GETPAGESIZE_FALSE@am__append_19 = compat/getpagesize.c
@@ -221,7 +223,7 @@ host_triplet = @host@
 @HOST_ASM_MINGW64_X86_64_TRUE@	-DLIBRESSL_USE_BN_ASSEMBLY \
 @HOST_ASM_MINGW64_X86_64_TRUE@	-DLIBRESSL_USE_GCM_ASSEMBLY \
 @HOST_ASM_MINGW64_X86_64_TRUE@	-DLIBRESSL_USE_RC4_ASSEMBLY
-@HOST_ASM_ELF_AARCH64_FALSE@@HOST_ASM_ELF_MIPS64_FALSE@@HOST_ASM_ELF_MIPS_FALSE@@HOST_ASM_ELF_X86_64_FALSE@@HOST_ASM_MACOSX_X86_64_FALSE@@HOST_ASM_MASM_X86_64_FALSE@@HOST_ASM_MINGW64_X86_64_FALSE@am__append_52 = -DOPENSSL_NO_ASM
+@HOST_ASM_ELF_AARCH64_FALSE@@HOST_ASM_ELF_MIPS64_FALSE@@HOST_ASM_ELF_MIPS_FALSE@@HOST_ASM_ELF_RISCV64_FALSE@@HOST_ASM_ELF_X86_64_FALSE@@HOST_ASM_MACOSX_X86_64_FALSE@@HOST_ASM_MASM_X86_64_FALSE@@HOST_ASM_MINGW64_X86_64_FALSE@am__append_52 = -DOPENSSL_NO_ASM
 @HOST_AARCH64_TRUE@@HOST_DARWIN_TRUE@am__append_53 = arch/aarch64/crypto_cpu_caps_darwin.c
 @HOST_AARCH64_TRUE@@HOST_DARWIN_FALSE@@HOST_LINUX_TRUE@am__append_54 = arch/aarch64/crypto_cpu_caps_linux.c
 @HOST_AARCH64_TRUE@@HOST_DARWIN_FALSE@@HOST_LINUX_FALSE@@HOST_WIN_TRUE@am__append_55 = arch/aarch64/crypto_cpu_caps_windows.c
@@ -315,10 +317,10 @@ libcompat_la_DEPENDENCIES = $(am__DEPENDENCIES_1)
 am__libcompat_la_SOURCES_DIST = compat/strlcat.c compat/strlcpy.c \
 	compat/strndup.c compat/strnlen.c compat/strsep.c \
 	compat/strtonum.c compat/bsd-asprintf.c compat/freezero.c \
-	compat/ftruncate.c compat/getdelim.c compat/getline.c \
-	compat/getpagesize.c compat/getprogname_linux.c \
-	compat/getprogname_windows.c compat/getprogname_unimpl.c \
-	compat/reallocarray.c compat/recallocarray.c compat/syslog_r.c \
+	compat/getdelim.c compat/getline.c compat/getpagesize.c \
+	compat/getprogname_linux.c compat/getprogname_windows.c \
+	compat/getprogname_unimpl.c compat/reallocarray.c \
+	compat/recallocarray.c compat/syslog_r.c \
 	compat/timingsafe_memcmp.c compat/timingsafe_bcmp.c \
 	compat/posix_win.c compat/arc4random.c \
 	compat/arc4random_uniform.c compat/getentropy_aix.c \
@@ -336,31 +338,30 @@ am__dirstamp = $(am__leading_dot)dirstamp
 @HAVE_STRTONUM_FALSE@am__objects_6 = compat/strtonum.lo
 @HAVE_ASPRINTF_FALSE@am__objects_7 = compat/bsd-asprintf.lo
 @HAVE_FREEZERO_FALSE@am__objects_8 = compat/freezero.lo
-@HAVE_FTRUNCATE_FALSE@am__objects_9 = compat/ftruncate.lo
-@HAVE_GETDELIM_FALSE@am__objects_10 = compat/getdelim.lo
-@HAVE_GETLINE_FALSE@am__objects_11 = compat/getline.lo
-@HAVE_GETPAGESIZE_FALSE@am__objects_12 = compat/getpagesize.lo
-@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_TRUE@am__objects_13 = compat/getprogname_linux.lo
-@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_FALSE@@HOST_WIN_TRUE@am__objects_14 = compat/getprogname_windows.lo
-@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_FALSE@@HOST_WIN_FALSE@am__objects_15 = compat/getprogname_unimpl.lo
-@HAVE_REALLOCARRAY_FALSE@am__objects_16 = compat/reallocarray.lo
-@HAVE_RECALLOCARRAY_FALSE@am__objects_17 = compat/recallocarray.lo
-@HAVE_SYSLOG_R_FALSE@am__objects_18 = compat/syslog_r.lo
-@HAVE_TIMINGSAFE_MEMCMP_FALSE@am__objects_19 =  \
+@HAVE_GETDELIM_FALSE@am__objects_9 = compat/getdelim.lo
+@HAVE_GETLINE_FALSE@am__objects_10 = compat/getline.lo
+@HAVE_GETPAGESIZE_FALSE@am__objects_11 = compat/getpagesize.lo
+@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_TRUE@am__objects_12 = compat/getprogname_linux.lo
+@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_FALSE@@HOST_WIN_TRUE@am__objects_13 = compat/getprogname_windows.lo
+@HAVE_GETPROGNAME_FALSE@@HOST_LINUX_FALSE@@HOST_WIN_FALSE@am__objects_14 = compat/getprogname_unimpl.lo
+@HAVE_REALLOCARRAY_FALSE@am__objects_15 = compat/reallocarray.lo
+@HAVE_RECALLOCARRAY_FALSE@am__objects_16 = compat/recallocarray.lo
+@HAVE_SYSLOG_R_FALSE@am__objects_17 = compat/syslog_r.lo
+@HAVE_TIMINGSAFE_MEMCMP_FALSE@am__objects_18 =  \
 @HAVE_TIMINGSAFE_MEMCMP_FALSE@	compat/timingsafe_memcmp.lo
-@HAVE_TIMINGSAFE_BCMP_FALSE@am__objects_20 =  \
+@HAVE_TIMINGSAFE_BCMP_FALSE@am__objects_19 =  \
 @HAVE_TIMINGSAFE_BCMP_FALSE@	compat/timingsafe_bcmp.lo
-@HOST_WIN_TRUE@am__objects_21 = compat/posix_win.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@am__objects_22 = compat/arc4random.lo \
+@HOST_WIN_TRUE@am__objects_20 = compat/posix_win.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@am__objects_21 = compat/arc4random.lo \
 @HAVE_ARC4RANDOM_BUF_FALSE@	compat/arc4random_uniform.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_AIX_TRUE@am__objects_23 = compat/getentropy_aix.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_FREEBSD_TRUE@am__objects_24 = compat/getentropy_freebsd.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_HPUX_TRUE@am__objects_25 = compat/getentropy_hpux.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_LINUX_TRUE@am__objects_26 = compat/getentropy_linux.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_NETBSD_TRUE@am__objects_27 = compat/getentropy_netbsd.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_DARWIN_TRUE@am__objects_28 = compat/getentropy_osx.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_SOLARIS_TRUE@am__objects_29 = compat/getentropy_solaris.lo
-@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_WIN_TRUE@am__objects_30 = compat/getentropy_win.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_AIX_TRUE@am__objects_22 = compat/getentropy_aix.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_FREEBSD_TRUE@am__objects_23 = compat/getentropy_freebsd.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_HPUX_TRUE@am__objects_24 = compat/getentropy_hpux.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_LINUX_TRUE@am__objects_25 = compat/getentropy_linux.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_NETBSD_TRUE@am__objects_26 = compat/getentropy_netbsd.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_DARWIN_TRUE@am__objects_27 = compat/getentropy_osx.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_SOLARIS_TRUE@am__objects_28 = compat/getentropy_solaris.lo
+@HAVE_ARC4RANDOM_BUF_FALSE@@HAVE_GETENTROPY_FALSE@@HOST_WIN_TRUE@am__objects_29 = compat/getentropy_win.lo
 am_libcompat_la_OBJECTS = $(am__objects_1) $(am__objects_2) \
 	$(am__objects_3) $(am__objects_4) $(am__objects_5) \
 	$(am__objects_6) $(am__objects_7) $(am__objects_8) \
@@ -370,8 +371,7 @@ am_libcompat_la_OBJECTS = $(am__objects_1) $(am__objects_2) \
 	$(am__objects_18) $(am__objects_19) $(am__objects_20) \
 	$(am__objects_21) $(am__objects_22) $(am__objects_23) \
 	$(am__objects_24) $(am__objects_25) $(am__objects_26) \
-	$(am__objects_27) $(am__objects_28) $(am__objects_29) \
-	$(am__objects_30)
+	$(am__objects_27) $(am__objects_28) $(am__objects_29)
 libcompat_la_OBJECTS = $(am_libcompat_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -380,10 +380,10 @@ am__v_lt_1 =
 libcompatnoopt_la_LIBADD =
 am__libcompatnoopt_la_SOURCES_DIST = compat/explicit_bzero_win.c \
 	compat/explicit_bzero.c
-@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_TRUE@am__objects_31 = compat/libcompatnoopt_la-explicit_bzero_win.lo
-@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_FALSE@am__objects_32 = compat/libcompatnoopt_la-explicit_bzero.lo
+@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_TRUE@am__objects_30 = compat/libcompatnoopt_la-explicit_bzero_win.lo
+@HAVE_EXPLICIT_BZERO_FALSE@@HOST_WIN_FALSE@am__objects_31 = compat/libcompatnoopt_la-explicit_bzero.lo
 @HAVE_EXPLICIT_BZERO_FALSE@am_libcompatnoopt_la_OBJECTS =  \
-@HAVE_EXPLICIT_BZERO_FALSE@	$(am__objects_31) $(am__objects_32)
+@HAVE_EXPLICIT_BZERO_FALSE@	$(am__objects_30) $(am__objects_31)
 libcompatnoopt_la_OBJECTS = $(am_libcompatnoopt_la_OBJECTS)
 libcompatnoopt_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
@@ -395,10 +395,12 @@ am__libcrypto_la_SOURCES_DIST = sha/sha1_aarch64.c \
 	sha/sha256_aarch64.c sha/sha512_aarch64.c \
 	sha/sha1_aarch64_ce.S sha/sha256_aarch64_ce.S \
 	sha/sha512_aarch64_ce.S aes/aes-mips.S bn/bn-mips.S \
-	bn/mont-mips.S sha/sha1-mips.S sha/sha512-mips.S \
-	sha/sha256-mips.S aes/aes_amd64.c bn/arch/amd64/bn_arch.c \
-	modes/gcm128_amd64.c sha/sha1_amd64.c sha/sha256_amd64.c \
-	sha/sha512_amd64.c aes/aes-elf-x86_64.S aes/aesni-elf-x86_64.S \
+	bn/mont-mips.S sha/sha1-mips.S sha/sha256-mips.S \
+	aes/aes-mips64.S bn/bn-mips64.S bn/mont-mips64.S \
+	sha/sha1-mips64.S sha/sha512-mips64.S sha/sha256-mips64.S \
+	aes/aes_amd64.c bn/arch/amd64/bn_arch.c modes/gcm128_amd64.c \
+	sha/sha1_amd64.c sha/sha256_amd64.c sha/sha512_amd64.c \
+	aes/aes-elf-x86_64.S aes/aesni-elf-x86_64.S \
 	bn/modexp512-elf-x86_64.S bn/mont-elf-x86_64.S \
 	bn/mont5-elf-x86_64.S modes/ghash-elf-x86_64.S \
 	rc4/rc4-elf-x86_64.S bn/arch/amd64/bignum_add.S \
@@ -547,20 +549,24 @@ am__libcrypto_la_SOURCES_DIST = sha/sha1_aarch64.c \
 	x509/x509_verify.c x509/x509_vfy.c x509/x509_vpm.c \
 	x509/x509cset.c x509/x509name.c x509/x509rset.c \
 	x509/x509spki.c x509/x509type.c x509/x_all.c
-am__objects_33 = sha/libcrypto_la-sha1_aarch64_ce.lo \
+am__objects_32 = sha/libcrypto_la-sha1_aarch64_ce.lo \
 	sha/libcrypto_la-sha256_aarch64_ce.lo \
 	sha/libcrypto_la-sha512_aarch64_ce.lo
-@HOST_ASM_ELF_AARCH64_TRUE@am__objects_34 =  \
+@HOST_ASM_ELF_AARCH64_TRUE@am__objects_33 =  \
 @HOST_ASM_ELF_AARCH64_TRUE@	sha/libcrypto_la-sha1_aarch64.lo \
 @HOST_ASM_ELF_AARCH64_TRUE@	sha/libcrypto_la-sha256_aarch64.lo \
 @HOST_ASM_ELF_AARCH64_TRUE@	sha/libcrypto_la-sha512_aarch64.lo \
-@HOST_ASM_ELF_AARCH64_TRUE@	$(am__objects_33)
-am__objects_35 = aes/libcrypto_la-aes-mips.lo \
+@HOST_ASM_ELF_AARCH64_TRUE@	$(am__objects_32)
+am__objects_34 = aes/libcrypto_la-aes-mips.lo \
 	bn/libcrypto_la-bn-mips.lo bn/libcrypto_la-mont-mips.lo \
-	sha/libcrypto_la-sha1-mips.lo sha/libcrypto_la-sha512-mips.lo \
-	sha/libcrypto_la-sha256-mips.lo
-@HOST_ASM_ELF_MIPS_TRUE@am__objects_36 = $(am__objects_35)
-@HOST_ASM_ELF_MIPS64_TRUE@am__objects_37 = $(am__objects_35)
+	sha/libcrypto_la-sha1-mips.lo sha/libcrypto_la-sha256-mips.lo
+@HOST_ASM_ELF_MIPS_TRUE@am__objects_35 = $(am__objects_34)
+am__objects_36 = aes/libcrypto_la-aes-mips64.lo \
+	bn/libcrypto_la-bn-mips64.lo bn/libcrypto_la-mont-mips64.lo \
+	sha/libcrypto_la-sha1-mips64.lo \
+	sha/libcrypto_la-sha512-mips64.lo \
+	sha/libcrypto_la-sha256-mips64.lo
+@HOST_ASM_ELF_MIPS64_TRUE@am__objects_37 = $(am__objects_36)
 am__objects_38 = aes/libcrypto_la-aes-elf-x86_64.lo \
 	aes/libcrypto_la-aesni-elf-x86_64.lo \
 	bn/libcrypto_la-modexp512-elf-x86_64.lo \
@@ -670,7 +676,7 @@ am__objects_44 = aes/libcrypto_la-aes-mingw64-x86_64.lo \
 @HOST_WIN_TRUE@am__objects_56 = bio/libcrypto_la-b_win.lo
 @HOST_WIN_FALSE@am__objects_57 = ui/libcrypto_la-ui_openssl.lo
 @HOST_WIN_TRUE@am__objects_58 = ui/libcrypto_la-ui_openssl_win.lo
-am_libcrypto_la_OBJECTS = $(am__objects_34) $(am__objects_36) \
+am_libcrypto_la_OBJECTS = $(am__objects_33) $(am__objects_35) \
 	$(am__objects_37) $(am__objects_39) $(am__objects_41) \
 	$(am__objects_43) $(am__objects_45) $(am__objects_46) \
 	$(am__objects_47) $(am__objects_48) $(am__objects_49) \
@@ -926,6 +932,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes-masm-x86_64.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes-mingw64-x86_64.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes-mips.Plo \
+	aes/$(DEPDIR)/libcrypto_la-aes-mips64.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes_amd64.Plo \
 	aes/$(DEPDIR)/libcrypto_la-aes_core.Plo \
@@ -1021,6 +1028,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	bio/$(DEPDIR)/libcrypto_la-bss_null.Plo \
 	bio/$(DEPDIR)/libcrypto_la-bss_sock.Plo \
 	bn/$(DEPDIR)/libcrypto_la-bn-mips.Plo \
+	bn/$(DEPDIR)/libcrypto_la-bn-mips64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-bn_add.Plo \
 	bn/$(DEPDIR)/libcrypto_la-bn_add_sub.Plo \
 	bn/$(DEPDIR)/libcrypto_la-bn_bpsw.Plo \
@@ -1055,6 +1063,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont-macosx-x86_64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont-masm-x86_64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont-mips.Plo \
+	bn/$(DEPDIR)/libcrypto_la-mont-mips64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont5-elf-x86_64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont5-macosx-x86_64.Plo \
 	bn/$(DEPDIR)/libcrypto_la-mont5-masm-x86_64.Plo \
@@ -1108,8 +1117,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	compat/$(DEPDIR)/arc4random.Plo \
 	compat/$(DEPDIR)/arc4random_uniform.Plo \
 	compat/$(DEPDIR)/bsd-asprintf.Plo \
-	compat/$(DEPDIR)/freezero.Plo compat/$(DEPDIR)/ftruncate.Plo \
-	compat/$(DEPDIR)/getdelim.Plo \
+	compat/$(DEPDIR)/freezero.Plo compat/$(DEPDIR)/getdelim.Plo \
 	compat/$(DEPDIR)/getentropy_aix.Plo \
 	compat/$(DEPDIR)/getentropy_freebsd.Plo \
 	compat/$(DEPDIR)/getentropy_hpux.Plo \
@@ -1340,6 +1348,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	rsa/$(DEPDIR)/libcrypto_la-rsa_sign.Plo \
 	rsa/$(DEPDIR)/libcrypto_la-rsa_x931.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1-mips.Plo \
+	sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1_aarch64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1_aarch64_ce.Plo \
@@ -1347,6 +1356,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1_amd64_generic.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha1_amd64_shani.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256-mips.Plo \
+	sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256_aarch64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256_aarch64_ce.Plo \
@@ -1354,7 +1364,7 @@ am__depfiles_remade = ./$(DEPDIR)/libcrypto_la-crypto_err.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256_amd64_generic.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha256_amd64_shani.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha3.Plo \
-	sha/$(DEPDIR)/libcrypto_la-sha512-mips.Plo \
+	sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha512.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha512_aarch64.Plo \
 	sha/$(DEPDIR)/libcrypto_la-sha512_aarch64_ce.Plo \
@@ -1567,6 +1577,7 @@ PACKAGE_TARNAME = @PACKAGE_TARNAME@
 PACKAGE_URL = @PACKAGE_URL@
 PACKAGE_VERSION = @PACKAGE_VERSION@
 PATH_SEPARATOR = @PATH_SEPARATOR@
+PERL = @PERL@
 PLATFORM_LDADD = @PLATFORM_LDADD@
 PROG_LDADD = @PROG_LDADD@
 RANLIB = @RANLIB@
@@ -1647,7 +1658,7 @@ AM_CPPFLAGS = -I$(top_srcdir)/include -I$(abs_top_builddir)/include \
 	-I$(top_srcdir)/crypto/pkcs12 -I$(top_srcdir)/crypto/rsa \
 	-I$(top_srcdir)/crypto/sha -I$(top_srcdir)/crypto/stack \
 	-I$(top_srcdir)/crypto/x509 -I$(top_srcdir)/crypto
-noinst_LTLIBRARIES = libcompat.la $(am__append_1) $(am__append_5)
+noinst_LTLIBRARIES = libcompat.la $(am__append_1) $(am__append_6)
 @ENABLE_LIBTLS_ONLY_FALSE@lib_LTLIBRARIES = libcrypto.la
 
 # needed for a CMake target
@@ -1663,29 +1674,28 @@ EXTRA_libcrypto_la_DEPENDENCIES = crypto_portable.sym \
 libcrypto_la_LIBADD = libcompat.la $(am__append_2)
 libcrypto_la_CPPFLAGS = -I$(top_srcdir)/crypto/hidden ${AM_CPPFLAGS} \
 	-DLIBRESSL_INTERNAL -DOPENSSL_NO_HW_PADLOCK $(am__append_3) \
-	$(am__append_4) $(am__append_39) $(am__append_40) \
-	$(am__append_42) $(am__append_45) $(am__append_47) \
-	$(am__append_49) $(am__append_51) $(am__append_52) \
-	$(am__append_64) $(am__append_65) $(am__append_66) \
-	$(am__append_67) $(am__append_68) $(am__append_69) \
-	$(am__append_70) $(am__append_71) $(am__append_72) \
-	$(am__append_73) $(am__append_74)
+	$(am__append_4) $(am__append_5) $(am__append_39) \
+	$(am__append_40) $(am__append_42) $(am__append_45) \
+	$(am__append_47) $(am__append_49) $(am__append_51) \
+	$(am__append_52) $(am__append_64) $(am__append_65) \
+	$(am__append_66) $(am__append_67) $(am__append_68) \
+	$(am__append_69) $(am__append_70) $(am__append_71) \
+	$(am__append_72) $(am__append_73) $(am__append_74)
 @HAVE_EXPLICIT_BZERO_FALSE@libcompatnoopt_la_CFLAGS = -O0
 @HAVE_EXPLICIT_BZERO_FALSE@libcompatnoopt_la_SOURCES =  \
-@HAVE_EXPLICIT_BZERO_FALSE@	$(am__append_6) $(am__append_7)
+@HAVE_EXPLICIT_BZERO_FALSE@	$(am__append_7) $(am__append_8)
 
 # other compatibility functions
-libcompat_la_SOURCES = $(am__append_8) $(am__append_9) \
-	$(am__append_10) $(am__append_11) $(am__append_12) \
-	$(am__append_13) $(am__append_14) $(am__append_15) \
-	$(am__append_16) $(am__append_17) $(am__append_18) \
-	$(am__append_19) $(am__append_20) $(am__append_21) \
-	$(am__append_22) $(am__append_23) $(am__append_24) \
-	$(am__append_25) $(am__append_26) $(am__append_27) \
-	$(am__append_28) $(am__append_29) $(am__append_30) \
-	$(am__append_31) $(am__append_32) $(am__append_33) \
-	$(am__append_34) $(am__append_35) $(am__append_36) \
-	$(am__append_37)
+libcompat_la_SOURCES = $(am__append_9) $(am__append_10) \
+	$(am__append_11) $(am__append_12) $(am__append_13) \
+	$(am__append_14) $(am__append_15) $(am__append_16) \
+	$(am__append_17) $(am__append_18) $(am__append_19) \
+	$(am__append_20) $(am__append_21) $(am__append_22) \
+	$(am__append_23) $(am__append_24) $(am__append_25) \
+	$(am__append_26) $(am__append_27) $(am__append_28) \
+	$(am__append_29) $(am__append_30) $(am__append_31) \
+	$(am__append_32) $(am__append_33) $(am__append_34) \
+	$(am__append_35) $(am__append_36) $(am__append_37)
 libcompat_la_LIBADD = $(PLATFORM_LDADD)
 
 # hidden
@@ -1973,9 +1983,9 @@ EXTRA_libcrypto_la_SOURCES = chacha/chacha-merged.c \
 ASM_AARCH64_ELF = sha/sha1_aarch64_ce.S sha/sha256_aarch64_ce.S \
 	sha/sha512_aarch64_ce.S
 ASM_MIPS_ELF = aes/aes-mips.S bn/bn-mips.S bn/mont-mips.S \
-	sha/sha1-mips.S sha/sha512-mips.S sha/sha256-mips.S
-ASM_MIPS64_ELF = aes/aes-mips.S bn/bn-mips.S bn/mont-mips.S \
-	sha/sha1-mips.S sha/sha512-mips.S sha/sha256-mips.S
+	sha/sha1-mips.S sha/sha256-mips.S
+ASM_MIPS64_ELF = aes/aes-mips64.S bn/bn-mips64.S bn/mont-mips64.S \
+	sha/sha1-mips64.S sha/sha512-mips64.S sha/sha256-mips64.S
 ASM_X86_64_ELF = aes/aes-elf-x86_64.S aes/aesni-elf-x86_64.S \
 	bn/modexp512-elf-x86_64.S bn/mont-elf-x86_64.S \
 	bn/mont5-elf-x86_64.S modes/ghash-elf-x86_64.S \
@@ -2125,8 +2135,6 @@ compat/bsd-asprintf.lo: compat/$(am__dirstamp) \
 	compat/$(DEPDIR)/$(am__dirstamp)
 compat/freezero.lo: compat/$(am__dirstamp) \
 	compat/$(DEPDIR)/$(am__dirstamp)
-compat/ftruncate.lo: compat/$(am__dirstamp) \
-	compat/$(DEPDIR)/$(am__dirstamp)
 compat/getdelim.lo: compat/$(am__dirstamp) \
 	compat/$(DEPDIR)/$(am__dirstamp)
 compat/getline.lo: compat/$(am__dirstamp) \
@@ -2219,9 +2227,19 @@ bn/libcrypto_la-mont-mips.lo: bn/$(am__dirstamp) \
 	bn/$(DEPDIR)/$(am__dirstamp)
 sha/libcrypto_la-sha1-mips.lo: sha/$(am__dirstamp) \
 	sha/$(DEPDIR)/$(am__dirstamp)
-sha/libcrypto_la-sha512-mips.lo: sha/$(am__dirstamp) \
-	sha/$(DEPDIR)/$(am__dirstamp)
 sha/libcrypto_la-sha256-mips.lo: sha/$(am__dirstamp) \
+	sha/$(DEPDIR)/$(am__dirstamp)
+aes/libcrypto_la-aes-mips64.lo: aes/$(am__dirstamp) \
+	aes/$(DEPDIR)/$(am__dirstamp)
+bn/libcrypto_la-bn-mips64.lo: bn/$(am__dirstamp) \
+	bn/$(DEPDIR)/$(am__dirstamp)
+bn/libcrypto_la-mont-mips64.lo: bn/$(am__dirstamp) \
+	bn/$(DEPDIR)/$(am__dirstamp)
+sha/libcrypto_la-sha1-mips64.lo: sha/$(am__dirstamp) \
+	sha/$(DEPDIR)/$(am__dirstamp)
+sha/libcrypto_la-sha512-mips64.lo: sha/$(am__dirstamp) \
+	sha/$(DEPDIR)/$(am__dirstamp)
+sha/libcrypto_la-sha256-mips64.lo: sha/$(am__dirstamp) \
 	sha/$(DEPDIR)/$(am__dirstamp)
 aes/libcrypto_la-aes_amd64.lo: aes/$(am__dirstamp) \
 	aes/$(DEPDIR)/$(am__dirstamp)
@@ -3651,6 +3669,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes-masm-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes-mingw64-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes_amd64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@aes/$(DEPDIR)/libcrypto_la-aes_core.Plo@am__quote@ # am--include-marker
@@ -3746,6 +3765,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@bio/$(DEPDIR)/libcrypto_la-bss_null.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bio/$(DEPDIR)/libcrypto_la-bss_sock.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-bn-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-bn-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-bn_add.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-bn_add_sub.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-bn_bpsw.Plo@am__quote@ # am--include-marker
@@ -3780,6 +3800,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont-macosx-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont-masm-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont5-elf-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont5-macosx-x86_64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@bn/$(DEPDIR)/libcrypto_la-mont5-masm-x86_64.Plo@am__quote@ # am--include-marker
@@ -3834,7 +3855,6 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/arc4random_uniform.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/bsd-asprintf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/freezero.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/ftruncate.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/getdelim.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/getentropy_aix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@compat/$(DEPDIR)/getentropy_freebsd.Plo@am__quote@ # am--include-marker
@@ -4070,6 +4090,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@rsa/$(DEPDIR)/libcrypto_la-rsa_sign.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@rsa/$(DEPDIR)/libcrypto_la-rsa_x931.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1_aarch64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1_aarch64_ce.Plo@am__quote@ # am--include-marker
@@ -4077,6 +4098,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1_amd64_generic.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha1_amd64_shani.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256_aarch64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256_aarch64_ce.Plo@am__quote@ # am--include-marker
@@ -4084,7 +4106,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256_amd64_generic.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha256_amd64_shani.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha3.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha512-mips.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha512.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha512_aarch64.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@sha/$(DEPDIR)/libcrypto_la-sha512_aarch64_ce.Plo@am__quote@ # am--include-marker
@@ -4245,19 +4267,54 @@ sha/libcrypto_la-sha1-mips.lo: sha/sha1-mips.S
 @AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha1-mips.lo `test -f 'sha/sha1-mips.S' || echo '$(srcdir)/'`sha/sha1-mips.S
 
-sha/libcrypto_la-sha512-mips.lo: sha/sha512-mips.S
-@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT sha/libcrypto_la-sha512-mips.lo -MD -MP -MF sha/$(DEPDIR)/libcrypto_la-sha512-mips.Tpo -c -o sha/libcrypto_la-sha512-mips.lo `test -f 'sha/sha512-mips.S' || echo '$(srcdir)/'`sha/sha512-mips.S
-@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) sha/$(DEPDIR)/libcrypto_la-sha512-mips.Tpo sha/$(DEPDIR)/libcrypto_la-sha512-mips.Plo
-@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='sha/sha512-mips.S' object='sha/libcrypto_la-sha512-mips.lo' libtool=yes @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha512-mips.lo `test -f 'sha/sha512-mips.S' || echo '$(srcdir)/'`sha/sha512-mips.S
-
 sha/libcrypto_la-sha256-mips.lo: sha/sha256-mips.S
 @am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT sha/libcrypto_la-sha256-mips.lo -MD -MP -MF sha/$(DEPDIR)/libcrypto_la-sha256-mips.Tpo -c -o sha/libcrypto_la-sha256-mips.lo `test -f 'sha/sha256-mips.S' || echo '$(srcdir)/'`sha/sha256-mips.S
 @am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) sha/$(DEPDIR)/libcrypto_la-sha256-mips.Tpo sha/$(DEPDIR)/libcrypto_la-sha256-mips.Plo
 @AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='sha/sha256-mips.S' object='sha/libcrypto_la-sha256-mips.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha256-mips.lo `test -f 'sha/sha256-mips.S' || echo '$(srcdir)/'`sha/sha256-mips.S
+
+aes/libcrypto_la-aes-mips64.lo: aes/aes-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT aes/libcrypto_la-aes-mips64.lo -MD -MP -MF aes/$(DEPDIR)/libcrypto_la-aes-mips64.Tpo -c -o aes/libcrypto_la-aes-mips64.lo `test -f 'aes/aes-mips64.S' || echo '$(srcdir)/'`aes/aes-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) aes/$(DEPDIR)/libcrypto_la-aes-mips64.Tpo aes/$(DEPDIR)/libcrypto_la-aes-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='aes/aes-mips64.S' object='aes/libcrypto_la-aes-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o aes/libcrypto_la-aes-mips64.lo `test -f 'aes/aes-mips64.S' || echo '$(srcdir)/'`aes/aes-mips64.S
+
+bn/libcrypto_la-bn-mips64.lo: bn/bn-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT bn/libcrypto_la-bn-mips64.lo -MD -MP -MF bn/$(DEPDIR)/libcrypto_la-bn-mips64.Tpo -c -o bn/libcrypto_la-bn-mips64.lo `test -f 'bn/bn-mips64.S' || echo '$(srcdir)/'`bn/bn-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) bn/$(DEPDIR)/libcrypto_la-bn-mips64.Tpo bn/$(DEPDIR)/libcrypto_la-bn-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='bn/bn-mips64.S' object='bn/libcrypto_la-bn-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o bn/libcrypto_la-bn-mips64.lo `test -f 'bn/bn-mips64.S' || echo '$(srcdir)/'`bn/bn-mips64.S
+
+bn/libcrypto_la-mont-mips64.lo: bn/mont-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT bn/libcrypto_la-mont-mips64.lo -MD -MP -MF bn/$(DEPDIR)/libcrypto_la-mont-mips64.Tpo -c -o bn/libcrypto_la-mont-mips64.lo `test -f 'bn/mont-mips64.S' || echo '$(srcdir)/'`bn/mont-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) bn/$(DEPDIR)/libcrypto_la-mont-mips64.Tpo bn/$(DEPDIR)/libcrypto_la-mont-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='bn/mont-mips64.S' object='bn/libcrypto_la-mont-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o bn/libcrypto_la-mont-mips64.lo `test -f 'bn/mont-mips64.S' || echo '$(srcdir)/'`bn/mont-mips64.S
+
+sha/libcrypto_la-sha1-mips64.lo: sha/sha1-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT sha/libcrypto_la-sha1-mips64.lo -MD -MP -MF sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Tpo -c -o sha/libcrypto_la-sha1-mips64.lo `test -f 'sha/sha1-mips64.S' || echo '$(srcdir)/'`sha/sha1-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Tpo sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='sha/sha1-mips64.S' object='sha/libcrypto_la-sha1-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha1-mips64.lo `test -f 'sha/sha1-mips64.S' || echo '$(srcdir)/'`sha/sha1-mips64.S
+
+sha/libcrypto_la-sha512-mips64.lo: sha/sha512-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT sha/libcrypto_la-sha512-mips64.lo -MD -MP -MF sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Tpo -c -o sha/libcrypto_la-sha512-mips64.lo `test -f 'sha/sha512-mips64.S' || echo '$(srcdir)/'`sha/sha512-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Tpo sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='sha/sha512-mips64.S' object='sha/libcrypto_la-sha512-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha512-mips64.lo `test -f 'sha/sha512-mips64.S' || echo '$(srcdir)/'`sha/sha512-mips64.S
+
+sha/libcrypto_la-sha256-mips64.lo: sha/sha256-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT sha/libcrypto_la-sha256-mips64.lo -MD -MP -MF sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Tpo -c -o sha/libcrypto_la-sha256-mips64.lo `test -f 'sha/sha256-mips64.S' || echo '$(srcdir)/'`sha/sha256-mips64.S
+@am__fastdepCCAS_TRUE@	$(AM_V_at)$(am__mv) sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Tpo sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Plo
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS)source='sha/sha256-mips64.S' object='sha/libcrypto_la-sha256-mips64.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCCAS_FALSE@	DEPDIR=$(DEPDIR) $(CCASDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCCAS_FALSE@	$(AM_V_CPPAS@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -c -o sha/libcrypto_la-sha256-mips64.lo `test -f 'sha/sha256-mips64.S' || echo '$(srcdir)/'`sha/sha256-mips64.S
 
 aes/libcrypto_la-aes-elf-x86_64.lo: aes/aes-elf-x86_64.S
 @am__fastdepCCAS_TRUE@	$(AM_V_CPPAS)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CCAS) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libcrypto_la_CPPFLAGS) $(CPPFLAGS) $(AM_CCASFLAGS) $(CCASFLAGS) -MT aes/libcrypto_la-aes-elf-x86_64.lo -MD -MP -MF aes/$(DEPDIR)/libcrypto_la-aes-elf-x86_64.Tpo -c -o aes/libcrypto_la-aes-elf-x86_64.lo `test -f 'aes/aes-elf-x86_64.S' || echo '$(srcdir)/'`aes/aes-elf-x86_64.S
@@ -7999,6 +8056,7 @@ distclean: distclean-am
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-masm-x86_64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mingw64-x86_64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mips.Plo
+	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mips64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes_amd64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes_core.Plo
@@ -8094,6 +8152,7 @@ distclean: distclean-am
 	-rm -f bio/$(DEPDIR)/libcrypto_la-bss_null.Plo
 	-rm -f bio/$(DEPDIR)/libcrypto_la-bss_sock.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn-mips.Plo
+	-rm -f bn/$(DEPDIR)/libcrypto_la-bn-mips64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_add.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_add_sub.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_bpsw.Plo
@@ -8128,6 +8187,7 @@ distclean: distclean-am
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-macosx-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-masm-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-mips.Plo
+	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-mips64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-elf-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-macosx-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-masm-x86_64.Plo
@@ -8182,7 +8242,6 @@ distclean: distclean-am
 	-rm -f compat/$(DEPDIR)/arc4random_uniform.Plo
 	-rm -f compat/$(DEPDIR)/bsd-asprintf.Plo
 	-rm -f compat/$(DEPDIR)/freezero.Plo
-	-rm -f compat/$(DEPDIR)/ftruncate.Plo
 	-rm -f compat/$(DEPDIR)/getdelim.Plo
 	-rm -f compat/$(DEPDIR)/getentropy_aix.Plo
 	-rm -f compat/$(DEPDIR)/getentropy_freebsd.Plo
@@ -8418,6 +8477,7 @@ distclean: distclean-am
 	-rm -f rsa/$(DEPDIR)/libcrypto_la-rsa_sign.Plo
 	-rm -f rsa/$(DEPDIR)/libcrypto_la-rsa_x931.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_aarch64_ce.Plo
@@ -8425,6 +8485,7 @@ distclean: distclean-am
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_amd64_generic.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_amd64_shani.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_aarch64_ce.Plo
@@ -8432,7 +8493,7 @@ distclean: distclean-am
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_amd64_generic.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_amd64_shani.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha3.Plo
-	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512_aarch64_ce.Plo
@@ -8569,6 +8630,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-masm-x86_64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mingw64-x86_64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mips.Plo
+	-rm -f aes/$(DEPDIR)/libcrypto_la-aes-mips64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes_amd64.Plo
 	-rm -f aes/$(DEPDIR)/libcrypto_la-aes_core.Plo
@@ -8664,6 +8726,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f bio/$(DEPDIR)/libcrypto_la-bss_null.Plo
 	-rm -f bio/$(DEPDIR)/libcrypto_la-bss_sock.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn-mips.Plo
+	-rm -f bn/$(DEPDIR)/libcrypto_la-bn-mips64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_add.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_add_sub.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-bn_bpsw.Plo
@@ -8698,6 +8761,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-macosx-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-masm-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-mips.Plo
+	-rm -f bn/$(DEPDIR)/libcrypto_la-mont-mips64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-elf-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-macosx-x86_64.Plo
 	-rm -f bn/$(DEPDIR)/libcrypto_la-mont5-masm-x86_64.Plo
@@ -8752,7 +8816,6 @@ maintainer-clean: maintainer-clean-am
 	-rm -f compat/$(DEPDIR)/arc4random_uniform.Plo
 	-rm -f compat/$(DEPDIR)/bsd-asprintf.Plo
 	-rm -f compat/$(DEPDIR)/freezero.Plo
-	-rm -f compat/$(DEPDIR)/ftruncate.Plo
 	-rm -f compat/$(DEPDIR)/getdelim.Plo
 	-rm -f compat/$(DEPDIR)/getentropy_aix.Plo
 	-rm -f compat/$(DEPDIR)/getentropy_freebsd.Plo
@@ -8988,6 +9051,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f rsa/$(DEPDIR)/libcrypto_la-rsa_sign.Plo
 	-rm -f rsa/$(DEPDIR)/libcrypto_la-rsa_x931.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_aarch64_ce.Plo
@@ -8995,6 +9059,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_amd64_generic.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha1_amd64_shani.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_aarch64_ce.Plo
@@ -9002,7 +9067,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_amd64_generic.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha256_amd64_shani.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha3.Plo
-	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512-mips.Plo
+	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512-mips64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512_aarch64.Plo
 	-rm -f sha/$(DEPDIR)/libcrypto_la-sha512_aarch64_ce.Plo

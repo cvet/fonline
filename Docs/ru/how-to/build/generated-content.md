@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 ---
 
 # Работа с генерируемым содержимым
-<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"bca41c5e690259ce4fa1b145979740f8421b7cb2015d36b14d72fe9d94a44230"} -->
+<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"b3561db37d867d068bcb0ab089439eeb976794bcaa8cadb4af2321bdcc0a6e46"} -->
 После изменений Engine/игры перегенерируйте результаты из авторитетных источников; проверяйте их без ручного редактирования.
 
 ## Проверенные исходные пути
@@ -163,8 +163,9 @@ python Engine/BuildTools/docs_metadata.py \
 ```
 
 Обе стороны должны совпадать для каждого paired remote call, включая
-структурные пределы `MaxBytes` и `MaxCollectionSize`. Каждая запись содержит
-обязательный trailer `Limits` с нулями, если пределы не объявлены. Не
+пределы `MaxBytes` и `MaxCount` каждого аргумента. Запись каждого аргумента
+заканчивается числом объявленных пределов и парой selector/value для каждого, например
+`Item.MaxBytes 4096`; значение — число или имя настройки. Не
 восстанавливайте каталог повторным разбором `.fos` или `.cs` с другой grammar: baked
 metadata является authoritative.
 

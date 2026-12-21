@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/public-example-repositories.html
 ---
 
 # Публичные репозитории с примерами
-<!-- docs-translation: {"document_id":"public-example-repositories","locale":"ru","source_path":"Docs/en/how-to/build/public-example-repositories.md","source_sha256":"faae854133e244465ed0758c64b7d03a90bbe342ca2a9eccf17247ffd699e1cc"} -->
+<!-- docs-translation: {"document_id":"public-example-repositories","locale":"ru","source_path":"Docs/en/how-to/build/public-example-repositories.md","source_sha256":"f8ed987b396b8ca028264721606dd1f2933883ad787e9a90a98ce710deecc58a"} -->
 Это руководство определяет, как создаются, проверяются, подготавливаются, выпускаются и поддерживаются совместимыми репозитории с примерами FOnline. Машиночитаемый первоисточник находится в [Examples/PublicRepositories.json](../../../../Examples/PublicRepositories.json), а его проверяемая проекция находится в [сгенерированном реестре](../../reference/public-examples/index.md).
 
 ## Статус контракта
@@ -50,9 +50,9 @@ permalink: /Docs/ru/how-to/build/public-example-repositories.html
 
 ### Вспомогательные fixtures внутри репозитория
 
-Не каждое узкое доказательство должно становиться отдельным публичным игровым репозиторием. `Examples/GameplayTestHarness` изолирует семантику запуска процессов, а [`Examples/AiControlSample`](../../../../Examples/AiControlSample/README.ru.md) изолирует транспорт AiControl, авторизацию, курсор событий и жизненный цикл команд. Пример AiControl намеренно не встраивает FOnline и не задаёт игровую схему, поэтому он публикуется вместе с документацией Engine, а не выдаётся за пятую минимальную игру.
+Не каждое узкое доказательство должно становиться отдельным публичным игровым репозиторием. `Examples/GameplayTestHarness` изолирует семантику запуска процессов, а [`Examples/AgentSample`](../../../../Examples/AgentSample/README.ru.md) изолирует транспорт Agent Protocol, tokens и scopes, операции, resources и курсоры событий. Пример агентов намеренно не встраивает FOnline и не задаёт игровые tools, поэтому он публикуется вместе с документацией Engine, а не выдаётся за пятую минимальную игру.
 
-Если в будущем отдельный репозиторий AiControl окажется оправданным, добавляйте его в `Examples/PublicRepositories.json` только после того, как он получит точную привязку к Engine, настоящий проектный native listener и интеграцию с циклом клиента, сохранит обычную серверную авторитетность, пройдёт pinned/current-линии Windows и Linux, докажет отсутствие listener в поставочном клиенте и получит те же файлы управления и безопасности, что остальной портфель. Одного протокольного Python smoke для такого заявления недостаточно.
+Если в будущем отдельный репозиторий интерфейса агентов окажется оправданным, добавляйте его в `Examples/PublicRepositories.json` только после того, как он получит точную привязку к Engine, зарегистрирует настоящие tools проекта в agent host движка, сохранит обычную серверную авторитетность, пройдёт pinned/current-линии Windows и Linux, докажет отсутствие host в поставочных клиентах и получит те же файлы управления и безопасности, что остальной портфель. Одного протокольного Python smoke для такого заявления недостаточно.
 
 ## Аудит удалённого staging
 
@@ -165,7 +165,7 @@ python Engine/BuildTools/docs_examples.py --verify-repository . --engine-mode pi
 
 `pinned-engine` запускается для каждого pull request и обновления защищённой ветки. Она проверяет управление репозиторием, идентичность gitlink и metadata, основное поведение примера и все специфичные для репозитория платформенные шлюзы. Шаблон проекта и исходный код Minimal Multiplayer требуют smoke-задачи Windows и Linux; Minimal Multiplayer дополнительно требует приёмку пакетов Windows/Linux и сохраняемые доказательства пакетов, адресованные commit.
 
-Linux-задачи подготавливают системные зависимости командой `Engine/BuildTools/prepare-workspace.sh linux-packages linux` из полученной ревизии. Не копируйте список apt-пакетов в workflow примеров: принадлежащая Engine команда является версионируемым платформенным контрактом и удерживает prerequisites pinned- и compatibility-линий одинаковыми.
+Linux-задачи подготавливают системные зависимости командой `Engine/BuildTools/prepare-workspace.sh linux-packages` из полученной ревизии. Не копируйте список apt-пакетов в workflow примеров: принадлежащая Engine команда является версионируемым платформенным контрактом и удерживает prerequisites pinned- и compatibility-линий одинаковыми.
 
 Content Showcase использует `web-packages web` для принадлежащих Engine Web prerequisites; нужные визуальной линии пакеты Xvfb/Mesa остаются в собственном workflow репозитория примера. Запускайте helper с принадлежащим примеру `Workspace`, выбранным через `FO_WORKSPACE`; BuildTools выводит закреплённый путь `Workspace/emsdk` и не учитывает посторонний override `FO_EMSDK`. Загружайте PNG Linux OpenGL, capture contract и process evidence до более длинной WebGL 2 runtime-линии, чтобы последующий сбой Web не стирал уже достоверное backend evidence, при этом вся обязательная job остаётся неуспешной до прохождения всех линий.
 
@@ -234,7 +234,7 @@ Last Frontier и `fonline-tla` доказывают, что реальным и�
 
 - публичные контракты CMake, CLI, package, native-extension, prototype, map, scripting, updater или совместимости;
 - `Examples/MinimalProject`, `Examples/MinimalMultiplayer`, `Examples/ContentShowcase`, `Examples/NativeExtensionSample`, их smoke-маркеры, prerequisites, контракты захвата или поддерживаемые платформы;
-- `Examples/AiControlSample`, `BuildTools/AiControlProtocol.json`, эталонный клиент, протокольный smoke или решение повысить native-пример до публичного;
+- `Examples/AgentSample`, `BuildTools/AgentProtocol.json`, эталонный клиент, MCP gateway, протокольный smoke или решение повысить native-пример до публичного;
 - исключения source-staging, отображаемые имена, основные проверки, сгенерированный `TUTORIAL.md` или команда материализации кандидата;
 - обязательные файлы репозитория, защита веток, версии GitHub Actions, политика безопасности или лицензии материалов;
 - состояние жизненного цикла репозитория, видимость и состояние remote, наблюдаемые ветка/head/checks, владелец, зависимость, исходный путь, выходной шлюз, тег, артефакт или публичный URL;

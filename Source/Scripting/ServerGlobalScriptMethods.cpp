@@ -11,6 +11,7 @@
 #include "PropertiesSerializer.h"
 #include "ScriptSystem.h"
 #include "Server.h"
+#include "ServerImage.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -113,9 +114,80 @@ FO_SCRIPT_API void Server_Game_DestroyUnloadedCritter(ptr<ServerEngine> server, 
     server->DestroyUnloadedCritter(crId);
 }
 
-// Return the surface distance between two critters on the same map
+// Distance and the hexes it is measured between, the first hex belongs to the first entity
+struct ContactResult
+{
+    int32_t Distance {};
+    mpos First {};
+    mpos Second {};
+};
+
+// Shrinks a distance by the critter multihex radius, keeping the arithmetic of the distance queries
+static auto ReduceByMultihex(int32_t dist, int32_t multihex) -> int32_t
+{
+    return multihex < dist ? dist - multihex : 0;
+}
+
+// Critter body to any hex, the body hex is the one nearest to the target
+static auto MeasureCritterToHex(ptr<Critter> cr, mpos hex) -> ContactResult
+{
+    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), hex)};
+    mpos body_hex {GeometryHelper::GetBodyContactHex(cr->GetHex(), cr->GetMultihex(), hex)};
+
+    return {ReduceByMultihex(dist, cr->GetMultihex()), body_hex, hex};
+}
+
+// Critter body to the nearest hex of a footprint
+static auto MeasureCritterToFootprint(ptr<Critter> cr, const_span<mpos> footprint) -> ContactResult
+{
+    mpos footprint_hex {GeometryHelper::FindNearestHexes(vector<mpos> {cr->GetHex()}, footprint).second};
+
+    return MeasureCritterToHex(cr, footprint_hex);
+}
+
+// Nearest hex of a footprint to any hex
+static auto MeasureFootprintToHex(const_span<mpos> footprint, mpos hex) -> ContactResult
+{
+    mpos footprint_hex {GeometryHelper::FindNearestHexes(footprint, vector<mpos> {hex}).first};
+
+    return {GeometryHelper::GetDistance(footprint_hex, hex), footprint_hex, hex};
+}
+
+static void ValidateCritterOnMap(ptr<Critter> cr)
+{
+    ValidateEntityAccess(cr);
+
+    if (!cr->GetMapId()) {
+        throw ScriptException("Critter not on map");
+    }
+}
+
+static void ValidateItemOnMap(ptr<Item> item)
+{
+    ValidateEntityAccess(item);
+
+    if (!item->GetMapId()) {
+        throw ScriptException("Item not on map");
+    }
+}
+
+// Only contact queries refuse a hex outside the map, the distance queries accept any hex
+static void ValidateContactHex(refcount_nptr<Map> map, mpos hex)
+{
+    FO_VERIFY_AND_THROW(map, "Missing map instance");
+
+    ValidateEntityAccess(map);
+
+    msize map_size {map->GetSize()};
+
+    if (!map_size.is_valid_pos(hex)) {
+        throw ScriptException("Hex is outside the map", hex);
+    }
+}
+
+// Return the surface distance between two critters on the same map and write the hexes of their bodies it is measured between
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(server);
 
@@ -130,13 +202,17 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Crit
     }
 
     int32_t dist {GeometryHelper::GetDistance(cr1->GetHex(), cr2->GetHex())};
-    int32_t multihex {cr1->GetMultihex() + cr2->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    mpos cr1_hex {GeometryHelper::GetBodyContactHex(cr1->GetHex(), cr1->GetMultihex(), cr2->GetHex())};
+    mpos cr2_hex {GeometryHelper::GetBodyContactHex(cr2->GetHex(), cr2->GetMultihex(), cr1_hex)};
+
+    hex1 = cr1_hex;
+    hex2 = cr2_hex;
+    return ReduceByMultihex(dist, cr1->GetMultihex() + cr2->GetMultihex());
 }
 
-// Return the distance between two items on the same map
+// Return the distance between the nearest footprint hexes of two items on the same map and write those hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(server);
 
@@ -150,12 +226,16 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Items not on map");
     }
 
-    return GeometryHelper::GetDistance(item1->GetHex(), item2->GetHex());
+    auto nearest {GeometryHelper::FindNearestHexes(item1->GetFootprintHexes(), item2->GetFootprintHexes())};
+
+    hex1 = nearest.first;
+    hex2 = nearest.second;
+    return GeometryHelper::GetDistance(nearest.first, nearest.second);
 }
 
-// Return the surface distance between a critter and item on the same map
+// Return the surface distance from a critter to the nearest footprint hex of an item on the same map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item, mpos& crHex, mpos& itemHex)
 {
     ignore_unused(server);
 
@@ -169,14 +249,16 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Crit
         throw ScriptException("Critter/Item not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), item->GetHex())};
-    int32_t multihex {cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    auto contacts {MeasureCritterToFootprint(cr, item->GetFootprintHexes())};
+
+    crHex = contacts.First;
+    itemHex = contacts.Second;
+    return contacts.Distance;
 }
 
-// Return the surface distance between a item and critter on the same map
+// Return the surface distance from the nearest footprint hex of an item to a critter on the same map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr, mpos& itemHex, mpos& crHex)
 {
     ignore_unused(server);
 
@@ -190,9 +272,146 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Item/Critter not on map");
     }
 
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), item->GetHex())};
-    int32_t multihex {cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    auto contacts {MeasureCritterToFootprint(cr, item->GetFootprintHexes())};
+
+    crHex = contacts.First;
+    itemHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map and write the contact hexes
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem, mpos& crHex, mpos& itemHex)
+{
+    ignore_unused(server);
+
+    ValidateEntityAccess(cr);
+
+    if (!cr->GetMapId()) {
+        throw ScriptException("Critter/StaticItem not on map");
+    }
+
+    auto map {cr->GetParent<Map>()};
+    FO_VERIFY_AND_THROW(map, "Missing map instance");
+
+    ValidateEntityAccess(map);
+
+    if (map->GetStaticItem(staticItem->GetId()) != staticItem) {
+        throw ScriptException("Critter/StaticItem different maps");
+    }
+
+    auto contacts {MeasureCritterToFootprint(cr, staticItem->GetFootprintHexes())};
+
+    crHex = contacts.First;
+    itemHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map and write the contact hexes
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr, mpos& itemHex, mpos& crHex)
+{
+    return Server_Game_GetContactHexes(server, cr, staticItem, crHex, itemHex);
+}
+
+// Return the surface distance from a critter on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Critter> cr, mpos hex, mpos& crHex, mpos& targetHex)
+{
+    ignore_unused(server);
+
+    ValidateCritterOnMap(cr);
+    ValidateContactHex(cr->GetParent<Map>(), hex);
+
+    auto contacts {MeasureCritterToHex(cr, hex)};
+
+    crHex = contacts.First;
+    targetHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Return the surface distance from a hex of a map to a critter on that map and write the contact hexes; throws when the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr, mpos& targetHex, mpos& crHex)
+{
+    return Server_Game_GetContactHexes(server, cr, hex, crHex, targetHex);
+}
+
+// Return the distance from the nearest footprint hex of an item on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<Item> item, mpos hex, mpos& itemHex, mpos& targetHex)
+{
+    ignore_unused(server);
+
+    ValidateItemOnMap(item);
+    ValidateContactHex(item->GetParent<Map>(), hex);
+
+    auto contacts {MeasureFootprintToHex(item->GetFootprintHexes(), hex)};
+
+    itemHex = contacts.First;
+    targetHex = contacts.Second;
+    return contacts.Distance;
+}
+
+// Return the distance from a hex of a map to the nearest footprint hex of an item on that map and write the contact hexes; throws when the hex is outside the map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, ptr<Item> item, mpos& targetHex, mpos& itemHex)
+{
+    return Server_Game_GetContactHexes(server, item, hex, itemHex, targetHex);
+}
+
+// Return the surface distance between two critters on the same map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr1, ptr<Critter> cr2)
+{
+    mpos hex1 {};
+    mpos hex2 {};
+    return Server_Game_GetContactHexes(server, cr1, cr2, hex1, hex2);
+}
+
+// Return the distance between the nearest footprint hexes of two items on the same map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item1, ptr<Item> item2)
+{
+    mpos hex1 {};
+    mpos hex2 {};
+    return Server_Game_GetContactHexes(server, item1, item2, hex1, hex2);
+}
+
+// Return the surface distance from a critter to the nearest footprint hex of an item on the same map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<Item> item)
+{
+    mpos cr_hex {};
+    mpos item_hex {};
+    return Server_Game_GetContactHexes(server, cr, item, cr_hex, item_hex);
+}
+
+// Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem)
+{
+    mpos cr_hex {};
+    mpos item_hex {};
+    return Server_Game_GetContactHexes(server, cr, staticItem, cr_hex, item_hex);
+}
+
+// Return the surface distance from the nearest footprint hex of an item to a critter on the same map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, ptr<Critter> cr)
+{
+    mpos item_hex {};
+    mpos cr_hex {};
+    return Server_Game_GetContactHexes(server, item, cr, item_hex, cr_hex);
+}
+
+// Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map
+///@ ExportMethod
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, ptr<Critter> cr)
+{
+    mpos item_hex {};
+    mpos cr_hex {};
+    return Server_Game_GetContactHexes(server, staticItem, cr, item_hex, cr_hex);
 }
 
 // Return the surface distance from a critter on a map to a hex
@@ -201,62 +420,34 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Crit
 {
     ignore_unused(server);
 
-    ValidateEntityAccess(cr);
+    ValidateCritterOnMap(cr);
 
-    if (!cr->GetMapId()) {
-        throw ScriptException("Critter not on map");
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), hex)};
-    int32_t multihex {cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    return MeasureCritterToHex(cr, hex).Distance;
 }
 
 // Return the surface distance from a hex to a critter on a map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Critter> cr)
 {
-    ignore_unused(server);
-
-    ValidateEntityAccess(cr);
-
-    if (!cr->GetMapId()) {
-        throw ScriptException("Critter not on map");
-    }
-
-    int32_t dist {GeometryHelper::GetDistance(cr->GetHex(), hex)};
-    int32_t multihex {cr->GetMultihex()};
-    return multihex < dist ? dist - multihex : 0;
+    return Server_Game_GetDistance(server, cr, hex);
 }
 
-// Return the distance from a item on a map to a hex
+// Return the distance from the nearest footprint hex of an item on a map to a hex
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex)
 {
     ignore_unused(server);
 
-    ValidateEntityAccess(item);
+    ValidateItemOnMap(item);
 
-    if (!item->GetMapId()) {
-        throw ScriptException("Item not on map");
-    }
-
-    return GeometryHelper::GetDistance(item->GetHex(), hex);
+    return MeasureFootprintToHex(item->GetFootprintHexes(), hex).Distance;
 }
 
-// Return the distance from a hex to a item on a map
+// Return the distance from a hex to the nearest footprint hex of an item on a map
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item)
 {
-    ignore_unused(server);
-
-    ValidateEntityAccess(item);
-
-    if (!item->GetMapId()) {
-        throw ScriptException("Item not on map");
-    }
-
-    return GeometryHelper::GetDistance(item->GetHex(), hex);
+    return Server_Game_GetDistance(server, item, hex);
 }
 
 // Return a live item by id after rejecting a zero id, or null when it is missing or destroying
@@ -352,7 +543,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item
     return server->ItemMngr.MoveItem(item, toCr);
 }
 
-// Move the item to a valid hex on a map and return it
+// Move the item to a valid hex on a map keeping its current direction and return it
 ///@ ExportMethod
 FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex)
 {
@@ -364,7 +555,23 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item
         throw ScriptException("Invalid hexex args");
     }
 
-    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex)};
+    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex, item->GetDir())};
+    return moved_item;
+}
+
+// Move the item to a valid hex on a map facing the given direction and return it
+///@ ExportMethod
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Map> toMap, mpos toHex, mdir toDir)
+{
+    ValidateEntityAccess(item);
+    ValidateEntityAccess(item->GetParentRaw());
+    ValidateEntityAccess(toMap);
+
+    if (!toMap->GetSize().is_valid_pos(toHex)) {
+        throw ScriptException("Invalid hexex args");
+    }
+
+    auto moved_item {server->ItemMngr.MoveItem(item, toMap, toHex, toDir)};
     return moved_item;
 }
 
@@ -433,7 +640,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
             continue;
         }
 
-        server->ItemMngr.MoveItem(item, toMap, toHex);
+        server->ItemMngr.MoveItem(item, toMap, toHex, item->GetDir());
     }
 }
 
@@ -1730,7 +1937,7 @@ FO_SCRIPT_API bool Server_Game_TrySyncEntity(ptr<ServerEngine> server, ident_t e
 }
 
 // Replace the current cover with one live entity and its auto-widen partners
-///@ ExportMethod Async
+///@ ExportMethod Async AllowDestroyedEntityArgs
 FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_Sync(ptr<ServerEngine> server, ptr<ServerEntity> entity)
 {
     auto ctx {server->RequireCurrentSyncContext()};
@@ -1808,7 +2015,7 @@ FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_Sync(ptr<ServerEngine> server,
     ctx->SyncEntities(syncable);
 }
 
-// Widens the current synchronization cover in place to include the supplied live entities
+// Widens the current cover with the supplied live entities; an uncovered one may release and reacquire the held set
 ///@ ExportMethod Async AllowDestroyedEntityArgs
 FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_SyncWiden(ptr<ServerEngine> server, readonly_vector<nptr<ServerEntity>> entities)
 {
@@ -1955,6 +2162,196 @@ FO_SCRIPT_API vector<hstring> Server_Game_GetItemRegistryProtoIds(ptr<ServerEngi
     }
 
     return proto_ids;
+}
+
+// Loads a baked single-frame image resource into a script-owned pixel image; throws when it is missing, animated or empty
+///@ ExportMethod PassOwnership
+FO_SCRIPT_API ptr<ServerImage> Server_Game_LoadImage(ptr<ServerEngine> server, string_view imageName)
+{
+    auto image {LoadServerImage(server->Resources, imageName)};
+
+    image->addref();
+    return image;
+}
+
+#if FO_HAVE_AGENT_SERVER
+static auto GetServerAgentHost(ptr<ServerEngine> server) -> ptr<AgentHost>
+{
+    auto host {server->GetAgentHost()};
+
+    if (!host) {
+        throw AgentInterfaceException("Agent host is not enabled in this application (Agent.Enabled) or is already released by server shutdown");
+    }
+
+    return host;
+}
+#endif
+
+// Returns whether this application runs an agent host: the build compiled the agent interface into the role and Agent.Enabled is set
+///@ ExportMethod GlobalGetter
+FO_SCRIPT_API bool Server_Game_AgentAvailable(ptr<ServerEngine> server)
+{
+#if FO_HAVE_AGENT_SERVER
+    return !!server->GetAgentHost();
+#else
+    ignore_unused(server);
+    return false;
+#endif
+}
+
+// Registers a project tool; the handler runs in a server worker job with the operation id and the validated arguments object as JSON text and must finish the operation with AgentCompleteOperation or AgentFailOperation, now or later
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentRegisterTool(ptr<ServerEngine> server, string_view name, string_view descriptorJson, ScriptFunc<void, uint64_t, string> handler)
+{
+#if FO_HAVE_AGENT_SERVER
+    auto host {GetServerAgentHost(server)};
+    AgentToolDesc desc {ParseAgentToolDesc(name, descriptorJson, AgentExecution::MainLoop)};
+    auto script_handler {safe_alloc::make_shared<ScriptFunc<void, uint64_t, string>>(std::move(handler))};
+
+    host->RegisterTool(std::move(desc), [script_handler](const AgentCall& call) mutable -> optional<AgentToolResult> {
+        // A failed handler has already reported its exception; an operation it completed before failing stays as completed
+        if (!script_handler->Call(call.OperationId, call.ArgumentsJson)) {
+            return AgentToolResult {.Success = false, .ResultJson = {}, .Error = "Script tool handler failed"};
+        }
+
+        return std::nullopt;
+    });
+#else
+    ignore_unused(server, name, descriptorJson, handler);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Declares a project resource readable through resources/read; its content comes from AgentPublishResource
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentRegisterResource(ptr<ServerEngine> server, string_view uri, string_view descriptorJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->RegisterResource(ParseAgentResourceDesc(uri, descriptorJson));
+#else
+    ignore_unused(server, uri, descriptorJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Replaces the content of a registered resource with a complete JSON document
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentPublishResource(ptr<ServerEngine> server, string_view uri, string_view json)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->PublishResource(uri, json);
+#else
+    ignore_unused(server, uri, json);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Appends one event with a project topic and JSON data to the bounded event history
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentPushEvent(ptr<ServerEngine> server, string_view topic, string_view dataJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->PushEvent(topic, dataJson);
+#else
+    ignore_unused(server, topic, dataJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Reports the progress of a running operation as a fraction from 0 to 1 with a short message
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentReportProgress(ptr<ServerEngine> server, uint64_t operationId, float32_t progress, string_view message)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->ReportProgress(operationId, progress, message);
+#else
+    ignore_unused(server, operationId, progress, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Completes a running operation successfully with any JSON value as its result; empty text means null
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentCompleteOperation(ptr<ServerEngine> server, uint64_t operationId, string_view resultJson)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CompleteOperation(operationId, AgentToolResult {.Success = true, .ResultJson = string {resultJson}, .Error = {}});
+#else
+    ignore_unused(server, operationId, resultJson);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Fails a running operation with an error message for the agent
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentFailOperation(ptr<ServerEngine> server, uint64_t operationId, string_view error)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CompleteOperation(operationId, AgentToolResult {.Success = false, .ResultJson = {}, .Error = string {error}});
+#else
+    ignore_unused(server, operationId, error);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Ends a running operation the agent asked to cancel as cancelled with a short message; an operation without such a request throws
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentCancelOperation(ptr<ServerEngine> server, uint64_t operationId, string_view message)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->CancelOperation(operationId, message);
+#else
+    ignore_unused(server, operationId, message);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns whether the agent asked to cancel a running operation; the tool decides how and when it stops
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_AgentIsCancelRequested(ptr<ServerEngine> server, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->IsCancelRequested(operationId);
+#else
+    ignore_unused(server, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns the call of an operation as a JSON object: operationId, tool, arguments, actor, reason, token and dryRun
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_AgentGetCallInfo(ptr<ServerEngine> server, uint64_t operationId)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->GetCallInfoJson(operationId);
+#else
+    ignore_unused(server, operationId);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Marks the application ready or not ready for agent work with a short detail; reported by app.status and app.lifecycle events
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_AgentSetReady(ptr<ServerEngine> server, bool ready, string_view detail)
+{
+#if FO_HAVE_AGENT_SERVER
+    GetServerAgentHost(server)->SetReady(ready, detail);
+#else
+    ignore_unused(server, ready, detail);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
+}
+
+// Returns the host status object served by app.status as JSON text
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_AgentGetStatus(ptr<ServerEngine> server)
+{
+#if FO_HAVE_AGENT_SERVER
+    return GetServerAgentHost(server)->GetStatusJson();
+#else
+    ignore_unused(server);
+    throw AgentInterfaceException("Agent interface is not compiled into the server role of this build");
+#endif
 }
 
 FO_END_NAMESPACE

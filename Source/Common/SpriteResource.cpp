@@ -7,6 +7,8 @@
 
 FO_BEGIN_NAMESPACE
 
+static auto ReadSpriteResourceDirections(const_span<uint8_t> data, optional<int32_t> selected_direction) -> SpriteResourceData;
+static void ReadSpriteDirection(FileReader& reader, uint8_t direction_index, bool keep_pixels, SpriteResourceDirectionData& direction, SpriteDirInfo& direction_info);
 static auto ReadSpriteFrameMesh(FileReader& reader, isize32 size) -> optional<SpriteMeshData>;
 
 static auto AddSpriteStorageBound(size_t& size, size_t count, size_t element_size, size_t limit) -> bool;
@@ -31,7 +33,16 @@ auto EstimateSpriteResourceStorage(const_span<uint8_t> data, size_t limit) -> op
 
         size_t cursor = 3;
 
-        for (uint8_t direction_index = 0; direction_index < direction_count; direction_index++) {
+        // The effect path precedes the directions; the final payload bound already charges its characters
+        bool effect_complete = HasSpriteStorageBytes(data, cursor, sizeof(uint16_t));
+
+        if (effect_complete) {
+            uint16_t effect_length = ReadSpriteStorageUInt16(data, cursor);
+            effect_complete = HasSpriteStorageBytes(data, cursor, effect_length);
+            cursor += effect_complete ? effect_length : 0;
+        }
+
+        for (uint8_t direction_index = 0; effect_complete && direction_index < direction_count; direction_index++) {
             if (!HasSpriteStorageBytes(data, cursor, sizeof(uint16_t) + sizeof(uint32_t))) {
                 break;
             }
@@ -172,7 +183,7 @@ auto MeasureSpriteResourceStorage(const SpriteResourceData& resource, size_t lim
         return true;
     };
 
-    if (!add(1, sizeof(SpriteResourceData)) || !add(resource.Directions.capacity(), sizeof(SpriteResourceDirectionData))) {
+    if (!add(1, sizeof(SpriteResourceData)) || !add(resource.Effect.capacity(), sizeof(char)) || !add(resource.Directions.capacity(), sizeof(SpriteResourceDirectionData))) {
         return std::nullopt;
     }
 
@@ -219,65 +230,14 @@ auto ReadSpriteResource(const_span<uint8_t> data) -> SpriteResourceData
 {
     FO_TRACE_ZONE(Render);
 
-    FileReader reader {data};
-    uint8_t magic {reader.ReadUInt8()};
-    FO_VERIFY_AND_THROW(magic == SPRITE_RESOURCE_MAGIC, "Sprite resource header magic is invalid", magic, SPRITE_RESOURCE_MAGIC);
-    uint8_t version {reader.ReadUInt8()};
-    FO_VERIFY_AND_THROW(version == SPRITE_RESOURCE_VERSION, "Sprite resource version is unsupported", version, SPRITE_RESOURCE_VERSION);
-    uint8_t count {reader.ReadUInt8()};
-    FO_VERIFY_AND_THROW(count > 0, "Sprite resource contains no directions");
-    SpriteResourceData result {};
-    result.Animation.Sprite.emplace();
-    auto& info {*result.Animation.Sprite};
-    result.Directions.resize(count);
-    info.Directions.resize(count);
+    return ReadSpriteResourceDirections(data, std::nullopt);
+}
 
-    for (uint8_t direction_index {0}; direction_index < count; direction_index++) {
-        auto& direction {result.Directions[direction_index]};
-        auto& direction_info {info.Directions[direction_index]};
-        uint16_t frames {reader.ReadLEUInt16()};
-        uint32_t total {reader.ReadLEUInt32()};
-        FO_VERIFY_AND_THROW(frames > 0 && total >= frames, "Sprite sequence requires positive frames and durations", direction_index, frames, total);
-        direction.Frames.resize(frames);
-        direction_info.Frames.resize(frames);
+auto ReadSpriteResourceDirection(const_span<uint8_t> data, int32_t direction) -> SpriteResourceData
+{
+    FO_TRACE_ZONE(Render);
 
-        for (uint16_t frame_index {0}; frame_index < frames; frame_index++) {
-            auto& frame {direction.Frames[frame_index]};
-            auto& frame_info {direction_info.Frames[frame_index]};
-            frame.Duration = std::chrono::milliseconds {reader.ReadLEUInt32()};
-            FO_VERIFY_AND_THROW(frame.Duration > timespan::zero, "Sprite frame duration must be positive", direction_index, frame_index);
-            frame.Offset = {reader.ReadLEInt32(), reader.ReadLEInt32()};
-            frame.NextOffset = {numeric_cast<int32_t>(reader.ReadLEInt16()), numeric_cast<int32_t>(reader.ReadLEInt16())};
-            uint8_t shared {reader.ReadUInt8()};
-            FO_VERIFY_AND_THROW(shared <= 1, "Sprite frame reference flag is invalid", direction_index, frame_index, shared);
-
-            if (shared != 0) {
-                uint16_t index {reader.ReadLEUInt16()};
-                FO_VERIFY_AND_THROW(index < frame_index, "Sprite frame reference points outside previously decoded frames", direction_index, frame_index, index);
-                frame.SharedFrameIndex = numeric_cast<int32_t>(index);
-                frame.Size = direction.Frames[index].Size;
-            }
-            else {
-                frame.Size = {numeric_cast<int32_t>(reader.ReadLEUInt16()), numeric_cast<int32_t>(reader.ReadLEUInt16())};
-                FO_VERIFY_AND_THROW(frame.Size.width > 0 && frame.Size.height > 0, "Sprite frame dimensions must be positive", direction_index, frame_index, frame.Size);
-                uint64_t pixels {numeric_cast<uint64_t>(frame.Size.width) * numeric_cast<uint64_t>(frame.Size.height)};
-                FO_VERIFY_AND_THROW(pixels * sizeof(ucolor) <= reader.GetSize() - reader.GetCurPos(), "Sprite frame pixel data is truncated", frame.Size);
-                frame.Pixels.resize(numeric_cast<size_t>(pixels));
-                reader.ReadObjectArray(span<ucolor> {frame.Pixels});
-                frame.Mesh = ReadSpriteFrameMesh(reader, frame.Size);
-            }
-
-            frame_info = SpriteFrameInfo {.SharedFrameIndex = frame.SharedFrameIndex, .Offset = frame.Offset, .Size = frame.Size, .NextOffset = frame.NextOffset, .Duration = frame.Duration};
-        }
-
-        FO_VERIFY_AND_THROW(GetSpriteDirDuration(direction_info) == timespan {std::chrono::milliseconds {total}}, "Sprite sequence duration differs from its frame durations", direction_index, total);
-    }
-
-    uint8_t footer {reader.ReadUInt8()};
-    FO_VERIFY_AND_THROW(footer == SPRITE_RESOURCE_MAGIC, "Sprite resource footer magic is invalid", footer, SPRITE_RESOURCE_MAGIC);
-    FO_VERIFY_AND_THROW(reader.GetCurPos() == reader.GetSize(), "Sprite resource contains trailing data", reader.GetCurPos(), reader.GetSize());
-
-    return result;
+    return ReadSpriteResourceDirections(data, direction);
 }
 
 auto ExtractSpriteResourceFrameImage(SpriteResourceFrameData frame) -> SpriteResourceImageData
@@ -313,38 +273,97 @@ auto ExtractSpriteResourceFrameImage(SpriteResourceFrameData frame) -> SpriteRes
     return image;
 }
 
-static auto AddSpriteStorageBound(size_t& size, size_t count, size_t element_size, size_t limit) -> bool
+static auto ReadSpriteResourceDirections(const_span<uint8_t> data, optional<int32_t> selected_direction) -> SpriteResourceData
 {
-    if (size > limit || element_size == 0 || count > (limit - size) / element_size) {
-        return false;
+    FileReader reader {data};
+    uint8_t magic {reader.ReadUInt8()};
+    FO_VERIFY_AND_THROW(magic == SPRITE_RESOURCE_MAGIC, "Sprite resource header magic is invalid", magic, SPRITE_RESOURCE_MAGIC);
+    uint8_t version {reader.ReadUInt8()};
+    FO_VERIFY_AND_THROW(version == SPRITE_RESOURCE_VERSION, "Sprite resource version is unsupported", version, SPRITE_RESOURCE_VERSION);
+    uint8_t count {reader.ReadUInt8()};
+    FO_VERIFY_AND_THROW(count > 0, "Sprite resource contains no directions");
+    FO_VERIFY_AND_THROW(!selected_direction.has_value() || (*selected_direction >= 0 && *selected_direction < numeric_cast<int32_t>(count)), "Sprite resource direction is out of range", selected_direction.value_or(0), count);
+
+    SpriteResourceData result {};
+
+    size_t effect_length {numeric_cast<size_t>(reader.ReadLEUInt16())};
+    FO_VERIFY_AND_THROW(effect_length <= reader.GetSize() - reader.GetCurPos(), "Sprite resource effect path is truncated", effect_length);
+    result.Effect.resize(effect_length);
+    reader.ReadObjectArray(span<char> {result.Effect.data(), effect_length});
+
+    result.Animation.Sprite.emplace();
+    auto& info {*result.Animation.Sprite};
+    size_t result_count {selected_direction.has_value() ? size_t {1} : numeric_cast<size_t>(count)};
+    result.Directions.resize(result_count);
+    info.Directions.resize(result_count);
+
+    for (uint8_t direction_index {0}; direction_index < count; direction_index++) {
+        bool keep {!selected_direction.has_value() || numeric_cast<int32_t>(direction_index) == *selected_direction};
+
+        // Skipped directions are still validated, but their pixels are neither copied nor kept
+        if (keep) {
+            size_t result_index {selected_direction.has_value() ? size_t {0} : numeric_cast<size_t>(direction_index)};
+            ReadSpriteDirection(reader, direction_index, true, result.Directions[result_index], info.Directions[result_index]);
+        }
+        else {
+            SpriteResourceDirectionData skipped_direction {};
+            SpriteDirInfo skipped_info {};
+            ReadSpriteDirection(reader, direction_index, false, skipped_direction, skipped_info);
+        }
     }
 
-    size += count * element_size;
-    return true;
+    uint8_t footer {reader.ReadUInt8()};
+    FO_VERIFY_AND_THROW(footer == SPRITE_RESOURCE_MAGIC, "Sprite resource footer magic is invalid", footer, SPRITE_RESOURCE_MAGIC);
+    FO_VERIFY_AND_THROW(reader.GetCurPos() == reader.GetSize(), "Sprite resource contains trailing data", reader.GetCurPos(), reader.GetSize());
+
+    return result;
 }
 
-static auto HasSpriteStorageBytes(const_span<uint8_t> data, size_t cursor, uint64_t size) -> bool
+static void ReadSpriteDirection(FileReader& reader, uint8_t direction_index, bool keep_pixels, SpriteResourceDirectionData& direction, SpriteDirInfo& direction_info)
 {
-    return cursor <= data.size() && size <= data.size() - cursor;
-}
+    uint16_t frames {reader.ReadLEUInt16()};
+    uint32_t total {reader.ReadLEUInt32()};
+    FO_VERIFY_AND_THROW(frames > 0 && total >= frames, "Sprite sequence requires positive frames and durations", direction_index, frames, total);
+    direction.Frames.resize(frames);
+    direction_info.Frames.resize(frames);
 
-static auto ReadSpriteStorageUInt16(const_span<uint8_t> data, size_t& cursor) -> uint16_t
-{
-    uint16_t value = numeric_cast<uint16_t>(numeric_cast<uint32_t>(data[cursor]) | (numeric_cast<uint32_t>(data[cursor + 1]) << 8));
-    cursor += sizeof(uint16_t);
-    return value;
-}
+    for (uint16_t frame_index {0}; frame_index < frames; frame_index++) {
+        auto& frame {direction.Frames[frame_index]};
+        auto& frame_info {direction_info.Frames[frame_index]};
+        frame.Duration = std::chrono::milliseconds {reader.ReadLEUInt32()};
+        FO_VERIFY_AND_THROW(frame.Duration > timespan::zero, "Sprite frame duration must be positive", direction_index, frame_index);
+        frame.Offset = {reader.ReadLEInt32(), reader.ReadLEInt32()};
+        frame.NextOffset = {numeric_cast<int32_t>(reader.ReadLEInt16()), numeric_cast<int32_t>(reader.ReadLEInt16())};
+        uint8_t shared {reader.ReadUInt8()};
+        FO_VERIFY_AND_THROW(shared <= 1, "Sprite frame reference flag is invalid", direction_index, frame_index, shared);
 
-static auto ReadSpriteStorageUInt32(const_span<uint8_t> data, size_t& cursor) -> uint32_t
-{
-    uint32_t value = 0;
+        if (shared != 0) {
+            uint16_t index {reader.ReadLEUInt16()};
+            FO_VERIFY_AND_THROW(index < frame_index, "Sprite frame reference points outside previously decoded frames", direction_index, frame_index, index);
+            frame.SharedFrameIndex = numeric_cast<int32_t>(index);
+            frame.Size = direction.Frames[index].Size;
+        }
+        else {
+            frame.Size = {numeric_cast<int32_t>(reader.ReadLEUInt16()), numeric_cast<int32_t>(reader.ReadLEUInt16())};
+            FO_VERIFY_AND_THROW(frame.Size.width > 0 && frame.Size.height > 0, "Sprite frame dimensions must be positive", direction_index, frame_index, frame.Size);
+            uint64_t pixels {numeric_cast<uint64_t>(frame.Size.width) * numeric_cast<uint64_t>(frame.Size.height)};
+            FO_VERIFY_AND_THROW(pixels * sizeof(ucolor) <= reader.GetSize() - reader.GetCurPos(), "Sprite frame pixel data is truncated", frame.Size);
 
-    for (size_t byte_index = 0; byte_index < sizeof(uint32_t); byte_index++) {
-        value |= numeric_cast<uint32_t>(data[cursor + byte_index]) << (byte_index * 8);
+            if (keep_pixels) {
+                frame.Pixels.resize(numeric_cast<size_t>(pixels));
+                reader.ReadObjectArray(span<ucolor> {frame.Pixels});
+            }
+            else {
+                reader.GoForward(numeric_cast<size_t>(pixels * sizeof(ucolor)));
+            }
+
+            frame.Mesh = ReadSpriteFrameMesh(reader, frame.Size);
+        }
+
+        frame_info = SpriteFrameInfo {.SharedFrameIndex = frame.SharedFrameIndex, .Offset = frame.Offset, .Size = frame.Size, .NextOffset = frame.NextOffset, .Duration = frame.Duration};
     }
 
-    cursor += sizeof(uint32_t);
-    return value;
+    FO_VERIFY_AND_THROW(GetSpriteDirDuration(direction_info) == timespan {std::chrono::milliseconds {total}}, "Sprite sequence duration differs from its frame durations", direction_index, total);
 }
 
 static auto ReadSpriteFrameMesh(FileReader& reader, isize32 size) -> optional<SpriteMeshData>
@@ -434,6 +453,40 @@ static auto ReadSpriteFrameMesh(FileReader& reader, isize32 size) -> optional<Sp
     }
 
     return optional<SpriteMeshData> {std::move(mesh)};
+}
+
+static auto AddSpriteStorageBound(size_t& size, size_t count, size_t element_size, size_t limit) -> bool
+{
+    if (size > limit || element_size == 0 || count > (limit - size) / element_size) {
+        return false;
+    }
+
+    size += count * element_size;
+    return true;
+}
+
+static auto HasSpriteStorageBytes(const_span<uint8_t> data, size_t cursor, uint64_t size) -> bool
+{
+    return cursor <= data.size() && size <= data.size() - cursor;
+}
+
+static auto ReadSpriteStorageUInt16(const_span<uint8_t> data, size_t& cursor) -> uint16_t
+{
+    uint16_t value = numeric_cast<uint16_t>(numeric_cast<uint32_t>(data[cursor]) | (numeric_cast<uint32_t>(data[cursor + 1]) << 8));
+    cursor += sizeof(uint16_t);
+    return value;
+}
+
+static auto ReadSpriteStorageUInt32(const_span<uint8_t> data, size_t& cursor) -> uint32_t
+{
+    uint32_t value = 0;
+
+    for (size_t byte_index = 0; byte_index < sizeof(uint32_t); byte_index++) {
+        value |= numeric_cast<uint32_t>(data[cursor + byte_index]) << (byte_index * 8);
+    }
+
+    cursor += sizeof(uint32_t);
+    return value;
 }
 
 FO_END_NAMESPACE

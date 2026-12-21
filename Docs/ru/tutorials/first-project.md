@@ -5,7 +5,7 @@ locale: ru
 document_id: legacy-tutorial-entry
 permalink: /Docs/ru/tutorials/first-project.html
 ---
-<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"b136193f90ed0307bac291d22ffd2e28c37645d533293a2df113015126567758"} -->
+<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"1fc76dbbc58a38700220e288b526cca2ddcb44dd10488099d0bc59daf6fbed86"} -->
 # Первый headless-проект FOnline
 
 В этом руководстве запускается принадлежащий движку минимальный проект без
@@ -14,7 +14,7 @@ baker и headless-сервер, запечёт модуль AngelScript, зап�
 данных в памяти, выполнит стартовый callback проекта и штатно завершит работу.
 
 Это первая поддерживаемая контрольная точка, а не готовая к игре сборка. В
-starter намеренно отсутствуют клиент, карта, криттер, предмет, диалог и GUI.
+starter намеренно отсутствуют клиент, карта, существо, предмет, диалог и GUI.
 
 ## Предварительные требования
 
@@ -33,26 +33,33 @@ validation wrapper требуются:
 
 ## Запустите starter
 
-В корне репозитория движка выполните команду для текущего хоста.
+Пример рассчитан на игровой репозиторий, где Engine лежит в `Engine/` рядом с
+`CMakeLists.txt`. При запуске на месте внутри репозитория движка этот путь должен
+указывать обратно на корень репозитория. Создайте ссылку один раз, затем
+запустите validator.
 
-Windows x64:
+Windows x64, из корня репозитория движка:
 
 ```powershell
 cd Examples\MinimalProject
+New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
 python validate.py
 ```
 
-Linux x64:
+Linux x64, из корня репозитория движка:
 
 ```bash
 cd Examples/MinimalProject
+ln -s ../.. Engine
 python3 validate.py
 ```
 
-BuildTools заново создаёт `Workspace/validation-project`, копирует туда
-канонический scaffold, связывает копию с текущим checkout движка,
-конфигурирует и собирает сервер и baker, запекает ресурсы и запускает sub-config
-`StarterSmoke`. Таймаут smoke-runner равен 60 секундам.
+Без ссылки конфигурация останавливается с сообщением `include could not find
+requested file: Engine/BuildTools/Init.cmake`, за которым следует `Unknown CMake
+command "SetOption"`. Validator выбирает пресет хоста, конфигурирует проект в
+`Build/<host>/` и собирает `RunStarterSmoke`. Эта цель зависит от headless-сервера
+и `BakeResources`, поэтому собирает сервер, запекает ресурсы и запускает
+sub-config `StarterSmoke`. Таймаут smoke-runner равен 60 секундам.
 
 ## Подтвердите успех
 
@@ -73,7 +80,7 @@ starter_smoke_passed
 инициализации сервера; недостаточно просто запустить и остановить нативный
 процесс.
 
-Сгенерированные файлы остаются в `Workspace/`:
+Сгенерированные файлы остаются в игнорируемом каталоге `Build/` примера:
 
 - `Examples/MinimalProject/Build/windows/` — дерево сборки и результатов Windows;
 - `Examples/MinimalProject/Build/linux/` — дерево сборки и результатов Linux.
@@ -84,7 +91,7 @@ Starter достаточно мал, чтобы просмотреть его з
 
 | Файл | Ответственность |
 |---|---|
-| `Examples/MinimalProject/CMakeLists.txt` | Компонует публичные стадии CMake FOnline и объявляет `RunStarterSmoke`. |
+| `Examples/MinimalProject/CMakeLists.txt` | Компонует публичные стадии CMake FOnline и объявляет `RunStarterSmoke` и `ProvisionStarterChannelKey`. |
 | `Examples/MinimalProject/FOnlineStarter.fomain` | Объявляет минимальные настройки среды выполнения, пакеты ресурсов и детерминированный smoke sub-config. |
 | `Examples/MinimalProject/Scripts/Starter.fos` | Объявляет настройку проекта, подписывается на запуск сервера, выводит маркеры жизненного цикла и запрашивает успешное завершение smoke-теста. |
 | `Examples/MinimalProject/StarterServerExtension.cpp` | Демонстрирует один серверный нативный экспорт в скрипты и один необязательный hook движка. |
@@ -125,6 +132,10 @@ workspace.
 - `[starter-smoke] server timed out`: изучите предшествующий вывод запуска.
   Вероятно, скриптовый callback не запросил завершение или инициализация
   заблокировалась до `Game.OnStart`.
+- `[starter-smoke] missing Workspace/StarterChannel.key`: серверу нужен ключ
+  защищённого канала даже без сети. Выполните `python validate.py` или соберите
+  `RunStarterSmoke`, чтобы цель `ProvisionStarterChannelKey` создала временную
+  пару.
 - Нет маркеров жизненного цикла при нулевом коде завершения: считайте запуск
   неуспешным; `run_starter_smoke.py` отклоняет такой результат.
 

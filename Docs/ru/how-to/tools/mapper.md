@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"8fd42a86aaf36bf27e300f3001d6d9be3ae17abf92dd0923c57249a9ba3dbe6d"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"18254652e1a8245d19627048332b07c8d0ba319d0a15529fb5eb2eeadd4cca0b"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -129,13 +129,14 @@ overlay inputs делают captures сравнимыми, но не обеща�
 |---|---|
 | `Game.AddItem`, `Game.AddCritter`, `Game.AddTile` | Разместить сущность или тайл и вернуть живое представление Mapper. |
 | `Game.GetItemOnHex`, `Game.GetItemsOnHex` | Проверить предметы на гексе карты. |
-| `Game.GetCritterOnHex`, `Game.GetCrittersOnHex` | Проверить криттеров на гексе с `CritterFindType`. |
+| `Game.GetCritterOnHex`, `Game.GetCrittersOnHex` | Проверить существ на гексе с `CritterFindType`. |
 | `Game.MoveEntity` | Переместить сущность Mapper на другой гекс. |
 | `Game.DeleteEntity`, `Game.DeleteEntities` | Удалить авторские сущности. |
 | `Game.SelectEntity`, `Game.SelectEntities` | Изменить выделение редактора. |
 | `Game.GetSelectedEntity`, `Game.GetSelectedEntities` | Прочитать выделение редактора. |
 | `Game.FindEntityById` | Найти загруженную сущность Mapper по id. |
 | `Game.SetEntityProperty` | Применить свойство по имени и тексту через тот же путь разбора и обновления, что использует Inspector. |
+| `Game.GetEntityProperty` | Прочитать свойство по имени в текстовой форме, которую принимает `SetEntityProperty` и хранят файлы карт. |
 
 Размещение возвращает живое представление, чтобы скрипт мог сразу назначить
 направление и поля экземпляра. `SetEntityProperty` является универсальным
@@ -150,6 +151,19 @@ overlay inputs делают captures сравнимыми, но не обеща�
 при загрузке и сохранении. Регрессия `MapperMultihexMeshMerge` проверяет загрузку,
 повторную нормализацию и сохранение с перезагрузкой без изменения физического
 покрытия и начала спрайта.
+
+Слияние, разбиение и сканирование слияния берут линии футпринта каждого предмета
+из `ItemFootprint::GetLines` по `Dir` предмета: его собственные `MultihexLines`
+либо линии угла геометрии спрайта, который обслуживает `Dir`. Поэтому предметы,
+чья картинка имеет геометрию, сливаются по футпринту, а предметы с разным `Dir`
+не сливаются никогда, ведь слитый меш имеет один `Dir`. `SetEntityProperty` для
+`Dir` или `PicMap` обновляет анимацию предмета и заново регистрирует его
+футпринт, как правка в Inspector. Поворот, направление размещения и слои
+геометрии интерактивного Mapper описаны в
+[интерактивном руководстве](mapper-interactive.md#предметы-с-геометрией-спрайта).
+Предметы, построенные без геометрии, сливаются по своему ручному футпринту
+`MultihexLines`, как любые другие; [выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+сравнивает два способа.
 
 Не помещайте авторитетную игровую политику в автоматизацию Mapper. Mapper
 создаёт сериализованные входные данные, а авторитет времени выполнения и
@@ -213,7 +227,7 @@ SPARK или Effekseer. Исходники SPARK `.spark` и Effekseer `.efkproj
 
 Откройте **Windows -> Animation viewer** в Mapper или запустите автономную цель
 `<DevName>_AnimationViewer`, создаваемую при `FO_BUILD_MAPPER`. Просмотрщик
-перечисляет загруженные прототипы криттеров и доступные пары 2D/3D-анимаций,
+перечисляет загруженные прототипы существ и доступные пары 2D/3D-анимаций,
 воспроизводит одноразовые клипы с возвратом к idle и предоставляет направление,
 масштаб, оверлеи root/render/view, слои модели и иерархию. Он использует те же
 клиентские сервисы спрайтов и моделей, что и игра, но не имеет карты или
@@ -243,6 +257,16 @@ root, draw-frame и wireframe. Частицы прямой сцены показ
 размещением в Mapper и игровой проверкой описывает
 [руководство по AnimationViewer и ParticleViewer](animation-particle-viewers.md).
 
+### Просмотрщик геометрии
+
+Откройте **Windows -> Geometry viewer** в Mapper, нажмите кнопку **Open in
+Geometry Viewer** в палитре или в Inspector либо запустите автономную цель
+`<DevName>_GeometryViewer`. Он перечисляет картинки с запечённой геометрией
+спрайтов и использующие их прототипы предметов, рисует бокс, футпринт, полосы и
+предупреждения каждого угла через построители `SpriteGeometryOverlay`, общие с
+Mapper, и предлагает примерку другого бокса и порога покрытия без записи файлов.
+См. [процесс проверки геометрии](animation-particle-viewers.md#процесс-проверки-геометрии).
+
 ## API вида и захвата
 
 | Метод | Назначение |
@@ -258,6 +282,7 @@ root, draw-frame и wireframe. Частицы прямой сцены показ
 | `Game.SetMapperOverlayVisible(visible)` | Одновременно переключить только mapper-оверлеи треков и границы прокрутки. |
 | `Game.SetMapperHexOverlayVisible(visible)` | Переключить оверлей гексовой сетки. |
 | `Game.SetMapperHiddenSpritesVisible(visible)` | Включить или скрыть спрайты, помеченные как скрытые при обычном клиентском рендере. |
+| `Game.IsMapperHiddenSpritesVisible()` | Сообщить, показывает ли текущая карта спрайты, помеченные как скрытые; без показанной карты — `false`. |
 | `Game.AddMapperIgnoredItemPids(pids)` | Добавить id прототипов предметов в список игнорирования текущей карты и пересобрать её. |
 | `Game.SetMapperScrollCheckEnabled(enabled)` | Включить или выключить ограничение камеры авторскими границами прокрутки. |
 | `Game.SaveMapperScreenshot(path)` | Перерисовать и синхронно сохранить render target карты в PNG через тот же encoder движка, который используется для клиентских снимков; окна ImGui уровня приложения не включаются. |
@@ -291,7 +316,7 @@ runtime-атласа. Точные цвета и правила времени �
 
 Это правило авторинга и захвата, а не гарантия runtime-представления.
 Проверяйте тайминги анимации, переходы и итоговое визуальное состояние в
-клиентской сцене. Интерактивная проверка анимации криттеров является отдельным
+клиентской сцене. Интерактивная проверка анимации существ является отдельным
 инструментом Mapper и не заморожена этим правилом предметов карты.
 
 ## Интеграция headless-захвата
@@ -374,6 +399,8 @@ Script method непосредственно создаёт PNG. Конвейе�
 ## Проверенные пути исходников
 
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`
@@ -416,7 +443,7 @@ Script method непосредственно создаёт PNG. Конвейе�
   рабочего процесса человека.
 - [Инструменты создания частиц](particle-authoring.md) для работы Particle
   Preview и редактора исходников.
-- [AnimationViewer и ParticleViewer](animation-particle-viewers.md) для
+- [AnimationViewer, ParticleViewer и GeometryViewer](animation-particle-viewers.md) для
   специализированных просмотрщиков.
 - [Формат карт](../content/map-format.md) для синтаксиса контейнеров,
   размещения, владения, round-trip Mapper и запекания карт.
@@ -424,6 +451,8 @@ Script method непосредственно создаёт PNG. Конвейе�
   runtime-поведения частиц.
 - [Карты и перемещение](../../explanation/maps-and-movement.md) для координат
   и геометрии игровой области.
+- [Выбор способа построения предметов карты](../../explanation/content-pipeline/choosing-item-presentation.md)
+  для построения предметов карты без геометрии спрайта и с ней.
 - [Frontend и рендеринг](../../explanation/rendering/) для владения render
   target, атласами, мешами спрайтов и frontend.
 - [Скриптовая среда](../../explanation/scripting-runtime/) для регистрации

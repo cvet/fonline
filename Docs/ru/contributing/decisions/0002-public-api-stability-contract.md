@@ -5,7 +5,7 @@ locale: ru
 document_id: adr-public-api-stability-contract
 permalink: /Docs/ru/contributing/decisions/0002-public-api-stability-contract.html
 ---
-<!-- docs-translation: {"document_id":"adr-public-api-stability-contract","locale":"ru","source_path":"Docs/en/contributing/decisions/0002-public-api-stability-contract.md","source_sha256":"d2af696a9e8e46aa48e2e23fe3c6d484c49509a5092818069bcbed2471d2f5cc"} -->
+<!-- docs-translation: {"document_id":"adr-public-api-stability-contract","locale":"ru","source_path":"Docs/en/contributing/decisions/0002-public-api-stability-contract.md","source_sha256":"8b5b4cad4b8014d795f6b8cf09088d3570718fb99a0e9342f3251064d6dd7303"} -->
 # ADR-0002: контракт стабильности публичного API
 
 - Статус: принято
@@ -83,7 +83,7 @@ Contract tags не заменяют проверку владельцем. Пи�
 
 ### Автоматическая проверка генерируемых контрактов
 
-`BuildTools/docs_contract_diff.py` сравнивает все семнадцать моделируемых доменов с теми же путями на базовом SHA pull request или ревизии перед push: native API, CMake, основной BuildTools CLI, package, helper CLI, native extension, prototype, map, model, text, effect, image, particle, font, audio, video, AiControl protocol. Специализированный нативный слой `BuildTools/docs_api_diff.py` сохраняет семантику символов и перегрузок; остальные модели сопоставляют принадлежащие исходникам стабильные идентификаторы. Все домены классифицируют добавления, документацию, политику и breaking changes относительно стабильности baseline, поэтому одновременное понижение до `internal` не может обойти проверку.
+`BuildTools/docs_contract_diff.py` сравнивает все семнадцать моделируемых доменов с теми же путями на базовом SHA pull request или ревизии перед push: native API, CMake, основной BuildTools CLI, package, helper CLI, native extension, prototype, map, model, text, effect, image, particle, font, audio, video, agent protocol. Специализированный нативный слой `BuildTools/docs_api_diff.py` сохраняет семантику символов и перегрузок; остальные модели сопоставляют принадлежащие исходникам стабильные идентификаторы. Все домены классифицируют добавления, документацию, политику и breaking changes относительно стабильности baseline, поэтому одновременное понижение до `internal` не может обойти проверку.
 
 Для вспомогательных скриптов каждый исполняемый `create_parser()` остаётся источником истины синтаксиса, а `BuildTools/HelperCliInterface.json` владеет стабильной идентичностью helper, назначением, аудиторией, владельцем вызова и явными исключениями. Проверка AST inventory отклоняет новый открытый helper parser, который не смоделирован и не отнесён к другому каноническому домену. Домен helper CLI остаётся `internal`, пока владелец не утвердит версионированную политику поддержки.
 

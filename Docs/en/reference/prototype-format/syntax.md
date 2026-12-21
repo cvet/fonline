@@ -20,7 +20,7 @@ Each pack emits `<pack>.fopro-bin-<side>` for <code>server</code>, <code>client<
 | Stable ID | Syntax | Resolution | Meaning |
 | --- | --- | --- | --- |
 | <a id="entry-prototype-format-section-proto-entity-2782eabb8e"></a><code>prototype-format.section.proto-entity</code> | <code>[Proto&lt;Type&gt;]</code> | Entity metadata type &lt;Type&gt; with HasProtos | Declares a prototype for a built-in or project-authored entity type whose metadata enables prototypes. |
-| <a id="entry-prototype-format-section-fixed-type-12fc343b51"></a><code>prototype-format.section.fixed-type</code> | <code>[&lt;FixedType&gt;]</code> | A metadata type declared with ///@ FixedType | Declares a prototype-like fixed value defined by embedding-project metadata. |
+| <a id="entry-prototype-format-section-fixed-type-12fc343b51"></a><code>prototype-format.section.fixed-type</code> | <code>[&lt;FixedType&gt;]</code> | A metadata type declared with ///@ FixedType | Declares a prototype-like fixed value defined by embedding-project metadata. A section of a type declared only for other sides is skipped in this side's pack; a type no side declares is rejected. |
 | <a id="entry-prototype-format-section-fomap-proto-map-88acc25d02"></a><code>prototype-format.section.fomap-proto-map</code> | <code>[ProtoMap]</code> | Map | Each top-level ProtoMap anchor declares a Map prototype. Nested $Name/Item and $Name/Critter placement sections are skipped by ProtoBaker and consumed by MapBaker. |
 
 ## Control directives

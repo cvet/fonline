@@ -11,14 +11,22 @@ using TheoraInfo = scoped_init_clear<th_info, th_info_init, th_info_clear>;
 using TheoraComment = scoped_init_clear<th_comment, th_comment_init, th_comment_clear>;
 using OggSyncState = scoped_init_clear<ogg_sync_state, ogg_sync_init, ogg_sync_clear>;
 
+// libogg initializes a stream only with its serial number, and ogg_stream_clear accepts the zeroed state
+static void InitOggStreamState(ogg_stream_state* state) noexcept
+{
+    *state = {};
+}
+
+using OggStreamState = scoped_init_clear<ogg_stream_state, InitOggStreamState, ogg_stream_clear>;
+
 struct VideoClip::Impl
 {
     struct StreamStates
     {
         static constexpr size_t COUNT {10};
 
-        vector<ogg_stream_state> Streams {};
-        vector<bool> StreamsState {};
+        array<OggStreamState, COUNT> Streams {};
+        array<bool, COUNT> StreamsState {};
         int32_t MainIndex {-1};
     };
 
@@ -58,9 +66,6 @@ VideoClip::VideoClip(vector<uint8_t> video_data) :
     });
 
     _impl->RawVideoData = std::move(video_data);
-
-    _impl->Streams.Streams.resize(Impl::StreamStates::COUNT);
-    _impl->Streams.StreamsState.resize(Impl::StreamStates::COUNT);
 
     // Decode header
     while (true) {
@@ -328,12 +333,12 @@ int32_t VideoClip::DecodePacket()
     int32_t b {0};
     int32_t rv {0};
 
-    for (int32_t i {0}; i < numeric_cast<int32_t>(_impl->Streams.StreamsState.size()) && _impl->Streams.StreamsState[i]; i++) {
-        int32_t a {ogg_stream_packetout(&_impl->Streams.Streams[i], &_impl->Packet)};
+    for (size_t i {0}; i < _impl->Streams.StreamsState.size() && _impl->Streams.StreamsState[i]; i++) {
+        int32_t a {ogg_stream_packetout(&_impl->Streams.Streams[i].get(), &_impl->Packet)};
 
         switch (a) {
         case 1:
-            b = i + 1;
+            b = numeric_cast<int32_t>(i) + 1;
             [[fallthrough]];
         case 0:
         case -1:
@@ -366,33 +371,34 @@ int32_t VideoClip::DecodePacket()
         }
 
         if (ogg_page_bos(&op) != 0 && rv != 1) {
-            int32_t i {0};
+            size_t i {0};
 
-            while (i < numeric_cast<int32_t>(_impl->Streams.StreamsState.size()) && _impl->Streams.StreamsState[i]) {
+            while (i < _impl->Streams.StreamsState.size() && _impl->Streams.StreamsState[i]) {
                 i++;
             }
 
-            if (!_impl->Streams.StreamsState[i]) {
-                int32_t a {ogg_stream_init(&_impl->Streams.Streams[i], ogg_page_serialno(&op))};
-                _impl->Streams.StreamsState[i] = true;
-
-                if (a != 0) {
-                    return -1;
-                }
-                else {
-                    rv = 1;
-                }
+            if (i == _impl->Streams.StreamsState.size()) {
+                return -1;
             }
+
+            int32_t a {ogg_stream_init(&_impl->Streams.Streams[i].get(), ogg_page_serialno(&op))};
+
+            if (a != 0) {
+                return -1;
+            }
+
+            _impl->Streams.StreamsState[i] = true;
+            rv = 1;
         }
 
-        for (int32_t i {0}; i < numeric_cast<int32_t>(_impl->Streams.StreamsState.size()) && _impl->Streams.StreamsState[i]; i++) {
-            ogg_stream_pagein(&_impl->Streams.Streams[i], &op);
-            int32_t a {ogg_stream_packetout(&_impl->Streams.Streams[i], &_impl->Packet)};
+        for (size_t i {0}; i < _impl->Streams.StreamsState.size() && _impl->Streams.StreamsState[i]; i++) {
+            ogg_stream_pagein(&_impl->Streams.Streams[i].get(), &op);
+            int32_t a {ogg_stream_packetout(&_impl->Streams.Streams[i].get(), &_impl->Packet)};
 
             switch (a) {
             case 1:
-                rv = i;
-                b = i + 1;
+                rv = numeric_cast<int32_t>(i);
+                b = numeric_cast<int32_t>(i) + 1;
                 [[fallthrough]];
             case 0:
             case -1:

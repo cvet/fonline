@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-audio-index","locale":"ru","source_path":"Docs/en/reference/audio/index.md","source_sha256":"2ffb13237752f6a36ba5accdcf490688b88a27ce102d96acb02d9c8bc21fa61d"} -->
+<!-- docs-translation: {"document_id":"generated-audio-index","locale":"ru","source_path":"Docs/en/reference/audio/index.md","source_sha256":"e60d6fc0ac4bdf29da24bbb29673b77db6255a009812118fd5231ebba86fc9b2"} -->
 
 # Сгенерированный справочник audio
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Авторские входы WAV и нативного Ogg, запечённый payload Ogg, handles звука, обновления позиционирования и поведение клиентского воспроизведения привязаны к ревизии сфокусированными тестами baker и mixer. |
 | Исходный манифест | [BuildTools/AudioInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/AudioInterface.json) |
-| Digest контракта | <code>1042c9d004031d23a6ab77827c060b15c1725d59061b1a6671ba32b06709f03e</code> |
+| Digest контракта | <code>96a8282cbeff48f842bfa855a1f0c00f7b85b6819005251381c95b3060644454</code> |
 | Runtime-форматы | <code>.ogg</code> |
 | Missing-suffix fallback | no |
 | Сторона выполнения | <code>client</code> |
@@ -33,7 +33,7 @@ generated: true
 | [Форматы](formats.md) | 3 | Допустимые контейнеры/кодеки и роли источников. |
 | [Доставка](delivery.md) | 5 | Audio baking, authored paths, indexing, and payload rules. |
 | [Декодирование](decoding.md) | 8 | Ограничения форматов, streaming, преобразование и микширование. |
-| [Воспроизведение](playback.md) | 10 | Script methods, sound handles, placement, music, repeat, and volume. |
+| [Воспроизведение](playback.md) | 12 | Script methods, sound handles, placement, music, repeat, and volume. |
 | [Проверка](validation.md) | 7 | Поведение при ошибках и границы проверки. |
 
 ## Граница
@@ -43,7 +43,7 @@ generated: true
 - авторские входы WAV и нативные ресурсы Ogg Vorbis, принимаемые AudioBaker
 - доставка через AudioBaker и индексирование путей ресурсов в AudioManager
 - декодирование, преобразование, streaming, микширование, позиционирование, повтор и остановка в AudioManager
-- клиентские script entry points Game.PlaySound, Game.UpdateSound и Game.PlayMusic
+- клиентские методы воспроизведения, проверки состояния и размещения звуков и музыки
 - настройки аудио, headless-поведение, диагностика и границы проектной проверки
 
 Исключено:

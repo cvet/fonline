@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "DefaultSprites.h"
+#include "ModelSprites.h"
 #include "ParticleSprites.h"
 
 FO_BEGIN_NAMESPACE
@@ -315,7 +316,7 @@ auto SpriteManager::TryUpdateParticleCpuSpan(size_t begin) -> size_t
         CpuUpdateDiagnostics Result {};
     };
 
-    // Nothing is allocated or copied until the complete contiguous span passes the threshold.
+    // Nothing is allocated or copied until the complete contiguous span passes the threshold
     vector<ParticleUpdateJob> jobs;
     jobs.reserve(count);
     auto retire_on_failure = scope_fail([this, begin, end]() noexcept {
@@ -448,7 +449,17 @@ auto SpriteManager::MakeAspectFitRect(isize32 source_size, isize32 target_size) 
 
 void SpriteManager::DrawTexture(ptr<const RenderTexture> tex, bool alpha_blend, nptr<const frect32> region_from, nptr<const irect32> region_to, nptr<RenderEffect> custom_effect)
 {
+    TextureCopy copy {.From = region_from ? *region_from : frect32 {}, .To = region_to ? *region_to : irect32 {}};
+    DrawTextureCopies(tex, alpha_blend, {&copy, 1}, custom_effect);
+}
+
+void SpriteManager::DrawTextureCopies(ptr<const RenderTexture> tex, bool alpha_blend, const_span<const TextureCopy> copies, nptr<RenderEffect> custom_effect)
+{
     FO_TRACE_ZONE(Render);
+
+    if (copies.empty()) {
+        return;
+    }
 
     Flush();
 
@@ -460,89 +471,72 @@ void SpriteManager::DrawTexture(ptr<const RenderTexture> tex, bool alpha_blend, 
     int32_t height_to_i {rt_stack.empty() ? screen_size.height : rt_stack.back()->GetTexture()->Size.height};
     float32_t width_from_f {numeric_cast<float32_t>(width_from_i)};
     float32_t height_from_f {numeric_cast<float32_t>(height_from_i)};
-    float32_t width_to_f {numeric_cast<float32_t>(width_to_i)};
     float32_t height_to_f {numeric_cast<float32_t>(height_to_i)};
     bool flip_from {tex->FlippedHeight};
     bool flip_to {_render->IsRenderTargetFlipped() && !rt_stack.empty() && !rt_stack.back()->GetTexture()->FlippedHeight};
 
-    if (!region_from && !region_to) {
-        auto& vbuf {_flushDrawBuf->Vertices};
-        size_t vpos {0};
-
-        vbuf[vpos].PosX = 0.0f;
-        vbuf[vpos].PosY = flip_to ? height_to_f : 0.0f;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = 0.0f;
-        vbuf[vpos].TexV = flip_from ? 1.0f : 0.0f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = 0.0f;
-        vbuf[vpos].PosY = flip_to ? 0.0f : height_to_f;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = 0.0f;
-        vbuf[vpos].TexV = flip_from ? 0.0f : 1.0f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = width_to_f;
-        vbuf[vpos].PosY = flip_to ? 0.0f : height_to_f;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = 1.0f;
-        vbuf[vpos].TexV = flip_from ? 0.0f : 1.0f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = width_to_f;
-        vbuf[vpos].PosY = flip_to ? height_to_f : 0.0f;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = 1.0f;
-        vbuf[vpos].TexV = flip_from ? 1.0f : 0.0f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos].EggFlags[1] = 0.0f;
-    }
-    else {
-        frect32 rect_from {region_from ? *region_from : frect32(0.0f, 0.0f, width_from_f, height_from_f)};
-        frect32 rect_to {frect32(region_to ? *region_to : irect32(0, 0, width_to_i, height_to_i))};
-
-        auto& vbuf {_flushDrawBuf->Vertices};
-        size_t vpos {0};
-
-        vbuf[vpos].PosX = rect_to.x;
-        vbuf[vpos].PosY = flip_to ? height_to_f - rect_to.y : rect_to.y;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = rect_from.x / width_from_f;
-        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y) / height_from_f : rect_from.y / height_from_f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = rect_to.x;
-        vbuf[vpos].PosY = flip_to ? height_to_f - (rect_to.y + rect_to.height) : rect_to.y + rect_to.height;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = rect_from.x / width_from_f;
-        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y + rect_from.height) / height_from_f : (rect_from.y + rect_from.height) / height_from_f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = rect_to.x + rect_to.width;
-        vbuf[vpos].PosY = flip_to ? height_to_f - (rect_to.y + rect_to.height) : rect_to.y + rect_to.height;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = (rect_from.x + rect_from.width) / width_from_f;
-        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y + rect_from.height) / height_from_f : (rect_from.y + rect_from.height) / height_from_f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos++].EggFlags[1] = 0.0f;
-
-        vbuf[vpos].PosX = rect_to.x + rect_to.width;
-        vbuf[vpos].PosY = flip_to ? height_to_f - rect_to.y : rect_to.y;
-        vbuf[vpos].PosZ = 0.0f;
-        vbuf[vpos].TexU = (rect_from.x + rect_from.width) / width_from_f;
-        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y) / height_from_f : rect_from.y / height_from_f;
-        vbuf[vpos].EggFlags[0] = 0.0f;
-        vbuf[vpos].EggFlags[1] = 0.0f;
-    }
-
     auto effect {custom_effect ? custom_effect : _effectMngr->Effects.FlushRenderTarget};
     FO_VERIFY_AND_THROW(effect, "Effect is null");
+
+    size_t quad_count {copies.size()};
+    size_t vertex_count {quad_count * 4};
+    size_t index_count {quad_count * 6};
+    auto& vbuf {_flushDrawBuf->Vertices};
+    auto& ibuf {_flushDrawBuf->Indices};
+
+    // Quads never share vertices, so every run of six indices addresses the four vertices of one quad
+    if (ibuf.size() < index_count) {
+        static constexpr array<vindex_t, 6> QUAD_INDICES {0, 1, 3, 1, 2, 3};
+        vbuf.resize(std::max(vbuf.size(), vertex_count));
+        ibuf.resize(std::max(ibuf.size(), index_count));
+
+        for (size_t index {0}; index < ibuf.size(); index++) {
+            ibuf[index] = numeric_cast<vindex_t>(index / 6 * 4 + QUAD_INDICES[index % 6]);
+        }
+    }
+
+    size_t vpos {0};
+
+    for (const TextureCopy& copy : copies) {
+        // An empty region covers the whole source or the whole target
+        frect32 rect_from {copy.From.width > 0.0f ? copy.From : frect32(0.0f, 0.0f, width_from_f, height_from_f)};
+        frect32 rect_to {frect32(copy.To.width > 0 ? copy.To : irect32(0, 0, width_to_i, height_to_i))};
+
+        vbuf[vpos].PosX = rect_to.x;
+        vbuf[vpos].PosY = flip_to ? height_to_f - rect_to.y : rect_to.y;
+        vbuf[vpos].PosZ = 0.0f;
+        vbuf[vpos].TexU = rect_from.x / width_from_f;
+        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y) / height_from_f : rect_from.y / height_from_f;
+        vbuf[vpos].EggFlags[0] = 0.0f;
+        vbuf[vpos++].EggFlags[1] = 0.0f;
+
+        vbuf[vpos].PosX = rect_to.x;
+        vbuf[vpos].PosY = flip_to ? height_to_f - (rect_to.y + rect_to.height) : rect_to.y + rect_to.height;
+        vbuf[vpos].PosZ = 0.0f;
+        vbuf[vpos].TexU = rect_from.x / width_from_f;
+        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y + rect_from.height) / height_from_f : (rect_from.y + rect_from.height) / height_from_f;
+        vbuf[vpos].EggFlags[0] = 0.0f;
+        vbuf[vpos++].EggFlags[1] = 0.0f;
+
+        vbuf[vpos].PosX = rect_to.x + rect_to.width;
+        vbuf[vpos].PosY = flip_to ? height_to_f - (rect_to.y + rect_to.height) : rect_to.y + rect_to.height;
+        vbuf[vpos].PosZ = 0.0f;
+        vbuf[vpos].TexU = (rect_from.x + rect_from.width) / width_from_f;
+        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y + rect_from.height) / height_from_f : (rect_from.y + rect_from.height) / height_from_f;
+        vbuf[vpos].EggFlags[0] = 0.0f;
+        vbuf[vpos++].EggFlags[1] = 0.0f;
+
+        vbuf[vpos].PosX = rect_to.x + rect_to.width;
+        vbuf[vpos].PosY = flip_to ? height_to_f - rect_to.y : rect_to.y;
+        vbuf[vpos].PosZ = 0.0f;
+        vbuf[vpos].TexU = (rect_from.x + rect_from.width) / width_from_f;
+        vbuf[vpos].TexV = flip_from ? 1.0f - (rect_from.y) / height_from_f : rect_from.y / height_from_f;
+        vbuf[vpos].EggFlags[0] = 0.0f;
+        vbuf[vpos++].EggFlags[1] = 0.0f;
+    }
+
+    _flushDrawBuf->VertCount = vertex_count;
+    _flushDrawBuf->IndCount = index_count;
 
     effect->MainTex = tex;
 
@@ -557,6 +551,11 @@ void SpriteManager::DrawTexture(ptr<const RenderTexture> tex, bool alpha_blend, 
 void SpriteManager::DrawRenderTarget(ptr<RenderTarget> rt, bool alpha_blend, nptr<const frect32> region_from, nptr<const irect32> region_to)
 {
     DrawTexture(rt->GetTexture(), alpha_blend, region_from, region_to, rt->GetCustomDrawEffect());
+}
+
+void SpriteManager::DrawRenderTargetCopies(ptr<RenderTarget> rt, const_span<const TextureCopy> copies)
+{
+    DrawTextureCopies(rt->GetTexture(), false, copies, rt->GetCustomDrawEffect());
 }
 
 auto SpriteManager::AcquireSceneBackground() -> nptr<const RenderTexture>
@@ -577,14 +576,14 @@ auto SpriteManager::AcquireSceneBackground() -> nptr<const RenderTexture>
         _rtSceneBackground = _rtMngr.CreateRenderTarget(false, current_rt->GetSize(), true);
     }
     else if (_rtSceneBackground->GetSize() != current_rt->GetSize()) {
-        _rtMngr.ResizeRenderTarget(_rtSceneBackground.as_ptr(), current_rt->GetSize());
+        _rtMngr.ResizeRenderTarget(_rtSceneBackground, current_rt->GetSize());
     }
 
     // Reading the target that is currently bound is not allowed, so the scene is copied out of it first. The copy is a
     // plain opaque blit: the refracting draw wants the colours behind it, not another blend of them
-    _rtMngr.PushRenderTarget(_rtSceneBackground.as_ptr());
+    _rtMngr.PushRenderTarget(_rtSceneBackground);
     _rtMngr.ClearCurrentRenderTarget(ucolor::clear);
-    DrawRenderTarget(current_rt.as_ptr(), false);
+    DrawRenderTarget(current_rt, false);
     Flush();
     _rtMngr.PopRenderTarget();
 
@@ -871,15 +870,24 @@ void SpriteManager::DrawSpriteSizeExt(ptr<const Sprite> spr, fpos32 pos, fsize32
     }
 }
 
+void SpriteManager::DrawSpriteSizeUnblended(ptr<const Sprite> spr, ipos32 pos, isize32 size, ucolor color)
+{
+    // Sprites queued earlier may share the effect, so they flush with their own blending before it is switched off
+    Flush();
+
+    ptr<RenderEffect> effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
+
+    bool blending_was_disabled {effect->DisableBlending};
+    effect->DisableBlending = true;
+    scope_exit restore_blending {[&effect, blending_was_disabled]() noexcept { effect->DisableBlending = blending_was_disabled; }};
+
+    DrawSpriteSize(spr, pos, size, true, false, color);
+    Flush();
+}
+
 auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 uv1, fpos32 pos, fsize32 size, ucolor color) -> bool
 {
-    auto source_spr {spr};
-
-    if (auto sheet {spr.dyn_cast<const SpriteSheet>()}) {
-        source_spr = sheet->GetCurrentSprite();
-    }
-
-    auto atlas_spr {source_spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
 
     if (!atlas_spr) {
         return false;
@@ -889,7 +897,7 @@ auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 u
 
     color = ApplyColorBrightness(color);
 
-    size_t ind_count = FillSpriteRegionGeometry(atlas_spr, uv0, uv1, frect32 {pos, size}, color);
+    size_t ind_count = FillSpriteRegionGeometry(atlas_spr, uv0, uv1, frect32 {pos, size}, {color, color});
 
     if (ind_count != 0) {
         if (_dipQueue.empty() || _dipQueue.back().MainTexture != atlas_spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
@@ -947,7 +955,7 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
         for (float32_t xx {numeric_cast<float32_t>(pos.x)}; xx < end_x; xx += width) {
             float32_t local_width {std::min(width, end_x - xx)};
             fpos32 uv1 {local_width / width, local_height / height};
-            size_t ind_count = FillSpriteRegionGeometry(atlas_spr, {}, uv1, {xx, yy, local_width, local_height}, color);
+            size_t ind_count = FillSpriteRegionGeometry(atlas_spr, {}, uv1, {xx, yy, local_width, local_height}, {color, color});
 
             if (ind_count != 0) {
                 if (_dipQueue.empty() || _dipQueue.back().MainTexture != atlas_spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
@@ -1074,7 +1082,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         return GeometryHelper::GetHexMapDepth(ipos32(mspr->GetHex()), mspr->GetMapRootOffset(), elevation, depth_origin_y) + mspr->GetDepthOffset();
     }};
     auto is_standing_sprite {[](DrawOrderType draw_order) -> bool { //
-        return draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd;
+        return draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd && !MapSpriteList::IsGroundBandDrawOrder(draw_order);
     }};
 
     _directDrawSprites.clear();
@@ -1087,9 +1095,40 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             continue;
         }
 
+        nptr<const uint8_t> alpha {mspr->GetAlpha()};
+
+        if (alpha && *alpha == 0) {
+            continue;
+        }
+
         auto spr {mspr->GetSprite()};
         FO_VERIFY_AND_THROW(spr, "Missing required sprite");
         irect32 mspr_rect {*visible_rect};
+        optional<pair<int32_t, int32_t>> clip_x {mspr->GetClipMapX()};
+        optional<pair<int32_t, int32_t>> clip_y {mspr->GetClipMapY()};
+        nptr<const AtlasSprite> clip_atlas {};
+
+        if (clip_x || clip_y) {
+            clip_atlas = AtlasSprite::FindRegionDrawable(spr);
+        }
+
+#if FO_ENABLE_3D
+        // A ground band spans the full width of the cached model crop. Standing geometry strips still require a bitmap
+        nptr<const ModelSprite> band_model {};
+        if (clip_y && !clip_atlas && !spr->IsDirectDraw()) {
+            auto model {AtlasSprite::FindAtlasFrame(spr).dyn_cast<const ModelSprite>()};
+            if (model && !model->IsDirectDraw()) {
+                band_model = model;
+                clip_atlas = band_model;
+                clip_x.reset();
+            }
+        }
+#endif
+
+        // Ground bands of a picture that cannot be cut would repeat it, so only the band at the hex center draws it
+        if (clip_y && !clip_atlas && !mspr->IsClipYOrigin()) {
+            continue;
+        }
 
         if (spr->IsDirectDraw()) {
             // Only a tiny ground separation, because inheriting the direct-draw draw-order bias would pull
@@ -1137,8 +1176,6 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         }
 
         // Alpha
-        auto alpha {mspr->GetAlpha()};
-
         if (alpha) {
             color_r.comp.a = *alpha;
             color_l.comp.a = *alpha;
@@ -1152,11 +1189,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
 
         DrawOrderType draw_order {mspr->GetDrawOrder()};
 
-        // Choose effect
-        auto effect {mspr->GetDrawEffect()};
+        // Choose effect: explicit override, then the sprite resource effect, then the owner's role effect
+        auto effect {mspr->GetDrawEffectOverride()};
 
         if (!effect) {
-            effect = spr->GetDrawEffectOr(default_effect);
+            auto role_effect {mspr->GetDrawEffect()};
+            effect = spr->GetDrawEffectOr(role_effect ? role_effect.as_ptr() : default_effect);
         }
 
         // Fill buffer
@@ -1173,6 +1211,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         int16_t angle_deg = mspr->GetAngle();
         bool use_map_projected = mspr->GetMapProjected();
 
+        // Rotation and map-projected flattening turn around the whole bitmap, also for a clipped region of it
         if (angle_deg != 0 || use_map_projected) {
             float32_t rad = numeric_cast<float32_t>(angle_deg) * (3.14159265f / 180.0f);
             transform.Rotate = true;
@@ -1191,15 +1230,60 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
 
         transform.EggFlags[0] = use_egg && CheckEggAppearence(TransparentEggSlot::Primary, mspr) ? EGG_ENABLED_FLAG : 0.0f;
         transform.EggFlags[1] = use_egg && CheckEggAppearence(TransparentEggSlot::Secondary, mspr) ? EGG_ENABLED_FLAG : 0.0f;
-        size_t ind_count = FillSpriteGeometry(spr, {xf, yf, wf, hf}, {color_l, color_r}, transform);
+
+        size_t ind_count {0};
+        nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
+
+        if (clip_atlas) {
+            int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
+            int64_t rect_right {rect_left + numeric_cast<int64_t>(mspr_rect.width)};
+            int64_t rect_top {numeric_cast<int64_t>(mspr_rect.y)};
+            int64_t rect_bottom {rect_top + numeric_cast<int64_t>(mspr_rect.height)};
+            int64_t edge_left {rect_left};
+            int64_t edge_right {rect_right};
+            int64_t edge_top {rect_top};
+            int64_t edge_bottom {rect_bottom};
+
+            if (clip_x) {
+                edge_left = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->first) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
+                edge_right = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->second) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
+            }
+            if (clip_y) {
+                edge_top = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->first) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
+                edge_bottom = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->second) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
+            }
+
+            if (edge_right > edge_left && edge_bottom > edge_top) {
+                float32_t region_left {numeric_cast<float32_t>(edge_left)};
+                float32_t region_right {numeric_cast<float32_t>(edge_right)};
+                float32_t region_top {numeric_cast<float32_t>(edge_top)};
+                float32_t region_bottom {numeric_cast<float32_t>(edge_bottom)};
+                fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
+                fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
+
+                tuple<ucolor, ucolor> colors {color_l, color_r};
+#if FO_ENABLE_3D
+                if (band_model) {
+                    colors = band_model->GetCropColors(colors);
+                }
+#endif
+
+                ind_count = FillSpriteRegionGeometry(clip_atlas, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, colors, transform);
+            }
+
+            batch_texture = clip_atlas->GetBatchTexture();
+        }
+        else {
+            ind_count = FillSpriteGeometry(spr, {xf, yf, wf, hf}, {color_l, color_r}, transform);
+        }
 
         if (ind_count != 0) {
             if (_drawWireframe) {
                 QueueSpriteWireframe(start_ipos, ind_count);
             }
 
-            if (_dipQueue.empty() || _dipQueue.back().MainTexture != spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
-                _dipQueue.emplace_back(DipData {.MainTexture = spr->GetBatchTexture(), .SourceEffect = effect, .IndicesCount = ind_count});
+            if (_dipQueue.empty() || _dipQueue.back().MainTexture != batch_texture || _dipQueue.back().SourceEffect != effect) {
+                _dipQueue.emplace_back(DipData {.MainTexture = batch_texture, .SourceEffect = effect, .IndicesCount = ind_count});
             }
             else {
                 _dipQueue.back().IndicesCount += ind_count;
@@ -1594,26 +1678,25 @@ auto SpriteManager::FillSpriteGeometry(ptr<const Sprite> sprite, const frect32& 
     return index_count;
 }
 
-auto SpriteManager::FillSpriteRegionGeometry(ptr<const AtlasSprite> sprite, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) -> size_t
+auto SpriteManager::FillSpriteRegionGeometry(ptr<const AtlasSprite> sprite, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors, const PreparedSpriteTransform& transform) -> size_t
 {
     FO_TRACE_ZONE(Render);
 
     if (!_workScheduler || !_workScheduler->IsParallel()) {
-        return sprite->FillRegionData(_spritesDrawBuf, uv0, uv1, pos, color);
+        size_t start_vertex = _spritesDrawBuf->VertCount;
+        size_t index_count = sprite->FillRegionData(_spritesDrawBuf, uv0, uv1, pos, colors);
+        TransformPreparedSpriteGeometry(transform, span<Vertex2D> {_spritesDrawBuf->Vertices}.subspan(start_vertex, _spritesDrawBuf->VertCount - start_vertex));
+        return index_count;
     }
 
-    auto region = sprite->ResolveRegion(uv0, uv1, pos);
+    auto geometry = sprite->PrepareRegionGeometry(uv0, uv1, pos, colors);
 
-    if (!region) {
+    if (!geometry) {
         return 0;
     }
 
-    return SubmitSpriteGeometry(PreparedSpriteGeometry {
-        .DrawRect = region->DrawRect,
-        .TextureRect = region->TextureRect,
-        .ColorLeft = color,
-        .ColorRight = color,
-    });
+    geometry->Transform = transform;
+    return SubmitSpriteGeometry(std::move(*geometry));
 }
 
 auto SpriteManager::SubmitSpriteGeometry(PreparedSpriteGeometry geometry) -> size_t

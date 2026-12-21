@@ -48,6 +48,10 @@ Baking writes loose target-specific outputs. Packaging selects each logical pack
 - `Source/Tools/AudioBaker.cpp`
 - `Source/Tools/ImageBaker.h`
 - `Source/Tools/ImageBaker.cpp`
+- `Source/Tools/SpriteGeometryBaker.h`
+- `Source/Tools/SpriteGeometryBaker.cpp`
+- `Source/Common/SpriteGeometry.h`
+- `Source/Common/SpriteGeometry.cpp`
 - `Source/Tools/SpriteMeshing.h`
 - `Source/Tools/SpriteMeshing.cpp`
 - `Source/Common/SpriteResource.h`
@@ -170,7 +174,7 @@ Both incremental and forced bakes produce the complete loose tree. Disabled filt
 With `Baking.FilterResources = True`, `ResourceUsage::CollectReferences()` re-reads root references from the baked output on every run, including cache hits; a previous manifest is never reused as a source. Roots are:
 
 - the `Render.ImGuiDefaultEffect`, `Render.CritterStubSpriteName` and `Render.ItemStubSpriteName` settings, from the applied config and the baked client config;
-- every resource-typed property of every typed baked prototype — server and client metadata, including `FixedType` rows from `.foinfo` files — through `ResourceUsage::AddProperties()`;
+- every resource-typed property of every typed baked prototype — server and client metadata, including `FixedType` rows from authored prototype containers — through `ResourceUsage::AddProperties()`;
 - the same resource-typed properties of placed map entities (critters on the server side, items on both sides), restored from the baked map blobs.
 
 `AddProperties` reads typed properties, not arbitrary strings: only resource base types with nonempty scalar `hstring` or nonempty `hstring[]` arrays qualify; other resource-typed shapes fail baking. Each root must name a real baked output. Missing providers fail manifest creation with `Referenced resource has no baked output`, binding roots to names actually written.
@@ -188,7 +192,7 @@ Every baker output is registered as `Required` or `Resource`:
 
 With filtering enabled, `ResourceUsage::CreateManifest()` first checks `Required` outputs, failing with `Required baked output is missing` when absent. Roots select every available provider of their path, preserving pack identity. Selected outputs contribute their owner's `CollectResourceDependencies()` transitively to a fixed point.
 
-Dependency edges describe runtime companions. Custom bakers owning them must override the empty default. Built-in closure covers font pages, effect current-pass companions, model meshes/attachments/textures/effects/cuts and particle externals. FOFRM inputs are bake-time-only dependencies: flattening exports the composed `.fofrm`, without exporting each source image merely read to compose it.
+Dependency edges describe runtime companions. Custom bakers owning them must override the empty default. Built-in closure covers FOFRM effects, effect current-pass companions, model meshes/attachments/textures/effects/cuts and particle externals. FOFRM inputs are bake-time-only dependencies: flattening exports the composed `.fofrm`, without exporting each source image merely read to compose it.
 
 In this opt-in mode, a complete local cache therefore does not imply export. An output that stays baked and up to date is dropped from the manifest as soon as nothing requires it: removing the last reference removes the file from packaging on the next bake even though the cached asset remains in the local tree, and flattening an FOFRM never ships its input PNG merely because the image cache consumed it. The reverse also holds — a standalone consumed source is exported when an independent `Resource` reference or a model-texture dependency names its path, while unreferenced source copies in the cache are absent from package lists.
 
@@ -198,7 +202,7 @@ Model/particle descriptors come from their own physical pack. `ResourceProviderC
 
 ### Forced inclusion for opaque runtime names
 
-With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate `.foinfo` rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With default `False`, all current outputs ship and these catalogs are unnecessary.
+With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate its rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With default `False`, all current outputs ship and these catalogs are unnecessary.
 
 Declare:
 
@@ -215,6 +219,8 @@ $Name = Startup
 Files = "Interface/Example With Space.png" \
  "Music/Example.ogg"
 ```
+
+These rows are ordinary prototype sections. The `Proto` baker reads them only in a pack whose `Bakers` include `Proto`, and only from files whose extension is listed in `Baking.ProtoFileExtensions` (default `fopro`). Rows in a `.foinfo` file therefore need `foinfo` added to that list, such as `Baking.ProtoFileExtensions = fopro foinfo` in `BuildTools/tests/check_resource_usage_pipeline.py` (keep the extensions the project already lists, such as `fomap`); otherwise author them in a `.fopro` file. The `.foinfo` files that Engine bakers write, `SpriteInfo/<PackName>.foinfo` and `ModelAnimationInfo.foinfo`, are baked sprite and model-animation indexes, not authored catalogs.
 
 ## CMake entry points
 
@@ -321,6 +327,8 @@ events to it.
 
 `BakerDataSource` adapts resource inputs/outputs to the engine `DataSource` interface. It tracks input resource packs, output resources, cache checks, and output path construction. `Reindex()` reconstructs its input mounts, baker instances, file collections, and output index, returning whether the indexed paths or source write times changed. Long-running tools can therefore discover and on-demand bake added or changed resources without replacing cached directory lookup with repeated disk scans. Output-discovery dry runs and later lazy, per-file baking do not attach the master-bake report collector and are therefore deliberately absent from the report.
 
+An output whose baker reports `ALWAYS_STALE_INPUT_WRITE_TIME` instead of a source write time, such as a `ConfigBaker` config, has no timestamp to compare. The first lazy lookup after an index pass rebakes it and records the fresh output's write time, so later lookups reuse that output until the next `Reindex()` without repeating the bake.
+
 ## Master bake report
 
 Every `MasterBaker::BakeAll()` attempt with a non-empty `BakeOutput` regenerates
@@ -365,7 +373,11 @@ The top-level lifecycle fields are:
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, and total `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, and
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
-  `build_hash_changed`, `baking_config_changed`, or `missing_build_hash`.
+  `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
+  `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
+  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
+  as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
+  look current, and a text collection moved between sides would keep its output under the other extension.
 
 `measurementScope` prevents incremental samples from being mistaken for corpus
 statistics. Input counts always describe the complete configured input
@@ -519,6 +531,10 @@ Mature projects and the independent TLA codebase converge on a few useful practi
 - prefer authored directories for normal source and `InputFiles` for mounted archives or data packs; do not edit baked output as source;
 - run a force bake after an Engine revision, baker contract, global metadata, or dependency-graph change that invalidates more than timestamp-based incremental detection can prove.
 
+`Baking.IgnoreInputDirs` (`string[]`, empty by default) removes input directories from baking. `Settings.inc` defines it as "Resource pack input directories left out of every pack, relative to the config declaring the pack; each must be an input of some pack". Each entry resolves against every pack's `ConfigDir` and removes an identical `InputDirs` entry; it does not filter a subdirectory of another listed input, because input directories are mounted recursively. Set it in a shipping sub-config to keep a separate directory, for example test scripts, out of shipping packs. An entry that is no pack's input fails settings application with a `SettingsException`, so a misspelled entry cannot ship the directory silently. `Source/Tests/Test_Settings.cpp` pins both behaviors; [Project Tests](../../how-to/project/project-tests.md#keep-test-sources-out-of-shipping-packs) shows the setup.
+
+`Baking.ExcludeContent` (`string[]`, empty by default) selects content per profile at file granularity. Each entry is a resource glob (`*`, `**`, `?`) matched against an input file's path relative to the declaring pack's `ConfigDir`, such as `Maps/Dev/**` or `Quests/Test_*.foinfo`. A matched file is left out of every pack and every side before any baker runs, so neither server nor client receives an output of it, and `Baking.FilterResources` drops the resources only it referenced. An entry that matches no input file fails the bake with `Excluded content pattern matches no resource pack input file`. After the bakers finish, `MasterBaker` checks that the remaining content does not depend on what was excluded: it names every excluded file by its stem and every prototype section of an excluded prototype file by its `$Name`, splits each string of the baked server proto and map packs at characters other than letters, digits, `_`, `.`, `-` and `/`, and fails with `Included content references content the profile excludes`, logging each referencing pack and the excluded source, when a token equals such a name. The server packs carry every authored string of the bake, server-only values included, so typed references and composite ids alike are seen. Strings composed by scripts are not, and stay the responsibility of the profile's gameplay tests. `BakerMasterExcludedContent` in `Source/Tests/Test_BakerSetup.cpp` pins exclusion, the unmatched-pattern failure and the closure failure. The text bakers read the same excluded content: a raw entry that the project's text rules bind to an excluded prototype is left out of every text pack without a bake error, and the project's text filters receive the excluded content with every written pack; see [Text and Localization](../../how-to/content/text-and-localization.md#excluded-content-and-text-filters).
+
 For the exact project-configuration grammar and precedence rules, see [Configure a Game Project](../../how-to/build/project-configuration.md). For generated-source ownership and recovery order, see [Generated Content Workflow](../../how-to/build/generated-content.md).
 
 ## Built-in baker types
@@ -533,6 +549,7 @@ For the exact project-configuration grammar and precedence rules, see [Configure
 | `RawCopy` | `RawCopyBaker` | 4 | always |
 | `Audio` | `AudioBaker` | 4 | always |
 | `Image` | `ImageBaker` | 4 | always |
+| `SpriteGeometry` | `SpriteGeometryBaker` | 4 | always |
 | `Effect` | `EffectBaker` | 4 | always |
 | `Text` | `TextBaker` | 4 | always |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
@@ -565,6 +582,82 @@ When an image conversion fails, the diagnostic names its source resource path
 alongside the underlying error. All scheduled conversions are still awaited;
 any conversion failure fails the pack rather than accepting incomplete output.
 
+### Sprite geometry index
+
+`SpriteGeometryBaker` (config name `SpriteGeometry`, order 4) turns the object
+boxes declared by `.fofrm` descriptors into placement data, so the server, the
+client and the Mapper derive the same map footprint without decoding pixels. Any
+pack can select it; behavior never branches on `PackName`. It parses every
+`.fofrm` in its pack and skips descriptors without `GeometryBox`; the box yaw, when given, is
+added to the angle of every section. For each `[DirAngle N]`
+section it searches shifts of the box base inside the origin cell, relative to
+the main hex: the cell centre, the cell vertices, the midpoints of the edges the
+cell shares with a neighbour, and a grid with a step of one eighth of
+`GameSettings::MAP_HEX_WIDTH`. For one shift it measures the fraction of each
+nearby cell that the base covers. The origin hex is always claimed, whatever its
+coverage; any other cell is claimed when at least `Baking.FootprintCoverage`
+percent of it is covered (default `50`, valid `1..100`, anything else fails the
+bake). A shift qualifies only when the claimed cells are connected. Among
+qualifying shifts the winner has the highest intersection over union of the base
+and the claimed cells, then the largest margin from the coverage threshold of
+the most contested cell the base touches, then the shortest shift, and finally
+the earliest candidate. Each criterion keeps every shift within its tolerance of
+the best value, `0.0001` for the two ratios and `0.001` ground units for the
+shift length, so near-equal shifts fall through to the next criterion and the
+choice does not depend on the order of comparison. A descriptor with no
+qualifying shift fails the bake.
+
+The result is one `SpriteGeometry/<PackName>.foinfo` index per pack, with one
+section per boxed descriptor named by its resource path, sorted by that path.
+Each section stores `SourcePath`, `GeometryVersion` (currently `1`),
+`FootprintCoverage`, `GeometryBox` and parallel per-angle arrays in ascending angle
+order. `GeometryBox` is `Width Depth Height`, followed by the normalized `Yaw` only when it
+is not `0`, so an index of unyawed boxes is identical to one written before the yaw
+existed and the reader accepts either form. The base of every angle is turned by
+the angle plus the box yaw. `DirAngles`, `GroundShifts` and `ScreenShifts` give each angle and the
+placement of the box relative to the main hex, as ground units and as a sprite
+pixel shift. `LineCounts` and `Lines` carry the angle's `MultihexLines`, the
+footprint relative to the main hex. `StripCounts`, `StripCuts` and `StripHexes`
+describe the vertical screen strips and the footprint hex each strip belongs to.
+`StripCuts` are ascending screen X offsets from the main hex centre, and
+`StripHexes` index the first-visit walk of `Lines` from the main hex, which is
+index `0`. The client reads them through `ItemFootprint::GetStrips` to draw a
+standing item as clipped strips, as
+[the rendering guide](../rendering/index.md#strips-of-items-with-sprite-geometry)
+describes. A pack without boxed descriptors publishes an empty index. The writer
+and the reader reject a `Lines` direction that is not below
+`GameSettings::MAP_DIR_COUNT` and a `StripHexes` value that is not below the
+length of that walk: the number of distinct hexes the lines visit, counting the
+main hex and the hexes that a placement leaves outside the map.
+
+The incremental rule rewrites the index when any `.fofrm` of the pack is newer
+than it. It also rewrites it when the previous index was written for another
+`GeometryVersion` or `Baking.FootprintCoverage`, or when its set of boxed
+descriptors differs from the current one, so a changed setting or a removed
+`GeometryBox` never leaves stale geometry beside the sprite. The baking report counts
+`spriteGeometries` and `spriteGeometryAngles`.
+
+`EngineMetadata` reads every mounted `SpriteGeometry/*.foinfo` at startup and
+keys the records by resource name, like the animation indexes. When several
+packs carry the same resource, the most recently mounted (highest-priority) pack
+wins, as for `SpriteInfo`. The geometry only describes a sprite, so put the pack
+that runs the baker on every runtime side that needs it: the server for
+footprints, blocking and distances, the client for angle selection and the same
+footprint, and the Mapper. The index may come from a separate pack over the same
+inputs, like `ModelInfo`, but every side that loads a boxed `.fofrm` must have
+it: without an index the loader reads the sprite whole, so an angle count other
+than `1` or `GameSettings::MAP_DIR_COUNT` fails at load with
+`Sprite file direction count is unsupported` and exactly
+`GameSettings::MAP_DIR_COUNT` angles load silently as hex directions. All sides
+must load indexes from the same bake, because a footprint computed from
+different data desyncs blocking between server and client. Loading rejects an
+index written for an unsupported `GeometryVersion`, so a layout change needs
+matching binaries and a full rebake. See
+[maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
+for how the footprint is resolved and
+[the rendering guide](../rendering/index.md#single-angle-sprite-loading) for the
+client side.
+
 ### Shared animation metadata
 
 Shared animation metadata uses `AnimationInfo` as the aggregate record. The generic
@@ -577,7 +670,7 @@ header and frame table. For metadata queries that must not load pixel payloads,
 `SpriteInfo/<PackName>.foinfo` index per resource pack. The index is an
 aggregate over published roots, with independent direction counts and per-frame
 durations. Packs without roots publish an empty index before dependent bakers,
-preventing stale metadata after last-root removal. Successful snapshots retain entries: full/lazy baking
+preventing stale metadata after last-root removal. An empty index is registered under `NO_SOURCES_INPUT_WRITE_TIME`, the earliest valid write time, because `BakerDataSource` rejects `0` as an unavailable write time. Successful snapshots retain entries: full/lazy baking
 can restore a missing index without decoding unchanged pixels. Consumed inputs and
 intermediate FOFRM are absent. Pack-local outputs remain distinct from cross-pack
 resource winners. Sprite schema changes require matching binaries and a full rebake. The
@@ -719,13 +812,13 @@ Ozz conversion changes the source representation, retaining the model bounds/dur
 
 `ModelMeshBaker` imports current `.fbx` / `.obj` before `ModelInfoBaker` validates/emits concrete `.fo3d` descriptions. [Model Format](../../how-to/content/model-format.md) and its generated reference own syntax, includes, layers, attachments, transforms, materials, cuts, runtime composition and validation. [Model Animation](../../how-to/content/model-animation.md) owns animation tuples, `AnimSpeed`, one-step `StateAnimEqual` / `ActionAnimEqual` semantics, `ModelAnimationInfo.foinfo`, runtime distribution and missing-data behavior. Mesh/description/config layouts are private baker/runtime contracts; project scripts must not parse them.
 
-`TextBaker` parses `<TextPack>.<Language>.fotxt`, completes changed pack language sets and normalizes against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields into five Engine-generated prototype text packs. [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) own syntax, fallback, lookup, color-tag and project-formatting boundaries.
+`TextBaker` parses `<TextPack>.<Language>.fotxt`, completes changed pack language sets, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the entries of every raw `<Pack>.<Language>.fotxt` file that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the packs `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those raw packs and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
 
 `ImageBaker` imports PNG/TGA and ten legacy/descriptor extensions, composes FOFRM sequences/directions/options and writes the stock client's private RGBA sprite container. [Image And Sprite Formats](../../how-to/content/image-format.md) and its generated [image-format reference](../../reference/image-format/index.md) own source support, FOFRM grammar, legacy selectors, output naming, runtime factories, atlases/caches and validation. Signed per-frame `Motion` feeds the narrower movement-driven [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) contract.
 
 `ParticleBaker` owns both optional backends: it validates SPARK `.spark` XML into deterministic `.spk` and compiles Effekseer `.efkproj` sources/dependencies into `.efk`. Both require measured bounds; authored `.spk`/`.efk` inputs fail. [Particle Format And Runtime](../../how-to/content/particle-format.md) and its generated [particle-format reference](../../reference/particle-format/index.md) own backend options, formats, supported objects/render capabilities, incremental baking, framing, integration routes and mandatory visible validation.
 
-Fonts have no dedicated baker. `RawCopyBaker` copies runtime `.fofnt` and AngelCode text `.fnt`; `.bmfc` is an authoring sidecar shippable for provenance. `ImageBaker` separately bakes referenced PNG/TGA. `FontManager` validates/binds descriptors at client startup. [Font Formats And Text Layout](../../how-to/content/font-format.md) and its generated [font-format reference](../../reference/font-format/index.md) own syntax, resource relationships, layout/rendering, diagnostics and visible validation.
+TrueType faces also have no dedicated baker. `RawCopyBaker` copies `.ttf` files (the default `Baking.RawCopyFileExtensions` are `ttf ogv json ini`) and resolves no font-image dependency, because the client loads no bitmap-font descriptor; the engine default font lives in the Embedded pack. Bitmap fonts are authoring sources converted to faces by `BuildTools/bitmap_font_to_ttf.py` outside the bake. `FontManager` binds the faces at client startup or from a script. Use [Font Formats And Text Layout](../../how-to/content/font-format.md) and its generated [font-format reference](../../reference/font-format/index.md) for exact binding, resource relationships, layout/rendering semantics, diagnostics, and visible validation.
 
 Audio has a dedicated baker: PCM/IEEE-float `.wav` becomes signed 16-bit PCM encoded as Vorbis; verified `.ogg` passes through at its logical path. Runtime uses one Vorbis decoder; legacy ACM is unsupported. [Audio](../../how-to/content/audio.md) and the generated [audio reference](../../reference/audio/index.md) own accepted profiles, handles, spatial updates, mixing, diagnostics and audible validation.
 
@@ -766,11 +859,11 @@ Validation clips triangles against original visible pixel cells and compares acc
 
 Baked spritev3 stores direction count/total and logical-frame duration, int32 placement and int16 movement. Shared records reference pixels/geometry only; concrete records carry RGBA and mesh kind. `SpriteResource` owns mesh types and the strict whole-resource decoder for client, particle editor and project server image loader. Its entry point takes exact resource bytes and creates its reader, independent of caller stream position; footer/trailing checks stay within that slice. It returns timing, directions, offsets, shared references, RGBA and optional geometry. Fixed-width cropped-frame coordinates/indices accompany original source size and cropped origin, which may be negative for safety-border geometry. Vertices must occupy exact serialized frame bounds. Shared frames reference the original without duplicating offset/pixels/geometry. Legacy/malformed blobs fail without layout guessing. Atlas sprites retain logical size, anchor, scaling and hit-test space while storing/rendering cropped pixels/mesh; cropping changes storage, not authored semantics. Rectangular-texture consumers (`FontManager`, `ParticleEditor`, project server sampling) restore the original logical canvas, preserving dimensions/pixel coordinates. Font glyphs use original sheet dimensions: use `ResourceManager::LoadSpriteAsQuad` to prevent mesh padding/cropping from shifting UVs. Format changes, or `SpriteMesh.*` changes without a new build hash, require `ForceBakeResources`; timestamps cannot prove matching mesh settings.
 
-`MapBaker` writes separate server and client map blobs. The client blob serializes visible static items; its hash dictionary includes their client properties, hidden static-item client properties, and every string collected for the server blob. Thus authored `Server` values and critter/dynamic-item overrides can resolve after that map loads without putting those entities or server property records in the client blob.
+`MapBaker` writes separate server and client map blobs. The client blob serializes visible static items, and its hash dictionary holds only their client property strings. Hidden static items, critters, dynamic items and `Server` values stay in the server blob with their strings; a value that reaches a client in synced data brings its string along ([hashed string delivery](../authority-and-networking/index.md#hashed-string-delivery)).
 
-`ProtoBaker` similarly carries the server prototype pack's strings in `fopro-bin-client`, while `Server` property data and applicability remain server-only. When only the client pack is stale, it still parses the server side to collect strings, without rerunning script validation or writing the current server pack. A shared future orders client writing after server-string collection; errors remain fatal. The native `ClientPackCarriesStringsOfServerOnlyProperties` section and `MapBaker`'s `BakesCrittersAndStaticItems` checks bind these boundaries to real output tables. Regenerate affected prototype/map outputs after updating the baker; unchanged source timestamps do not establish that old outputs carry the enlarged dictionaries.
+`ProtoBaker` bakes each side from its own metadata: `fopro-bin-client` holds the strings of client-side property values only, and a stale client pack is rebaked without parsing the server side. The native `ClientPackLeavesOutStringsOfServerOnlyProperties` section and `MapBaker`'s `BakesCrittersAndStaticItems` checks bind these boundaries to real output tables. Regenerate affected prototype/map outputs after updating the baker; unchanged source timestamps do not establish that old outputs drop the server strings.
 
-Both blobs begin with `BAKED_MAP_FILE_MAGIC` and `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`. `MapLoader::ReadBakedFileHeader` validates before `MapManager::LoadStaticMaps` or `MapView::LoadStaticData` reads payloads. Hash strings pair `DataWriter::WriteString` / `DataReader::ReadString`; `DataReader::VerifyPayloadCount` preflights every other count/byte size before allocation or iteration. Missing, stale, truncated or damaged data raises `DataReadingException` rather than becoming counts. Layout changes require `BAKED_MAP_FILE_VERSION` and `ForceBakeResources` in the same change; timestamps cannot prove current layout.
+Both blobs begin with `BAKED_MAP_FILE_MAGIC` and `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`. `MapLoader::ReadBakedFileHeader` validates before `MapManager::LoadStaticMaps` or `MapView::StartStaticDataLoading` reads payloads. Hash strings pair `DataWriter::WriteString` / `DataReader::ReadString`; `DataReader::VerifyPayloadCount` preflights every other count/byte size before allocation or iteration. Missing, stale, truncated or damaged data raises `DataReadingException` rather than becoming counts. Layout changes require `BAKED_MAP_FILE_VERSION` and `ForceBakeResources` in the same change; timestamps cannot prove current layout.
 
 `ParticleBaker` registers only enabled backends: `FO_SPARK_PARTICLES` enables text `.spark` and generated `.spk`; `FO_EFFEKSEER_PARTICLES` enables text `.efkproj` and generated `.efk`. Both default `OFF`, leaving the registered baker no particle formats.
 
@@ -799,7 +892,7 @@ format and a new schema rather than interpreting schema 1 in place.
 
 `ModelMeshBaker` validates matrices, vertex attributes, normalized colors, skin weights/offsets, 1024 total nodes and 128-node depth before writing. Values must be finite/representable as `float32`. Skinned vertices need a positive influence, resolving cluster indices and non-negative weights; retained top four normalize and recheck to sum one. Serialized vertices recheck after UV flipping/weight normalization. Errors name asset, node, field, element and component; invalid values never clamp or default to identity.
 
-After `ufbx_generate_indices` removes byte-identical vertices, pinned `meshoptimizer` v1.2 (tag commit `9d9890c73011d75920af614485296d1e03e95448`) optimizes each drawable mesh: vertex-cache ordering reorders whole triangles for reuse; vertex-fetch ordering moves interleaved `Vertex3D` to first use and rewrites 32-bit working indices. Both use temporary buffers. Shape/ranges validate before library calls; fetch must retain every `ufbx` vertex. Indices revalidate before committing buffers/narrowing to `vindex_t`. The temporary allocator installs once before parallel jobs and uses `SafeAllocator`, preserving rpmalloc, backup-pool retry and fail-fast OOM.
+After `ufbx_generate_indices` removes byte-identical vertices, pinned `meshoptimizer` v1.3 (tag commit `9e1f07b159d3cb777f1c67ed31fc11fd117986f4`) optimizes each drawable mesh: vertex-cache ordering reorders whole triangles for reuse; vertex-fetch ordering moves interleaved `Vertex3D` to first use and rewrites 32-bit working indices. Both use temporary buffers. Shape/ranges validate before library calls; fetch must retain every `ufbx` vertex. Indices revalidate before committing buffers/narrowing to `vindex_t`. The temporary allocator installs once before parallel jobs and uses `SafeAllocator`, preserving rpmalloc, backup-pool retry and fail-fast OOM.
 
 Lossless reordering retains `LFMODMSH` schema `1`; runtime needs no meshoptimizer dependency. Overdraw reordering stays disabled: desktop/tiled-mobile benefits depend on workload. Quantization, codecs, LODs, meshlets and packed vertices require a separate measured schema-2 design, never an implicit wire extension.
 
@@ -955,7 +1048,7 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 - Prototype format/property loading: update `BuildTools/PrototypeFormatInterface.json`, [Prototype Format](../../how-to/content/prototype-format.md), regenerate its model/reference, run `test_docs_prototype_format.py`, and include it in the aggregate contract diff.
 - Map parsing/baking/materialization: update `BuildTools/MapFormatInterface.json`, [Map Format](../../how-to/content/map-format.md), regenerate its model/reference, run `test_docs_map_format.py`, include it in the aggregate contract diff, run the affected map unit tests, and rebake an embedding project.
 - Image import, FOFRM composition, baked sprite records, or stock client loading/atlas/cache behavior: update `BuildTools/ImageFormatInterface.json`, [Image And Sprite Formats](../../how-to/content/image-format.md), regenerate its model/reference, run `test_docs_image_format.py`, include it in the aggregate contract diff, run focused image/atlas tests, and rebake plus visibly inspect an affected embedding project.
-- Font descriptor delivery, `Baking.RawCopyFileExtensions`, FOFNT/BMFont parsing, binding, layout, or rendering: update `BuildTools/FontFormatInterface.json`, [Font Formats And Text Layout](../../how-to/content/font-format.md), regenerate its model/reference, run `test_docs_font_format.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project.
+- Font face delivery, `Baking.RawCopyFileExtensions`, the default font, the bitmap-font converter, binding, layout, or rendering: update `BuildTools/FontFormatInterface.json`, [Font Formats And Text Layout](../../how-to/content/font-format.md), regenerate its model/reference, run `test_docs_font_format.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project.
 - Audio baking, WAV/Ogg validation and conversion, `AudioManager`, sound-name indexing, playback handles, spatial updates, settings, or frontend mixing: update `BuildTools/AudioInterface.json`, [Audio](../../how-to/content/audio.md), regenerate its model/reference, run `test_docs_audio.py`, include it in the aggregate contract diff, run native tests, and rebake plus audibly inspect an affected embedding project on every claimed platform.
 - Video raw-copy delivery, Ogg/Theora decoding, `VideoClip`, fullscreen queue/input/music/drawing, or script-owned playback: update `BuildTools/VideoInterface.json`, [Video](../../how-to/content/video.md), regenerate its model/reference, run `test_docs_video.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project on every claimed platform.
 - Effect parsing/baking/resources/runtime selection: update `BuildTools/EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), regenerate its model/reference, run `test_docs_effect_format.py`, include it in the aggregate contract diff, run focused effect-baker tests, and validate affected backends in a visible embedding-project scene.

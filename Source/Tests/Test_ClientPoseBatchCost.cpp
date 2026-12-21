@@ -35,7 +35,6 @@
 
 #include "catch_amalgamated.hpp"
 
-
 #if FO_ENABLE_3D
 
 #include "ModelAnimation.h"

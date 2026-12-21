@@ -109,6 +109,7 @@ Prefer `SaveMapToPath` for generated or sandboxed authoring because its destinat
 | `Game.GetSelectedEntity`, `Game.GetSelectedEntities` | Read editor selection. |
 | `Game.FindEntityById` | Resolve a loaded mapper entity by id. |
 | `Game.SetEntityProperty` | Apply a property by name and text through the same parser/refresh path as the inspector. |
+| `Game.GetEntityProperty` | Read a property by name in the text form that `SetEntityProperty` accepts and map files store. |
 
 Placement returns a live view so scripts can immediately apply direction and per-instance fields. `SetEntityProperty` is the generic route when a tool does not have a generated typed accessor; it returns `false` when the property name/value cannot be applied.
 
@@ -119,6 +120,19 @@ blocking, while only the origin anchors the sprite. Moving it to the smallest
 covered cell would shift doors or other single pictures during load/save.
 The `MapperMultihexMeshMerge` regression covers loading, repeated normalization,
 and a save/reload without changing the physical coverage or sprite origin.
+
+Merging, breaking and the merge scan take the footprint lines of each item from
+`ItemFootprint::GetLines` at the item's `Dir`: its own `MultihexLines`, or else
+the lines of the sprite-geometry angle that serves `Dir`. Items whose picture has
+geometry therefore merge by their footprint, and items with different `Dir`
+values never merge, because a merged mesh shares one `Dir`. `SetEntityProperty`
+on `Dir` or `PicMap` refreshes the item animation and re-registers its footprint,
+as an Inspector edit does. Rotation, placement direction and the geometry layers
+of the interactive Mapper are described in
+[the interactive manual](mapper-interactive.md#sprite-geometry-items).
+Items built without geometry merge by their manual `MultihexLines` footprint like
+any other item; [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md)
+compares the two routes.
 
 Do not put authoritative gameplay policy in mapper automation. The mapper authors serialized inputs, while runtime authority and persistence remain server-owned; see [Server Runtime](../../explanation/runtime/server.md), [Entity Model](../../explanation/entity-and-property-model/), and [Persistence](../../explanation/persistence/).
 
@@ -180,6 +194,17 @@ Use [Animation and Particle Viewers](animation-particle-viewers.md) for the comp
 workflow and the exact boundary between baked-resource inspection, Mapper
 placement, and gameplay validation.
 
+### Geometry viewer
+
+Open **Windows -> Geometry viewer** in Mapper, use the **Open in Geometry
+Viewer** button of the palette or the Inspector, or run the standalone
+`<DevName>_GeometryViewer` target. It lists the pictures with baked sprite
+geometry and the item prototypes that use them, draws the box, footprint, strips,
+and warnings of every angle through the `SpriteGeometryOverlay` builders that
+Mapper shares, and offers a try-on of another box and coverage threshold that
+writes no file. See the
+[geometry review workflow](animation-particle-viewers.md#geometry-review-workflow).
+
 ## View and capture API
 
 | Method | Purpose |
@@ -195,6 +220,7 @@ placement, and gameplay validation.
 | `Game.SetMapperOverlayVisible(visible)` | Toggle mapper-only track and scroll-border overlays together. |
 | `Game.SetMapperHexOverlayVisible(visible)` | Toggle the hex grid overlay. |
 | `Game.SetMapperHiddenSpritesVisible(visible)` | Include or suppress sprites marked as hidden during normal client rendering. |
+| `Game.IsMapperHiddenSpritesVisible()` | Report whether the shown map includes sprites marked as hidden; `false` without a shown map. |
 | `Game.AddMapperIgnoredItemPids(pids)` | Add item prototype ids to the current map's mapper ignore list and rebuild it. |
 | `Game.SetMapperScrollCheckEnabled(enabled)` | Enable or disable camera clamping to authored scroll bounds. |
 | `Game.SaveMapperScreenshot(path)` | Redraw and synchronously save the map render target as PNG through the same engine encoder used by client screenshots; application-level ImGui windows are not included. |
@@ -279,6 +305,8 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 ## Source paths inspected
 
 - `Source/Tools/Mapper.cpp`
+- `Source/Client/SpriteGeometryOverlay.h`
+- `Source/Client/SpriteGeometryOverlay.cpp`
 - `Source/Tools/ParticleEditor.h`
 - `Source/Tools/ParticleEditor.cpp`
 - `Source/Tools/SparkParticleEditor.h`
@@ -312,9 +340,10 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 - [Mapper Interactive Manual](mapper-interactive.md) for the stock human workflow.
 - [Particle Authoring Tools](particle-authoring.md) for Particle Preview
   and source-editor operation.
-- [Animation and Particle Viewers](animation-particle-viewers.md) for AnimationViewer and ParticleViewer.
+- [Animation and Particle Viewers](animation-particle-viewers.md) for AnimationViewer, ParticleViewer, and GeometryViewer.
 - [Map Format](../content/map-format.md) for map-container syntax, placement ownership, mapper round-trip behavior, and map baking.
 - [Particle Format And Runtime](../content/particle-format.md) for particle source, baking, and runtime behavior.
 - [Maps and Movement](../../explanation/maps-and-movement.md) for map coordinates and playable-area geometry.
+- [Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md) for building map items without and with sprite geometry.
 - [Frontend and Rendering](../../explanation/rendering/) for render-target, atlas, sprite-mesh, and frontend ownership.
 - [Scripting](../../explanation/scripting-runtime/) for mapper-side script registration and events.

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-video-index","locale":"ru","source_path":"Docs/en/reference/video/index.md","source_sha256":"0533646c6bdc98155db98f4f09b9031b77bf92192f44483799f83460f9446a12"} -->
+<!-- docs-translation: {"document_id":"generated-video-index","locale":"ru","source_path":"Docs/en/reference/video/index.md","source_sha256":"d1f6e5a93aeb3dcbf879024bfaab57c1ffb3aeb594e2ce163104d2321076e859"} -->
 
 # Сгенерированный справочник video
 
@@ -22,12 +22,12 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Текущий CPU-декодируемый тракт Ogg/Theora привязан к ревизии, пока отсутствуют сфокусированные нативные fixture, production-доказательства роликов и версионированная политика совместимости. |
 | Исходный манифест | [BuildTools/VideoInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/VideoInterface.json) |
-| Digest контракта | <code>40706dbf2c38a6c69bcb09daf8f31e95ccada8d464a29b511c3a2472c48a704a</code> |
+| Digest контракта | <code>0bc2b3e55df0ad3eb2456847763aeb955d66be04ace74af74f103c855e59a488</code> |
 | Ресурс | <code>.ogv / Ogg / Theora</code> |
 | Весь ресурс буферизуется | <code>True</code> |
 | Аудио контейнера декодируется | <code>False</code> |
 | Сторона выполнения | <code>client</code> |
-| Сфокусированные нативные video-тесты | 0 |
+| Сфокусированные нативные video-тесты | 1 |
 
 | Справочник | Записи | Назначение |
 | --- | --- | --- |

@@ -65,6 +65,7 @@ The immutable startup settings in the `ManagedScript` group define the generated
 | `ManagedScript.AnalyzerPackages` | Roslyn analyzer NuGet packages as exact `name,version` pairs. |
 | `ManagedScript.AdditionalFiles` | Analyzer configuration files exposed through MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Optional SDK analysis-level and analysis-mode overrides. |
+| `ManagedScript.DisableAnalyzers` | `False` by default. `True` emits `RunAnalyzers=false` into the script project, so no Roslyn analyzer runs and diagnostics are not gated; it trades that gate for build time and never reaches the managed host. Flipping it regenerates the project and recompiles the scripts. |
 | `ManagedScript.BakerDryRun` | Structural baker mode for tests; it does not prove executable assemblies. |
 | `ManagedScript.PatchPointWeaver` | Optional path to the Engine patch-point weaver project. When set, server/client script methods are woven during compilation; Mapper methods are not. |
 | `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Per-side runtime permission to apply patches; both default to `false`. Each client reads its own switch. Weaving cost is independent of these switches. |
@@ -104,6 +105,10 @@ produce NaN or infinity; validate finiteness at the relevant invariant boundary.
 
 `<Pack>.Server.dll`, `<Pack>.Client.dll` and `<Pack>.Mapper.dll` are role-specific. MSBuild intermediates live in `Assemblies/<Target>Assemblies/`; published entries and sibling dependencies are pack resources under `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging read those resources; outdated-output cleanup removes intermediates.
 
+Each target compiles with `TRACE` and its role symbol, `SERVER`, `CLIENT` or `MAPPER`, so `#if SERVER` keeps server code out of the client assembly. `ManagedScript.DefineConstants` lists project symbols that every target defines in addition. A shipping sub-config can clear such a symbol, for example one that guards development tools, to leave the guarded code out of all three assemblies. An entry must be a C# identifier and must not repeat `TRACE` or a role symbol; the managed host never receives these symbols.
+
+Every target embeds its portable PDB, so script frames carry file and line. The client assembly is handed to players, so its target never carries SourceLink repository links, embedded untracked sources or the source revision in its informational version. `ManagedScript.ClientDebugSymbols = False` additionally builds it with a separate portable PDB that no resource pack carries, leaving no source paths, local names or line numbers in a shipped client; server and mapper keep theirs. Its frames then read `<pack>.Client!0x<token>+IL_0x<offset>`, and the assembly MVID appears in the trace's `Modules:` table. The bake writes the PDB and a copy of the assembly to `Assemblies/ClientSymbols-server/`, the server package keeps them in `ClientSymbols/Managed/`, and [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) resolves the frames to method, file and line.
+
 `ManagedScript.PatchPointWeaver` runs the Engine Mono.Cecil tool on intermediate server/client assemblies after compilation and before copy/packaging. Weaver sources and inputs trigger recompilation and reweaving; already woven assemblies are skipped. The tool is not shipped as a script dependency.
 
 Property components also generate Has/qualified-field accessors for entities and their prototypes; see the [component authoring and migration contract](../content/prototype-format.md#property-components). They are not restricted to items.
@@ -136,7 +141,11 @@ continue to accept nanoseconds for `timespan` and milliseconds for `synctime`.
 Methods resolved by the native backend through `[CallableByEngine]` are
 `internal`, even though Mono lookup can find non-public methods. They are dispatch
 entry points, not ordinary direct-call helpers; a change must respect the owning
-dispatcher, synchronization and callback-lifetime contract.
+dispatcher, synchronization and callback-lifetime contract. `FOENTRY002` of the
+Engine analyzers reports such a method, and any other engine-dispatched or
+attribute-registered method, that is not `internal`; `FOENTRY001` separately
+reports direct calls of dispatcher-bound entry points such as `[Event]` handlers.
+See [Engine-Contract Analyzers for Managed C# Projects](../project/engine-contract-analyzers.md).
 
 Each backend has an isolated load context, but gameplay state requires an explicit per-engine owner: `Game`, entity, property or ref type. Static constants and immutable type metadata are valid; mutable caches, registries, timer gates and collections do not gain ownership from C# static fields.
 
@@ -155,10 +164,10 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - `[PropertyGetter]` and `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]`, and `[AdminRemoteCall]`;
 - `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
-- `[AnimCallback]` and project-registered marker attributes;
+- project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
-Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required.
+Use standard C# extension methods to expose static helpers with instance-call syntax; no engine marker is required. The sync-cover analyzer applies the cover attributes of the declaration, including those on its `this` parameter and return value, to the `receiver.Method()` form as well ([the two attributes](https://github.com/cvet/fonline/blob/master/Docs/SyncCoverAnalysis.md#the-two-attributes)).
 
 Generated event wrappers reject a handler without `[Event]` before creating the native subscription. Named calls are likewise deny-by-default: `Game.Invoke` and administrative dispatch accept only explicitly marked functions and the applicable allowlist.
 
@@ -187,13 +196,13 @@ Callback and remote-call arguments keep their metadata shape: native `any[]` arr
 
 ## Async and continuation scheduling
 
-`Game.YieldAsync(milliseconds)` is the managed equivalent of a script suspension. It completes from an Engine time event and resumes through the backend-owned `ScriptSynchronizationContext`. Do not use `async void`; return `Task` or `Task<T>` so the Engine can observe completion and faults.
+`ScriptTask.Delay(milliseconds)` (or `ScriptTask.Delay(timespan)`) from `CoreScripts/ScriptTask.cs` is the managed equivalent of a script suspension. It completes from an Engine time event and resumes through the backend-owned `ScriptSynchronizationContext`. Do not use `async void`; return `Task` or `Task<T>` so the Engine can observe completion and faults.
 
 Each backend owns a separate continuation queue. `BaseEngine::FrameAdvance` pumps only its backends after releasing the frame-property lock. Every resumed continuation re-enters the owning Engine through `RunScriptContext`; on the server this creates a fresh synchronization context. A newly posted continuation waits for a later frame, so a yielding loop cannot monopolize one frame.
 
 `Post` raises an atomic backend-ready flag while the scheduler is open; an idle frame does not enter managed code just to find an empty queue. A partly failed pump signals remaining work for the next frame. Shutdown closes the scheduler before unbinding the backend, so a late post cannot signal released native state. `Native.GetAndResetContinuationPumps` exposes pump counts to interop tests.
 
-Synchronous native-result callbacks and module initialization use a private continuation queue and drain only their own awaited continuations. `Game.YieldAsync` is rejected in that context because the blocked caller cannot advance the timer pump. Completed tasks remain valid.
+Synchronous native-result callbacks and module initialization use a private continuation queue and drain only their own awaited continuations. `ScriptTask.Delay` is rejected in that context because the blocked caller cannot advance the timer pump. Completed tasks remain valid.
 
 `ScriptTask.Delay(timespan)` retains nanoseconds; `Delay(int)` adapts milliseconds.
 Both reject synchronous callbacks. Unit scaling uses checked arithmetic.
@@ -224,7 +233,7 @@ cannot establish cover; this order also prevents dense conditional call cycles
 from expanding exponentially. Analyzer self-tests time-bound that graph and still
 require `FOSYNC009` for an uncovered use after `await`.
 
-`Sync.Acquire` expands linked cover in place through `Game.SyncWiden`; it does not release and reacquire the already-held entities. This keeps the native cover continuous while following `[SyncWiden]` relationships and avoids a race window between the two sets.
+`Sync.Widen` widens the cover through `Game.SyncWiden`, which requests the already-held owners together with the new entities and follows `[SyncWiden]` relationships. An entity that is already covered through its own parent chain is retained in place and the native cover stays continuous. Any other entity makes the engine release the held locks and acquire the enlarged set in one ordered step, so other threads can change the previously held entities in that gap: revalidate everything read before a widening that adds an entity.
 
 `FOSYNC010` rejects discarding a boolean acquisition answer, including a bare call or assignment to `_`: failure must influence control flow. `FOSYNC011` requires a `Sync` helper that changes held cover, directly or through another effectful helper, to declare its own `[CoverEffect]`. The analyzer treats these as build verdicts, not advisory warnings; the proposed redundancy diagnostics `FOSYNC012`–`FOSYNC014` were withdrawn.
 
@@ -289,11 +298,11 @@ The shared rules also support [AngelScript document migrations](style-and-refact
 
 Declare a property value migrator with `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. The target must exist and be `Persistent`; the Managed backend binds one static, synchronous `[PropertyMigrator]` method with the exact signature `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` is the generated property type. Binding rejects missing, ambiguous, generic, asynchronous, unattributed, and mismatched methods before database loading. Binding is cached; calls do not perform reflection.
 
-The migrator edits a detached value before entity properties or load events run. Return `true` to serialize the result, or `false` to retain the original encoded value exactly. `DatabaseDocument.EntityType`, `Read<T>(property)`, and `ReadEncoded(field)` expose the original document. Typed reads decode declared properties and use prototype defaults when a stored value is absent; encoded reads expose arbitrary fields without assuming their semantic type. The context expires on return and must not be retained. Every callback for that document reads the same original context, including when another callback rewrites a sibling property. Decoded collections are detached copies.
+The migrator runs while the stored document is loaded: it edits a detached value before the document is decoded into the entity's properties and before any event or script sees the restored entity. Return `true` to serialize the result, or `false` to retain the original encoded value exactly. `DatabaseDocument.EntityType`, `Read<T>(property)`, and `ReadEncoded(field)` expose the original document. Typed reads decode declared properties and use prototype defaults when a stored value is absent; encoded reads expose arbitrary fields without assuming their semantic type. The context expires on return and must not be retained. Every callback for that document reads the same original context, including when another callback rewrites a sibling property. Decoded collections are detached copies.
 
 All results are staged before the document changes. An exception leaves the document and the database update queue untouched. Successful changes enqueue only changed canonical fields through the normal database commit path. Game globals, player documents, ordinary entities, batched item loading, and custom persistent entities use this boundary before property loading. This is atomic preparation of one document, not a database-wide transaction. The project owns identity types, conditional transformations, collisions, and idempotency; the Engine does not infer a prototype type from an arbitrary `hstring` or `any`.
 
-Stored property-name migrations use `///@ MigrationRule Property Critter Rename MyPropOld MyPropNew`. The new name must exist. Point historical sources to the live name; its `Transform`, if present, also processes a value stored under an old name. An existing canonical key wins over obsolete keys. Obsolete top-level keys may remain in storage because database commits update individual fields. Existing `Enum`, `Entity`, `EntityHolder`, and `Version` rule forms remain unchanged. Dynamic server-only owners and their rules are omitted from other metadata roles. `Transform` callbacks are automatically bound by both implemented backends; an unbound function refuses document migration instead of silently skipping it. Use `///@ MigrationRule Property Critter Remove MyPropOld` without a replacement to retire a deleted property. Metadata finalization and baking reject a property still declared under that name on the same owner, including RefType fields. Document and property-text loading skip its old value; historical top-level database keys may remain. Keep the rule as a permanent name tombstone. Property and Proto share the action grammar: Rename/Transform have five parts and Remove has four; an extra Remove argument is rejected.
+Stored property-name migrations use `///@ MigrationRule Property Critter Rename MyPropOld MyPropNew`. The new name must exist. Point historical sources to the live name; its `Transform`, if present, also processes a value stored under an old name. An existing canonical key wins over obsolete keys. Obsolete top-level keys may remain in storage because database commits update individual fields. Besides `Property` and `Proto`, the runtime consults only `///@ MigrationRule Enum <EnumName> <OldValueName> <NewValueName>`, which renames a stored enum value name while persisted data is decoded; the four-part `Version` rule in `Source/Common/Common.h` is the Engine's manual compatibility marker and is never consulted as a rename. No other rule kind has a runtime consumer. Dynamic server-only owners and their rules are omitted from other metadata roles. `Transform` callbacks are automatically bound by both implemented backends; an unbound function refuses document migration instead of silently skipping it. Use `///@ MigrationRule Property Critter Remove MyPropOld` without a replacement to retire a deleted property. Metadata finalization and baking reject a property still declared under that name on the same owner, including RefType fields. Document and property-text loading skip its old value; historical top-level database keys may remain. Keep the rule as a permanent name tombstone. Property and Proto share the action grammar: Rename/Transform have five parts and Remove has four; an extra Remove argument is rejected.
 
 Use an owned `DatabaseDocument(entityType, originalValues)` and `Migrate<T>(property, ref value)` for isolated property fixtures. This invokes the registered typed callback without creating an entity; it does not commit a document or emulate database writes. Qualify persistence separately through a real database reload and process restart.
 
@@ -309,7 +318,7 @@ Managed frames are compact packed buffers, but native code never dereferences an
 
 Native-to-managed callbacks whose signatures contain only fixed values and entity/ref-type handles use generated `CallbackAdapters.Adapt_<key>` methods. One `ManagedCallbackPlan` resolves the adapter during registration; wrapper factories and native wrapper classes are also registered/cached during ABI binding, so dispatch does not repeat reflection or constructor lookup. Unsupported callback shapes retain the boxed `MonoArray`/`DynamicInvoke` path. Entity event subscriptions belong to the native entity rather than to one wrapper: an equal handler is idempotent, any wrapper of that entity can unsubscribe it, and destruction removes the subscriptions.
 
-Each generated entity-wrapper type belongs to one backend load context. Its native pointer is therefore sufficient for equality and hashing within that type; wrappers from different Engine instances are different runtime types. A live wrapper checks `Native.IsBackendAlive` before exposing its pointer. Once shutdown unbinds the entry assembly, later access throws `ObjectDisposedException`, and a late finalizer deliberately keeps its native reference instead of calling released Engine state.
+Each generated entity-wrapper type belongs to one backend load context. Its native pointer is sufficient for equality and hashing within that type. Wrappers from different Engine instances are different runtime types. The backend counts the wrappers of each entity on the entity itself, without keeping the managed objects alive, and holds one native reference for all of them. Building or finalizing a wrapper of an entity that other wrappers already hold costs one atomic update of that count and leaves the entity's shared reference count alone; only the first wrapper and the last finalization of an entity take the backend's lock and that one native reference. Generated calls keep their entity arguments alive through the last use of their native pointers. Once shutdown unbinds the entry assembly, pointer access throws `ObjectDisposedException`. A late wrapper finalizer only updates diagnostics because the backend returns its native reference during shutdown.
 
 Backend-owned caches are built before hot-path use: managed helper methods, metadata-named classes, dynamic ref-type accessors, wrapper constructors, callback adapters, list factories, and per-event adapters. Typed custom settings keep a parsed cell behind `GlobalSettings::GetCustomSettingsGeneration()`; every custom-setting writer advances the generation, while a warmed read is a generation comparison plus a value copy. `ScriptSynchronizationContext` likewise allocates its continuation queue only on the first post.
 
@@ -320,12 +329,16 @@ Mono is initialized once for the process. The first managed entry on a native En
 Attaching once avoids repeated managed `Thread` allocation, but detaching a worker
 would not remove its native registration from Mono's preemptive stop-the-world.
 On Windows, the prepared Mono source retries a refused `SuspendThread` or
-`GetThreadContext` while the worker is alive. It may skip a thread only after
-that thread exits; after five seconds of refusal from a live thread it reports
-the thread id/name and Windows error to stderr and aborts instead of continuing
-with an unscanned stack and corrupting the managed heap. A later successful
-retry is also reported. The source-patch marker invalidates older Windows
-runtime caches; a prebuilt runtime must already include the patch.
+`GetThreadContext` while the worker is alive. After a failed context read,
+Mono releases its suspension, yields and suspends the worker again before
+retrying the read. The worker can leave the unreadable point before the
+collector scans any stacks. These retries share the context read's original
+five-second budget. Mono can skip a thread only once it exits. If a live
+thread keeps refusing for five seconds, Mono reports its ID, name and Windows
+error to stderr and aborts to protect the managed heap. It also reports
+successful retries.
+The source-patch marker invalidates older Windows runtime caches. A prebuilt
+runtime must already include the patch.
 
 Before any code or type initializer runs from an entry assembly, the backend calls `Native.BindBackend` with its own pointer. Every internal call that needs Engine state passes that bound pointer explicitly, so static constructors, marshalling constructors, callbacks, and continuations identify the correct Engine without thread-local caller state. Binding identifies ownership only; it does not create a script synchronization context or server entity cover.
 
@@ -347,11 +360,15 @@ The weaver gives a point to script methods with bodies outside Engine's `FOnline
 
 The weaver writes a `FOnline.PatchPoints.Table` manifest into each woven assembly. The compiler uses that manifest, including when compiling against an image for the other side, to verify target eligibility. The replacement manifest records each method and its function pointer. The redirect is shared per erased signature; on JIT runtimes it calls native code, while the Web interpreter uses its method handle. A concurrent revert can leave a redirect with an empty slot; it falls back to the original method rather than calling a stale replacement. Desktop JIT cost and memory measurements depend on the embedding project and workload; Web and Android performance need separate measurement.
 
-Shutdown first calls `BeginManagedTeardown`, which invokes `Native.BeginBackendTeardown` before any other cleanup and makes `Native.IsBackendTearingDown` true while the backend is still bound. This distinguishes a wrapper finalized during ordinary runtime from one made unreachable by teardown itself. A thread-affine wrapper that cannot release its native resource from the finalizer thread may suppress its leak report in the latter case because the owning Engine subsystem is about to be destroyed. `Native.IsBackendAlive` cannot make that distinction: unbinding deliberately remains later so entity wrappers collected during shutdown can still return their native references.
+The engine stops native entity releases from finalizers and waits for any release already in flight. The server does this after its network and script workers stop, before taking the world cover. Finish callbacks can still acquire entity wrappers. Hosts embedding an engine must stop their own calls before shutting it down.
 
-Shutdown then closes the continuation scheduler and discards queued work before releasing backend state. It clears project static references and persistent callback roots, closes and drains native RefType ownership on the engine thread, then runs bounded collect/finalizer passes while the Engine and assembly images still exist. Returning RefType ownership first also removes native callback roots that could keep entity wrappers alive. Shutdown reports remaining entity wrappers (and, with deep tracking, their managed type, entity name, and id), then calls `Native.UnbindBackend` for every entry assembly before releasing the load scope and native global data. A non-browser finalizer wait runs on an Engine-requested pool task with a separate five-second budget, so a blocked finalizer cannot park the teardown thread indefinitely. A timeout or remaining-wrapper report is diagnostic and teardown continues; a wrapper that finalizes after unbinding must not release through dead native state.
+Backend teardown invokes `Native.BeginBackendTeardown` in each entry assembly while it is still bound. This marks the teardown phase for thread-affine finalizers and closes detached continuations' access to the native backend. The backend shuts down the continuation schedulers, clears script statics and persistent callback roots, and drains RefType ownership on the engine thread. It then runs bounded collection passes and reports managed wrappers that remain alive. Deep tracking adds their managed type, entity name, and id. On native platforms the finalizer wait runs on a pool task with a five-second budget.
 
-The single-threaded browser runtime has neither a usable managed thread pool nor a finalizer thread. `GC.WaitForPendingFinalizers()` returns immediately and Mono queues finalizers as main-thread jobs. Native shutdown alternates one managed collection with `mono_background_exec()` after the managed call returns, while the backend, Engine and assembly images remain alive. It then reads the wrapper count without another collection and stops at zero or eight passes. The pass limit does not preempt a running finalizer. Remaining wrappers receive the same diagnostic verification as on native platforms; the client still requires zero live entities before Engine destruction. Unbinding follows finalization, so collected entity wrappers can return their native references. Later posts cannot run against a disposed Engine. Managed exceptions are counted and logged through the common script exception path; deferred task faults are observed once. Managed frames and nested managed causes are spliced into the common native stack trace, while native exceptions crossing managed code keep identity through GC handles.
+The backend unbinds every entry assembly and then returns the native reference it holds for each entity that still has wrappers before releasing the load scope. This returns the native references even if Mono still holds the managed wrappers through conservative roots. A collection timeout or live wrapper report is diagnostic. The native entity and engine reference checks remain mandatory. Rebuild the managed assemblies with the matching baker to install the reference calls and teardown methods.
+
+In the single-threaded browser runtime, `GC.WaitForPendingFinalizers()` returns immediately and Mono queues finalizers as main-thread jobs. Native shutdown alternates one managed collection with `mono_background_exec()` after the managed call returns. It reads the wrapper count after pumping and stops at zero or eight passes. The pass limit does not preempt a running finalizer. The browser uses the same registry drain and native lifetime checks.
+
+Managed exceptions are counted and logged through the common script exception path. Deferred task faults are observed once. Managed frames and nested managed causes are spliced into the common native stack trace. Native exceptions crossing managed code keep identity through GC handles.
 
 ## Build and bake workflow
 
@@ -403,7 +420,9 @@ A managed event handler that throws is reported once by `Native.InvokeEvent` or 
 
 `ScriptExceptions.OpenCaptureScope()` lets a harness exercise deliberately reported failures without native error notification or unattended application shutdown. Reports still log their exception text and increment every enclosing scope and `GlobalCount`; the harness must assert and acknowledge the exact observed failures. Capture follows only its logical async flow, ends on disposal even for a retained child flow, and never captures deferred Task faults. Ordinary `OpenScope()` and uncaptured reporting keep their behavior.
 
-Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; server and mapper do not publish the event in their loops. An overrun caused by a subscriber waits for the next drain. The usual threshold/debugger suppression still applies.
+Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; the server drains it on every synchronization tick and, with an agent host, publishes each record as the `server.script_overrun` agent event (see [agent host](../project/agent-host.md)) instead of a script event; the mapper does not drain. An overrun caused by a subscriber waits for the next drain. The usual threshold/debugger suppression still applies. The log reports an overrun the same way: the first overrun of an entry is written at once and its repeats become one summary line per window.
+
+The Managed backend resolves the entry name through Mono only when execution or lock wait reaches the reporting threshold.
 
 `InteropProbe` compares runtime invoke, classic thunk, and `UnmanagedCallersOnly` transports where the runtime supplies them, then measures production dispatch and its synchronization, attachment, and overrun-report components. Each series verifies delivery and arguments and reports GC handles, metadata lookups, managed objects, wrapper construction, and—under Tracy—native allocations per call. Counters are thread-local and disabled outside a measured stretch. Latency is evidence for a quiet-host comparison, not a shared-CI threshold; allocation and delivery counts are hard assertions.
 
@@ -413,7 +432,7 @@ When `FO_TRACE_ENABLED` and the `Script` category are enabled, the backend insta
 
 Method names and source locations are resolved once into a process-wide table shared by all managed backends and then read under a shared lock. Zone names omit parameter lists and commas because Tracy's CSV hotspot exporter does not quote that field. Mono profiler callbacks are `noexcept` C-ABI boundaries and must never unwind through JIT-generated code. See [Profiling](../quality/profiling.md#managed-script-zones) for how to read these zones beneath a `Script execution overrun` entry.
 
-Use the generated solution/project for IDE navigation and Roslyn diagnostics. Debug native startup and P/Invoke at the host process boundary; debug managed behavior with runtime logs and focused callbacks unless the embedding project provides a qualified managed debugger attachment workflow. The AngelScript UDP debugger does not debug C# and its settings should not be presented as a managed debugger.
+Use the generated solution/project for IDE navigation and Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` prints where `ManagedScriptBaker` wrote them, and `--open` opens the solution; see [Locate the generated managed project](../project/content-and-diagnostics-tools.md#locate-the-generated-managed-project). Debug native startup and P/Invoke at the host process boundary; debug managed behavior with runtime logs and focused callbacks unless the embedding project provides a qualified managed debugger attachment workflow. The AngelScript UDP debugger does not debug C# and its settings should not be presented as a managed debugger.
 
 First diagnosis routes:
 
@@ -429,6 +448,7 @@ First diagnosis routes:
 | Package starts with missing framework type | `ManagedRuntime/runtime.manifest` and target-specific pack replacement. |
 | ABI bind fails before module initialization | Stale generated `*Abi.gen.cs`, native manifest/hash mismatch, or a skipped managed rebuild. |
 | A wrapper unsubscribe leaves the callback active | Subscription ownership on the native entity and delegate equality; do not keep wrapper-local event state. |
+| `FOENTRY*`, `FOVERIFY*` or `FOSTATIC001` fails the build | The rule's contract and the `.editorconfig` severity in [Engine-Contract Analyzers](../project/engine-contract-analyzers.md). |
 
 ## Session snapshots
 
@@ -463,7 +483,7 @@ A source port is complete only when declarations, generated API use, lifecycle, 
 
 Preserve public metadata names, remote-call wire declarations, property layouts, persisted identifiers, and behavior unless the migration deliberately changes them. Backend-neutral metadata should not change merely because syntax changed. Run both sides during a controlled comparison only when the project has explicitly designed that lane; do not ship two handlers for the same event or remote call accidentally.
 
-Replace AngelScript `[[ModuleInit]]`, `[[Event]]`, `[[Async]]`/`Yield`, and dynamic synchronization comments with the managed `[ModuleInit]`, `[Event]`, `Task`/`YieldAsync`, and cover-attribute/analyzer contracts. Port Engine-provided helpers by semantics, not by transliterating syntax or retaining no-op compatibility shims.
+Replace AngelScript `[[ModuleInit]]`, `[[Event]]`, `[[Async]]`/`Yield`, and dynamic synchronization comments with the managed `[ModuleInit]`, `[Event]`, `Task`/`ScriptTask.Delay`, and cover-attribute/analyzer contracts. Port Engine-provided helpers by semantics, not by transliterating syntax or retaining no-op compatibility shims.
 
 ## Project documentation boundary
 

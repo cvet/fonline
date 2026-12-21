@@ -39,11 +39,12 @@ class BakingPipelineDocumentationTests(unittest.TestCase):
         for name, class_name, order in BAKERS:
             header = self._read(f"Source/Tools/{class_name}.h")
             self.assertIn(f'NAME {{"{name}"}}', header, class_name)
-            self.assertIn(
-                f"GetOrder() const -> int32_t override {{ return {order}; }}",
-                header,
-                class_name,
+            literal_order = f"GetOrder() const -> int32_t override {{ return {order}; }}"
+            named_order = (
+                f"static constexpr int32_t ORDER {{{order}}};" in header
+                and "GetOrder() const -> int32_t override { return ORDER; }" in header
             )
+            self.assertTrue(literal_order in header or named_order, class_name)
             self.assertIn(f"vec_exists(request_bakers, {class_name}::NAME)", setup)
             self.assertRegex(
                 guide,
@@ -143,19 +144,18 @@ class BakingPipelineDocumentationTests(unittest.TestCase):
         self.assertIn(GUIDE_PATH, record["engine_targets"])
         self.assertNotIn(LEGACY_PATH, record["engine_targets"])
 
-    def test_client_dictionaries_include_authored_server_strings_not_server_records(self) -> None:
+    def test_client_dictionaries_leave_out_strings_of_server_only_properties(self) -> None:
         proto = self._read("Source/Tools/ProtoBaker.cpp")
         maps = self._read("Source/Tools/MapBaker.cpp")
-        self.assertIn("if (bake_server || bake_client)", proto)
-        self.assertIn("server_hash_strings.get()", proto)
+        self.assertNotIn("server_hash_strings", proto)
         self.assertIn("client_hash_strings.emplace(hstr.as_str())", maps)
         for path in (GUIDE_PATH, RUSSIAN_PATH):
             guide = self._read(path)
-            self.assertIn("ClientPackCarriesStringsOfServerOnlyProperties", guide)
+            self.assertIn("ClientPackLeavesOutStringsOfServerOnlyProperties", guide)
             self.assertIn("BakesCrittersAndStaticItems", guide)
         networking = self._read("Docs/en/explanation/authority-and-networking/index.md")
-        self.assertIn("not secrets", networking)
-        self.assertIn("both AngelScript and Managed C#", networking)
+        self.assertIn("NetMessage::HashList", networking)
+        self.assertIn("ServerAnswersUnresolvedHashOnlyForHashesItSent", networking)
 
 
 if __name__ == "__main__":

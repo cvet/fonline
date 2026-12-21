@@ -8,6 +8,7 @@
 #include "ConfigFile.h"
 #include "FileSystem.h"
 #include "ImGuiStuff.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -83,6 +84,19 @@ auto ResolveSettingValue(string_view setting_name, const string& setting_value, 
     return resolved_value;
 }
 
+// A baked config travels inside the application, so the executable's directory stands for the directory the config
+// was read from; mobile and web hosts have no meaningful one and keep the working directory
+auto GetEmbeddedConfigDir() -> string
+{
+#if FO_WINDOWS || FO_LINUX || FO_MAC
+    if (auto exe_path {platform::get_exe_path()}; exe_path.has_value() && !exe_path->empty()) {
+        return strex(*exe_path).extract_dir().str();
+    }
+#endif
+
+    return {};
+}
+
 auto ReadInternalConfigValue(string_view name) -> string
 {
     FO_TRACE_ZONE(Core);
@@ -150,10 +164,10 @@ auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<
 {
     FO_TRACE_ZONE(FileSystem);
 
-    auto configs {resources.FilterFiles("fomain-server")};
+    auto configs {resources.FilterFiles(ResourceExtensions::FomainServer)};
 
     if (configs.GetFilesCount() == 0) {
-        configs = resources.FilterFiles("fomain-client");
+        configs = resources.FilterFiles(ResourceExtensions::FomainClient);
     }
 
     FO_VERIFY_AND_THROW(configs.GetFilesCount() <= 1, "Resource pack contains multiple configurations", configs.GetFilesCount());
@@ -459,7 +473,7 @@ void GlobalSettings::SetupInternalConfig()
     auto config {ConfigFile(config_str)};
     auto rollback {scope_exit([&]() noexcept { CopyFrom(GlobalSettings {_bakingMode}); })};
 
-    ApplyConfigFile(config, "");
+    ApplyConfigFile(config, GetEmbeddedConfigDir());
     _setupState = SetupState::Complete;
     rollback.release();
 }
@@ -572,7 +586,7 @@ void GlobalSettings::SetupResourceConfig(string_view content)
     auto config {ConfigFile(string(content))};
     auto rollback {scope_exit([&]() noexcept { CopyFrom(GlobalSettings {_bakingMode}); })};
 
-    ApplyConfigFile(config, "");
+    ApplyConfigFile(config, GetEmbeddedConfigDir());
 
     _resourceConfigContent = string(content);
     _setupState = SetupState::Complete;
@@ -1005,6 +1019,26 @@ auto GlobalSettings::Save() const -> map<string, string>
     return result;
 }
 
+auto GlobalSettings::CollectSettingTexts() const -> map<string, string>
+{
+    FO_TRACE_ZONE(Core);
+
+    map<string, string> result {};
+
+    for (auto&& [key, value] : _customSettings) {
+        result.emplace(key, IsSecretSettingName(key) ? string("***") : string(value));
+    }
+
+    auto add_setting {[&](string_view name, const auto& value) { result.emplace(name, IsSecretSettingName(name) ? string("***") : strex("{}", value).str()); }};
+
+#define SETTING(type, group, name, ...) add_setting(SettingNames::group##_##name, group.name)
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#include "Settings.inc"
+
+    return result;
+}
+
 void GlobalSettings::Draw(bool editable)
 {
     FO_TRACE_ZONE(Gui);
@@ -1091,8 +1125,12 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
     return _resourcePacks;
 }
 
-bool GlobalSettings::IsSecretSettingName(string_view name) const
+auto GlobalSettings::IsSecretSettingName(string_view name) const -> bool
 {
+    if (name == SettingNames::Server_DbStorage) {
+        return true;
+    }
+
     string lower_name {strex(name).lower().str()};
 
     for (const auto& token : Common.SecretSettingTokens) {

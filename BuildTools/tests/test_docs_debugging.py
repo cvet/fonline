@@ -43,7 +43,7 @@ class DebuggingDocumentationTests(unittest.TestCase):
             "Late attach can observe process state, but it does not refresh",
             "The Engine writes crash diagnostics to its log.",
             "The AngelScript debugger is independent of `is_run_in_debugger`",
-            "not a production-distributed editor product",
+            "delivered as source from BuildTools",
             "the compounds do not themselves enable `AngelScript.DebuggerEnabled`",
         ):
             self.assertIn(contract, guide)
@@ -132,6 +132,9 @@ class DebuggingDocumentationTests(unittest.TestCase):
         self.assertIn("asEP_BUILD_WITHOUT_LINE_CUES, !_settings->AngelScript.DebuggerEnabled", backend)
         self.assertIn("asEP_OPTIMIZE_BYTECODE, !_settings->AngelScript.DebuggerEnabled", backend)
 
+        self.assertIn('_bindHost = "127.0.0.1";', endpoint)
+        self.assertNotIn('_bindHost = "0.0.0.0";', endpoint)
+
         for contract in (
             "ANGELSCRIPT_DEBUGGER_TCP_PORT_SPAN {2000}",
             "ANGELSCRIPT_DEBUGGER_DISCOVERY_PORT {43001}",
@@ -165,7 +168,10 @@ class DebuggingDocumentationTests(unittest.TestCase):
 
         self.assertTrue(package["private"])
         self.assertEqual(package["version"], "0.1.0")
-        self.assertEqual(package["scripts"]["test"], "npm run typecheck")
+        test_script = package["scripts"]["test"]
+        self.assertTrue(test_script.startswith("npm run typecheck && npm run build && "))
+        self.assertIn("mocha --ui tdd", test_script)
+        self.assertNotIn("lint", package["scripts"])
         self.assertFalse((ENGINE_ROOT / "BuildTools/angelscript-debugger/package-lock.json").exists())
         self.assertFalse(any((ENGINE_ROOT / "BuildTools/angelscript-debugger").glob("*.vsix")))
         self.assertIn("no adapter dependency lock file, checked VSIX", guide)

@@ -699,6 +699,13 @@ void CompilerGLSL::find_static_extensions()
 			require_extension_internal("GL_EXT_shader_image_load_formatted");
 			break;
 
+		case CapabilityLongVectorEXT:
+			if (!options.vulkan_semantics)
+				SPIRV_CROSS_THROW("Long vector requires Vulkan semantics.");
+			require_extension_internal("GL_EXT_long_vector");
+			long_vector_enabled = true;
+			break;
+
 		default:
 			break;
 		}
@@ -717,6 +724,15 @@ void CompilerGLSL::find_static_extensions()
 	    (execution.flags.get(ExecutionModeRequireFullQuadsKHR) && get_execution_model() == ExecutionModelFragment))
 	{
 		require_extension_internal("GL_EXT_shader_quad_control");
+	}
+
+	if (execution.flags.get(ExecutionModeDepthGreater) ||
+		execution.flags.get(ExecutionModeDepthLess))
+	{
+		if (!options.es)
+			require_extension_internal("GL_ARB_conservative_depth");
+		else if (options.version >= 300)
+			require_extension_internal("GL_EXT_conservative_depth");
 	}
 
 	// KHR one is likely to get promoted at some point, so if we don't see an explicit SPIR-V extension, assume KHR.
@@ -1359,10 +1375,14 @@ void CompilerGLSL::emit_header()
 			statement("#endif");
 		}
 
-		if (!options.es && execution.flags.get(ExecutionModeDepthGreater))
-			statement("layout(depth_greater) out float gl_FragDepth;");
-		else if (!options.es && execution.flags.get(ExecutionModeDepthLess))
-			statement("layout(depth_less) out float gl_FragDepth;");
+		if (!options.es || options.version >= 300)
+		{
+			const char *prec = options.es ? "highp " : "";
+			if (execution.flags.get(ExecutionModeDepthGreater))
+				statement("layout(depth_greater) out ", prec, "float gl_FragDepth;");
+			else if (execution.flags.get(ExecutionModeDepthLess))
+				statement("layout(depth_less) out ", prec, "float gl_FragDepth;");
+		}
 
 		if (execution.flags.get(ExecutionModeRequireFullQuadsKHR))
 			statement("layout(full_quads) in;");
@@ -1776,6 +1796,10 @@ uint32_t CompilerGLSL::type_to_packed_alignment(const SPIRType &type, const Bits
 		// Rule 2
 		if ((type.vecsize == 2 || type.vecsize == 4) && type.columns == 1)
 			return type.vecsize * base_alignment;
+
+		// Special long-vector rule.
+		if (type.vecsize > 4)
+			return 4 * base_alignment;
 
 		// Rule 3
 		if (type.vecsize == 3 && type.columns == 1)
@@ -2334,6 +2358,7 @@ string CompilerGLSL::layout_for_variable(const SPIRVariable &var)
 	                  (var.storage == StorageClassUniform && typeflags.get(DecorationBufferBlock));
 	bool emulated_ubo = var.storage == StorageClassPushConstant && options.emit_push_constant_as_uniform_buffer;
 	bool ubo_block = var.storage == StorageClassUniform && typeflags.get(DecorationBlock);
+	bool shared_block = var.storage == StorageClassWorkgroup && typeflags.get(DecorationBlock);
 
 	// GL 3.0/GLSL 1.30 is not considered legacy, but it doesn't have UBOs ...
 	bool can_use_buffer_blocks = (options.es && options.version >= 300) || (!options.es && options.version >= 140);
@@ -2367,7 +2392,7 @@ string CompilerGLSL::layout_for_variable(const SPIRVariable &var)
 	{
 		attr.push_back(buffer_to_packing_standard(type, false, true));
 	}
-	else if (can_use_buffer_blocks && (push_constant_block || ssbo_block))
+	else if (can_use_buffer_blocks && (push_constant_block || ssbo_block || shared_block))
 	{
 		attr.push_back(buffer_to_packing_standard(type, true, true));
 	}
@@ -2730,6 +2755,10 @@ void CompilerGLSL::emit_buffer_block_native(const SPIRVariable *var, const Descr
 	bool ssbo = storage == StorageClassStorageBuffer || storage == StorageClassShaderRecordBufferKHR ||
 	            has_decoration(type->self, DecorationBufferBlock);
 
+	bool shared = storage == StorageClassWorkgroup;
+	if (shared)
+		require_extension_internal("GL_EXT_shared_memory_block");
+
 	bool is_restrict = ssbo && flags.get(DecorationRestrict);
 	bool is_writeonly = ssbo && flags.get(DecorationNonReadable);
 	bool is_readonly = ssbo && flags.get(DecorationNonWritable);
@@ -2744,7 +2773,7 @@ void CompilerGLSL::emit_buffer_block_native(const SPIRVariable *var, const Descr
 		buffer_name += heap_meta_to_prefix(*heap_meta);
 	}
 
-	auto &block_namespace = ssbo ? block_ssbo_names : block_ubo_names;
+	auto &block_namespace = ssbo ? block_ssbo_names : (shared ? block_shared_mem_names : block_ubo_names);
 
 	// Shaders never use the block by interface name, so we don't
 	// have to track this other than updating name caches.
@@ -2794,9 +2823,8 @@ void CompilerGLSL::emit_buffer_block_native(const SPIRVariable *var, const Descr
 			", ", packing_standard, ") ");
 	}
 
-	statement(layout, is_coherent ? "coherent " : "", is_restrict ? "restrict " : "",
-	          is_writeonly ? "writeonly " : "", is_readonly ? "readonly " : "", ssbo ? "buffer " : "uniform ",
-	          buffer_name);
+	statement(layout, is_coherent ? "coherent " : "", is_restrict ? "restrict " : "", is_writeonly ? "writeonly " : "",
+	          is_readonly ? "readonly " : "", (ssbo ? "buffer " : (shared ? "shared " : "uniform ")), buffer_name);
 
 	begin_scope();
 
@@ -4118,12 +4146,13 @@ void CompilerGLSL::emit_resources()
 		});
 	}
 
-	// Output UBOs and SSBOs
+	// Output UBOs, SSBOs, and shared memory blocks using explicit layout
 	ir.for_each_typed_id<SPIRVariable>([&](uint32_t, SPIRVariable &var) {
 		auto &type = this->get<SPIRType>(var.basetype);
 
 		bool is_block_storage = type.storage == StorageClassStorageBuffer || type.storage == StorageClassUniform ||
-		                        type.storage == StorageClassShaderRecordBufferKHR;
+		                        type.storage == StorageClassShaderRecordBufferKHR ||
+		                        type.storage == StorageClassWorkgroup;
 		bool has_block_flags = ir.meta[type.self].decoration.decoration_flags.get(DecorationBlock) ||
 		                       ir.meta[type.self].decoration.decoration_flags.get(DecorationBufferBlock);
 
@@ -5668,8 +5697,9 @@ string CompilerGLSL::to_enclosed_pointer_expression(uint32_t id, bool register_e
 
 string CompilerGLSL::to_extract_component_expression(uint32_t id, uint32_t index)
 {
+	auto &type = expression_type(id);
 	auto expr = to_enclosed_expression(id);
-	if (has_extended_decoration(id, SPIRVCrossDecorationPhysicalTypePacked))
+	if (has_extended_decoration(id, SPIRVCrossDecorationPhysicalTypePacked) || type.vecsize > 4)
 		return join(expr, "[", index, "]");
 	else
 		return join(expr, ".", index_to_swizzle(index));
@@ -6160,6 +6190,9 @@ string CompilerGLSL::constant_op_expression(const SPIRConstantOp &cop)
 		string left_arg = to_enclosed_expression(cop.arguments[0]);
 		string right_arg = to_enclosed_expression(cop.arguments[1]);
 
+		auto &left_type = expression_type(cop.arguments[0]);
+		auto &right_type = expression_type(cop.arguments[1]);
+
 		for (uint32_t i = 2; i < uint32_t(cop.arguments.size()); i++)
 		{
 			uint32_t index = cop.arguments[i];
@@ -6172,11 +6205,17 @@ string CompilerGLSL::constant_op_expression(const SPIRConstantOp &cop)
 			}
 			else if (index >= left_components)
 			{
-				expr += right_arg + "." + "xyzw"[index - left_components];
+				if (right_type.vecsize <= 4)
+					expr += right_arg + "." + "xyzw"[index - left_components];
+				else
+					expr += join(right_arg, "[", index - left_components, "]");
 			}
 			else
 			{
-				expr += left_arg + "." + "xyzw"[index];
+				if (left_type.vecsize <= 4)
+					expr += left_arg + "." + "xyzw"[index];
+				else
+					expr += join(left_arg, "[", index, "]");
 			}
 
 			if (i + 1 < uint32_t(cop.arguments.size()))
@@ -6373,12 +6412,23 @@ string CompilerGLSL::constant_expression(const SPIRConstant &c,
 		}
 		else
 		{
-			return join(type_to_glsl(type), "(", to_expression(c.subconstants[0]), ")");
+			// HLSL needs to emit scalar-to-vector constructors as C-style type casts, e.g. `(float4)1.0` vs. `vec4(1.0)`.
+			std::string subconst_expr = to_expression(c.subconstants[0]);
+			if (!backend.use_constructor_splatting &&
+				type.vecsize > 1 && type.columns == 1 && is_scalar(get<SPIRType>(expression_type_id(c.subconstants[0]))))
+				return join("(", type_to_glsl(type), ")", subconst_expr);
+			else
+				return join(type_to_glsl(type), "(", subconst_expr, ")");
 		}
+	}
+	else if (c.subconstants.empty() && type.vecsize > 4)
+	{
+		// Null long-vector
+		return join(type_to_glsl(type), "(0)");
 	}
 	else if (!c.subconstants.empty())
 	{
-		// Handles Arrays and structures.
+		// Handles Arrays, structures and long vectors.
 		string res;
 
 		// Only consider the decay if we are inside a struct scope where we are emitting a member with Offset decoration.
@@ -6765,17 +6815,26 @@ std::string CompilerGLSL::convert_double_to_string(const SPIRConstant &c, uint32
 
 string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t vector)
 {
-	auto type = get<SPIRType>(c.constant_type);
-	type.columns = 1;
+	const auto &composite_type = get<SPIRType>(c.constant_type);
 
-	auto scalar_type = type;
-	scalar_type.vecsize = 1;
+	if (composite_type.op != OpTypeMatrix && composite_type.op != OpTypeVector &&
+		composite_type.op != OpTypeInt && composite_type.op != OpTypeFloat &&
+		composite_type.op != OpTypeBool && composite_type.op != OpTypeCooperativeMatrixKHR)
+		SPIRV_CROSS_THROW("Unexpected constant expression vector type.");
+
+	const auto *vector_type = &composite_type;
+	if (vector_type->op == OpTypeMatrix)
+		vector_type = &get<SPIRType>(vector_type->parent_type);
+
+	const auto *scalar_type = vector_type;
+	if (scalar_type->op == OpTypeVector || scalar_type->op == OpTypeCooperativeMatrixKHR)
+		scalar_type = &get<SPIRType>(scalar_type->parent_type);
 
 	string res;
 	bool splat = backend.use_constructor_splatting && c.vector_size() > 1;
 	bool swizzle_splat = backend.can_swizzle_scalar && c.vector_size() > 1;
 
-	if (!type_is_floating_point(type))
+	if (!type_is_floating_point(*scalar_type))
 	{
 		// Cannot swizzle literal integers as a special case.
 		swizzle_splat = false;
@@ -6797,7 +6856,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 
 	if (splat || swizzle_splat)
 	{
-		if (type.width == 64)
+		if (scalar_type->width == 64)
 		{
 			uint64_t ident = c.scalar_u64(vector, 0);
 			for (uint32_t i = 1; i < c.vector_size(); i++)
@@ -6825,16 +6884,16 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 	}
 
 	if (c.vector_size() > 1 && !swizzle_splat)
-		res += type_to_glsl(type) + "(";
+		res += type_to_glsl(*vector_type) + "(";
 
-	switch (type.basetype)
+	switch (scalar_type->basetype)
 	{
 	case SPIRType::FloatE4M3:
 		if (splat || swizzle_splat)
 		{
 			res += convert_floate4m3_to_string(c, vector, 0);
 			if (swizzle_splat)
-				res = remap_swizzle(get<SPIRType>(c.constant_type), 1, res);
+				res = remap_swizzle(composite_type, 1, res);
 		}
 		else
 		{
@@ -6857,7 +6916,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 		{
 			res += convert_half_to_string(c, vector, 0);
 			if (swizzle_splat)
-				res = remap_swizzle(get<SPIRType>(c.constant_type), 1, res);
+				res = remap_swizzle(composite_type, 1, res);
 		}
 		else
 		{
@@ -6880,7 +6939,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 		{
 			res += convert_float_to_string(c, vector, 0);
 			if (swizzle_splat)
-				res = remap_swizzle(get<SPIRType>(c.constant_type), 1, res);
+				res = remap_swizzle(composite_type, 1, res);
 		}
 		else
 		{
@@ -6902,7 +6961,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 		{
 			res += convert_double_to_string(c, vector, 0);
 			if (swizzle_splat)
-				res = remap_swizzle(get<SPIRType>(c.constant_type), 1, res);
+				res = remap_swizzle(composite_type, 1, res);
 		}
 		else
 		{
@@ -6921,14 +6980,9 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 
 	case SPIRType::Int64:
 	{
-		auto tmp = type;
-		tmp.vecsize = 1;
-		tmp.columns = 1;
-		auto int64_type = type_to_glsl(tmp);
-
 		if (splat)
 		{
-			res += convert_to_string(c.scalar_i64(vector, 0), int64_type, backend.long_long_literal_suffix);
+			res += convert_to_string(c.scalar_i64(vector, 0), type_to_glsl(*scalar_type), backend.long_long_literal_suffix);
 		}
 		else
 		{
@@ -6937,7 +6991,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 				if (c.vector_size() > 1 && c.specialization_constant_id(vector, i) != 0)
 					res += to_expression(c.specialization_constant_id(vector, i));
 				else
-					res += convert_to_string(c.scalar_i64(vector, i), int64_type, backend.long_long_literal_suffix);
+					res += convert_to_string(c.scalar_i64(vector, i), type_to_glsl(*scalar_type), backend.long_long_literal_suffix);
 
 				if (i + 1 < c.vector_size())
 					res += ", ";
@@ -7055,7 +7109,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 					else
 					{
 						// If backend doesn't have a literal suffix, we need to value cast.
-						res += type_to_glsl(scalar_type);
+						res += type_to_glsl(*scalar_type);
 						res += "(";
 						res += convert_to_string(c.scalar_u16(vector, i));
 						res += ")";
@@ -7089,7 +7143,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 					else
 					{
 						// If backend doesn't have a literal suffix, we need to value cast.
-						res += type_to_glsl(scalar_type);
+						res += type_to_glsl(*scalar_type);
 						res += "(";
 						res += convert_to_string(c.scalar_i16(vector, i));
 						res += ")";
@@ -7115,7 +7169,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 					res += to_expression(c.specialization_constant_id(vector, i));
 				else
 				{
-					res += type_to_glsl(scalar_type);
+					res += type_to_glsl(*scalar_type);
 					res += "(";
 					res += convert_to_string(c.scalar_u8(vector, i));
 					res += ")";
@@ -7140,7 +7194,7 @@ string CompilerGLSL::constant_expression_vector(const SPIRConstant &c, uint32_t 
 					res += to_expression(c.specialization_constant_id(vector, i));
 				else
 				{
-					res += type_to_glsl(scalar_type);
+					res += type_to_glsl(*scalar_type);
 					res += "(";
 					res += convert_to_string(c.scalar_i8(vector, i));
 					res += ")";
@@ -7660,6 +7714,7 @@ void CompilerGLSL::emit_trinary_func_op_bitextract(uint32_t result_type, uint32_
 	auto op2_expr = to_unpacked_expression(op2);
 
 	// Use value casts here instead. Input must be exactly int or uint, but SPIR-V might be 16-bit.
+	expected_type.op = OpTypeInt;
 	expected_type.basetype = input_type1;
 	expected_type.vecsize = 1;
 	string cast_op1 = expression_type(op1).basetype != input_type1 ?
@@ -10959,7 +11014,7 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 	// If we are translating access to a structured buffer, the first subscript '._m0' must be hidden
 	bool hide_first_subscript = count > 1 && is_user_type_structured(base);
 
-	const auto append_index = [&](uint32_t index, bool is_literal, bool is_ptr_chain = false) {
+	const auto append_index = [&](uint32_t index, bool is_literal, bool is_ptr_chain) {
 		AccessChainFlags mod_flags = flags;
 		if (!is_literal)
 			mod_flags &= ~ACCESS_CHAIN_INDEX_IS_LITERAL_BIT;
@@ -11117,7 +11172,7 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 				case BuiltInClipDistance:
 					if (type->array.size() == 1) // Red herring. Only consider block IO for two-dimensional arrays here.
 					{
-						append_index(index, is_literal);
+						append_index(index, is_literal, false);
 						break;
 					}
 					// fallthrough
@@ -11130,7 +11185,7 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 					else if (var->storage == StorageClassOutput)
 						expr = join("gl_out[", to_expression(index, register_expression_read), "].", expr);
 					else
-						append_index(index, is_literal);
+						append_index(index, is_literal, false);
 					break;
 
 				case BuiltInPrimitiveId:
@@ -11141,11 +11196,11 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 					if (mesh_shader)
 						expr = join("gl_MeshPrimitivesEXT[", to_expression(index, register_expression_read), "].", expr);
 					else
-						append_index(index, is_literal);
+						append_index(index, is_literal, false);
 					break;
 
 				default:
-					append_index(index, is_literal);
+					append_index(index, is_literal, false);
 					break;
 				}
 			}
@@ -11186,7 +11241,7 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 				// Some builtins are arrays in SPIR-V but not in other languages, e.g. gl_SampleMask[] is an array in SPIR-V but not in Metal.
 				// By throwing away the index, we imply the index was 0, which it must be for gl_SampleMask.
 				// For literal indices we are working on composites, so we ignore this since we have already converted to proper array.
-				append_index(index, is_literal);
+				append_index(index, is_literal, false);
 			}
 
 			if (var && has_decoration(var->self, DecorationBuiltIn) &&
@@ -11289,7 +11344,13 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 			else
 				physical_type = 0;
 
-			row_major_matrix_needs_conversion = member_is_non_native_row_major_matrix(*type, index);
+			// GLSL does not allow `layout(row_major)` qualifier inside bare struct declarations.
+			// Structs used as members of UBO/SSBO blocks can have layout qualifiers applied at the block level.
+			// Push constant blocks in OpenGL are also emitted as bare structs (without Block decoration in output).
+			auto *var = maybe_get_backing_variable(base);
+			const bool is_push_constant_emulated = !options.vulkan_semantics && var != nullptr && var->storage == StorageClassPushConstant;
+
+			row_major_matrix_needs_conversion = member_is_non_native_row_major_matrix(*type, index, is_push_constant_emulated);
 			type_id = type->member_types[index];
 			type = &get<SPIRType>(type->member_types[index]);
 		}
@@ -11321,7 +11382,7 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 			type = &get<SPIRType>(type_id);
 		}
 		// Vector -> Scalar
-		else if (type->op == OpTypeCooperativeMatrixKHR || type->vecsize > 1)
+		else if (type->op == OpTypeCooperativeMatrixKHR || type->op == OpTypeVector)
 		{
 			string deferred_index;
 			if (row_major_matrix_needs_conversion)
@@ -11385,7 +11446,8 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 			{
 				bool out_of_bounds = index >= type->vecsize && type->op != OpTypeCooperativeMatrixKHR;
 
-				if (!is_packed && !row_major_matrix_needs_conversion && type->op != OpTypeCooperativeMatrixKHR)
+				if (!is_packed && !row_major_matrix_needs_conversion && type->op != OpTypeCooperativeMatrixKHR &&
+				    type->vecsize <= 4)
 				{
 					expr += ".";
 					expr += index_to_swizzle(out_of_bounds ? 0 : index);
@@ -11401,9 +11463,9 @@ string CompilerGLSL::access_chain_internal(uint32_t base, const uint32_t *indice
 				auto &c = get<SPIRConstant>(index);
 				bool out_of_bounds = (c.scalar() >= type->vecsize);
 
-				if (c.specialization)
+				if (c.specialization || type->vecsize > 4)
 				{
-					// If the index is a spec constant, we cannot turn extract into a swizzle.
+					// If the index is a spec constant or long vector, we cannot turn extract into a swizzle.
 					expr += join("[", out_of_bounds ? "0" : to_expression(index), "]");
 				}
 				else
@@ -13002,6 +13064,18 @@ void CompilerGLSL::emit_instruction(const Instruction &instruction)
 		if (forward && length >= 4 && (ops[3] & MemoryAccessVolatileMask) != 0)
 			forward = false;
 
+		// If trying to load raw BDA pointers, we may not be able to rely on aliasing rules, especially
+		// if that pointer came from bitcasts or similar.
+		// We won't be able to tie the loaded expression to a flushable memory declaration,
+		// so have to block forwarding early.
+		// If the BDA expression is loaded from a memory declaration, the memory declaration decides.
+		if (forward && expression_type(ptr).storage == StorageClassPhysicalStorageBuffer &&
+			!maybe_get_backing_variable(ptr) &&
+			!maybe_get_backing_buffer_pointer(ptr))
+		{
+			forward = false;
+		}
+
 		// If loading a non-native row-major matrix, mark the expression as need_transpose.
 		bool need_transpose = false;
 		bool old_need_transpose = false;
@@ -13606,8 +13680,11 @@ void CompilerGLSL::emit_instruction(const Instruction &instruction)
 		bool allow_base_expression = forced_temporaries.find(id) == end(forced_temporaries);
 
 		// Do not allow base expression for struct members. We risk doing "swizzle" optimizations in this case.
+		// Long vector or arrays are complex too.
 		auto &composite_type = expression_type(ops[2]);
-		bool composite_type_is_complex = composite_type.basetype == SPIRType::Struct || !composite_type.array.empty();
+		bool composite_type_is_complex = composite_type.basetype == SPIRType::Struct ||
+		                                 !composite_type.array.empty() ||
+		                                 composite_type.vecsize > 4;
 		if (composite_type_is_complex)
 			allow_base_expression = false;
 
@@ -13875,6 +13952,10 @@ void CompilerGLSL::emit_instruction(const Instruction &instruction)
 
 		// Cannot use swizzles with packed expressions, force shuffle path.
 		if (!shuffle && has_extended_decoration(vec0, SPIRVCrossDecorationPhysicalTypePacked))
+			shuffle = true;
+
+		// Long vector, force shuffle path since we cannot use swizzles.
+		if (type0.vecsize > 4)
 			shuffle = true;
 
 		string expr;
@@ -16599,7 +16680,12 @@ void CompilerGLSL::emit_instruction(const Instruction &instruction)
 		}
 		else
 		{
-			rhs = join(type_to_glsl(type), "(", to_expression(ops[2]), ")");
+			// HLSL needs to emit scalar-to-vector constructors as C-style type casts, e.g. `(float4)1.0` vs. `vec4(1.0)`.
+			if (!backend.use_constructor_splatting &&
+				type.vecsize > 1 && type.columns == 1 && is_scalar(get<SPIRType>(expression_type_id(ops[2]))))
+				rhs = join("(", type_to_glsl(type), ")", to_enclosed_expression(ops[2]));
+			else
+				rhs = join(type_to_glsl(type), "(", to_expression(ops[2]), ")");
 		}
 		emit_op(result_type, id, rhs, true);
 		break;
@@ -16753,10 +16839,11 @@ bool CompilerGLSL::is_non_native_row_major_matrix(uint32_t id)
 }
 
 // Checks whether the member is a row_major matrix that requires conversion before use
-bool CompilerGLSL::member_is_non_native_row_major_matrix(const SPIRType &type, uint32_t index)
+bool CompilerGLSL::member_is_non_native_row_major_matrix(const SPIRType &type, uint32_t index, bool is_layout_disabled)
 {
-	// Natively supported row-major matrices do not need to be converted.
-	if (backend.native_row_major_matrix && !is_legacy())
+	// Natively supported row-major matrices do not need to be converted,
+	// unless layout qualifiers are disabled, which is the case for Vulkan push_constant to OpenGL struct translation.
+	if (backend.native_row_major_matrix && !is_legacy() && !is_layout_disabled)
 		return false;
 
 	// Non-matrix or column-major matrix types do not need to be converted.
@@ -17528,6 +17615,8 @@ string CompilerGLSL::type_to_glsl(const SPIRType &type, uint32_t id)
 
 		std::string component_type_str = type_to_glsl(get<SPIRType>(type.ext.coopVecNV.component_type_id));
 
+		// There's two options. This is an alias of VectorTypeIdEXT.
+		// Just use NV_coopvec for now ...
 		return join("coopvecNV<", component_type_str, ", ", to_expression(type.ext.coopVecNV.component_count_id), ">");
 	}
 
@@ -17586,9 +17675,32 @@ string CompilerGLSL::type_to_glsl(const SPIRType &type, uint32_t id)
 		            to_expression(coop_type->ext.cooperative.columns_id), ", ", use, ">");
 	}
 
-	if (type.vecsize == 1 && type.columns == 1) // Scalar builtin
+	// Array types are resolved in type_to_array_glsl.
+	const auto *non_array_type = &type;
+	while (is_array(*non_array_type))
+		non_array_type = &get<SPIRType>(non_array_type->parent_type);
+
+	if (non_array_type->vecsize > 4 ||
+		(long_vector_enabled && non_array_type->vecsize == 1 && non_array_type->op == OpTypeVector))
 	{
-		switch (type.basetype)
+		// Long vector. It also supports "smol vector" of just 1 element.
+		// Be conservative when enabling long vector for single vector components.
+		// We're very sensitive to bugs here since SPIRV-Cross code assumes that vecsize == 1 is not a vector
+		// in many places and SPIRType's are sometimes synthesized on the stack without
+		// ensuring that op is overridden to the correct scalar Op type.
+		// This used to be enough, but not anymore.
+		// The test suite is clean of this assumption, but it's very likely that we missed some edge case in the wild.
+		if (!options.vulkan_semantics)
+			SPIRV_CROSS_THROW("Long vector requires Vulkan semantics.");
+
+		// We might have a local override in terms of sign. Ensure the top-level basetype wins.
+		auto parent_type = get<SPIRType>(non_array_type->parent_type);
+		parent_type.basetype = non_array_type->basetype;
+		return join("vector<", type_to_glsl(parent_type), ", ", non_array_type->vecsize, ">");
+	}
+	else if (non_array_type->vecsize == 1 && non_array_type->columns == 1) // Scalar builtin
+	{
+		switch (non_array_type->basetype)
 		{
 		case SPIRType::Boolean:
 			return "bool";
@@ -17635,69 +17747,69 @@ string CompilerGLSL::type_to_glsl(const SPIRType &type, uint32_t id)
 			return "???";
 		}
 	}
-	else if (type.vecsize > 1 && type.columns == 1) // Vector builtin
+	else if (non_array_type->vecsize > 1 && non_array_type->columns == 1) // Vector builtin
 	{
-		switch (type.basetype)
+		switch (non_array_type->basetype)
 		{
 		case SPIRType::Boolean:
-			return join("bvec", type.vecsize);
+			return join("bvec", non_array_type->vecsize);
 		case SPIRType::SByte:
-			return join("i8vec", type.vecsize);
+			return join("i8vec", non_array_type->vecsize);
 		case SPIRType::UByte:
-			return join("u8vec", type.vecsize);
+			return join("u8vec", non_array_type->vecsize);
 		case SPIRType::Short:
-			return join("i16vec", type.vecsize);
+			return join("i16vec", non_array_type->vecsize);
 		case SPIRType::UShort:
-			return join("u16vec", type.vecsize);
+			return join("u16vec", non_array_type->vecsize);
 		case SPIRType::Int:
-			return join("ivec", type.vecsize);
+			return join("ivec", non_array_type->vecsize);
 		case SPIRType::UInt:
-			return join("uvec", type.vecsize);
+			return join("uvec", non_array_type->vecsize);
 		case SPIRType::Half:
-			return join("f16vec", type.vecsize);
+			return join("f16vec", non_array_type->vecsize);
 		case SPIRType::BFloat16:
 			if (!options.vulkan_semantics)
 				SPIRV_CROSS_THROW("bfloat16 requires Vulkan semantics.");
 			require_extension_internal("GL_EXT_bfloat16");
-			return join("bf16vec", type.vecsize);
+			return join("bf16vec", non_array_type->vecsize);
 		case SPIRType::FloatE4M3:
 			if (!options.vulkan_semantics)
 				SPIRV_CROSS_THROW("floate4m3_t requires Vulkan semantics.");
 			require_extension_internal("GL_EXT_float_e4m3");
-			return join("fe4m3vec", type.vecsize);
+			return join("fe4m3vec", non_array_type->vecsize);
 		case SPIRType::FloatE5M2:
 			if (!options.vulkan_semantics)
 				SPIRV_CROSS_THROW("floate5m2_t requires Vulkan semantics.");
 			require_extension_internal("GL_EXT_float_e5m2");
-			return join("fe5m2vec", type.vecsize);
+			return join("fe5m2vec", non_array_type->vecsize);
 		case SPIRType::Float:
-			return join("vec", type.vecsize);
+			return join("vec", non_array_type->vecsize);
 		case SPIRType::Double:
-			return join("dvec", type.vecsize);
+			return join("dvec", non_array_type->vecsize);
 		case SPIRType::Int64:
-			return join("i64vec", type.vecsize);
+			return join("i64vec", non_array_type->vecsize);
 		case SPIRType::UInt64:
-			return join("u64vec", type.vecsize);
+			return join("u64vec", non_array_type->vecsize);
 		default:
 			return "???";
 		}
 	}
-	else if (type.vecsize == type.columns) // Simple Matrix builtin
+	else if (non_array_type->vecsize == non_array_type->columns) // Simple Matrix builtin
 	{
-		switch (type.basetype)
+		switch (non_array_type->basetype)
 		{
 		case SPIRType::Boolean:
-			return join("bmat", type.vecsize);
+			return join("bmat", non_array_type->vecsize);
 		case SPIRType::Int:
-			return join("imat", type.vecsize);
+			return join("imat", non_array_type->vecsize);
 		case SPIRType::UInt:
-			return join("umat", type.vecsize);
+			return join("umat", non_array_type->vecsize);
 		case SPIRType::Half:
-			return join("f16mat", type.vecsize);
+			return join("f16mat", non_array_type->vecsize);
 		case SPIRType::Float:
-			return join("mat", type.vecsize);
+			return join("mat", non_array_type->vecsize);
 		case SPIRType::Double:
-			return join("dmat", type.vecsize);
+			return join("dmat", non_array_type->vecsize);
 		// Matrix types not supported for int64/uint64.
 		default:
 			return "???";
@@ -17705,20 +17817,20 @@ string CompilerGLSL::type_to_glsl(const SPIRType &type, uint32_t id)
 	}
 	else
 	{
-		switch (type.basetype)
+		switch (non_array_type->basetype)
 		{
 		case SPIRType::Boolean:
-			return join("bmat", type.columns, "x", type.vecsize);
+			return join("bmat", non_array_type->columns, "x", non_array_type->vecsize);
 		case SPIRType::Int:
-			return join("imat", type.columns, "x", type.vecsize);
+			return join("imat", non_array_type->columns, "x", non_array_type->vecsize);
 		case SPIRType::UInt:
-			return join("umat", type.columns, "x", type.vecsize);
+			return join("umat", non_array_type->columns, "x", non_array_type->vecsize);
 		case SPIRType::Half:
-			return join("f16mat", type.columns, "x", type.vecsize);
+			return join("f16mat", non_array_type->columns, "x", non_array_type->vecsize);
 		case SPIRType::Float:
-			return join("mat", type.columns, "x", type.vecsize);
+			return join("mat", non_array_type->columns, "x", non_array_type->vecsize);
 		case SPIRType::Double:
-			return join("dmat", type.columns, "x", type.vecsize);
+			return join("dmat", non_array_type->columns, "x", non_array_type->vecsize);
 		// Matrix types not supported for int64/uint64.
 		default:
 			return "???";
@@ -18468,6 +18580,11 @@ std::string CompilerGLSL::undef_loop_variable_initializer_suffix(const SPIRVaria
 	if (!type_can_zero_initialize(type))
 		return "";
 
+	// variable_decl() already emits the zero initializer for an OpUndef loop variable
+	// in this mode; adding a second one here would produce "x = 0 = 0".
+	if (var.loop_variable && options.force_zero_initialized_variables)
+		return "";
+
 	return join(" = ", to_zero_initialized_expression(var.basetype));
 }
 
@@ -18672,6 +18789,10 @@ bool CompilerGLSL::attempt_emit_loop_header(SPIRBlock &block, SPIRBlock::Method 
 		{
 			block.disable_block_optimization = true;
 			force_recompile();
+			// We're skipping the emission of the continue block, so this is kinda redundant.
+			// However, it's important that we run the codegen part, since we might need to do fixups for a future pass.
+			// This avoids a potentially "unbounded" number of recompilation chains.
+			emit_continue_block(block.continue_block, true, true);
 			begin_scope(); // We'll see an end_scope() later.
 			return false;
 		}
@@ -20015,6 +20136,7 @@ void CompilerGLSL::reset_name_caches()
 	block_output_names.clear();
 	block_ubo_names.clear();
 	block_ssbo_names.clear();
+	block_shared_mem_names.clear();
 	block_names.clear();
 	function_overloads.clear();
 }

@@ -7,6 +7,13 @@
 
 FO_BEGIN_NAMESPACE
 
+// One tick of the overrun log window; a window doubles after each summary of an entry that keeps overrunning
+static constexpr int32_t SCRIPT_OVERRUN_LOG_TICK_SECONDS {60};
+static constexpr int32_t SCRIPT_OVERRUN_LOG_MAX_WINDOW_TICKS {15};
+static constexpr size_t SCRIPT_OVERRUN_LOG_MAX_ENTRIES {256};
+
+static void WriteScriptOverrunSummary(const ScriptOverrunLogRecord& summary, int64_t window_seconds);
+
 static auto CreateEngineBuiltinTypes() -> unordered_map<string_view, void (*)(BaseTypeDesc&)>
 {
     unordered_map<string_view, void (*)(BaseTypeDesc&)> builtin_types {};
@@ -145,6 +152,21 @@ void EngineMetadata::RegisterMetadataVersion(string_view version)
     FO_VERIFY_AND_THROW(_metadataVersion.empty() || _metadataVersion == version, "Metadata version differs between metadata targets", _metadataVersion, version);
 
     _metadataVersion = version;
+}
+
+auto EngineMetadata::HasNativeScriptLibrary(string_view role) const noexcept -> bool
+{
+    return std::ranges::find(_nativeScriptLibraries, role) != _nativeScriptLibraries.end();
+}
+
+void EngineMetadata::RegisterNativeScriptLibrary(string_view role)
+{
+    FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
+    FO_VERIFY_AND_THROW(!role.empty(), "Native script library role is empty");
+
+    if (!HasNativeScriptLibrary(role)) {
+        _nativeScriptLibraries.emplace_back(role);
+    }
 }
 
 auto EngineMetadata::RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>
@@ -882,6 +904,12 @@ auto EngineMetadata::GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) c
     return holder_prop;
 }
 
+auto EngineMetadata::GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>
+{
+    auto it {_enumsUnderlyingType.find(name)};
+    return it != _enumsUnderlyingType.end() ? nptr<const BaseTypeDesc> {it->second} : nullptr;
+}
+
 auto EngineMetadata::GetBaseType(string_view type_str) const -> const BaseTypeDesc&
 {
     auto it {_baseTypes.find(type_str)};
@@ -1182,6 +1210,31 @@ auto EngineMetadata::GetAnimationInfo(hstring resource_name) const noexcept -> n
     return make_nptr(&anim_it->second);
 }
 
+auto EngineMetadata::GetSpriteGeometry(hstring resource_name) const noexcept -> nptr<const SpriteGeometry>
+{
+    auto geometry_it {_spriteGeometries.find(resource_name)};
+
+    if (geometry_it == _spriteGeometries.end()) {
+        return nullptr;
+    }
+
+    return make_nptr(&geometry_it->second);
+}
+
+auto EngineMetadata::GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>
+{
+    vector<pair<hstring, ptr<const SpriteGeometry>>> geometries {};
+    geometries.reserve(_spriteGeometries.size());
+
+    for (const auto& [resource_name, geometry] : _spriteGeometries) {
+        geometries.emplace_back(resource_name, make_ptr(&geometry));
+    }
+
+    std::ranges::sort(geometries, [](const auto& left, const auto& right) { return left.first.as_str() < right.first.as_str(); });
+
+    return geometries;
+}
+
 void EngineMetadata::RegisterProto(hstring type_name, refcount_ptr<ProtoEntity> proto)
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
@@ -1203,6 +1256,13 @@ void EngineMetadata::RegisterAnimationInfo(const FileSystem& resources)
     _animationInfos = ReadAnimationInfo(resources, Hashes);
 }
 
+void EngineMetadata::RegisterSpriteGeometry(const FileSystem& resources)
+{
+    FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");
+
+    _spriteGeometries = SpriteGeometryHelper::ReadAll(resources, Hashes);
+}
+
 BaseEngine::BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, const MetadataRegistrar& registrar) :
     EngineMetadata(registrar),
     ScriptSystem(),
@@ -1218,7 +1278,21 @@ BaseEngine::BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, con
 
     RegisterProtos(Resources);
     RegisterAnimationInfo(Resources);
+    RegisterSpriteGeometry(Resources);
     FinalizeRegistration();
+}
+
+BaseEngine::~BaseEngine()
+{
+    // All script producers have stopped. Include the unfinished tick without waiting for another frame
+    int64_t partial_seconds {_scriptOverrunLogTimer.get_duration().seconds()};
+
+    for (const ScriptOverrunLogRecord& record : _scriptOverrunLog) {
+        if (record.Repeats != 0) {
+            int64_t ticks {numeric_cast<int64_t>(record.WindowTicks - record.TicksLeft)};
+            WriteScriptOverrunSummary(record, ticks * SCRIPT_OVERRUN_LOG_TICK_SECONDS + partial_seconds);
+        }
+    }
 }
 
 void BaseEngine::FinishStartingUp()
@@ -1247,6 +1321,11 @@ void BaseEngine::FrameAdvance(bool process_backends)
 
     if (process_backends) {
         ProcessBackends();
+    }
+
+    if (_scriptOverrunLogTimer.get_duration() >= timespan {std::chrono::seconds {SCRIPT_OVERRUN_LOG_TICK_SECONDS}}) {
+        _scriptOverrunLogTimer = time_meter {};
+        FlushScriptOverrunLog();
     }
 }
 
@@ -1277,6 +1356,97 @@ auto BaseEngine::TakeScriptOverruns() -> vector<ScriptOverrunRecord>
     scoped_lock locker {_scriptOverrunLocker};
 
     return std::exchange(_scriptOverruns, {});
+}
+
+void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time)
+{
+    bool execution_overrun {execution >= report_time};
+    bool lock_wait_overrun {lock_wait >= report_time};
+
+    if (!execution_overrun && !lock_wait_overrun) {
+        return;
+    }
+
+    RegisterScriptOverrun(entry, execution, lock_wait);
+
+    {
+        scoped_lock locker {_scriptOverrunLogLocker};
+
+        for (ScriptOverrunLogRecord& record : _scriptOverrunLog) {
+            if (record.Entry != entry) {
+                continue;
+            }
+
+            record.Repeats++;
+            record.ExecutionOverruns += execution_overrun ? 1 : 0;
+            record.LockWaitOverruns += lock_wait_overrun ? 1 : 0;
+            record.MaxExecution = std::max(record.MaxExecution, execution);
+            record.MaxLockWait = std::max(record.MaxLockWait, lock_wait);
+            record.MaxTotal = std::max(record.MaxTotal, total);
+            return;
+        }
+
+        // An entry beyond the cap is reported every time instead of evicting a counted one
+        if (_scriptOverrunLog.size() < SCRIPT_OVERRUN_LOG_MAX_ENTRIES) {
+            _scriptOverrunLog.push_back(ScriptOverrunLogRecord {string(entry)});
+        }
+    }
+
+    if (execution_overrun) {
+        logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", entry, execution, lock_wait, total);
+    }
+
+    if (lock_wait_overrun) {
+        logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", entry, lock_wait, execution, total);
+    }
+}
+
+static auto HasNoPendingScriptOverruns(const ScriptOverrunLogRecord& record) -> bool
+{
+    return record.Repeats == 0;
+}
+
+void BaseEngine::FlushScriptOverrunLog()
+{
+    vector<ScriptOverrunLogRecord> summaries {};
+
+    {
+        scoped_lock locker {_scriptOverrunLogLocker};
+
+        // A quiet tick ends a run and frees its slot. Keep entries that still owe a summary
+        std::erase_if(_scriptOverrunLog, HasNoPendingScriptOverruns);
+
+        for (ScriptOverrunLogRecord& record : _scriptOverrunLog) {
+            record.TicksLeft--;
+
+            if (record.TicksLeft != 0) {
+                continue;
+            }
+
+            summaries.push_back(record);
+
+            int32_t next_window {std::min(record.WindowTicks * 2, SCRIPT_OVERRUN_LOG_MAX_WINDOW_TICKS)};
+
+            record.MaxExecution = {};
+            record.MaxLockWait = {};
+            record.MaxTotal = {};
+            record.Repeats = 0;
+            record.ExecutionOverruns = 0;
+            record.LockWaitOverruns = 0;
+            record.WindowTicks = next_window;
+            record.TicksLeft = next_window;
+        }
+    }
+
+    for (const ScriptOverrunLogRecord& summary : summaries) {
+        WriteScriptOverrunSummary(summary, numeric_cast<int64_t>(summary.WindowTicks) * SCRIPT_OVERRUN_LOG_TICK_SECONDS);
+    }
+}
+
+static void WriteScriptOverrunSummary(const ScriptOverrunLogRecord& summary, int64_t window_seconds)
+{
+    logging::write("Script overrun repeats: {} (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", //
+        summary.Entry, summary.Repeats, window_seconds, summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal);
 }
 
 auto BaseEngine::Random(int32_t min_value, int32_t max_value) const -> int32_t
@@ -1315,11 +1485,11 @@ auto BaseEngine::RunScriptContext(const function<void()>& callback) -> timespan
     return timespan::zero;
 }
 
-void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void BaseEngine::SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     FO_VERIFY_AND_THROW(caller.get(), "Remote call requires a non-null caller entity");
 
-    HandleOutboundRemoteCall(name, caller, data);
+    HandleOutboundRemoteCall(name, caller, data, audience);
 }
 
 auto BaseEngine::HasRemoteCallHandler(hstring name) const -> bool
@@ -1327,18 +1497,46 @@ auto BaseEngine::HasRemoteCallHandler(hstring name) const -> bool
     return _inboundRemoteCallHandlers.contains(name);
 }
 
-void BaseEngine::SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace)
+void BaseEngine::SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode)
 {
-    if (!replace) {
-        FO_VERIFY_AND_THROW(!_inboundRemoteCallHandlers.contains(name), "Inbound remote call handler is already registered", name);
+    FO_VERIFY_AND_THROW(handler, "Inbound remote call handler is empty", name);
+
+    auto it {_inboundRemoteCallHandlers.find(name)};
+
+    if (mode == RemoteCallHandlerMode::OverrideFallback && it != _inboundRemoteCallHandlers.end()) {
+        FO_VERIFY_AND_THROW(_fallbackInboundRemoteCallHandlers.contains(name), "Inbound remote call handler is already authoritative", name);
+        size_t erased {_fallbackInboundRemoteCallHandlers.erase(name)};
+        FO_STRONG_ASSERT(erased == 1, "Fallback inbound remote call handler bookkeeping is inconsistent", name);
+        it->second = std::move(handler);
+        return;
     }
 
-    _inboundRemoteCallHandlers[name] = std::move(handler);
+    FO_VERIFY_AND_THROW(it == _inboundRemoteCallHandlers.end(), "Inbound remote call handler is already registered", name);
+    bool inserted {_inboundRemoteCallHandlers.emplace(name, std::move(handler)).second};
+    FO_STRONG_ASSERT(inserted, "Inbound remote call handler insertion failed", name);
+
+    if (mode == RemoteCallHandlerMode::Fallback) {
+        bool fallback_inserted {_fallbackInboundRemoteCallHandlers.emplace(name).second};
+        FO_STRONG_ASSERT(fallback_inserted, "Fallback inbound remote call handler insertion failed", name);
+    }
 }
 
 void BaseEngine::VerifyBindedRemoteCalls() const noexcept(false)
 {
     FO_VERIFY_AND_THROW(_inboundRemoteCallHandlers.size() == GetInboundRemoteCalls()->size(), "Inbound remote call handler table does not cover every registered remote call", _inboundRemoteCallHandlers.size(), GetInboundRemoteCalls()->size());
+    FO_VERIFY_AND_THROW(std::ranges::all_of(_fallbackInboundRemoteCallHandlers, [this](hstring name) { return _inboundRemoteCallHandlers.contains(name); }), "Fallback inbound remote call handler table contains an unknown call");
+}
+
+void BaseEngine::VerifyInboundRemoteCallLimits() const
+{
+    FO_TRACE_ZONE(Engine);
+
+    // Configuration that cannot bound a call fails the engine here rather than every peer that sends it
+    for (const auto& remote_call : *GetInboundRemoteCalls() | std::views::values) {
+        for (const auto& arg_limits : remote_call.ArgLimits) {
+            (void)RemoteCall::ResolveArgLimits(arg_limits, *Settings);
+        }
+    }
 }
 
 void BaseEngine::HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion)
@@ -1348,6 +1546,13 @@ void BaseEngine::HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span
     auto it {_inboundRemoteCallHandlers.find(name)};
     FO_VERIFY_AND_THROW(it != _inboundRemoteCallHandlers.end(), "Lookup failed in inbound remote call handlers");
     it->second(name, caller, data, std::move(completion));
+}
+
+void BaseEngine::ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept
+{
+    ignore_unused(name, caller);
+
+    exceptions::report_and_continue(ex);
 }
 
 FO_END_NAMESPACE

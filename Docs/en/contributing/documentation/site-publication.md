@@ -269,7 +269,8 @@ DNS account names, registrar credentials, recovery codes, and GitHub credentials
 
 The source `Docs/documentation-manifest.json` owns Ruby `3.3.4`, `github-pages`
 `232`, and the domain. Preparation derives `Workspace/Documentation/.ruby-version`,
-`Gemfile` and `CNAME` from those values. CI uses `ruby/setup-ruby@v1` with
+`Gemfile` and `CNAME` from those values. CI uses the `v1` release of
+`ruby/setup-ruby` pinned to a full commit SHA, with
 `working-directory: Workspace/Documentation` and Bundler caching, then the same
 Python build wrapper used locally. No Jekyll plugin is added.
 
@@ -317,18 +318,20 @@ Open `http://127.0.0.1:4000/`. Stop the server before switching branches or chan
 The `Build documentation site` job in `.github/workflows/validate.yml` runs after the fast standalone documentation checks. It:
 
 1. checks out the exact pull-request or push revision;
-2. runs `BuildTools/docs_prepare.py`, installs manifest-pinned Ruby/Bundler dependencies with `ruby/setup-ruby@v1`, then runs `BuildTools/docs_site_build.py` into `Workspace/DocumentationSite/`;
+2. runs `BuildTools/docs_prepare.py`, installs manifest-pinned Ruby/Bundler dependencies with the SHA-pinned `ruby/setup-ruby` action, then runs `BuildTools/docs_site_build.py` into `Workspace/DocumentationSite/`;
 3. runs `BuildTools/docs_site_artifact.py` against the completed tree;
 4. installs the manifest-pinned Node, npm lock, Chromium revision, and required Linux browser libraries;
 5. runs `BuildTools/docs-browser/audit.mjs` against the same completed tree;
 6. uploads separate static-validation and browser-validation artifacts, including the browser JSON and screenshots;
-7. uploads `documentation-site-<commit-sha>` with `actions/upload-artifact@v4` for 14 days.
+7. uploads `documentation-site-<commit-sha>` with the SHA-pinned `actions/upload-artifact` action for 14 days.
+
+Every external action in `documentation-site` and `documentation-publish` is pinned to a full commit SHA, with its exact release tag (`# vX.Y.Z`) in an inline comment. Take the SHA from the upstream tag rather than from memory or a search result: `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag> refs/tags/<tag>^{}` prints the commit, and for an annotated tag the `^{}` line is the commit to pin. Keep the release's major version unless the update is intended. `BuildTools/docs_validate.py` checks the SHA format and the tag comment offline; it cannot prove that the commit exists, so a wrong pin surfaces only when the workflow runs.
 
 The static post-build gate requires every current route and every available locale route from `docs-manifest.json#/routing`, verifies that static AI/search/generated-model endpoints are copied byte-for-byte, and checks canonical URLs, HTML language, one `h1`, skip/main landmarks, accessible image/button names, unique IDs, search targets, and links to publishable local resources.
 
 The gate checks every catalog route in three manifest-owned profiles: desktop (1440 x 1000 CSS pixels), mobile (390 x 844 CSS pixels), and `zoom-200` (640 x 512 CSS pixels, device scale factor 2). The last models a 1280 x 1024 physical viewport at 200 percent browser zoom, with compact navigation/reflow and no mobile user agent. Each rendered page must have no selected WCAG 2.2 A/AA axe violation, page/console/request error, undecoded image, clipped reading column, fixed-header/sidebar overlap, or reachable page-level horizontal scroll. Interactions prove keyboard skip navigation, English technical/prose search with immediate query focus and selection, native-dialog Escape, theme persistence, copy feedback, compact/mobile drawer semantics, focus containment and restoration, Russian search, `html lang`, active-locale state, all explicit README language pairs, exact paired-route switching, architecture/content-showcase rendering, and Russian 200-percent reflow. Screenshots include responsive document/navigation states, every Russian README entry point, translated documents, architecture and Content Showcase media for each profile, and `zoom-200-russian-documentation.png` at an exact 1280 x 1024 physical size without changing the Pages deployment path.
 
-The architecture-diagram interaction waits for content-image decoding before checking dimensions and taking screenshots, using the same barrier as route validation. `npm --prefix BuildTools/docs-browser run test:diagram` exercises delayed lazy SVG and missing-image responses in desktop, mobile, and `zoom-200` profiles; a missing or undecodable image still fails the audit.
+The architecture-diagram interaction waits for content-image decoding before checking dimensions and taking screenshots, using the same barrier as route validation. Interaction screenshots capture the whole page, or its first rows when the full bitmap would exceed 134217728 device pixels, as a long changelog does; every layout assertion still covers the whole page, and `clipped_screenshots` in the browser report lists each clipped image with its full and captured heights. `npm --prefix BuildTools/docs-browser test` exercises delayed lazy SVG, missing-image responses, and the evidence budget in desktop, mobile, and `zoom-200` profiles; a missing or undecodable image still fails the audit.
 
 Automated axe results cover only machine-detectable criteria. Raw incomplete nodes remain rule-level records with node/route counts and bounded example paths/targets instead of being mislabeled as passes. Axe can return `color-contrast` as incomplete when text is clipped inside a scroll container; for those exact nodes, the harness computes the effective foreground/background with alpha composition, applies the WCAG relative-luminance formula, and requires 4.5:1 or 3:1 for large text. Any failed or unresolvable fallback fails its route; both raw and resolved counts stay in the report. The `zoom-200` profile is deterministic reflow, accessibility, and screenshot evidence for one viewport; it is not proof for every browser, operating-system magnifier, font override, or production rendering difference. A green job still does not prove screen-reader behavior, cognitive accessibility, content clarity, or production equivalence. Release review needs keyboard-only and representative assistive-technology checks on the landed artifact and production domain.
 

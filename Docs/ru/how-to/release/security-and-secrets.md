@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/security-and-secrets.html
 ---
 
 # Безопасность и секреты
-<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"cacb051e1c1dd92b31ed7f82061556cc8d03209b4126d116c6fde8bd1d2cf6af"} -->
+<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"aebe63ed414d1f92fe22903e72eb00eb853428e5d5445303f094b35eb17b078d"} -->
 Это руководство определяет переиспользуемые границы FOnline для credentials, подстановки конфигурации, подписи пакетов, CI, диагностики и incident response. Оно не выбирает secret manager, поставщика сертификатов, production account, срок хранения или incident policy для подключающей игры.
 
 Используйте [Project Configuration](../build/project-configuration.md) для общего precedence `.fomain`, [Packaging and Release](packaging.md) для производства артефактов и [Client Updater](../../explanation/runtime/client-updater.md) для границы загружаемого native runtime.
@@ -61,7 +61,7 @@ Engine предоставляет механику подстановки, од�
 | `$TARGET_ENV{NAME}` | runtime целевого приложения | остаётся directive при baking | runtime secret, который нельзя запекать |
 | `$TARGET_FILE{path}` | runtime целевого приложения | остаётся directive при baking | защищённый файл target host, содержимое которого нужно runtime |
 
-Для runtime credentials предпочитайте `$TARGET_ENV{...}`. Используйте `$TARGET_FILE{...}` только когда deployment владеет путём и правами файла; относительный target-file path во встроенном config разрешается из контекста целевого процесса, а не исходного repository.
+Для runtime credentials предпочитайте `$TARGET_ENV{...}`. Используйте `$TARGET_FILE{...}` только когда deployment владеет путём и правами файла. Абсолютный путь читается как написан. Относительный путь в авторском config разрешается от каталога этого config; в config, запечённом в packaged application, он разрешается от каталога исполняемого файла приложения, то есть корня пакета, поэтому Windows service или Linux daemon читает один и тот же файл при любом рабочем каталоге. Относительный путь из командной строки разрешается от рабочего каталога.
 
 Не предполагайте, что packager разрешает target directives. Android packaging читает парный baked server config; сохранённое значение `$TARGET_ENV{...}` остаётся строкой directive, а не package-host lookup секрета. Windows signing читает `Packaging.CodeSigningHook` как путь из project config и также не имеет resolver target directives. Не помещайте package credentials ни в authored, ни в baked config.
 
@@ -83,7 +83,7 @@ Packaging.CodeSigningHook = Tools/SignWindowsArtifacts
 
 ## Поймите ограничения redaction
 
-Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password` и `apikey`. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
+Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password`, `apikey` и `dbstorage`. Логи command-line override для `Server.DbStorage` маскируются всегда, даже если проект заменяет этот список, поскольку значения подключения Mongo могут содержать credentials. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
 
 Engine **не** определяет тип credential, не шифрует settings, не обнуляет memory, не заменяет значения и не гарантирует redaction за пределами одной строки лога command-line override. В частности:
 
@@ -124,6 +124,8 @@ Keystore path и key alias встраиваются в generated project и не
 3. просканируйте staged tree и archive members на forbidden files, private keys, config dumps и synthetic canaries;
 4. вычислите hash финальных bytes и свяжите hashes с source, ревизией Engine, toolchain, config и package identity;
 5. публикуйте immutable artifacts только после успешной install/deploy и updater acceptance.
+
+Релизные задания проектов, использующих интерфейс агентов, также запускают `BuildTools/agent_release_guard.py`, который отвергает поставляемый клиент с agent host и серверный пакет, чьи роли отличаются от объявленных; см. [Host вне поставляемых клиентов](../project/agent-host.md#host-вне-поставляемых-клиентов).
 
 Не печатайте реальное значение для его поиска. Предпочитайте правила forbidden-path и file-type, secret-scanning tools, entropy checks с проверенными allowlists и synthetic canaries, созданные только для test lane.
 
@@ -211,4 +213,5 @@ python BuildTools/docs_validate.py
 - `BuildTools/package.py`
 - `BuildTools/android-project/app/build.gradle`
 - `BuildTools/tests/test_package_security.py`
+- `BuildTools/agent_release_guard.py`
 - `.github/workflows/validate.yml`

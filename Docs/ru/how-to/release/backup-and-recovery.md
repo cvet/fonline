@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"8e5fca208155069d6861913436177500159033adb07903f415171595307e8a4b"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"cb54d64dfaccf83e550190a359c27cdd128776793bc1a9076e4955142311d1f8"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -53,7 +53,7 @@ Engine предоставляет согласованные байтовые с
 |---|---|---|
 | `Memory` | Нет | Локальное для процесса тестовое состояние. Оно не может удовлетворить цели постоянного backup или recovery. |
 | `JSON <directory>` | Один JSON-файл на запись в каталогах коллекций | Каждая вставка или update публикуется через `fs::write_file` с уникальным временным файлом рядом с записью, но операции над несколькими записями не образуют одну транзакцию. Делайте копию остановленного процесса или filesystem snapshot, согласованность которого доказана для всего каталога. |
-| `DbSQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=NORMAL`; отдельные записи выполняются с autocommit. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
+| `SQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=NORMAL`; отдельные записи выполняются с autocommit. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
 | `Mongo <URI> <database>` | Именованная база Mongo в настроенном deployment | URI и provider определяют write concern, репликацию, snapshot, dump и point-in-time возможности; Engine их не переопределяет. Используйте нативный согласованный метод провайдера и запишите его гарантии. |
 
 JSON/SQLite сохраняют внутренние пробелы каталога. См. [грамматику подключения](../../explanation/persistence/).
@@ -73,7 +73,9 @@ Recovery oplog не является резервной копией, replicatio
 1. проверяет оба файла и требует, чтобы committed prefix совпадал с pending prefix;
 2. повторно применяет только pending-команды после committed prefix;
 3. добавляет и синхронно записывает каждую повторённую команду в committed-файл;
-4. проверяет точное равенство строк, обрезает committed-файл, затем pending-файл.
+4. проверяет точное равенство строк, обрезает и синхронизирует pending-файл, выводя из обращения восстановленное поколение, затем обрезает и синхронизирует committed-файл.
+
+Пустой pending-файл при оставшемся committed-progress означает, что очистка прервалась после вывода поколения из обращения. Engine повторно синхронизирует пустой pending-файл и завершает очистку progress без replay. Если очистка не удалась внутри процесса, она должна завершиться до того, как commit после сбоя backend добавит новые команды в pending-файл. Непустые pending-файлы по-прежнему требуют совпадающего committed-префикса. Это не выводит потерянный progress из журналов, повреждённых старым порядком очистки «сначала committed»; сохраните эти свидетельства и используйте изолированную процедуру восстановления. Перед откатом на более старый runtime завершите recovery и остановитесь с пустыми журналами, поскольку он отклоняет состояние очистки только progress.
 
 Replay намеренно идемпотентен только в узких случаях: удаление отсутствующей записи принимается, идентичная уже существующая вставка принимается, а update, уже содержащийся в сохранённом документе, принимается. Конфликтующая вставка, malformed file, несовпадающий prefix, ошибка replay, append или truncation останавливает восстановление.
 

@@ -3,15 +3,16 @@
 
 #include "Baker.h"
 
-#include "BakingTaskGuard.h"
 #include "AngelScriptBaker.h"
 #include "Application.h"
 #include "AudioBaker.h"
+#include "BakingTaskGuard.h"
 #include "ConfigBaker.h"
 #include "ConfigFile.h"
 #include "EffectBaker.h"
 #include "EngineBase.h"
 #include "FileSystem.h"
+#include "ImageBaker-Fofrm.h"
 #include "ImageBaker.h"
 #include "ImageDependencyCache.h"
 #include "ImageDependencyGraph.h"
@@ -22,6 +23,8 @@
 #include "MetadataRegistration.h"
 #include "ModelInfoBaker.h"
 #include "ModelMeshBaker.h"
+#include "NativeScriptBaker.h"
+#include "NativeScripting.h"
 #include "ParticleBaker.h"
 #include "ProtoBaker.h"
 #include "ProtoManager.h"
@@ -29,9 +32,12 @@
 #include "RawCopyBaker.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
+#include "SpriteGeometryBaker.h"
 #include "TextBaker.h"
 
 FO_BEGIN_NAMESPACE
+
+static constexpr std::chrono::milliseconds BAKE_POLL_INTERVAL {100};
 
 namespace BakerStub
 {
@@ -67,6 +73,40 @@ auto BaseBaker::CollectResourceDependencies(const FileCollection& files, string_
     return {};
 }
 
+auto RunBakerCommand(string_view command) -> int32_t
+{
+    FO_TRACE_ZONE(Baking);
+
+    string pending_output {};
+
+    auto log_complete_lines {[&pending_output](string_view chunk) {
+        pending_output.append(chunk);
+        size_t line_end {pending_output.find('\n')};
+
+        while (line_end != string::npos) {
+            string line {strex(string_view {pending_output}.substr(0, line_end)).trim().str()};
+
+            if (!line.empty()) {
+                logging::write("{}", line);
+            }
+
+            pending_output.erase(0, line_end + 1);
+            line_end = pending_output.find('\n');
+        }
+    }};
+
+    // std::system would hand the command to a console of its own, which a windowed host such as a server baking
+    // on startup shows as a separate terminal; the hidden-window runner routes the tool output to the log instead
+#if FO_WINDOWS
+    int32_t exit_code {winapi::run_process_capturing_output(strex("cmd.exe /d /s /c \"{}\"", command).str(), log_complete_lines)};
+#else
+    int32_t exit_code {posix::run_process_capturing_output(string(command), log_complete_lines)};
+#endif
+
+    log_complete_lines("\n");
+    return exit_code;
+}
+
 auto BaseBaker::CheckOutput(string_view path, uint64_t write_time, optional<bool> required) const -> bool
 {
     return _context->CheckOutput(path, write_time, required);
@@ -78,7 +118,7 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
 
     vector<unique_ptr<BaseBaker>> bakers {};
 
-    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage)})};
+    auto ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = make_ptr(&settings), .PackName = pack_name, .BakeChecker = bake_checker, .WriteData = write_data, .BakedFiles = baked_files, .PackBakedFiles = pack_baked_files, .Report = std::move(report), .OutputDiscovery = output_discovery, .Usage = std::move(usage), .RequestedBakers = vector<string>(request_bakers.begin(), request_bakers.end())})};
 
     if (vec_exists(request_bakers, MetadataBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<MetadataBaker>(ctx));
@@ -94,6 +134,9 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
     }
     if (vec_exists(request_bakers, ImageBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<ImageBaker>(ctx));
+    }
+    if (vec_exists(request_bakers, SpriteGeometryBaker::NAME)) {
+        bakers.emplace_back(safe_alloc::make_unique<SpriteGeometryBaker>(ctx));
     }
     if (vec_exists(request_bakers, AudioBaker::NAME)) {
         bakers.emplace_back(safe_alloc::make_unique<AudioBaker>(ctx));
@@ -134,6 +177,11 @@ auto BaseBaker::SetupBakers(span<const string> request_bakers, const string& pac
         bakers.emplace_back(safe_alloc::make_unique<ManagedScriptBaker>(ctx));
     }
 #endif
+#if FO_NATIVE_SCRIPTING
+    if (vec_exists(request_bakers, NativeScriptBaker::NAME)) {
+        bakers.emplace_back(safe_alloc::make_unique<NativeScriptBaker>(ctx));
+    }
+#endif
 
     SetupBakersHook(request_bakers, bakers, std::move(ctx));
 
@@ -148,6 +196,11 @@ void BaseBaker::AddBakingReportCounter(string_view name, uint64_t value) const
 void BaseBaker::AddBakingReportHistogramValue(string_view name, string_view value, uint64_t count) const
 {
     _context->AddBakingReportHistogramValue(name, value, count);
+}
+
+void BaseBaker::ReportDiagnostic(string_view file, int32_t line, BakingDiagnosticSeverity severity, string_view code, string_view text) const
+{
+    _context->ReportDiagnostic(file, line, severity, code, text);
 }
 
 void BaseBaker::RecordSpriteMeshBakingSettings(const SpriteMeshBakingReportSettings& settings) const
@@ -170,6 +223,33 @@ MasterBaker::MasterBaker(ptr<BakingSettings> settings) noexcept :
 {
 }
 
+void MasterBaker::SetProgressCallback(MasterBakerProgressCallback progress, function<void()> poll)
+{
+    _progressCallback = std::move(progress);
+    _pollCallback = std::move(poll);
+}
+
+void MasterBaker::RequestCancel() noexcept
+{
+    _cancelRequested.store(true, std::memory_order_release);
+}
+
+void MasterBaker::ReportProgress(string_view stage, int32_t order, size_t packs_done, size_t packs_total)
+{
+    VerifyNotCancelled();
+
+    if (_progressCallback) {
+        _progressCallback(MasterBakerProgress {.Stage = string {stage}, .Order = order, .PacksDone = packs_done, .PacksTotal = packs_total});
+    }
+}
+
+void MasterBaker::VerifyNotCancelled() const
+{
+    if (_cancelRequested.load(std::memory_order_acquire)) {
+        throw ResourceBakingException("Baking cancelled on request");
+    }
+}
+
 auto MasterBaker::BakeAll() noexcept -> bool
 {
     FO_TRACE_ZONE(Baking);
@@ -182,6 +262,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
     fs::exclusive_file_lock diagnostics_lock;
 #endif
     _report.reset();
+    _failureMessage.clear();
 
     try {
         FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot lock an empty output path");
@@ -224,6 +305,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
     catch (const std::exception& ex) {
         logging::write("Baking error: {}", ex.what());
         failure_message = ex.what();
+        _failureMessage = failure_message;
     }
     catch (...) {
         FO_UNKNOWN_EXCEPTION();
@@ -254,6 +336,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
             }
             catch (const std::exception& ex) {
                 logging::write("Baking report error: {}", ex.what());
+                _failureMessage = ex.what();
                 success = false;
             }
         }
@@ -270,6 +353,8 @@ struct MasterBaker::PackBakeContext
     FileSystem PackBakedFiles {};
     FileCollection FilteredFiles {};
     FileCollection AllInputFiles {};
+    vector<FileHeader> ExcludedFiles {};
+    unordered_set<string> MatchedExcludePatterns {};
     shared_ptr<const ImageDependencyGraph> ImageDependencies {};
     vector<unique_ptr<BaseBaker>> Bakers {};
     shared_ptr<BakingReport> Report {};
@@ -277,6 +362,7 @@ struct MasterBaker::PackBakeContext
     std::atomic_int BakedFiles {};
     mutex BakedFilePathsLocker {};
     unordered_set<string> BakedFilePaths FO_TSA_GUARDED_BY(BakedFilePathsLocker) {};
+    unordered_set<string> BakedOutputPaths FO_TSA_GUARDED_BY(BakedFilePathsLocker) {};
     bool FirstBake {};
     bool OutputAdded {};
     time_meter BakingTime {};
@@ -299,6 +385,48 @@ struct ImageBakingInputs
     ptr<const FileCollection> Outputs;
     ptr<vector<unique_ptr<BaseBaker>>> Bakers;
 };
+
+// A profile matches its exclusions against paths relative to the config declaring the pack, like the pack inputs
+static auto ExcludeProfileContent(const FileCollection& files, const ResourcePackInfo& res_pack, const vector<string>& patterns, vector<FileHeader>& excluded_files, unordered_set<string>& matched_patterns) -> FileCollection
+{
+    FO_TRACE_ZONE(Baking);
+
+    string config_root {strex(fs::resolve_path(res_pack.ConfigDir.empty() ? string_view {"."} : string_view {res_pack.ConfigDir})).normalize_path_slashes().str()};
+
+    if (!config_root.ends_with('/')) {
+        config_root += '/';
+    }
+
+    vector<FileHeader> kept_files {};
+    kept_files.reserve(files.GetFilesCount());
+
+    for (const FileHeader& file : files) {
+        if (patterns.empty() || !file.GetDataSource()->IsDiskDir()) {
+            kept_files.emplace_back(file.Copy());
+            continue;
+        }
+
+        string disk_path {strex(file.GetDiskPath()).normalize_path_slashes().str()};
+        string_view config_path {disk_path.starts_with(config_root) ? string_view {disk_path}.substr(config_root.length()) : string_view {disk_path}};
+        bool excluded {false};
+
+        for (const string& pattern : patterns) {
+            if (MatchResourcePathGlob(config_path, strex(pattern).normalize_path_slashes())) {
+                matched_patterns.emplace(pattern);
+                excluded = true;
+            }
+        }
+
+        if (excluded) {
+            excluded_files.emplace_back(file.Copy());
+        }
+        else {
+            kept_files.emplace_back(file.Copy());
+        }
+    }
+
+    return FileCollection {std::move(kept_files)};
+}
 
 static auto PrepareImageDependencies(span<ImageBakingInputs> inputs, const BakingSettings& settings, bool complete_cache = true) -> shared_ptr<const ImageDependencyGraph>
 {
@@ -360,8 +488,12 @@ void MasterBaker::BakeAllInternal()
     time_meter backing_time {};
 
     logging::write("Start baking");
+    VerifyNotCancelled();
 
     FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because BakeOutput is empty", _settings->GetResourcePacks().size());
+
+    size_t packs_total {_settings->GetResourcePacks().size()};
+    ReportProgress("prepare", 0, 0, packs_total);
 
     _resourceUsage = safe_alloc::make_shared<ResourceUsage>();
 
@@ -382,8 +514,14 @@ void MasterBaker::BakeAllInternal()
     // Outlives the pack contexts, which borrow from it rather than mounting their own copy
     auto input_dirs {MountSharedInputDirs()};
     auto pack_bake_contexts {PreparePackContexts(input_dirs, baking_output, force_baking)};
+    VerifyExcludedContentPatterns(pack_bake_contexts);
     RunPackBakers(pack_bake_contexts, baking_output, force_baking);
 
+    ReportProgress("validate", 0, packs_total, packs_total);
+    VerifyExcludedContentClosure(pack_bake_contexts);
+    ValidateImageEffects(pack_bake_contexts, baking_output);
+
+    ReportProgress("finalize", 0, packs_total, packs_total);
     string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
     ExpectedOutputs expected {CollectExpectedOutputs(pack_bake_contexts)};
     ReconcileStaleCasedOutputDirs(expected);
@@ -403,8 +541,27 @@ void MasterBaker::BakeAllInternal()
     bool baking_config_hash_write_ok {fs::write_file(baking_config_hash_path, FO_BAKING_CONFIG_HASH)};
     FO_VERIFY_AND_THROW(baking_config_hash_write_ok, "Unable to write the baking configuration hash file", baking_config_hash_path);
 
+    string content_selection_path {MakeOutputPath("Resources.content-selection")};
+    bool content_selection_write_ok {fs::write_file(content_selection_path, MakeContentSelection())};
+    FO_VERIFY_AND_THROW(content_selection_write_ok, "Unable to write the content selection file", content_selection_path);
+
     bool build_hash_write_ok {fs::write_file(build_hash_path, FO_BUILD_HASH)};
     FO_VERIFY_AND_THROW(build_hash_write_ok, "Unable to write the build hash file", build_hash_path);
+}
+
+// The effective inputs of every pack, the profile's excluded content and its server-only text collections: a collection
+// moved between sides leaves an output under the other extension that the outdated-output sweep cannot attribute
+auto MasterBaker::MakeContentSelection() const -> string
+{
+    string selection {};
+
+    for (const auto& res_pack : _settings->GetResourcePacks()) {
+        selection += strex("[{}]\nInputDirs={}\nInputFiles={}\nInclude={}\nExclude={}\n", res_pack.Name, strex(" ").join(res_pack.InputDirs), strex(" ").join(res_pack.InputFiles), strex(" ").join(res_pack.IncludePatterns), strex(" ").join(res_pack.ExcludePatterns)).str();
+    }
+
+    selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
+    selection += strex("ClientTextCollections={}\n", strex(" ").join(_settings->Baking.ClientTextCollections)).str();
+    return selection;
 }
 
 auto MasterBaker::MakeOutputPath(string_view path) const -> string
@@ -423,6 +580,11 @@ auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
     auto prev_baking_config_hash {fs::read_file(baking_config_hash_path)};
     bool baking_config_hash_deleted {fs::remove_file(baking_config_hash_path)};
     FO_VERIFY_AND_THROW(baking_config_hash_deleted, "Unable to delete the previous baking configuration hash file", baking_config_hash_path);
+
+    string content_selection_path {MakeOutputPath("Resources.content-selection")};
+    auto prev_content_selection {fs::read_file(content_selection_path)};
+    bool content_selection_deleted {fs::remove_file(content_selection_path)};
+    FO_VERIFY_AND_THROW(content_selection_deleted, "Unable to delete the previous content selection file", content_selection_path);
 
     bool build_hash_deleted {fs::remove_file(build_hash_path)};
     FO_VERIFY_AND_THROW(build_hash_deleted, "Unable to delete the previous build hash file", build_hash_path);
@@ -444,6 +606,12 @@ auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
         logging::write("Force rebuild all resources due to baking configuration changed");
         force_baking = true;
         rebuild_reason = "baking_config_changed";
+    }
+    // Another profile feeds the packs another input set, which output timestamps alone cannot detect
+    else if (prev_content_selection.has_value() && prev_content_selection.value() != MakeContentSelection()) {
+        logging::write("Force rebuild all resources due to content selection changed");
+        force_baking = true;
+        rebuild_reason = "content_selection_changed";
     }
 
     if (force_baking) {
@@ -543,6 +711,21 @@ auto MasterBaker::PreparePackContexts(unordered_map<string, unique_ptr<DataSourc
         context->ImageDependencies = image_dependencies;
     }
 
+    // Texts may name content of another pack, so every baker sees what the whole bake leaves out
+    auto excluded_content {safe_alloc::make_shared<ExcludedContent>()};
+
+    for (const auto& context : pack_bake_contexts) {
+        CollectExcludedContent(*excluded_content, context->PackName, context->ExcludedFiles, _settings->Baking.ProtoFileExtensions);
+    }
+
+    _excludedContent = excluded_content;
+
+    for (auto& context : pack_bake_contexts) {
+        for (auto& baker : context->Bakers) {
+            baker->SetExcludedContent(_excludedContent);
+        }
+    }
+
     return pack_bake_contexts;
 }
 
@@ -551,7 +734,6 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     FO_TRACE_ZONE(Baking);
 
     auto pack_bake_context {safe_alloc::make_unique<PackBakeContext>()};
-    auto pack_bake_context_ptr {pack_bake_context.as_ptr()};
     shared_ptr<BakingReport> pack_report {_report};
 
     pack_bake_context->PackName = res_pack.Name;
@@ -566,15 +748,17 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     for (const auto& input_dir : res_pack.InputDirs) {
         auto it {input_dirs.find(input_dir)};
         FO_VERIFY_AND_THROW(it != input_dirs.end(), "Resource pack input dir was not mounted before the prepare pass", res_pack.Name, input_dir);
-        pack_bake_context_ptr->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second.as_ptr()));
+        pack_bake_context->InputFiles.AddCustomSource(safe_alloc::make_unique<DataSourceRef>(it->second));
     }
     for (const auto& input_file : res_pack.InputFiles) {
         string dir {strex(input_file).extract_dir().str()};
         string pack {strex(input_file).extract_file_name().erase_file_extension().str()};
-        pack_bake_context_ptr->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
+        pack_bake_context->InputFiles.AddCustomSource(DataSource::MountPack(dir, pack, false));
     }
 
-    pack_bake_context->FilteredFiles = pack_bake_context->InputFiles.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns);
+    // Excluded content reaches no baker, so no side receives any output of it
+    FileCollection pack_files {pack_bake_context->InputFiles.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns)};
+    pack_bake_context->FilteredFiles = ExcludeProfileContent(pack_files, res_pack, _settings->Baking.ExcludeContent, pack_bake_context->ExcludedFiles, pack_bake_context->MatchedExcludePatterns);
     pack_bake_context->AllInputFiles = pack_bake_context->InputFiles.GetAllFiles();
 
     for (const FileHeader& file : pack_bake_context->FilteredFiles) {
@@ -582,7 +766,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         pack_bake_context->InputBytes += numeric_cast<uint64_t>(file.GetSize());
     }
 
-    auto bake_checker {[context = pack_bake_context_ptr, &force_baking](string_view path, uint64_t write_time) mutable -> bool {
+    auto bake_checker {[context = pack_bake_context.as_ptr(), &force_baking](string_view path, uint64_t write_time) mutable -> bool {
         // ModelInfoBaker fans BakeChecker calls across PPL tasks, so the path set has
         // to be guarded; without it concurrent emplace() races on the bucket array
         {
@@ -600,7 +784,13 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
         }
     }};
 
-    auto write_data {[context = pack_bake_context_ptr](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
+    auto write_data {[context = pack_bake_context.as_ptr()](string_view path, span<const uint8_t> baked_data) mutable -> BakingWriteResult {
+        {
+            scoped_lock lock {context->BakedFilePathsLocker};
+
+            context->BakedOutputPaths.emplace(path);
+        }
+
         string res_path {strex(context->OutputDir).combine_path(path).str()};
 
         if (!fs::compare_file_content(res_path, baked_data)) {
@@ -626,6 +816,110 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
     return pack_bake_context;
 }
 
+// A pattern that matches nothing is a misspelling or a stale entry, and either leaves content baked unnoticed
+void MasterBaker::VerifyExcludedContentPatterns(const vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    for (const string& pattern : _settings->Baking.ExcludeContent) {
+        bool matched {std::ranges::any_of(pack_bake_contexts, [&pattern](const unique_ptr<PackBakeContext>& context) { return context->MatchedExcludePatterns.contains(pattern); })};
+
+        if (!matched) {
+            throw ResourceBakingException("Excluded content pattern matches no resource pack input file", pattern);
+        }
+    }
+}
+
+// Included content names other content by strings, and the server packs carry every authored string of the bake,
+// so a token there that names an excluded prototype or file means the profile cut out something still in use
+void MasterBaker::VerifyExcludedContentClosure(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    FO_VERIFY_AND_THROW(_excludedContent, "Excluded content is not collected before the closure check");
+
+    unordered_map<string, string> excluded_names {};
+
+    for (const auto& [name, source_path] : _excludedContent->Files) {
+        excluded_names.emplace(name, source_path);
+    }
+    for (const auto& [proto, source_path] : _excludedContent->Protos) {
+        excluded_names.emplace(proto.second, source_path);
+    }
+
+    if (excluded_names.empty()) {
+        return;
+    }
+
+    auto is_name_char {[](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '-' || ch == '/'; }};
+    size_t violations {0};
+
+    auto check_strings {[&](string_view output_path, data_reader& reader) {
+        uint32_t count {reader.read<uint32_t>()};
+        reader.verify_payload_count(count, sizeof(uint32_t));
+
+        for (uint32_t i {0}; i < count; i++) {
+            string str {reader.read_string()};
+            size_t pos {0};
+
+            while (pos < str.length()) {
+                size_t end {pos};
+
+                while (end < str.length() && is_name_char(str[end])) {
+                    end++;
+                }
+
+                if (end != pos) {
+                    string token {str.substr(pos, end - pos)};
+
+                    if (auto it {excluded_names.find(token)}; it != excluded_names.end()) {
+                        logging::write("Included content {} references '{}' excluded with {}", output_path, token, it->second);
+                        violations++;
+                    }
+                }
+
+                pos = end + 1;
+            }
+        }
+    }};
+
+    for (auto& context : pack_bake_contexts) {
+        vector<string> output_names {};
+
+        {
+            scoped_lock lock {context->BakedFilePathsLocker};
+
+            output_names.assign(context->BakedFilePaths.begin(), context->BakedFilePaths.end());
+        }
+
+        for (const string& output_name : output_names) {
+            bool is_protos {output_name.ends_with(".fopro-bin-server")};
+            bool is_map {output_name.ends_with(".fomap-bin-server")};
+
+            if (!is_protos && !is_map) {
+                continue;
+            }
+
+            string output_path {strex(context->OutputDir).combine_path(output_name).str()};
+            optional<string> output_data {fs::read_file(output_path)};
+            FO_VERIFY_AND_THROW(output_data.has_value(), "Unable to read a baked server pack for the excluded content check", output_path);
+
+            vector<uint8_t> bytes {output_data->begin(), output_data->end()};
+            data_reader reader {bytes};
+
+            if (is_map) {
+                MapLoader::ReadBakedFileHeader(reader, output_name);
+            }
+
+            check_strings(strex(context->PackName).combine_path(output_name).str(), reader);
+        }
+    }
+
+    if (violations != 0) {
+        throw ResourceBakingException("Included content references content the profile excludes", violations);
+    }
+}
+
 // Bakers carry an order number and packs advance through those orders together, so a baker that depends on
 // another pack's earlier-order output always finds it already written
 void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts, FileSystem& baking_output, std::atomic_bool& force_baking)
@@ -635,11 +929,20 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
     async_launch_mode async_mode {_settings->Baking.SingleThreadBaking ? launch_deferred_only : launch_async_and_deferred};
     int32_t bake_order {-10};
 
+#if FO_NATIVE_SCRIPTING
+    bool native_scripts_requested {std::ranges::any_of(pack_bake_contexts, [](const auto& context) { return std::ranges::any_of(context->Bakers, [](const auto& baker) { return baker->GetName() == NativeScriptBaker::NAME; }); })};
+    // Hosts the baker native script library for the rest of this bake session
+    unique_nptr<BakerServerEngine> native_script_engine {};
+#endif
+
     while (true) {
-        vector<std::future<void>> res_bakings;
+        size_t packs_done {numeric_cast<size_t>(std::ranges::count_if(pack_bake_contexts, [](auto&& context) { return context->Done; }))};
+        ReportProgress("bake", bake_order, packs_done, pack_bake_contexts.size());
+
+        vector<std::future<void>> res_bakings {};
         BakingTaskGuard baking_tasks {res_bakings};
-        string first_bake_error;
-        size_t errors = 0;
+        string first_bake_error {};
+        size_t errors {0};
 
         for (auto& bake_context_holder : pack_bake_contexts) {
             if (!bake_context_holder->Done) {
@@ -652,6 +955,15 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
                 }
 #endif
                 res_bakings.emplace_back(run_async(pack_async_mode, strex("BakePack-{}-order{}", bake_context->PackName, bake_order), [bake_context, bake_order]() FO_DEFERRED { BakePackOrder(bake_context, bake_order); }));
+            }
+        }
+
+        // The owner keeps serving its agent calls while asynchronous packs bake; deferred ones run on get
+        if (_pollCallback) {
+            for (auto& res_baking : res_bakings) {
+                while (res_baking.wait_for(BAKE_POLL_INTERVAL) == std::future_status::timeout) {
+                    _pollCallback();
+                }
             }
         }
 
@@ -690,12 +1002,25 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
             }
         }
 
+#if FO_NATIVE_SCRIPTING
+        if (native_scripts_requested && !native_script_engine && bake_order == NativeScriptBaker::ORDER) {
+            // Later orders run with the baker library that was just built; the baker has no game settings
+            native_script_engine = safe_alloc::make_unique<BakerServerEngine>(baking_output);
+            native_script_engine->MapScriptTypes(native_script_engine);
+            InitNativeScripting(native_script_engine, nullptr, baking_output, fs::make_writable_path(_settings->Common.UserWritablePath, _settings->Common.CachePath), "Baker", nullptr);
+        }
+#endif
+
         if (std::ranges::all_of(pack_bake_contexts, [](auto&& context) { return context->Done; })) {
             break;
         }
 
         bake_order++;
     }
+
+#if FO_NATIVE_SCRIPTING
+    FO_STRONG_ASSERT(!native_scripts_requested || native_script_engine, "Native script baker library context was not initialized during resource baking");
+#endif
 }
 
 void MasterBaker::BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_order)
@@ -747,6 +1072,25 @@ void MasterBaker::BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_
             bake_context->Report->RecordPackDuration(bake_context->PackName, bake_context->BakingTime.get_duration());
             bake_context->Done = true;
         }
+    }
+}
+
+// Effects live in other packs than the images that name them, so the check waits for every pack to finish baking
+void MasterBaker::ValidateImageEffects(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    size_t errors {0};
+
+    for (const auto& context : contexts) {
+        for (const string& error : ImageBakerFofrm::CheckEffects(context->AllInputFiles, resources)) {
+            logging::write("Image effect error in pack {}: {}", context->PackName, error);
+            errors++;
+        }
+    }
+
+    if (errors != 0) {
+        throw ResourceBakingException("Image effects do not fit sprites", errors);
     }
 }
 
@@ -806,10 +1150,19 @@ auto MasterBaker::CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pa
     for (auto& bake_context : pack_bake_contexts) {
         scoped_lock lock {bake_context->BakedFilePathsLocker};
 
-        for (const auto& res_name : bake_context->BakedFilePaths) {
+        auto add_expected_output {[&](const string& res_name) {
             string expected_path {static_cast<string&&>(strex(bake_context->PackName).combine_path(res_name))};
             expected.ResourceNames.emplace(ExcludeAllExt(expected_path));
             expected.Paths.insert_or_assign(strex(expected_path).lower().str(), expected_path);
+        }};
+
+        for (const auto& res_name : bake_context->BakedFilePaths) {
+            add_expected_output(res_name);
+        }
+
+        // A baker may rename its output; the written spelling must survive the stale-cased sweep
+        for (const auto& output_name : bake_context->BakedOutputPaths) {
+            add_expected_output(output_name);
         }
 
         if (bake_context->ImageDependencies) {
@@ -1013,6 +1366,33 @@ void MasterBaker::SweepOutdatedBakerCache(const ExpectedOutputs& expected)
     });
 }
 
+auto BaseBaker::GetAllSidesProtoSectionNames() const -> unordered_set<string>
+{
+    FO_TRACE_ZONE(Baking);
+
+    FO_VERIFY_AND_THROW(_context->GetBakedFiles(), "Baker context has no baked file registry");
+
+    unordered_set<string> section_names {};
+
+    auto collect_section_names {[&section_names](const EngineMetadata& meta) {
+        for (const auto& [type_name, type_desc] : meta.GetEntityTypes()) {
+            if (type_desc.HasProtos) {
+                section_names.emplace(strex("Proto{}", type_name).str());
+            }
+        }
+
+        for (const auto& type_name : meta.GetFixedTypes() | std::views::keys) {
+            section_names.emplace(type_name.as_str());
+        }
+    }};
+
+    collect_section_names(BakerServerEngine(*_context->GetBakedFiles()));
+    collect_section_names(BakerClientEngine(*_context->GetBakedFiles()));
+    collect_section_names(BakerMapperEngine(*_context->GetBakedFiles()));
+
+    return section_names;
+}
+
 auto BaseBaker::ValidateProperties(const Properties& props, string_view context_str, nptr<const ScriptSystem> script_sys) const -> size_t
 {
     struct ScriptFuncValidationRule
@@ -1056,6 +1436,11 @@ auto BaseBaker::ValidateProperties(const Properties& props, string_view context_
 
     FO_VERIFY_AND_THROW(_context->GetBakedFiles(), "Baker context has no baked file registry");
 
+    // Resource properties that name a render effect, with the vertex layout of the pass that draws it
+    static const unordered_map<string, EffectVertexInputs::Layout> effect_properties {
+        {"SpriteEffect", EffectVertexInputs::Layout::Vertex2D},
+    };
+
     size_t errors {0};
 
     auto registrar {props.GetRegistrar()};
@@ -1074,6 +1459,15 @@ auto BaseBaker::ValidateProperties(const Properties& props, string_view context_
                 if (res_name && !_context->GetBakedFiles()->IsFileExists(res_name)) {
                     logging::write("Resource {} not found for property {} in {}", res_name, prop->GetName(), context_str);
                     errors++;
+                }
+                else if (res_name) {
+                    auto effect_property {effect_properties.find(string {prop->GetName()})};
+                    string effect_error {effect_property != effect_properties.end() ? EffectVertexInputs::Check(*_context->GetBakedFiles(), res_name.as_str(), effect_property->second) : string {}};
+
+                    if (!effect_error.empty()) {
+                        logging::write("Resource {} does not fit property {} in {}: {}", res_name, prop->GetName(), context_str, effect_error);
+                        errors++;
+                    }
                 }
             }
             else if (prop->IsArray()) {
@@ -1141,6 +1535,7 @@ auto BakerDataSource::Reindex() -> bool
     auto res_packs {_settings->GetResourcePacks()};
     vector<ResourcesInputEntry> input_resources {};
     unordered_map<string, pair<size_t, uint64_t>> input_file_index {};
+    auto excluded_content {safe_alloc::make_shared<ExcludedContent>()};
     input_resources.reserve(res_packs.size());
 
     for (const auto& res_pack : res_packs) {
@@ -1165,8 +1560,12 @@ auto BakerDataSource::Reindex() -> bool
             res_entry.InputDir.AddCustomSource(DataSource::MountPack(dir, pack, false));
         }
 
-        res_entry.InputFiles = res_entry.InputDir.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns);
+        vector<FileHeader> excluded_files {};
+        unordered_set<string> matched_patterns {};
+        FileCollection pack_files {res_entry.InputDir.FilterFiles(res_pack.IncludePatterns, res_pack.ExcludePatterns)};
+        res_entry.InputFiles = ExcludeProfileContent(pack_files, res_pack, _settings->Baking.ExcludeContent, excluded_files, matched_patterns);
         res_entry.AllInputFiles = res_entry.InputDir.GetAllFiles();
+        CollectExcludedContent(*excluded_content, res_pack.Name, excluded_files, _settings->Baking.ProtoFileExtensions);
 
         for (const auto& input_file : res_entry.InputFiles) {
             string index_key {strex("{}\n{}", res_entry.Name, input_file.GetPath()).str()};
@@ -1185,6 +1584,10 @@ auto BakerDataSource::Reindex() -> bool
 
     for (auto& input : input_resources) {
         input.ImageDependencies = image_dependencies;
+
+        for (auto& baker : input.Bakers) {
+            baker->SetExcludedContent(excluded_content);
+        }
 
         for (const auto& output : GetRootOutputs(image_dependencies->Outputs, input.Name)) {
             string key {strex("Image\n{}\n{}\n{}", input.Name, output.ResourcePath, GetOutputFingerprint(*image_dependencies, output)).str()};
@@ -1240,6 +1643,7 @@ auto BakerDataSource::Reindex() -> bool
 
         for (size_t j {0}; j != bakers.size(); ++j) {
             bakers[j]->SetImageDependencies(image_dependencies);
+            bakers[j]->SetExcludedContent(excluded_content);
             bakers[j]->BakeFiles(res_entry.InputFiles);
         }
     }
@@ -1307,9 +1711,14 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         output_pack = _outputPacks.at(string {path});
     }
 
-    auto accept_output_path {[&](string_view output_path) -> string {
+    auto accept_output_path {[&](string_view output_path, bool current_by_fingerprint) -> string {
         write_time = input_write_time;
-        FO_VERIFY_AND_THROW(write_time != 0, "Baked output file write time is not available");
+
+        if (write_time == 0 && current_by_fingerprint) {
+            write_time = fs::last_write_time(output_path);
+        }
+
+        FO_VERIFY_AND_THROW(write_time != 0, "Baked output file write time is not available", path, output_path);
 
         return string {output_path};
     }};
@@ -1322,7 +1731,7 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         const auto& graph {*entry.ImageDependencies};
         const auto& roots {GetRootOutputs(graph.Outputs, entry.Name)};
 
-        if (!roots.empty() && path == strex("{}/{}.foinfo", SPRITE_INFO_DIRECTORY, entry.Name).str()) {
+        if (path == strex("{}/{}.foinfo", SPRITE_INFO_DIRECTORY, entry.Name).str()) {
             return IsImagePackInfoCurrent(*_settings, entry.Name, GetPackFingerprint(graph, entry.Name));
         }
 
@@ -1342,7 +1751,8 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         string output_path {MakeOutputPath(res_entry.Name, path)};
 
         if (fs::exists(output_path)) {
-            bool current {image_is_current(res_entry).value_or(input_write_time <= fs::last_write_time(output_path))};
+            optional<bool> image_current {image_is_current(res_entry)};
+            bool current {image_current.value_or(input_write_time <= fs::last_write_time(output_path))};
 
             if (!current) {
                 bool delete_output_file_ok {fs::remove_file(output_path)};
@@ -1350,7 +1760,7 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
                 break;
             }
 
-            return accept_output_path(output_path);
+            return accept_output_path(output_path, image_current.has_value());
         }
     }
 
@@ -1369,17 +1779,25 @@ auto BakerDataSource::ResolveFilePath(string_view path, uint64_t& write_time) co
         }
 
         if (fs::exists(output_path)) {
+            optional<bool> image_current {};
+
             {
                 scoped_lock locker {_outputFilesLocker};
 
                 input_write_time = _outputFiles.at(string(path));
                 uint64_t output_write_time {fs::last_write_time(output_path)};
-                optional<bool> image_current {image_is_current(res_entry)};
-                bool current {image_current.value_or(input_write_time <= output_write_time)};
+                image_current = image_is_current(res_entry);
+                bool always_stale {input_write_time == ALWAYS_STALE_INPUT_WRITE_TIME};
+                bool current {image_current.value_or(always_stale || input_write_time <= output_write_time)};
                 FO_VERIFY_AND_THROW(current, "Baked output is not current for its source inputs", path, output_path, input_write_time, output_write_time);
+
+                if (always_stale) {
+                    input_write_time = output_write_time;
+                    _outputFiles.at(string(path)) = output_write_time;
+                }
             }
 
-            return accept_output_path(output_path);
+            return accept_output_path(output_path, image_current.has_value());
         }
     }
 

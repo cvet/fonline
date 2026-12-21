@@ -25,11 +25,20 @@ class ServerStub(BaseHTTPRequestHandler):
     body = b"archive payload"
     truncate = False
     missing = False
+    redirects: dict[str, str] = {}
     seen: list[tuple[str, str, str | None]] = []
     stored: dict[str, bytes] = {}
 
     def do_GET(self) -> None:  # noqa: N802
         ServerStub.seen.append(("GET", self.path, self.headers.get("Authorization")))
+
+        redirect = ServerStub.redirects.get(self.path)
+        if redirect is not None:
+            self.send_response(302)
+            self.send_header("Location", redirect)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
 
         if ServerStub.missing:
             self.send_response(404)
@@ -82,16 +91,30 @@ class MirroredUrlTests(unittest.TestCase):
             self.assertEqual(buildtools.mirrored_url("file:///tmp/archive.zip"), "file:///tmp/archive.zip")
 
 
+class HttpOriginTests(unittest.TestCase):
+    def test_hosts_and_default_ports_are_normalized(self) -> None:
+        self.assertEqual(buildtools.http_origin("HTTPS://CI.EXAMPLE/cache"),
+                         buildtools.http_origin("https://ci.example:443/other"))
+
+    def test_scheme_changes_are_cross_origin(self) -> None:
+        self.assertNotEqual(buildtools.http_origin("http://ci.example/cache"),
+                            buildtools.http_origin("https://ci.example/cache"))
+
+
 class CiTransferTests(unittest.TestCase):
     def setUp(self) -> None:
         ServerStub.body = b"archive payload"
         ServerStub.truncate = False
         ServerStub.missing = False
+        ServerStub.redirects = {}
         ServerStub.seen = []
         ServerStub.stored = {}
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), ServerStub)
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self._foreign_server = ThreadingHTTPServer(("127.0.0.1", 0), ServerStub)
+        threading.Thread(target=self._foreign_server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self._server.server_address[1]}"
+        self.foreign_base = f"http://127.0.0.1:{self._foreign_server.server_address[1]}"
         self._dir = TemporaryDirectory()
         self.work = Path(self._dir.name)
         self.target = self.work / "archive"
@@ -99,6 +122,8 @@ class CiTransferTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._server.shutdown()
         self._server.server_close()
+        self._foreign_server.shutdown()
+        self._foreign_server.server_close()
         self._dir.cleanup()
 
     def ours(self, **extra: str) -> dict[str, str]:
@@ -122,6 +147,31 @@ class CiTransferTests(unittest.TestCase):
             buildtools.fetch_url(f"{self.base}/direct/archive", self.target)
 
         self.assertIsNone(ServerStub.seen[-1][2])
+
+    def test_the_token_stays_on_a_same_origin_redirect(self) -> None:
+        ServerStub.redirects["/cache/redirect"] = "/cache/archive"
+
+        with mock.patch.dict(os.environ, self.ours()):
+            buildtools.fetch_url(f"{self.base}/cache/redirect", self.target)
+
+        self.assertEqual(self.target.read_bytes(), b"archive payload")
+        self.assertEqual(ServerStub.seen[-2:], [
+            ("GET", "/cache/redirect", "Bearer job-token"),
+            ("GET", "/cache/archive", "Bearer job-token"),
+        ])
+
+    def test_the_token_is_removed_from_a_cross_origin_redirect(self) -> None:
+        ServerStub.redirects["/cache/redirect"] = f"{self.foreign_base}/archive"
+
+        with mock.patch.dict(os.environ, self.ours(**{buildtools.WORKSPACE_CACHE_VAR:
+                                                      f"{self.foreign_base}/workspace"})):
+            buildtools.fetch_url(f"{self.base}/cache/redirect", self.target)
+
+        self.assertEqual(self.target.read_bytes(), b"archive payload")
+        self.assertEqual(ServerStub.seen[-2:], [
+            ("GET", "/cache/redirect", "Bearer job-token"),
+            ("GET", "/archive", None),
+        ])
 
     def test_a_truncated_download_is_an_error(self) -> None:
         ServerStub.truncate = True

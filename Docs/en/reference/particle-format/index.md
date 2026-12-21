@@ -20,7 +20,7 @@ This reference describes the optional SPARK and Effekseer authoring, baking, run
 | Stability | <code>experimental</code> |
 | Support policy | SPARK and Effekseer are independent optional backends. Embedding projects must pin an Engine revision and explicitly enable, test, and support the formats they ship. |
 | Source manifest | <code>BuildTools/ParticleFormatInterface.json</code> |
-| Contract digest | <code>22b5ef6c67ed46a7a6f66fe912d3c5a391c29e9b0b3dd4beb61c117fa46e35ca</code> |
+| Contract digest | <code>4624bde536521f1dd7979431e5aac4b9423fbe9f4fbf1fb8e32f0362cb45ff92</code> |
 | Authored extensions | <code>spark</code>, <code>efkproj</code> |
 | Runtime extensions | <code>spk</code>, <code>efk</code> |
 | Runtime side | <code>client</code> |

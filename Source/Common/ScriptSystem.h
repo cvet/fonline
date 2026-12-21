@@ -677,7 +677,7 @@ namespace NativeDataCaller
         nptr<target_t> target_entity {base_entity.template dyn_cast<target_t>()};
 
         if (base_entity && !target_entity) {
-            ThrowScriptEntityTypeMismatch(base_entity.as_ptr());
+            ThrowScriptEntityTypeMismatch(base_entity);
         }
 
         return ElemT {target_entity};
@@ -763,7 +763,7 @@ namespace NativeDataCaller
                 // A method declared on the script Entity is promoted to the target entity here. The handle
                 // reaches native code as the base, so a prototype passed to one is rejected at the call
                 if (base_entity && !target_entity) {
-                    ThrowScriptEntityTypeMismatch(base_entity.as_ptr());
+                    ThrowScriptEntityTypeMismatch(base_entity);
                 }
 
                 if constexpr (!AllowDestroyedEntityArgs) {
@@ -887,6 +887,7 @@ class ScriptSystemBackend
 public:
     static constexpr int32_t ANGELSCRIPT_BACKEND_INDEX {0};
     static constexpr int32_t MANAGED_BACKEND_INDEX {1};
+    static constexpr int32_t NATIVE_BACKEND_INDEX {2};
     virtual ~ScriptSystemBackend() = default;
 
     virtual void Process() { }

@@ -101,9 +101,9 @@ Section properties use the receiver selected by the section:
 
 | Section | Receiver | Typical engine properties |
 | --- | --- | --- |
-| `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `DayTime`, `DayColor` |
-| `[$Name/Critter]` or `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `Condition`, `InitScript` |
-| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
+| `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `ScrollAxialArea` |
+| `[$Name/Critter]` or `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `PathfindingObstacle`, `InitScript` |
+| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Dir`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
 
 The generated [property catalog](../../reference/map-format/properties.md) is authoritative for built-in metadata at the pinned revision. It records type, runtime sides, flags, source, and whether text authoring is accepted. Project metadata can add more properties; document those in the project repository instead of extending this engine guide with one game's declarations.
 
@@ -111,7 +111,7 @@ Unknown, virtual, temporary, malformed, or invalid-for-the-current-side properti
 
 For a dynamic map-authored item, a saved `Common` or `Client` value that is outside `PublicSync` or `OwnerSync` must equal its prototype value. This includes read-only project properties without `Persistent`: text serialization excludes temporary properties, rather than requiring persistence. Put permanent configuration and relative `MultihexLines` in a prototype or an inherited variant; keep drawable copies as separate dynamic items. No new replication mode is needed.
 
-The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `CritterId`, `CritterSlot`, `ContainerId`, and `ContainerStack`. These are supplied by entity placement and message context. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
+The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `Dir`, `CritterId`, `CritterSlot`, `ContainerId`, and `ContainerStack`. These are supplied by entity placement and message context. `Dir` matters only for an item on a map, where the `AddItemOnMap` message carries it: an authored `Dir` on an item inside a container or an inventory passes this exception, but it is not delivered and has no footprint while the item is there. The value is kept: a later `Game.MoveItem` to a map without a direction argument places the item with it. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
 
 ## Item Ownership
 
@@ -170,6 +170,18 @@ Choose deliberately:
 - do not mark an inventory or container child as static;
 - do not rely on a static item's authored ID as an `ItemContainer` runtime owner.
 
+### Movement trigger policy
+
+Set `TriggerPolicy` on an item with `IsTrigger = True`. The server compares all hexes occupied by the critter before and after the step. Static and dynamic triggers form separate groups. Touching items with the same prototype and persistent properties form a connected group, ignoring placement (`Hex`, `Dir`, `MultihexMesh`). Different policies keep items separate.
+
+| Value | Arrival (`isIn = true`) | Departure (`isIn = false`) |
+| --- | --- | --- |
+| `GroupBoundary` (default) | First contact with the group | Last contact with the group ends |
+| `ItemBoundary` | First contact with each individual item | Last contact with that item ends |
+| `EachStep` | Once per group touched at the end of each step, including an interior step | Last contact with the group ends |
+
+For example, set `TriggerPolicy = EachStep` on a pressure strip that must react again when the critter moves within one mesh. A large critter touching several members still produces one arrival for that group. A step within the strip produces no departure. Checking the same position twice produces no event. For separate pads use `ItemBoundary` and keep each pad as a separate placement.
+
 ## Server And Client Outputs
 
 `MapBaker` produces a coupled pair:
@@ -178,14 +190,13 @@ Choose deliberately:
 - the client binary contains string hashes and visible static item records;
 - dynamic entities are synchronized through the normal runtime entity path, not embedded in the client static layer.
 
-Hidden static items are omitted as client item records, but their client property strings are still collected into the hash dictionary. This lets server-only static logic retain identifiers needed by the client-side hash resolver without exposing a visible map entity.
+Hidden static items are omitted from the client binary together with their property strings.
 
 Client static records use the placement's effective server-side `Static` and `Hidden`, after overrides. Thus `Static = True` can make a dynamic prototype static, `Static = False` excludes a static prototype from this layer, and `Hidden` overrides decide visibility. When adopting this fix, rebuild Baker and rebake maps as matched server/client pairs.
 
-The client dictionary also contains all strings collected for the server map blob: authored `Server`
-property values and critter/dynamic-item overrides included. Only strings are added, not server entities
-or property records. They enter the client's pool only when this map loads; sending a map-only hash
-earlier still requires another declared receiving source. See [networking](../../explanation/authority-and-networking/index.md#unresolved-hash-recovery).
+The client dictionary holds only the strings of the visible static items it carries. Strings of critters,
+dynamic items and server-only values reach a client with the synced data that carries them; see
+[networking](../../explanation/authority-and-networking/index.md#hashed-string-delivery).
 
 Always regenerate and package both outputs after changing a map or a referenced prototype. Treat a one-sided stale result as invalid even when only one runtime role appears affected.
 
@@ -218,6 +229,11 @@ in cached blocking/interaction flags. Runtime placement therefore treats the
 authored anchor, mesh cells, and their line expansions as one footprint; a
 project validator must check the complete expanded footprint, not only the
 anchor and explicit mesh pairs.
+
+An item whose own `MultihexLines` is empty takes the lines of the sprite-geometry
+angle that serves its `Dir` instead, so the footprint also depends on the
+item's direction and picture; see
+[item direction and footprint](../../explanation/maps-and-movement.md#item-direction-and-footprint).
 
 ## Mapper Round-Trip
 

@@ -68,8 +68,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
             REQUIRE(sprites.size() == 2);
 
-            ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-            ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+            ptr<const MapSprite> drawn_first {sprites[0]};
+            ptr<const MapSprite> drawn_second {sprites[1]};
 
             CHECK(drawn_first == ptr<const MapSprite>(wall));
             CHECK(drawn_second == ptr<const MapSprite>(vent));
@@ -87,8 +87,8 @@ TEST_CASE("MapSpriteListDrawOrder")
 
         REQUIRE(sprites.size() == 2);
 
-        ptr<const MapSprite> drawn_first {sprites[0].as_ptr()};
-        ptr<const MapSprite> drawn_second {sprites[1].as_ptr()};
+        ptr<const MapSprite> drawn_first {sprites[0]};
+        ptr<const MapSprite> drawn_second {sprites[1]};
 
         CHECK(drawn_first == ptr<const MapSprite>(first));
         CHECK(drawn_second == ptr<const MapSprite>(second));
@@ -213,20 +213,159 @@ TEST_CASE("MapSpriteListDrawOrder")
         CHECK(flap < frame);
     }
 
-    SECTION("DeadCritterStaysBelowStandingSpritesOnEveryRow")
+    SECTION("GroundBandStaysBelowTheStandingSpritesOfItsRowAndAboveFartherRows")
     {
-        uint64_t corpse {MapSpriteList::MakeDrawOrderPos(DrawOrderType::FlatCritter, WALL_CELL, std::numeric_limits<int8_t>::max())};
-        uint64_t far_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, mpos {100, 99}, std::numeric_limits<int8_t>::min())};
-        uint64_t far_critter {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, mpos {100, 99}, std::numeric_limits<int8_t>::min())};
-        uint64_t same_hex_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, WALL_CELL, std::numeric_limits<int8_t>::min())};
-        uint64_t same_hex_critter {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, WALL_CELL, std::numeric_limits<int8_t>::min())};
-        uint64_t near_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, NEARER_ROW, std::numeric_limits<int8_t>::min())};
+        constexpr mpos FARTHER_ROW {100, 99};
 
-        CHECK(corpse < far_item);
-        CHECK(corpse < far_critter);
-        CHECK(corpse < same_hex_item);
-        CHECK(corpse < same_hex_critter);
-        CHECK(corpse < near_item);
+        for (DrawOrderType ground : {DrawOrderType::GroundCritter, DrawOrderType::GroundItem}) {
+            CAPTURE(ground);
+            uint64_t band {MapSpriteList::MakeDrawOrderPos(ground, WALL_CELL, std::numeric_limits<int8_t>::max())};
+            uint64_t far_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, FARTHER_ROW, std::numeric_limits<int8_t>::max())};
+            uint64_t far_critter {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, FARTHER_ROW, std::numeric_limits<int8_t>::max())};
+            uint64_t far_particles {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Particles, FARTHER_ROW, std::numeric_limits<int8_t>::max())};
+            uint64_t same_hex_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, WALL_CELL, std::numeric_limits<int8_t>::min())};
+            uint64_t same_hex_critter {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Critter, WALL_CELL, std::numeric_limits<int8_t>::min())};
+            uint64_t near_item {MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, NEARER_ROW, std::numeric_limits<int8_t>::min())};
+            uint64_t flat_decal {MapSpriteList::MakeDrawOrderPos(DrawOrderType::FlatItemAfterLight, NEARER_ROW, std::numeric_limits<int8_t>::max())};
+
+            CHECK(far_item < band);
+            CHECK(far_critter < band);
+            CHECK(far_particles < band);
+            CHECK(band < same_hex_item);
+            CHECK(band < same_hex_critter);
+            CHECK(band < near_item);
+            CHECK(flat_decal < band);
+        }
+    }
+
+    SECTION("LootLiesOverTheCorpseOfItsRow")
+    {
+        // Loot dropped beside a body paints over it whatever sub-layers the two carry, while a nearer row still wins
+        uint64_t corpse {MapSpriteList::MakeDrawOrderPos(DrawOrderType::GroundCritter, WALL_CELL, std::numeric_limits<int8_t>::max())};
+        uint64_t loot {MapSpriteList::MakeDrawOrderPos(DrawOrderType::GroundItem, WALL_CELL, std::numeric_limits<int8_t>::min())};
+        uint64_t nearer_corpse {MapSpriteList::MakeDrawOrderPos(DrawOrderType::GroundCritter, NEARER_ROW, std::numeric_limits<int8_t>::min())};
+
+        CHECK(corpse < loot);
+        CHECK(loot < nearer_corpse);
+    }
+}
+
+TEST_CASE("MapSpriteGroundBand")
+{
+    constexpr mpos CORPSE_HEX {100, 100};
+    constexpr mpos FARTHER_ROW {100, 99};
+    constexpr mpos NEARER_ROW {100, 101};
+    constexpr int32_t LINE {GameSettings::MAP_HEX_LINE_HEIGHT};
+    constexpr int32_t HALF_HEX {GameSettings::MAP_HEX_HEIGHT / 2};
+
+    SECTION("BandsTakeTheRowsOfTheirShiftAndKeepTheOriginHex")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        auto farther {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto nearer {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        farther->SetGroundBand(-1, -1, 1);
+        origin->SetGroundBand(0, -1, 1);
+        nearer->SetGroundBand(1, -1, 1);
+
+        // The outer bands are open, the middle one is one row ending at the lower edge of its hexes
+        REQUIRE(origin->GetClipY().has_value());
+        CHECK(origin->GetClipY()->first == HALF_HEX - LINE);
+        CHECK(origin->GetClipY()->second == HALF_HEX);
+        CHECK(farther->GetClipY()->first == std::numeric_limits<int32_t>::min());
+        CHECK(farther->GetClipY()->second == HALF_HEX - LINE);
+        CHECK(nearer->GetClipY()->first == HALF_HEX);
+        CHECK(nearer->GetClipY()->second == std::numeric_limits<int32_t>::max());
+
+        // The map range starts at the hex center, as the horizontal one does
+        REQUIRE(origin->GetClipMapY().has_value());
+        CHECK(origin->GetClipMapY()->first == 23 + HALF_HEX - LINE);
+        CHECK(origin->GetClipMapY()->second == 23 + HALF_HEX);
+        CHECK(farther->GetClipMapY()->first == std::numeric_limits<int32_t>::min());
+        CHECK(nearer->GetClipMapY()->second == std::numeric_limits<int32_t>::max());
+
+        CHECK(origin->IsClipYOrigin());
+        CHECK_FALSE(farther->IsClipYOrigin());
+        CHECK_FALSE(nearer->IsClipYOrigin());
+
+        for (ptr<MapSprite> band : {farther, origin, nearer}) {
+            CHECK(band->GetHex() == CORPSE_HEX);
+            CHECK_FALSE(band->GetClipX().has_value());
+        }
+
+        // Each band sorts with the standing sprites of its own row
+        auto far_wall {list.AddSprite(DrawOrderType::Item, FARTHER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto wall {list.AddSprite(DrawOrderType::Item, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto near_critter {list.AddSprite(DrawOrderType::Critter, NEARER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        list.SortIfNeeded();
+
+        CHECK(farther->GetSortValue() < far_wall->GetSortValue());
+        CHECK(far_wall->GetSortValue() < origin->GetSortValue());
+        CHECK(origin->GetSortValue() < wall->GetSortValue());
+        CHECK(wall->GetSortValue() < nearer->GetSortValue());
+        CHECK(nearer->GetSortValue() < near_critter->GetSortValue());
+    }
+
+    SECTION("ElevationRaisesTheRange")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto band {list.AddSprite(DrawOrderType::GroundItem, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        band->SetGroundBand(0, -1, 1);
+        int32_t ground_top {band->GetClipMapY()->first};
+        band->SetElevation(20);
+        int32_t raised {iround<int32_t>(std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT) * 20.0f)};
+
+        CHECK(band->GetClipMapY()->first == ground_top - raised);
+        CHECK(band->GetClipY()->first == HALF_HEX - LINE);
+    }
+
+    SECTION("SpriteWithoutPictureIsOneWholeBand")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto shifts {origin->GetGroundBandShifts(msize {200, 200})};
+        CHECK(shifts.first == 0);
+        CHECK(shifts.second == 0);
+
+        origin->SetGroundBand(0, 0, 0);
+        CHECK(origin->GetClipY()->first == std::numeric_limits<int32_t>::min());
+        CHECK(origin->GetClipY()->second == std::numeric_limits<int32_t>::max());
+        CHECK(origin->IsClipYOrigin());
+    }
+
+    SECTION("OnlyGroundDrawOrdersInsideTheMapTakeABand")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto item {list.AddSprite(DrawOrderType::Item, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto flat {list.AddSprite(DrawOrderType::FlatCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto top {list.AddSprite(DrawOrderType::GroundCritter, mpos {0, 0}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        CHECK_THROWS_AS(item->SetGroundBand(0, -1, 1), VerificationException);
+        CHECK_THROWS_AS(flat->SetGroundBand(0, -1, 1), VerificationException);
+        CHECK_THROWS_AS(top->SetGroundBand(-1, -1, 0), VerificationException);
+        CHECK_THROWS_AS(band->SetGroundBand(2, -1, 1), VerificationException);
+        CHECK_FALSE(item->GetClipY().has_value());
+        CHECK_FALSE(band->GetClipY().has_value());
+    }
+
+    SECTION("PoolReuseClearsTheBand")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        band->SetGroundBand(1, -1, 1);
+        band->Invalidate();
+        auto replacement {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        // Invalidate pushes this object onto the same LIFO pool AddSprite reads
+        REQUIRE(replacement == band);
+        CHECK_FALSE(replacement->GetClipY().has_value());
+        CHECK(replacement->IsClipYOrigin());
     }
 }
 
@@ -276,6 +415,52 @@ TEST_CASE("MapSpriteDepthOffsetResetsWhenThePoolReusesASprite")
 
     MapSpriteHolder holder {};
     CHECK(holder.DepthOffset == 0.0f);
+}
+
+TEST_CASE("MapSpriteClipX")
+{
+    MapSpriteList list {};
+    ipos32 field_offset {100, 40};
+    auto sprite {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+    CHECK_FALSE(sprite->GetClipX().has_value());
+    CHECK_FALSE(sprite->GetClipMapX().has_value());
+
+    sprite->SetClipX(-8, 8);
+    REQUIRE(sprite->GetClipX().has_value());
+    CHECK(sprite->GetClipX()->first == -8);
+    CHECK(sprite->GetClipX()->second == 8);
+
+    // The map range starts at the hex center, not at the sprite offset
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == 112 - 8);
+    CHECK(sprite->GetClipMapX()->second == 112 + 8);
+
+    sprite->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == std::numeric_limits<int32_t>::min());
+    CHECK(sprite->GetClipMapX()->second == 112);
+
+    sprite->SetClipX(0, std::numeric_limits<int32_t>::max());
+    REQUIRE(sprite->GetClipMapX().has_value());
+    CHECK(sprite->GetClipMapX()->first == 112);
+    CHECK(sprite->GetClipMapX()->second == std::numeric_limits<int32_t>::max());
+
+    sprite->ResetClipX();
+    CHECK_FALSE(sprite->GetClipX().has_value());
+
+    sprite->SetClipX(-8, 8);
+    sprite->Invalidate();
+
+    auto replacement {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+    // Invalidate pushes this object onto the same LIFO pool AddSprite reads
+    REQUIRE(replacement == sprite);
+    CHECK_FALSE(replacement->GetClipX().has_value());
+
+    replacement->SetClipX(-8, 8);
+    replacement->Invalidate();
+    CHECK_FALSE(replacement->GetClipX().has_value());
 }
 
 FO_END_NAMESPACE

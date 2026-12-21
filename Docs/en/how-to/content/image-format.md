@@ -88,10 +88,11 @@ resurfacing. These baker rules do not clear an already loaded client sprite cach
 ## FOFRM grammar
 
 FOFRM uses `ConfigFile`. Names are case-sensitive: `Source`, `Fps`, `Offset`,
-`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`.
+`Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `GeometryBox`.
 Root is direction 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Use exact one-space names and indexes,
-not degrees; named zero/old Dir forms fail.
+not degrees; named zero/old Dir forms fail. Object sprites use `GeometryBox` with
+`[DirAngle N]` sections instead, see [object geometry](#object-geometry-and-angles).
 Names fail before Source/frames; legacy refusals use
 `FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`.
 
@@ -201,6 +202,82 @@ Frames = \
 # Continue every configured map direction.
 ```
 
+### Object geometry and angles
+
+A sprite that stands on the map as an object, such as furniture or a vehicle,
+can declare the box it occupies and be drawn from several viewing angles.
+`GeometryBox = Width Depth Height [Yaw]` is root-only and takes three positive finite
+numbers in map world units, the units of `GeometryHelper::GetHexWorldPos`: map
+pixels at zoom 1, where hexes in one row are `GameSettings::MAP_HEX_WIDTH` apart.
+Width runs along screen X, depth along the ground toward the camera, and height is
+measured in Elevation units.
+
+The optional `Yaw` is a finite angle in degrees in the same `mdir` convention
+(clockwise, `0` adds no rotation), so a descriptor without it keeps its meaning.
+It is the constant turn of the box against the facing, for art whose ground
+rectangle stands crooked in the picture. The angle keys stay the facing: the box of
+`[DirAngle 30]` with `Yaw = 40` stands at 70 degrees, so the footprint, placement,
+strips and the Mapper box layer use the base turned by the sum, while strips stay
+vertical screen columns. The baker normalizes the yaw into `0` up to but excluding
+`360`, so `-30` is stored as `330`.
+
+Each `[DirAngle N]` section is one view. `N` is a canonical decimal number of
+degrees from 0 to 359 in `mdir` terms (0 points up the screen, angles grow
+clockwise), without sign or leading zeros. A descriptor has up to 255 angles,
+all unique, written in any order. The baker sorts them ascending and stores
+them as the directions of one sprite, so the smallest angle becomes direction 0.
+DirAngle sections take the frame, timing, size and transform keys of direction
+sections. Their `Offset` defaults to the root `Offset` and is never carried from
+another angle.
+
+```ini
+GeometryBox = 64 28 20
+Offset = -32 -40
+
+[DirAngle 30]
+Frame = Bench_30.png
+
+[DirAngle 90]
+Frame = Bench_90.png
+Offset = -30 -38
+
+[DirAngle 150]
+Frame = Bench_150.png
+```
+
+GeometryBox and DirAngle sections require each other. They replace the HexDir/SquareDir
+table, so the two kinds of section cannot share a descriptor, and the root has
+no `Frame`, `Frames` or `Source`. Root `FrameDurations` and `FrameIndices` are
+rejected because only DirAngle sections run the timeline and frame selection. GeometryBox
+inside a named section, a non-positive size, a non-finite number, more than four
+numbers, a duplicate angle and a non-canonical angle name fail before resolution.
+
+Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
+DirAngle descriptor fails, because flattening would drop the box and the angles;
+reference the individual images instead. A descriptor without `GeometryBox` is an
+ordinary picture: an item that uses it is built without geometry, with one
+prototype per facing and a manual `MultihexLines` footprint. That is a complete
+route of its own, not a lesser one;
+[Choose How to Build Map Items](../../explanation/content-pipeline/choosing-item-presentation.md)
+compares it with the geometry route.
+
+At runtime the map picks the angle nearest to the item's `Dir`, measured on the
+circle, with a tie going to the smaller angle. Exact keys and validation are in
+the [FOFRM reference](../../reference/image-format/fofrm.md). The
+[sprite geometry index](../../explanation/content-pipeline/baking.md#sprite-geometry-index)
+derives the footprint of every angle from the box, and
+[maps and movement](../../explanation/maps-and-movement.md#item-direction-and-footprint)
+describes how the footprint is used.
+
+To see what a box produces, open the picture in the Geometry Viewer: it draws
+the box, the footprint hexes with their coverage, the strips, and the warnings
+of every angle. Its try-on mode recomputes the angles for another `Width`,
+`Depth`, `Height`, `Yaw`, and coverage threshold with the baker algorithm,
+shows which footprint hexes the new box adds or removes, and prints the `GeometryBox =`
+line to copy into the descriptor. It writes no file; the coverage threshold is
+the global `Baking.FootprintCoverage` setting and is not part of the `GeometryBox` line.
+See the [geometry review workflow](../tools/animation-particle-viewers.md#geometry-review-workflow).
+
 ### Nested references and flattening
 
 Frame/Frames append child Main frames with registered extensions/`$` options,
@@ -222,11 +299,25 @@ Each direction has 1..65535 frames and a positive uint32 duration sum. Duration
 must be at least the frame count; integer boundary division preserves its sum.
 Fps is root-only and positive. See the reference for exact validation.
 
-### Legacy `Effect` key
+### Render effect
 
-Effect is refused before resolving inputs, with
-`FO_TEMPORARY_COMPAT(FofrmRetiredEffect, "2026-12-31")`.
-Choose effects through [renderer/prototype/GUI/script surfaces](effect-format.md).
+A root `Effect = Effects/Water.fofx` makes the picture carry its own render
+[effect](effect-format.md). The path is relative to the resource root, must end in
+`.fofx`, and is allowed only in the unnamed section. The baker stores it in the
+sprite resource; the client loads the effect with the sprite and binds it to the
+sprite and every frame of a sheet, so the image draws with it on the map, in the
+Mapper and in the GUI. Only the descriptor's own key counts: `Frame`, `Frames` and
+`Source` references bring pixels and timing, not their effect.
+
+A map item chooses its effect in this order: its `Item.SpriteEffect` property
+(read at creation and on every change), then the image's `Effect`, then the effect
+of its draw pass (tile, roof, flat, item, critter). The baker checks only the path form; a missing effect file fails when the
+client loads the sprite.
+
+```ini
+Frame = OpenWater_00.png
+Effect = Effects/Tile_Water.fofx
+```
 
 ## Legacy filename options
 
@@ -375,17 +466,30 @@ events, both backends, arrays, ownership, timing, failures, acceptance and rollo
 
 ## Bounded CPU resource preparation
 
-With effective client workers, `ResourceManager::PrefetchSpriteResource` reads baked bytes on the application thread and submits owned bytes to `ResourcePreparation`. Its default decoder is `ReadSpriteResource` on the existing `WorkScheduler` pool. Workers never receive a provider, hash resolver, factory, entity or renderer. This parallelizes CPU parsing, not filesystem or archive I/O. False, zero-worker, Web and Mapper paths create no lane or byte copies.
+With effective client workers, `ResourceManager::PrefetchSpriteResource` reads baked bytes on the application thread and submits owned bytes to `ResourcePreparation`. Its default decoder is `ReadSpriteResource` on the existing `WorkScheduler` pool. Workers never receive a provider, hash resolver, factory, entity or renderer. A sprite whose engine metadata declares sprite geometry is not prefetched: it decodes only its requested direction on the application thread, so a whole-file preparation would never be consumed. This parallelizes CPU parsing, not filesystem or archive I/O. False, zero-worker, Web and Mapper paths create no lane or byte copies.
 
 The provisional limits are 32 outstanding unique requests, 64 MiB reserved input/decoded/control storage, 8 MiB encoded bytes and 16 MiB estimated decoded storage per request, and a 4 KiB path. Queued, active, completed and publishing requests occupy slots. Keys include path, normal/quad kind, atlas intent, map generation and resource epoch; duplicates are checked before reading. Before the cold pre-I/O capacity guard, `HasAvailableRequestSlot` reclaims terminal cancelled requests on the owner without waiting; active and publishing storage stays charged. Recovery needs no external drain or discard. Full or budget-declined preparation falls back to the ordinary loader. Missing resources remain distinct from failed decoding; the original exception type and complete diagnostic are rethrown only at owner consumption.
 
 After coalescing and slot reclamation, a known header size is compared with both the encoded limit and one third of the unreserved byte budget. A reservation contains at least the encoded input plus twice its size for decoded storage, so this lower bound can reject preparation before `ReadFile`. Division avoids overflowing the advertised size. Header access itself follows the provider's I/O policy. Admission still checks the actual bytes in `Request`; unknown or inaccurate headers preserve the ordinary synchronous fallback.
 
-The allocation-free v3 walk charges direction/frame arrays from complete valid headers before skipping records; partial records retain that declared metadata. It allows twice the encoded size for pixels and mesh expansion. Admission also charges actual input/path capacities, job/control blocks, inline work and conservative shared-table allowances. Six real v3 decode/capacity controls cover small and large quads, cropped meshes, independent/shared directions and unequal timelines on Linux/Clang20; other platform/STL combinations still need current-format qualification. Actual output capacities remain the drift guard. This is an accounted reservation on the qualified implementation, not a portable allocator or physical peak limit. Allocator overhead, transient implementation over-allocation, provider acquisition/decompression, GPU publication, retained diagnostic exception payloads and arbitrary injected decoder captures are excluded. In particular a pathological exception may exceed the reservation. Other STL implementations require qualification before shipping; loading latency, process RSS and performance remain unqualified.
+The allocation-free walk skips the v4 effect path and charges direction/frame arrays from complete valid headers before skipping records; partial records retain that declared metadata. It allows twice the encoded size for pixels and mesh expansion. Admission also charges actual input/path capacities, job/control blocks, inline work and conservative shared-table allowances. Six real decode/capacity controls covered small and large quads, cropped meshes, independent/shared directions and unequal timelines of the v3 layout on Linux/Clang20; the v4 layout and other platform/STL combinations still need current-format qualification. Actual output capacities remain the drift guard. This is an accounted reservation on the qualified implementation, not a portable allocator or physical peak limit. Allocator overhead, transient implementation over-allocation, provider acquisition/decompression, GPU publication, retained diagnostic exception payloads and arbitrary injected decoder captures are excluded. In particular a pathological exception may exceed the reservation. Other STL implementations require qualification before shipping; loading latency, process RSS and performance remain unqualified.
 
 Only the exact built-in default factory is eligible: an overriding subclass retains its dispatch. Normal and quad loads share their original owner publication helpers, retaining independent sheet playback, shared frames and the quad route's direction/frame/cropped-image checks. Pending consumption uses direct fallback. Cancellation revokes publication immediately but retains active storage until CPU exit; a publishing callback retains its slot and reservation through return or unwind. The optional owning decoder dependency accepts only passive bytes/results and must be reentrant CPU work without owner captures. `ResourceManager` forwards its optional native constructor decoder into the lazy lane. A small persistent function field stores the default pointer inline, including on direct paths; this default storage creates no heap allocation, lane, queue or workers.
 
 Invalidation advances the global resource epoch before the existing path cache invalidation; pressure cleanup discards preparation too. Map unload cancels its generation before `OnMapUnload`. Explicit client shutdown closes and drains preparation before disconnect/events, and `ResourceManager` also drains during destruction before providers, factories and rendering dependencies are torn down. The scheduler outlives it. See [static-map replay](map-format.md#client-static-resource-preparation) and [worker scheduling](../../explanation/runtime/client-multithreading.md).
+
+## Read baked images on the server
+
+Server scripts can sample a baked image, for example a world-map mask, without a
+client or an atlas. The Engine provides the reader as a script-owned reference type:
+
+| Script API | Behavior |
+| --- | --- |
+| `Game.LoadImage(imageName)` | Reads a baked image resource with exactly one direction and one frame and returns a new `ServerImage`. Throws `ScriptException` for an empty name, a missing file, several directions or frames, a frame that references another frame, or an empty frame. |
+| `ServerImage.GetSize()` | Width and height in pixels. |
+| `ServerImage.GetColor(pos)` | The `ucolor` of one pixel; throws `ScriptException` for a position outside the image. |
+
+The image lives as long as the script keeps a reference; there are no numbered slots to free. A project with `Game.LoadImage(slot, name)` and `Game.GetImageColor(slot, pos)` exports deletes them (codegen reports the duplicate `Game.LoadImage` until it does), stores the returned `ServerImage` in a script variable, and replaces `GetImageColor(slot, pos)` with `image.GetColor(pos)`. Unit tests now receive the real image or an exception instead of an empty size.
 
 ## Authoring practices
 
@@ -471,7 +575,7 @@ For image changes:
 
 ## Importer composition and native extensions
 
-PNG/TGA/FOFRM are mandatory. Other importers require individual `FO_IMAGE_*` [options](../build/project-configuration.md#optional-native-components). Known disabled inputs, including nested FOFRM references, report their path and required option. Adjacent `ImageBaker-*.h/.cpp` files guard palettes/helpers together; `ImageBaker-ZarDecoder` is shared by ZAR/TIL when either is enabled.
+PNG/TGA/FOFRM are mandatory. Other importers require individual `FO_IMAGE_*` [options](../build/project-configuration.md#optional-native-components). Adjacent `ImageBaker-*.h/.cpp` files guard palettes/helpers together; `ImageBaker-ZarDecoder` is shared by ZAR/TIL when either is enabled.
 
 Native callbacks use `ImageImport::FrameShot`, `FrameSequence`, `FrameCollection`, `LoadFunc` and `(string_view name, string_view options, FileReader reader, const ImageImport::Context& context)`. Use `context.Files` for sibling assets, `context.Resolve(path)` for nesting, and the third `AddLoader` argument for output-name mapping. Scheduling, meshes and serialization stay in the coordinator. Stock clients still read baked containers without source decoders; runtime extensions/container version are unchanged.
 
@@ -488,6 +592,6 @@ and `ipos32 Motion` for per-frame animation deltas accumulated during playback. 
 ART DeltaX/DeltaY populate Motion. BAM signed centers and SPR bbox/center placement
 populate Offset, including repeated/shared frames; they do not imply movement.
 Bitmap transforms preserve placement and motion in their original pixel units.
-SpriteResource v3 retains uint16 dimensions and int16 motion; the baker checks
+SpriteResource v4 retains uint16 dimensions and int16 motion; the baker checks
 these ranges before writing. Custom native loaders must migrate the old scalar
 fields. FOFRM uses Motion/FrameMotions; Move/FrameMoves fail before resolving Source.

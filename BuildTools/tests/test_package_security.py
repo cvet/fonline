@@ -41,6 +41,7 @@ class PackageSecurityTests(unittest.TestCase):
             configs.mkdir()
             client_data = b"Client.Multithreading=1\nNetwork.ServerPort=31825\n"
             (configs / "Parallel.fomain-client").write_bytes(client_data)
+            (configs / "Parallel.fomain-embedded-client").write_bytes(client_data)
             (configs / "Parallel.fomain-server").write_text(
                 "Android.PackageName=com.fonline.parallel\nAndroid.CompileSdk=35\nServerOnlySentinel=keep-out\n",
                 encoding="utf-8",
@@ -66,6 +67,7 @@ class PackageSecurityTests(unittest.TestCase):
             configs = Path(temp_dir) / "Metadata"
             configs.mkdir()
             (configs / "Parallel.fomain-client").write_text("Network.ServerPort=31825\n", encoding="utf-8")
+            (configs / "Parallel.fomain-embedded-client").write_text("Network.ServerPort=31825\n", encoding="utf-8")
             (configs / "Serial.fomain-server").write_text("Android.PackageName=com.fonline.serial\n", encoding="utf-8")
             packager = package_tool.Packager.__new__(package_tool.Packager)
             packager.fomain = _config(["Android.PackageName = root.package"])
@@ -107,7 +109,8 @@ class PackageSecurityTests(unittest.TestCase):
             with mock.patch.object(package_tool.subprocess, "call", return_value=0) as call:
                 packager.sign_windows_binaries()
 
-            call.assert_called_once_with([str(hook), str(binary)])
+            # The hook resolves against the real main config directory; a temporary directory may be an unresolved 8.3 alias
+            call.assert_called_once_with([str(hook.resolve()), str(binary)])
 
 
 if __name__ == "__main__":

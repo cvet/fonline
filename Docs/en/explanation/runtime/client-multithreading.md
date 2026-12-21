@@ -12,7 +12,7 @@ permalink: /Docs/en/explanation/runtime/client-multithreading.html
 
 - `Source/Client/WorkScheduler.h` and `Source/Client/WorkScheduler.cpp`
 - `Source/Client/Client.cpp`, `SpriteManager.cpp`, `ModelSprites.cpp`, and `ModelInstance.cpp`
-- `Source/Client/FontManager.h`, `FontManager.cpp`, and `Source/Tests/Test_FontLayout.cpp`
+- `Source/Client/FontManager.h`, `FontManager.cpp`, `FontRasterizer.cpp`, and `Source/Tests/Test_FontLayout.cpp`
 - `Source/Client/MapLightCalculation.h`, `MapLightCalculation.cpp`, `MapView.cpp`, `FogOfWar.h`, and `FogOfWar.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Client/ParticleRuntime.cpp`, `VisualParticles.cpp`, `SparkExtension.cpp`, and `EffekseerExtension.cpp`
@@ -27,7 +27,7 @@ What is implemented today:
 - [WorkScheduler](../../../../Source/Client/WorkScheduler.h): bounded CPU batches and owning background tasks over each `ClientEngine`'s persistent workers.
 - [ResourcePreparation](../../../../Source/Client/ResourcePreparation.h): owned CPU decoding with owner-only acquisition/publication and bounded static-map lookahead.
 - [SpriteManager](../../../../Source/Client/SpriteManager.cpp): two-phase frame updates with declared CPU-only work.
-- [SpriteGeometry](../../../../Source/Client/SpriteGeometry.cpp): atlas, region, glyph and map vertex/index kernels.
+- [PreparedSpriteGeometry](../../../../Source/Client/PreparedSpriteGeometry.cpp): atlas, region, glyph and map vertex/index kernels.
 - [FontManager](../../../../Source/Client/FontManager.cpp): pure measurement and draw-layout preparation with owner-only cache publication.
 - [MapView](../../../../Source/Client/MapView.cpp) and [FogShape](../../../../Source/Client/FogOfWar.cpp): dirty light-source and fog-sector calculations over passive obstacle snapshots.
 - [ModelInstance](../../../../Source/Client/ModelInstance.cpp): prepare / evaluate / finalize poses; evaluation is one worker stage.
@@ -97,7 +97,7 @@ Each eligible stage decides here. `ShouldRunParallel` is false for serial mode, 
 
 ## Text-layout batches
 
-`FontManager::PrepareTextLayouts` prepares measurement and final draw formats in two synchronous phases. Each worker owns one `FontFormatInfo` and reads the selected font's immutable metrics; it never receives a client, entity, cache or renderer. The application thread coalesces duplicate keys, updates cache recency, applies brightness and publishes completed formats after each barrier. Draw formats use the measured extent and actual color, preserving the separate measurement/draw cache keys.
+`FontManager::PrepareTextLayouts` prepares measurement and final draw formats in two synchronous phases. Each worker owns one `FontFormatInfo` and reads the selected font's immutable metrics; it never receives a client, entity, cache or renderer. Glyphs rasterize on first use, so the application thread rasterizes the missing letters of every pending text before a phase starts, and the workers only read the font. Kerning still reaches FreeType from the workers; each face serializes its glyph, metric, kerning and render queries with its own mutex (`FontFace::Impl::FaceLocker` in `FontRasterizer.cpp`). The application thread coalesces duplicate keys, updates cache recency, applies brightness and publishes completed formats after each barrier. Draw formats use the measured extent and actual color, preserving the separate measurement/draw cache keys.
 
 Warm caches submit no jobs. The preliminary minimum is 32 distinct misses with at least 16 items per chunk. `Game.CanPrepareTextLayoutsInParallel()` reports worker availability, while `Game.PrepareTextLayouts` also supports explicit serial callers. Consumer scripts retain their existing direct route with no batch lists when workers are unavailable. Font replacement clears the cache; no prepared result exposes a native cache borrow. See [batch preparation](../../how-to/content/font-format.md#batch-preparation).
 
@@ -289,7 +289,7 @@ Map egg overrides preserve the existing callback contract: when neither egg appl
 
 With no workers, draw calls execute the kernel directly without queues or retained mesh owners. With workers, `Render.ParallelSpriteGeometryMinCount` chooses parallel execution at drain (clamped to at least two commands); smaller queues execute on the owner. Its initial value, 128 commands, is provisional and requires workload measurements. The scheduler minimum chunk size is half that threshold, at least one command. Multithreading remains disabled by default.
 
-`SpriteGeometryBatch` is the owner Tracy zone for nonempty geometry drains. Its `WorkScheduler::RunBatch` is named `SpriteGeometry`; existing scheduler batch metadata and join/wait/chunk zones remain unchanged. There is no zone per quad or glyph. `Test_SpriteGeometry.cpp` exercises real sprite/font submission, hand-derived geometry, worker/direct equality, frame/mesh lifetime, output bounds and failure recovery. These tests do not establish a frame-time speedup or a renderer/backend visual qualification.
+`SpriteGeometryBatch` is the owner Tracy zone for nonempty geometry drains. Its `WorkScheduler::RunBatch` is named `SpriteGeometry`; existing scheduler batch metadata and join/wait/chunk zones remain unchanged. There is no zone per quad or glyph. `Test_PreparedSpriteGeometry.cpp` exercises real sprite/font submission, hand-derived geometry, worker/direct equality, frame/mesh lifetime, output bounds and failure recovery. These tests do not establish a frame-time speedup or a renderer/backend visual qualification.
 
 ## What stays on the owner, and why
 
@@ -300,7 +300,7 @@ With no workers, draw calls execute the kernel directly without queues or retain
 | Light/fog publication | Map fields, source ownership, visibility/global counters, offset borrows and fog transitions remain owner-only; workers calculate passive marks and geometry. |
 | Particle ownership | Loading, transforms, prewarm, unsupported simulation, shared-manager lifecycle, child generation and drawing stay on the owner; only the audited kernels above use workers. |
 | Network | Stream decompression is stateful and ordered, and packet handlers mutate client entities. A transport offload needs an ordered byte handoff, not a parallel loop. |
-| Resource acquisition/publication | The owner reads bytes and publishes factories, caches, atlas and GPU state. `ResourcePreparation` workers only decode owned bytes; see [limits and lifetime](../../how-to/content/image-format.md#bounded-cpu-resource-preparation). |
+| Resource acquisition/publication | The owner reads bytes and publishes factories, caches, atlas and GPU state. `ResourcePreparation` workers only decode owned bytes. `PrefetchSpriteResource` skips a sprite whose metadata declares sprite geometry, because that sprite decodes only its requested direction on the owner; see [limits and lifetime](../../how-to/content/image-format.md#bounded-cpu-resource-preparation). |
 | Scripts, renderer, GPU objects | Single-owner by design. Concurrent C# callbacks and a render thread are outside this feature. The frame path no longer reads the GPU back synchronously — a model's hit mask arrives through a non-blocking readback ([FrontendAndRendering.md](../rendering/index.md#reading-a-texture-back)) — so a future render thread would not be stalled by picking. |
 
 SDL documents event polling and GL context selection as main-thread operations, so the portable renderer stays

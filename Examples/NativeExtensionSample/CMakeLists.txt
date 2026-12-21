@@ -9,7 +9,7 @@ SetOption(FO_NICE_NAME "FOnline Native Extension Sample")
 SetOption(FO_ENABLE_3D OFF)
 SetOption(FO_ANGELSCRIPT_SCRIPTING ON)
 SetOption(FO_NATIVE_SCRIPTING OFF)
-SetOption(FO_MONO_SCRIPTING OFF)
+SetOption(FO_MANAGED_SCRIPTING OFF)
 SetOption(FO_GEOMETRY HEXAGONAL)
 SetOption(FO_MAP_HEX_WIDTH 32)
 SetOption(FO_MAP_HEX_HEIGHT 16)
@@ -54,6 +54,21 @@ BuildPackages()
 
 if(FO_BUILD_SERVER AND FO_BUILD_BAKER)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+    # Throwaway local secure-channel identity in the ignored Workspace/: the config reads the secret at run time
+    # and every server needs it, so every bake creates the pair first and keeps an existing secret
+    add_custom_target(ProvisionNativeExtensionChannelKey
+        COMMAND ${Python3_EXECUTABLE}
+            "${FO_BUILDTOOLS_DIR}/secure_channel_key.py"
+            ensure-pair
+            Workspace/NativeExtensionChannel.key
+            Workspace/NativeExtensionChannel.pub
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        VERBATIM
+        COMMENT "Provision the local native extension sample channel key")
+
+    add_dependencies(BakeResources ProvisionNativeExtensionChannelKey)
+    add_dependencies(ForceBakeResources ProvisionNativeExtensionChannelKey)
 
     add_custom_target(RunNativeExtensionChecks
         COMMAND $<TARGET_FILE:FONATIVE_NativeExtensionCoreTest>

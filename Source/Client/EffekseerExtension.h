@@ -22,9 +22,8 @@ FO_BEGIN_NAMESPACE
 
 void InitializeEffekseerMemory() noexcept;
 
-// Owner lifecycle shared by the runtime and native callers; the executor is borrowed for this call only.
-void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& handle, const Effekseer::Matrix43& matrix,
-    float32_t delta_seconds, nptr<Effekseer::CpuUpdateExecutor> executor, Effekseer::CpuUpdateResult& result);
+// Owner lifecycle shared by the runtime and native callers; the executor is borrowed for this call only
+void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& handle, const Effekseer::Matrix43& matrix, float32_t delta_seconds, nptr<Effekseer::CpuUpdateExecutor> executor, Effekseer::CpuUpdateResult& result);
 
 class EffekseerParticleRuntimeBackend;
 
@@ -52,6 +51,7 @@ public:
     [[nodiscard]] auto IsCpuEffectEligible() const noexcept -> bool;
 
     void RebaseWorldParticles(vec3 delta) noexcept override;
+    void SetExternalVelocity(vec3 velocity) override;
     void Setup(const ParticleRuntimeSetup& setup) override;
     auto Prewarm() -> float32_t override;
     void Respawn(optional<int32_t> seed) override;

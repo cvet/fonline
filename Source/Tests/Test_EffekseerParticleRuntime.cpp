@@ -16,8 +16,8 @@
 #endif
 #include "Rendering.h"
 #include "Test_BakerHelpers.h"
-#include "Test_ParticleFixtures.h"
 #include "Test_ParticleCpuUpdates.h"
+#include "Test_ParticleFixtures.h"
 #include "VisualParticles.h"
 #include "WorkScheduler.h"
 
@@ -124,14 +124,19 @@ public:
     [[nodiscard]] auto GetTextureRequests() const -> const vector<string>&;
     [[nodiscard]] auto GetSceneBackground() const -> nptr<const RenderTexture>;
 
+    [[nodiscard]] auto GetParticleManager() -> ptr<ParticleManager>;
+
     auto CreateSystem() -> unique_ptr<ParticleRuntimeSystem>;
     auto CreateManagedSystem() -> optional<ParticleSystem>;
+    // Rebuilds the facade, which reads its wind responses once at construction
+    void SetParticleWindResponses(vector<string> entries);
     auto TryCreateSystem() -> unique_nptr<ParticleRuntimeSystem>;
     void SetSceneBackgroundMode(TestSceneBackgroundMode mode);
     void ClearDraws();
 
 private:
     auto ProvideSceneBackground() const -> ParticleSceneBackgroundResult;
+    auto MakeParticleManager() -> unique_ptr<ParticleManager>;
 
     EffekseerRuntimeTestSettings _settings {};
     string _effectPath {};
@@ -361,23 +366,12 @@ EffekseerRuntimeTestRig::EffekseerRuntimeTestRig(string_view effect_path, vector
     _effectPath {effect_path},
     _resources {MakeEffekseerRuntimeTestResources(effect_path, std::move(effect_data), dependencies)},
     _render {safe_alloc::make_unique<ParticleCpuTests::CapturingAppRender>(&_settings)},
-    _effectManager {safe_alloc::make_unique<EffectManager>(&_settings, &_resources, _render.as_ptr())},
+    _effectManager {safe_alloc::make_unique<EffectManager>(&_settings, &_resources, _render)},
     _texture {_render->CreateTexture({8, 8}, true, false)},
     _sceneBackground {_render->CreateTexture({16, 16}, true, false)},
     _provideTexture {provide_texture},
     _gameTimer {safe_alloc::make_unique<GameTimer>(&_settings)},
-    _particleManager {safe_alloc::make_unique<ParticleManager>(
-        &_settings, _effectManager.as_ptr(), _render.as_ptr(), &_resources, _gameTimer.as_ptr(),
-        [this](string_view path) -> pair<nptr<RenderTexture>, frect32> {
-            _textureRequests.emplace_back(path);
-
-            if (!_provideTexture) {
-                return {nullptr, {}};
-            }
-
-            return {_texture.as_nptr(), EffekseerFixtureAtlasRect};
-        },
-        [this]() { return _settings.Render.DrawWireframe; }, [this]() { return ProvideSceneBackground(); })},
+    _particleManager {MakeParticleManager()},
     _backend {safe_alloc::make_unique<EffekseerParticleRuntimeBackend>(ParticleRuntimeServices {
         .EffectMngr = _effectManager.as_ptr(),
         .Render = _render.as_ptr(),
@@ -408,9 +402,36 @@ auto EffekseerRuntimeTestRig::CreateSystem() -> unique_ptr<ParticleRuntimeSystem
     return system.take_not_null();
 }
 
+auto EffekseerRuntimeTestRig::GetParticleManager() -> ptr<ParticleManager>
+{
+    return _particleManager;
+}
+
 auto EffekseerRuntimeTestRig::CreateManagedSystem() -> optional<ParticleSystem>
 {
     return _particleManager->CreateParticle(_effectPath);
+}
+
+void EffekseerRuntimeTestRig::SetParticleWindResponses(vector<string> entries)
+{
+    BakerTests::OverrideSetting(_settings.Render.ParticleWindResponses, std::move(entries));
+    _particleManager = MakeParticleManager();
+}
+
+auto EffekseerRuntimeTestRig::MakeParticleManager() -> unique_ptr<ParticleManager>
+{
+    return safe_alloc::make_unique<ParticleManager>(
+        &_settings, _effectManager.as_ptr(), _render.as_ptr(), &_resources, _gameTimer.as_ptr(),
+        [this](string_view path) -> pair<nptr<RenderTexture>, frect32> {
+            _textureRequests.emplace_back(path);
+
+            if (!_provideTexture) {
+                return {nullptr, {}};
+            }
+
+            return {_texture.as_nptr(), EffekseerFixtureAtlasRect};
+        },
+        [this]() { return _settings.Render.DrawWireframe; }, [this]() { return ProvideSceneBackground(); });
 }
 
 auto EffekseerRuntimeTestRig::CanCreateSystem() -> bool
@@ -1400,7 +1421,7 @@ TEST_CASE("Effekseer distortion is rejected at draw time without the model verte
 #endif
 
 // The callback signature belongs to the vendored API. Clearing this stateless function makes the later cleanup
-// exercise the original removal path without raising the same failure again.
+// exercise the original removal path without raising the same failure again
 static void ThrowFromEffekseerRemoval(Effekseer::Manager* manager, Effekseer::Handle handle, bool removing_manager)
 {
     ignore_unused(removing_manager);
@@ -1435,14 +1456,16 @@ public:
 static auto MakeCpuEquationEffect(bool local, int32_t particle_count) -> vector<uint8_t>
 {
     // The compiler deliberately excludes equation authoring. Build a normal version-1800 effect, then encode
-    // the documented vendored InternalScript records before either validation or the runtime loads the payload.
+    // the documented vendored InternalScript records before either validation or the runtime loads the payload
     string project = strex(R"XML(<EffekseerProject><Root><Children><Node><Name>Equation</Name>
 <CommonValues><MaxGeneration><Value>{}</Value></MaxGeneration><Life><Max>600</Max><Min>600</Min></Life>
 <Generation><GenerationTime><Max>0</Max><Min>0</Min></GenerationTime></Generation></CommonValues>
 <LocationValues><Type>0</Type><Fixed><Location><X>123.25</X><Y>456.5</Y><Z>789.75</Z></Location></Fixed></LocationValues>
 <RendererCommonValues><ColorTexture>Texture/Cpu.png</ColorTexture></RendererCommonValues>
 <DrawingValues><Type>2</Type></DrawingValues><Children/></Node></Children></Root>
-<Dynamic><Inputs/><Equations/></Dynamic><ToolVersion>1.80.5</ToolVersion><Version>3</Version></EffekseerProject>)XML", particle_count).str();
+<Dynamic><Inputs/><Equations/></Dynamic><ToolVersion>1.80.5</ToolVersion><Version>3</Version></EffekseerProject>)XML",
+        particle_count)
+                         .str();
 
     vector<uint8_t> source(project.begin(), project.end());
     auto payload = CompileEffekseerProject("Particles/Equation.efkproj", source).Binary;
@@ -1454,11 +1477,8 @@ static auto MakeCpuEquationEffect(bool local, int32_t particle_count) -> vector<
     };
 
     // x = global seconds * 10; y, z, w = 0. Local and global phases produce the same numeric result,
-    // but only the global program may share its immutable result across worker instances.
-    for (int32_t word : {0, local ? 1 : 0, 3, 3, 2, 1, 1, 1,
-             0, 0, 1, 1, 0, std::bit_cast<int32_t>(10.0f),
-             0, 0, 1, 1, 1, std::bit_cast<int32_t>(0.0f),
-             3, 2, 1, 0, 0x1100, 0, 2}) {
+    // but only the global program may share its immutable result across worker instances
+    for (int32_t word : {0, local ? 1 : 0, 3, 3, 2, 1, 1, 1, 0, 0, 1, 1, 0, std::bit_cast<int32_t>(10.0f), 0, 0, 1, 1, 1, std::bit_cast<int32_t>(0.0f), 3, 2, 1, 0, 0x1100, 0, 2}) {
         append(program, word);
     }
 
@@ -1551,8 +1571,7 @@ TEST_CASE("Effekseer equation CPU worker participation qualification", "[.][part
         EffekseerEquationWorkerEvidence attempt_evidence = RunEffekseerEquationGeometryScenario(particle_count);
         attempts++;
 
-        logging::write("EFFEKSEEREQUATIONWORKERQUALIFY attempt={} globalWorkerCalls={} localWorkerCalls={}",
-            attempt, attempt_evidence.GlobalWorkerKernelCalls, attempt_evidence.LocalWorkerKernelCalls);
+        logging::write("EFFEKSEEREQUATIONWORKERQUALIFY attempt={} globalWorkerCalls={} localWorkerCalls={}", attempt, attempt_evidence.GlobalWorkerKernelCalls, attempt_evidence.LocalWorkerKernelCalls);
 
         total_evidence.GlobalWorkerKernelCalls += attempt_evidence.GlobalWorkerKernelCalls;
         total_evidence.LocalWorkerKernelCalls += attempt_evidence.LocalWorkerKernelCalls;
@@ -1563,8 +1582,7 @@ TEST_CASE("Effekseer equation CPU worker participation qualification", "[.][part
         }
     }
 
-    logging::write("EFFEKSEEREQUATIONWORKERQUALIFYRESULT attempts={} globalWorkerCalls={} localWorkerCalls={}",
-        attempts, total_evidence.GlobalWorkerKernelCalls, total_evidence.LocalWorkerKernelCalls);
+    logging::write("EFFEKSEEREQUATIONWORKERQUALIFYRESULT attempts={} globalWorkerCalls={} localWorkerCalls={}", attempts, total_evidence.GlobalWorkerKernelCalls, total_evidence.LocalWorkerKernelCalls);
     CHECK(total_evidence.GlobalWorkerKernelCalls > 0);
 }
 
@@ -1597,10 +1615,8 @@ static auto RunEffekseerEquationGeometryScenario(int32_t particle_count) -> Effe
             auto system = rig.CreateSystem();
             system->Setup(MakeEffekseerIdentitySetup());
             system->Respawn(977);
-            // BASE UpdateHandle updates instances before refreshing the global equation cache. Translation
-            // differences become velocity changes; Instance integrates them with (frames + 1) / 2 above one frame.
-            // These independently calculated rational positions pin that old behavior, including the zero-step
-            // cache refresh. The VM result itself (10 * seconds) is checked separately by Execute above.
+            // UpdateHandle refreshes the global equation cache after instances, and Instance integrates translation as velocity
+            // with (frames + 1) / 2 above one frame; these rational positions pin that order, including the zero-step refresh
             constexpr array<float32_t, 6> global_centers {0.0f, 0.0f, 0.0f, 1.0f, 135.0f / 128.0f, 901.0f / 384.0f};
             constexpr array<float32_t, 6> local_centers {0.0f, 17.0f / 48.0f, 17.0f / 48.0f, 77.0f / 48.0f, 683.0f / 192.0f, 2213.0f / 96.0f};
             size_t step = 0;
@@ -1694,7 +1710,7 @@ TEST_CASE("Effekseer generations preserve random geometry through parent expiry 
         vector<ParticleCpuTests::CapturedDraw> previous;
 
         // Exact seconds, independent of GameTimer and machine speed: staggered child births, zero delta,
-        // parent expiry, surviving children, and finally expiry of the complete effect.
+        // parent expiry, surviving children, and finally expiry of the complete effect
         for (float32_t delta : {1.0f / 60.0f, 2.0f / 60.0f, 0.0f, 4.0f / 60.0f, 3.0f / 60.0f, 0.25f, 0.25f}) {
             CAPTURE(step, delta);
             vector<ParticleCpuTests::CapturedDraw> repeated_seed;
@@ -1882,7 +1898,7 @@ public:
     {
     }
 
-    // The raw context and function pointer are the synchronous vendored executor ABI, never retained past Execute.
+    // The raw context and function pointer are the synchronous vendored executor ABI, never retained past Execute
     void Execute(size_t count, void* context, Job job) override
     {
         FO_VERIFY_AND_THROW(count >= 2, "Effekseer fault fixture requires two useful chunks", count);
@@ -2005,7 +2021,7 @@ TEST_CASE("Effekseer owner lifecycle drains partial chunk work and retires only 
     CHECK(manager->GetInstanceCount(unrelated) == unrelated_instances);
     CHECK(manager->GetRestInstancesCount() == unrelated_budget);
 
-    // The direct RED scaffold never invokes the executor; clean its still-live handle after observing the failure.
+    // The direct RED scaffold never invokes the executor; clean its still-live handle after observing the failure
     if (affected >= 0) {
         manager->StopEffect(affected);
     }
@@ -2101,7 +2117,7 @@ TEST_CASE("Effekseer BeginUpdate releases its transaction after a removal callba
     CHECK_THROWS_WITH(manager->BeginUpdate(), "Effekseer removal fixture failure");
     CHECK_FALSE(implementation.IsUpdateInProgress());
 
-    // Keep the old broken implementation safe to test: this repair is skipped once BeginUpdate unwinds itself.
+    // Keep the old broken implementation safe to test: this repair is skipped once BeginUpdate unwinds itself
     if (implementation.IsUpdateInProgress()) {
         manager->EndUpdate();
     }
@@ -2255,8 +2271,7 @@ TEST_CASE("Effekseer capability census", "[.census]")
             }
         };
         visit(visit, *decoded->GetRoot());
-        logging::write("EFFEKSEERDECODED path=Particles/{} nodes={} maximumGeneration={} localEquations={} globalEquations={} externalCollisions={} fileModelSpawns={} otherModelSpawns={}",
-            relative_path, nodes, maximum_generation, local_equations, global_equations, external_collisions, file_model_spawns, other_model_spawns);
+        logging::write("EFFEKSEERDECODED path=Particles/{} nodes={} maximumGeneration={} localEquations={} globalEquations={} externalCollisions={} fileModelSpawns={} otherModelSpawns={}", relative_path, nodes, maximum_generation, local_equations, global_equations, external_collisions, file_model_spawns, other_model_spawns);
 
         EffekseerRuntimeTestRig rig {strex("Particles/{}", relative_path), std::move(data), dependencies};
         walked++;
@@ -3073,6 +3088,136 @@ TEST_CASE("Effekseer atlas rebases move each live particle once without advancin
     CHECK(center.x == Catch::Approx(total.x).margin(0.001f));
     CHECK(center.y == Catch::Approx(total.y).margin(0.001f));
     CHECK(center.z == Catch::Approx(total.z).margin(0.001f));
+}
+
+static auto DrawModelTrailCenter(EffekseerRuntimeTestRig& rig, ParticleRuntimeSystem& system) -> vec3
+{
+    vector<CapturedEffekseerDraw> draws {DrawModelTrail(rig, system)};
+    REQUIRE(draws.size() == 1);
+    REQUIRE(draws.front().Vertices.size() == 4);
+
+    vec3 center {};
+
+    for (const Vertex2D& vertex : draws.front().Vertices) {
+        center += vec3 {vertex.PosX, vertex.PosY, vertex.PosZ} / 4.0f;
+    }
+
+    return center;
+}
+
+static void CheckVec3Near(const vec3& actual, const vec3& expected)
+{
+    CHECK(actual.x == Catch::Approx(expected.x).margin(0.001f));
+    CHECK(actual.y == Catch::Approx(expected.y).margin(0.001f));
+    CHECK(actual.z == Catch::Approx(expected.z).margin(0.001f));
+}
+
+TEST_CASE("Effekseer external velocity drifts world particles and keeps their offset", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(120, 1, 1.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 born {DrawModelTrailCenter(*rig, *system)};
+
+    system->SetExternalVelocity(vec3 {6.0f, -3.0f, 1.5f});
+
+    for (int32_t frame {0}; frame < 30; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // Calm air stops the drift without pulling particles back to where they were born
+    system->SetExternalVelocity(vec3 {});
+
+    for (int32_t frame {0}; frame < 10; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // A zero-time refresh redraws the same placement
+    system->RefreshRenderTransform();
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born + vec3 {3.0f, -1.5f, 0.75f});
+
+    // The velocity belongs to the system, so a restarted effect drifts as well
+    system->SetExternalVelocity(vec3 {6.0f, 0.0f, 0.0f});
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 reborn {DrawModelTrailCenter(*rig, *system)};
+
+    for (int32_t frame {0}; frame < 10; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), reborn + vec3 {1.0f, 0.0f, 0.0f});
+    CHECK_THROWS(system->SetExternalVelocity(vec3 {std::numeric_limits<float32_t>::quiet_NaN(), 0.0f, 0.0f}));
+}
+
+TEST_CASE("Effekseer external velocity leaves particles bound to their emitter in place", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(120, 1, 1.0f, "<X>0</X><Y>0</Y><Z>0</Z>", 2)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(541);
+    system->Update(1.0f / 60.0f);
+    vec3 born {DrawModelTrailCenter(*rig, *system)};
+
+    system->SetExternalVelocity(vec3 {6.0f, 0.0f, 0.0f});
+
+    for (int32_t frame {0}; frame < 30; frame++) {
+        system->Update(1.0f / 60.0f);
+    }
+
+    CheckVec3Near(DrawModelTrailCenter(*rig, *system), born);
+}
+
+TEST_CASE("Particle wind drifts only listed effects by their response through the placement mapping", "[particle][effekseer-runtime][particle-wind]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig_owner {MakeModelTrailFixture(120, 1, 1.0f)};
+    EffekseerRuntimeTestRig& rig {*rig_owner};
+
+    auto drift_after_half_second {[&rig](const mat44& wind_transform) -> vec3 {
+        optional<ParticleSystem> system {rig.CreateManagedSystem()};
+        REQUIRE(system);
+
+        system->SetWindTransform(wind_transform);
+        system->Setup(mat44 {1.0f}, mat44 {1.0f}, {}, 0.0f, {});
+        system->Respawn(541);
+        system->Update(std::chrono::milliseconds {16});
+        vec3 born {DrawModelTrailCenter(rig, *system->GetRuntimeSystem())};
+
+        for (int32_t frame {0}; frame < 30; frame++) {
+            system->Update(timespan {std::chrono::nanoseconds {16666667}});
+        }
+
+        return DrawModelTrailCenter(rig, *system->GetRuntimeSystem()) - born;
+    }};
+
+    rig.GetParticleManager()->SetWind(vec3 {4.0f, 0.0f, -2.0f});
+
+    // Unlisted effects ignore the wind
+    CheckVec3Near(drift_after_half_second(mat44 {1.0f}), vec3 {});
+
+    rig.SetParticleWindResponses({"Particles/EffekseerTests/ModelTrail.efk,0.5"});
+    rig.GetParticleManager()->SetWind(vec3 {4.0f, 0.0f, -2.0f});
+
+    CHECK(rig.GetParticleManager()->GetWindResponse("Particles/EffekseerTests/ModelTrail.efk") == Catch::Approx(0.5f));
+    CheckVec3Near(drift_after_half_second(mat44 {1.0f}), vec3 {1.0f, 0.0f, -0.5f});
+    CheckVec3Near(drift_after_half_second(glm::scale(mat44 {1.0f}, vec3 {2.0f, 2.0f, 2.0f})), vec3 {2.0f, 0.0f, -1.0f});
+
+    CHECK_THROWS(rig.GetParticleManager()->SetWind(vec3 {0.0f, std::numeric_limits<float32_t>::infinity(), 0.0f}));
+    CHECK(rig.GetParticleManager()->GetWind() == vec3 {4.0f, 0.0f, -2.0f});
+
+    for (string_view entry : {"Particles/EffekseerTests/ModelTrail.efk", "Particles/EffekseerTests/ModelTrail.efk,fast", "Particles/EffekseerTests/ModelTrail.efk,-1", ",1", "Particles/EffekseerTests/ModelTrail.efk,1,2"}) {
+        CAPTURE(entry);
+        CHECK_THROWS(rig.SetParticleWindResponses({string {entry}}));
+    }
+
+    CHECK_THROWS(rig.SetParticleWindResponses({"Particles/EffekseerTests/ModelTrail.efk,1", "Particles/EffekseerTests/ModelTrail.efk,2"}));
 }
 
 TEST_CASE("Effekseer live bounds preserve a valid static envelope and shared draw renderers", "[particle][effekseer-runtime][model-particle-integration]")
@@ -3974,7 +4119,8 @@ static constexpr string_view ModelChildPoseParticleChildMeshPath {"Models/ChildP
 static constexpr string_view ModelChildPoseParticleModelPath {"Models/ChildProjection.fo3d"};
 static constexpr string_view ModelChildPoseParticleParticlePath {"Particles/ChildProjection.efk"};
 static constexpr string_view ModelChildPoseParticleParticleShader {"Effects/Particles_ColorMulAtlas.fofx"};
-static constexpr float32_t ModelChildPoseParticleCallbackPhase {0.25f};
+// The fixture clip lasts one second and carries this event at a quarter of it
+static constexpr string_view ModelChildPoseParticleCallbackEvent {"TestQuarter"};
 static constexpr std::chrono::milliseconds ModelChildPoseParticleAdvanceInterval {400};
 
 struct ModelChildPoseParticlePacketFrame
@@ -4195,8 +4341,17 @@ TEST_CASE("NestedModelParticleUsesRootAtlasProjection", "[model-child-pose-parti
     constexpr string_view parent_path {"Models/NestedParticleParent.fo3d"};
     constexpr string_view child_path {"Models/NestedParticleChild.fo3d"};
     constexpr string_view particle_path {"Particles/NestedParticle.efk"};
-    constexpr string_view project {R"EFK(<?xml version="1.0" encoding="utf-8"?>
+    bool prewarm {GENERATE(false, true)};
+    CAPTURE(prewarm);
+    string project {R"EFK(<?xml version="1.0" encoding="utf-8"?>
 <EffekseerProject><Root><Name>Root</Name><Children><Node><Name>Instant</Name><CommonValues><MaxGeneration><Value>1</Value><Infinite>False</Infinite></MaxGeneration><Life><Min>60</Min><Max>60</Max></Life><Generation><GenerationTime><Min>0</Min><Max>0</Max></GenerationTime></Generation></CommonValues><RendererCommonValues><AlphaBlend>1</AlphaBlend><ZTest>False</ZTest><ZWrite>False</ZWrite></RendererCommonValues><DrawingValues><ColorAll><Fixed><R>255</R><G>255</G><B>255</B><A>255</A></Fixed></ColorAll><Sprite><Billboard>0</Billboard></Sprite></DrawingValues><Children /></Node></Children></Root><ToolVersion>1.80.5</ToolVersion><Version>3</Version><StartFrame>0</StartFrame><EndFrame>60</EndFrame><IsLoop>False</IsLoop></EffekseerProject>)EFK"};
+    if (prewarm) {
+        // The nested effect births a particle during prewarm, before the first animation advance
+        size_t generation_end {project.find("</Generation>")};
+        REQUIRE(generation_end != string::npos);
+        project.insert(generation_end, "<GenerationTimeOffset><Min>12</Min><Max>12</Max></GenerationTimeOffset>");
+    }
+
     auto project_bytes {const_span<uint8_t> {reinterpret_cast<const uint8_t*>(project.data()), project.size()}};
     EffekseerCompilerOutput particle {CompileEffekseerProject("Particles/NestedParticle.efkproj", project_bytes)};
     vector<uint8_t> raw_particle {particle.Binary};
@@ -4242,6 +4397,10 @@ TEST_CASE("NestedModelParticleUsesRootAtlasProjection", "[model-child-pose-parti
     layers[3] = 1;
     (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), layers.data(), 0.0f, ModelAnimFlags::Freeze);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
+    if (prewarm) {
+        model->PrewarmParticles();
+    }
+
     model->PoseSpriteFrame(false);
     REQUIRE(CountModelChildPoseParticleParticleAttachments(*model) == 1);
     render.ClearDraws();
@@ -4494,38 +4653,33 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     control->PoseSpriteFrame(true);
     parent_control->PoseSpriteFrame(true);
 
-    model->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&model, &child_callbacks, child_bone, offset] {
-                child_callbacks++;
+    hstring callback_event {client->Hashes.to_hashed_string(ModelChildPoseParticleCallbackEvent)};
+    model->SetAnimationEventCallback([&model, &child_callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            child_callbacks++;
+
+            model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
-    control->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&control, &control_callbacks, child_bone, offset] {
-                control_callbacks++;
+    control->SetAnimationEventCallback([&control, &control_callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                control->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            control_callbacks++;
+
+            control->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
-    parent_control->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&parent_control, &parent_control_callbacks, parent_bone, offset] {
-                parent_control_callbacks++;
+    parent_control->SetAnimationEventCallback([&parent_control, &parent_control_callbacks, parent_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                parent_control->RunParticle(ModelChildPoseParticleParticlePath, parent_bone, offset);
-            },
+        if (event_name == callback_event) {
+            parent_control_callbacks++;
+
+            parent_control->RunParticle(ModelChildPoseParticleParticlePath, parent_bone, offset);
+        }
     });
 
     auto play_once {[&](ptr<ModelInstance> instance) {
@@ -4681,9 +4835,9 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     REQUIRE(parent_control->FindBone(parent_bone));
     REQUIRE(parent_control->FindBone(child_bone));
 
-    model->ClearAnimationCallbacks();
-    control->ClearAnimationCallbacks();
-    parent_control->ClearAnimationCallbacks();
+    model->SetAnimationEventCallback({});
+    control->SetAnimationEventCallback({});
+    parent_control->SetAnimationEventCallback({});
 }
 
 TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-child-pose-particles]")
@@ -4753,16 +4907,15 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     CHECK(missing.Particles.empty());
 
     // The next ordinary RunParticle is the one-shot callback below and must add exactly the accepted child effect
-    model->AddAnimationCallback(ModelAnimationCallback {
-        .StateAnim = state,
-        .ActionAnim = action,
-        .NormalizedTime = ModelChildPoseParticleCallbackPhase,
-        .Callback =
-            [&model, &callbacks, child_bone, offset] {
-                callbacks++;
+    hstring callback_event {client->Hashes.to_hashed_string(ModelChildPoseParticleCallbackEvent)};
+    model->SetAnimationEventCallback([&model, &callbacks, child_bone, offset, callback_event](hstring event_name, hstring event_bone) {
+        ignore_unused(event_bone);
 
-                model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-            },
+        if (event_name == callback_event) {
+            callbacks++;
+
+            model->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
+        }
     });
     (void)model->PlayAnim(state, action, child_layers.data(), 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth), 1.0f);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
@@ -4782,8 +4935,7 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     CHECK(live.ParticleAttachment->BoneName == child_bone);
 
     // Drop the one-shot callback before the intentional layer switch so it cannot create a second effect
-    model->ClearAnimationCallbacks();
-    CHECK(model->TakeAnimationCallbacks().empty());
+    model->SetAnimationEventCallback({});
     (void)model->PlayAnim(state, action, no_layers.data(), 0.0f, ModelAnimFlags::Freeze);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
     REQUIRE(model->PrepareSceneFrame(1.0f));

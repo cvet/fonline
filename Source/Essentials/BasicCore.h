@@ -308,32 +308,6 @@ template<typename T>
 using const_span = span<const T>;
 
 namespace hashing = ankerl::unordered_dense;
-namespace hashing_ex = ankerl::unordered_dense::detail::wyhash;
-
-// String view for null terminated string
-class string_view_nt : public string_view
-{
-public:
-    constexpr string_view_nt(const char* str) noexcept :
-        string_view(str)
-    {
-    }
-
-    [[nodiscard]] auto c_str() const noexcept -> const char* { return data(); }
-};
-
-FO_END_NAMESPACE
-template<typename T>
-    requires(std::is_same_v<T, FO_NAMESPACE string_view_nt>)
-struct std::formatter<T> : formatter<FO_NAMESPACE string_view> // NOLINT(cert-dcl58-cpp)
-{
-    template<typename FormatContext>
-    auto format(const T& value, FormatContext& ctx) const
-    {
-        return formatter<FO_NAMESPACE string_view>::format(static_cast<FO_NAMESPACE string_view>(value), ctx);
-    }
-};
-FO_BEGIN_NAMESPACE
 
 // String for using in templates
 template<size_t N>
@@ -451,6 +425,11 @@ inline constexpr bool always_false_v {false};
 
 namespace details
 {
+#if FO_LINUX
+    // Main-image identity shared by Essentials modules below the operating system facade
+    [[nodiscard]] auto linux_executable_path() noexcept -> std::optional<std::string>;
+#endif
+
     template<typename T>
     struct remove_all_pointers
     {
@@ -732,7 +711,7 @@ FO_BEGIN_NAMESPACE
         auto operator()(const type& v) const noexcept \
         { \
             static_assert(std::has_unique_object_representations_v<type>); \
-            return FO_NAMESPACE hashing_ex::hash(&v, sizeof(v)); \
+            return FO_NAMESPACE hashing::detail::hash_bytes(&v, sizeof(v)); \
         } \
     }; \
     FO_BEGIN_NAMESPACE
@@ -745,7 +724,7 @@ FO_BEGIN_NAMESPACE
         using is_avalanching = void; \
         auto operator()(const type& v) const noexcept \
         { \
-            return FO_NAMESPACE hashing_ex::hash(__VA_ARGS__); \
+            return FO_NAMESPACE hashing::detail::hash_int(__VA_ARGS__); \
         } \
     }; \
     FO_BEGIN_NAMESPACE

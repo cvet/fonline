@@ -102,13 +102,14 @@ public:
     [[nodiscard]] virtual auto GetLiveBounds() const noexcept -> optional<ParticleBounds3D>;
     [[nodiscard]] virtual auto GetCpuUpdateDiagnostics() const noexcept -> CpuUpdateDiagnostics;
 
-    // Only an isolated, audited backend opts into an outer owner-prepared CPU batch.
+    // Only an isolated, audited backend opts into an outer owner-prepared CPU batch
     [[nodiscard]] virtual auto CanUpdateCpu() const noexcept -> bool;
     virtual void UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result);
     virtual void CommitCpuUpdate(const CpuUpdateDiagnostics& result) noexcept;
     virtual void RetireCpuUpdate() noexcept;
 
     virtual void RebaseWorldParticles(vec3 delta) noexcept;
+    virtual void SetExternalVelocity(vec3 velocity) = 0;
     virtual void Setup(const ParticleRuntimeSetup& setup) = 0;
     virtual auto Prewarm() -> float32_t = 0;
     virtual void Respawn(optional<int32_t> seed) = 0;

@@ -36,7 +36,7 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
 
-`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `DbSQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `DbSQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
+`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `SQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `SQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
 
 `GetMany(collection, ids)` reads several records of one collection through one backend `GetRecords()` request and returns documents aligned with the requested ids: a missing record produces an empty document and a repeated id repeats the same result. Each document follows the `Get()` contract, with pending commit operations overlaid; only a record committed during the batch read is fetched again. A commit stops being overlaid when its backend write completes and it leaves the pending queue. If that occurs after a read fetched the old record but before it checked the queue, the affected record is fetched again; unaffected records are not. `Get()` itself uses the same path for one id.
 
@@ -145,6 +145,10 @@ A backend without a byte representation throws `DataBaseException` in both direc
 - `_committedChangesLog`
 
 When operation logging is enabled, `DataBase.OpLogPath` must be non-empty. The configured path owns the pending log; the committed-progress path is derived by replacing `.oplog` with `-committed.oplog`. `InitializeOpLogs()` does not enforce that suffix, so keep the conventional `.oplog` name and verify that the derived path is distinct rather than relying on an arbitrary filename.
+
+Recovery requires the committed log to be an exact prefix of a nonempty pending log, and resumes at that prefix boundary. Once every command has durable progress, cleanup truncates and syncs the pending log **before** truncating the committed log. An empty pending log marks a retired generation: a surviving committed log is interrupted cleanup, not commands to replay. Startup and in-process reconnect finish that cleanup (syncing the empty pending log again first) before reusing the pending journal. A longer or mismatched progress log is still an error when pending commands remain. If truncation or sync fails in-process, the cleanup phase remains latched; failed-backend commits must finish it before appending new pending commands, so a new generation cannot inherit the previous progress prefix.
+
+This ordering keeps progress available if pending retirement fails or the process stops before it becomes durable. It does not automatically repair journals left by the old committed-first cleanup order: a nonempty pending log with missing progress may still need operator recovery from a consistent backup. Do not discard either journal to force startup. Before rolling back to a runtime that lacks retired-generation handling, let recovery finish and stop the server with both logs empty; otherwise that runtime rejects the progress-only cleanup state.
 
 Recovery/panic settings include:
 

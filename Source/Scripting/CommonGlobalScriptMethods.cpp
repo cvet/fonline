@@ -7,6 +7,7 @@
 #include "ConfigFile.h"
 #include "EngineBase.h"
 #include "Geometry.h"
+#include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "ScriptSystem.h"
 #include "TextPack.h"
@@ -281,6 +282,43 @@ FO_SCRIPT_API timespan Common_Game_GetModelAnimDuration(ptr<BaseEngine> engine, 
     return anim_it != model_anim_info.AnimationDurations.end() ? anim_it->second : timespan::zero;
 #else
     ignore_unused(engine, modelName, stateAnim, actionAnim);
+    return {};
+#endif
+}
+
+// Returns the cycle phases in [0,1] at which the baked clip of a model's state/action tuple reaches events of the given name, in playback order; empty when the metadata, tuple, event, or 3D support is unavailable
+///@ ExportMethod
+FO_SCRIPT_API vector<float32_t> Common_Game_GetModelAnimEventPhases(ptr<BaseEngine> engine, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, hstring eventName)
+{
+#if FO_ENABLE_3D
+    auto anim_info {engine->GetAnimationInfo(modelName)};
+
+    if (!anim_info) {
+        return {};
+    }
+
+    if (!anim_info->Model.has_value()) {
+        return {};
+    }
+
+    const ModelAnimationInfo& model_anim_info {*anim_info->Model};
+    auto events_it {model_anim_info.AnimationEvents.find({stateAnim, actionAnim})};
+
+    if (events_it == model_anim_info.AnimationEvents.end()) {
+        return {};
+    }
+
+    vector<float32_t> result {};
+
+    for (const ModelAnimationInfoEvent& event : events_it->second) {
+        if (event.Name == eventName) {
+            result.emplace_back(event.Phase);
+        }
+    }
+
+    return result;
+#else
+    ignore_unused(engine, modelName, stateAnim, actionAnim, eventName);
     return {};
 #endif
 }
@@ -563,6 +601,33 @@ FO_SCRIPT_API vector<ptr<ProtoItem>> Common_Game_GetProtoItems(ptr<BaseEngine> e
     }
 
     return MakeMutableScriptHandleVector<ProtoItem>(result);
+}
+
+// Returns the ascending sprite-geometry angles baked for a picture map resource, or empty when it has no geometry
+///@ ExportMethod
+FO_SCRIPT_API vector<int16_t> Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap)
+{
+    vector<int16_t> angles {};
+    auto geometry {engine->GetSpriteGeometry(picMap)};
+
+    if (geometry) {
+        angles.reserve(geometry->Angles.size());
+
+        for (const auto& angle : geometry->Angles) {
+            angles.emplace_back(angle.Angle);
+        }
+    }
+
+    return angles;
+}
+
+// Returns the baked sprite-geometry angle that serves the direction, or the direction itself when the picture map has no geometry
+///@ ExportMethod
+FO_SCRIPT_API mdir Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir)
+{
+    auto angle {ItemFootprint::GetAngle(*engine, picMap, dir)};
+
+    return angle ? mdir(numeric_cast<int32_t>(angle->Angle)) : dir;
 }
 
 // Returns the registered critter prototype for the supplied id; an unknown id throws and can be tested first with CheckProtoCritter

@@ -23,11 +23,14 @@ For the native Catch2 executable, generated targets, sanitizers, and coverage in
 
 Use boundary-based test selection and run narrow-first so the first failing
 layer gives a focused failure location. For a process smoke, declare a
-`ready_marker`, ordered `required_markers`, `forbidden_markers`, and one common
-deadline; always retain command lines, logs, exit reasons, and cleanup results.
+`ready_marker`, `required_markers` (each must appear in the process output;
+their order is not checked), `forbidden_markers`, and one common deadline;
+always retain command lines, logs, exit reasons, and cleanup results.
 The Engine owns this runner contract. The embedding project owns its script test
 registration API, fixture catalog, gameplay assertions, acceptance thresholds,
-accounts, databases, scenes, and release lanes.
+accounts, databases, scenes, and release lanes; the
+[Script Test Harness Pattern](../project/script-test-harness.md) gives it a
+copyable harness for both script backends that reports through this runner.
 
 ## Select the narrowest owning boundary
 
@@ -175,12 +178,12 @@ The Engine does not define a game's script test registration API, fixture catalo
 
 Likewise, project-specific orchestration frameworks are evidence inputs, not Engine APIs. Promote only a reusable primitive after it has Engine-owned implementation, deterministic tests, an independent guide, and a real public example.
 
-An AiControl or MCP adapter can supply semantic observations and actions inside a
-project smoke, but it does not replace the process runner's deadline, cleanup,
-marker, and report contract. Keep endpoint schemas and gameplay tools in the
-project; use [AiControl Protocol](../ai-control-protocol.md) only for the common
-wire envelope and command lifecycle. Never count the protocol-only Python sample
-as proof that a native FOnline client drained a command or that the game server
+The agent host or its MCP gateway can supply semantic observations and actions
+inside a project smoke, but it does not replace the process runner's deadline,
+cleanup, marker, and report contract. Keep tool vocabularies and gameplay tools
+in the project; use [Agent Protocol](../agent-protocol.md) only for the common
+wire protocol and operation lifecycle. Never count the protocol-only Python
+sample as proof that a FOnline application ran a tool or that the game server
 enforced normal authority.
 
 ## Source paths inspected

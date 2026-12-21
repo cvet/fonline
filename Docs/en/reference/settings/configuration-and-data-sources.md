@@ -21,7 +21,7 @@ Read this together with:
 - [Build Workflow](../../how-to/build/) for configure/build entry points.
 - [Baking Pipeline](../../explanation/content-pipeline/baking.md) for resource-pack production.
 - [Text and Localization](../../how-to/content/text-and-localization.md) for `Baking.BakeLanguages`, `Client.Language`, text-pack filename selection, and bake-time normalization.
-- [Font Formats And Text Layout](../../how-to/content/font-format.md) for font descriptor raw-copy selection, referenced image lookup, client binding, and project-owned slot policy.
+- [Font Formats And Text Layout](../../how-to/content/font-format.md) for font face raw-copy selection, the default font, client binding, and project-owned slot policy.
 - [Generated API and Metadata](../metadata/index.md) for generated settings and metadata inputs.
 - [Client Runtime](../../explanation/runtime/client.md), [Server Runtime](../../explanation/runtime/server.md), and [Tools](../tools/) for runtime/tool consumers.
 
@@ -75,6 +75,14 @@ Read this together with:
 - `CollectContent` preserves section content for consumers that need raw block text.
 - `SkipNestedSections` parses only anchor sections and skips nested (`/`-addressed) section bodies —
   cheap header enumeration on files with large nested payloads (map files).
+- `CollectEntries` also records every logical line of a kept section in file order;
+  `GetEntries()` returns these `ConfigFileEntry` records (`Section`, `Key`, `Value`, `Line`,
+  `Kind`) and throws unless the option is set. Unlike the key maps, entries keep every repeated
+  key and mark `key += value` as `AppendValue`. A line without a key and `=`, or a header without
+  `]` or with an empty name, is `Malformed`: its key is empty and its value is the whole trimmed
+  line. `Line` is the first physical line of a continued line; comment-only lines are not entries
+  and lines of skipped nested sections are dropped. Raw `.fotxt` text packs read their entries
+  this way, so a repeated key stays a variant.
 - Nested sections: a section name containing `/` is nested. `ConfigFile` recognizes only the
   syntax - names are stored **verbatim** and no prefix is ever resolved, so what a prefix means
   belongs to the consuming format. `GetOrderedSections()` exposes sections in file order, which is
@@ -97,8 +105,12 @@ Built-ins use `SETTING(type, Group, Name, default)` and
 `SETTING_GROUP(Group, virtual bases)` in `Settings.inc`; each group is a nested
 aggregate, so native code reads `settings.Network.ServerPort`, while config,
 command-line and runtime lookup use `Network.ServerPort`. A project `///@ Setting`
-also carries its full dotted name. Short names can repeat in different groups;
-a bare name is custom and is reported as `Unknown setting` by the config baker.
+also carries its full dotted name. Short names can repeat in different groups,
+so a bare name such as `ServerPort` does not resolve to `Network.ServerPort`.
+A name that is neither built-in nor a project `///@ Setting` becomes a string
+custom setting, readable through `GetCustomSetting`/`FindCustomSetting`; the
+config baker logs it as `Unknown setting <name> = <value>` without failing the
+bake and writes it only to the baked server profile.
 Managed `Settings.Group.Name` properties are get-only. Mutable live values belong
 to the owning API, such as `MapView::SetVisibleLayers`, `AudioManager::SetMusicVolume`
 or `Application::ScreenState`. The native `BakerTests::OverrideSetting` escape in
@@ -199,7 +211,10 @@ Do not document one embedding project's `.fomain` contents as universal engine b
 
 `Baking.BakeLanguages` is an ordered content contract, not an unordered locale
 allowlist: text baking uses the first value as the normalization base.
-`Client.Language` selects the initial client text pack. Exact `.fotxt`, `$Text`,
+`Client.Language` selects the initial client text pack. `Baking.ProtoTextPacks`
+maps each prototype type to its text pack as `Type:Pack`. Which raw entries are
+prototype texts and which written entries a pack leaves out is decided by the
+project's text baking rules in code, not by settings. Exact `.fotxt`, `$Text`,
 fallback, and runtime lookup behavior belongs to
 [Text and Localization](../../how-to/content/text-and-localization.md).
 
@@ -217,7 +232,7 @@ An empty generated assignment is a no-op and preserves the resolved value;
 the ordinary CLI pass also leaves it unchanged. These checks precede setting
 substitution and append parsing.
 
-The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey`) are logged as `Set <name> to ***`. This is not general credential protection: raw process arguments and setting values remain available, and other logs, settings UI, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
+The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey dbstorage`) are logged as `Set <name> to ***`. `Server.DbStorage` remains masked even if a project replaces the token list. This is not general credential protection: raw process arguments and setting values remain available, and other logs, settings UI, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
 
 `CommandLineArgs::IsOption()` recognizes a leading dash as an option only when the next character is a letter. Thus `--Render.Sleep -1` and other negative values remain values, not new option names. String settings preserve text as written, including Windows backslashes and quote characters; string-list settings split only at spaces and tabs. Numeric, boolean, and enum settings still parse their text. The `AnyData` escaped-string grammar belongs to properties, not settings (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
 
@@ -326,9 +341,9 @@ An entry is stored as one plain file named after the entry, with path separators
 
 ## Settings store
 
-`Source/Common/SettingsStorage.*` persists small per-user tool/editor preferences (ImGui window layout, view options, last selection) behind `GetString()`/`SetString()`, typed `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, `HasKey()`, and `Remove()`. It is scoped by an application name passed to the constructor so different tools never collide. The backend is platform-specific through a pimpl: on `FO_WINDOWS` the values are `REG_SZ` entries under `HKCU\Software\FOnline\<app_name>` (Win32 headers are confined to the `.cpp` behind `WIN32_LEAN_AND_MEAN` + `WinApiUndef.inc`, using the explicit `*A` registry entry points); on other platforms it is a per-application `CacheStorage` under `platform::get_user_data_base()/FOnline/<app_name>`. Every value is stored as a string (the typed accessors serialize through it), so both backends behave identically, and the multi-line ImGui `imgui.ini` blob round-trips verbatim. Persistence is **best-effort**: a backend failure is logged, never thrown, so a tool never dies because its settings could not be written. It differs from `CacheStorage` in intent (durable user preferences vs. regenerable cache artifacts) and, on Windows, in medium (registry vs. files).
+`Source/Common/SettingsStorage.*` persists small per-user tool/editor preferences (ImGui window layout, view options, last selection) behind `GetString()`/`SetString()`, typed `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, `HasKey()`, and `Remove()`. It is scoped by an application name passed to the constructor so different tools never collide. While unit tests run, the name gets a `.Tests` suffix (`<app_name>.Tests`), so a test run never overwrites what the tools of a developer saved. The backend is platform-specific through a pimpl: on `FO_WINDOWS` the values are `REG_SZ` entries under `HKCU\Software\FOnline\<app_name>` (Win32 headers are confined to the `.cpp` behind `WIN32_LEAN_AND_MEAN` + `WinApiUndef.inc`, using the explicit `*A` registry entry points); on other platforms it is a per-application `CacheStorage` under `platform::get_user_data_base()/FOnline/<app_name>`. Every value is stored as a string (the typed accessors serialize through it), so both backends behave identically, and the multi-line ImGui `imgui.ini` blob round-trips verbatim. Persistence is **best-effort**: a backend failure is logged, never thrown, so a tool never dies because its settings could not be written. It differs from `CacheStorage` in intent (durable user preferences vs. regenerable cache artifacts) and, on Windows, in medium (registry vs. files).
 
-Only the GUI tools reference it (Mapper `MapperEngine::_uiSettings`, migrated from the resource `Cache`; standalone AnimationViewer / ParticleViewer, each loading in its constructor and saving on shutdown). It lives in `CommonLib` for simplicity, but because the client and server reference no `SettingsStorage` symbol, the linker (`/OPT:REF` plus on-demand static-library inclusion) drops the object from the shipped client/server binaries — so the Windows registry calls never land where antivirus heuristics might flag them. ImGui's own `imgui.ini` autosave stays disabled (`Application.cpp`), so all layout persistence flows through this store.
+Only the GUI tools reference it (Mapper `MapperEngine::_uiSettings`, migrated from the resource `Cache`; standalone AnimationViewer / ParticleViewer / GeometryViewer, each loading in its constructor and saving on shutdown). It lives in `CommonLib` for simplicity, but because the client and server reference no `SettingsStorage` symbol, the linker (`/OPT:REF` plus on-demand static-library inclusion) drops the object from the shipped client/server binaries — so the Windows registry calls never land where antivirus heuristics might flag them. ImGui's own `imgui.ini` autosave stays disabled (`Application.cpp`), so all layout persistence flows through this store.
 
 ## Build and package routing
 
@@ -361,7 +376,7 @@ Related consumers are covered by resource, client, server, script, and baker tes
 - Raw disk operations: `Source/Essentials/DiskFileSystem.*`.
 - Runtime resource consumption: `Source/Client/ResourceManager.*` plus owning runtime docs.
 - Particle source selection, `.spark`/`.efkproj` compilation, and `.spk`/`.efk` runtime consumption: `Source/Tools/ParticleBaker.*`, `Source/Client/ParticleRuntime.*`, `Source/Client/VisualParticles.*`, and [Particle Format And Runtime](../../how-to/content/particle-format.md).
-- Font descriptor raw-copy selection and runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, and [Font Formats And Text Layout](../../how-to/content/font-format.md).
+- Font face raw-copy selection and runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, and [Font Formats And Text Layout](../../how-to/content/font-format.md).
 - Audio baking, sound indexing, Vorbis decoding, and client playback: `Baking.AudioVorbisQuality`, `Audio.SoundFileExtensions`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*`, and [Audio](../../how-to/content/audio.md).
 - Video raw-copy selection, exact-path loading, Ogg/Theora decode, fullscreen/embedded client playback, and memory ownership: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*`, and [Video](../../how-to/content/video.md).
 - Resource-pack generation: [Baking Pipeline](../../explanation/content-pipeline/baking.md) and `Source/Tools/*Baker.*`.
@@ -400,6 +415,16 @@ its client distribution in `<Common.ResourcesPath>/Client`; bootstrap never sear
 that child. Android retains the APK asset URI override through `Common.ResourcesPath`.
 Relative writable overlays follow the configured resource path; absolute install
 paths and APK URIs use `<UserWritablePath>/Resources`.
+
+A baked config has no directory of its own, so `GetEmbeddedConfigDir()` in
+`Source/Common/Settings.cpp` uses the directory of the running executable on
+Windows, Linux and macOS. `SetupInternalConfig()` and `SetupResourceConfig()`
+apply the embedded or Metadata profile with that directory: a relative
+`$TARGET_FILE{path}` reads `<executable directory>/<path>` whatever the working
+directory of a service or daemon is, and an absolute path is read as written.
+Android, iOS and Web have no usable executable directory and keep the working
+directory. Command-line values and the local-config cache have no config
+directory either and resolve relative paths from the working directory.
 
 ### Downloaded client configuration
 

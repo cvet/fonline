@@ -1,929 +1,1007 @@
-//      __________        ___               ______            _
-//     / ____/ __ \____  / (_)___  ___     / ____/___  ____ _(_)___  ___
-//    / /_  / / / / __ \/ / / __ \/ _ \   / __/ / __ \/ __ `/ / __ \/ _ `
-//   / __/ / /_/ / / / / / / / / /  __/  / /___/ / / / /_/ / / / / /  __/
-//  /_/    \____/_/ /_/_/_/_/ /_/\___/  /_____/_/ /_/\__, /_/_/ /_/\___/
-//                                                  /____/
 // FOnline Engine
-// https://fonline.ru
-// https://github.com/cvet/fonline
-//
-// MIT License
-//
-// Copyright (c) 2006 - 2026, Anton Tsvetinskiy aka cvet <aka.cvet@gmail.com>
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-//
+// SPDX-License-Identifier: MIT
 
 #include "Common.h"
 
-#include "Test_ClientEngineHelpers.h"
+#include "catch_amalgamated.hpp"
+
+#include "DataSource.h"
+#include "EngineBase.h"
+#include "EntityProtos.h"
+#include "FileSystem.h"
+#include "Geometry.h"
+#include "ItemFootprint.h"
+#include "MetadataRegistration.h"
+#include "SpriteGeometry.h"
+#include "Test_BakerHelpers.h"
 
 FO_BEGIN_NAMESPACE
 
-using namespace ClientEngineTests;
-
-TEST_CASE("SpriteGeometryBatchUsesClientWorkersAndPreservesQuads")
+static auto MoveRawHex(ipos32 raw_hex, int32_t dir) -> ipos32
 {
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeClientTestSettings();
-        BakerTests::OverrideSetting(settings.Client.Multithreading, true);
-        BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, 2);
-        BakerTests::OverrideSetting(settings.Client.MultithreadingHeadroomMinCores, 0);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
+    GeometryHelper::MoveHexByDirUnsafe(raw_hex, mdir(hdir(dir)));
 
-        if (!client->WorkSched.IsParallel()) {
-            SKIP("This platform does not start client workers");
-        }
-
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        frect32 texture_rect {0.125f, 0.25f, 0.5f, 0.375f};
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), texture_rect, vector<bool> {});
-        RecordingQuadEffect effect;
-        sprite->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-
-        uint64_t batches_before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        constexpr size_t sprite_count = 512;
-        ucolor color {26, 52, 78, 130};
-
-        for (size_t i = 0; i < sprite_count; i++) {
-            client->SprMngr.DrawSprite(sprite, {numeric_cast<int32_t>(i), 11}, color);
-        }
-
-        client->SprMngr.Flush();
-
-        CHECK(client->WorkSched.GetDiagnostics().ParallelBatches > batches_before);
-        REQUIRE(effect.Draws.size() == 1);
-        const RecordedQuadDraw& draw = effect.Draws.front();
-        REQUIRE(draw.Vertices.size() == sprite_count * 4);
-        REQUIRE(draw.Indices.size() == sprite_count * 6);
-
-        for (size_t i = 0; i < sprite_count; i++) {
-            size_t vertex = i * 4;
-            size_t index = i * 6;
-            float32_t x = numeric_cast<float32_t>(i);
-
-            CHECK(draw.Vertices[vertex + 0].PosX == x);
-            CHECK(draw.Vertices[vertex + 0].PosY == 18.0f);
-            CHECK(draw.Vertices[vertex + 1].PosX == x);
-            CHECK(draw.Vertices[vertex + 1].PosY == 11.0f);
-            CHECK(draw.Vertices[vertex + 2].PosX == x + 5.0f);
-            CHECK(draw.Vertices[vertex + 2].PosY == 11.0f);
-            CHECK(draw.Vertices[vertex + 3].PosX == x + 5.0f);
-            CHECK(draw.Vertices[vertex + 3].PosY == 18.0f);
-
-            CHECK(draw.Vertices[vertex + 0].TexU == 0.125f);
-            CHECK(draw.Vertices[vertex + 0].TexV == 0.625f);
-            CHECK(draw.Vertices[vertex + 1].TexU == 0.125f);
-            CHECK(draw.Vertices[vertex + 1].TexV == 0.25f);
-            CHECK(draw.Vertices[vertex + 2].TexU == 0.625f);
-            CHECK(draw.Vertices[vertex + 2].TexV == 0.25f);
-            CHECK(draw.Vertices[vertex + 3].TexU == 0.625f);
-            CHECK(draw.Vertices[vertex + 3].TexV == 0.625f);
-
-            for (size_t corner = 0; corner < 4; corner++) {
-                CHECK(draw.Vertices[vertex + corner].PosZ == 0.0f);
-                CHECK(draw.Vertices[vertex + corner].Color == color);
-                CHECK(draw.Vertices[vertex + corner].EggFlags[0] == 0.0f);
-                CHECK(draw.Vertices[vertex + corner].EggFlags[1] == 0.0f);
-            }
-
-            CHECK(draw.Indices[index + 0] == vertex + 0);
-            CHECK(draw.Indices[index + 1] == vertex + 1);
-            CHECK(draw.Indices[index + 2] == vertex + 3);
-            CHECK(draw.Indices[index + 3] == vertex + 1);
-            CHECK(draw.Indices[index + 4] == vertex + 2);
-            CHECK(draw.Indices[index + 5] == vertex + 3);
-        }
-    });
+    return raw_hex;
 }
 
-static void CheckSpriteVertex(const Vertex2D& actual, const Vertex2D& expected)
+static auto ToMapHex(ipos32 raw_hex) -> mpos
 {
-    CHECK(actual.PosX == Catch::Approx(expected.PosX));
-    CHECK(actual.PosY == Catch::Approx(expected.PosY));
-    CHECK(actual.PosZ == Catch::Approx(expected.PosZ));
-    CHECK(actual.Color == expected.Color);
-    CHECK(actual.TexU == Catch::Approx(expected.TexU));
-    CHECK(actual.TexV == Catch::Approx(expected.TexV));
-    CHECK(actual.EggFlags[0] == expected.EggFlags[0]);
-    CHECK(actual.EggFlags[1] == expected.EggFlags[1]);
+    return mpos {numeric_cast<mcoord_t>(raw_hex.x), numeric_cast<mcoord_t>(raw_hex.y)};
 }
 
-TEST_CASE("SpriteGeometryKernelPreservesQuadMeshAndIndependentRanges")
+static auto WalkMultihexLines(const_span<uint8_t> lines, mpos origin) -> unordered_set<mpos>
 {
-    ucolor left {10, 20, 30, 40};
-    ucolor right {110, 120, 130, 140};
-    SpriteMeshData mesh {{10, 20}, {2, 4}, {{0, 0}, {3, 6}, {6, 0}}, {2, 0, 1}};
-    PreparedSpriteGeometry quad {.DrawRect = {100, 200, 20, 40}, .TextureRect = {0.25f, 0.5f, 0.5f, 0.25f}, .ColorLeft = left, .ColorRight = right};
-    PreparedSpriteGeometry triangle = quad;
-    triangle.Mesh = &mesh;
-    triangle.FrameSize = {6, 6};
-    vector<PreparedSpriteGeometry> commands {quad, triangle};
-    Vertex2D sentinel {999, 998, 997, ucolor {1, 2, 3, 4}, 996, 995, {994, 993}};
-    vector<Vertex2D> direct(11, sentinel);
-    vector<Vertex2D> parallel(11, sentinel);
-    vector<vindex_t> direct_indices(13, 123);
-    vector<vindex_t> parallel_indices(13, 123);
-    const size_t offsets[] {1, 6};
-    const size_t index_offsets[] {1, 9};
-    auto write = [&](size_t index, span<Vertex2D> vertices, span<vindex_t> indices) { WritePreparedSpriteGeometry(commands[index], vertices.subspan(offsets[index], GetPreparedSpriteVertexCount(commands[index])), indices.subspan(index_offsets[index], GetPreparedSpriteIndexCount(commands[index])), offsets[index]); };
+    msize map_size {200, 200};
+    unordered_set<mpos> visited {};
+    GeometryHelper::ForEachMultihexLines(lines, origin, map_size, [&visited](mpos hex) { visited.emplace(hex); });
 
-    for (size_t i = 0; i < commands.size(); i++) {
-        write(i, direct, direct_indices);
+    return visited;
+}
+
+// Raw hexes reached by the lines from the origin, the origin included
+static auto WalkRawMultihexLines(const_span<uint8_t> lines, ipos32 origin) -> unordered_set<ipos32>
+{
+    unordered_set<ipos32> visited {origin};
+    ipos32 raw_hex {origin};
+
+    for (size_t i {0}; i + 1 < lines.size(); i += 2) {
+        for (int32_t step {0}; step < numeric_cast<int32_t>(lines[i + 1]); step++) {
+            raw_hex = MoveRawHex(raw_hex, numeric_cast<int32_t>(lines[i]));
+            visited.emplace(raw_hex);
+        }
     }
 
-    WorkScheduler scheduler {"GeometryTest", 2};
-    scheduler.RunBatch("GeometryRanges", commands.size(), 1, [&](size_t i) { write(i, parallel, parallel_indices); });
+    return visited;
+}
 
-    const Vertex2D expected[] {
-        {100, 240, 0, left, 0.25f, 0.75f, {}},
-        {100, 200, 0, left, 0.25f, 0.5f, {}},
-        {120, 200, 0, right, 0.75f, 0.5f, {}},
-        {120, 240, 0, right, 0.75f, 0.75f, {}},
-        {104, 208, 0, ucolor {30, 40, 50, 60}, 0.25f, 0.5f, {}},
-        {110, 220, 0, ucolor {60, 70, 80, 90}, 0.5f, 0.75f, {}},
-        {116, 208, 0, ucolor {90, 100, 110, 120}, 0.75f, 0.5f, {}},
+static auto MakeGeometryWithAngles(const vector<int16_t>& angles) -> SpriteGeometry
+{
+    SpriteGeometry geometry {};
+
+    for (int16_t angle : angles) {
+        geometry.Angles.push_back({.Angle = angle});
+    }
+
+    return geometry;
+}
+
+TEST_CASE("SpriteGeometryCell")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+
+    SECTION("CellAreaMatchesLatticeDensity")
+    {
+        // A lattice cell holds one site, so its area equals the area spanned by two adjacent neighbour steps
+        fpos32 east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 1))};
+        fpos32 south_east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 2))};
+        float32_t basis_area {std::abs(east.x * south_east.y - east.y * south_east.x)};
+        CHECK(SpriteGeometryHelper::GetPolygonArea(SpriteGeometryHelper::GetCellPolygon()) == Catch::Approx(basis_area).epsilon(0.001));
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            CHECK(basis_area == Catch::Approx(std::sqrt(3.0f) / 2.0f * w * w).epsilon(0.001));
+        }
+    }
+
+    SECTION("GroundPosOfOriginIsZeroAndEastIsOneHexStep")
+    {
+        fpos32 origin {SpriteGeometryHelper::GetHexGroundPos({0, 0})};
+        CHECK(origin.x == 0.0f);
+        CHECK(origin.y == 0.0f);
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            fpos32 east {SpriteGeometryHelper::GetHexGroundPos(MoveRawHex({0, 0}, 1))};
+            CHECK(east.x == Catch::Approx(w));
+            CHECK(east.y == Catch::Approx(0.0f).margin(0.001));
+        }
+    }
+
+    SECTION("PolygonAreaIsUnsignedAndShiftInvariant")
+    {
+        vector<fpos32> square {{0.0f, 0.0f}, {4.0f, 0.0f}, {4.0f, 3.0f}, {0.0f, 3.0f}};
+        vector<fpos32> reversed {{0.0f, 3.0f}, {4.0f, 3.0f}, {4.0f, 0.0f}, {0.0f, 0.0f}};
+        vector<fpos32> shifted {{10.0f, 20.0f}, {14.0f, 20.0f}, {14.0f, 23.0f}, {10.0f, 23.0f}};
+        CHECK(SpriteGeometryHelper::GetPolygonArea(square) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(reversed) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(shifted) == Catch::Approx(12.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea({}) == 0.0f);
+    }
+
+    SECTION("BoxBasePolygonIsRotatedClockwiseAndShifted")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {100.0f, 50.0f})};
+        REQUIRE(base.size() == 4);
+        CHECK(base[0].x == Catch::Approx(90.0f));
+        CHECK(base[0].y == Catch::Approx(45.0f));
+        CHECK(base[2].x == Catch::Approx(110.0f));
+        CHECK(base[2].y == Catch::Approx(55.0f));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(base) == Catch::Approx(200.0f));
+
+        // Clockwise on screen: the width axis (+X) turns toward +Z
+        vector<fpos32> rotated {SpriteGeometryHelper::GetBoxBasePolygon(box, 90, {})};
+        REQUIRE(rotated.size() == 4);
+        CHECK(rotated[0].x == Catch::Approx(5.0f).margin(0.001));
+        CHECK(rotated[0].y == Catch::Approx(-10.0f).margin(0.001));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(rotated) == Catch::Approx(200.0f));
+    }
+
+    SECTION("FullyCoveredCellIsOne")
+    {
+        SpriteGeometryBox box {.Width = 200.0f, .Depth = 200.0f, .Height = 10.0f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+        CHECK(SpriteGeometryHelper::GetCellCoverage(base, {0, 0}) == Catch::Approx(1.0f).epsilon(0.0001));
+    }
+
+    SECTION("DistantCellIsNotCovered")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 20.0f, .Height = 10.0f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+        CHECK(SpriteGeometryHelper::GetCellCoverage(base, {10, 10}) == 0.0f);
+    }
+
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        ipos32 east_hex {MoveRawHex({0, 0}, 1)};
+
+        SECTION("HalfOfEastNeighbourIsCovered")
+        {
+            SpriteGeometryBox box {.Width = 2.0f * w, .Depth = row_spacing, .Height = 10.0f};
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+            float32_t coverage {SpriteGeometryHelper::GetCellCoverage(base, east_hex)};
+            CHECK(coverage >= 0.40f);
+            CHECK(coverage <= 0.50f);
+        }
+
+        SECTION("RotationTurnsTheBoxAwayFromEastNeighbour")
+        {
+            SpriteGeometryBox box {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f};
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {}), east_hex) > 0.25f);
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 180, {}), east_hex) > 0.25f);
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 90, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+            CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(box, 270, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+        }
+
+        SECTION("ShiftMovesTheBoxOntoTheEastNeighbour")
+        {
+            SpriteGeometryBox box {.Width = w, .Depth = row_spacing, .Height = 10.0f};
+            vector<fpos32> centered {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {})};
+            vector<fpos32> shifted {SpriteGeometryHelper::GetBoxBasePolygon(box, 0, {w, 0.0f})};
+            CHECK(SpriteGeometryHelper::GetCellCoverage(shifted, east_hex) > SpriteGeometryHelper::GetCellCoverage(centered, east_hex));
+            CHECK(SpriteGeometryHelper::GetCellCoverage(shifted, {0, 0}) < SpriteGeometryHelper::GetCellCoverage(centered, {0, 0}));
+        }
+    }
+}
+
+TEST_CASE("SpriteGeometryEncodeMultihexLines")
+{
+    ipos32 origin {10, 10};
+
+    SECTION("StraightRun")
+    {
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 east_of_east {MoveRawHex(east, 1)};
+        vector<ipos32> hexes {origin, east, east_of_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 2});
+    }
+
+    SECTION("RunLongerThanOnePairIsSplit")
+    {
+        vector<ipos32> hexes {origin};
+        ipos32 cursor {origin};
+
+        for (int32_t i {0}; i < 300; i++) {
+            cursor = MoveRawHex(cursor, 1);
+            hexes.emplace_back(cursor);
+        }
+
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 255, 1, 45});
+    }
+
+    SECTION("BranchesStayInsideTheSet")
+    {
+        ipos32 north_east {MoveRawHex(origin, 0)};
+        ipos32 south_east {MoveRawHex(origin, 2)};
+        vector<ipos32> hexes {origin, north_east, south_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        unordered_set<mpos> visited {WalkMultihexLines(lines, ToMapHex(origin))};
+        unordered_set<mpos> expected {ToMapHex(north_east), ToMapHex(south_east)};
+        CHECK(visited == expected);
+    }
+
+    SECTION("TrailingReturnsAreDropped")
+    {
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 east_north_east {MoveRawHex(east, 0)};
+        vector<ipos32> hexes {origin, east, east_north_east};
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        CHECK(lines == vector<uint8_t> {1, 1, 0, 1});
+    }
+
+    SECTION("FilledAreaIsWalkedExactly")
+    {
+        vector<ipos32> hexes {origin};
+
+        for (size_t i {0}; i < hexes.size(); i++) {
+            for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+                ipos32 neighbour {MoveRawHex(hexes[i], dir)};
+
+                if (GeometryHelper::GetDistance(origin, neighbour) <= 2 && std::ranges::find(hexes, neighbour) == hexes.end()) {
+                    hexes.emplace_back(neighbour);
+                }
+            }
+        }
+
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            CHECK(hexes.size() == 19);
+        }
+
+        vector<uint8_t> lines {SpriteGeometryHelper::EncodeMultihexLines(hexes, origin)};
+        unordered_set<mpos> visited {WalkMultihexLines(lines, ToMapHex(origin))};
+        unordered_set<mpos> expected {};
+
+        for (const ipos32& hex : hexes) {
+            if (hex != origin) {
+                expected.emplace(ToMapHex(hex));
+            }
+        }
+
+        CHECK(visited == expected);
+        CHECK(lines.size() % 2 == 0);
+    }
+
+    SECTION("OriginOnlyIsEmpty")
+    {
+        vector<ipos32> hexes {origin};
+        CHECK(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin).empty());
+    }
+
+    SECTION("DisconnectedSetThrows")
+    {
+        ipos32 east_of_east {MoveRawHex(MoveRawHex(origin, 1), 1)};
+        vector<ipos32> hexes {origin, east_of_east};
+        CHECK_THROWS_AS(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin), VerificationException);
+        CHECK_THROWS_WITH(SpriteGeometryHelper::EncodeMultihexLines(hexes, origin), Catch::Matchers::ContainsSubstring("Multihex footprint is not connected"));
+    }
+}
+
+TEST_CASE("SpriteGeometryComputeAngle")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+
+    SECTION("SmallObjectStaysOnTheOrigin")
+    {
+        SpriteGeometryBox small_box {.Width = 8.0f, .Depth = 8.0f, .Height = 8.0f};
+        SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(small_box, 0, 55)};
+        CHECK(a.Angle == 0);
+        CHECK(a.MultihexLines.empty());
+        CHECK(a.GroundShift.x == 0.0f);
+        CHECK(a.GroundShift.y == 0.0f);
+        CHECK(a.ScreenShift == ipos32 {0, 0});
+        CHECK(a.StripCuts.empty());
+        CHECK(a.StripHexes == vector<int32_t> {0});
+    }
+
+    SECTION("InvalidInputThrows")
+    {
+        SpriteGeometryBox box {.Width = w, .Depth = w, .Height = 10.0f};
+        SpriteGeometryBox flat_box {.Width = w, .Depth = 0.0f, .Height = 10.0f};
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 0), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 101), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, -1, 50), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 360, 50), VerificationException);
+        CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(flat_box, 0, 50), VerificationException);
+    }
+
+    SECTION("LongBoxFootprintMatchesBruteForce")
+    {
+        // Reference claims every hex of a wide raw square at the chosen shift, far beyond any search bound
+        constexpr int32_t reference_radius {60};
+        constexpr int32_t coverage_percent {50};
+
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        SpriteGeometryBox long_box {.Width = 12.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox longer_box {.Width = 24.0f * w, .Depth = 2.0f * row_spacing, .Height = 20.0f};
+        SpriteGeometryBox longest_box {.Width = 40.0f * w, .Depth = 2.0f * row_spacing, .Height = 20.0f};
+
+        for (const SpriteGeometryBox& box : {long_box, longer_box, longest_box}) {
+            for (int16_t angle : {int16_t {0}, int16_t {30}}) {
+                SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(box, angle, coverage_percent)};
+                vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, angle, a.GroundShift)};
+                unordered_set<ipos32> expected {ipos32 {}};
+
+                for (int32_t y {-reference_radius}; y <= reference_radius; y++) {
+                    for (int32_t x {-reference_radius}; x <= reference_radius; x++) {
+                        if (SpriteGeometryHelper::GetCellCoverage(base, {x, y}) >= numeric_cast<float32_t>(coverage_percent) / 100.0f) {
+                            expected.emplace(ipos32 {x, y});
+                        }
+                    }
+                }
+
+                CHECK(expected.size() > 1);
+                CHECK(WalkRawMultihexLines(a.MultihexLines, {}) == expected);
+            }
+        }
+    }
+
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+        float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+
+        SECTION("TwoHexBenchShiftsToTheEastEdge")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 0, 55)};
+            CHECK(a.MultihexLines == vector<uint8_t> {1, 1});
+            CHECK(a.GroundShift.x == Catch::Approx(w / 2.0f));
+            CHECK(a.GroundShift.y == Catch::Approx(0.0f).margin(0.001));
+            CHECK(a.ScreenShift == ipos32 {half_width, 0});
+            CHECK(a.StripCuts == vector<int32_t> {half_width});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("RotationBy60TurnsTheFootprintToSouthEast")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 60, 55)};
+            CHECK(a.Angle == 60);
+            CHECK(a.MultihexLines == vector<uint8_t> {2, 1});
+            CHECK(a.GroundShift.x == Catch::Approx(w / 4.0f));
+            CHECK(a.GroundShift.y == Catch::Approx(row_spacing / 2.0f));
+            CHECK(a.ScreenShift == ipos32 {GameSettings::MAP_HEX_WIDTH / 4, GameSettings::MAP_HEX_LINE_HEIGHT / 2});
+            CHECK(a.StripCuts == vector<int32_t> {0});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("HalfTurnOfASymmetricBoxKeepsTheFootprint")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 180, 55)};
+            CHECK(a.MultihexLines == vector<uint8_t> {1, 1});
+            CHECK(a.StripCuts == vector<int32_t> {half_width});
+            CHECK(a.StripHexes == vector<int32_t> {0, 1});
+        }
+
+        SECTION("HighThresholdLeavesOnlyTheOrigin")
+        {
+            SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(bench, 0, 95)};
+            CHECK(a.MultihexLines.empty());
+            CHECK(a.StripCuts.empty());
+            CHECK(a.StripHexes == vector<int32_t> {0});
+        }
+
+        SECTION("StripsIndexTheFootprintWalkAtEveryAngle")
+        {
+            SpriteGeometryBox wide_box {.Width = 3.0f * w, .Depth = 2.0f * row_spacing, .Height = 40.0f};
+
+            for (const SpriteGeometryBox& box : {bench, wide_box}) {
+                for (int32_t angle {0}; angle < 360; angle += 15) {
+                    SpriteGeometryAngle a {SpriteGeometryHelper::ComputeAngle(box, numeric_cast<int16_t>(angle), 50)};
+                    int32_t hex_count {numeric_cast<int32_t>(WalkMultihexLines(a.MultihexLines, ToMapHex({100, 100})).size()) + 1};
+                    CHECK(a.Angle == angle);
+                    REQUIRE(a.StripHexes.size() == a.StripCuts.size() + 1);
+
+                    for (size_t i {0}; i < a.StripHexes.size(); i++) {
+                        CHECK(a.StripHexes[i] >= 0);
+                        CHECK(a.StripHexes[i] < hex_count);
+
+                        if (i != 0) {
+                            CHECK(a.StripHexes[i] != a.StripHexes[i - 1]);
+                            CHECK(a.StripCuts[i - 1] % half_width == 0);
+                        }
+                        if (i > 1) {
+                            CHECK(a.StripCuts[i - 1] > a.StripCuts[i - 2]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("SpriteGeometryBoxYaw")
+{
+    float32_t w {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};
+    float32_t row_spacing {numeric_cast<float32_t>(GameSettings::MAP_HEX_LINE_HEIGHT) / std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+
+    auto check_same_placement {[](const SpriteGeometryAngle& actual, const SpriteGeometryAngle& expected) {
+        CHECK(actual.GroundShift.x == expected.GroundShift.x);
+        CHECK(actual.GroundShift.y == expected.GroundShift.y);
+        CHECK(actual.ScreenShift == expected.ScreenShift);
+        CHECK(actual.MultihexLines == expected.MultihexLines);
+        CHECK(actual.StripCuts == expected.StripCuts);
+        CHECK(actual.StripHexes == expected.StripHexes);
+    }};
+
+    SECTION("DefaultYawKeepsTheBaseExactly")
+    {
+        SpriteGeometryBox box {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+        CHECK(box.Yaw == 0.0f);
+
+        for (int16_t angle : {int16_t {0}, int16_t {30}, int16_t {90}, int16_t {211}, int16_t {359}}) {
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(box, angle, {3.0f, -2.0f})};
+            vector<fpos32> same {SpriteGeometryHelper::GetBoxBasePolygon(SpriteGeometryBox {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 0.0f}, angle, {3.0f, -2.0f})};
+            REQUIRE(base.size() == same.size());
+
+            for (size_t i {0}; i < base.size(); i++) {
+                CHECK(base[i].x == same[i].x);
+                CHECK(base[i].y == same[i].y);
+            }
+        }
+    }
+
+    SECTION("YawAddsToTheAngleOfTheBasePolygon")
+    {
+        SpriteGeometryBox plain {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f};
+        SpriteGeometryBox yawed {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 40.0f};
+
+        for (int16_t angle : {int16_t {0}, int16_t {30}, int16_t {90}, int16_t {200}, int16_t {319}}) {
+            vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(yawed, angle, {3.0f, -2.0f})};
+            vector<fpos32> expected {SpriteGeometryHelper::GetBoxBasePolygon(plain, numeric_cast<int16_t>(angle + 40), {3.0f, -2.0f})};
+            REQUIRE(base.size() == expected.size());
+
+            for (size_t i {0}; i < base.size(); i++) {
+                CHECK(base[i].x == expected[i].x);
+                CHECK(base[i].y == expected[i].y);
+            }
+        }
+
+        // A turn past a full circle lands on the same corners
+        vector<fpos32> wrapped {SpriteGeometryHelper::GetBoxBasePolygon(yawed, 350, {})};
+        vector<fpos32> turned {SpriteGeometryHelper::GetBoxBasePolygon(plain, 30, {})};
+        REQUIRE(wrapped.size() == turned.size());
+
+        for (size_t i {0}; i < wrapped.size(); i++) {
+            CHECK(wrapped[i].x == Catch::Approx(turned[i].x).margin(0.001));
+            CHECK(wrapped[i].y == Catch::Approx(turned[i].y).margin(0.001));
+        }
+    }
+
+    SECTION("FractionalYawRotatesByExactlyThatManyDegrees")
+    {
+        SpriteGeometryBox yawed {.Width = 20.0f, .Depth = 10.0f, .Height = 5.0f, .Yaw = 22.5f};
+        vector<fpos32> base {SpriteGeometryHelper::GetBoxBasePolygon(yawed, 0, {})};
+        REQUIRE(base.size() == 4);
+
+        float32_t angle_rad {22.5f * DEG_TO_RAD_FLOAT};
+        CHECK(base[0].x == Catch::Approx(-10.0f * std::cos(angle_rad) + 5.0f * std::sin(angle_rad)).margin(0.001));
+        CHECK(base[0].y == Catch::Approx(-10.0f * std::sin(angle_rad) - 5.0f * std::cos(angle_rad)).margin(0.001));
+        CHECK(SpriteGeometryHelper::GetPolygonArea(base) == Catch::Approx(200.0f));
+    }
+
+    SECTION("YawedBoxPlacesLikeTheUnyawedBoxAtTheSumAngle")
+    {
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox wide {.Width = 3.0f * w, .Depth = 2.0f * row_spacing, .Height = 40.0f};
+
+        for (const SpriteGeometryBox& plain : {bench, wide}) {
+            for (int32_t yaw : {15, 40, 60, 125}) {
+                SpriteGeometryBox yawed {plain};
+                yawed.Yaw = numeric_cast<float32_t>(yaw);
+
+                for (int32_t angle {0}; angle + yaw < 360; angle += 30) {
+                    CAPTURE(yaw, angle);
+                    SpriteGeometryAngle actual {SpriteGeometryHelper::ComputeAngle(yawed, numeric_cast<int16_t>(angle), 50)};
+                    SpriteGeometryAngle expected {SpriteGeometryHelper::ComputeAngle(plain, numeric_cast<int16_t>(angle + yaw), 50)};
+
+                    CHECK(actual.Angle == angle);
+                    check_same_placement(actual, expected);
+                }
+            }
+        }
+    }
+
+    SECTION("YawOfAHalfTurnKeepsASymmetricBoxFootprint")
+    {
+        SpriteGeometryBox bench {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f};
+        SpriteGeometryBox turned {.Width = 2.0f * w, .Depth = row_spacing, .Height = 20.0f, .Yaw = 180.0f};
+
+        check_same_placement(SpriteGeometryHelper::ComputeAngle(turned, 0, 55), SpriteGeometryHelper::ComputeAngle(bench, 180, 55));
+    }
+
+    SECTION("YawMovesTheCoverageOfAHex")
+    {
+        // A long box along X reaches the east neighbour; a quarter turn of yaw takes it away, as a quarter turn of the angle does
+        ipos32 east_hex {MoveRawHex(ipos32 {}, 1)};
+        SpriteGeometryBox long_box {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f};
+        SpriteGeometryBox yawed {.Width = 200.0f, .Depth = 10.0f, .Height = 10.0f, .Yaw = 90.0f};
+
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(long_box, 0, {}), east_hex) > 0.25f);
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(yawed, 0, {}), east_hex) == Catch::Approx(0.0f).margin(0.0001));
+        CHECK(SpriteGeometryHelper::GetCellCoverage(SpriteGeometryHelper::GetBoxBasePolygon(yawed, 90, {}), east_hex) > 0.25f);
+    }
+
+    SECTION("InvalidYawThrows")
+    {
+        SpriteGeometryBox box {.Width = w, .Depth = w, .Height = 10.0f};
+
+        for (float32_t yaw : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -1.0f, 360.0f}) {
+            CAPTURE(yaw);
+            box.Yaw = yaw;
+            CHECK_THROWS_AS(SpriteGeometryHelper::ComputeAngle(box, 0, 50), VerificationException);
+        }
+    }
+
+    SECTION("NormalizeBoxYawFoldsIntoTheCanonicalRange")
+    {
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(0.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-0.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(44.0f) == 44.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(359.5f) == 359.5f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(360.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(390.0f) == 30.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-30.0f) == 330.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-360.0f) == 0.0f);
+        CHECK(SpriteGeometryHelper::NormalizeBoxYaw(-725.0f) == 355.0f);
+
+        // A tiny negative yaw rounds to a full turn in float, which is not canonical
+        float32_t tiny {SpriteGeometryHelper::NormalizeBoxYaw(-1.0e-9f)};
+        CHECK(tiny >= 0.0f);
+        CHECK(tiny < 360.0f);
+    }
+
+    SECTION("GetBoxErrorFollowsTheBakerBoxRules")
+    {
+        constexpr float32_t nan {std::numeric_limits<float32_t>::quiet_NaN()};
+        constexpr float32_t inf {std::numeric_limits<float32_t>::infinity()};
+
+        CHECK(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, 0.0f}).empty());
+        CHECK(SpriteGeometryHelper::GetBoxError({0.5f, 0.5f, 0.5f, 725.0f}).empty());
+        CHECK(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, -30.0f}).empty());
+
+        // Sizes are positive and finite, as ReadBox requires of a fofrm GeometryBox
+        for (float32_t bad : {0.0f, -1.0f, nan, inf, -inf}) {
+            CAPTURE(bad);
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({bad, 28.0f, 20.0f, 0.0f}).empty());
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, bad, 20.0f, 0.0f}).empty());
+            CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, bad, 0.0f}).empty());
+        }
+
+        // Only a finite yaw can be folded into the canonical range
+        CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, nan}).empty());
+        CHECK_FALSE(SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, inf}).empty());
+        CHECK(string {SpriteGeometryHelper::GetBoxError({0.0f, 28.0f, 20.0f, 0.0f})}.contains("width"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 0.0f, 20.0f, 0.0f})}.contains("depth"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 0.0f, 0.0f})}.contains("height"));
+        CHECK(string {SpriteGeometryHelper::GetBoxError({64.0f, 28.0f, 20.0f, nan})}.contains("yaw"));
+    }
+}
+
+TEST_CASE("SpriteGeometrySelectPlacement")
+{
+    SpriteGeometryBox box {.Width = 64.0f, .Depth = 28.0f, .Height = 20.0f};
+
+    auto make_placement {[](float32_t iou, float32_t margin, float32_t shift_length) { return SpriteGeometryPlacement {.Shift = {shift_length, 0.0f}, .ShiftLength = shift_length, .Hexes = {ipos32 {}}, .Iou = iou, .Margin = margin}; }};
+
+    SECTION("NoConnectedPlacementThrows")
+    {
+        CHECK_THROWS_AS(SpriteGeometryHelper::SelectPlacement(box, 30, {}), GenericException);
+        CHECK_THROWS_WITH(SpriteGeometryHelper::SelectPlacement(box, 30, {}), Catch::Matchers::ContainsSubstring("Sprite geometry footprint is not connected at any placement"));
+    }
+
+    SECTION("NearBestValuesTieAgainstTheBestOnly")
+    {
+        // The first two tie by IoU and the last two too, yet the last one is clearly below the best;
+        // a pairwise running comparison would end on the last one through the chain of ties
+        vector<SpriteGeometryPlacement> placements {make_placement(0.50016f, 0.1f, 0.0f), make_placement(0.50008f, 0.5f, 0.0f), make_placement(0.50000f, 0.9f, 0.0f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, placements) == 1);
+    }
+
+    SECTION("ShorterShiftThenCandidateOrderBreakTheTie")
+    {
+        vector<SpriteGeometryPlacement> placements {make_placement(0.5f, 0.2f, 2.0f), make_placement(0.5f, 0.2f, 1.0f), make_placement(0.5f, 0.2f, 1.0005f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, placements) == 1);
+
+        vector<SpriteGeometryPlacement> tied {make_placement(0.5f, 0.2f, 1.0005f), make_placement(0.5f, 0.2f, 1.0f)};
+        CHECK(SpriteGeometryHelper::SelectPlacement(box, 0, tied) == 0);
+    }
+}
+
+TEST_CASE("SpriteGeometryResolveAngleIndex")
+{
+    SpriteGeometry geometry {MakeGeometryWithAngles({30, 90, 150, 210, 270, 330})};
+
+    SECTION("TieTakesTheSmallerAngle")
+    {
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(0)) == 0);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(60)) == 0);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(180)) == 2);
+    }
+
+    SECTION("NearestWins")
+    {
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(100)) == 1);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(359)) == 5);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(-30)) == 5);
+        CHECK(SpriteGeometryHelper::ResolveAngleIndex(geometry, mdir(390)) == 0);
+    }
+
+    SECTION("SingleAngleAlwaysWins")
+    {
+        SpriteGeometry single {MakeGeometryWithAngles({120})};
+
+        for (int32_t angle {0}; angle < 360; angle += 10) {
+            CHECK(SpriteGeometryHelper::ResolveAngleIndex(single, mdir(angle)) == 0);
+        }
+    }
+
+    SECTION("NoAnglesThrows")
+    {
+        SpriteGeometry empty {};
+        CHECK_THROWS_AS(SpriteGeometryHelper::ResolveAngleIndex(empty, mdir(0)), VerificationException);
+    }
+}
+
+namespace
+{
+    class FootprintTestEngine final : public EngineMetadata
+    {
+    public:
+        explicit FootprintTestEngine(const FileSystem& resources) :
+            EngineMetadata([this] { RegisterServerStubMetadata(this, nullptr); })
+        {
+            RegisterSpriteGeometry(resources);
+        }
     };
-
-    for (size_t i = 0; i < 4; i++) {
-        CheckSpriteVertex(direct[1 + i], expected[i]);
-    }
-
-    for (size_t i = 0; i < 3; i++) {
-        CheckSpriteVertex(direct[6 + i], expected[4 + i]);
-    }
-
-    for (size_t i = 0; i < direct.size(); i++) {
-        CheckSpriteVertex(parallel[i], direct[i]);
-    }
-
-    for (size_t index : {size_t {0}, size_t {5}, size_t {9}, size_t {10}}) {
-        CheckSpriteVertex(direct[index], sentinel);
-    }
-
-    CHECK(direct_indices == vector<vindex_t> {123, 1, 2, 4, 2, 3, 4, 123, 123, 8, 6, 7, 123});
-    CHECK(parallel_indices == direct_indices);
 }
 
-TEST_CASE("SpriteGeometryKernelValidatesBeforeWritingAndHandlesEmptyMeshes")
+static auto MakeFootprintIndex(const vector<pair<string, vector<pair<int16_t, vector<uint8_t>>>>>& sprites) -> FileSystem
 {
-    PreparedSpriteGeometry geometry {.DrawRect = {0, 0, 4, 8}, .ColorLeft = ucolor {5, 6, 7, 8}, .ColorRight = ucolor {5, 6, 7, 8}};
-    vector<Vertex2D> vertices(4, Vertex2D {.PosX = 99});
-    vector<vindex_t> indices(6, 42);
-    size_t max_index = std::numeric_limits<vindex_t>::max();
+    vector<SpriteGeometryFileEntry> entries {};
 
-    WritePreparedSpriteGeometry(geometry, vertices, indices, max_index - 3);
-    CHECK(indices == vector<vindex_t> {numeric_cast<vindex_t>(max_index - 3), numeric_cast<vindex_t>(max_index - 2), numeric_cast<vindex_t>(max_index), numeric_cast<vindex_t>(max_index - 2), numeric_cast<vindex_t>(max_index - 1), numeric_cast<vindex_t>(max_index)});
-    vertices.assign(4, Vertex2D {.PosX = 99});
-    indices.assign(6, 42);
+    for (const auto& [resource_path, angles] : sprites) {
+        SpriteGeometryFileEntry entry {};
+        entry.SourcePath = resource_path;
+        entry.ResourcePath = resource_path;
+        entry.Geometry.Box = {10.0f, 10.0f, 10.0f};
+        entry.Geometry.FootprintCoverage = 50;
 
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, vertices, indices, max_index - 2));
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, span<Vertex2D> {vertices}.first(3), indices, 0));
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, vertices, span<vindex_t> {indices}.first(5), 0));
+        for (const auto& [angle, lines] : angles) {
+            SpriteGeometryAngle geometry_angle {};
+            geometry_angle.Angle = angle;
+            geometry_angle.MultihexLines = lines;
+            geometry_angle.StripHexes = {0};
+            entry.Geometry.Angles.emplace_back(std::move(geometry_angle));
+        }
 
-    SpriteMeshData invalid {{4, 8}, {}, {{0, 0}, {4, 8}, {4, 0}}, {0, 3, 1}};
-    geometry.Mesh = &invalid;
-    geometry.FrameSize = {4, 8};
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, span<Vertex2D> {vertices}.first(3), span<vindex_t> {indices}.first(3), 0));
-    invalid.Indices = {0, 2, 1};
-    geometry.FrameSize = {};
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, span<Vertex2D> {vertices}.first(3), span<vindex_t> {indices}.first(3), 0));
-
-    geometry.FrameSize = {4, 8};
-    invalid.SourceOffset.x = std::numeric_limits<int32_t>::max();
-    CHECK_THROWS(WritePreparedSpriteGeometry(geometry, span<Vertex2D> {vertices}.first(3), span<vindex_t> {indices}.first(3), 0));
-
-    for (const auto& vertex : vertices) {
-        CHECK(vertex.PosX == 99);
+        entries.emplace_back(std::move(entry));
     }
 
-    CHECK(indices == vector<vindex_t>(6, 42));
-    SpriteMeshData empty;
-    geometry.Mesh = &empty;
-    CHECK(GetPreparedSpriteVertexCount(geometry) == 0);
-    CHECK(GetPreparedSpriteIndexCount(geometry) == 0);
-    CHECK_NOTHROW(WritePreparedSpriteGeometry(geometry, {}, {}, max_index));
+    auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("FootprintGeometry")};
+    source->AddFile(strex("{}/FootprintPack.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), SpriteGeometryHelper::WriteFile(entries));
+
+    FileSystem resources {};
+    resources.AddCustomSource(std::move(source));
+
+    return resources;
 }
 
-TEST_CASE("SpriteGeometryKernelTransformsRotationFlatteningDepthAndBothEggs")
+// Reference walk: the footprint registration order of Map::SetItem
+static auto WalkReferenceFootprint(mpos origin, const_span<uint8_t> lines, const vector<mpos>& mesh, msize map_size) -> vector<mpos>
 {
-    PreparedSpriteGeometry geometry {
-        .DrawRect = {10, 20, 4, 8},
-        .TextureRect = {0.25f, 0.5f, 0.5f, 0.25f},
-        .ColorLeft = ucolor {10, 20, 30, 40},
-        .ColorRight = ucolor {110, 120, 130, 140},
-        .Transform = {.MapSprite = true, .ProjectionY = 100, .ProjectionZ = 50, .Rotate = true, .Center = {12, 24}, .CosAngle = 0, .SinAngle = 1, .YScale = 0.5f, .Standing = true, .SceneRootY = 26, .DepthSlope = 2, .EggFlags = {1, 1}},
-    };
-    vector<Vertex2D> vertices(4);
-    vector<vindex_t> indices(6);
-    WritePreparedSpriteGeometry(geometry, vertices, indices, 0);
-    const Vertex2D expected[] {
-        {8, 23, 56, ucolor {10, 20, 30, 40}, 0.25f, 0.75f, {1, 1}},
-        {16, 23, 56, ucolor {10, 20, 30, 40}, 0.25f, 0.5f, {1, 1}},
-        {16, 25, 52, ucolor {110, 120, 130, 140}, 0.75f, 0.5f, {1, 1}},
-        {8, 25, 52, ucolor {110, 120, 130, 140}, 0.75f, 0.75f, {1, 1}},
-    };
+    vector<mpos> hexes {origin};
 
-    for (size_t i = 0; i < 4; i++) {
-        CheckSpriteVertex(vertices[i], expected[i]);
+    auto add_unique {[&hexes](mpos hex) {
+        if (std::ranges::find(hexes, hex) == hexes.end()) {
+            hexes.emplace_back(hex);
+        }
+    }};
+
+    GeometryHelper::ForEachMultihexLines(lines, origin, map_size, add_unique);
+
+    for (auto mesh_hex : mesh) {
+        if (mesh_hex != origin && map_size.is_valid_pos(mesh_hex)) {
+            add_unique(mesh_hex);
+            GeometryHelper::ForEachMultihexLines(lines, mesh_hex, map_size, add_unique);
+        }
     }
 
-    geometry.Transform.Standing = false;
-    geometry.Transform.Rotate = false;
-    geometry.Transform.EggFlags[1] = 0;
-    WritePreparedSpriteGeometry(geometry, vertices, indices, 0);
-    CHECK(vertices[0].PosX == 10);
-    CHECK(vertices[0].PosY == 28);
+    return hexes;
+}
 
-    for (const auto& vertex : vertices) {
-        CHECK(vertex.PosZ == 50);
-        CHECK(vertex.EggFlags[0] == 1);
-        CHECK(vertex.EggFlags[1] == 0);
+TEST_CASE("ItemFootprint")
+{
+    msize map_size {200, 200};
+    mpos origin {10, 10};
+
+    FileSystem resources {MakeFootprintIndex({{"gfx/crate.fofrm", {{0, {1, 1}}, {60, {2, 1}}}}})};
+    FootprintTestEngine meta {resources};
+    auto item_registrar {meta.GetPropertyRegistrar("Item")};
+    REQUIRE(static_cast<bool>(item_registrar));
+
+    auto make_proto {[&](string_view pic_map, const vector<uint8_t>& lines, const vector<mpos>& mesh) {
+        auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+        proto->SetPicMap(meta.Hashes.to_hashed_string(pic_map));
+        proto->SetMultihexLines(lines);
+        proto->SetMultihexMesh(mesh);
+
+        return proto;
+    }};
+
+    SECTION("GeometryLinesFollowDir")
+    {
+        auto proto_ptr {make_proto("gfx/crate.fofrm", {}, {})};
+        auto& proto {*proto_ptr};
+
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(0)) == vector<uint8_t> {1, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(50)) == vector<uint8_t> {2, 1});
+
+        auto angle {ItemFootprint::GetAngle(meta, proto.GetPicMap(), mdir(50))};
+        REQUIRE(static_cast<bool>(angle));
+        CHECK(angle->Angle == 60);
+
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {1, 1}, {}, map_size));
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(50), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {2, 1}, {}, map_size));
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size).size() == 2);
+    }
+
+    SECTION("PrototypeLinesOverrideGeometry")
+    {
+        auto proto_ptr {make_proto("gfx/crate.fofrm", {5, 1}, {})};
+        auto& proto {*proto_ptr};
+
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(0)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(50)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetLines(meta, proto, mdir(200)) == vector<uint8_t> {5, 1});
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(50), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {5, 1}, {}, map_size));
+    }
+
+    SECTION("LegacySpriteUsesItsLines")
+    {
+        auto legacy_ptr {make_proto("gfx/legacy.fofrm", {3, 2}, {})};
+        auto& legacy {*legacy_ptr};
+        auto bare_ptr {make_proto("gfx/legacy.fofrm", {}, {})};
+        auto& bare {*bare_ptr};
+
+        CHECK_FALSE(static_cast<bool>(ItemFootprint::GetAngle(meta, legacy.GetPicMap(), mdir(0))));
+        CHECK(ItemFootprint::GetLines(meta, legacy, mdir(90)) == vector<uint8_t> {3, 2});
+        CHECK(ItemFootprint::GetHexes(meta, legacy, origin, mdir(90), map_size) == WalkReferenceFootprint(origin, vector<uint8_t> {3, 2}, {}, map_size));
+        CHECK(ItemFootprint::GetLines(meta, bare, mdir(90)).empty());
+        CHECK(ItemFootprint::GetHexes(meta, bare, origin, mdir(90), map_size) == vector<mpos> {origin});
+    }
+
+    SECTION("HexesSkipOutsideMap")
+    {
+        vector<uint8_t> all_directions {0, 1, 1, 1, 2, 1, 3, 1, 4, 1, 5, 1};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", all_directions, {})};
+        auto& proto {*proto_ptr};
+        mpos corner {0, 0};
+
+        vector<mpos> hexes {};
+        REQUIRE_NOTHROW(hexes = ItemFootprint::GetHexes(meta, proto, corner, mdir(0), map_size));
+
+        CHECK(hexes == WalkReferenceFootprint(corner, all_directions, {}, map_size));
+        CHECK(hexes.front() == corner);
+        CHECK(hexes.size() > 1);
+        CHECK(hexes.size() < 7);
+
+        for (auto hex : hexes) {
+            CHECK(map_size.is_valid_pos(hex));
+        }
+    }
+
+    SECTION("MeshCellsAddLines")
+    {
+        vector<mpos> mesh {{12, 10}, {15, 13}};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", {0, 1}, mesh)};
+        auto& proto {*proto_ptr};
+        auto expected {WalkReferenceFootprint(origin, vector<uint8_t> {0, 1}, mesh, map_size)};
+
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == expected);
+
+        // Regression anchor for the Map::SetItem order: origin, its line, then each mesh cell followed by its line
+        vector<mpos> literal_expected {{10, 10}, {9, 10}, {12, 10}, {11, 10}, {15, 13}, {14, 12}};
+        CHECK(expected == literal_expected);
+        CHECK(ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size) == literal_expected);
+
+        vector<pair<mpos, ItemFootprintSource>> visits {};
+        ItemFootprint::ForEachHex(meta, proto, origin, mdir(0), map_size, [&visits](mpos hex, ItemFootprintSource source) { visits.emplace_back(hex, source); });
+
+        REQUIRE(visits.size() == expected.size());
+        CHECK(visits.front().second == ItemFootprintSource::Origin);
+
+        for (size_t i {0}; i < visits.size(); i++) {
+            CHECK(visits[i].first == expected[i]);
+        }
+
+        CHECK(visits[1].second == ItemFootprintSource::Lines);
+        CHECK(visits[2].first == mesh[0]);
+        CHECK(visits[2].second == ItemFootprintSource::Mesh);
+        CHECK(visits[3].second == ItemFootprintSource::Lines);
+    }
+
+    SECTION("MeshSkipsOriginDuplicatesAndOutsideCells")
+    {
+        auto first_line_hex {ToMapHex(MoveRawHex(ipos32 {origin.x, origin.y}, 0))};
+        vector<mpos> mesh {origin, first_line_hex, {250, 250}, {12, 10}, {12, 10}};
+        auto proto_ptr {make_proto("gfx/legacy.fofrm", {0, 1}, mesh)};
+        auto& proto {*proto_ptr};
+        auto expected {WalkReferenceFootprint(origin, vector<uint8_t> {0, 1}, mesh, map_size)};
+
+        auto hexes {ItemFootprint::GetHexes(meta, proto, origin, mdir(0), map_size)};
+        CHECK(hexes == expected);
+
+        unordered_set<mpos> unique_hexes {hexes.begin(), hexes.end()};
+        CHECK(unique_hexes.size() == hexes.size());
+        CHECK_FALSE(unique_hexes.contains(mpos {250, 250}));
     }
 }
 
-static auto MakeGeometrySettings(bool parallel) -> GlobalSettings
+// Index of bench sprites whose angles are computed by the baker algorithm, so the strips are real
+static auto MakeBenchStripIndex(const vector<SpriteGeometryFileEntry>& entries) -> FileSystem
 {
-    auto settings = MakeClientTestSettings();
-    BakerTests::OverrideSetting(settings.Client.Multithreading, parallel);
-    BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, 2);
-    BakerTests::OverrideSetting(settings.Client.MultithreadingHeadroomMinCores, 0);
-    return settings;
+    auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("StripGeometry")};
+    source->AddFile(strex("{}/StripPack.foinfo", SPRITE_GEOMETRY_DIRECTORY).str(), SpriteGeometryHelper::WriteFile(entries));
+
+    FileSystem resources {};
+    resources.AddCustomSource(std::move(source));
+
+    return resources;
 }
 
-TEST_CASE("SpriteGeometryGlyphsUseWorkersAndPreserveColorPositionsAndOrder")
+TEST_CASE("SpriteGeometryGetWalkOrder")
 {
-    bool parallel = GENERATE(false, true);
+    vector<uint8_t> lines {1, 1, 2, 1, 1, 1};
 
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        auto client = MakeClientEngine(settings, MakeClientTestResources(MakeUnitTestFontResources()));
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::OneImage, false, false, 1.0f);
-        RecordingQuadEffect effect;
-        client->FontMngr.SetFontEffect(FontType::Default, &effect);
-        auto clear_effect = scope_exit([&client]() noexcept { client->FontMngr.SetFontEffect(FontType::Default, nullptr); });
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        ucolor color {26, 52, 78, 130};
-        string text(512, 'A');
-        client->FontMngr.DrawText({10, 20, 4000, 30}, text, color, {});
-        client->SprMngr.Flush();
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 2048);
-        REQUIRE(effect.Draws[0].Indices.size() == 3072);
+    SECTION("OriginIsFirstAndRepeatedHexesAreSkipped")
+    {
+        ipos32 origin {7, 9};
+        vector<ipos32> walk {SpriteGeometryHelper::GetWalkOrder(lines, origin)};
+        ipos32 east {MoveRawHex(origin, 1)};
+        ipos32 south_east {MoveRawHex(east, 2)};
 
-        for (size_t i = 0; i < 512; i++) {
-            float32_t x = 9 + numeric_cast<float32_t>(i * 5);
-            const auto& v = effect.Draws[0].Vertices;
-            CHECK(v[i * 4].PosX == x);
-            CHECK(v[i * 4].PosY == 27);
-            CHECK(v[i * 4 + 1].PosY == 19);
-            CHECK(v[i * 4 + 2].PosX == x + 6);
-            CHECK(v[i * 4 + 3].PosY == 27);
+        REQUIRE(walk.size() == 4);
+        CHECK(walk[0] == origin);
+        CHECK(walk[1] == east);
+        CHECK(walk[2] == south_east);
+        CHECK(walk[3] == MoveRawHex(south_east, 1));
+        CHECK(SpriteGeometryHelper::GetWalkOrder({}, origin) == vector<ipos32> {origin});
+        CHECK(SpriteGeometryHelper::GetWalkOrder(vector<uint8_t> {1, 1, 4, 1}, origin) == vector<ipos32> {origin, east});
+    }
+}
 
-            for (size_t corner = 0; corner < 4; corner++) {
-                CHECK(v[i * 4 + corner].Color == color);
-                CHECK(v[i * 4 + corner].PosZ == 0);
-                CHECK(v[i * 4 + corner].EggFlags[0] == 0);
-                CHECK(v[i * 4 + corner].EggFlags[1] == 0);
+TEST_CASE("ItemFootprintStrips")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        constexpr int32_t half_width {GameSettings::MAP_HEX_WIDTH / 2};
+        constexpr int32_t open_left {std::numeric_limits<int32_t>::min()};
+        constexpr int32_t open_right {std::numeric_limits<int32_t>::max()};
+
+        msize map_size {200, 200};
+        mpos origin {10, 10};
+
+        FileSystem resources {MakeBenchStripIndex({BakerTests::MakeStripSpriteGeometryEntry("gfx/bench.fofrm", 2.0f, {0, 60}), BakerTests::MakeStripSpriteGeometryEntry("gfx/long.fofrm", 3.0f, {0})})};
+        FootprintTestEngine meta {resources};
+        auto item_registrar {meta.GetPropertyRegistrar("Item")};
+        REQUIRE(static_cast<bool>(item_registrar));
+
+        hstring bench {meta.Hashes.to_hashed_string("gfx/bench.fofrm")};
+        hstring long_bench {meta.Hashes.to_hashed_string("gfx/long.fofrm")};
+        hstring legacy {meta.Hashes.to_hashed_string("gfx/legacy.fofrm")};
+        ipos32 raw_origin {numeric_cast<int32_t>(origin.x), numeric_cast<int32_t>(origin.y)};
+        mpos east {ToMapHex(MoveRawHex(raw_origin, 1))};
+        mpos south_east {ToMapHex(MoveRawHex(raw_origin, 2))};
+
+        SECTION("BenchAtAngleZeroSplitsAtTheHalfHexWidth")
+        {
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, origin, mdir(0), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == origin);
+            CHECK(strips[0].Left == open_left);
+            CHECK(strips[0].Right == half_width);
+            CHECK(strips[1].Hex == east);
+            CHECK(strips[1].Left == half_width);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("BenchAtSixtyDegreesSplitsAtTheHexCentre")
+        {
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, origin, mdir(60), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == origin);
+            CHECK(strips[0].Left == open_left);
+            CHECK(strips[0].Right == 0);
+            CHECK(strips[1].Hex == south_east);
+            CHECK(strips[1].Left == 0);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("StripHexOutsideTheMapBecomesTheOrigin")
+        {
+            mpos edge {0, 10};
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, bench, edge, mdir(0), map_size)};
+
+            REQUIRE(strips.size() == 2);
+            CHECK(strips[0].Hex == edge);
+            CHECK(strips[1].Hex == edge);
+            CHECK(strips[1].Left == half_width);
+            CHECK(strips[1].Right == open_right);
+        }
+
+        SECTION("FirstStripMayBeAnotherHexThanTheOrigin")
+        {
+            // A three-hex bench centred on the origin reaches a hex left of it, which fronts the leftmost column
+            auto angle {ItemFootprint::GetAngle(meta, long_bench, mdir(0))};
+            REQUIRE(static_cast<bool>(angle));
+            REQUIRE(angle->StripHexes.size() >= 2);
+            REQUIRE(angle->StripHexes.front() != 0);
+
+            vector<ItemStrip> strips {ItemFootprint::GetStrips(meta, long_bench, origin, mdir(0), map_size)};
+            REQUIRE(strips.size() == angle->StripHexes.size());
+            CHECK(strips.front().Hex != origin);
+            CHECK(strips.front().Left == open_left);
+            CHECK(strips.back().Right == open_right);
+
+            vector<ipos32> walk {SpriteGeometryHelper::GetWalkOrder(angle->MultihexLines, raw_origin)};
+
+            for (size_t i {0}; i < strips.size(); i++) {
+                CHECK(strips[i].Hex == ToMapHex(walk[numeric_cast<size_t>(angle->StripHexes[i])]));
+
+                if (i + 1 < strips.size()) {
+                    CHECK(strips[i].Right == strips[i + 1].Left);
+                    CHECK(strips[i].Left < strips[i].Right);
+                }
             }
 
-            const Vertex2D expected[] {
-                {x, 27, 0, color, 0, 4.0f / 9.0f, {}},
-                {x, 19, 0, color, 0, 0, {}},
-                {x + 6, 19, 0, color, 1.0f / 3.0f, 0, {}},
-                {x + 6, 27, 0, color, 1.0f / 3.0f, 4.0f / 9.0f, {}},
-            };
-            const size_t local_indices[] {0, 1, 3, 1, 2, 3};
-
-            for (size_t corner = 0; corner < 4; corner++) {
-                CheckSpriteVertex(v[i * 4 + corner], expected[corner]);
-            }
-
-            for (size_t index = 0; index < 6; index++) {
-                CHECK(effect.Draws[0].Indices[i * 6 + index] == i * 4 + local_indices[index]);
-            }
+            auto origin_strip {std::ranges::find_if(strips, [origin](const ItemStrip& strip) { return strip.Hex == origin; })};
+            REQUIRE(origin_strip != strips.end());
+            CHECK(origin_strip->Left < 0);
+            CHECK(origin_strip->Right > 0);
         }
 
-        CHECK((client->WorkSched.GetDiagnostics().ParallelBatches > before) == client->WorkSched.IsParallel());
-    });
-}
-
-TEST_CASE("SpriteGeometryRegionAndMeshSnapshotsSurviveOwnerRelease")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {6, 6});
-        ignore_unused(atlas_pos);
-        SpriteMeshData mesh {{10, 20}, {2, 4}, {{0, 0}, {3, 6}, {6, 0}}, {2, 0, 1}};
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {6, 6}, ipos32 {}, atlas, std::move(allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)});
-        RecordingQuadEffect effect;
-        sprite->SetDrawEffect(&effect);
-        client->SprMngr.DrawSpriteSizeExt(sprite, {100, 200}, {20, 40}, false, false, true, ucolor {20, 40, 60, 80});
-        REQUIRE(client->SprMngr.DrawSpriteRegion(sprite, {0.1f, 0.1f}, {0.5f, 0.4f}, {10, 20}, {40, 60}, ucolor {10, 20, 30, 40}));
-        sprite->SetDrawEffect(nullptr);
-        sprite.reset();
-        client->SprMngr.Flush();
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 7);
-        REQUIRE(effect.Draws[0].Indices.size() == 9);
-        const auto& vertices = effect.Draws[0].Vertices;
-        CheckSpriteVertex(vertices[0], {104, 208, 0, ucolor {20, 40, 60, 80}, 0.25f, 0.5f, {}});
-        CheckSpriteVertex(vertices[1], {110, 220, 0, ucolor {20, 40, 60, 80}, 0.5f, 0.75f, {}});
-        CheckSpriteVertex(vertices[2], {116, 208, 0, ucolor {20, 40, 60, 80}, 0.75f, 0.5f, {}});
-        CheckSpriteVertex(vertices[3], {20, 80, 0, ucolor {10, 20, 30, 40}, 0.25f, 2.0f / 3.0f, {}});
-        CheckSpriteVertex(vertices[4], {20, 40, 0, ucolor {10, 20, 30, 40}, 0.25f, 0.5f, {}});
-        CheckSpriteVertex(vertices[5], {50, 40, 0, ucolor {10, 20, 30, 40}, 0.5f, 0.5f, {}});
-        CheckSpriteVertex(vertices[6], {50, 80, 0, ucolor {10, 20, 30, 40}, 0.5f, 2.0f / 3.0f, {}});
-        CHECK(effect.Draws[0].Indices == vector<vindex_t> {2, 0, 1, 3, 4, 6, 4, 5, 6});
-    });
-}
-
-TEST_CASE("SpriteGeometrySheetCapturesTheSelectedFrameBeforeDrain")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings, MakeClientTestResources({{"Sheet.png", BakerTests::MakeMultiFrameBakedSprite(4, 2, 2, 40)}}));
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto sprite = client->ResMngr.LoadSprite("Sheet.png", AtlasType::IfaceSprites);
-        auto sheet = sprite.dyn_cast<SpriteSheet>();
-        REQUIRE(sheet);
-        sheet->SetPhase(0);
-        auto first = sheet->GetCurrentSprite().dyn_cast<const AtlasSprite>();
-        REQUIRE(first);
-        frect32 first_uv = first->GetAtlasRect();
-        RecordingQuadEffect effect;
-        sheet->SetDrawEffect(&effect);
-        client->SprMngr.DrawSprite(sheet, {10, 20}, ucolor {1, 2, 3, 4});
-        sheet->SetPhase(1);
-        auto second = sheet->GetCurrentSprite().dyn_cast<const AtlasSprite>();
-        REQUIRE(second);
-        frect32 second_uv = second->GetAtlasRect();
-        REQUIRE(first_uv != second_uv);
-        client->SprMngr.DrawSprite(sheet, {30, 40}, ucolor {5, 6, 7, 8});
-        sheet->SetDrawEffect(nullptr);
-        sheet.reset();
-        sprite.reset();
-        client->SprMngr.Flush();
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 8);
-        const auto& vertices = effect.Draws[0].Vertices;
-        CheckSpriteVertex(vertices[1], {10, 20, 0, ucolor {1, 2, 3, 4}, first_uv.x, first_uv.y, {}});
-        CheckSpriteVertex(vertices[5], {30, 40, 0, ucolor {5, 6, 7, 8}, second_uv.x, second_uv.y, {}});
-    });
-}
-
-class GeometryReadingSprite final : public Sprite
-{
-public:
-    GeometryReadingSprite(ptr<SpriteManager> manager, ptr<const Sprite> delegate) :
-        Sprite(manager, delegate->GetSize(), {}),
-        _delegate {delegate}
-    {
-    }
-
-    [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override { return _delegate->GetBatchTexture(); }
-    auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
-    {
-        ObservedVertex = buffer->Vertices[0];
-        ObservedIndex = buffer->Indices[2];
-        return _delegate->FillData(buffer, pos, colors);
-    }
-
-    mutable Vertex2D ObservedVertex {};
-    mutable vindex_t ObservedIndex {};
-
-private:
-    ptr<const Sprite> _delegate;
-};
-
-TEST_CASE("SpriteGeometryUnsupportedSpriteAndAbortAreCompletionBoundaries")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {});
-        RecordingQuadEffect effect;
-        sprite->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        GeometryReadingSprite external {&client->SprMngr, sprite};
-        external.SetDrawEffect(&effect);
-        client->SprMngr.DrawSprite(sprite, {10, 20}, ucolor {1, 2, 3, 4});
-        client->SprMngr.DrawSprite(&external, {30, 40}, ucolor {5, 6, 7, 8});
-        CheckSpriteVertex(external.ObservedVertex, {10, 27, 0, ucolor {1, 2, 3, 4}, 0.25f, 0.75f, {}});
-        CHECK(external.ObservedIndex == 3);
-        client->SprMngr.DrawSprite(sprite, {90, 100}, ucolor {13, 14, 15, 16});
-        client->SprMngr.AbortScene();
-        client->SprMngr.Flush();
-        CHECK(effect.Draws.empty());
-        client->SprMngr.DrawSprite(sprite, {70, 80}, ucolor {9, 10, 11, 12});
-        client->SprMngr.Flush();
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 4);
-        CheckSpriteVertex(effect.Draws[0].Vertices[1], {70, 80, 0, ucolor {9, 10, 11, 12}, 0.25f, 0.5f, {}});
-    });
-}
-
-TEST_CASE("SpriteGeometryFailedWorkerBatchDrainsAndDiscardsBeforePublication")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        SpriteMeshData mesh {{5, 7}, {}, {{0, 0}, {5, 7}, {5, 0}}, {0, 9, 1}};
-        auto invalid = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {}, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)});
-        RecordingQuadEffect effect;
-        invalid->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&invalid]() noexcept { invalid->SetDrawEffect(nullptr); });
-
-        if (!client->WorkSched.IsParallel()) {
-            SKIP("This platform does not start client workers");
+        SECTION("NoGeometryGivesNoStrips")
+        {
+            CHECK(ItemFootprint::GetStrips(meta, legacy, origin, mdir(0), map_size).empty());
         }
 
-        for (size_t i = 0; i < 128; i++) {
-            client->SprMngr.DrawSprite(invalid, {}, ucolor {1, 2, 3, 4});
+        SECTION("SingleStripAngleGivesNoStrips")
+        {
+            // A sprite whose angle claims only the origin hex has nothing to split
+            FileSystem single_resources {MakeFootprintIndex({{"gfx/single.fofrm", {{0, {}}}}})};
+            FootprintTestEngine single_meta {single_resources};
+
+            CHECK(ItemFootprint::GetStrips(single_meta, single_meta.Hashes.to_hashed_string("gfx/single.fofrm"), origin, mdir(0), map_size).empty());
         }
 
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        CHECK_THROWS(client->SprMngr.Flush());
-        CHECK(client->WorkSched.GetDiagnostics().ParallelBatches == before + 1);
-        CHECK(effect.Draws.empty());
-        CHECK_NOTHROW(client->SprMngr.Flush());
-        auto valid = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, nullptr, frect32 {}, vector<bool> {});
-        valid->SetDrawEffect(&effect);
-        auto clear_valid_effect = scope_exit([&valid]() noexcept { valid->SetDrawEffect(nullptr); });
-        client->SprMngr.DrawSprite(valid, {10, 20}, ucolor {1, 2, 3, 4});
-        client->SprMngr.Flush();
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 4);
-        CHECK(effect.Draws[0].Indices == vector<vindex_t> {0, 1, 3, 1, 2, 3});
-    });
-}
+        SECTION("OnlyStandingItemsAreCut")
+        {
+            auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+            proto->SetPicMap(bench);
 
-TEST_CASE("SpriteGeometryZeroVertexIndexedMeshRejectsAtFirstFlushAndReleasesItsOwner")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
+            CHECK(ItemFootprint::IsCutIntoStrips(*proto));
 
-        if (!client->WorkSched.IsParallel()) {
-            SKIP("This platform does not start client workers");
+            proto->SetIsTile(true);
+            CHECK_FALSE(ItemFootprint::IsCutIntoStrips(*proto));
+
+            proto->SetIsTile(false);
+            proto->SetDrawFlatten(true);
+            CHECK_FALSE(ItemFootprint::IsCutIntoStrips(*proto));
+
+            proto->SetDrawFlatten(false);
+            CHECK(ItemFootprint::IsCutIntoStrips(*proto));
         }
 
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        SpriteMeshData mesh {{5, 7}, {}, {}, {0}};
-        auto invalid = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {}, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)});
-        weak_ptr<const SpriteMeshData> mesh_owner {invalid->PrepareGeometry({}, {})->MeshOwner};
+        SECTION("ItemMultihexLinesDoNotChangeTheStrips")
+        {
+            auto proto {safe_alloc::make_refcounted<ProtoItem>(meta.Hashes.to_hashed_string("FootprintItem"), item_registrar)};
+            proto->SetPicMap(bench);
 
-        RecordingQuadEffect effect;
-        invalid->SetDrawEffect(&effect);
-        client->SprMngr.DrawSprite(invalid, {}, ucolor {1, 2, 3, 4});
-        invalid->SetDrawEffect(nullptr);
-        invalid.reset();
-        REQUIRE(mesh_owner.use_count() > 0);
+            vector<ItemStrip> without_override {ItemFootprint::GetStrips(meta, proto->GetPicMap(), origin, mdir(0), map_size)};
+            proto->SetMultihexLines(vector<uint8_t> {5, 1});
+            vector<ItemStrip> with_override {ItemFootprint::GetStrips(meta, proto->GetPicMap(), origin, mdir(0), map_size)};
 
-        CHECK_THROWS_WITH(client->SprMngr.Flush(), Catch::Matchers::ContainsSubstring("Prepared sprite vertex range exceeds the index type"));
-        CHECK(effect.Draws.empty());
-        CHECK(mesh_owner.use_count() == 0);
-        CHECK_NOTHROW(client->SprMngr.Flush());
+            CHECK(ItemFootprint::GetLines(meta, *proto, mdir(0)) == vector<uint8_t> {5, 1});
+            REQUIRE(with_override.size() == without_override.size());
 
-        auto valid = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, nullptr, frect32 {}, vector<bool> {});
-        valid->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&valid]() noexcept { valid->SetDrawEffect(nullptr); });
-
-        CHECK_NOTHROW(client->SprMngr.DrawSprite(valid, {10, 20}, ucolor {1, 2, 3, 4}));
-        CHECK_NOTHROW(client->SprMngr.Flush());
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 4);
-        CHECK(effect.Draws[0].StartIndex == 0);
-        CHECK(effect.Draws[0].IndicesToDraw == optional<size_t> {6});
-        CHECK(effect.Draws[0].Indices == vector<vindex_t> {0, 1, 3, 1, 2, 3});
-        CheckSpriteVertex(effect.Draws[0].Vertices[1], {10, 20, 0, ucolor {1, 2, 3, 4}, 0, 0, {}});
-    });
-}
-
-class GeometryEggDataSprite final : public Sprite
-{
-public:
-    GeometryEggDataSprite(ptr<SpriteManager> manager, ptr<const Sprite> delegate) :
-        Sprite(manager, delegate->GetSize(), {}),
-        _delegate {delegate}
-    {
-    }
-
-    [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override { return _delegate->GetBatchTexture(); }
-
-    auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
-    {
-        size_t start_vertex = buffer->VertCount;
-        size_t index_count = _delegate->FillData(buffer, pos, colors);
-        REQUIRE(buffer->VertCount == start_vertex + 4);
-
-        const fpos32 flags[] {{0.25f, 0.5f}, {0.75f, 1.25f}, {1.5f, 1.75f}, {2.25f, 2.5f}};
-
-        for (size_t corner = 0; corner < 4; corner++) {
-            auto& vertex = buffer->Vertices[start_vertex + corner];
-            vertex.EggFlags[0] = flags[corner].x;
-            vertex.EggFlags[1] = flags[corner].y;
-        }
-
-        return index_count;
-    }
-
-private:
-    ptr<const Sprite> _delegate;
-};
-
-TEST_CASE("SpriteGeometryMapPreservesExternalEggDataUnlessAnEggApplies")
-{
-    bool parallel = GENERATE(false, true);
-    uint8_t egg_case = GENERATE(uint8_t {0}, uint8_t {1}, uint8_t {2}, uint8_t {3}, uint8_t {4});
-    INFO("parallel=" << parallel << ", egg_case=" << numeric_cast<uint32_t>(egg_case));
-
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {4, 8});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {4, 8}, ipos32 {}, atlas, std::move(allocation), frect32 {}, vector<bool> {});
-        auto external = safe_alloc::make_shared<GeometryEggDataSprite>(&client->SprMngr, sprite);
-
-        RecordingQuadEffect effect;
-        MapSpriteList sprites;
-        ipos32 screen_offset {40, 60};
-        EggAppearenceType appearance = egg_case == 1 ? EggAppearenceType::None : EggAppearenceType::Always;
-
-        for (size_t index = 0; index < 128; index++) {
-            auto map_sprite = sprites.AddSprite(DrawOrderType::Item, {0, 0}, {}, &screen_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0);
-            map_sprite->SetEggAppearence(appearance);
-        }
-
-        auto external_map_sprite = sprites.AddSprite(DrawOrderType::Item, {0, 0}, {}, &screen_offset, external, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0);
-        external_map_sprite->SetEggAppearence(appearance);
-        client->SprMngr.SetEgg(TransparentEggSlot::Primary, {0, 0}, {40, 60}, {20, 30}, egg_case == 3 ? TransparentEggTarget::Structure : TransparentEggTarget::AnyOccluder);
-        client->SprMngr.SetEgg(TransparentEggSlot::Secondary, {0, 0}, {40, 60}, {20, 30}, egg_case == 2 ? TransparentEggTarget::Structure : TransparentEggTarget::AnyOccluder);
-
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        client->SprMngr.DrawSprites(sprites, {0, 0, 100, 100}, 0, egg_case != 0, DrawOrderType::Item, DrawOrderType::Item, ucolor {26, 52, 78, 130}, &effect);
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 129 * 4);
-        REQUIRE(effect.Draws[0].Indices.size() == 129 * 6);
-
-        float32_t primary = egg_case == 2 || egg_case == 4 ? 1.0f : 0.0f;
-        float32_t secondary = egg_case == 3 || egg_case == 4 ? 1.0f : 0.0f;
-        const fpos32 original_flags[] {{0.25f, 0.5f}, {0.75f, 1.25f}, {1.5f, 1.75f}, {2.25f, 2.5f}};
-
-        for (size_t corner = 0; corner < 4; corner++) {
-            CHECK(effect.Draws[0].Vertices[corner].EggFlags[0] == primary);
-            CHECK(effect.Draws[0].Vertices[corner].EggFlags[1] == secondary);
-
-            const auto& vertex = effect.Draws[0].Vertices[128 * 4 + corner];
-            CHECK(vertex.EggFlags[0] == (egg_case < 2 ? original_flags[corner].x : primary));
-            CHECK(vertex.EggFlags[1] == (egg_case < 2 ? original_flags[corner].y : secondary));
-        }
-
-        CHECK((client->WorkSched.GetDiagnostics().ParallelBatches > before) == client->WorkSched.IsParallel());
-    });
-}
-
-TEST_CASE("SpriteGeometryMapDrawCapturesAlphaRotationDepthAndTwoEggs")
-{
-    bool parallel = GENERATE(false, true);
-
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        BakerTests::OverrideSetting(settings.Geometry.MapCameraAngle, 60.0f);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {4, 8});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {4, 8}, ipos32 {}, atlas, std::move(allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {});
-        RecordingQuadEffect effect;
-        sprite->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        MapSpriteList sprites;
-        ipos32 screen_offset {40, 60};
-        uint8_t alpha = 130;
-
-        for (size_t i = 0; i < 128; i++) {
-            auto map_sprite = sprites.AddSprite(DrawOrderType::Item, {0, 0}, {}, &screen_offset, sprite, nullptr, nullptr, nullptr, &alpha, nullptr, nullptr, 0);
-            map_sprite->SetAngle(90);
-            map_sprite->SetMapProjected(true);
-            map_sprite->SetEggAppearence(EggAppearenceType::Always);
-            map_sprite->SetEggStructure(true);
-        }
-
-        client->SprMngr.SetEgg(TransparentEggSlot::Primary, {0, 0}, {40, 60}, {20, 30}, TransparentEggTarget::AnyOccluder);
-        client->SprMngr.SetEgg(TransparentEggSlot::Secondary, {0, 0}, {40, 60}, {20, 30}, TransparentEggTarget::Structure);
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        client->SprMngr.DrawSprites(sprites, {0, 0, 100, 100}, 0, true, DrawOrderType::Item, DrawOrderType::Item, ucolor {26, 52, 78, 255}, &effect);
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 512);
-        REQUIRE(effect.Draws[0].Indices.size() == 768);
-        float32_t depth_slope = std::tan(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT);
-        const Vertex2D expected[] {
-            {36, 55, 5 * depth_slope, ucolor {26, 52, 78, 130}, 0.25f, 0.75f, {1, 1}},
-            {44, 55, 5 * depth_slope, ucolor {26, 52, 78, 130}, 0.25f, 0.5f, {1, 1}},
-            {44, 57, 3 * depth_slope, ucolor {26, 52, 78, 130}, 0.75f, 0.5f, {1, 1}},
-            {36, 57, 3 * depth_slope, ucolor {26, 52, 78, 130}, 0.75f, 0.75f, {1, 1}},
-        };
-
-        for (size_t i = 0; i < 128; i++) {
-            for (size_t corner = 0; corner < 4; corner++) {
-                CheckSpriteVertex(effect.Draws[0].Vertices[i * 4 + corner], expected[corner]);
+            for (size_t i {0}; i < with_override.size(); i++) {
+                CHECK(with_override[i].Hex == without_override[i].Hex);
+                CHECK(with_override[i].Left == without_override[i].Left);
+                CHECK(with_override[i].Right == without_override[i].Right);
             }
         }
-
-        CHECK((client->WorkSched.GetDiagnostics().ParallelBatches > before) == client->WorkSched.IsParallel());
-    });
-}
-
-TEST_CASE("SpriteGeometryPreservesEffectScissorAndRenderTargetBoundaries")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {}, vector<bool> {});
-        RecordingQuadEffect first;
-        RecordingQuadEffect second;
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        sprite->SetDrawEffect(&first);
-        client->SprMngr.DrawSprite(sprite, {10, 0}, ucolor {1, 2, 3, 4});
-        sprite->SetDrawEffect(&second);
-        client->SprMngr.DrawSprite(sprite, {20, 0}, ucolor {1, 2, 3, 4});
-        client->SprMngr.PushScissor({0, 0, 100, 100});
-        REQUIRE(first.Draws.size() == 1);
-        REQUIRE(second.Draws.size() == 1);
-        CHECK(first.Draws[0].StartIndex == 0);
-        CHECK(second.Draws[0].StartIndex == 6);
-        CHECK(first.Draws[0].IndicesToDraw == optional<size_t> {6});
-        CHECK(second.Draws[0].IndicesToDraw == optional<size_t> {6});
-        CHECK(second.Draws[0].Vertices[4].PosX == 20);
-        client->SprMngr.DrawSprite(sprite, {30, 0}, ucolor {1, 2, 3, 4});
-        client->SprMngr.PopScissor();
-        REQUIRE(second.Draws.size() == 2);
-        CHECK(second.Draws[1].Vertices[0].PosX == 30);
-        auto& targets = client->SprMngr.GetRtMngr();
-        auto first_target = targets.CreateRenderTarget(false, {80, 80}, false);
-        auto second_target = targets.CreateRenderTarget(false, {90, 90}, false);
-        targets.PushRenderTarget(first_target);
-        client->SprMngr.DrawSprite(sprite, {40, 0}, ucolor {1, 2, 3, 4});
-        targets.PushRenderTarget(second_target);
-        REQUIRE(second.Draws.size() == 3);
-        CHECK(second.Draws[2].Vertices[0].PosX == 40);
-        client->SprMngr.DrawSprite(sprite, {50, 0}, ucolor {1, 2, 3, 4});
-        targets.PopRenderTarget();
-        REQUIRE(second.Draws.size() == 4);
-        CHECK(second.Draws[3].Vertices[0].PosX == 50);
-        targets.PopRenderTarget();
-        targets.DeleteRenderTarget(second_target);
-        targets.DeleteRenderTarget(first_target);
-    });
-}
-
-class GeometryPrimitiveEffect final : public RenderEffect
-{
-public:
-    GeometryPrimitiveEffect() :
-        RenderEffect(EffectUsage::Primitive, "Effects/Test_Recording.fofx", MakeRecordingQuadEffectLoader())
-    {
     }
-
-    void DrawBuffer(ptr<RenderDrawBuffer> buffer, size_t start_index, optional<size_t> indices_to_draw, nptr<const RenderTexture> custom_texture) override
-    {
-        ignore_unused(start_index, indices_to_draw, custom_texture);
-        Vertices.assign(buffer->Vertices.begin(), buffer->Vertices.begin() + numeric_cast<ptrdiff_t>(buffer->VertCount));
-    }
-
-    vector<Vertex2D> Vertices {};
-};
-
-TEST_CASE("SpriteGeometryWireframeCompletesPreparedVerticesBeforeReading")
-{
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(true);
-        BakerTests::OverrideSetting(settings.Render.DrawWireframe, true);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {});
-        RecordingQuadEffect effect;
-        GeometryPrimitiveEffect primitive;
-        auto original_primitive = client->EffectMngr.Effects.Primitive;
-        client->EffectMngr.Effects.Primitive = &primitive;
-        auto restore_primitive = scope_exit([&client, original_primitive]() noexcept { client->EffectMngr.Effects.Primitive = original_primitive; });
-        sprite->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        client->SprMngr.DrawSprite(sprite, {10, 20}, ucolor {1, 2, 3, 4});
-        client->SprMngr.Flush();
-        REQUIRE(primitive.Vertices.size() == 12);
-        CheckSpriteVertex(primitive.Vertices[0], {10, 27, 0, ucolor {255, 0, 255, 255}, 0, 0, {}});
-        CheckSpriteVertex(primitive.Vertices[1], {10, 20, 0, ucolor {255, 0, 255, 255}, 0, 0, {}});
-        CheckSpriteVertex(primitive.Vertices[3], {15, 27, 0, ucolor {255, 0, 255, 255}, 0, 0, {}});
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 4);
-        CheckSpriteVertex(effect.Draws[0].Vertices[0], {10, 27, 0, ucolor {1, 2, 3, 4}, 0.25f, 0.75f, {}});
-    });
 }
-
-TEST_CASE("SpriteGeometryMeshRoundsColorComponents")
-{
-    SpriteMeshData mesh {{3, 3}, {}, {{1, 1}, {2, 2}, {3, 0}}, {0, 1, 2}};
-    PreparedSpriteGeometry geometry {.DrawRect = {0, 0, 3, 3}, .ColorLeft = ucolor {0, 10, 0, 10}, .ColorRight = ucolor {10, 0, 5, 5}, .Mesh = &mesh, .FrameSize = {3, 3}};
-    vector<Vertex2D> vertices(3);
-    vector<vindex_t> indices(3);
-    WritePreparedSpriteGeometry(geometry, vertices, indices, 0);
-    CHECK(vertices[0].Color == ucolor {3, 7, 2, 8});
-    CHECK(vertices[1].Color == ucolor {7, 3, 3, 7});
-    CHECK(vertices[2].Color == ucolor {10, 0, 5, 5});
-}
-
-TEST_CASE("SpriteGeometryMixedTextAndSpritesSurviveBufferGrowth")
-{
-    bool parallel = GENERATE(false, true);
-
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        auto client = MakeClientEngine(settings, MakeClientTestResources(MakeUnitTestFontResources()));
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        client->FontMngr.BindFoFont(FontType::Default, "UnitTestFont.fofnt", AtlasType::OneImage, false, false, 1.0f);
-        RecordingQuadEffect glyph_effect;
-        client->FontMngr.SetFontEffect(FontType::Default, &glyph_effect);
-        auto clear_font_effect = scope_exit([&client]() noexcept { client->FontMngr.SetFontEffect(FontType::Default, nullptr); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {});
-        RecordingQuadEffect sprite_effect;
-        sprite->SetDrawEffect(&sprite_effect);
-        auto clear_sprite_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        ucolor color {26, 52, 78, 130};
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        client->SprMngr.DrawSprite(sprite, {10, 20}, color);
-        client->FontMngr.DrawText({10, 20, 12000, 30}, string(2048, 'A'), color, {});
-        client->SprMngr.Flush();
-        REQUIRE(sprite_effect.Draws.size() == 1);
-        REQUIRE(glyph_effect.Draws.size() == 1);
-        CHECK(sprite_effect.Draws[0].StartIndex == 0);
-        CHECK(sprite_effect.Draws[0].IndicesToDraw == optional<size_t> {6});
-        CHECK(glyph_effect.Draws[0].StartIndex == 6);
-        CHECK(glyph_effect.Draws[0].IndicesToDraw == optional<size_t> {2048 * 6});
-        REQUIRE(glyph_effect.Draws[0].Vertices.size() == 2049 * 4);
-        REQUIRE(glyph_effect.Draws[0].Indices.size() == 2049 * 6);
-        CheckSpriteVertex(sprite_effect.Draws[0].Vertices[0], {10, 27, 0, color, 0.25f, 0.75f, {}});
-        CheckSpriteVertex(glyph_effect.Draws[0].Vertices[4], {9, 27, 0, color, 0, 4.0f / 9.0f, {}});
-        CheckSpriteVertex(glyph_effect.Draws[0].Vertices[8195], {10250, 27, 0, color, 1.0f / 3.0f, 4.0f / 9.0f, {}});
-        CHECK(glyph_effect.Draws[0].Indices.back() == 8195);
-        CHECK((client->WorkSched.GetDiagnostics().ParallelBatches > before) == client->WorkSched.IsParallel());
-    });
-}
-
-class GeometryOverridingAtlasSprite final : public AtlasSprite
-{
-public:
-    using AtlasSprite::AtlasSprite;
-
-    auto FillData(ptr<RenderDrawBuffer> buffer, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
-    {
-        ignore_unused(colors);
-        Calls++;
-        ObservedVertex = buffer->Vertices[0];
-        frect32 adjusted = pos;
-        adjusted.x += 100;
-        return AtlasSprite::FillData(buffer, adjusted, {ucolor {21, 22, 23, 24}, ucolor {31, 32, 33, 34}});
-    }
-
-    mutable size_t Calls {};
-    mutable Vertex2D ObservedVertex {};
-};
-
-TEST_CASE("SpriteGeometryAtlasSubclassPreservesItsFillDataOverride")
-{
-    bool parallel = GENERATE(false, true);
-
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        auto client = MakeClientEngine(settings);
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto [atlas, allocation, atlas_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {5, 7});
-        ignore_unused(atlas_pos);
-        auto sprite = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {5, 7}, ipos32 {}, atlas, std::move(allocation), frect32 {}, vector<bool> {});
-        GeometryOverridingAtlasSprite external {&client->SprMngr, {5, 7}, {}, atlas, nullptr, {0.25f, 0.5f, 0.5f, 0.25f}, {}};
-        RecordingQuadEffect effect;
-        sprite->SetDrawEffect(&effect);
-        external.SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&sprite]() noexcept { sprite->SetDrawEffect(nullptr); });
-        client->SprMngr.DrawSprite(sprite, {10, 20}, ucolor {1, 2, 3, 4});
-        client->SprMngr.DrawSprite(&external, {30, 40}, ucolor {5, 6, 7, 8});
-        client->SprMngr.Flush();
-        CHECK(external.Calls == 1);
-        CheckSpriteVertex(external.ObservedVertex, {10, 27, 0, ucolor {1, 2, 3, 4}, 0, 0, {}});
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 8);
-        CheckSpriteVertex(effect.Draws[0].Vertices[4], {130, 47, 0, ucolor {21, 22, 23, 24}, 0.25f, 0.75f, {}});
-        CheckSpriteVertex(effect.Draws[0].Vertices[6], {135, 40, 0, ucolor {31, 32, 33, 34}, 0.75f, 0.5f, {}});
-    });
-}
-
-#if FO_ENABLE_3D
-TEST_CASE("SpriteGeometryModelCropPreservesLightingThroughManagerDraw")
-{
-    bool parallel = GENERATE(false, true);
-    constexpr string_view model_path = "Models/GeometryLighting.fo3d";
-    constexpr string_view mesh_path = "Models/GeometryLighting.fbx";
-    auto mesh_blob = MakeRuntimeModelTriangleMesh();
-    vector<pair<string, vector<uint8_t>>> resources;
-    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
-    resources.emplace_back(string {mesh_path}, mesh_blob);
-    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
-
-    CheckMinimalClientDiagnostics([&] {
-        auto settings = MakeGeometrySettings(parallel);
-        auto client = MakeClientEngine(settings, MakeClientTestResources(std::move(resources)));
-        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-        auto sprite = client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true);
-        auto model_sprite = sprite.dyn_cast<ModelSprite>();
-        REQUIRE(model_sprite);
-        model_sprite->DrawToAtlas();
-        ucolor left {10, 20, 30, 130};
-        ucolor right {110, 120, 130, 130};
-        auto direct = client->SprMngr.GetRender().CreateDrawBuffer(false);
-        REQUIRE(model_sprite->FillData(direct, {0, 0, 10, 20}, {left, right}) == 6);
-        ucolor expected_left = direct->Vertices[0].Color;
-        ucolor expected_right = direct->Vertices[2].Color;
-        INFO("crop=" << model_sprite->GetSize().width << ", lighting=" << model_sprite->GetModel()->GetLightingSize().width);
-        REQUIRE((expected_left != left || expected_right != right));
-        RecordingQuadEffect effect;
-        model_sprite->SetDrawEffect(&effect);
-        auto clear_effect = scope_exit([&model_sprite]() noexcept { model_sprite->SetDrawEffect(nullptr); });
-        MapSpriteList sprites;
-        ipos32 screen_offset {200, 200};
-        uint8_t alpha = 130;
-        vector<ucolor> lights(9, ucolor {0, 0, 0, 0});
-        lights[3] = ucolor {200, 200, 200, 0};
-
-        for (size_t i = 0; i < 128; i++) {
-            auto map_sprite = sprites.AddSprite(DrawOrderType::Item, {1, 1}, {}, &screen_offset, model_sprite, nullptr, nullptr, nullptr, &alpha, nullptr, nullptr, 0);
-            map_sprite->SetLight(&lights[3], &lights[3], &lights[3]);
-        }
-
-        auto apply_test_light = [](ucolor color) {
-            color.comp.r = numeric_cast<uint8_t>(std::min(color.comp.r + 200, 255));
-            color.comp.g = numeric_cast<uint8_t>(std::min(color.comp.g + 200, 255));
-            color.comp.b = numeric_cast<uint8_t>(std::min(color.comp.b + 200, 255));
-            return color;
-        };
-        expected_left = apply_test_light(expected_left);
-
-        uint64_t before = client->WorkSched.GetDiagnostics().ParallelBatches;
-        client->SprMngr.DrawSprites(sprites, {0, 0, 1000, 1000}, 0, false, DrawOrderType::Item, DrawOrderType::Item, left, &effect);
-        REQUIRE(effect.Draws.size() == 1);
-        REQUIRE(effect.Draws[0].Vertices.size() == 512);
-
-        for (size_t i = 0; i < 128; i++) {
-            CHECK(effect.Draws[0].Vertices[i * 4].Color == expected_left);
-            CHECK(effect.Draws[0].Vertices[i * 4 + 1].Color == expected_left);
-            CHECK(effect.Draws[0].Vertices[i * 4 + 2].Color == expected_left);
-            CHECK(effect.Draws[0].Vertices[i * 4 + 3].Color == expected_left);
-        }
-
-        CHECK((client->WorkSched.GetDiagnostics().ParallelBatches > before) == client->WorkSched.IsParallel());
-    }, true);
-}
-#endif
 
 FO_END_NAMESPACE

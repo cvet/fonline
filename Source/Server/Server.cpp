@@ -14,11 +14,18 @@
 #include "ManagedScripting.h"
 #include "MetadataRegistration.h"
 #include "Movement.h"
+#include "NativeScriptBackend.h"
+#include "NativeScripting.h"
 #include "PropertiesSerializer.h"
+#include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
 void ServerInitHook(ptr<ServerEngine>);
+
+#if FO_NATIVE_SCRIPTING
+static void InstallNativeScriptHooks(ptr<ServerEngine> server);
+#endif
 
 class FO_TSA_SCOPED_CAPABILITY ServerQuiescenceGuard final
 {
@@ -95,6 +102,16 @@ ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
             throw ServerSnapshotException("Snapshot random state is invalid", ex.what());
         }
     }
+
+    // Scripts and native hooks register their agent tools while the starter initializes them
+#if FO_HAVE_AGENT_SERVER
+    CreateAgentHost();
+#else
+    // Not an error here: the setting may target the agent hosts of embedded clients
+    if (Settings->Agent.Enabled) {
+        logging::write("Agent.Enabled is set, but this build does not compile the agent interface into the server role");
+    }
+#endif
 
     _starter.set_exception_handler([this](const std::exception& ex) FO_DEFERRED {
         exceptions::report_and_continue(ex);
@@ -348,9 +365,77 @@ auto ServerEngine::InitScriptSystemJob() -> std::optional<timespan>
 #if FO_MANAGED_SCRIPTING
     InitManagedScripting(this, &Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath));
 #endif
+#if FO_NATIVE_SCRIPTING
+    InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Server", GetLinkedNativeScriptLibrary("Server"));
+    InstallNativeScriptHooks(this);
+#endif
 
     return std::nullopt;
 }
+
+#if FO_NATIVE_SCRIPTING
+static void InstallNativeScriptHooks(ptr<ServerEngine> server)
+{
+    FO_TRACE_ZONE(Engine);
+
+    nptr<NativeScriptBackend> backend {server->GetBackend<NativeScriptBackend>(ScriptSystemBackend::NATIVE_BACKEND_INDEX)};
+
+    if (!backend) {
+        return;
+    }
+
+    const string& owner {backend->GetOrigin()};
+    const vector<shared_ptr<NativeScriptHook>>& hooks {backend->GetHost()->GetHooks()};
+
+    auto find_hook {[&hooks](int32_t hook_id) -> shared_ptr<NativeScriptHook> { return hooks.at(numeric_cast<size_t>(hook_id)); }};
+    auto to_visibility_mode {[](int64_t result) -> CritterVisibilityMode { return static_cast<CritterVisibilityMode>(numeric_cast<std::underlying_type_t<CritterVisibilityMode>>(result)); }};
+
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_CRITTER_VISIBILITY)}) {
+        server->Hooks.SetCritterVisibility(owner, [hook, to_visibility_mode](ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) -> CritterVisibilityMode {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(observer);
+            args.Entities[2] = MakeNativeScriptEntityHandle(target);
+
+            return to_visibility_mode(hook->Invoke(args));
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY)}) {
+        server->Hooks.SetItemVisibility(owner, [hook](ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(observer);
+            args.Entities[2] = MakeNativeScriptEntityHandle(item);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY)}) {
+        server->Hooks.SetViewMapCritterVisibility(owner, [hook, to_visibility_mode](ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Critter> target) -> CritterVisibilityMode {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(context);
+            args.Entities[2] = MakeNativeScriptEntityHandle(target);
+            args.Values[0] = numeric_cast<int32_t>(hex.x);
+            args.Values[1] = numeric_cast<int32_t>(hex.y);
+
+            return to_visibility_mode(hook->Invoke(args));
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY)}) {
+        server->Hooks.SetViewMapItemVisibility(owner, [hook](ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(map);
+            args.Entities[1] = MakeNativeScriptEntityHandle(context);
+            args.Entities[2] = MakeNativeScriptEntityHandle(item);
+            args.Values[0] = numeric_cast<int32_t>(hex.x);
+            args.Values[1] = numeric_cast<int32_t>(hex.y);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
+}
+#endif
 
 auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
 {
@@ -361,11 +446,13 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxMessageSize >= 0, "ServerNetwork.MaxMessageSize must not be negative", Settings->ServerNetwork.MaxMessageSize);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize >= 0, "ServerNetwork.MaxBufferedInputSize must not be negative", Settings->ServerNetwork.MaxBufferedInputSize);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxRemoteCallPayloadSize >= 0, "ServerNetwork.MaxRemoteCallPayloadSize must not be negative", Settings->ServerNetwork.MaxRemoteCallPayloadSize);
+    FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxPropertyDataSize >= 0, "ServerNetwork.MaxPropertyDataSize must not be negative", Settings->ServerNetwork.MaxPropertyDataSize);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningTimeMs >= 0, "ServerNetwork.RemoteCallWarningTimeMs must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallDisconnectTimeMs >= 0, "ServerNetwork.RemoteCallDisconnectTimeMs must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningIntervalMs >= 0, "ServerNetwork.RemoteCallWarningIntervalMs must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxPendingRemoteCalls >= 0, "ServerNetwork.MaxPendingRemoteCalls must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize == 0 || Settings->ServerNetwork.MaxMessageSize == 0 || Settings->ServerNetwork.MaxBufferedInputSize >= Settings->ServerNetwork.MaxMessageSize, "ServerNetwork.MaxBufferedInputSize must be zero or at least ServerNetwork.MaxMessageSize", Settings->ServerNetwork.MaxBufferedInputSize, Settings->ServerNetwork.MaxMessageSize);
+    VerifyInboundRemoteCallLimits();
 
     // Every connection runs the secure channel, so a server without its key must not accept anyone
     _channelIdentity.emplace(ParseSecureChannelKey(Settings->ServerNetwork.ChannelSecretKey, SettingNames::ServerNetwork_ChannelSecretKey));
@@ -452,7 +539,6 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
 
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
-    register_collection(HashReportsCollectionName, DataBaseKeyType::String);
 
     for (const auto& type_desc : entity_types | std::views::values) {
         register_collection(type_desc.PropRegistrar->GetTypeNamePlural(), DataBaseKeyType::IntId);
@@ -505,7 +591,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
             if (prop->IsDisabled()) {
                 continue;
             }
-            if (!prop->IsPersistent()) {
+            if (!prop->IsDataBaseStored()) {
                 continue;
             }
             if (prop == sync_time_prop) {
@@ -572,10 +658,29 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemMultihexLines));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
+        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
+}
+
+static auto FindServerTextCollections(FileSystem& resources) -> vector<string>
+{
+    FO_TRACE_ZONE(Engine);
+
+    vector<string> collections {};
+
+    for (const auto& text_file_header : resources.FilterFiles(ResourceExtensions::FotxtBinServer)) {
+        auto name_triplet {strvex(text_file_header.GetNameNoExt()).split('.')};
+        FO_VERIFY_AND_THROW(name_triplet.size() == 3, "Baked text filename must contain pack prefix, text pack name and language suffix", text_file_header.GetPath(), name_triplet.size());
+
+        if (std::ranges::find(collections, name_triplet[1]) == collections.end()) {
+            collections.emplace_back(name_triplet[1]);
+        }
+    }
+
+    return collections;
 }
 
 auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
@@ -587,6 +692,24 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _defaultLang = TextPack {&Hashes};
     _defaultLang.LoadFromResources(Resources, Settings->Client.Language);
     SetCurLangName(Settings->Client.Language);
+
+    // Server-only collections exist in every bake language and in the default pack, so scripts see every key;
+    // the baked server packs name them, so the server needs no list
+    _serverTextCollections = FindServerTextCollections(Resources);
+
+    if (!_serverTextCollections.empty()) {
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Baking.BakeLanguages)};
+
+        for (const string& lang_name : bake_languages.Languages) {
+            auto texts {safe_alloc::make_shared<TextPack>(&Hashes)};
+            texts->LoadFromResources(Resources, lang_name, ResourceExtensions::FotxtBinServer);
+            _serverTexts.emplace_back(lang_name, std::move(texts));
+        }
+
+        auto default_texts {FindServerTexts(Settings->Client.Language)};
+        FO_VERIFY_AND_THROW(default_texts, "Default language is not a bake language, so it has no server texts", Settings->Client.Language);
+        _defaultLang.Merge(*default_texts);
+    }
 
     return std::nullopt;
 }
@@ -631,7 +754,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
         if (globals_doc.Empty()) {
             AnyData::Document doc {};
-            doc.Emplace("_Name", string("Globals"));
+            doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string("Globals"));
             DbStorage.Insert(GameCollectionName, ident_t {1}, doc);
             SetSynchronizedTime(synctime(std::chrono::milliseconds {1}));
         }
@@ -688,13 +811,20 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         logging::write("Init script modules");
 
         ServerInitHook(this);
+        // A native script library claimed its hooks at startup and a native extension in ServerInitHook
+        Hooks.Seal();
         InitModules();
+
+        // Snapshot timers exist before every init event, so a handler that re-arms behind CountTimeEvent finds the
+        // restored timer instead of adding a second one; entity-owned ones wait for their owners to load
+        RestoreSnapshotTimeEvents(/*entity_owners*/ false);
 
         if (OnInit.Fire() == EventResult::StopChain) {
             throw ServerInitException("Initialization script failed");
         }
 
-        LoadReportedHashes();
+        // Prototypes and metadata are final here and no connection is accepted before the server starts
+        _outboundHashes = safe_alloc::make_unique<OutboundHashCollector>(*this, _serverTextCollections);
 
         // Init world
         if (globals_doc.Empty()) {
@@ -703,6 +833,8 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             if (OnGenerateWorld.Fire() == EventResult::StopChain) {
                 throw ServerInitException("Generate world script failed");
             }
+
+            RestoreSnapshotTimeEvents(/*entity_owners*/ true);
         }
         else {
             logging::write("Restore world");
@@ -720,11 +852,21 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             if (errors != 0) {
                 throw ServerInitException("Something went wrong during world restoring");
             }
+
+            // Restored timers exist before their owner's init event, as the global ones do
+            RestoreSnapshotTimeEvents(/*entity_owners*/ true);
+
+            try {
+                EntityMngr.InitLoadedEntities();
+            }
+            catch (const std::exception& ex) {
+                exceptions::report_and_continue(ex);
+                throw ServerInitException("Something went wrong during world restoring");
+            }
         }
 
         if (_restoreSnapshot) {
             SyncWholeWorld(*RequireCurrentSyncContext());
-            RestoreSnapshotTimeEvents();
             RestoreSnapshotCritterMovements();
         }
 
@@ -779,6 +921,10 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
         RestoreSimulationWork();
     }
     _workerPool->Resume();
+
+#if FO_HAVE_AGENT_SERVER
+    StartAgentHost();
+#endif
 
     // Set started flag AFTER workerPool is resumed and mainWorker has jobs queued so
     // external observers (tests, network OnNewConnection) only see a fully-running server
@@ -841,6 +987,11 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     _stats.Uptime = cur_time - _stats.ServerStartTime;
     UpdateJobStats(cur_time);
     UpdateCpuStats(cur_time);
+    ReportScriptOverruns();
+
+#if FO_HAVE_AGENT_SERVER
+    UpdateAgentStatus(cur_time);
+#endif
 
 #if FO_TRACE_ENABLED
     TracyPlot("Server jobs per second", numeric_cast<int64_t>(_stats.JobsPerSecond));
@@ -863,6 +1014,19 @@ auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
     }
 
     return std::chrono::nanoseconds {Settings->Server.FrameTimePeriodNs};
+}
+
+// The engine already logs overruns with repeat summaries; the server drains the records so that an agent watching the
+// event stream sees them, since nothing else drains them on the server
+void ServerEngine::ReportScriptOverruns()
+{
+    vector<ScriptOverrunRecord> overruns {TakeScriptOverruns()};
+
+#if FO_HAVE_AGENT_SERVER
+    for (const ScriptOverrunRecord& overrun : overruns) {
+        PublishAgentScriptOverrun(overrun);
+    }
+#endif
 }
 
 void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
@@ -903,11 +1067,11 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
         return std::nullopt;
     }
 
-    auto connection {not_logged_in_player->GetConnection()};
+    auto connection {not_logged_in_player->HoldConnection()};
 
     try {
-        ProcessConnection(not_logged_in_player);
-        ProcessNotLoggedInPlayer(not_logged_in_player);
+        ProcessConnection(not_logged_in_player, connection);
+        ProcessNotLoggedInPlayer(not_logged_in_player, connection);
     }
     catch (const UnknownMessageException&) {
         logging::write(logging::type::warning, "Invalid network data from host {}:{}", connection->GetHost(), connection->GetPort());
@@ -959,11 +1123,11 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
         return std::nullopt;
     }
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
 
     try {
-        ProcessConnection(player);
-        ProcessPlayer(player);
+        ProcessConnection(player, connection);
+        ProcessPlayer(player, connection);
     }
     catch (const NetBufferException& ex) {
         RejectMalformedInput(connection, ex);
@@ -1144,6 +1308,12 @@ void ServerEngine::Shutdown()
 
     _connectionServers.clear();
 
+    // The agent host is network IO as well, and its wakeups reach the pool
+#if FO_HAVE_AGENT_SERVER
+    logging::write("Shutdown stage: agent host");
+    StopAgentHost();
+#endif
+
     // Pending time events are cancelled before the drain, because a periodic event keeps re-scheduling itself
     // and would never let the pool go idle
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (entityCount={})", EntityMngr.GetEntitiesCount());
@@ -1214,6 +1384,13 @@ void ServerEngine::Shutdown()
         not_logged_in_players = _notLoggedInPlayers;
     }
 
+#if FO_MANAGED_SCRIPTING
+    // Finish any in-flight entity release before taking the world cover. OnFinish can still acquire wrappers
+    if (auto backend {GetBackend<ManagedScriptBackend>(ScriptSystemBackend::MANAGED_BACKEND_INDEX)}) {
+        backend->StopEntityFinalizerReleases();
+    }
+#endif
+
     // Teardown is single-threaded from here, so the whole world is taken into the shutdown context and every
     // remaining stage runs covered
     logging::write("Shutdown stage: lock whole world (count={})", EntityMngr.GetEntitiesCount());
@@ -1224,6 +1401,11 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: OnFinish.Fire");
     OnFinish.Fire();
+
+    // Script tool handlers hold script functions, so the host goes before the script teardown
+#if FO_HAVE_AGENT_SERVER
+    _agentHost.reset();
+#endif
 
     logging::write("Shutdown stage: UnsubscribeAllEvents");
     UnsubscribeAllEvents();
@@ -1693,16 +1875,27 @@ void ServerEngine::RestoreSnapshotCritterMovements()
     }
 }
 
-void ServerEngine::RestoreSnapshotTimeEvents()
+void ServerEngine::RestoreSnapshotTimeEvents(bool entity_owners)
 {
     if (!_restoreSnapshot || _restoreSnapshot->State.TimeEvents.empty()) {
         return;
     }
 
-    logging::write("Restore {} time events", _restoreSnapshot->State.TimeEvents.size());
+    // A zero id identifies the global engine entity
+    auto owned_as_requested {[entity_owners](const TimeEventManager::SerializableTimeEvent& record) { return static_cast<bool>(record.EntityId) == entity_owners; }};
+    size_t restore_count {numeric_cast<size_t>(std::ranges::count_if(_restoreSnapshot->State.TimeEvents, owned_as_requested))};
+
+    if (restore_count == 0) {
+        return;
+    }
+
+    logging::write("Restore {} {} time events", restore_count, entity_owners ? "entity" : "global");
 
     for (const auto& record : _restoreSnapshot->State.TimeEvents) {
-        // A zero id identifies the global engine entity
+        if (!owned_as_requested(record)) {
+            continue;
+        }
+
         ptr<Entity> owner {this};
 
         if (record.EntityId) {
@@ -2119,19 +2312,6 @@ void ServerEngine::DrawGui()
         }
     }
 
-    auto cond_to_str {[](CritterCondition cond) -> string_view {
-        switch (cond) {
-        case CritterCondition::Alive:
-            return "Alive";
-        case CritterCondition::Knockout:
-            return "Knockout";
-        case CritterCondition::Dead:
-            return "Dead";
-        }
-
-        return "?";
-    }};
-
     function<void(ptr<const Item>)> draw_item {};
 
     draw_item = [&](ptr<const Item> item) {
@@ -2180,8 +2360,7 @@ void ServerEngine::DrawGui()
     auto draw_critter {[&](ptr<const Critter> cr) {
         ImGui::PushID(make_nptr(cr.get()).void_cast());
 
-        string_view cond_str {cond_to_str(cr->GetCondition())};
-        string label {strex("{} ({}) [{}]", cr->GetName(), cr->GetId(), cond_str).str()};
+        string label {strex("{} ({})", cr->GetName(), cr->GetId()).str()};
 
         if (ImGui::TreeNode(label.c_str())) {
             if (begin_info_table("##CritterSummary")) {
@@ -2191,7 +2370,6 @@ void ServerEngine::DrawGui()
                 info_row("Map id", strex("{}", cr->GetMapId()).str());
                 info_row("Hex", strex("{}", cr->GetHex()).str());
                 info_row("Direction", strex("{}", cr->GetDir()).str());
-                info_row("Condition", cond_str);
                 info_row("Controlled by player", strex("{}", cr->GetControlledByPlayer()).str());
                 info_row("Has player", strex("{}", cr->HasPlayer()).str());
                 info_row("Offline time", cr->HasPlayer() ? string("0") : strex("{}", cr->GetOfflineTime()).str());
@@ -2444,12 +2622,15 @@ auto ServerEngine::GetHealthInfo() const -> string
     return buf;
 }
 
-auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, int32_t max_connections, int32_t max_players) noexcept -> bool
+auto ServerEngine::ShouldAcceptConnection(size_t cur_connections, size_t cur_players, size_t cur_pre_login, int32_t max_connections, int32_t max_players, int32_t max_pre_login) noexcept -> bool
 {
     if (max_connections > 0 && cur_connections >= numeric_cast<size_t>(max_connections)) {
         return false;
     }
     if (max_players > 0 && cur_players >= numeric_cast<size_t>(max_players)) {
+        return false;
+    }
+    if (max_pre_login > 0 && cur_pre_login >= numeric_cast<size_t>(max_pre_login)) {
         return false;
     }
 
@@ -2522,13 +2703,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         {
             scoped_lock locker {_connRateLocker};
 
-            // Bound the per-source map: when it grows large, drop entries whose one-second window has rolled
-            // over (so a spoofed-IP flood cannot turn the rate guard itself into an unbounded-memory vector)
-            if (_connRates.size() > MAX_CONN_RATE_ENTRIES) {
+            // Drop expired buckets before refusing new source identities, so the guard itself remains bounded
+            if (_connRates.size() >= MAX_CONN_RATE_ENTRIES) {
                 std::erase_if(_connRates, [now_sec](const auto& entry) { return entry.second.WindowSec != now_sec; });
             }
 
-            accept_rate = EvaluateConnectionRate(_connRates[source_key], now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            auto source_it {_connRates.find(source_key)};
+
+            if (source_it == _connRates.end() && _connRates.size() >= MAX_CONN_RATE_ENTRIES) {
+                accept_rate = false;
+            }
+            else {
+                if (source_it == _connRates.end()) {
+                    source_it = _connRates.emplace(std::move(source_key), ConnRateState {}).first;
+                }
+
+                accept_rate = EvaluateConnectionRate(source_it->second, now_sec, Settings->ServerNetwork.NewConnectionRatePerSec);
+            }
         }
 
         if (!accept_rate) {
@@ -2538,21 +2729,23 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
         }
     }
 
-    // Population cap: reject when the connection or player ceiling is reached, before creating a player
-    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0) {
+    // Population cap: reject when any connection ceiling is reached, before creating session state
+    if (Settings->ServerNetwork.MaxConnections > 0 || Settings->ServerNetwork.MaxPlayers > 0 || Settings->ServerNetwork.MaxPreLoginConnections > 0) {
         size_t cur_connections {};
         size_t cur_players {};
+        size_t cur_pre_login {};
 
         {
             scoped_lock locker {_notLoggedInPlayersLocker};
 
             cur_players = EntityMngr.GetPlayersCount();
-            cur_connections = _notLoggedInPlayers.size() + cur_players;
+            cur_pre_login = _notLoggedInPlayers.size();
+            cur_connections = cur_pre_login + cur_players;
         }
 
-        if (!ShouldAcceptConnection(cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers)) {
+        if (!ShouldAcceptConnection(cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections)) {
             _rejectedConnections.fetch_add(1, std::memory_order_relaxed);
-            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, max_connections={}, max_players={})", net_connection->GetHost(), cur_connections, cur_players, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers);
+            logging::write("Rejected new connection from {}: population cap reached (connections={}, players={}, pre_login={}, max_connections={}, max_players={}, max_pre_login={})", net_connection->GetHost(), cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections);
             net_connection->Disconnect();
             return;
         }
@@ -2561,13 +2754,25 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
     CreateNotLoggedInPlayer(std::move(net_connection));
 }
 
+auto ServerEngine::GetOutboundHashes() const -> const OutboundHashCollector&
+{
+    FO_VERIFY_AND_THROW(_outboundHashes, "Outbound hash collector is used before server initialization");
+    return *_outboundHashes;
+}
+
 auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>
 {
     ptr<Player> not_logged_in_player {[&]() -> ptr<Player> {
         scoped_lock locker {_notLoggedInPlayersLocker};
 
         FO_VERIFY_AND_THROW(_channelIdentity.has_value(), "Connection accepted before the secure channel identity was loaded");
-        auto connection {safe_alloc::make_unique<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
+        auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
+        connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
+
+        // Until the client tells its language it is delivered texts in the default one
+        if (!_serverTexts.empty()) {
+            connection->SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(FindServerTexts(Settings->Client.Language)));
+        }
 
         {
             scoped_lock state_locker {_rpcStatesLocker};
@@ -2590,10 +2795,8 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
     return not_logged_in_player;
 }
 
-void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player)
+void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection)
 {
-    auto connection {not_logged_in_player->GetConnection()};
-
     if (connection->IsHardDisconnected()) {
         ProcessPendingUnresolvedHash(connection);
 
@@ -2611,7 +2814,15 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player)
         return;
     }
 
-    if (connection->IsLoginTimedOut(nanotime::now())) {
+    nanotime service_time {nanotime::now()};
+
+    if (connection->IsHandshakeTimedOut(service_time)) {
+        logging::write("Connection handshake timeout from host '{}'", connection->GetHost());
+        connection->HardDisconnect(DisconnectReason::LoginTimeout);
+        return;
+    }
+
+    if (connection->IsLoginTimedOut(service_time)) {
         logging::write("Connection login timeout from host '{}'", connection->GetHost());
         connection->HardDisconnect(DisconnectReason::LoginTimeout);
         return;
@@ -2659,18 +2870,19 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player)
 
                 auto updater_backend {make_ptr(&*_updaterBackend)};
                 updater_backend->ProcessUpdateFile(not_logged_in_player, Settings->Network.UpdateFileMaxPortionSize);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             }
             case NetMessage::RemoteCall:
                 Process_RemoteCall(not_logged_in_player);
-                connection->RegisterLoginProgress(nanotime::now());
                 break;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
                 break;
+            case NetMessage::SendLanguage:
+                Process_SendLanguage(connection);
+                break;
             default:
-                throw GenericException("Unexpected not-logged-in player message", msg);
+                throw UnknownMessageException("Unexpected not-logged-in player message", msg);
             }
         }
 
@@ -2681,14 +2893,14 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player)
     }
 }
 
-void ServerEngine::ProcessPlayer(ptr<Player> player)
+void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection)
 {
-    auto connection {player->GetConnection()};
-
     if (connection->IsHardDisconnected()) {
         ProcessPendingUnresolvedHash(connection);
 
-        logging::write("Disconnected player {}", player->GetName());
+        // The reason reaches analytics only while it is enabled, so the player's own line carries it with the
+        // ids and the address that join it to the connection's `Closed connection` line
+        logging::write("Disconnected player {} {} (reason {}, host {}:{})", player->GetName(), player->GetId(), GetDisconnectReasonName(connection->GetDisconnectReason()), connection->GetHost(), connection->GetPort());
 
         ValidateEntityAccess(player);
 
@@ -2702,6 +2914,9 @@ void ServerEngine::ProcessPlayer(ptr<Player> player)
         }
 
         OnPlayerLogout.Fire(player);
+        FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player is already destroyed during server operation");
+
+        player->OnLogout.Fire();
         FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player is already destroyed during server operation");
 
         player->DetachCritter();
@@ -2723,7 +2938,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player)
     int32_t max_per_pass {Settings->ServerNetwork.MaxMessagesPerProcessPass};
     int32_t processed_msgs {0};
 
-    while (!connection->IsHardDisconnected() && !connection->IsGracefulDisconnected() && !player->IsDestroyed()) {
+    while (!player->IsDestroyed() && player->GetConnection() == connection && !connection->IsHardDisconnected() && !connection->IsGracefulDisconnected()) {
         if (max_per_pass != 0 && processed_msgs >= max_per_pass) {
             break;
         }
@@ -2791,8 +3006,11 @@ void ServerEngine::ProcessPlayer(ptr<Player> player)
         case NetMessage::UnresolvedHash:
             Process_UnresolvedHash(connection);
             break;
+        case NetMessage::SendLanguage:
+            Process_SendLanguage(connection);
+            break;
         default:
-            throw GenericException("Unexpected player message", msg);
+            throw UnknownMessageException("Unexpected player message", msg);
         }
 
         in_buf.Lock();
@@ -2804,10 +3022,8 @@ void ServerEngine::ProcessPlayer(ptr<Player> player)
     }
 }
 
-void ServerEngine::ProcessConnection(ptr<Player> player)
+void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection)
 {
-    auto connection {player->GetConnection()};
-
     if (connection->IsHardDisconnected()) {
         return;
     }
@@ -2831,6 +3047,8 @@ void ServerEngine::ProcessConnection(ptr<Player> player)
         return;
     }
 
+    ApplyLanguageChange(connection, service_time);
+
     // Every connection is pinged for the round trip movement allowances are clamped by, but only a watchdog transport is
     // dropped for a late answer; the others wait for it rather than re-ping, keeping each sample paired with its request
     if (connection->NeedPing(service_time)) {
@@ -2852,10 +3070,16 @@ void ServerEngine::ProcessConnection(ptr<Player> player)
     }
 }
 
-void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data)
+void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
     nptr<Player> player {};
     auto cr {caller.dyn_cast<Critter>()};
+
+    if (audience == RemoteCallAudience::Observers) {
+        FO_VERIFY_AND_THROW(cr, "Observer remote call requires a critter caller", name);
+        cr->Broadcast_RemoteCall(name, data);
+        return;
+    }
 
     if (cr) {
         player = cr->GetPlayer();
@@ -2870,6 +3094,17 @@ void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
     }
 
     player->Send_RemoteCall(name, data);
+}
+
+// A handler faults on whatever payload a peer chooses to send, and a reported exception ends a headless server for
+// every other player, so the fault is logged only, with the stack its engine exception carries
+void ServerEngine::ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept
+{
+    safe_call([&] {
+        auto engine_exception {make_nptr(&ex).dyn_cast<const BaseEngineException>()};
+        stack_trace::catched_data fault_trace {engine_exception ? optional {engine_exception->stack_trace()} : std::nullopt, stack_trace::get()};
+        logging::write_message(logging::type::error, strex(strex::safe_format, "Remote call '{}' handler failed for caller '{}': {}", name, caller ? caller->GetName() : string_view {}, ex.what()), &fault_trace);
+    });
 }
 
 auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Properties> props) -> ptr<Critter>
@@ -2896,7 +3131,7 @@ auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Proper
 
     if (!cr->IsDestroyed()) {
         ValidateEntityAccess(cr);
-        OnGlobalMapCritterIn.Fire(cr);
+        OnOffMapCritterIn.Fire(cr);
     }
     if (!cr->IsDestroyed()) {
         EntityMngr.CallInit(cr, true);
@@ -2966,7 +3201,7 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
     }
     else {
         MapMngr.AddCritterToMap(cr, nullptr, {}, hdir {}, {});
-        OnGlobalMapCritterIn.Fire(cr);
+        OnOffMapCritterIn.Fire(cr);
     }
 
     if (!cr->IsDestroyed()) {
@@ -3012,12 +3247,15 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
         throw GenericException("Player critter not detached from player before unloading");
     }
 
+    // Leaving the map demotes persistence derived from it, so the unloaded critter takes ownership of its record
+    if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
+        EntityMngr.MakePersistent(cr, true, true);
+    }
+
     cr->MarkAsDestroying();
 
     OnCritterUnload.Fire(cr);
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
-
-    cr->Broadcast_Action(CritterAction::Disconnect, 0, nullptr);
 
     refcount_nptr<Map> map {};
 
@@ -3180,6 +3418,11 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
         ValidateEntityAccess(cr);
         ValidateEntityAccess(prev_cr);
         OnPlayerCritterSwitched.Fire(player, cr, prev_cr);
+
+        ValidateEntityAccess(player);
+        ValidateEntityAccess(cr);
+        ValidateEntityAccess(prev_cr);
+        player->OnCritterSwitched.Fire(cr, prev_cr);
     }
 }
 
@@ -3282,7 +3525,6 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
         cr->Send_LoadMap(map);
     }
 
-    cr->Broadcast_Action(CritterAction::Connect, 0, nullptr);
     cr->Send_AddCritter(cr);
 
     if (map) {
@@ -3388,47 +3630,13 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
     connection->RegisterLoginProgress(nanotime::now());
 
     if (compatibility_outdated) {
-        logging::write("Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
+        logging::write(logging::type::warning, "Connected client {} has outdated compatibility version {} for binary target {}", connection->GetHost(), comp_version, requested_binary_target);
     }
     else if (metadata_outdated) {
         logging::write(logging::type::warning, "Connected client {} runs metadata version {} while the server runs {} - its synced resources do not match this server", connection->GetHost(), metadata_version, GetMetadataVersion());
     }
     else {
         logging::write("Connected client {} for binary target {}", connection->GetHost(), requested_binary_target);
-        SendAllReportedHashes(player);
-    }
-}
-
-void ServerEngine::LoadReportedHashes()
-{
-    FO_TRACE_ZONE(Engine);
-
-    size_t resolved_count {0};
-    vector<string> loaded {};
-
-    for (const auto& reported_string : DbStorage.GetAllStringIds(HashReportsCollectionName)) {
-        // Now resolvable - developers added the missing string after the report, so stop tracking and broadcasting it
-        if (Hashes.check_hashed_string(reported_string)) {
-            DbStorage.Delete(HashReportsCollectionName, reported_string);
-            resolved_count++;
-            continue;
-        }
-
-        logging::write(logging::type::warning, "Client-reported hash is still unresolvable on the server: '{}'", reported_string);
-        loaded.emplace_back(reported_string);
-    }
-
-    size_t total {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        _reportedStrings.insert(loaded.begin(), loaded.end());
-        total = _reportedStrings.size();
-    }
-
-    if (total != 0 || resolved_count != 0) {
-        logging::write("Loaded {} unresolved client-reported hash(es), {} now resolved", total, resolved_count);
     }
 }
 
@@ -3441,6 +3649,63 @@ void ServerEngine::Process_UnresolvedHash(ptr<ServerConnection> connection)
     in_buf.Unlock();
 
     RegisterClientReportedHash(connection, hash);
+}
+
+auto ServerEngine::FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>
+{
+    for (const auto& [texts_lang_name, texts] : _serverTexts) {
+        if (texts_lang_name == lang_name) {
+            return texts;
+        }
+    }
+
+    return nullptr;
+}
+
+// A client tells its language right after the handshake and on every change; what it was delivered comes again in
+// that language once the connection's budget allows it
+void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
+{
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    auto lang_name {in_buf->Read<string>()};
+
+    in_buf.Unlock();
+
+    constexpr size_t max_lang_name_length {32};
+    bool valid_lang_name {!lang_name.empty() && lang_name.length() <= max_lang_name_length && std::ranges::all_of(lang_name, [](char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-'; })};
+
+    if (!valid_lang_name) {
+        throw ClientDataValidationException("Language name is empty, too long or has characters outside letters, digits, '_' and '-'", lang_name.length());
+    }
+
+    if (_serverTexts.empty()) {
+        return;
+    }
+
+    connection->RequestLanguage(lang_name);
+    ApplyLanguageChange(connection, nanotime::now());
+}
+
+// A change the budget holds back lands from ProcessConnection when its window allows. A language the server has no
+// texts for reads the default one
+void ServerEngine::ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time)
+{
+    optional<string> lang_name {connection->TakeLanguageChange(time)};
+
+    if (!lang_name.has_value()) {
+        return;
+    }
+
+    shared_ptr<const TextPack> texts {FindServerTexts(*lang_name)};
+
+    if (!texts) {
+        logging::write(logging::type::warning, "Client {} reads language '{}' the server has no texts for, delivering '{}'", connection->GetHost(), *lang_name, Settings->Client.Language);
+        texts = FindServerTexts(Settings->Client.Language);
+    }
+
+    ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
+    out_buf->ChangeTexts(std::move(texts));
 }
 
 void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection)
@@ -3464,88 +3729,49 @@ void ServerEngine::ProcessPendingUnresolvedHash(ptr<ServerConnection> connection
     RegisterClientReportedHash(connection, hash);
 }
 
+// A client reports a hash it could not resolve. Only a hash this connection was sent is answered, so a peer cannot
+// probe the server's strings; a report means a delivery missed its message, and the first few of a connection are logged
 void ServerEngine::RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash)
 {
     FO_TRACE_ZONE(Network);
 
-    if (hash == 0) {
+    if (hash == hstring::hash_t {}) {
         return;
     }
 
-    bool failed {false};
-    hstring hstr {Hashes.resolve_hash(hash, &failed)};
+    // A peer chooses what it reports, so one connection may write only a few report warnings
+    bool log_allowed {connection->TryRegisterHashReportLog()};
 
-    if (failed) {
-        // The server can't resolve it either - a deeper content/version mismatch. Log each one once per session
-        bool first_report {};
-        {
+    if (!connection->IsHashKnownByPeer(hash)) {
+        constexpr size_t max_logged_hashes {1000};
+        bool log_report {};
+
+        if (log_allowed) {
             scoped_lock locker {_reportedHashesLocker};
 
-            first_report = _unresolvableReportedHashes.emplace(hash).second;
+            log_report = _loggedUnsentHashes.size() < max_logged_hashes && _loggedUnsentHashes.emplace(hash).second;
         }
 
-        if (first_report) {
-            logging::write(logging::type::warning, "Client {} reported hash {} that the server can't resolve either", connection->GetHost(), hash);
+        if (log_report) {
+            logging::write(logging::type::warning, "Client {} reported hash {} that the server never sent to it", connection->GetHost(), hash);
         }
 
         return;
     }
 
-    string reported_string {hstr.as_str()};
+    hstring hstr {Hashes.resolve_hash(hash)};
 
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        // emplace is the atomic check-and-insert; already-known strings (already broadcast and persisted)
-        // return false and are skipped, so only the first reporter persists and broadcasts it
-        if (!_reportedStrings.emplace(reported_string).second) {
-            return;
-        }
+    if (log_allowed) {
+        logging::write(logging::type::warning, "Client {} could not resolve delivered hash {}: '{}'", connection->GetHost(), hash, hstr);
     }
 
-    logging::write(logging::type::warning, "Client {} couldn't resolve hash {}: '{}'", connection->GetHost(), hash, reported_string);
-
-    // Persist so the list survives a server restart and preloads new clients immediately
-    AnyData::Document doc {};
-    doc.Emplace("_Name", reported_string);
-    DbStorage.Insert(HashReportsCollectionName, reported_string, doc);
-
-    // Teach the freshly learned string to clients that are already connected
-    BroadcastReportedString(reported_string);
-}
-
-void ServerEngine::SendAllReportedHashes(ptr<Player> player)
-{
-    vector<string> snapshot {};
-
-    {
-        scoped_lock locker {_reportedHashesLocker};
-
-        snapshot.assign(_reportedStrings.begin(), _reportedStrings.end());
-    }
-
-    if (snapshot.empty()) {
+    if (connection->IsHardDisconnected()) {
         return;
     }
 
-    player->Send_HashList(snapshot);
-}
-
-void ServerEngine::BroadcastReportedString(string_view reported_string)
-{
-    vector<string> hash_strings {string(reported_string)};
-
-    for (auto player : copy_hold_ref(EntityMngr.GetPlayers())) {
-        player->Send_HashList(hash_strings);
-    }
-
-    {
-        scoped_lock locker {_notLoggedInPlayersLocker};
-
-        for (auto& player : _notLoggedInPlayers) {
-            player->Send_HashList(hash_strings);
-        }
-    }
+    ServerConnection::OutBufAccessor out_buf {connection, NetMessage::HashList};
+    out_buf->Write(numeric_cast<uint32_t>(1));
+    out_buf->Write(string(hstr.as_str()));
 }
 
 void ServerEngine::Process_Ping(ptr<Player> player)
@@ -3609,7 +3835,9 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
     EntityMngr.RegisterPlayer(player, ident_t {});
     registered_player = true;
 
+    // The name keeps the record non-empty when no persistent property differs from its default
     auto player_doc {PropertiesSerializer::SaveToDocument(player->GetProperties(), nullptr, Hashes, *this)};
+    player_doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string(player->GetName()));
     DbStorage.Insert(PlayersCollectionName, player->GetId(), player_doc);
     inserted_player_record = true;
 
@@ -3707,12 +3935,13 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
             throw GenericException("Invalid player data");
         }
 
+        // Restored before registration makes the player persistent, so reading the name back does not rewrite it
+        if (player_doc.Contains(PropertiesSerializer::NAME_DOCUMENT_KEY)) {
+            player->SetName(AnyData::ValueToString(player_doc[PropertiesSerializer::NAME_DOCUMENT_KEY]));
+        }
+
         EntityMngr.RegisterPlayer(player, player_id);
         registered_player = true;
-
-        if (player_doc.Contains("_Name")) {
-            player->SetName(AnyData::ValueToString(player_doc["_Name"]));
-        }
 
         player->SetLoggedIn(true);
         player->Send_LoginSuccess();
@@ -3928,7 +4157,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
     timespan late_time {connection->RegisterSenderTime(sender_ms, nanotime::now())};
     mpos client_start_hex {start_hex};
-    FO_VERIFY_AND_THROW(std::isfinite(lease_distance) && lease_distance >= 0.0f, "Movement lease must name a finite non-negative distance", lease_distance);
+    ValidateInboundMoveLease(lease_distance, true);
     // The lease names progress in the player's path; a bridged or joined copy starts at a different distance
     vector<mdir> client_steps {lease_distance > 0.0f ? steps : vector<mdir> {}};
     vector<uint16_t> client_control_steps {lease_distance > 0.0f ? control_steps : vector<uint16_t> {}};
@@ -3956,6 +4185,8 @@ void ServerEngine::Process_Move(ptr<Player> player)
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
     }
+
+    ValidateInboundMovePlan(map->GetSize(), start_hex, steps, control_steps);
 
     if (!cr) {
         logging::write("Process_Move: critter not found, player '{}', map '{}' ({}), cr_id {}", player->GetName(), map->GetName(), map_id, cr_id);
@@ -4038,6 +4269,14 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
         if (find_result.Result != FindPathOutput::ResultType::Ok) {
             logging::write("Process_Move: async fix pathfinding failed, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{})", player->GetName(), cr->GetName(), cr_id, map->GetName(), cr_hex.x, cr_hex.y, start_hex.x, start_hex.y);
+            player->Send_Moving(cr);
+            return;
+        }
+
+        // Control steps are 16-bit positions in the plan, so a plan the bridge makes longer than they address is
+        // refused like one that cannot be bridged
+        if (steps.size() + find_result.Steps.size() > std::numeric_limits<uint16_t>::max()) {
+            logging::write("Process_Move: async fix bridge makes the plan too long, player '{}', critter '{}' ({}) on map '{}', steps {}, bridge {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), steps.size(), find_result.Steps.size());
             player->Send_Moving(cr);
             return;
         }
@@ -4168,6 +4407,8 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
     in_buf.Unlock();
 
     timespan late_time {connection->RegisterSenderTime(sender_ms, nanotime::now())};
+    ValidateInboundMoveLease(lease_distance, false);
+
     auto map {EntityMngr.GetMap(map_id)};
     auto cr {EntityMngr.GetCritter(cr_id)};
 
@@ -4197,8 +4438,6 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
     if (!moving) {
         return;
     }
-
-    FO_VERIFY_AND_THROW(std::isfinite(lease_distance) && lease_distance > 0.0f, "Movement renewal must name a finite positive distance", lease_distance);
 
     // An attached controller is only a native candidate: scripts retain the same permission and speed authority
     // as for a fresh order. A renewal cannot carry a passenger past a driver-role change or a reentrant transfer
@@ -4278,6 +4517,8 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     timespan round_trip {connection->GetRoundTrip()};
 
     timespan late_time {connection->RegisterSenderTime(sender_ms, nanotime::now())};
+    ValidateInboundDir(client_dir);
+
     auto map {EntityMngr.GetMap(map_id)};
 
     if (!map) {
@@ -4415,6 +4656,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
     in_buf.Unlock();
 
+    ValidateInboundDir(client_dir);
     timespan round_trip {connection->GetRoundTrip()};
 
     auto map {EntityMngr.GetMap(map_id)};
@@ -4562,6 +4804,8 @@ void ServerEngine::Process_Dir(ptr<Player> player)
 
     in_buf.Unlock();
 
+    ValidateInboundDir(dir);
+
     auto map {EntityMngr.GetMap(map_id)};
 
     if (!map) {
@@ -4631,13 +4875,12 @@ void ServerEngine::Process_Property(ptr<Player> player)
     auto connection {player->GetConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
-    auto cr {player->GetControlledCritter()};
+    refcount_nptr<Critter> controlled_cr {player->GetControlledCritter().try_hold_ref()};
 
     auto data_size {in_buf->Read<uint32_t>()};
 
-    if (data_size > 0xFFFF) {
-        // For now 64Kb for all
-        throw GenericException("Property len > 0xFFFF");
+    if (Settings->ServerNetwork.MaxPropertyDataSize != 0 && data_size > numeric_cast<uint32_t>(Settings->ServerNetwork.MaxPropertyDataSize)) {
+        throw ClientDataValidationException("Property data exceeds the configured limit", data_size, Settings->ServerNetwork.MaxPropertyDataSize);
     }
 
     auto type {in_buf->Read<NetProperty>()};
@@ -4671,8 +4914,13 @@ void ServerEngine::Process_Property(ptr<Player> player)
     in_buf.Unlock();
 
     bool is_public {false};
+    nptr<const PropertyRegistrar> registrar {};
     nptr<const Property> prop {};
     nptr<Entity> entity {};
+    refcount_nptr<Critter> target_cr {};
+    refcount_nptr<Item> target_item {};
+    refcount_nptr<Map> target_map {};
+    refcount_nptr<Location> target_location {};
     auto get_property {[](nptr<const PropertyRegistrar> registrar, uint16_t property_index_) -> nptr<const Property> {
         FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
         return registrar->GetPropertyByIndex(numeric_cast<int32_t>(property_index_));
@@ -4681,135 +4929,248 @@ void ServerEngine::Process_Property(ptr<Player> player)
     switch (type) {
     case NetProperty::Game:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(GameProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            entity = this;
-        }
+        registrar = GetPropertyRegistrar(GameProperties::ENTITY_TYPE_NAME);
+        entity = this;
 
         break;
     case NetProperty::Player:
-        prop = get_property(GetPropertyRegistrar(PlayerProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            entity = player;
-        }
+        registrar = GetPropertyRegistrar(PlayerProperties::ENTITY_TYPE_NAME);
+        entity = player;
 
         break;
     case NetProperty::Critter:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            entity = EntityMngr.GetCritter(cr_id);
-        }
+        registrar = GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME);
+        target_cr = EntityMngr.GetCritter(cr_id);
 
         break;
     case NetProperty::Chosen:
-        prop = get_property(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            entity = cr;
-        }
+        registrar = GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME);
+        target_cr = controlled_cr;
 
         break;
     case NetProperty::MapItem:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            entity = EntityMngr.GetItem(item_id);
-        }
+        registrar = GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME);
+        target_item = EntityMngr.GetItem(item_id);
 
         break;
     case NetProperty::CritterItem:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            auto cr2 {EntityMngr.GetCritter(cr_id)};
-
-            if (cr2) {
-                auto item {cr2->GetInvItem(item_id)};
-
-                if (item && !item->GetHidden()) {
-                    entity = item;
-                }
-            }
-        }
+        registrar = GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME);
+        target_cr = EntityMngr.GetCritter(cr_id);
+        target_item = EntityMngr.GetItem(item_id);
 
         break;
     case NetProperty::ChosenItem:
-        prop = get_property(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            if (cr) {
-                auto item {cr->GetInvItem(item_id)};
-
-                if (item && !item->GetHidden()) {
-                    entity = item;
-                }
-            }
-        }
+        registrar = GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME);
+        target_cr = controlled_cr;
+        target_item = EntityMngr.GetItem(item_id);
 
         break;
     case NetProperty::Map:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            if (cr) {
-                entity = cr->GetParent<Map>();
-            }
-        }
+        registrar = GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME);
+        target_cr = controlled_cr;
 
         break;
     case NetProperty::Location:
         is_public = true;
-        prop = get_property(GetPropertyRegistrar(LocationProperties::ENTITY_TYPE_NAME), property_index);
-
-        if (prop) {
-            if (cr) {
-                auto map {cr->GetParent<Map>()};
-
-                if (map) {
-                    entity = map->GetLocation();
-                }
-            }
-        }
+        registrar = GetPropertyRegistrar(LocationProperties::ENTITY_TYPE_NAME);
+        target_cr = controlled_cr;
 
         break;
     default:
         break;
     }
 
-    if (!prop) {
-        throw GenericException("Unknown property index", player->GetName(), type, property_index);
+    if (registrar) {
+        prop = get_property(registrar, property_index);
     }
-    if (!entity) {
-        logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id);
-        return;
+
+    if (!prop) {
+        throw ClientDataValidationException("Unknown property index", player->GetName(), type, property_index);
     }
 
     if (prop->IsDisabled()) {
-        throw GenericException("Property is disabled", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is disabled", prop->GetName(), player->GetName(), type);
     }
     if (prop->IsVirtual()) {
-        throw GenericException("Property is virtual", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is virtual", prop->GetName(), player->GetName(), type);
     }
 
     if (is_public && !prop->IsPublicSync()) {
-        throw GenericException("Property is not public sync", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is not public sync", prop->GetName(), player->GetName(), type);
     }
     if (!is_public && !prop->IsSynced()) {
-        throw GenericException("Property is not synced", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is not synced", prop->GetName(), player->GetName(), type);
     }
     if (!prop->IsModifiableByClient() && !prop->IsModifiableByAnyClient()) {
-        throw GenericException("Property is not modifiable by client", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is not modifiable by client", prop->GetName(), player->GetName(), type);
     }
     if (is_public && !prop->IsModifiableByAnyClient()) {
-        throw GenericException("Property is public but not modifiable by any client", prop->GetName(), player->GetName(), type, entity->GetName());
+        throw ClientDataValidationException("Property is public but not modifiable by any client", prop->GetName(), player->GetName(), type);
     }
+
+    auto log_stale_update {[&]() { logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id); }};
+    auto is_unavailable {[](const auto& target) noexcept -> bool { return !target || target->IsDestroying() || target->IsDestroyed(); }};
+    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed(); }};
+    auto ctx {RequireCurrentSyncContext()};
+    auto sync_with_player {[&](auto&... targets) {
+        small_vector<ptr<ServerEntity>, 4> sync_entities {player, targets.as_ptr()...};
+        ctx->SyncEntities(sync_entities);
+    }};
+
+    switch (type) {
+    case NetProperty::Game:
+        break;
+    case NetProperty::Player:
+        if (player_is_unavailable()) {
+            return;
+        }
+
+        break;
+    case NetProperty::Critter:
+    case NetProperty::Chosen: {
+        if (!target_cr) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_cr);
+
+        bool chosen {type == NetProperty::Chosen};
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get())) {
+            log_stale_update();
+            return;
+        }
+
+        target_map = target_cr->GetParent<Map>();
+
+        if (target_map) {
+            sync_with_player(target_cr, target_map);
+
+            if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get()) || target_cr->GetParent<Map>() != target_map) {
+                log_stale_update();
+                return;
+            }
+        }
+
+        entity = target_cr;
+    } break;
+    case NetProperty::MapItem:
+        if (!target_item) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_item);
+
+        if (player_is_unavailable() || is_unavailable(target_item) || target_item->GetId() != item_id) {
+            log_stale_update();
+            return;
+        }
+
+        target_map = target_item->GetParent<Map>();
+
+        if (!target_map) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_item, target_map);
+
+        if (player_is_unavailable() || is_unavailable(target_item) || is_unavailable(target_map) || target_item->GetId() != item_id || target_item->GetHidden() || target_item->GetOwnership() != ItemOwnership::MapHex || target_item->GetMapId() != target_map->GetId() || target_item->GetParent<Map>() != target_map || target_map->GetItem(item_id) != target_item.get()) {
+            log_stale_update();
+            return;
+        }
+
+        entity = target_item;
+        break;
+    case NetProperty::CritterItem:
+    case NetProperty::ChosenItem: {
+        if (!target_cr || !target_item) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_cr, target_item);
+
+        bool chosen {type == NetProperty::ChosenItem};
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_item) || target_item->GetId() != item_id || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get())) {
+            log_stale_update();
+            return;
+        }
+
+        target_map = target_cr->GetParent<Map>();
+
+        if (target_map) {
+            sync_with_player(target_cr, target_item, target_map);
+        }
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_item) || (target_map && is_unavailable(target_map)) || target_item->GetId() != item_id || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get()) || target_item->GetHidden() || target_item->GetOwnership() != ItemOwnership::CritterInventory || target_item->GetCritterId() != target_cr->GetId() || target_item->GetParent<Critter>() != target_cr || target_cr->GetInvItem(item_id) != target_item.get() || (target_map && target_cr->GetParent<Map>() != target_map)) {
+            log_stale_update();
+            return;
+        }
+
+        entity = target_item;
+    } break;
+    case NetProperty::Map:
+    case NetProperty::Location: {
+        if (!target_cr) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_cr);
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || player->GetControlledCritter() != target_cr.get()) {
+            log_stale_update();
+            return;
+        }
+
+        target_map = target_cr->GetParent<Map>();
+
+        if (!target_map) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_cr, target_map);
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || player->GetControlledCritter() != target_cr.get() || target_cr->GetParent<Map>() != target_map) {
+            log_stale_update();
+            return;
+        }
+
+        if (type == NetProperty::Map) {
+            entity = target_map;
+            break;
+        }
+
+        target_location = target_map->GetLocation().try_hold_ref();
+
+        if (!target_location) {
+            log_stale_update();
+            return;
+        }
+
+        sync_with_player(target_cr, target_map, target_location);
+
+        if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || is_unavailable(target_location) || player->GetControlledCritter() != target_cr.get() || target_cr->GetParent<Map>() != target_map || target_map->GetLocation() != target_location.get() || target_map->GetParent<Location>() != target_location) {
+            log_stale_update();
+            return;
+        }
+
+        entity = target_location;
+    } break;
+    default:
+        FO_UNREACHABLE_PLACE();
+    }
+
+    FO_VERIFY_AND_THROW(entity, "Missing synchronized property target");
 
     try {
         ValidateInboundPropertyData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()}, *this);
@@ -4823,8 +5184,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         player->SetIgnoreSendEntityProperty(entity, prop);
         auto revert_send_ignore {scope_exit([player]() mutable noexcept { player->SetIgnoreSendEntityProperty(nullptr, nullptr); })};
 
-        // Serializes a network-driven write through the same per-property auto-lock as script-side access; for
-        // non-engine entities the call is the default no-op virtual
+        // Server entities are covered by the SyncContext above; this separate lock protects singleton-backed entities
         entity->LockForPropertyAccess();
         auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
 
@@ -5053,7 +5413,7 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
             cr->Send_ChosenAddItem(item);
         }
 
-        cr->SendAndBroadcast_MoveItem(item, CritterAction::Refresh, CritterItemSlot::Inventory);
+        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
     }
 }
 
@@ -5079,18 +5439,21 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
     }
 }
 
-void ServerEngine::OnSetItemMultihexLines(ptr<Entity> entity, ptr<const Property> prop)
+void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop)
 {
+    // PicMap, MultihexLines
     ignore_unused(prop);
 
     auto item {entity.dyn_cast<Item>()};
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
-        auto map_holder {require_refcount_ptr(item->GetParent<Map>())};
-        ignore_unused(map_holder);
+        auto map {require_refcount_ptr(item->GetParent<Map>())};
 
-        throw NotImplementedException(FO_LINE_STR);
+        // Map teardown removes its items together with their footprint, so there is nothing to register again
+        if (!map->IsDestroying()) {
+            map->RefreshItemFootprint(item);
+        }
     }
 }
 
@@ -5285,7 +5648,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
         }
 
         if (progress.Completed) {
-            bool incorrect_final_position {cr->GetHex() != moving->GetEndHex()};
+            bool incorrect_final_position {cr->GetHex() != moving->GetEndHex() || !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset())};
 
             if (incorrect_final_position) {
                 // Send final position update to client to correct it
@@ -5624,8 +5987,10 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
         mpos start_hex {moving_context->GetStartHex()};
         mpos end_hex {moving_context->GetEndHex()};
         string_view initiator_name {initiator ? initiator->GetName() : string_view {"none"}};
+        ipos16 start_off {moving_context->GetStartHexOffset()};
+        ipos16 end_off {moving_context->GetEndHexOffset()};
 
-        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
+        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
     }
 
     _workerPool->Submit(movement_key, [this, cr_ = cr.hold_ref()]() mutable -> std::optional<timespan> { return CritterMovingJob(cr_); });
@@ -5742,10 +6107,22 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, functi
     if (Settings->Network.MoveSyncTrace) {
         mpos hex {cr->GetHex()};
 
-        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} broadcast={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, customSend ? "custom" : "all").strv());
+        ipos16 hex_offset {cr->GetHexOffset()};
+
+        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} off={},{} broadcast={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, hex_offset.x, hex_offset.y, customSend ? "custom" : "all").strv());
     }
 
     cr->StopMoving(reason);
+
+    // The server hex is authoritative, so an offset that outruns it is dropped instead of moving the critter. A stop
+    // reached without the map covered, such as a player disconnecting, leaves the offset as it is
+    if (cr->GetMapId()) {
+        auto map {cr->GetParent<Map>()};
+
+        if (map && IsEntityAccessValid(map, false) && !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset())) {
+            cr->SetHexOffset({});
+        }
+    }
 
     if (customSend) {
         customSend();
@@ -5815,24 +6192,25 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
     auto remote_call_it {remote_calls->find(remote_call_name)};
 
     if (remote_call_it == remote_calls->end()) {
-        throw GenericException("Invalid remote call", remote_call_name);
+        throw ClientDataValidationException("Unknown remote call", remote_call_name);
     }
 
     int32_t remote_call_data_size {in_buf->Read<int32_t>()};
 
-    // Structural generated bounds are checked before runtime configuration and before allocating. Runtime
-    // limits may only narrow a declaration, never enlarge it
+    // The bound the declared arguments add up to and the server-wide ceiling are both checked before allocating;
+    // the ceiling may only narrow a declaration, never enlarge it
     if (remote_call_data_size < 0 || numeric_cast<size_t>(remote_call_data_size) > in_buf->GetUnreadSize()) {
-        throw GenericException("Invalid remote call data size", remote_call_data_size);
+        throw ClientDataValidationException("Invalid remote call data size", remote_call_name, remote_call_data_size);
     }
 
     size_t remote_call_payload_size {numeric_cast<size_t>(remote_call_data_size)};
+    optional<size_t> structural_payload_size {RemoteCall::GetMaxPayloadSize(remote_call_it->second, *Settings)};
 
-    if (remote_call_it->second.MaxPayloadSize != 0 && remote_call_payload_size > remote_call_it->second.MaxPayloadSize) {
-        throw GenericException("Remote call data exceeds structural payload limit", remote_call_name, remote_call_payload_size, remote_call_it->second.MaxPayloadSize);
+    if (structural_payload_size.has_value() && remote_call_payload_size > structural_payload_size.value()) {
+        throw ClientDataValidationException("Remote call data exceeds structural payload limit", remote_call_name, remote_call_payload_size, structural_payload_size.value());
     }
     if (Settings->ServerNetwork.MaxRemoteCallPayloadSize != 0 && remote_call_payload_size > numeric_cast<size_t>(Settings->ServerNetwork.MaxRemoteCallPayloadSize)) {
-        throw GenericException("Remote call data exceeds runtime payload limit", remote_call_name, remote_call_payload_size, Settings->ServerNetwork.MaxRemoteCallPayloadSize);
+        throw ClientDataValidationException("Remote call data exceeds runtime payload limit", remote_call_name, remote_call_payload_size, Settings->ServerNetwork.MaxRemoteCallPayloadSize);
     }
 
     vector<uint8_t> remote_call_data {};
@@ -5848,7 +6226,7 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
         return;
     }
 
-    ValidateInboundRemoteCallData(remote_call_it->second, remote_call_data, *this);
+    ValidateInboundRemoteCallData(remote_call_it->second, remote_call_data, *this, *Settings);
 
     auto ctx {RequireCurrentSyncContext()};
     ctx->SyncEntity(player);
@@ -5883,7 +6261,7 @@ auto ServerEngine::CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) cons
         if (auto custom {current.dyn_cast<const CustomEntity>()}; custom) {
             ptr<const Entity> holder {this};
             if (parent) {
-                holder = parent.as_ptr();
+                holder = parent;
             }
             auto entry {GetEntityType(holder->GetTypeName()).HolderEntries.find(custom->GetCustomHolderEntry())};
             if (entry == GetEntityType(holder->GetTypeName()).HolderEntries.end() || !entry->second.Persistent) {

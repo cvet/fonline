@@ -70,6 +70,7 @@ TEST_CASE("ApplicationNonInteractiveException", "[.][ApplicationNonInteractiveEr
     ptr<Application> app {GetApp()};
     REQUIRE_FALSE(app->IsQuitRequested());
     BakerTests::OverrideSetting(app->Settings.Common.NonInteractive, true);
+    BakerTests::OverrideSetting(app->Settings.Common.FatalOnReportedError, true);
 
     exceptions::report_and_continue(std::runtime_error("Non-interactive exception probe"));
 
@@ -97,8 +98,58 @@ TEST_CASE("ApplicationHeadlessException", "[.][ApplicationNonInteractiveErrors]"
     ptr<Application> app {GetApp()};
     REQUIRE_FALSE(app->IsQuitRequested());
     REQUIRE_FALSE(app->Settings.Common.NonInteractive);
+    BakerTests::OverrideSetting(app->Settings.Common.FatalOnReportedError, true);
 
     exceptions::report_and_continue(std::runtime_error("Headless exception probe"));
+
+    CHECK(app->IsQuitRequested());
+    CHECK_FALSE(app->GetRequestedQuitSuccess());
+}
+
+TEST_CASE("ApplicationReportedErrorKeepsRunningByDefault", "[.][ApplicationNonInteractiveErrors]")
+{
+    ptr<Application> app {GetApp()};
+    REQUIRE_FALSE(app->IsQuitRequested());
+    REQUIRE_FALSE(app->Settings.Common.FatalOnReportedError);
+
+    exceptions::report_and_continue(std::runtime_error("Continuing exception probe"));
+    exceptions::report_and_continue(std::runtime_error("Repeated continuing exception probe"));
+
+    // A reported non-fatal error is only logged, so the process keeps serving after any number of them
+    CHECK_FALSE(app->IsQuitRequested());
+    CHECK(app->GetRequestedQuitSuccess());
+}
+
+TEST_CASE("ApplicationReportedErrorDialogFollowsSetting")
+{
+    REQUIRE(GetApp()->Settings.Common.ReportedErrorDialog);
+
+    for (bool packaged : {false, true}) {
+        for (bool show_message : {false, true}) {
+            CAPTURE(packaged, show_message);
+
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, true) == show_message);
+            CHECK_FALSE(IsErrorDialogWanted(show_message, packaged, false, false));
+
+            // Startup and fatal reports keep the unpackaged fallback even without the application flag
+            bool expected {show_message || !packaged};
+            CHECK(IsErrorDialogWanted(show_message, packaged, false, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, std::nullopt) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, true) == expected);
+            CHECK(IsErrorDialogWanted(show_message, packaged, true, false) == expected);
+        }
+    }
+}
+
+TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][ApplicationNonInteractiveErrors]")
+{
+    ptr<Application> app {GetApp()};
+    REQUIRE_FALSE(app->IsQuitRequested());
+    REQUIRE_FALSE(app->Settings.Common.FatalOnReportedError);
+
+    auto callback {exceptions::get_callback()};
+    REQUIRE(callback);
+    callback("Fatal error probe", stack_trace::catched_data {std::nullopt, stack_trace::get()}, true);
 
     CHECK(app->IsQuitRequested());
     CHECK_FALSE(app->GetRequestedQuitSuccess());
@@ -145,6 +196,30 @@ TEST_CASE("ApplicationChildWindowLifecycle")
         app->DestroyChildWindow(second);
     }
 
+    SECTION("ChildWindowIsFoundByItsInterfaceAndTakesFocusWhenActivated")
+    {
+        nptr<AppWindow> first {app->CreateChildWindow(isize32 {200, 150}, "first")};
+        nptr<AppWindow> second {app->CreateChildWindow(isize32 {400, 300}, "second")};
+        REQUIRE(first);
+        REQUIRE(second);
+        CHECK_FALSE(first->IsFocused());
+        CHECK(second->IsFocused());
+
+        ptr<const IAppWindow> first_interface {first.get()};
+        nptr<AppWindow> found {app->FindChildWindow(first_interface)};
+        CHECK(found == first);
+        CHECK_FALSE(app->FindChildWindow(&app->MainWindow));
+
+        app->SetActiveWindow(found);
+        CHECK(first->IsFocused());
+        CHECK_FALSE(second->IsFocused());
+
+        app->DestroyChildWindow(first);
+        CHECK_FALSE(app->FindChildWindow(first_interface));
+        CHECK(app->FindChildWindow(second.get()) == second);
+        app->DestroyChildWindow(second);
+    }
+
     SECTION("DestroyingNothingIsANoOp")
     {
         REQUIRE_NOTHROW(app->DestroyChildWindow(nullptr));
@@ -171,10 +246,10 @@ TEST_CASE("ApplicationWindowRenderScope")
         auto cleanup {scope_exit([&app, child]() noexcept { safe_call([&app, child] { app->DestroyChildWindow(child); }); })};
 
         // Rendering into a child stands up its virtual render texture on first use
-        REQUIRE_NOTHROW(app->BeginWindowRender(child.as_ptr()));
+        REQUIRE_NOTHROW(app->BeginWindowRender(child));
         REQUIRE_NOTHROW(app->EndWindowRender());
 
-        REQUIRE_NOTHROW(app->BeginWindowRender(child.as_ptr()));
+        REQUIRE_NOTHROW(app->BeginWindowRender(child));
         REQUIRE_NOTHROW(app->EndWindowRender());
     }
 }

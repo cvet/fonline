@@ -7,6 +7,7 @@
 
 #include "Baker.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
@@ -18,8 +19,8 @@ FO_DECLARE_EXCEPTION(AudioBakerException);
 class AudioBaker final : public BaseBaker
 {
 public:
-    static constexpr string_view_nt NAME {"Audio"};
-    static constexpr string_view NATIVE_EXTENSION {"ogg"};
+    static constexpr string_view NAME {"Audio"};
+    static constexpr string_view NATIVE_EXTENSION {ResourceExtensions::Ogg};
 
     struct PcmAudio
     {

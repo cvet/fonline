@@ -95,6 +95,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-client-updaterinfopos-2eaf87eabe"></a>
 - [`symbol-setting-client-client-updaterinfopos-2eaf87eabe`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updaterinfopos-2eaf87eabe)
 
+<a id="symbol-setting-client-client-updatersplashlayout-607bd96f24"></a>
+- [`symbol-setting-client-client-updatersplashlayout-607bd96f24`](../../en/reference/script-api/settings.md#symbol-setting-client-client-updatersplashlayout-607bd96f24)
+
 <a id="group-setting-client-clientnetwork-e57fba69e1"></a>
 - [`group-setting-client-clientnetwork-e57fba69e1`](../../en/reference/script-api/settings.md#group-setting-client-clientnetwork-e57fba69e1)
 
@@ -208,6 +211,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-mapper-particlepreviewseed-db72c9569f"></a>
 - [`symbol-setting-client-mapper-particlepreviewseed-db72c9569f`](../../en/reference/script-api/settings.md#symbol-setting-client-mapper-particlepreviewseed-db72c9569f)
 
+<a id="symbol-setting-client-mapper-sparkeditorsource-66cc25d025"></a>
+- [`symbol-setting-client-mapper-sparkeditorsource-66cc25d025`](../../en/reference/script-api/settings.md#symbol-setting-client-mapper-sparkeditorsource-66cc25d025)
+
 <a id="symbol-setting-client-mapper-starthexx-1ee5ec8cbf"></a>
 - [`symbol-setting-client-mapper-starthexx-1ee5ec8cbf`](../../en/reference/script-api/settings.md#symbol-setting-client-mapper-starthexx-1ee5ec8cbf)
 
@@ -224,6 +230,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 Continue with the [canonical reference](../../en/reference/script-api/settings.md).
 
+<a id="symbol-setting-client-view-departedmapretaintime-85b2c845f9"></a>
+- [`symbol-setting-client-view-departedmapretaintime-85b2c845f9`](../../en/reference/script-api/settings.md#symbol-setting-client-view-departedmapretaintime-85b2c845f9)
+
 <a id="symbol-setting-client-view-disablefog-83ba649dd6"></a>
 - [`symbol-setting-client-view-disablefog-83ba649dd6`](../../en/reference/script-api/settings.md#symbol-setting-client-view-disablefog-83ba649dd6)
 
@@ -238,6 +247,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-client-view-hidenativecursor-fab69a4d52"></a>
 - [`symbol-setting-client-view-hidenativecursor-fab69a4d52`](../../en/reference/script-api/settings.md#symbol-setting-client-view-hidenativecursor-fab69a4d52)
+
+<a id="symbol-setting-client-view-maparrivalframebudget-5236869f47"></a>
+- [`symbol-setting-client-view-maparrivalframebudget-5236869f47`](../../en/reference/script-api/settings.md#symbol-setting-client-view-maparrivalframebudget-5236869f47)
 
 <a id="symbol-setting-client-view-mapdirectdraw-c221b250f1"></a>
 - [`symbol-setting-client-view-mapdirectdraw-c221b250f1`](../../en/reference/script-api/settings.md#symbol-setting-client-view-mapdirectdraw-c221b250f1)
@@ -299,6 +311,61 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-client-web-verticalposfactor-8919a9416f"></a>
 - [`symbol-setting-client-web-verticalposfactor-8919a9416f`](../../en/reference/script-api/settings.md#symbol-setting-client-web-verticalposfactor-8919a9416f)
+
+<a id="group-setting-common-agent-587bc6db5a"></a>
+- [`group-setting-common-agent-587bc6db5a`](../../en/reference/script-api/settings.md#group-setting-common-agent-587bc6db5a)
+
+## <code>Agent</code> (common)
+
+Continue with the [canonical reference](../../en/reference/script-api/settings.md).
+
+<a id="symbol-setting-common-agent-auditeverycall-24218e5539"></a>
+- [`symbol-setting-common-agent-auditeverycall-24218e5539`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-auditeverycall-24218e5539)
+
+<a id="symbol-setting-common-agent-auditfile-fd518933f3"></a>
+- [`symbol-setting-common-agent-auditfile-fd518933f3`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-auditfile-fd518933f3)
+
+<a id="symbol-setting-common-agent-embeddedindex-dc82a73be6"></a>
+- [`symbol-setting-common-agent-embeddedindex-dc82a73be6`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-embeddedindex-dc82a73be6)
+
+<a id="symbol-setting-common-agent-enabled-b287a5e904"></a>
+- [`symbol-setting-common-agent-enabled-b287a5e904`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-enabled-b287a5e904)
+
+<a id="symbol-setting-common-agent-endpointdir-cefa7c9b3b"></a>
+- [`symbol-setting-common-agent-endpointdir-cefa7c9b3b`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-endpointdir-cefa7c9b3b)
+
+<a id="symbol-setting-common-agent-host-c2aa669d8a"></a>
+- [`symbol-setting-common-agent-host-c2aa669d8a`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-host-c2aa669d8a)
+
+<a id="symbol-setting-common-agent-maxconnections-6233e04de9"></a>
+- [`symbol-setting-common-agent-maxconnections-6233e04de9`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxconnections-6233e04de9)
+
+<a id="symbol-setting-common-agent-maxevents-4c5dc7770e"></a>
+- [`symbol-setting-common-agent-maxevents-4c5dc7770e`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxevents-4c5dc7770e)
+
+<a id="symbol-setting-common-agent-maxqueuedoperations-37ea5ae451"></a>
+- [`symbol-setting-common-agent-maxqueuedoperations-37ea5ae451`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxqueuedoperations-37ea5ae451)
+
+<a id="symbol-setting-common-agent-maxrunningoperations-3b2804d845"></a>
+- [`symbol-setting-common-agent-maxrunningoperations-3b2804d845`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-maxrunningoperations-3b2804d845)
+
+<a id="symbol-setting-common-agent-operatecallsperminute-7ccfe5b937"></a>
+- [`symbol-setting-common-agent-operatecallsperminute-7ccfe5b937`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-operatecallsperminute-7ccfe5b937)
+
+<a id="symbol-setting-common-agent-port-5f40d3e53d"></a>
+- [`symbol-setting-common-agent-port-5f40d3e53d`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-port-5f40d3e53d)
+
+<a id="symbol-setting-common-agent-portstride-7c6cbfa891"></a>
+- [`symbol-setting-common-agent-portstride-7c6cbfa891`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-portstride-7c6cbfa891)
+
+<a id="symbol-setting-common-agent-reportfile-11ab16a96f"></a>
+- [`symbol-setting-common-agent-reportfile-11ab16a96f`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-reportfile-11ab16a96f)
+
+<a id="symbol-setting-common-agent-scopes-163d572bd7"></a>
+- [`symbol-setting-common-agent-scopes-163d572bd7`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-scopes-163d572bd7)
+
+<a id="symbol-setting-common-agent-tokens-9bc4da42b0"></a>
+- [`symbol-setting-common-agent-tokens-9bc4da42b0`](../../en/reference/script-api/settings.md#symbol-setting-common-agent-tokens-9bc4da42b0)
 
 <a id="group-setting-common-angelscript-d2900d7f25"></a>
 - [`group-setting-common-angelscript-d2900d7f25`](../../en/reference/script-api/settings.md#group-setting-common-angelscript-d2900d7f25)
@@ -363,11 +430,20 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-bundlecompresslevel-246df5b01a"></a>
 - [`symbol-setting-common-baking-bundlecompresslevel-246df5b01a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-bundlecompresslevel-246df5b01a)
 
+<a id="symbol-setting-common-baking-clienttextcollections-486f1e44d7"></a>
+- [`symbol-setting-common-baking-clienttextcollections-486f1e44d7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-clienttextcollections-486f1e44d7)
+
 <a id="symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7"></a>
 - [`symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-direct3dlevel9shaders-ebb014afc7)
 
+<a id="symbol-setting-common-baking-excludecontent-2f944dd709"></a>
+- [`symbol-setting-common-baking-excludecontent-2f944dd709`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-excludecontent-2f944dd709)
+
 <a id="symbol-setting-common-baking-filterresources-cc409dd914"></a>
 - [`symbol-setting-common-baking-filterresources-cc409dd914`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-filterresources-cc409dd914)
+
+<a id="symbol-setting-common-baking-footprintcoverage-1bc17a7812"></a>
+- [`symbol-setting-common-baking-footprintcoverage-1bc17a7812`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-footprintcoverage-1bc17a7812)
 
 <a id="symbol-setting-common-baking-forcebaking-70ea452460"></a>
 - [`symbol-setting-common-baking-forcebaking-70ea452460`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-forcebaking-70ea452460)
@@ -392,6 +468,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-baking-protofileextensions-b675130712"></a>
 - [`symbol-setting-common-baking-protofileextensions-b675130712`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-protofileextensions-b675130712)
+
+<a id="symbol-setting-common-baking-prototextpacks-591bd72a57"></a>
+- [`symbol-setting-common-baking-prototextpacks-591bd72a57`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prototextpacks-591bd72a57)
 
 <a id="symbol-setting-common-baking-rawcopyfileextensions-d940fab20a"></a>
 - [`symbol-setting-common-baking-rawcopyfileextensions-d940fab20a`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-rawcopyfileextensions-d940fab20a)
@@ -418,6 +497,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-common-cachepath-4701b03283"></a>
 - [`symbol-setting-common-common-cachepath-4701b03283`](../../en/reference/script-api/settings.md#symbol-setting-common-common-cachepath-4701b03283)
 
+<a id="symbol-setting-common-common-fatalonreportederror-0829ebde44"></a>
+- [`symbol-setting-common-common-fatalonreportederror-0829ebde44`](../../en/reference/script-api/settings.md#symbol-setting-common-common-fatalonreportederror-0829ebde44)
+
 <a id="symbol-setting-common-common-gamename-30a49525a3"></a>
 - [`symbol-setting-common-common-gamename-30a49525a3`](../../en/reference/script-api/settings.md#symbol-setting-common-common-gamename-30a49525a3)
 
@@ -433,6 +515,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-common-platformbinariespath-7eb651347c"></a>
 - [`symbol-setting-common-common-platformbinariespath-7eb651347c`](../../en/reference/script-api/settings.md#symbol-setting-common-common-platformbinariespath-7eb651347c)
 
+<a id="symbol-setting-common-common-reportederrordialog-a01de7088a"></a>
+- [`symbol-setting-common-common-reportederrordialog-a01de7088a`](../../en/reference/script-api/settings.md#symbol-setting-common-common-reportederrordialog-a01de7088a)
+
 <a id="symbol-setting-common-common-resourcespath-5a69a2901d"></a>
 - [`symbol-setting-common-common-resourcespath-5a69a2901d`](../../en/reference/script-api/settings.md#symbol-setting-common-common-resourcespath-5a69a2901d)
 
@@ -444,6 +529,22 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-common-userwritablepath-cca1a3f0a8"></a>
 - [`symbol-setting-common-common-userwritablepath-cca1a3f0a8`](../../en/reference/script-api/settings.md#symbol-setting-common-common-userwritablepath-cca1a3f0a8)
+
+<a id="group-setting-common-critter-5b1e947f25"></a>
+- [`group-setting-common-critter-5b1e947f25`](../../en/reference/script-api/settings.md#group-setting-common-critter-5b1e947f25)
+
+## <code>Critter</code> (common)
+
+Continue with the [canonical reference](../../en/reference/script-api/settings.md).
+
+<a id="symbol-setting-common-critter-critterslotenabled-4801703088"></a>
+- [`symbol-setting-common-critter-critterslotenabled-4801703088`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotenabled-4801703088)
+
+<a id="symbol-setting-common-critter-critterslotmultiitem-05055249b2"></a>
+- [`symbol-setting-common-critter-critterslotmultiitem-05055249b2`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotmultiitem-05055249b2)
+
+<a id="symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87"></a>
+- [`symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87)
 
 <a id="group-setting-common-geometry-d5696be362"></a>
 - [`group-setting-common-geometry-d5696be362`](../../en/reference/script-api/settings.md#group-setting-common-geometry-d5696be362)
@@ -519,14 +620,23 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-managedscript-bakerdryrun-4deada73d4"></a>
 - [`symbol-setting-common-managedscript-bakerdryrun-4deada73d4`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-bakerdryrun-4deada73d4)
 
+<a id="symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b"></a>
+- [`symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientdebugsymbols-46b9b9684b)
+
 <a id="symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8"></a>
 - [`symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8)
 
 <a id="symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48"></a>
 - [`symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48)
 
+<a id="symbol-setting-common-managedscript-defineconstants-e984d2be10"></a>
+- [`symbol-setting-common-managedscript-defineconstants-e984d2be10`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-defineconstants-e984d2be10)
+
 <a id="symbol-setting-common-managedscript-dirs-05c5da2dcc"></a>
 - [`symbol-setting-common-managedscript-dirs-05c5da2dcc`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-dirs-05c5da2dcc)
+
+<a id="symbol-setting-common-managedscript-disableanalyzers-d7e49af0a3"></a>
+- [`symbol-setting-common-managedscript-disableanalyzers-d7e49af0a3`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-disableanalyzers-d7e49af0a3)
 
 <a id="symbol-setting-common-managedscript-extrareferences-da43f416e4"></a>
 - [`symbol-setting-common-managedscript-extrareferences-da43f416e4`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-extrareferences-da43f416e4)
@@ -557,6 +667,34 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-managedscript-targetframework-daea779031"></a>
 - [`symbol-setting-common-managedscript-targetframework-daea779031`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-targetframework-daea779031)
+
+<a id="group-setting-common-nativescript-7afb647386"></a>
+- [`group-setting-common-nativescript-7afb647386`](../../en/reference/script-api/settings.md#group-setting-common-nativescript-7afb647386)
+
+## <code>NativeScript</code> (common)
+
+Continue with the [canonical reference](../../en/reference/script-api/settings.md).
+
+<a id="symbol-setting-common-nativescript-buildconfig-55eedbefaa"></a>
+- [`symbol-setting-common-nativescript-buildconfig-55eedbefaa`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-buildconfig-55eedbefaa)
+
+<a id="symbol-setting-common-nativescript-cmake-c9d8317a1d"></a>
+- [`symbol-setting-common-nativescript-cmake-c9d8317a1d`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-cmake-c9d8317a1d)
+
+<a id="symbol-setting-common-nativescript-configureargs-41527c7eb0"></a>
+- [`symbol-setting-common-nativescript-configureargs-41527c7eb0`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-configureargs-41527c7eb0)
+
+<a id="symbol-setting-common-nativescript-generateddir-add002cfa0"></a>
+- [`symbol-setting-common-nativescript-generateddir-add002cfa0`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-generateddir-add002cfa0)
+
+<a id="symbol-setting-common-nativescript-overrunreporttime-070cc305f1"></a>
+- [`symbol-setting-common-nativescript-overrunreporttime-070cc305f1`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-overrunreporttime-070cc305f1)
+
+<a id="symbol-setting-common-nativescript-prebuiltdir-9ae3c181aa"></a>
+- [`symbol-setting-common-nativescript-prebuiltdir-9ae3c181aa`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-prebuiltdir-9ae3c181aa)
+
+<a id="symbol-setting-common-nativescript-sdkdir-f41afde8c4"></a>
+- [`symbol-setting-common-nativescript-sdkdir-f41afde8c4`](../../en/reference/script-api/settings.md#symbol-setting-common-nativescript-sdkdir-f41afde8c4)
 
 <a id="group-setting-common-network-2eb56a077e"></a>
 - [`group-setting-common-network-2eb56a077e`](../../en/reference/script-api/settings.md#group-setting-common-network-2eb56a077e)
@@ -622,6 +760,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-network-udpconnecttimeout-351ffa2b4d"></a>
 - [`symbol-setting-common-network-udpconnecttimeout-351ffa2b4d`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpconnecttimeout-351ffa2b4d)
 
+<a id="symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240"></a>
+- [`symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpmaxresendtimeout-ddeaf8f240)
+
 <a id="symbol-setting-common-network-udppacketsize-a116c4f186"></a>
 - [`symbol-setting-common-network-udppacketsize-a116c4f186`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udppacketsize-a116c4f186)
 
@@ -631,8 +772,8 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-network-udpredundancy-918b8592e4"></a>
 - [`symbol-setting-common-network-udpredundancy-918b8592e4`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpredundancy-918b8592e4)
 
-<a id="symbol-setting-common-network-udpresendtimeout-5ffde86519"></a>
-- [`symbol-setting-common-network-udpresendtimeout-5ffde86519`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpresendtimeout-5ffde86519)
+<a id="symbol-setting-common-network-udpresendmargin-e07a5482ae"></a>
+- [`symbol-setting-common-network-udpresendmargin-e07a5482ae`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpresendmargin-e07a5482ae)
 
 <a id="symbol-setting-common-network-udpsendupdateinterval-c10fa371cf"></a>
 - [`symbol-setting-common-network-udpsendupdateinterval-c10fa371cf`](../../en/reference/script-api/settings.md#symbol-setting-common-network-udpsendupdateinterval-c10fa371cf)
@@ -758,6 +899,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-modelprojfactor-09f40882dc"></a>
 - [`symbol-setting-common-render-modelprojfactor-09f40882dc`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelprojfactor-09f40882dc)
 
+<a id="symbol-setting-common-render-modelshadowblur-dd576c0cf0"></a>
+- [`symbol-setting-common-render-modelshadowblur-dd576c0cf0`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelshadowblur-dd576c0cf0)
+
 <a id="symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1"></a>
 - [`symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspritemaxtextureheight-3afa314ff1)
 
@@ -772,6 +916,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-render-parallelspriteupdatemincount-a6897c65d3"></a>
 - [`symbol-setting-common-render-parallelspriteupdatemincount-a6897c65d3`](../../en/reference/script-api/settings.md#symbol-setting-common-render-parallelspriteupdatemincount-a6897c65d3)
+
+<a id="symbol-setting-common-render-particlewindresponses-66872ecf60"></a>
+- [`symbol-setting-common-render-particlewindresponses-66872ecf60`](../../en/reference/script-api/settings.md#symbol-setting-common-render-particlewindresponses-66872ecf60)
 
 <a id="symbol-setting-common-render-recreateclientonerror-2b0f01ba11"></a>
 - [`symbol-setting-common-render-recreateclientonerror-2b0f01ba11`](../../en/reference/script-api/settings.md#symbol-setting-common-render-recreateclientonerror-2b0f01ba11)
@@ -865,22 +1012,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-android-versioncode-48693a457c"></a>
 - [`symbol-setting-server-android-versioncode-48693a457c`](../../en/reference/script-api/settings.md#symbol-setting-server-android-versioncode-48693a457c)
-
-<a id="group-setting-server-critter-ada5ccf380"></a>
-- [`group-setting-server-critter-ada5ccf380`](../../en/reference/script-api/settings.md#group-setting-server-critter-ada5ccf380)
-
-## <code>Critter</code> (server)
-
-Continue with the [canonical reference](../../en/reference/script-api/settings.md).
-
-<a id="symbol-setting-server-critter-critterslotenabled-858e98dd18"></a>
-- [`symbol-setting-server-critter-critterslotenabled-858e98dd18`](../../en/reference/script-api/settings.md#symbol-setting-server-critter-critterslotenabled-858e98dd18)
-
-<a id="symbol-setting-server-critter-critterslotmultiitem-97ea17a0b3"></a>
-- [`symbol-setting-server-critter-critterslotmultiitem-97ea17a0b3`](../../en/reference/script-api/settings.md#symbol-setting-server-critter-critterslotmultiitem-97ea17a0b3)
-
-<a id="symbol-setting-server-critter-critterslotsenddata-3b5a888cf7"></a>
-- [`symbol-setting-server-critter-critterslotsenddata-3b5a888cf7`](../../en/reference/script-api/settings.md#symbol-setting-server-critter-critterslotsenddata-3b5a888cf7)
 
 <a id="group-setting-server-database-adfe86dfe9"></a>
 - [`group-setting-server-database-adfe86dfe9`](../../en/reference/script-api/settings.md#group-setting-server-database-adfe86dfe9)
@@ -1027,6 +1158,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-servernetwork-enableudp-4e3a7b0529"></a>
 - [`symbol-setting-server-servernetwork-enableudp-4e3a7b0529`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-enableudp-4e3a7b0529)
 
+<a id="symbol-setting-server-servernetwork-handshaketimeout-4307073628"></a>
+- [`symbol-setting-server-servernetwork-handshaketimeout-4307073628`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-handshaketimeout-4307073628)
+
 <a id="symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b"></a>
 - [`symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-inactivitydisconnecttime-466812551b)
 
@@ -1056,6 +1190,12 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-servernetwork-maxplayers-0880fd7288"></a>
 - [`symbol-setting-server-servernetwork-maxplayers-0880fd7288`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxplayers-0880fd7288)
+
+<a id="symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae"></a>
+- [`symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpreloginconnections-f1f0c755ae)
+
+<a id="symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb"></a>
+- [`symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxpropertydatasize-aa391fe9fb)
 
 <a id="symbol-setting-server-servernetwork-maxremotecallpayloadsize-b69209b5d2"></a>
 - [`symbol-setting-server-servernetwork-maxremotecallpayloadsize-b69209b5d2`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-maxremotecallpayloadsize-b69209b5d2)

@@ -37,6 +37,16 @@ namespace
         return frame;
     }
 
+    auto MakeModuleFrame(std::string function, std::string module, std::string module_id) -> stack_trace::frame
+    {
+        stack_trace::frame frame {};
+        frame.type = stack_trace::frame::frame_type::script;
+        frame.function = std::move(function);
+        frame.module = std::move(module);
+        frame.module_id = std::move(module_id);
+        return frame;
+    }
+
     auto MakeLayer(std::initializer_list<stack_trace::frame> frames) -> stack_trace::script_layer
     {
         stack_trace::script_layer layer {};
@@ -185,6 +195,54 @@ TEST_CASE("StackTrace")
         auto formatted {stack_trace::format(stack_trace::get())};
 
         CHECK(formatted.find("- [Script] Boss (Boss.fos line 7)") != std::string::npos);
+    }
+
+    // Each module a frame without symbols points into is listed once, with the build identity that finds its symbols
+    SECTION("FormatListsModulesOfFramesWithoutSymbols")
+    {
+        ScopedScriptStackTraceProvider scope {[](const stack_trace::data&, std::vector<stack_trace::script_layer>& layers) {
+            layers.push_back(MakeLayer({
+                MakeModuleFrame("Scripts.Client!0x06000002+IL_0x4", "Scripts.Client", "8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40"),
+                MakeScriptFrame("Named", "Scripts/Named.fos", 3),
+                MakeModuleFrame("Scripts.Client!0x06000007+IL_0x1C", "Scripts.Client", "8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40"),
+                MakeModuleFrame("Plugin.Client!0x06000001", "Plugin.Client", ""),
+            }));
+        }};
+
+        auto formatted {stack_trace::format(stack_trace::get())};
+
+        CHECK(formatted.find("- [Script] Scripts.Client!0x06000002+IL_0x4\n- [Script] Named (Named.fos line 3)\n") != std::string::npos);
+        CHECK(formatted.find("\nModules:\n- Scripts.Client 8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40\n- Plugin.Client ?") != std::string::npos);
+        CHECK(formatted.find("\n- Scripts.Client ") == formatted.rfind("\n- Scripts.Client "));
+    }
+
+    SECTION("CatchedTraceListsModulesAfterBothStacks")
+    {
+        stack_trace::frame stripped_frame {MakeModuleFrame("Scripts.Client!0x06000002", "Scripts.Client", "8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40")};
+        std::vector<stack_trace::script_layer> catched_layers {MakeLayer({stripped_frame})};
+        std::vector<stack_trace::script_layer> origin_layers {MakeLayer({MakeScriptFrame("Thrower", "Scripts/Thrower.fos", 5), stripped_frame})};
+
+        stack_trace::catched_data st {};
+        st.catched.script_layers = std::make_shared<const std::vector<stack_trace::script_layer>>(std::move(catched_layers));
+        st.origin.emplace();
+        st.origin->script_layers = std::make_shared<const std::vector<stack_trace::script_layer>>(std::move(origin_layers));
+
+        auto formatted {stack_trace::format(st)};
+
+        CHECK(formatted == "Stack trace (most recent call first):\n- [Script] Thrower (Thrower.fos line 5)\n- [Script] Scripts.Client!0x06000002 <- Catched here\nModules:\n- Scripts.Client 8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40");
+    }
+
+    // The test binary is built with its symbols, so its own code resolves to functions
+    SECTION("BinaryWithSymbolsResolvesItsOwnCode")
+    {
+        // A failure shows the trace a build without symbols reports
+        INFO(stack_trace::format(stack_trace::get()));
+
+#if FO_MEMORY_SANITIZER || FO_THREAD_SANITIZER
+        CHECK_FALSE(stack_trace::has_own_symbols());
+#else
+        CHECK(stack_trace::has_own_symbols());
+#endif
     }
 
     SECTION("ResolveStackTracePlacesScriptBeforeNativeWhenNoBirthAnchor")
@@ -732,6 +790,29 @@ TEST_CASE("StackTrace")
         CHECK(log_contents.find("- [Script] FuncA (a.fos line 11)\n") != std::string::npos);
         CHECK(log_contents.find("- [Script] FuncB (b.fos line 22)\n") != std::string::npos);
         CHECK(log_contents.ends_with("\n"));
+    }
+
+    // A crash report of a build without symbols carries the build identities as an ordinary trace does
+    SECTION("SafeWriteStackTraceListsModulesOfFramesWithoutSymbols")
+    {
+        stack_trace::data st {};
+        std::vector<stack_trace::script_layer> layers {};
+        layers.push_back(MakeLayer({
+            MakeModuleFrame("Scripts.Client!0x06000002+IL_0x4", "Scripts.Client", "8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40"),
+            MakeScriptFrame("Named", "Scripts/Named.fos", 3),
+        }));
+        st.script_layers = std::make_shared<const std::vector<stack_trace::script_layer>>(std::move(layers));
+
+        std::ostringstream captured {};
+        std::streambuf* prev_buf {std::cout.rdbuf(captured.rdbuf())};
+
+        logging::safe_write_stack_trace(st);
+        std::cout.rdbuf(prev_buf);
+
+        std::string log_contents {captured.str()};
+
+        CHECK(log_contents.find("- [Script] Named (Named.fos line 3)\nModules:\n- Scripts.Client 8D1E5C2A-0B7F-4E61-9A3C-2F5D7E1B6C40\n") != std::string::npos);
+        CHECK(stack_trace::format_modules({MakeScriptFrame("Named", "Scripts/Named.fos", 3)}).empty());
     }
 
     SECTION("ProviderExceptionsDoNotEscape")

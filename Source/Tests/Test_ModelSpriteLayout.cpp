@@ -287,6 +287,97 @@ TEST_CASE("ModelSpriteViewBoundsCompareHeightAfterTheModelBaseRotation", "[model
     }
 }
 
+TEST_CASE("ModelShadowBlurResolvesItsRadiusMarginMaskAndKernel")
+{
+    // A negative or non-finite radius is the hard-edged shadow, and the radius is bounded so the frame margin and
+    // the mask downscale stay finite
+    CHECK(ResolveModelShadowBlur(-1.0f) == 0.0f);
+    CHECK(ResolveModelShadowBlur(std::numeric_limits<float32_t>::quiet_NaN()) == 0.0f);
+    CHECK(ResolveModelShadowBlur(std::numeric_limits<float32_t>::infinity()) == 0.0f);
+    CHECK(ResolveModelShadowBlur(3.5f) == 3.5f);
+    CHECK(ResolveModelShadowBlur(100.0f) == MODEL_SHADOW_BLUR_MAX);
+    CHECK(GetModelShadowBlurMargin(4.0f) == 5.0f);
+    CHECK(GetModelShadowBlurMargin(-4.0f) == 0.0f);
+
+    // The mask keeps one texel per logical pixel up to a radius of 4, then coarsens so the kernel sigma stays in reach
+    CHECK(GetModelShadowMaskDownscale(0.0f) == 1);
+    CHECK(GetModelShadowMaskDownscale(4.0f) == 1);
+    CHECK(GetModelShadowMaskDownscale(4.5f) == 2);
+    CHECK(GetModelShadowMaskDownscale(8.0f) == 2);
+    CHECK(GetModelShadowMaskDownscale(10.0f) == 3);
+    CHECK(GetModelShadowMaskDownscale(100.0f) == 4);
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 4.0f) == isize32 {96, 128});
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 16.0f) == isize32 {24, 32});
+    CHECK(CalculateModelShadowMaskSize({96, 128}, 10.0f) == isize32 {32, 43});
+    CHECK(CalculateModelShadowMaskSize({1, 1}, 16.0f) == isize32 {1, 1});
+
+    // The centre and both sides of each pair cover the whole kernel, and each fetch stays inside the pair it reads
+    auto check_kernel {[](const ModelShadowBlurKernel& kernel) {
+        CHECK(kernel.Weights[0] + 2.0f * (kernel.Weights[1] + kernel.Weights[2]) == Catch::Approx(1.0f));
+        CHECK(kernel.PairOffsets[0] >= 1.0f);
+        CHECK(kernel.PairOffsets[0] <= 2.0f);
+        CHECK(kernel.PairOffsets[1] >= 3.0f);
+        CHECK(kernel.PairOffsets[1] <= 4.0f);
+    }};
+
+    ModelShadowBlurKernel kernel_4 {CalculateModelShadowBlurKernel(4.0f)};
+    check_kernel(kernel_4);
+    check_kernel(CalculateModelShadowBlurKernel(0.01f));
+    check_kernel(CalculateModelShadowBlurKernel(10.0f));
+
+    // A radius of 4 is a sigma of two mask texels, so each pair weighs its nearer texel more
+    CHECK(kernel_4.Weights[0] == Catch::Approx(0.2042f).epsilon(0.001f));
+    CHECK(kernel_4.PairOffsets[0] == Catch::Approx(1.4074f).epsilon(0.001f));
+    CHECK(kernel_4.PairOffsets[1] == Catch::Approx(3.2943f).epsilon(0.001f));
+
+    // A radius of 16 renders a mask four times coarser, so it reuses the texel kernel of a radius of 4
+    ModelShadowBlurKernel kernel_16 {CalculateModelShadowBlurKernel(16.0f)};
+    CHECK(kernel_16.PairOffsets == kernel_4.PairOffsets);
+    CHECK(kernel_16.Weights == kernel_4.Weights);
+
+    // Without a blur the centre texel alone is read
+    ModelShadowBlurKernel kernel_0 {CalculateModelShadowBlurKernel(0.0f)};
+    CHECK(kernel_0.Weights == array<float32_t, 3> {1.0f, 0.0f, 0.0f});
+}
+
+TEST_CASE("ModelSpriteLayoutWidensOnlyTheShadowRangeByTheBlurMargin")
+{
+    // The blurred shadow fades out across the blur margin, so the drawn range must reserve it or the fade is cut
+    // at the frame edge
+    ModelBounds3D bounds {.Min = {-0.3f, 0.0f, -0.25f}, .Max = {0.3f, 1.8f, 0.25f}};
+    mat44 identity {1.0f};
+    constexpr float32_t projection_factor {32.0f};
+    constexpr float32_t blur {4.0f};
+    int32_t margin {iround<int32_t>(blur * MODEL_SHADOW_BLUR_MARGIN_FACTOR)};
+
+    optional<ModelSpriteLayout> hard {CalculateModelSpriteLayout(bounds, identity, identity, projection_factor, true)};
+    optional<ModelSpriteLayout> blurred {CalculateModelSpriteLayout(bounds, identity, identity, projection_factor, true, false, {}, blur)};
+    optional<ModelSpriteLayout> body_hard {CalculateModelSpriteLayout(bounds, identity, identity, projection_factor, false)};
+    optional<ModelSpriteLayout> body_blurred {CalculateModelSpriteLayout(bounds, identity, identity, projection_factor, false, false, {}, blur)};
+
+    REQUIRE(hard);
+    REQUIRE(blurred);
+    REQUIRE(body_hard);
+    REQUIRE(body_blurred);
+
+    // The margin belongs to the shadow alone: the name rect and the shadow-less layout do not move
+    CHECK(blurred->ViewRect == hard->ViewRect);
+    CHECK(body_blurred->DrawRect == body_hard->DrawRect);
+    CHECK(body_blurred->DrawSize == body_hard->DrawSize);
+
+    // The shadow keeps the body's x range and hangs below its root, so both side edges and the bottom edge move out
+    // while the top edge stays with the head
+    CHECK(blurred->DrawRect.x == hard->DrawRect.x - margin);
+    CHECK(blurred->DrawRect.y == hard->DrawRect.y);
+    CHECK(blurred->DrawRect.width == hard->DrawRect.width + 2 * margin);
+    CHECK(blurred->DrawRect.height == hard->DrawRect.height + margin);
+    CHECK(blurred->DrawSize.width > hard->DrawSize.width);
+    CHECK(blurred->DrawSize.height >= hard->DrawSize.height);
+
+    // A negative radius is a caller defect rather than a request for a sharper shadow
+    CHECK_FALSE(CalculateModelSpriteLayout(bounds, identity, identity, projection_factor, true, false, {}, -1.0f).has_value());
+}
+
 FO_END_NAMESPACE
 
 #endif

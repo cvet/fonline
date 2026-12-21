@@ -213,6 +213,20 @@ TEST_CASE("CommandLineArgsSettingLookup")
 
 TEST_CASE("Settings")
 {
+    SECTION("ServerAdmissionDefaultsBoundUnauthenticatedSessions")
+    {
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+
+        CHECK(settings.ServerNetwork.InactivityDisconnectTime == 60000);
+        CHECK(settings.ServerNetwork.HandshakeTimeout == 15000);
+        CHECK(settings.ServerNetwork.LoginTimeout == 300000);
+        CHECK(settings.ServerNetwork.MaxConnections == 1000);
+        CHECK(settings.ServerNetwork.MaxPreLoginConnections == 100);
+        CHECK(settings.ServerNetwork.MaxPlayers == 900);
+        CHECK(settings.ServerNetwork.NewConnectionRatePerSec == 20);
+    }
+
     SECTION("ProjectDayCurvesAreNotEngineSettings")
     {
         GlobalSettings settings {false};
@@ -530,19 +544,26 @@ TEST_CASE("Settings")
         char arg2[] {"super-secret-value"};
         char arg3[] {"--Common.GameName"};
         char arg4[] {"RedactionProbe"};
-        char* argv[] {arg0, arg1, arg2, arg3, arg4};
+        char arg5[] {"--Common.SecretSettingTokens"};
+        char arg6[] {"custom-only"};
+        char arg7[] {"--Server.DbStorage"};
+        char arg8[] {"Mongo mongodb://user:database-password-canary@database.invalid/test World"};
+        char* argv[] {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8};
 
-        settings.ApplyCommandLine(CommandLineArgs {5, argv});
+        settings.ApplyCommandLine(CommandLineArgs {9, argv});
 
-        // A name matching a secret token (Common.SecretSettingTokens, default includes "token") is masked;
-        // the credential value itself must never reach the log
+        // Token matches and the fixed DbStorage classification are masked even when this pass replaces the list
         CHECK(captured.find("Set Probe.AccessToken to ***") != string::npos);
+        CHECK(captured.find("Set Server.DbStorage to ***") != string::npos);
         CHECK(captured.find("super-secret-value") == string::npos);
+        CHECK(captured.find("database-password-canary") == string::npos);
 
-        // A non-secret name is logged verbatim, and both values are still applied
+        // Non-secret values are logged verbatim, while every override is still applied
         CHECK(captured.find("Set Common.GameName to RedactionProbe") != string::npos);
         CHECK(settings.GetCustomSetting("Probe.AccessToken") == "super-secret-value");
         CHECK(settings.Common.GameName == "RedactionProbe");
+        CHECK(settings.Common.SecretSettingTokens == vector<string> {"custom-only"});
+        CHECK(settings.Server.DbStorage == arg8);
     }
 
     SECTION("ApplyCommandLineAppendAccumulatesPerCall")
@@ -623,6 +644,51 @@ TEST_CASE("Settings")
         CHECK(settings.GetCustomSetting("ExternalValue") == "loaded value");
 
         CHECK(fs::remove_dir_tree(temp_dir));
+    }
+
+    SECTION("BakedConfigResolvesRelativeTargetFileFromExecutableDirectory")
+    {
+        string exe_dir {GetEmbeddedConfigDir()};
+        REQUIRE_FALSE(exe_dir.empty());
+
+        auto stamp {std::chrono::steady_clock::now().time_since_epoch().count()};
+        string baked_dir_name {strex("lf_target_file_baked_{}", stamp).str()};
+        string baked_dir {strex(exe_dir).combine_path(baked_dir_name).str()};
+        string cli_dir_name {strex("lf_target_file_cli_{}", stamp).str()};
+        string cli_dir {fs::path_to_string(std::filesystem::current_path() / fs::make_path(cli_dir_name))};
+        string absolute_dir {MakeTempSettingsDir("target_file_absolute")};
+        auto remove_probes {scope_exit([&]() noexcept {
+            safe_call([&] {
+                ignore_unused(fs::remove_dir_tree(baked_dir));
+                ignore_unused(fs::remove_dir_tree(cli_dir));
+                ignore_unused(fs::remove_dir_tree(absolute_dir));
+            });
+        })};
+
+        REQUIRE(fs::create_directories(baked_dir));
+        REQUIRE(fs::write_file(strex(baked_dir).combine_path("secret.txt").str(), string_view {"  baked target  "}));
+        REQUIRE(fs::create_directories(cli_dir));
+        REQUIRE(fs::write_file(strex(cli_dir).combine_path("secret.txt").str(), string_view {"cli target"}));
+        REQUIRE(fs::create_directories(absolute_dir));
+        string absolute_path {strex(absolute_dir).combine_path("secret.txt").str()};
+        REQUIRE(fs::write_file(absolute_path, string_view {"absolute target"}));
+
+        // A packaged server applies its baked config like this, whatever directory its service manager started it in
+        string baked_relative {strex(baked_dir_name).combine_path("secret.txt").str()};
+        GlobalSettings baked {false};
+        baked.SetupResourceConfig(strex("Probe.Relative = $TARGET_FILE{{{}}}\nProbe.Absolute = $TARGET_FILE{{{}}}\n", baked_relative, absolute_path).str());
+
+        CHECK(baked.GetCustomSetting("Probe.Relative") == "baked target");
+        CHECK(baked.GetCustomSetting("Probe.Absolute") == "absolute target");
+
+        // A command-line value has no config directory and keeps resolving from the working directory
+        string cli_value {strex("$TARGET_FILE{{{}}}", strex(cli_dir_name).combine_path("secret.txt").str()).str()};
+        char arg0[] {"lf_tests"};
+        char arg1[] {"--Probe.Cli"};
+        vector<CommandLineArg> argv {arg0, arg1, cli_value.data()};
+        baked.ApplyCommandLine(CommandLineArgs {argv});
+
+        CHECK(baked.GetCustomSetting("Probe.Cli") == "cli target");
     }
 
     SECTION("SetupConfigAtPathThrowsForMissingConfig")
@@ -1813,7 +1879,7 @@ TEST_CASE("EngineSettingsChanges")
         right.SetSettingValue("Common.SecretSettingTokens", "custom tokens");
         CHECK(left.HasEngineSettingsChanges(right));
 
-        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey");
+        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey dbstorage");
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
         right.SetSettingValue("Common.GameName", "OtherGame");
@@ -2268,6 +2334,40 @@ TEST_CASE("GameSettingsApplyPreservesNativeSaveMembership")
     CHECK(values.at("Game.New") == "new");
     CHECK(running.Render.Sleep == 7);
     CHECK(running.Client.Language.empty());
+}
+
+TEST_CASE("SavedLanguageNotBakedFallsBackToFirstBakeLanguage")
+{
+    string directory {MakeTempSettingsDir("settings_saved_language")};
+    auto cleanup {scope_exit([&directory]() noexcept { (void)fs::remove_dir_tree(directory); })};
+    string cache_dir {fs::make_writable_path(directory, "language-cache")};
+    CacheStorage cache {cache_dir};
+
+    auto load_language {[&](string_view local_config, vector<string> extra_args = {}) {
+        cache.SetString(LOCAL_CONFIG_NAME, local_config);
+
+        GlobalSettings settings {false};
+        settings.SetupResourceConfig("Client.Language=en\nBaking.BakeLanguages=ru ru18:ru en\n");
+        settings.ApplyWritableRoot(directory);
+
+        vector<string> values {"lf_tests", "--Common.CachePath", "language-cache"};
+        values.insert(values.end(), extra_args.begin(), extra_args.end());
+        vector<CommandLineArg> args {};
+
+        for (string& value : values) {
+            args.emplace_back(value.data());
+        }
+
+        ApplyAppSettingsOverrides(settings, CommandLineArgs {args});
+        return string(settings.Client.Language);
+    }};
+
+    CHECK(load_language("Client.Language=en\n") == "en");
+    CHECK(load_language("Client.Language=ru18\n") == "ru18");
+    CHECK(load_language("Render.Sleep=3\n") == "en");
+    CHECK(load_language("Client.Language=engl\n") == "ru");
+    CHECK(load_language("Client.Language=russ\nRender.Sleep=3\n") == "ru");
+    CHECK(load_language("Client.Language=engl\n", {"--Client.Language", "en"}) == "en");
 }
 
 TEST_CASE("AppSettingsRefreshRetainsPreferencesCliAndStartupState")

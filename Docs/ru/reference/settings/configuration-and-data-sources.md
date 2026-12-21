@@ -5,7 +5,7 @@ locale: ru
 document_id: configuration-data-sources
 permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 ---
-<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"e14a7134d14e8f76cd69fdff11a8902efeb26ba6b93cefc6adc0c1839c537cbb"} -->
+<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"8ab80916edd62dadfad2d5ba43f5e853eb657df8d5dc0d826ba0bab1785eddf2"} -->
 # Конфигурация и источники данных
 
 > Документация движка. Эта страница описывает переиспользуемые механизмы разбора конфигурации, runtime settings, смонтированные источники данных, поиск файлов и хранение кэша. Конкретные значения конфигурации и правила размещения контента принадлежат встраивающему проекту.
@@ -21,7 +21,7 @@ permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 - [Процесс сборки](../../how-to/build/) описывает точки входа конфигурации и сборки.
 - [Конвейер baking](../../explanation/content-pipeline/baking.md) описывает производство resource packs.
 - [Текст и локализация](../../how-to/content/text-and-localization.md) описывает `Baking.BakeLanguages`, `Client.Language`, выбор имени text pack и нормализацию при baking.
-- [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) описывает raw-copy для font descriptor, поиск связанных изображений, client binding и принадлежащую проекту политику slots.
+- [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) описывает raw-copy для font faces, шрифт по умолчанию, client binding и принадлежащую проекту политику slots.
 - [Сгенерированный API и метаданные](../metadata/index.md) описывает сгенерированные settings и входы metadata.
 - [Клиентский runtime](../../explanation/runtime/client.md), [серверный runtime](../../explanation/runtime/server.md) и [инструменты](../tools/) описывают runtime и tool consumers.
 
@@ -74,6 +74,7 @@ permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 
 - `CollectContent` сохраняет содержимое section для потребителей, которым нужен исходный текст блока.
 - `SkipNestedSections` разбирает только anchor sections и пропускает тела вложенных sections с адресацией через `/`. Это дешевый способ перечислить заголовки в файлах с большим вложенным payload, например в map files.
+- `CollectEntries` дополнительно записывает каждую логическую строку сохраняемой section в порядке файла; `GetEntries()` возвращает эти записи `ConfigFileEntry` (`Section`, `Key`, `Value`, `Line`, `Kind`) и выбрасывает исключение, если опция не задана. В отличие от карт ключей записи сохраняют каждый повторённый ключ и помечают `key += value` как `AppendValue`. Строка без ключа и `=`, а также заголовок без `]` или с пустым именем, получает вид `Malformed`: её ключ пуст, а значение — вся обрезанная строка. `Line` — первая физическая строка продолженной строки; строки из одного комментария записями не являются, а строки пропущенных вложенных sections отбрасываются. Так читают свои записи исходные текстовые пакеты `.fotxt`, поэтому повторённый ключ остаётся вариантом.
 - Section считается вложенной, если ее имя содержит `/`. `ConfigFile` распознает только синтаксис: имена хранятся **дословно**, а prefix никогда не разрешается автоматически. Семантика prefix принадлежит формату-потребителю. `GetOrderedSections()` возвращает sections в порядке файла, что позволяет связать вложенную section с предшествующим anchor. Multimap по имени этого выразить не может, потому что повторяющиеся имена схлопываются. `SkipNestedSections` разбирает только невложенные sections и пропускает тела вложенных.
 - `ConfigFile` получает только содержимое: без identity файла, parse callbacks и format tokens. Для map files интерпретацией владеет `MapLoader`: `[ProtoMap]` объявляет map с именем из `$Name` или из имени файла, а вложенный prefix `$Name/<Type>` связывает содержимое с предыдущим anchor.
 
@@ -90,8 +91,12 @@ permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 aggregate, поэтому native-код читает `settings.Network.ServerPort`, а config,
 command-line и runtime lookup используют `Network.ServerPort`. Проектная
 `///@ Setting` тоже содержит полное имя с точками. Короткие имена могут повторяться
-в разных группах; имя без группы считается custom и отмечается config baker как
-`Unknown setting`. Managed-свойства `Settings.Group.Name` доступны только для
+в разных группах, поэтому имя без группы, например `ServerPort`, не означает
+`Network.ServerPort`. Имя, которое не является ни встроенным, ни проектной
+`///@ Setting`, становится строковой custom setting, доступной через
+`GetCustomSetting`/`FindCustomSetting`; config baker отмечает его как
+`Unknown setting <name> = <value>`, не прерывая bake, и записывает его только в
+baked server profile. Managed-свойства `Settings.Group.Name` доступны только для
 чтения. Изменяемые во время работы значения принадлежат API владельца, например
 `MapView::SetVisibleLayers`, `AudioManager::SetMusicVolume` или
 `Application::ScreenState`. Native-обход `BakerTests::OverrideSetting` из
@@ -191,7 +196,7 @@ Managed getters numeric, boolean и enum settings используют typed ind
 
 Не документируйте содержимое `.fomain` одного встраивающего проекта как универсальное поведение движка. Конкретные значения описываются в документации проекта, а механика их потребления движком - на этой странице.
 
-`Baking.BakeLanguages` является упорядоченным контрактом контента, а не неупорядоченным locale allowlist: text baking использует первое значение как базу нормализации. `Client.Language` выбирает начальный client text pack. Точное поведение `.fotxt`, `$Text`, fallback и runtime lookup описано в разделе [Текст и локализация](../../how-to/content/text-and-localization.md).
+`Baking.BakeLanguages` является упорядоченным контрактом контента, а не неупорядоченным locale allowlist: text baking использует первое значение как базу нормализации. `Client.Language` выбирает начальный client text pack. `Baking.ProtoTextPacks` сопоставляет каждому типу прототипов его text pack в виде `Type:Pack`. Какие исходные записи являются текстами прототипов и какие записи пакет не берёт, решают правила запекания текстов проекта в коде, а не настройки. Точное поведение `.fotxt`, `$Text`, fallback и runtime lookup описано в разделе [Текст и локализация](../../how-to/content/text-and-localization.md).
 
 До открытия log, config и local-config cache выполняется отдельный startup-шаг. `ResolveWritableRoot(args)` в `Source/Frontend/ApplicationInit.cpp` определяет read-only `Common.UserWritablePath`, не обращаясь к settings: первым приоритетом служит `--Common.UserWritablePath <path>`, marker `INSTALLED` рядом с executable выбирает per-OS user-data directory плюс `FO_NICE_NAME`, а при отсутствии обоих пустое значение сохраняет portable layout относительно working directory. Специальное CLI-значение `*` запрашивает тот же per-user directory, что и marker. На Android base directory берётся из SDL internal storage, на остальных платформах — через `platform::get_user_data_base()`. Config file не может задавать этот путь, потому что сам config может находиться под ним. Разрешённое значение применяется к settings snapshot до чтения local cache, затем создаются обязательные cache/resource subdirectories; ошибка записывает warning и безопасно возвращает процесс к working directory.
 
@@ -207,7 +212,7 @@ local-config cache или упакованном internal config вызывае�
 значение; обычный CLI-pass тоже оставляет его прежним. Проверка выполняется до
 подстановок setting и разбора append.
 
-Обычный command line по-прежнему применяется к live settings ровно **один раз**, после config, sub-config и local config, поэтому имеет окончательный приоритет, а `+`-append overrides (`-Setting +value`) не накапливаются дважды. Этот проход журналирует каждое переопределение как `Set <name> to <value>`. Settings, чьи имена содержат token из `Common.SecretSettingTokens` (регистронезависимые подстроки, default `secret token password apikey`), журналируются как `Set <name> to ***`. Это не общая защита credentials: raw process arguments и значения settings остаются доступными, а другие logs, settings UI, crash output, baked configs и project code имеют собственные пути утечки. Не передавайте credentials через command line; используйте provisioning для целевого окружения и следуйте разделу [Безопасность и секреты](../../how-to/release/security-and-secrets.md).
+Обычный command line по-прежнему применяется к live settings ровно **один раз**, после config, sub-config и local config, поэтому имеет окончательный приоритет, а `+`-append overrides (`-Setting +value`) не накапливаются дважды. Этот проход журналирует каждое переопределение как `Set <name> to <value>`. Settings, чьи имена содержат token из `Common.SecretSettingTokens` (регистронезависимые подстроки, default `secret token password apikey dbstorage`), журналируются как `Set <name> to ***`. `Server.DbStorage` остаётся замаскированным, даже если проект заменяет список tokens. Это не общая защита credentials: raw process arguments и значения settings остаются доступными, а другие logs, settings UI, crash output, baked configs и project code имеют собственные пути утечки. Не передавайте credentials через command line; используйте provisioning для целевого окружения и следуйте разделу [Безопасность и секреты](../../how-to/release/security-and-secrets.md).
 
 `CommandLineArgs::IsOption()` считает аргумент опцией, только если после начального дефиса идёт буква. Поэтому `--Render.Sleep -1` и другие отрицательные значения не превращаются в новые опции. Строковая настройка сохраняет текст буквально, включая обратные косые черты Windows и кавычки; список строк делится только по пробелам и табуляции. Числовые, логические и enum-настройки по-прежнему разбирают текст. Грамматика экранированных строк `AnyData` применяется к свойствам, но не к настройкам (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
 
@@ -318,9 +323,9 @@ packaged accessors и host-marker skips вне application initialization бол
 
 ## Хранилище settings
 
-`Source/Common/SettingsStorage.*` сохраняет небольшие пользовательские настройки инструментов и редакторов (ImGui window layout, view options, last selection) через `GetString()`/`SetString()`, типизированные `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, а также `HasKey()` и `Remove()`. Область задается именем приложения в конструкторе, поэтому разные инструменты не конфликтуют. Platform-specific backend скрыт за pimpl: при `FO_WINDOWS` значения являются `REG_SZ` entries в `HKCU\Software\FOnline\<app_name>` (Win32 headers остаются в `.cpp` за `WIN32_LEAN_AND_MEAN` и `WinApiUndef.inc`, используются явные registry entry points `*A`); на остальных платформах применяется per-application `CacheStorage` в `platform::get_user_data_base()/FOnline/<app_name>`. Каждое значение хранится строкой, а typed accessors сериализуют через нее, поэтому оба backends ведут себя одинаково и многострочный ImGui blob `imgui.ini` проходит round trip без изменений. Persistence работает по принципу **best effort**: backend failure журналируется, но не выбрасывается, поэтому инструмент не завершается из-за невозможности записать settings. От `CacheStorage` этот слой отличается назначением (долговечные user preferences вместо восстанавливаемых cache artifacts), а в Windows еще и носителем (registry вместо файлов).
+`Source/Common/SettingsStorage.*` сохраняет небольшие пользовательские настройки инструментов и редакторов (ImGui window layout, view options, last selection) через `GetString()`/`SetString()`, типизированные `GetInt`/`SetInt`, `GetBool`/`SetBool`, `GetFloat`/`SetFloat`, а также `HasKey()` и `Remove()`. Область задается именем приложения в конструкторе, поэтому разные инструменты не конфликтуют. Пока выполняются модульные тесты, к имени добавляется суффикс `.Tests` (`<app_name>.Tests`), поэтому прогон тестов не перезаписывает то, что сохранили инструменты разработчика. Platform-specific backend скрыт за pimpl: при `FO_WINDOWS` значения являются `REG_SZ` entries в `HKCU\Software\FOnline\<app_name>` (Win32 headers остаются в `.cpp` за `WIN32_LEAN_AND_MEAN` и `WinApiUndef.inc`, используются явные registry entry points `*A`); на остальных платформах применяется per-application `CacheStorage` в `platform::get_user_data_base()/FOnline/<app_name>`. Каждое значение хранится строкой, а typed accessors сериализуют через нее, поэтому оба backends ведут себя одинаково и многострочный ImGui blob `imgui.ini` проходит round trip без изменений. Persistence работает по принципу **best effort**: backend failure журналируется, но не выбрасывается, поэтому инструмент не завершается из-за невозможности записать settings. От `CacheStorage` этот слой отличается назначением (долговечные user preferences вместо восстанавливаемых cache artifacts), а в Windows еще и носителем (registry вместо файлов).
 
-Его используют только GUI tools: Mapper через `MapperEngine::_uiSettings`, перенесенный из resource `Cache`, а также standalone AnimationViewer и ParticleViewer, загружающие settings в конструкторе и сохраняющие при shutdown. Код находится в `CommonLib` для простоты, но client и server не ссылаются на символы `SettingsStorage`, поэтому linker (`/OPT:REF` и on-demand inclusion static library) исключает объект из поставляемых client/server binaries. Windows registry calls тем самым не попадают в них и не вызывают лишних antivirus heuristics. Собственный autosave ImGui `imgui.ini` отключен в `Application.cpp`, поэтому вся persistence layout проходит через это хранилище.
+Его используют только GUI tools: Mapper через `MapperEngine::_uiSettings`, перенесенный из resource `Cache`, а также standalone AnimationViewer, ParticleViewer и GeometryViewer, загружающие settings в конструкторе и сохраняющие при shutdown. Код находится в `CommonLib` для простоты, но client и server не ссылаются на символы `SettingsStorage`, поэтому linker (`/OPT:REF` и on-demand inclusion static library) исключает объект из поставляемых client/server binaries. Windows registry calls тем самым не попадают в них и не вызывают лишних antivirus heuristics. Собственный autosave ImGui `imgui.ini` отключен в `Application.cpp`, поэтому вся persistence layout проходит через это хранилище.
 
 ## Маршрутизация сборки и package
 
@@ -353,7 +358,7 @@ packaged accessors и host-marker skips вне application initialization бол
 - Необработанные disk operations: `Source/Essentials/DiskFileSystem.*`.
 - Потребление runtime resources: `Source/Client/ResourceManager.*` и соответствующая runtime documentation.
 - Выбор particle source, компиляция `.spark`/`.efkproj` и runtime consumption `.spk`/`.efk`: `Source/Tools/ParticleBaker.*`, `Source/Client/ParticleRuntime.*`, `Source/Client/VisualParticles.*` и [формат и runtime частиц](../../how-to/content/particle-format.md).
-- Выбор font descriptor для raw-copy и runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*` и [форматы шрифтов и компоновка текста](../../how-to/content/font-format.md).
+- Выбор font faces для raw-copy и runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*` и [форматы шрифтов и компоновка текста](../../how-to/content/font-format.md).
 - Audio baking, sound indexing, Vorbis decoding и client playback: `Baking.AudioVorbisQuality`, `Audio.SoundFileExtensions`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*` и [Audio](../../how-to/content/audio.md).
 - Video raw-copy, exact-path loading, Ogg/Theora decode, fullscreen/embedded client playback и владение memory: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*` и [Video](../../how-to/content/video.md).
 - Генерация resource packs: [Конвейер baking](../../explanation/content-pipeline/baking.md) и `Source/Tools/*Baker.*`.
@@ -392,6 +397,16 @@ Server package хранит клиентскую раздачу в `<Common.Reso
 bootstrap не ищет в этом дочернем каталоге. Android сохраняет APK asset URI override
 через `Common.ResourcesPath`. Относительный writable overlay следует настроенному
 пути; абсолютный install path и APK URI используют `<UserWritablePath>/Resources`.
+
+У запечённого config нет собственного каталога, поэтому `GetEmbeddedConfigDir()`
+в `Source/Common/Settings.cpp` берёт каталог запущенного исполняемого файла на
+Windows, Linux и macOS. `SetupInternalConfig()` и `SetupResourceConfig()`
+применяют встроенный профиль или профиль Metadata с этим каталогом: относительный
+`$TARGET_FILE{path}` читает `<каталог исполняемого файла>/<path>` при любом
+рабочем каталоге service или daemon, а абсолютный путь читается как написан.
+У Android, iOS и Web нет пригодного каталога исполняемого файла, и они сохраняют
+рабочий каталог. У значений командной строки и кэша local config тоже нет
+каталога config, и относительные пути в них разрешаются от рабочего каталога.
 
 ### Скачиваемая конфигурация клиента
 

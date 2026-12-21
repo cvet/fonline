@@ -16,6 +16,7 @@ const float CameraAngleCos = 0.9010770213221; // cos(25.7)
 const float CameraAngleSin = 0.4336590845875; // sin(25.7)
 const float ShadowAngleTan = 0.2548968037538; // tan(14.3)
 const float AlphaDepthCutoff = 1.0 / 255.0;
+const float InteriorShade = 0.35; // Brightness of the inner side that a cut leaves visible
 
 [VertexShader Pass2]
 layout(set = 0, binding = 0, std140) uniform ProjBuf { mat4 ProjMatrix; };
@@ -33,6 +34,7 @@ layout(location = 8) in vec4 InColor;
 
 layout(location = 0) out vec4 Color;
 layout(location = 1) out vec2 TexCoord;
+layout(location = 2) out float AboveGround;
 
 void main(void)
 {
@@ -55,6 +57,10 @@ void main(void)
     
     // Position
     gl_Position = ProjMatrix * position;
+
+    // Height over the model ground plane; GroundPosition.w is zero when the model is not clipped, otherwise the tolerance
+    // below the plane that stays drawn
+    AboveGround = GroundPosition.w > 0.0 ? (position.y - GroundPosition.y) * CameraAngleCos + (position.z - GroundPosition.z) * CameraAngleSin + GroundPosition.w : 1.0;
     
     // Normal
     normal = normalize(normal);
@@ -72,14 +78,25 @@ layout(set = 1, binding = 0) uniform sampler2D MainTex;
 
 layout(location = 0) in vec4 Color;
 layout(location = 1) in vec2 TexCoord;
+layout(location = 2) in float AboveGround;
 
 layout(location = 0) out vec4 FragColor;
 
 void main(void)
 {
+    // Parts of a cut body that flew below the ground are not drawn
+    if (AboveGround < 0.0) {
+        discard;
+    }
+
     FragColor = texture(MainTex, TexCoord) * Color;
     if (FragColor.a <= AlphaDepthCutoff) {
         discard;
+    }
+
+    // Back faces are drawn only for a mesh opened by a cut, and its inner side stays in shade
+    if (!gl_FrontFacing) {
+        FragColor.rgb *= InteriorShade;
     }
 }
 
@@ -98,6 +115,7 @@ layout(location = 7) in vec4 InBlendIndices;
 layout(location = 8) in vec4 InColor;
 
 layout(location = 0) out vec2 TexCoord;
+layout(location = 1) out float AboveGround;
 
 void main(void)
 {
@@ -118,6 +136,9 @@ void main(void)
     // Calculate shadow position
     float d = (position.y - GroundPosition.y) * CameraAngleCos;
     d -= (GroundPosition.z - position.z) * CameraAngleSin;
+
+    // The shadow of a part that a cut animation threw under the ground is not drawn either
+    AboveGround = GroundPosition.w > 0.0 ? d + GroundPosition.w : 1.0;
     position.y -= d * CameraAngleCos;
     d *= ShadowAngleTan;
     position.y += d * CameraAngleSin;
@@ -134,11 +155,16 @@ void main(void)
 layout(set = 1, binding = 0) uniform sampler2D MainTex;
 
 layout(location = 0) in vec2 TexCoord;
+layout(location = 1) in float AboveGround;
 
 layout(location = 0) out vec4 FragColor;
 
 void main(void)
 {
+    if (AboveGround < 0.0) {
+        discard;
+    }
+
     FragColor.rgb = vec3(0.0);
     FragColor.a = texture(MainTex, TexCoord).a;
     if (FragColor.a <= AlphaDepthCutoff) {

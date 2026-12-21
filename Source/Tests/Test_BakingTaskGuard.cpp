@@ -93,9 +93,7 @@ static void CheckBakingTaskUnwindBarrier()
             auto signal_unwind = scope_exit([&]() noexcept { unwind_started.set_value(); });
 
             if constexpr (!Shared) {
-                tasks.emplace_back(run_async(launch_deferred_only, "BakingTaskGuardFailure", [] {
-                    throw GenericException("Baking task failed");
-                }));
+                tasks.emplace_back(run_async(launch_deferred_only, "BakingTaskGuardFailure", [] { throw GenericException("Baking task failed"); }));
             }
 
             auto pending = run_async(launch_async_only, "BakingTaskGuardPending", [&] {
@@ -198,9 +196,7 @@ TEST_CASE("Baking task guard preserves ready results and skips invalid states")
 
 TEST_CASE("Baking task guard leaves task errors for get")
 {
-    auto failed = run_async(launch_async_only, "BakingTaskGuardException", []() -> int32_t {
-        throw GenericException("Baking result failed");
-    });
+    auto failed = run_async(launch_async_only, "BakingTaskGuardException", []() -> int32_t { throw GenericException("Baking result failed"); });
 
     {
         BakingTaskGuard guard {failed};
@@ -210,9 +206,7 @@ TEST_CASE("Baking task guard leaves task errors for get")
     CHECK_THROWS_AS(failed.get(), GenericException);
     CHECK_FALSE(failed.valid());
 
-    auto shared = run_async(launch_async_only, "BakingTaskGuardSharedException", []() -> int32_t {
-        throw GenericException("Shared baking result failed");
-    }).share();
+    auto shared = run_async(launch_async_only, "BakingTaskGuardSharedException", []() -> int32_t { throw GenericException("Shared baking result failed"); }).share();
 
     {
         BakingTaskGuard guard {shared};

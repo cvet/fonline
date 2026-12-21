@@ -22,7 +22,7 @@ Choose native checks here when changing Engine or Catch2 suites. [Source/Tests/R
 - `BuildTools/cmake/stages/EngineSources.cmake`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/stages/Init.cmake`
-- `BuildTools/cmake/helpers/RunAndLog.cmake`
+- `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
 - `BuildTools/validate.sh`
 - `BuildTools/validate.cmd`
@@ -89,7 +89,7 @@ gate-removal control must fail semantically.
 
 `engine-update` checks resource usage, serial/parallel archives, pack format, IsPackaged, native layout and CMake wiring. Formatting runs `python3 BuildTools/check_native_modules.py`; [scope/exceptions](../source-tree/index.md#native-module-layout).
 
-Native RunUnitTests depends on RunResourceUsageIntegrationTests when Baker exists. The `unit-tests` role enables `FO_UNIT_TESTS` and `FO_BUILD_BAKER`. CMake fixtures execute actual role arguments and `Init.cmake` option setters, preserving explicit overrides and pipeline-before-unit ordering. The isolated runner bakes metadata/protos/FOFRM/font pages, checks exact selection, packages, then remounts through native DataSource for byte comparison. One Packager must refresh after ResourceSet.Files removal and same-timestamp image edits. Wrong-state controls package all outputs or omit a font page; unused files stay baked. Cleanup removes fixtures; failures retain Baker diagnostics. Requires standard-library Python and a matching Baker; add `--angelscript` for an AngelScript-enabled Baker (CMake passes it automatically):
+Native RunUnitTests depends on RunResourceUsageIntegrationTests when Baker exists. The `unit-tests` role enables `FO_UNIT_TESTS` and `FO_BUILD_BAKER`. CMake fixtures execute actual role arguments and `Init.cmake` option setters, preserving explicit overrides and pipeline-before-unit ordering. The isolated runner bakes metadata/protos/FOFRM/font faces, checks exact selection, packages, then remounts through native DataSource for byte comparison. One Packager must refresh after ResourceSet.Files removal and same-timestamp image edits. Wrong-state controls package all outputs or omit a selected image; unused files stay baked. Cleanup removes fixtures; failures retain Baker diagnostics. Requires standard-library Python and a matching Baker; add `--angelscript` for an AngelScript-enabled Baker (CMake passes it automatically):
 
 ```bash
 python3 BuildTools/tests/check_resource_usage_pipeline.py --baker /absolute/path/to/Project_Baker
@@ -98,6 +98,8 @@ python3 BuildTools/tests/check_resource_usage_pipeline.py --baker /absolute/path
 When `FO_ANGELSCRIPT_SCRIPTING` is enabled, CMake passes `--angelscript` to this runner. Its isolated Metadata pack then runs `Metadata AngelScript Proto` and includes a minimal `.fos` module, supplying the bytecode required by Proto baking. Add the same flag when directly testing an AngelScript Baker; the default data-only fixture remains available for other backends.
 
 ## Running tests
+
+Tests that configure, build or script a fixture project with CMake (`cmake -S ... -B ...`, `cmake --build`, `cmake -P`) share one subprocess timeout from `BuildTools/tests/_timeouts.py`. It is 600 seconds by default; set the `FO_TEST_CMAKE_TIMEOUT` environment variable to another number of seconds to change it. A value that is not a positive finite number stops test collection instead of falling back to the default. Raise the timeout on a loaded host or a slow CI runner instead of editing a test; a lower value only turns a slow configure into a spurious failure.
 
 The `engine-update` CI job also runs
 `python3 -m pytest -q BuildTools/tests/test_codegen_default_args.py BuildTools/tests/test_codegen_value_type_layouts.py BuildTools/tests/test_cmake_map_size_options.py`
@@ -108,7 +110,9 @@ uses fixed Engine version/revision inputs and checks `FO_ENGINE_VERSION` and
 
 The same job runs the managed runtime preparation regressions in `test_managed_runtime_ready_validation.py`, `test_managed_runtime_workspace_cache.py`, `test_buildtools_prebuilt_managed_runtime.py` and `test_managed_runtime_byproducts.py`. Filesystem fixtures cover required Windows, Linux, Web, Android and Apple inputs independently of the host; the archive inventory is checked by executing the actual CMake link-selection block. Missing/empty files must cause recovery or explicit refusal, while complete trees keep their cache identity and already built source outputs. The small Ninja producer probes require POSIX CMake, Ninja and a C toolchain; these tests establish setup behavior, not a native runtime build on every target.
 
-`Test_ClientEntityLifetime.cpp` covers repeated unloads with retained handles, pending item owners, construction failure and atlas cleanup with live/empty pages. `Test_MapSprite.cpp` checks holder detachment/reuse after `Clear()`; `Test_ResourceIndex.cpp` checks decoded-vector ownership transfer. Mapper edit/undo/redo tests retain unloaded maps. Destroyed-map bounds require debug/profiling allocator statistics. Headless checks do not qualify GPU memory, working-set trends or long-session OOM.
+The `buildtools-regressions` job runs every `BuildTools/tests/test_*.py` file that the groups above do not name: managed tooling, runtime and platform sources, packaging and build tooling, and documentation tooling. It needs only `python3-pytest`, CMake, Ninja and the .NET SDK; a test skips itself when a tool it needs is absent. Add a new test file to one of its groups, so the workflow keeps covering the whole directory.
+
+`Test_ClientEntityLifetime.cpp` covers repeated map unloads with retained handles, pending item owners, failed construction and atlas cleanup with live/empty pages. `Test_MapSprite.cpp` pins holder detachment and reuse after `Clear()`; `Test_ResourceIndex.cpp` pins decoded-vector ownership transfer. Mapper edit/undo/redo tests retain unloaded maps. The destroyed-map storage bound requires debug/profiling allocator statistics. Headless ownership checks do not qualify physical GPU memory, working-set trends or a platform's long-session OOM behavior.
 
 `ClientLargeMapFieldsStayWithinMemoryBudget` checks a real 1200x1200 `MapView`
 constructor against a 64 MiB process-private-memory growth limit when the
@@ -208,7 +212,7 @@ scoped to artifacts the test can prove it owns.
 
 Tests that provoke asynchronous exception reporting must capture the expected report and await it before restoring global callbacks or changing log sinks. `NetworkServerAsioRearmsAcceptAfterCallbackException` verifies both accept rearming and its nonfatal report: the detached reporter can outlive listener shutdown.
 
-With Visual Studio/MSBuild generators, `RunUnitTests` writes process output to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<Configuration>.log` and requires a zero process exit plus a successful Catch2 summary. A summary containing explicit skips must have at least one passing case and assertion, consistent case totals and no failed assertions; the skipped cases remain unqualified. Empty, all-skipped and inconsistent summaries fail. Expected negative-case compiler `error` lines are not reclassified as MSBuild errors. For a nonzero exit the helper echoes captured output before stopping, so CI retains the failing test/assertion even after the runner workspace and file log are discarded.
+With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a successful Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). A totals line with explicit skips must have at least one passing case and assertion, case totals equal to the passed and skipped cases, and every assertion passed; the skipped cases remain unqualified. Empty, all-skipped and inconsistent summaries fail. Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path.
 
 For broad validation scenarios, the BuildTools validators can run selected scenarios:
 
@@ -229,6 +233,8 @@ CI keeps the ordinary `unit-tests` job independent of CMake Unity compilation. T
 
 The `wide-coords` job repeats the `unit-tests` validator with `FO_MAP_WIDE_COORDS=ON`, so the native, AngelScript and test code also builds and passes with 32-bit map coordinates. It runs for `all` and can be selected manually with `job: wide-coords`. Tests that depend on the coordinate width branch on `mcoord_t` instead of assuming 16-bit values.
 
+The `examples` job runs the runnable examples end to end instead of checking them only statically. On `ubuntu-24.04` and `windows-2025` it links each example to the checkout as the example README describes and runs `Examples/MinimalMultiplayer/validate.py` and `Examples/MechanicsSandbox/validate.py`: the host preset configure, the server, client and baker build, a forced bake and the example smoke scenarios through the gameplay test runner. The Linux legs install Ninja for the `linux` preset and build with two parallel jobs, like the other GitHub-hosted Linux builds. A failed leg uploads the smoke reports (`Workspace/*smoke*`, `Build/*/*smoke*`) as an artifact. It runs for `all` and can be selected manually with `job: examples`.
+
 Keep test-only helper names distinct across translation units and qualify calls to shared fixture namespaces when Unity lookup could admit another owner. Give file-owned test macros distinct names too; do not remove test sources or change assertions to make a Unity batch compile.
 
 Use the smallest focused tests first, then the broader run target when the change crosses subsystem boundaries.
@@ -246,7 +252,10 @@ Engine/BuildTools/validate.sh unit-tests-san-thread     # ThreadSanitizer
 ```
 
 The `validate.yml` workflow runs these as a `unit-tests-sanitizers` matrix job.
-ASan/MSan/UBSan/TSan are blocking legs. The `unit-tests-san-memory` validator prepares
+ASan/MSan/UBSan/TSan are blocking legs. Every minute each leg prints a `[heartbeat]` line with
+the runner's memory and disk use and the newest line of the unit-test log. A hosted runner that
+dies under memory or disk pressure reports only `The runner has received a shutdown signal` and
+discards the file log, so these lines show the last resource state and how far the tests got. The `unit-tests-san-memory` validator prepares
 `Workspace/msan-libcxx` by building LLVM's `libc++`, `libc++abi`, and `libunwind`
 with MSan instrumentation, then configures `San_Memory` with `FO_MSAN_LIBCXX_ROOT`.
 The runtime build applies a narrow libunwind ignorelist so C++ exception and
@@ -343,7 +352,7 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 
 - **Shared baker fixtures:** header-only `Test_*Helpers.h` stay outside `FO_TESTS_SOURCE`. `Test_BakerHelpers.h`'s real-baker `TestRig` copies three-role outputs via `AddBakedScriptBytecode` into `BakedFiles` before `MakeContext` clears `Outputs`. Disk AS fixtures include Metadata before Proto.
 
-- **Unattended errors:** run each hidden `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage` and `ApplicationHeadlessException` case by its exact name in a fresh generated unit-test process. Quit state is irreversible; do not run the shared tag as one suite. The headless cases keep `Common.NonInteractive = False`, and the direct-error case verifies that a later successful quit request retains the failed status. These cases exercise the headless implementation; graphical-frontend and pre-application error paths require separate process smokes with log/trace, exit-status and timeout assertions.
+- **Unattended errors:** run each hidden `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` and `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` case by its exact name in a fresh generated unit-test process. Quit state is irreversible; do not run the shared tag as one suite. The headless cases keep `Common.NonInteractive = False`. The exception cases set `Common.FatalOnReportedError = True` and verify that a reported exception requests a failed exit. The two default cases leave it `False` and verify that a reported non-fatal exception leaves the process running while a fatal report still requests a failed exit. The direct-error case verifies that a later successful quit request retains the failed status. These cases exercise the headless implementation; graphical-frontend and pre-application error paths require separate process smokes with log/trace, exit-status and timeout assertions.
 
 - **Attachment teardown:** `CritterAttachmentTeardown` in `Test_ServerEntityLifetime.cpp` uses a self-contained server with either scripting backend. It covers ordinary detach and destruction of either endpoint, counts native exception reports through the existing exception callback while preserving the previous reporter, and decodes the surviving player's `CritterAttachments` packet. `ClientCritterFinalizationDropsAttachmentIds` in `Test_ClientEntityLifetime.cpp` checks view finalization with cached attachment IDs and a surviving peer. Final entity state alone cannot prove clean teardown: a caught native exception may be followed by a successful retry.
 
@@ -351,9 +360,9 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 - **Server diagnostics:** a sync point does not itself cover entities. Snapshot not-logged-in players under the publication lock, release it before entity locks, and then acquire one replacement cover for the snapshot and registered world. Keep a real not-logged-in fixture in the test.
 - **Inbound remote calls:** entry covers the calling player and its controlled critter. Any second entity needs explicit `Game.Sync`; do not probe an operation expected to violate cover behind script `try/catch`, because the session is torn down before the next probe arrives.
 - **Crash reporting:** test non-terminating crash-stream formatting through a private log file, then restore logging to `NUL` or `/dev/null`. Test terminating reporters out of process with `DiagnosticSelfTest`; `main_basic_strong_assert`, `main_fatal_exit`, and `main_failure_exit` distinguish early fatal reporting from raw status-only exit.
-- **Fonts without assets:** synthesize `.fofnt` text or BMFont `BMF\3` blocks in memory, provide a matching sprite, and bind with scale in `(0..1]`. `SplitLines` emits rect-sized pages, so use a short rectangle when a test needs multiple outputs.
+- **Fonts without assets:** provide a TrueType fixture in memory (`BakerTests::MakeDefaultTestFont`, rectangles drawn by `BuildTools/generate_test_fonts.py`), add it as `FontDefaults::Default` with `AddDefaultFont()` so client, Mapper, and updater rigs can bind the default font, and bind other faces through the face-list `Game.BindFont`. `SplitLines` emits rect-sized pages, so use a short rectangle when a test needs multiple outputs.
 - **Logged-in client/server:** declare login remote calls in both metadata blobs with opposite directions and the correct subsystem/namespace, add at least one project-owned persistent `Player` property before login insertion, then create/switch a critter and transfer it into a location/map to reach world-entry replication. Both `.fomap-bin-*` blobs start with `BAKED_MAP_FILE_MAGIC` and `BAKED_MAP_FILE_VERSION`; after the header, the client layout ends after the hash-table and static-item counts.
-- **World reload:** use file-backed JSON, mark expected entities persistent, shut down one server, and start another on the same directory. Reload reaches critters through their owning map or global-map membership; an off-map runtime critter is not restored.
+- **World reload:** use file-backed JSON, mark expected entities persistent, shut down one server, and start another on the same directory. Reload reaches critters through their owning map or off-map group membership; a runtime critter outside both is not restored.
 - **Headless 3D:** bake a non-degenerate triangle, build the description with `ModelInfoBaker`, provide both source and baked mesh entries plus `Metadata.fometa-client` and `ModelAnimationInfo.foinfo`, then instantiate through the null renderer. Build fixture metadata with `BakerTests::MakeMetadataBlob` or `MakeEmptyMetadataBlob`; registration rejects a blob without the required metadata version.
 - **Static maps and mapper disk writes:** write the baked-map format header first, then serialize real `Properties::StoreAllData()` payloads for server map records; zero length is invalid. The server payload continues with hashes, critters, and items, while the shorter client payload contains hashes and static items. Mapper save tests need an actual `InputDirs` Maps root containing a reference `.fomap`; prefer `SaveMapToDir`, because plain `SaveMap` may otherwise write into the process working directory. A per-map static item removal is only observable end to end when the *same* static item id appears in both payloads — the server needs it in `StaticItemsById` to remove and the client needs a view built from it to drop — so `Test_ClientServerIntegration` carries one such item in both map blobs.
 
@@ -458,8 +467,9 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_AngelScriptBuiltins.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
 - `Source/Tests/Test_AngelScriptServerScriptMethods.cpp`
+- `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, a resource and events registered from AngelScript on a live server and client agent host and called through the protocol.
 
-The AngelScript suites cover its compiler/runtime, bytecode, call bridge, attributes, builtins, and baker. Managed C# has separate evidence layers: `Test_ManagedScriptBaker.cpp` covers native baker generation; `Test_ManagedScriptRuntime.cpp` covers real compiled assemblies and bridge execution; `BuildTools/tests/test_managed_*.py` covers runtime setup, payloads, platforms, callbacks, GC roots, and packaging; `Source/Scripting/Managed/Analyzers/Tests` exercises the Roslyn synchronization analyzer; and `Source/Scripting/Managed/Tests` exercises CoreScripts and generated API bootstrap. Run `CompileManagedScripts` and then a real Managed resource bake to prove the embedding project's configured sources, target assemblies, and `ManagedRuntime/` payload. These layers complement rather than substitute for the backend-neutral entity/script-method tests.
+The AngelScript suites cover its compiler/runtime, bytecode, call bridge, attributes, builtins, and baker. Managed C# has separate evidence layers: `Test_ManagedScriptBaker.cpp` covers native baker generation; `Test_ManagedScriptRuntime.cpp` covers real compiled assemblies and bridge execution; `BuildTools/tests/test_managed_*.py` covers runtime setup, payloads, platforms, callbacks, GC roots, and packaging; `Source/Scripting/Managed/Analyzers/Tests` exercises the Roslyn analyzers, their acceptance probe and CoreScripts conformance (see [Engine-Contract Analyzers for Managed C# Projects](../../how-to/project/engine-contract-analyzers.md#run-the-self-tests)); and `Source/Scripting/Managed/Tests` exercises CoreScripts and generated API bootstrap. Run `CompileManagedScripts` and then a real Managed resource bake to prove the embedding project's configured sources, target assemblies, and `ManagedRuntime/` payload. These layers complement rather than substitute for the backend-neutral entity/script-method tests.
 
 ### Bakers and tools
 
@@ -600,7 +610,7 @@ runtime invoke and skips transports that need compiled code.
   performance captures.
 - [Native, AngelScript, and Managed C# Debugging](../../troubleshooting/debugging.md) for backend-specific diagnosis.
 
-`Test_WorkScheduler.cpp` covers client worker selection, synchronous batches, failure propagation, and sprite phase order. `Test_ModelAnimationPoseProcedural.cpp` covers bit-identical parallel poses; `ModelPosePhasesMatchTheSinglePassPose` in `Test_ClientEngine.cpp` uses the shared backend-neutral model fixtures. See [client multithreading](../../explanation/runtime/client-multithreading.md).
+`Test_WorkScheduler.cpp` covers client worker selection, synchronous batches, failure propagation, and sprite phase order. `Test_PreparedSpriteGeometry.cpp` covers prepared sprite, region, glyph and map geometry on workers against the direct path, including drain and failure boundaries; `Test_SpriteGeometry.cpp` is the separate suite of baked sprite geometry. `Test_ModelAnimationPoseProcedural.cpp` covers bit-identical parallel poses; `ModelPosePhasesMatchTheSinglePassPose` in `Test_ClientEngine.cpp` uses the shared backend-neutral model fixtures. See [client multithreading](../../explanation/runtime/client-multithreading.md).
 
 `Test_ClientPoseBatchCost.cpp` adds an opt-in baked-rig experiment; see its [input and evidence contract](../../../../Source/Tests/README.md#opt-in-pose-batch-cost).
 

@@ -10,6 +10,8 @@ from types import ModuleType
 
 import pytest
 
+from _timeouts import CMAKE_TIMEOUT_SECONDS
+
 
 ENGINE = Path(__file__).resolve().parents[2]
 BUILDTOOLS = ENGINE / "BuildTools"
@@ -40,7 +42,7 @@ def configure(root: Path, role_arguments: list[str] | None = None) -> Path:
     if shutil.which("ninja"):
         arguments.extend(["-G", "Ninja"])
 
-    result = subprocess.run(arguments, capture_output=True, text=True, timeout=60)
+    result = subprocess.run(arguments, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert result.returncode == 0, result.stdout + result.stderr
     return build
 
@@ -78,7 +80,7 @@ def test_unit_target_requires_and_executes_pipeline_first(tmp_path: Path, angels
     build = wiring_project(tmp_path, angelscript=angelscript)
     assert "RunResourceUsageIntegrationTests" in (build / "dependencies.txt").read_text()
     result = subprocess.run([shutil.which("cmake"), "--build", str(build), "--config", "Release",
-                             "--target", "RunUnitTests"], capture_output=True, text=True, timeout=60)
+                             "--target", "RunUnitTests"], capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (build / "pipeline.marker").read_text() == "ran"
     # unit.py refuses to run until the pipeline marker exists, so both markers prove target ordering

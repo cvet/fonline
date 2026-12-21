@@ -18,6 +18,8 @@ REQUIRED_REMOTE_CALL_IDS = {
     "script.remote-call.server.StarterPing",
 }
 TIMEOUT_SECONDS = 60
+METADATA_FILE_MAGIC = 0x46444D46  # "FMDF"
+CHANNEL_SECRET = Path("Workspace/StarterChannel.key")
 
 
 def write_process_output(output: str) -> None:
@@ -47,6 +49,12 @@ def decode_metadata(data: bytes) -> dict[str, list[list[str]]]:
         offset += size
         return raw.decode("utf-8")
 
+    # Fixed file header: u32 marker, u16 layout version, u16 length of the metadata version string and the string
+    if read("<I", "file marker") != METADATA_FILE_MAGIC:
+        raise ValueError("metadata does not start with the file marker")
+    read("<H", "file layout version")
+    read_text(read("<H", "metadata version length"), "metadata version")
+
     sections: dict[str, list[list[str]]] = {}
     for section_index in range(read("<H", "section count")):
         name = read_text(read("<H", f"section {section_index} name length"), f"section {section_index} name")
@@ -65,6 +73,18 @@ def decode_metadata(data: bytes) -> dict[str, list[list[str]]]:
     return sections
 
 
+def remote_call_arguments_are_well_formed(entry: list[str]) -> bool:
+    # Each argument is type, nullability, name, the count of its limits and a selector/value pair per limit
+    index = 3
+    while index < len(entry):
+        if len(entry) - index < 4 or not (entry[index + 3].isdigit() and entry[index + 3].isascii()):
+            return False
+        index += 4 + int(entry[index + 3]) * 2
+        if index > len(entry):
+            return False
+    return True
+
+
 def verify_remote_call_metadata(metadata_paths: list[Path]) -> bool:
     calls: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
     try:
@@ -75,7 +95,7 @@ def verify_remote_call_metadata(metadata_paths: list[Path]) -> bool:
                 raise ValueError(f"metadata has no unambiguous Server/Client target: {path}")
             metadata_side = target_entries[0][0].lower()
             for entry in sections.get("RemoteCall", []):
-                if len(entry) < 3 or (len(entry) - 3) % 3 != 0 or entry[2] not in {"In", "Out"}:
+                if len(entry) < 3 or entry[2] not in {"In", "Out"} or not remote_call_arguments_are_well_formed(entry):
                     raise ValueError(f"malformed RemoteCall entry: {path}")
                 target = metadata_side if entry[2] == "In" else ("client" if metadata_side == "server" else "server")
                 call_id = f"script.remote-call.{target}.{entry[0]}"
@@ -115,6 +135,14 @@ def main() -> int:
     server = Path(sys.argv[1]).resolve()
     config = Path(sys.argv[2]).resolve()
     metadata_paths = [Path(value).resolve() for value in sys.argv[3:]]
+
+    if not (config.parent / CHANNEL_SECRET).is_file():
+        print(
+            f"[starter-smoke] missing {CHANNEL_SECRET}; build BakeResources or RunStarterSmoke so ProvisionStarterChannelKey creates it",
+            file=sys.stderr,
+        )
+        return 1
+
     command = [str(server), "-ApplyConfig", str(config), "-ApplySubConfig", "StarterSmoke"]
 
     try:

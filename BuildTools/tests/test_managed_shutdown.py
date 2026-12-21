@@ -24,6 +24,7 @@ using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 internal sealed class CallableByEngineAttribute : Attribute { }
 
@@ -33,15 +34,25 @@ internal class Entity
     internal Entity() { TrackerId = EntityWrapperTracker.Register(this, new IntPtr(1)); }
     ~Entity()
     {
-        Native.Released = true;
-        EntityWrapperTracker.Unregister(TrackerId);
+        EntityWrapperTracker.Unregister(new IntPtr(1), TrackerId);
     }
 }
 
 internal static class Native
 {
     internal static bool CollectDuringDescription;
-    internal static bool Released;
+    internal static int References;
+    internal static bool Released => Volatile.Read(ref References) == 0;
+    internal static ManualResetEventSlim? ReleaseEntered;
+    internal static ManualResetEventSlim? ReleaseGate;
+    internal static void AcquireEntityReference(IntPtr entity) => Interlocked.Increment(ref References);
+
+    internal static void ReleaseEntityReference(IntPtr entity)
+    {
+        ReleaseEntered?.Set();
+        ReleaseGate?.Wait();
+        Interlocked.Decrement(ref References);
+    }
 
     internal static string GetEntityName(IntPtr entity)
     {
@@ -88,6 +99,9 @@ internal static class Program
     private static void Seed() { Fixtures.State.Held = new Entity(); }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SeedUnrooted() { _ = new Entity(); }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SeedBlocker() { _ = new BlockingFinalizer(); }
 
     private static int Main(string[] args)
@@ -121,6 +135,61 @@ internal static class Program
 
         Seed();
 
+        if (args[0] == "stopped-release") {
+            // A release already in flight holds the stop until it returns
+            Native.ReleaseEntered = new ManualResetEventSlim();
+            Native.ReleaseGate = new ManualResetEventSlim();
+            Fixtures.State.Held = null;
+            GC.Collect();
+
+            if (!Native.ReleaseEntered.Wait(5000)) {
+                throw new InvalidOperationException("Finalizer release did not start");
+            }
+
+            Task stop = Task.Run(() => Invoke(typeof(EntityWrapperTracker), "StopFinalizerReleases"));
+
+            if (stop.Wait(200)) {
+                throw new InvalidOperationException("Stop returned while a finalizer release was still in flight");
+            }
+
+            Native.ReleaseGate.Set();
+            stop.Wait();
+            GC.WaitForPendingFinalizers();
+
+            if (!Native.Released) {
+                throw new InvalidOperationException("The in-flight release did not complete");
+            }
+
+            // After the stop a finish callback still builds wrappers, and their finalizers keep the references
+            Native.ReleaseEntered = null;
+            Native.ReleaseGate = null;
+            SeedUnrooted();
+            int stoppedLive = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 8)
+                ?? throw new InvalidOperationException("Missing wrapper count"));
+
+            if (stoppedLive != 0 || Volatile.Read(ref Native.References) != 1) {
+                throw new InvalidOperationException("A stopped finalizer gave its reference back: " + Native.References);
+            }
+
+            return 0;
+        }
+
+        if (args[0] == "rooted") {
+            // A wrapper a root keeps holds the count above zero: one pass frees the rest, the next has nothing left
+            SeedUnrooted();
+            int collections = GC.CollectionCount(GC.MaxGeneration);
+            int rootedLive = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 8)
+                ?? throw new InvalidOperationException("Missing wrapper count"));
+            int passes = GC.CollectionCount(GC.MaxGeneration) - collections;
+
+            if (rootedLive != 1 || passes != 2) {
+                throw new InvalidOperationException("A rooted wrapper kept the collection going: " + rootedLive +
+                                                    " live after " + passes + " collections");
+            }
+
+            return 0;
+        }
+
         if (args[0] == "count-only") {
             int collections = GC.CollectionCount(GC.MaxGeneration);
             int before = (int)(Invoke(typeof(EntityWrapperTracker), "CollectAndWaitForFinalizers", 0)
@@ -132,6 +201,7 @@ internal static class Program
         }
 
         if (args[0] == "report-lifetime") {
+            SeedUnrooted();
             Native.CollectDuringDescription = true;
             Console.WriteLine(Invoke(typeof(EntityWrapperTracker), "DumpOutstandingWrappers"));
         }
@@ -211,7 +281,8 @@ def shutdown_probe(tmp_path_factory):
     return dotnet, output / "bin/Release/net10.0/Probe.dll"
 
 
-@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only"])
+@pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only",
+                                 "stopped-release", "rooted"])
 def test_managed_shutdown(shutdown_probe, kind):
     dotnet, assembly = shutdown_probe
     # Tier-zero JIT keeps dead locals alive and hides an absent KeepAlive during the diagnostic lookup

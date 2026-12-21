@@ -235,8 +235,8 @@ macro(_FoEngineHandleZlibFindPackage _fo_zlib_pkg)
     set(ZLIB_LIBRARIES ZLIB::ZLIB)
     set(ZLIB_INCLUDE_DIR "${FO_ZLIB_INCLUDE_DIR_ABS}")
     set(ZLIB_INCLUDE_DIRS "${FO_ZLIB_INCLUDE_DIR_ABS}")
-    set(ZLIB_VERSION_STRING "1.3.2")
-    set(ZLIB_VERSION "1.3.2")
+    set(ZLIB_VERSION_STRING "1.4")
+    set(ZLIB_VERSION "1.4")
 endmacro()
 RegisterFindPackageHandler(ZLIB _FoEngineHandleZlibFindPackage)
 
@@ -385,6 +385,16 @@ AddStaticThirdPartyLibrary(Theora
     APPEND_TO FO_CLIENT_LIBS
     INCLUDE_DIRS "${FO_THEORA_DIR}/include")
 
+# FreeType
+# The engine's include/ comes first, so its ftoption.h and ftmodule.h replace the upstream configuration headers
+SetValue(FO_FREETYPE_DIR "${FO_ENGINE_ROOT}/ThirdParty/freetype")
+include("${FO_FREETYPE_DIR}/freetype.cmake")
+AddStaticThirdPartyLibrary(FreeType
+    SOURCE_LIST FO_FREETYPE_SOURCE
+    APPEND_TO FO_CLIENT_LIBS
+    INCLUDE_DIRS "${FO_FREETYPE_DIR}/include" "${FO_FREETYPE_DIR}/freetype/include")
+TargetCompileDefinitions(FreeType PRIVATE FT2_BUILD_LIBRARY)
+
 # GLM
 StatusMessage("+ GLM")
 AddIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/glm")
@@ -510,6 +520,17 @@ if(FO_BUILD_OPENSSL_LIB)
         ENABLE_NC OFF)
     AddSubdirectory("${FO_LIBRESSL_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
     SetTargetsFolder("ThirdParty/Dummy" compat_obj crypto_obj ssl_obj tls_compat_obj tls_obj)
+    # Xcode archives a static library only when the target compiles a source of its own, and the LibreSSL
+    # archives are assembled purely from object-library inputs, so they would never be produced
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        SetValue(FO_LIBRESSL_XCODE_ANCHOR "${CMAKE_CURRENT_BINARY_DIR}/LibreSSLXcodeAnchor.c")
+        if(NOT EXISTS "${FO_LIBRESSL_XCODE_ANCHOR}")
+            file(WRITE "${FO_LIBRESSL_XCODE_ANCHOR}" "typedef int FoLibreSslXcodeAnchor;\n")
+        endif()
+        target_sources(crypto PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+        target_sources(ssl PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+        target_sources(tls PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
+    endif()
     AddIncludeDirectories(
         "${FO_LIBRESSL_DIR}/include"
         "${CMAKE_CURRENT_BINARY_DIR}/${FO_LIBRESSL_DIR}/crypto"
@@ -901,13 +922,13 @@ if(FO_MANAGED_SCRIPTING)
         TemporaryCompat(BrowserMonoZlibPicDispatch "2027-01-20")
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_wasmglue_asm_id_zlib_dispatch_o0)
     elseif(FO_ANDROID)
-        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_android_sources_isa_fallback)
+        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings)
     elseif(FO_MAC OR FO_IOS)
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_apple_sources_v2)
     elseif(FO_LINUX)
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_linux_signal_actions)
     elseif(FO_WINDOWS)
-        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds)
+        SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds_context_retry)
     else()
         SetValue(FO_MONO_READY_MARKER READY_${FO_MONO_RUNTIME_VERSION}_${FO_MONO_TRIPLET}_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators)
     endif()

@@ -24,6 +24,14 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+
+# BuildTools passes onexc= to shutil.rmtree, which exists from Python 3.12. The check precedes the typing import
+# so that an older Python 3 stops with this message instead of an ImportError
+MIN_PYTHON_VERSION = (3, 12)
+
+if sys.version_info < MIN_PYTHON_VERSION:
+	raise SystemExit(f'BuildTools requires Python {MIN_PYTHON_VERSION[0]}.{MIN_PYTHON_VERSION[1]} or newer, but {sys.executable} is Python {".".join(str(part) for part in sys.version_info[:3])}')
+
 from typing import Callable, Iterable, Mapping, NamedTuple, NotRequired, Sequence, TypedDict
 
 
@@ -138,8 +146,18 @@ BUILD_TARGETS: dict[str, FlagMap] = {
 }
 
 AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
+# Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
+NATIVE_SCRIPT_GENERATED_DIR_SETTING = 'NativeScript.GeneratedDir'
+NATIVE_SCRIPT_LIBRARY_PLATFORMS = ('linux', 'win32', 'win32-win7', 'win64', 'win64-win7')
+# The sanitizers the engine builds a server with on each host, so a library joins an instrumented process
+NATIVE_SCRIPT_LIBRARY_SANITIZERS = ('address', 'undefined')
+NATIVE_SCRIPT_LIBRARY_CONFIGS = ('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')
 
 MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_SCRIPTING=OFF')
+
+# An embedder that ships the native backend disabled still needs its host side compiled somewhere, or the loader,
+# manifest and baker rot unnoticed. Script libraries are C++20 modules the baker builds in its own CMake project
+NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS = ('-DFO_NATIVE_SCRIPTING=ON',)
 
 VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	**make_validation_target_set('linux', 'linux', COMMON_VALIDATION_TARGET_NAMES),
@@ -158,6 +176,8 @@ VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	'unit-tests-san-thread': make_validation_target('linux', 'unit-tests', 'San_Thread', run_target_name='RunUnitTests'),
 	'win64-unit-tests-san-address': make_validation_target('win64', 'unit-tests', 'San_Address', run_target_name='RunUnitTests'),
 	'code-coverage': make_validation_target('linux', 'code-coverage', 'Debug', compiler_name='gcc', run_target_name='RunCodeCoverage'),
+	'native-scripting-server': make_validation_target('linux', 'server', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
+	'native-scripting-client': make_validation_target('linux', 'client', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'managed-mac-client': make_validation_target('mac', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
 	'managed-ios-simulator-client': make_validation_target('ios', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
 	'managed-ios-device-client': make_validation_target('ios', 'client', 'Release', cmake_args=(*MANAGED_VALIDATION_CMAKE_ARGS, '-DPLATFORM=OS64', '-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO')),
@@ -193,6 +213,7 @@ FORMAT_PATTERNS = [
 	'**/*.h',
 	'**/*.cs',
 ]
+FORMAT_BUILD_DIRECTORIES = {'bin', 'obj'}
 UTF8_BOM = b'\xef\xbb\xbf'
 CLANG_FORMAT_VERSION_RE = re.compile(r'clang-format version (\d+)(?:\.|\b)')
 CLANG_VERSION_RE = re.compile(r'\bversion\s+(\d+\.\d+\.\d+)\b')
@@ -218,22 +239,23 @@ CI_CA_VAR = 'FO_CI_CA'
 # clang-format treats `?` as a binary operator and inserts whitespace around
 # it: `Critter? cr` becomes `Critter ? cr`. AngelScript uses `T?` as a
 # nullable type suffix (parsed natively by the engine since the
-# `asBC_RefCpyChk` change) and the project style is to keep `?` attached to
-# the type. The same regex is used by `Tools/Formatter/format_project.py`
-# in the embedding project; keep them in sync if the suffix shape changes.
-# The type token is either an uppercase identifier with optional namespace
-# and optional `[]` (covers `Critter`, `Critter[]`, `TutorialSystem::Point`,
-# etc.) or a lowercase primitive followed by `[]` (covers `hstring[]`,
-# `int[]`, `string[]` â€" array-of-primitive is itself a handle and can carry
-# `?`, but the bare primitive cannot, so the `[]` is mandatory here)
-_FOS_NULLABLE_TYPE = r'(?:[A-Z][\w:]*(?:\[\])?|[a-z][\w]*\[\])'
+# `asBC_RefCpyChk` change) and the style is to keep `?` attached to the type.
+# The type token is a template instance such as `array<Critter>` or
+# `dict<string, any>` (one nested level) or an identifier with optional
+# namespace and optional `[]` (covers `Critter`, `Critter[]`,
+# `TutorialSystem::Point`, funcdef names such as `callback_void`, `hstring[]`).
+# A ternary never ends its true branch at `,`, `)` or `;`; when the candidate is
+# followed by `=` or a call, a lone `:` later in the same statement marks the
+# ternary and the text is left alone. A literal keyword (`null ? new[] {..} : ..`)
+# never names a type
+_FOS_NULLABLE_GENERIC = r'[A-Za-z][\w:]*<[^<>;?]*(?:<[^<>;?]*>[^<>;?]*)?>'
+_FOS_NULLABLE_TYPE = r'(?!(?:null|true|false|default)\b)(?:' + _FOS_NULLABLE_GENERIC + r'(?:\[\])?|[A-Za-z_][\w:]*(?:\[\])?)'
 FOS_NULLABLE_SUFFIX_RE = re.compile(
 	r'(?<![.\w])(' + _FOS_NULLABLE_TYPE + r')\s+\?\s+([A-Za-z_]\w*)(\s*(?:[(,)=;]|\[\]))'
 )
-# Inside function bodies we also need to repair uninitialized declarations
-# `Critter ? targetCr;` â€" the trailing `;` (no `=`) form. A ternary always
-# carries `:` between its branches and never `;` directly after the candidate
-# identifier, so adding `;` here doesn't collide with ternary parsing
+# Inside function bodies only the local-declaration forms `Critter ? target;`
+# and `Critter ? target = value` are repaired; calls and arguments there are
+# expressions
 FOS_NULLABLE_SUFFIX_BODY_RE = re.compile(
 	r'(?<![.\w])(' + _FOS_NULLABLE_TYPE + r')\s+\?\s+([A-Za-z_]\w*)(\s*[=;])'
 )
@@ -244,8 +266,7 @@ FOS_NULLABLE_SUFFIX_BODY_RE = re.compile(
 # (`foo(name: v)` -> `foo(name : v)`). A `?` immediately before `>` or an empty
 # `[]`, and a `:` whose left side is an argument-position identifier, are all
 # unambiguous markers, so the inserted spacing is collapsed back. String / char
-# literals and comments are masked first so literal text is never rewritten. Kept
-# in sync with `Tools/Formatter/format_project.py` in the embedding project
+# literals and comments are masked first so literal text is never rewritten
 _FOS_ANGLE_NAME = r'(?:cast|[A-Za-z_]\w*)'
 _FOS_ANGLE_SUBTYPE = r'[\w:]+(?:\s*\[\s*\])?'
 FOS_NULLABLE_ANGLE_CALL_RE = re.compile(
@@ -266,7 +287,7 @@ def _fos_collapse_nullable_angle(match: 're.Match[str]', suffix: str) -> str:
 
 LINUX_PACKAGE_GROUPS = {
 	'common-packages': (
-		'13',
+		'14',
 		[
 			'clang-20',
 			'clang-format-20',
@@ -281,6 +302,8 @@ LINUX_PACKAGE_GROUPS = {
 			'php-cli',
 			'wget',
 			'unzip',
+			# The baker hands native script modules to Ninja whenever the configured generator cannot build them
+			'ninja-build',
 		],
 	),
 	'linux-packages': (
@@ -288,12 +311,12 @@ LINUX_PACKAGE_GROUPS = {
 		['libc++-dev', 'libc++abi-dev', 'libx11-dev', 'libxcursor-dev', 'libxrandr-dev', 'libxss-dev', 'libxtst-dev', 'libjack-dev', 'libpulse-dev', 'libasound-dev', 'freeglut3-dev', 'libssl-dev', 'libevent-dev', 'libxi-dev', 'libzstd-dev'],
 	),
 	'web-packages': (
-		'2',
-		['nodejs', 'default-jre'],
+		'3',
+		['nodejs', 'default-jre', 'ninja-build'],
 	),
 	'android-packages': (
-		'3',
-		['openjdk-17-jdk'],
+		'4',
+		['openjdk-17-jdk', 'ninja-build'],
 	),
 	'windows-cross-packages': (
 		'3',
@@ -416,8 +439,9 @@ def resolve_workspace_android_sdk_root(workspace: Path) -> str:
 def resolve_android_sdk_host_tag() -> str:
 	if os.name == 'nt':
 		return 'win'
+	# The command-line tools archive is published once per macOS architecture
 	if sys.platform == 'darwin':
-		return 'mac'
+		return 'mac_arm64' if platform.machine() == 'arm64' else 'mac_x86_64'
 	return 'linux'
 
 
@@ -481,22 +505,19 @@ def make_unix_makefiles_configure_cmd(*args: object) -> list[str]:
 	return ['cmake', '-G', 'Unix Makefiles', *stringify_args(*args)]
 
 
+# A Linux build that links native script roles compiles their C++ modules, which Makefile generators cannot build
+def make_ninja_configure_cmd(*args: object) -> list[str]:
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', *stringify_args(*args)]
+
+
+# Web and Android build with Ninja on every host: a statically linked native script library needs C++ modules,
+# which Makefile generators cannot build
 def make_emsdk_configure_cmd(toolchain_file: Path, *args: object) -> list[str]:
-	configure_cmd = ['cmake', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', '-DCMAKE_TOOLCHAIN_FILE=' + to_cmake_path(toolchain_file), *stringify_args(*args)]
 
 
 def make_android_configure_cmd(toolchain_file: str, toolchain_settings: Sequence[str], *args: object) -> list[str]:
-	configure_cmd = ['cmake', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
-	if os.name == 'nt':
-		configure_cmd[1:1] = ['-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_windows_ninja()}']
-	else:
-		configure_cmd[1:1] = ['-G', 'Unix Makefiles']
-	return configure_cmd
+	return ['cmake', '-G', 'Ninja Multi-Config', f'-DCMAKE_MAKE_PROGRAM={discover_ninja()}', f'-DCMAKE_TOOLCHAIN_FILE={to_cmake_path(toolchain_file)}', *toolchain_settings, *stringify_args(*args)]
 
 
 def make_xcode_configure_cmd(cmake_bin: str, *args: object) -> list[str]:
@@ -554,6 +575,7 @@ def resolve_env() -> EnvMap:
 		'FO_WORKSPACE': str(workspace),
 		'FO_OUTPUT': str(output),
 		'FO_BINARY_OUTPUT_POSTFIX': binary_output_postfix,
+		'FO_NATIVE_SCRIPTING_STATIC_ROLES': os.environ.get('FO_NATIVE_SCRIPTING_STATIC_ROLES', ''),
 		'FO_EMSDK': resolve_workspace_emsdk_root(workspace),
 		'FO_EMSCRIPTEN_VERSION': read_first_line(third_party / 'emscripten'),
 		'FO_ANDROID_NDK_VERSION': read_first_line(third_party / 'android-ndk'),
@@ -706,8 +728,6 @@ def check_windows_host_tools() -> list[str]:
 		issues.append('Please install Visual Studio with C++ Build Tools or Build Tools for Visual Studio')
 	if not shutil.which('cmake'):
 		issues.append('Please install CMake from https://cmake.org')
-	if not (shutil.which('py') or shutil.which('python')):
-		issues.append('Please install Python from https://www.python.org')
 	return issues
 
 
@@ -777,6 +797,20 @@ def download_mirror() -> str:
 	return os.environ.get(DOWNLOAD_MIRROR_VAR, '').rstrip('/')
 
 
+def http_origin(url: str) -> tuple[str, str, int] | None:
+	parts = urllib.parse.urlsplit(url)
+	scheme = parts.scheme.lower()
+
+	if scheme not in ('http', 'https') or parts.hostname is None:
+		return None
+
+	port = parts.port
+	if port is None:
+		port = 443 if scheme == 'https' else 80
+
+	return scheme, parts.hostname.lower(), port
+
+
 def mirrored_url(url: str) -> str:
 	"""The same file behind the configured mirror, or the URL unchanged when no mirror is configured.
 
@@ -795,15 +829,15 @@ def mirrored_url(url: str) -> str:
 	return f'{mirror}/{parts.hostname}{parts.path}{query}'
 
 
-def ci_origins() -> set[str]:
-	"""The scheme and host of every configured CI address; nothing else may be handed the credential."""
+def ci_origins() -> set[tuple[str, str, int]]:
+	"""The normalized origin of every configured CI address; nothing else may be handed the credential."""
 	found = set()
 
 	for name in (DOWNLOAD_MIRROR_VAR, WORKSPACE_CACHE_VAR):
-		parts = urllib.parse.urlsplit(os.environ.get(name, ''))
+		origin = http_origin(os.environ.get(name, ''))
 
-		if parts.scheme and parts.netloc:
-			found.add(f'{parts.scheme}://{parts.netloc}')
+		if origin is not None:
+			found.add(origin)
 
 	return found
 
@@ -811,14 +845,39 @@ def ci_origins() -> set[str]:
 def ci_request(url: str, data=None, method: str | None = None) -> urllib.request.Request:
 	request = urllib.request.Request(url, data=data, method=method)
 	token = os.environ.get(CI_TOKEN_VAR, '')
-	parts = urllib.parse.urlsplit(url)
 
 	# The credential belongs to our own host; an upstream address must never be handed it, whether it
 	# arrived by configuration or by a redirect
-	if token and f'{parts.scheme}://{parts.netloc}' in ci_origins():
-		request.add_header('Authorization', f'Bearer {token}')
+	if token and http_origin(url) in ci_origins():
+		request.add_unredirected_header('Authorization', f'Bearer {token}')
 
 	return request
+
+
+class CiRedirectHandler(urllib.request.HTTPRedirectHandler):
+	def redirect_request(
+		self,
+		request: urllib.request.Request,
+		response: object,
+		code: int,
+		message: str,
+		headers: Mapping[str, str],
+		new_url: str,
+	) -> urllib.request.Request | None:
+		redirected_request = super().redirect_request(request, response, code, message, headers, new_url)
+		authorization = request.get_header('Authorization')
+
+		if redirected_request is None:
+			return None
+
+		redirected_request.remove_header('Authorization')
+		source_origin = http_origin(request.full_url)
+		destination_origin = http_origin(redirected_request.full_url)
+
+		if authorization and source_origin is not None and source_origin == destination_origin:
+			redirected_request.add_unredirected_header('Authorization', authorization)
+
+		return redirected_request
 
 
 def ci_ssl_context() -> ssl.SSLContext | None:
@@ -834,11 +893,17 @@ def ci_ssl_context() -> ssl.SSLContext | None:
 	return context
 
 
+def ci_opener() -> urllib.request.OpenerDirector:
+	return urllib.request.build_opener(
+		CiRedirectHandler(),
+		urllib.request.HTTPSHandler(context=ci_ssl_context()),
+	)
+
+
 def fetch_url(url: str, target_path: Path) -> None:
 	request = ci_request(url)
-	context = ci_ssl_context()
 
-	with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SEC, context=context) as response:
+	with ci_opener().open(request, timeout=DOWNLOAD_TIMEOUT_SEC) as response:
 		declared = response.headers.get('Content-Length')
 		written = 0
 
@@ -878,7 +943,7 @@ def upload_url(url: str, source_path: Path) -> None:
 		request.add_header('Content-Type', 'application/octet-stream')
 		request.add_header('Content-Length', str(source_path.stat().st_size))
 		request.add_header('X-Content-SHA256', checksum)
-		urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SEC, context=ci_ssl_context()).close()
+		ci_opener().open(request, timeout=DOWNLOAD_TIMEOUT_SEC).close()
 
 
 def workspace_cache_url(name: str) -> str:
@@ -1019,7 +1084,8 @@ def run_runtime_build(build_args: list[str], runtime_root: Path, *, target_os: s
 	# unrelated runtime projects the same output filename, breaking generators and task publishing
 	# The nested runtime selects its own host toolchain. Outer MSBuild search paths may name optional
 	# components absent from that toolchain, and Roslyn rejects invalid LIB entries
-	outer_build_variables = {'include', 'lib', 'libpath', 'makeflags', 'mflags', 'targetname'}
+	# An outer ArtifactsPath makes the SDK collapse the runtime's per-framework output directories
+	outer_build_variables = {'artifactspath', 'include', 'lib', 'libpath', 'makeflags', 'mflags', 'targetname'}
 	build_env = {name: value for name, value in os.environ.items() if name.casefold() not in outer_build_variables}
 	processor_limits = []
 	for variable in ('CMAKE_BUILD_PARALLEL_LEVEL', 'DOTNET_PROCESSOR_COUNT'):
@@ -1246,6 +1312,18 @@ def discover_windows_ninja() -> str:
 				return str(candidate)
 
 	raise SystemExit('ninja not found; install Ninja or Visual Studio CMake tools')
+
+
+def discover_ninja() -> str:
+	if os.name == 'nt':
+		return discover_windows_ninja()
+
+	for name in ('ninja', 'ninja-build'):
+		path = shutil.which(name)
+		if path:
+			return path
+
+	raise SystemExit('ninja not found; install Ninja (the common-packages host feature installs it)')
 
 
 def run_in_emsdk_env(command: Sequence[str], workspace: Path, cwd: str | Path | None = None, env: Mapping[str, str] | None = None) -> None:
@@ -1919,6 +1997,38 @@ HOST_FEATURE_WORKSPACE_PARTS = {
 	'macos': {},
 }
 
+HOST_FEATURE_PACKAGE_GROUPS: dict[str, Mapping[str, Sequence[str]]] = {
+	'linux': LINUX_FEATURE_PACKAGE_GROUPS,
+	'windows': {},
+	'macos': {},
+}
+
+
+def list_host_features(host_name: str) -> list[str]:
+	return [*HOST_FEATURE_PACKAGE_GROUPS[host_name], *HOST_FEATURE_WORKSPACE_PARTS[host_name]]
+
+
+def list_all_host_features() -> list[str]:
+	features: list[str] = []
+	for host_name in HOST_FEATURE_WORKSPACE_PARTS:
+		extend_unique(features, list_host_features(host_name))
+	return features
+
+
+def describe_host_features(host_name: str) -> str:
+	features = list_host_features(host_name)
+	if not features:
+		return f'{host_name} accepts no features; prepare-host-workspace {host_name} only runs the host check'
+	return f'{host_name} accepts {", ".join(features)} (default: {", ".join(HOST_DEFAULT_FEATURES[host_name])})'
+
+
+def describe_unsupported_host_features(host_name: str, features: Sequence[str]) -> str:
+	host_features = list_host_features(host_name)
+	unsupported = [feature for feature in features if feature not in host_features]
+	if not unsupported:
+		return ''
+	return f'prepare-host-workspace {host_name} does not support {", ".join(unsupported)}: {describe_host_features(host_name)}'
+
 
 def resolve_selected_features(host_name: str, features: Sequence[str]) -> list[str]:
 	selected = list(features)
@@ -2244,7 +2354,20 @@ def make_android_toolchain_settings(platform_name: str, env: Mapping[str, str]) 
 		f'-DANDROID_ABI={android_abi}',
 		f'-DANDROID_PLATFORM=android-{env["FO_ANDROID_NATIVE_API_LEVEL_NUMBER"]}',
 		'-DANDROID_STL=c++_static',
+		f'-DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS={resolve_android_clang_scan_deps(env)}',
 	]
+
+
+# The NDK toolchain leaves the module scanner to CMake, which prefers a versioned host clang-scan-deps on PATH to the
+# one beside the NDK compiler; a host scanner of another LLVM build cannot read the precompiled headers of the NDK clang
+def resolve_android_clang_scan_deps(env: Mapping[str, str]) -> str:
+	if os.name == 'nt':
+		host_bin = 'windows-x86_64/bin/clang-scan-deps.exe'
+	elif sys.platform == 'darwin':
+		host_bin = 'darwin-x86_64/bin/clang-scan-deps'
+	else:
+		host_bin = 'linux-x86_64/bin/clang-scan-deps'
+	return to_cmake_path(f'{env["FO_ANDROID_NDK_ROOT"]}/toolchains/llvm/prebuilt/{host_bin}')
 
 
 def make_ios_toolchain_settings(env: Mapping[str, str]) -> list[str]:
@@ -2297,6 +2420,8 @@ def make_platform_configure_cmd(
 	env: Mapping[str, str],
 ) -> list[str]:
 	if platform_name == 'linux':
+		if env.get('FO_NATIVE_SCRIPTING_STATIC_ROLES'):
+			return make_ninja_configure_cmd(*configure_args, to_cmake_path(source_path))
 		return make_unix_makefiles_configure_cmd(*configure_args, to_cmake_path(source_path))
 	if platform_name == 'web':
 		toolchain_file = resolve_emscripten_toolchain(env)
@@ -2425,6 +2550,7 @@ def configure_build(platform_name: str, target_name: str, config: str, env: Mapp
 
 _CMAKE_CACHE_COMPILER_RE = re.compile(r'^(CMAKE_(?:C|CXX)_COMPILER):FILEPATH=(.+)$', re.MULTILINE)
 _CMAKE_CACHE_GENERATOR_RE = re.compile(r'^CMAKE_GENERATOR:INTERNAL=(.+)$', re.MULTILINE)
+_CMAKE_CACHE_HOME_RE = re.compile(r'^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$', re.MULTILINE)
 
 
 def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | None) -> bool:
@@ -2448,6 +2574,16 @@ def _cached_compiler_mismatch(build_dir: Path, build_env: Mapping[str, str] | No
 		if actual and actual != expected:
 			return True
 	return False
+
+
+def _cached_source_mismatch(build_dir: Path, source_dir: Path) -> bool:
+	cache_file = build_dir / 'CMakeCache.txt'
+	if not cache_file.exists():
+		return False
+	match = _CMAKE_CACHE_HOME_RE.search(cache_file.read_text(encoding='utf-8', errors='replace'))
+	if match is None:
+		return False
+	return os.path.normcase(Path(match.group(1).strip()).resolve()) != os.path.normcase(source_dir.resolve())
 
 
 def _cached_generator_mismatch(build_dir: Path, configure_cmd: Sequence[str]) -> bool:
@@ -2539,14 +2675,17 @@ def run_validation(name: str, env: Mapping[str, str]) -> None:
 # for the target from CoreLib's revision: the SDK's own shared framework matches the build host and another release
 MONO_RUNTIME_SUBSET = 'mono.runtime+mono.corelib+libs.native+libs.sfx'
 
+# Marker files of a workspace root name the version, and for a built or ready marker the dotted triplet and the subset
+MONO_MARKER_NAME = re.compile(r'CLONED_.+|(?:BUILT|READY)_.+\.[^.]+\.[^.]+_.+')
+
 # Keep in sync with FO_MONO_READY_MARKER in cmake/stages/ThirdParty.cmake, and change both whenever the
 # subset, cmake args, or source patches change: an unchanged marker leaves a prepared host on the old runtime
 MONO_SUBSET_MARKER_SUFFIX = '_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators'
 MONO_BROWSER_SUBSET_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_wasmglue_asm_id_zlib_dispatch_o0'
-MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback'
+MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings'
 MONO_APPLE_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_apple_sources_v2'
 MONO_LINUX_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_linux_signal_actions'
-MONO_WINDOWS_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds'
+MONO_WINDOWS_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds_context_retry'
 MONO_OVERRIDABLE_ALLOCATORS_CMAKE = '-DENABLE_OVERRIDABLE_ALLOCATORS=1'
 
 # Bump when the layout of a cached runtime archive changes; what the tree is built from is in the cache key itself
@@ -2563,6 +2702,7 @@ MONO_TARGET_TOOLCHAIN_PINS = {
 
 class MonoLayout(NamedTuple):
 	dotnet_runtime_arch: str
+	runtime_version: str
 	runtime_triplet: str
 	publish_triplet: str
 	workspace: Path
@@ -2831,7 +2971,7 @@ def patch_runtime_isa_is_supported_fallback(runtime_root: Path) -> None:
 	log('Patched', path, '- unimplemented ISA classes report IsSupported as false')
 
 
-MONO_WINDOWS_SUSPEND_RETRY_PATCH_MARKER = '(FOnline Patch) A thread the OS refuses to stop is retried while it lives'
+MONO_WINDOWS_SUSPEND_RETRY_PATCH_MARKER = '(FOnline Patch) Retry a refused context at a new suspension point'
 
 
 def patch_runtime_windows_suspend_retry(runtime_root: Path) -> None:
@@ -2870,7 +3010,7 @@ mono_threads_suspend_init (void)
 static gboolean
 fo_thread_is_alive (HANDLE handle)
 {{
-	return WaitForSingleObject (handle, 0) == WAIT_TIMEOUT;
+	return WaitForSingleObject (handle, 0) != WAIT_OBJECT_0;
 }}
 
 static char *
@@ -2959,10 +3099,10 @@ fo_report_refusals (HANDLE handle, DWORD id, const char *what, DWORD error, ULON
 }}
 
 static DWORD
-fo_suspend_thread_retrying (HANDLE handle, DWORD id)
+fo_suspend_thread_retrying (HANDLE handle, DWORD id, ULONGLONG started)
 {{
 	DWORD result = SuspendThread (handle);
-	ULONGLONG started = 0;
+	gboolean refused = result == (DWORD)-1;
 	DWORD error = 0;
 
 	while (result == (DWORD)-1) {{
@@ -2980,7 +3120,7 @@ fo_suspend_thread_retrying (HANDLE handle, DWORD id)
 		result = SuspendThread (handle);
 	}}
 
-	if (started)
+	if (refused)
 		fo_report_refusals (handle, id, "suspend", error, GetTickCount64 () - started, FALSE);
 
 	return result;
@@ -2991,6 +3131,7 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 {{
 	ULONGLONG started = 0;
 	DWORD error = 0;
+	DWORD flags = context->ContextFlags;
 
 	while (!GetThreadContext (handle, context)) {{
 		error = GetLastError ();
@@ -3003,7 +3144,26 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 		else if (GetTickCount64 () - started >= FO_SUSPEND_RETRY_MS)
 			fo_report_refusals (handle, id, "read the context of", error, GetTickCount64 () - started, TRUE);
 
+		/* A frozen thread cannot leave a point where its context is unreadable. Release only our
+		 * suspension and acquire it again before Mono commits the stop. Keep one retry budget */
+		while (ResumeThread (handle) == (DWORD)-1) {{
+			DWORD resume_error = GetLastError ();
+
+			if (!fo_thread_is_alive (handle))
+				return FALSE;
+
+			if (GetTickCount64 () - started >= FO_SUSPEND_RETRY_MS)
+				fo_report_refusals (handle, id, "resume", resume_error, GetTickCount64 () - started, TRUE);
+
+			SwitchToThread ();
+		}}
+
 		SwitchToThread ();
+
+		if (fo_suspend_thread_retrying (handle, id, started) == (DWORD)-1)
+			return FALSE;
+
+		context->ContextFlags = flags;
 	}}
 
 	if (started)
@@ -3012,12 +3172,24 @@ fo_get_thread_context_retrying (HANDLE handle, DWORD id, PCONTEXT context)
 	return TRUE;
 }}
 '''
+	# A new ready marker rebuilds from the existing clone, which may already contain the previous patch
+	previous = '/* (FOnline Patch) A thread the OS refuses to stop is retried while it lives */'
+	suspend = 'SuspendThread (handle)'
+	read = 'GetThreadContext (handle, context)'
+	if previous in text:
+		end = '\ngboolean\nmono_threads_suspend_begin_async_suspend ('
+		if text.count(previous) != 1 or text.count(end) != 1 or text.index(previous) >= text.index(end):
+			raise SystemExit(f'Cannot locate the previous Mono Windows suspension patch in {path}')
+		init_anchor = text[text.index(previous):text.index(end)]
+		suspend = 'fo_suspend_thread_retrying (handle, id)'
+		read = 'fo_get_thread_context_retrying (handle, id, context)'
+
+	debug = '\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n'
 	patches = (
 		(init_anchor, helpers),
-		('\tresult = SuspendThread (handle);\n\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n',
-		 '\tresult = fo_suspend_thread_retrying (handle, id);\n\tTHREADS_SUSPEND_DEBUG ("SUSPEND %p -> %u\\n", GUINT_TO_POINTER (id), result);\n'),
-		('\tif (!GetThreadContext (handle, context)) {\n\t\tresult = ResumeThread (handle);\n',
-		 '\tif (!fo_get_thread_context_retrying (handle, id, context)) {\n\t\tresult = ResumeThread (handle);\n'),
+		(f'\tresult = {suspend};\n' + debug, '\tresult = fo_suspend_thread_retrying (handle, id, 0);\n' + debug),
+		(f'\tif (!{read}) {{\n\t\tresult = ResumeThread (handle);\n\t\tg_assert (result == 1);\n',
+		 '\tif (!fo_get_thread_context_retrying (handle, id, context)) {\n'),
 	)
 
 	for needle, replacement in patches:
@@ -3344,6 +3516,83 @@ static inline gint64 mono_atomic_load_i64(volatile gint64 *src)
 	log('Patched Android x86 runtime atomics:', path)
 
 
+# The targets the NDK's own compiler wrappers name; r30 rejects the unversioned ones Mono's offsets tool uses
+MONO_ANDROID_OFFSETS_TOOL_TARGETS = {
+	'--target=i386---android': '--target=i686-linux-android21',
+	'--target=x86_64---android': '--target=x86_64-linux-android21',
+	'--target=arm---androideabi': '--target=armv7a-linux-androideabi21',
+	'--target=aarch64---android': '--target=aarch64-linux-android21',
+}
+
+# An Android target adds no include roots of its own, so the sysroot is named where the unversioned triple had
+# the sysroot's headers added for it. The API level argument precedes the sysroot only in the Android block
+MONO_ANDROID_OFFSETS_TOOL_INCLUDE_ROOTS = (
+	'\t\t\tself.target_args += [android_api_level]\n\t\t\tself.target_args += ["-isysroot", args.sysroot]\n',
+	'\t\t\tself.target_args += [android_api_level]\n\t\t\tself.target_args += ["-isysroot", args.sysroot]\n'
+	'\t\t\t# (FOnline Patch) Android targets carry the API level the NDK headers require\n'
+	'\t\t\tself.target_args += ["-nostdinc", "-isystem", args.sysroot + "/usr/include"]\n',
+)
+
+
+def patch_runtime_android_offsets_tool(runtime_root: Path) -> None:
+	# Only a triple with an API level defines the minimum SDK version the NDK headers require, and they fail
+	# the target outright without it
+	path = runtime_root / 'src' / 'mono' / 'mono' / 'offsets' / 'offsets-tool.py'
+	text = path.read_text(encoding='utf-8')
+	anchor, include_roots = MONO_ANDROID_OFFSETS_TOOL_INCLUDE_ROOTS
+
+	if include_roots in text:
+		return
+
+	for needle in (*MONO_ANDROID_OFFSETS_TOOL_TARGETS, anchor):
+		if text.count(needle) != 1:
+			raise SystemExit(f'Cannot patch the Android runtime offsets tool, unique anchor not found in {path}: {needle.splitlines()[0]}')
+
+	patched = text.replace(anchor, include_roots, 1)
+	for needle, replacement in MONO_ANDROID_OFFSETS_TOOL_TARGETS.items():
+		patched = patched.replace(needle, replacement, 1)
+
+	path.write_text(patched, encoding='utf-8')
+	log('Patched Android runtime offsets tool:', path, '- targets with an API level and the sysroot include root')
+
+
+# Clang's C++-compatibility advice that the runtime's native shims draw; the shims stay C
+MONO_ANDROID_SHIM_WARNINGS = ('implicit-void-ptr-cast', 'implicit-int-enum-cast', 'jump-bypasses-init')
+MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR = (
+	'        check_c_compiler_flag(-Wpre-c11-compat COMPILER_SUPPORTS_W_PRE_C11_COMPAT)\n'
+	'        if (COMPILER_SUPPORTS_W_PRE_C11_COMPAT)\n'
+	'            add_compile_options(-Wno-pre-c11-compat)\n'
+	'        endif()\n'
+)
+MONO_ANDROID_SHIM_WARNING_LIST_MARKER = '        # (FOnline Patch) Newer Clang reports C++-compatibility advice for these C shims\n'
+
+
+def patch_runtime_android_shim_warnings(runtime_root: Path) -> None:
+	# Upstream compiles the shims with -Weverything and exempts what it does not act on through checked options;
+	# a newer NDK Clang reports three more kinds than the pinned list knows
+	path = runtime_root / 'src' / 'native' / 'libs' / 'CMakeLists.txt'
+	text = path.read_text(encoding='utf-8')
+
+	if MONO_ANDROID_SHIM_WARNING_LIST_MARKER in text:
+		return
+
+	if text.count(MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR) != 1:
+		raise SystemExit(f'Cannot patch the Android runtime shim warning list, unique anchor not found in {path}')
+
+	patch = '\n' + MONO_ANDROID_SHIM_WARNING_LIST_MARKER
+	for warning in MONO_ANDROID_SHIM_WARNINGS:
+		variable = f'COMPILER_SUPPORTS_WNO_{warning.upper().replace("-", "_")}'
+		patch += (
+			f'        check_c_compiler_flag(-Wno-{warning} {variable})\n'
+			f'        if ({variable})\n'
+			f'            add_compile_options(-Wno-{warning})\n'
+			'        endif()\n'
+		)
+
+	path.write_text(text.replace(MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR, MONO_ANDROID_SHIM_WARNING_LIST_ANCHOR + patch, 1), encoding='utf-8')
+	log('Patched Android runtime shim warnings:', path, '- C++-compatibility advice exempted like the upstream list')
+
+
 def resolve_interop_shim_dir(runtime_root: Path, os_name: str, arch: str, config: str) -> Path:
 	native_root = runtime_root / 'artifacts' / 'bin' / 'native'
 	candidates = sorted(native_root.glob(f'*-{os_name}-{config}-{arch}'))
@@ -3425,6 +3674,7 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 			'Build it on Windows and point FO_MANAGED_RUNTIME_PREBUILT at the published output/mono/<triplet> tree')
 
 	layout = resolve_mono_layout(os_name, arch, config, env)
+	remove_other_runtime_markers(layout.workspace, layout.runtime_version)
 
 	if prebuilt_root:
 		adopt_prebuilt_mono(Path(prebuilt_root), layout.workspace, layout.publish_triplet, layout.ready_marker)
@@ -3472,6 +3722,30 @@ def setup_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 	log(f'Runtime {layout.publish_triplet} is ready!')
 
 
+def remove_other_runtime_markers(workspace: Path, runtime_version: str) -> None:
+	# One workspace holds one runtime source tree and one published tree per triplet, so a marker of another
+	# version or source patch set describes files that no longer exist; kept, it makes a later build skip the runtime
+	if not workspace.is_dir():
+		return
+
+	for path in workspace.iterdir():
+		if path.is_file() and MONO_MARKER_NAME.fullmatch(path.name) and not is_current_runtime_marker(path.name, runtime_version):
+			remove_path_if_exists(path)
+			log('Removed runtime marker of another version:', path)
+
+
+def is_current_runtime_marker(name: str, runtime_version: str) -> bool:
+	# A marker of the current version ends with the suffix a target resolves to, which a marker written before
+	# one of its source patches changed does not
+	if name == f'CLONED_{runtime_version}':
+		return True
+
+	if not name.startswith((f'BUILT_{runtime_version}_', f'READY_{runtime_version}_')):
+		return False
+
+	return any(name.endswith(resolve_mono_marker_suffix(target)) for target in ('', 'browser', 'android', 'osx', 'linux', 'windows'))
+
+
 def remove_incomplete_runtime_bootstrap(runtime_root: Path) -> None:
 	# Arcade installs its bootstrap SDK only while .dotnet/sdk/<version> is absent, so an install a cancelled job cut
 	# short - the SDK directory there, the shared runtime it needs missing - would fail every build on this tree
@@ -3502,6 +3776,7 @@ def resolve_mono_layout(os_name: str, arch: str, config: str, env: Mapping[str, 
 
 	return MonoLayout(
 		dotnet_runtime_arch=dotnet_runtime_arch,
+		runtime_version=runtime_version,
 		runtime_triplet=runtime_triplet,
 		publish_triplet=publish_triplet,
 		workspace=workspace,
@@ -3554,6 +3829,8 @@ def build_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 		if os_name == 'android':
 			patch_runtime_android_sources(runtime_root)
 			patch_runtime_android_x86_atomics(runtime_root)
+			patch_runtime_android_offsets_tool(runtime_root)
+			patch_runtime_android_shim_warnings(runtime_root)
 
 		if os_name == 'windows':
 			patch_runtime_windows_embedded_debug_info(runtime_root)
@@ -4030,9 +4307,9 @@ def fix_fos_nullable_suffix(text: str) -> str:
 	for start, end, inside_body in spans:
 		chunk = text[start:end]
 		if inside_body:
-			chunk = FOS_NULLABLE_SUFFIX_BODY_RE.sub(r'\1? \2\3', chunk)
+			chunk = FOS_NULLABLE_SUFFIX_BODY_RE.sub(_fos_repair_nullable_declaration, chunk)
 		else:
-			chunk = FOS_NULLABLE_SUFFIX_RE.sub(r'\1? \2\3', chunk)
+			chunk = FOS_NULLABLE_SUFFIX_RE.sub(_fos_repair_nullable_declaration, chunk)
 		out.append(chunk)
 	result = ''.join(out)
 	# Repair nullable markers inside template / cast angle brackets (call form first
@@ -4048,22 +4325,63 @@ def fix_fos_nullable_suffix(text: str) -> str:
 	return result
 
 
+def _fos_repair_nullable_declaration(match: 're.Match[str]') -> str:
+	boundary = match.group(3).strip()
+	if boundary in ('=', '(') and _fos_statement_continues_as_ternary(match.string, match.end(), 1 if boundary == '(' else 0):
+		return match.group(0)
+	return f'{match.group(1)}? {match.group(2)}{match.group(3)}'
+
+
+def _fos_statement_continues_as_ternary(text: str, position: int, depth: int) -> bool:
+	# The rest of a ternary's true branch holds one `:` more than `?`; an initializer's own ternaries are balanced
+	balance = 0
+	while position < len(text):
+		char = text[position]
+		if char == '(':
+			depth += 1
+		elif char == ')':
+			depth -= 1
+			if depth < 0:
+				break
+		elif depth <= 0 and char in ';{}':
+			break
+		elif char == ':' and text.startswith('::', position):
+			position += 1
+		elif depth == 0 and char == ':':
+			balance += 1
+		elif depth == 0 and char == '?':
+			balance -= 1
+		position += 1
+	return balance > 0
+
+
+def format_source_text(clang_format: str, path: Path, original: str) -> str:
+	# The result keeps the original line-ending convention and has no BOM; callers decide how to write it
+	formatted = strip_text_bom(run_capture_text([clang_format, str(path)], log_command=False))
+	formatted = ensure_trailing_newline(normalize_line_endings(formatted, detect_line_ending(original)), detect_line_ending(original))
+	# clang-format takes a nullable suffix for a ternary and tears it off its type. The repair predates
+	# the managed switch, so it kept the FOS name, but the syntax it fixes is the same in C#
+	if path.suffix in {'.cs', '.fos'}:
+		formatted = fix_fos_nullable_suffix(formatted)
+	return formatted
+
+
 def format_files(clang_format: str, root: Path, patterns: Sequence[str]) -> int:
 	files: list[Path] = []
 	for pattern in patterns:
 		files.extend(sorted(root.glob(pattern)))
-	if not files:
-		log('No files matched format patterns in', root)
-		return 0
 
 	changed = 0
 	seen: set[Path] = set()
 	unique_files: list[Path] = []
 	for path in files:
-		if path in seen:
+		if path in seen or FORMAT_BUILD_DIRECTORIES.intersection(path.relative_to(root).parts[:-1]):
 			continue
 		seen.add(path)
 		unique_files.append(path)
+	if not unique_files:
+		log('No files matched format patterns in', root)
+		return 0
 
 	progress = TerminalProgress('BuildTools')
 	total = len(unique_files)
@@ -4073,10 +4391,7 @@ def format_files(clang_format: str, root: Path, patterns: Sequence[str]) -> int:
 		progress.update(f'Formatting {index}/{total}: {rel_path}')
 
 		original, has_bom = read_text_strip_bom(path)
-		formatted = strip_text_bom(run_capture_text([clang_format, str(path)], log_command=False))
-		formatted = ensure_trailing_newline(normalize_line_endings(formatted, detect_line_ending(original)), detect_line_ending(original))
-		if path.suffix == '.fos':
-			formatted = fix_fos_nullable_suffix(formatted)
+		formatted = format_source_text(clang_format, path, original)
 		if not differs_beyond_line_endings(original, formatted) and not has_bom:
 			continue
 
@@ -4139,6 +4454,247 @@ def build_auxiliary(target: str, config: str, env: Mapping[str, str]) -> None:
 	)
 
 
+
+def resolve_native_script_target(platform_name: str) -> str:
+	# The `<Platform>-<Arch>` packages and the loader name a library by
+	if platform_name == 'linux':
+		machine = platform.machine().lower()
+		if machine in ('x86_64', 'amd64'):
+			return 'Linux-x64'
+		if machine in ('aarch64', 'arm64'):
+			return 'Linux-arm64'
+		raise SystemExit(f'Native script libraries have no Linux target for this host architecture: {machine}')
+	return f'Windows-{resolve_windows_binary_arch(platform_name)}'
+
+
+def resolve_native_script_project_dir(env: Mapping[str, str]) -> Path:
+	"""Where NativeScriptBaker writes the generated project for the project's main config."""
+	import foconfig
+
+	config_path = discover_fomain(Path(env['FO_PROJECT_ROOT']))
+	parser = foconfig.ConfigParser()
+	parser.loadFromFile(config_path)
+	value = parser.resolveSettings(None).get(NATIVE_SCRIPT_GENERATED_DIR_SETTING, '')
+
+	if NATIVE_SCRIPT_GENERATED_DIR_SETTING in appended_config_keys(config_path) or value.startswith('+') or '$' in value:
+		raise SystemExit(f'{NATIVE_SCRIPT_GENERATED_DIR_SETTING} uses += or a $ substitution, which native-scripts-export does not resolve; pass --project')
+
+	# A relative directory is rooted at the main config; an empty one is GeneratedSource of the toolset build that bakes
+	if not value:
+		return resolve_toolset_build_dir(env) / 'GeneratedSource' / 'NativeScripts'
+
+	generated_dir = Path(value)
+	if not generated_dir.is_absolute():
+		generated_dir = config_path.resolve().parent / generated_dir
+	return generated_dir.resolve()
+
+
+def make_native_script_sanitizer_args(platform_name: str, sanitizer: str) -> list[str]:
+	# The flags extend the toolchain defaults rather than replace them, as the engine's San_* configurations do
+	if platform_name.startswith('win'):
+		if sanitizer != 'address':
+			raise SystemExit(f'MSVC builds no {sanitizer} sanitizer; Windows libraries take address only')
+		# MSVC AddressSanitizer rejects /RTC1 and warns on incremental linking, so those defaults give way
+		return [
+			'-DCMAKE_CXX_FLAGS_INIT=/fsanitize=address',
+			'-DCMAKE_CXX_FLAGS_DEBUG=/Ob0 /Od',
+			'-DCMAKE_SHARED_LINKER_FLAGS_DEBUG=/debug /INCREMENTAL:NO',
+			'-DCMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO=/debug /INCREMENTAL:NO',
+		]
+
+	flags = f'-fsanitize={sanitizer} -fno-omit-frame-pointer'
+	if sanitizer == 'address':
+		flags += ' -fsanitize-address-use-after-return=never'
+	return [f'-DCMAKE_CXX_FLAGS_INIT={flags}', f'-DCMAKE_SHARED_LINKER_FLAGS_INIT=-fsanitize={sanitizer}']
+
+
+def build_native_script_libraries(platform_name: str, project_dir: Path, output_dir: Path, config: str, env: Mapping[str, str], sanitizer: str | None = None, baker: bool = False) -> None:
+	import native_script_libraries
+
+	if platform_name not in NATIVE_SCRIPT_LIBRARY_PLATFORMS:
+		raise SystemExit(f'Native script libraries are not built for {platform_name}: {", ".join(NATIVE_SCRIPT_LIBRARY_PLATFORMS)} load them')
+	if platform_name.startswith('win') and os.name != 'nt':
+		raise SystemExit(f'Native script libraries for {platform_name} need a Windows MSVC build host')
+	if platform_name == 'linux' and not sys.platform.startswith('linux'):
+		raise SystemExit('Native script libraries for linux need a Linux build host')
+
+	project = native_script_libraries.read_project(project_dir)
+	target = resolve_native_script_target(platform_name)
+
+	if not project.roles and not (baker and project.has_baker):
+		raise SystemExit(f'Native script project {project_dir} has no runtime role libraries')
+
+	# A baker of the same sources takes a staged Baker library too, so it bakes without the C++ toolchain
+	if baker and project.has_baker:
+		project = project._replace(roles=(*project.roles, native_script_libraries.BAKER_ROLE))
+
+	# An instrumented build keeps its own tree, because initial flags apply only to a fresh cache
+	build_dir = resolve_workspace_path(env, f'build-{platform_name}-native-scripts' + (f'-san-{sanitizer}' if sanitizer else ''))
+	ensure_dir(build_dir)
+
+	# The modules and the SDK come from this checkout, which holds the sources of the bake that generated the project
+	configure_args = [
+		'-S', to_cmake_path(project_dir),
+		'-B', to_cmake_path(build_dir),
+		'--no-warn-unused-cli',
+		f'-DCMAKE_BUILD_TYPE={config}',
+		f'-DFO_NATIVE_SCRIPT_SOURCE_DIR={to_cmake_path(env["FO_PROJECT_ROOT"])}',
+		f'-DFO_NATIVE_SCRIPT_TARGET={target}',
+		*(make_native_script_sanitizer_args(platform_name, sanitizer) if sanitizer else []),
+	]
+
+	# C++ modules build with Visual Studio and Ninja generators only; Linux uses the compiler of the engine build
+	build_env: EnvMap | None = None
+	if platform_name == 'linux':
+		build_env = make_linux_build_env()
+		configure_cmd = ['cmake', '-G', 'Ninja', f'-DCMAKE_MAKE_PROGRAM={to_cmake_path(discover_ninja())}', *configure_args]
+	else:
+		configure_cmd = make_windows_configure_cmd(platform_name, *configure_args)
+
+	if _cached_generator_mismatch(build_dir, configure_cmd) or _cached_compiler_mismatch(build_dir, build_env):
+		log(f'Reset stale build dir {build_dir} (cached toolchain differs from current configure command)')
+		reset_build_dir(build_dir)
+
+	# One build directory serves every project of the platform, so another project starts it over
+	if _cached_source_mismatch(build_dir, project_dir):
+		log(f'Reset build dir {build_dir} (it was configured for another native script project)')
+		reset_build_dir(build_dir)
+
+	run(configure_cmd, env=build_env)
+	run(['cmake', '--build', build_dir, '--config', config, '--parallel', '--target', *(f'NativeScripts_{role}' for role in project.roles)], env=build_env)
+
+	files = native_script_libraries.collect_built_libraries(build_dir / native_script_libraries.BUILD_OUTPUT_DIRECTORY, project_dir, project, target)
+
+	# A Windows 7 package loads the library into a process that must start there, as the client binaries are checked
+	if platform_name.endswith('-win7'):
+		import check_windows7_imports
+
+		for file in files:
+			if file.source.suffix == '.dll' and (unavailable := check_windows7_imports.check_binary(file.source)):
+				raise SystemExit(f'{file.source} imports functions Windows 7 lacks: ' + ', '.join(f'{item.library}!{item.name}' for item in unavailable))
+
+	native_script_libraries.stage_libraries(project, files, output_dir)
+
+
+MANAGED_PROJECT_NAME_SETTING = 'ManagedScript.ProjectName'
+MANAGED_GENERATED_DIR_SETTING = 'ManagedScript.GeneratedDir'
+# Defaults of Source/Common/Settings.inc and the host project name of Source/Tools/ManagedScriptBaker.cpp
+MANAGED_DEFAULT_PROJECT_NAME = 'FOnline'
+MANAGED_HOST_PROJECT_NAME = 'FOnline.ManagedHost'
+
+
+class ManagedProjectPaths(NamedTuple):
+	generated_dir: Path
+	project: Path
+	solution: Path
+	host_project: Path
+
+
+def resolve_managed_project_paths(config_path: Path, sub_config: str | None, build_dir: Path | None) -> ManagedProjectPaths:
+	"""Where ManagedScriptBaker writes the generated project for this config, from the settings it reads."""
+	import foconfig
+
+	parser = foconfig.ConfigParser()
+	parser.loadFromFile(config_path)
+	settings = parser.resolveSettings(sub_config)
+	appended = appended_config_keys(config_path)
+
+	# The parser folds `+=` into the value and SetValue appends a value led by `+`, so both are found here
+	for name in (MANAGED_PROJECT_NAME_SETTING, MANAGED_GENERATED_DIR_SETTING):
+		value = settings.get(name, '')
+		if name in appended or value.startswith('+') or '$' in value:
+			raise ValueError(f'{name} uses += or a $ substitution, which managed-project-path does not resolve')
+
+	project_name = settings.get(MANAGED_PROJECT_NAME_SETTING, MANAGED_DEFAULT_PROJECT_NAME)
+	if not project_name:
+		raise ValueError(f'{MANAGED_PROJECT_NAME_SETTING} setting is empty')
+
+	# A relative directory is rooted at the applied main config, an empty one at the build tree's GeneratedSource
+	generated_value = settings.get(MANAGED_GENERATED_DIR_SETTING, '')
+	if generated_value:
+		generated_dir = Path(generated_value)
+		if not generated_dir.is_absolute():
+			generated_dir = config_path.resolve().parent / generated_dir
+	elif build_dir is not None:
+		generated_dir = build_dir / 'GeneratedSource' / 'Managed'
+	else:
+		raise ValueError(f'{MANAGED_GENERATED_DIR_SETTING} is empty, so the baker writes into <build-dir>/GeneratedSource/Managed; pass --build-dir')
+
+	generated_dir = generated_dir.resolve()
+	return ManagedProjectPaths(
+		generated_dir,
+		generated_dir / f'{project_name}.gen.csproj',
+		generated_dir / f'{project_name}.gen.sln',
+		generated_dir / f'{MANAGED_HOST_PROJECT_NAME}.gen.csproj',
+	)
+
+
+def appended_config_keys(config_path: Path) -> set[str]:
+	"""Keys any section of the config assigns with `+=`, read with the ConfigFile line grammar."""
+	import foconfig
+
+	text = config_path.read_bytes().decode('utf-8-sig')
+	appended: set[str] = set()
+
+	for logical in foconfig.iter_logical_lines(foconfig.split_physical_lines(text)):
+		if not logical.text or logical.text[0] == '[':
+			continue
+
+		entry = foconfig.parse_key_value(logical.text)
+		if entry is not None and entry.append:
+			appended.add(entry.key)
+
+	return appended
+
+
+def open_with_desktop_association(path: Path) -> None:
+	if os.name == 'nt':
+		os.startfile(str(path))
+	elif sys.platform == 'darwin':
+		subprocess.run(['open', str(path)], check=True)
+	else:
+		subprocess.run(['xdg-open', str(path)], check=True)
+
+
+def managed_project_path(args: argparse.Namespace, launch: Callable[[Path], None] = open_with_desktop_association) -> int:
+	try:
+		paths = resolve_managed_project_paths(args.config, args.sub_config, args.build_dir)
+	except (OSError, KeyError, ValueError) as exception:
+		message = exception.args[0] if isinstance(exception, KeyError) and exception.args else exception
+		print(f'managed-project-path: {message}', file=sys.stderr, flush=True)
+		return 2
+
+	if args.json:
+		print(json.dumps({
+			'generatedDir': str(paths.generated_dir),
+			'project': str(paths.project),
+			'solution': str(paths.solution),
+			'hostProject': str(paths.host_project),
+			'projectExists': paths.project.is_file(),
+			'solutionExists': paths.solution.is_file(),
+		}, indent=2), flush=True)
+	else:
+		print(f'generated-dir: {paths.generated_dir}', flush=True)
+		print(f'project: {paths.project}', flush=True)
+		print(f'solution: {paths.solution}', flush=True)
+		print(f'host-project: {paths.host_project}', flush=True)
+
+	if args.require_existing or args.open:
+		missing = [str(path) for path in (paths.project, paths.solution) if not path.is_file()]
+		if missing:
+			print(f'managed-project-path: missing {", ".join(missing)}; run CompileManagedScripts or BakeResources first', file=sys.stderr, flush=True)
+			return 1
+
+	if args.open:
+		try:
+			launch(paths.solution)
+		except (OSError, subprocess.CalledProcessError) as exception:
+			print(f'managed-project-path: cannot open {paths.solution}: {exception}', file=sys.stderr, flush=True)
+			return 1
+
+	return 0
+
+
 def create_parser() -> argparse.ArgumentParser:
 	parser = argparse.ArgumentParser(prog='buildtools.py', description='Shared BuildTools helpers')
 	subparsers = parser.add_subparsers(dest='command', required=True)
@@ -4164,12 +4720,33 @@ def create_parser() -> argparse.ArgumentParser:
 	format_parser = subparsers.add_parser('format-source', help='format engine source files')
 	format_parser.set_defaults(no_args=True)
 
+	import format_content
+
+	format_content_parser = subparsers.add_parser('format-content', help='format project .fomain, prototype and optional AngelScript files')
+	format_content.add_arguments(format_content_parser)
+
 	toolset_parser = subparsers.add_parser('toolset', help='build an existing toolset target')
 	toolset_parser.add_argument('target', help='target from the configured toolset build tree')
 
 	auxiliary_parser = subparsers.add_parser('build-auxiliary', help='build a separately packaged auxiliary tool')
 	auxiliary_parser.add_argument('target', choices=AUXILIARY_BUILD_TARGETS, help='auxiliary tool to build')
 	auxiliary_parser.add_argument('config', nargs='?', choices=['Debug', 'Release'], default='Release', help='build configuration (default: Release)')
+
+	native_scripts_build_parser = subparsers.add_parser('native-scripts-build', help='build the native script libraries of a package target from a generated project of the bake')
+	native_scripts_build_parser.add_argument('platform', choices=NATIVE_SCRIPT_LIBRARY_PLATFORMS, help='engine platform key of the package target')
+	native_scripts_build_parser.add_argument('--project', required=True, type=Path, help='generated native script project of the bake')
+	native_scripts_build_parser.add_argument('--output', required=True, type=Path, help='directory that receives <Pack>/NativeScripts/ as the bake lays it out')
+	native_scripts_build_parser.add_argument('--config', choices=NATIVE_SCRIPT_LIBRARY_CONFIGS, default='RelWithDebInfo', help='CMake build configuration (default: RelWithDebInfo)')
+	native_scripts_build_parser.add_argument('--sanitizer', choices=NATIVE_SCRIPT_LIBRARY_SANITIZERS, help='instrument the libraries for a server built with this sanitizer (Windows: address only)')
+	native_scripts_build_parser.add_argument('--baker', action='store_true', help='also build the Baker library for a baker that takes staged libraries; packages carry none')
+
+	native_scripts_export_parser = subparsers.add_parser('native-scripts-export', help='copy the generated sources of a native script project for a build on another host')
+	native_scripts_export_parser.add_argument('--project', type=Path, help='generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)')
+	native_scripts_export_parser.add_argument('--output', required=True, type=Path, help='directory that receives the project sources')
+
+	native_scripts_install_parser = subparsers.add_parser('native-scripts-install', help='add built native script libraries to a baked output and its resource usage manifest')
+	native_scripts_install_parser.add_argument('--libraries', required=True, action='append', type=Path, help='output directory of native-scripts-build; repeatable')
+	native_scripts_install_parser.add_argument('--baking', required=True, type=Path, help='baked output that holds Resources.usage.json')
 
 	prepare_parser = subparsers.add_parser('prepare-workspace', help='prepare shared workspace parts')
 	prepare_parser.add_argument(
@@ -4192,35 +4769,27 @@ def create_parser() -> argparse.ArgumentParser:
 	package_android_parser.add_argument('platform', choices=ANDROID_PLATFORMS, help='Android target platform (e.g. android-arm64)')
 	package_android_parser.add_argument('configs', nargs='+', help='config names to package (e.g. LocalTest)')
 
+	managed_project_parser = subparsers.add_parser('managed-project-path', help='print the generated managed C# project and solution paths')
+	managed_project_parser.add_argument('config', type=Path, help='main .fomain config the managed script baker applies')
+	managed_project_parser.add_argument('--sub-config', help='sub-config applied over the main section (default: none, as CompileManagedScripts)')
+	managed_project_parser.add_argument('--build-dir', type=Path, help='CMake build directory; required when ManagedScript.GeneratedDir is empty')
+	managed_project_parser.add_argument('--json', action='store_true', help='print the paths and whether the project and solution exist as JSON')
+	managed_project_parser.add_argument('--require-existing', action='store_true', help='exit 1 when the generated project or solution is missing')
+	managed_project_parser.add_argument('--open', action='store_true', help='open the generated solution with its desktop file association')
+
 	host_check_parser = subparsers.add_parser('host-check', help='check host prerequisites')
 	host_check_parser.add_argument('host', choices=['linux', 'macos', 'windows'], help='host platform to inspect')
 
 	prepare_host_parser = subparsers.add_parser('prepare-host-workspace', help='prepare host workspace and prerequisites')
-	prepare_host_parser.add_argument('host', choices=['linux', 'windows', 'macos'], help='host platform to prepare')
+	prepare_host_parser.add_argument('host', choices=list(HOST_FEATURE_WORKSPACE_PARTS), help='host platform to prepare')
 	prepare_host_parser.add_argument(
 		'features',
 		nargs='*',
-		choices=[
-			'common-packages',
-			'linux-packages',
-			'web-packages',
-			'android-packages',
-			'windows-cross-packages',
-			'msi-packages',
-			'all-packages',
-			'linux',
-			'web',
-			'android-arm32',
-			'android-arm64',
-			'android-x86',
-			'toolset',
-			'dotnet',
-			'windows-cross',
-			'wix',
-			'msan-libcxx',
-			'all',
-		],
-		help='feature groups to prepare; omit to use the host defaults',
+		choices=list_all_host_features(),
+		help=(
+			'feature groups to prepare; omit to use the host defaults; a name the host does not support is an error: '
+			+ '; '.join(describe_host_features(host_name) for host_name in HOST_FEATURE_WORKSPACE_PARTS)
+		),
 	)
 	prepare_host_parser.add_argument('--check', action='store_true', help='check availability without installing or building')
 
@@ -4230,6 +4799,15 @@ def create_parser() -> argparse.ArgumentParser:
 def main() -> None:
 	parser = create_parser()
 	args = parser.parse_args()
+
+	if args.command == 'prepare-host-workspace':
+		feature_error = describe_unsupported_host_features(args.host, args.features)
+		if feature_error:
+			parser.error(feature_error)
+
+	if args.command == 'managed-project-path':
+		raise SystemExit(managed_project_path(args))
+
 	env = resolve_env()
 	apply_env(env)
 
@@ -4240,7 +4818,7 @@ def main() -> None:
 			print_env_summary(env)
 		return
 
-	if args.command != 'format-source':
+	if args.command not in ('format-source', 'format-content'):
 		print_env_summary(env)
 
 	if args.command == 'build':
@@ -4256,11 +4834,30 @@ def main() -> None:
 	if args.command == 'format-source':
 		format_source(env)
 		return
+	if args.command == 'format-content':
+		import format_content
+
+		raise SystemExit(format_content.run(args))
 	if args.command == 'toolset':
 		build_toolset(args.target, env)
 		return
 	if args.command == 'build-auxiliary':
 		build_auxiliary(args.target, args.config, env)
+		return
+	if args.command == 'native-scripts-build':
+		build_native_script_libraries(args.platform, args.project.resolve(), args.output.resolve(), args.config, env, args.sanitizer, args.baker)
+		return
+	if args.command == 'native-scripts-export':
+		import native_script_libraries
+
+		project_dir = args.project.resolve() if args.project else resolve_native_script_project_dir(env)
+		native_script_libraries.export_project(project_dir, args.output.resolve())
+		return
+	if args.command == 'native-scripts-install':
+		import native_script_libraries
+
+		for libraries_dir in args.libraries:
+			native_script_libraries.install_libraries(libraries_dir.resolve(), args.baking.resolve())
 		return
 	if args.command == 'prepare-workspace':
 		prepare_workspace(args.parts, args.check, env)

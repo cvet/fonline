@@ -9,7 +9,9 @@
   },
   "scripts": {
     "audit": "node audit.mjs",
-    "test:diagram": "node --test test_diagram_rendering.mjs"
+    "test": "node --test test_diagram_rendering.mjs test_evidence_capture.mjs",
+    "test:diagram": "node --test test_diagram_rendering.mjs",
+    "test:evidence": "node --test test_evidence_capture.mjs"
   },
   "dependencies": {
     "axe-core": "4.12.1",

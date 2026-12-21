@@ -327,7 +327,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"spark\")",
+            "if (ext == ResourceExtensions::Spark)",
             "loadFromBuffer(\"xml\""
           ]
         }
@@ -352,7 +352,7 @@
         {
           "path": "Source/Client/SparkExtension.cpp",
           "anchors": [
-            "return {\"spk\"};"
+            "return {ResourceExtensions::Spk};"
           ]
         }
       ]
@@ -370,7 +370,7 @@
         {
           "path": "Source/Tools/ParticleBaker.cpp",
           "anchors": [
-            "if (ext == \"efkproj\")",
+            "if (ext == ResourceExtensions::Efkproj)",
             "CompileEffekseerProject"
           ]
         },
@@ -402,7 +402,7 @@
         {
           "path": "Source/Client/EffekseerExtension.cpp",
           "anchors": [
-            "return {\"efk\"};"
+            "return {ResourceExtensions::Efk};"
           ]
         }
       ]
@@ -2283,7 +2283,7 @@
           "path": "Source/Tools/SparkParticleEditor.cpp",
           "anchors": [
             "Search .spark sources...",
-            "change_file_extension(\"spk\")",
+            "change_file_extension(ResourceExtensions::Spk)",
             "getSaver(\"xml\")"
           ]
         }
@@ -2847,7 +2847,7 @@
       "name": "Model attachment",
       "stability": "experimental",
       "requirement": "Use AttachParticles with a baked runtime resource and a valid model bone, then verify transforms and lifetime in a visible scene.",
-      "rationale": "The model baker verifies the resource and runtime creates the particle at the target joint.",
+      "rationale": "The model baker verifies the resource. Runtime poses the whole model hierarchy before prewarming its emitters so world-space particles are born at the target joint.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
@@ -2860,7 +2860,8 @@
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
             "Particle model link target bone not found",
-            "CreateParticle(link.ChildName)"
+            "CreateParticle(link.ChildName)",
+            "void ModelInstance::PrewarmParticles()"
           ]
         }
       ]
@@ -3196,5 +3197,5 @@
       "stable": 4
     }
   },
-  "contract_digest": "22b5ef6c67ed46a7a6f66fe912d3c5a391c29e9b0b3dd4beb61c117fa46e35ca"
+  "contract_digest": "4624bde536521f1dd7979431e5aac4b9423fbe9f4fbf1fb8e32f0362cb45ff92"
 }

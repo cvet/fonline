@@ -14,6 +14,31 @@
 
 FO_BEGIN_NAMESPACE
 
+TEST_CASE("ClientUpdaterSplashLayoutKeepsTheRequestedGeometry", "[updater]")
+{
+    isize32 source {400, 200};
+    isize32 viewport {600, 400};
+
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Fit) == frect32 {0, 50, 600, 300}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Stretch) == frect32 {0, 0, 600, 400}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Fill) == frect32 {-100, 0, 800, 400}));
+    CHECK((GetUpdaterSplashRect(source, viewport, UpdaterSplashLayout::Center) == frect32 {100, 100, 400, 200}));
+    CHECK((GetUpdaterSplashRect(source, {300, 100}, UpdaterSplashLayout::Center) == frect32 {-50, -50, 400, 200}));
+    CHECK((GetUpdaterSplashRect({3, 5}, {8, 8}, UpdaterSplashLayout::Fill) == frect32 {0, -3, 8, 14}));
+    CHECK((GetUpdaterSplashRect({0, 200}, viewport, UpdaterSplashLayout::Fit) == frect32 {}));
+    CHECK((GetUpdaterSplashRect(source, {600, 0}, UpdaterSplashLayout::Fill) == frect32 {}));
+}
+
+TEST_CASE("ClientUpdaterSplashLayoutUsesCanonicalSettingValues", "[updater]")
+{
+    CHECK(ParseUpdaterSplashLayout("Fit") == UpdaterSplashLayout::Fit);
+    CHECK(ParseUpdaterSplashLayout("Stretch") == UpdaterSplashLayout::Stretch);
+    CHECK(ParseUpdaterSplashLayout("Fill") == UpdaterSplashLayout::Fill);
+    CHECK(ParseUpdaterSplashLayout("Center") == UpdaterSplashLayout::Center);
+    CHECK_FALSE(ParseUpdaterSplashLayout("fill").has_value());
+    CHECK_FALSE(ParseUpdaterSplashLayout("").has_value());
+}
+
 namespace TestClientUpdater
 {
     // Candidates stay away from other suites; editors and unrelated processes may still own one
@@ -62,24 +87,8 @@ namespace TestClientUpdater
 
         REQUIRE(fs::create_directories(fonts_dir));
 
-        constexpr string_view default_font {R"(Version 2
-Image Default.png
-YAdvance 1
-
-Letter ' '
-  PositionX 0
-  PositionY 0
-  Width 1
-  Height 1
-  XAdvance 1
-
-End
-)"};
-
-        REQUIRE(fs::write_file(strex(fonts_dir).combine_path("Default.fofnt").str(), default_font));
-
-        vector<uint8_t> default_font_sprite {BakerTests::MakeMinimalBakedSprite()};
-        REQUIRE(fs::write_file(strex(fonts_dir).combine_path("Default.png").str(), default_font_sprite));
+        vector<uint8_t> default_font {BakerTests::MakeDefaultTestFont()};
+        REQUIRE(fs::write_file(strex(fonts_dir).combine_path("FOnline-Regular.ttf").str(), default_font));
 
         string effects_dir {strex(bake_dir).combine_path("Embedded/Effects").str()};
         REQUIRE(fs::create_directories(effects_dir));

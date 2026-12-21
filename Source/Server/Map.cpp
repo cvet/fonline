@@ -6,6 +6,7 @@
 #include "Critter.h"
 #include "CritterManager.h"
 #include "Item.h"
+#include "ItemFootprint.h"
 #include "Location.h"
 #include "PathFinding.h"
 #include "Player.h"
@@ -13,14 +14,6 @@
 #include "Settings.h"
 
 FO_BEGIN_NAMESPACE
-
-auto CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) -> CritterVisibilityMode;
-auto CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) -> bool;
-
-static auto IsMapViewContextAvailable(nptr<const Entity> context) -> bool
-{
-    return !context || (!context->IsDestroyed() && !context->IsDestroying());
-}
 
 Map::Map(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoMap> proto, nptr<Location> location, ptr<StaticMap> static_map, nptr<const Properties> props) :
     ServerEntity(engine, id, engine->GetPropertyRegistrar(ENTITY_TYPE_NAME), props ? props : nptr<const Properties> {proto->GetProperties()}, proto->GetProperties()),
@@ -154,14 +147,12 @@ auto Map::GetCritters(CritterFindType find_type) -> vector<ptr<Critter>>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
-    bool find_players {is_enum_set(find_type, CritterFindType::Players)};
-    bool find_npc {is_enum_set(find_type, CritterFindType::Npc)};
     span<ptr<Critter>> source {_critters};
 
-    if (find_players && !find_npc) {
+    if (find_type == CritterFindType::Players) {
         source = _playerCritters;
     }
-    else if (find_npc && !find_players) {
+    else if (find_type == CritterFindType::NonPlayers) {
         source = _nonPlayerCritters;
     }
 
@@ -334,7 +325,7 @@ bool Map::IsSpectatorEntityVisible(ident_t player_id, ident_t entity_id)
     shared_lock lock {_spectatorLock};
 
     auto area {_spectatorAreas.find(player_id)};
-    return area != _spectatorAreas.end() && IsMapViewContextAvailable(area->second->Context) && area->second->VisibleEntities.contains(entity_id);
+    return area != _spectatorAreas.end() && (!area->second->Context || (!area->second->Context->IsDestroyed() && !area->second->Context->IsDestroying())) && area->second->VisibleEntities.contains(entity_id);
 }
 
 auto Map::GetSpectatorCritterVisibility(ident_t player_id, ident_t critter_id) -> CritterVisibilityMode
@@ -345,7 +336,7 @@ auto Map::GetSpectatorCritterVisibility(ident_t player_id, ident_t critter_id) -
 
     auto area {_spectatorAreas.find(player_id)};
 
-    if (area == _spectatorAreas.end() || !IsMapViewContextAvailable(area->second->Context)) {
+    if (area == _spectatorAreas.end() || (area->second->Context && (area->second->Context->IsDestroyed() || area->second->Context->IsDestroying()))) {
         return CritterVisibilityMode::None;
     }
 
@@ -364,7 +355,7 @@ auto Map::GetSpectatorPlayersForSend(ident_t entity_id, mpos hex) -> vector<refc
     for (auto player : _spectatorPlayers) {
         auto area {_spectatorAreas.find(player->GetId())};
 
-        if (area != _spectatorAreas.end() && IsMapViewContextAvailable(area->second->Context) && area->second->VisibleEntities.contains(entity_id) && (area->second->Radius == 0 || GeometryHelper::GetDistance(area->second->Hex, hex) <= area->second->Radius)) {
+        if (area != _spectatorAreas.end() && (!area->second->Context || (!area->second->Context->IsDestroyed() && !area->second->Context->IsDestroying())) && area->second->VisibleEntities.contains(entity_id) && (area->second->Radius == 0 || GeometryHelper::GetDistance(area->second->Hex, hex) <= area->second->Radius)) {
             recipients.emplace_back(player.hold_ref());
         }
     }
@@ -416,20 +407,20 @@ auto Map::HasSpectatorContextCover(const SpectatorArea& area) const -> bool
 
 auto Map::GetSpectatorCritterVisibility(const SpectatorArea& area, ptr<const Critter> cr) const -> CritterVisibilityMode
 {
-    if (cr->IsDestroyed() || cr->IsDestroying() || !IsMapViewContextAvailable(area.Context) || (area.Radius > 0 && GeometryHelper::GetDistance(area.Hex, cr->GetHex()) > area.Radius)) {
+    if (cr->IsDestroyed() || cr->IsDestroying() || (area.Context && (area.Context->IsDestroyed() || area.Context->IsDestroying())) || (area.Radius > 0 && GeometryHelper::GetDistance(area.Hex, cr->GetHex()) > area.Radius)) {
         return CritterVisibilityMode::None;
     }
 
-    return CheckViewMapCritterVisibilityHook(_engine, this, area.Context, area.Hex, cr);
+    return _engine->Hooks.CheckViewMapCritterVisibility(this, area.Context, area.Hex, cr);
 }
 
 auto Map::IsSpectatorItemVisible(const SpectatorArea& area, ptr<const Item> item) const -> bool
 {
-    if (item->IsDestroyed() || item->IsDestroying() || !IsMapViewContextAvailable(area.Context) || (area.Radius > 0 && GeometryHelper::GetDistance(area.Hex, item->GetHex()) > area.Radius)) {
+    if (item->IsDestroyed() || item->IsDestroying() || (area.Context && (area.Context->IsDestroyed() || area.Context->IsDestroying())) || (area.Radius > 0 && GeometryHelper::GetDistance(area.Hex, item->GetHex()) > area.Radius)) {
         return false;
     }
 
-    return CheckViewMapItemVisibilityHook(_engine, this, area.Context, area.Hex, item);
+    return _engine->Hooks.CheckViewMapItemVisibility(this, area.Context, area.Hex, item);
 }
 
 void Map::ScheduleSpectatorRefresh(ptr<Player> player, shared_ptr<SpectatorArea> area)
@@ -642,6 +633,7 @@ void Map::AddCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!_crittersMap.count(cr->GetId()), "Server map already contains a critter with the same id", GetId(), cr->GetId());
 
     _crittersMap.emplace(cr->GetId(), cr);
+    SetCritterMoveDestinations(cr->GetId(), cr->GetMoveDestinations());
     vec_add_unique_value(_critters, cr);
 
     if (cr->GetControlledByPlayer()) {
@@ -666,6 +658,7 @@ void Map::RemoveCritter(ptr<Critter> cr)
     auto it {_crittersMap.find(cr->GetId())};
     FO_VERIFY_AND_THROW(it != _crittersMap.end(), "Lookup failed in critters map");
     _crittersMap.erase(it);
+    SetCritterMoveDestinations(cr->GetId(), {});
 
     vec_remove_unique_value(_critters, cr);
 
@@ -683,6 +676,44 @@ void Map::RemoveCritter(ptr<Critter> cr)
     if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(cr, false);
     }
+}
+
+void Map::SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes)
+{
+    // Callers hold the critter's cover, not necessarily the map's; the index lock guards these containers alone
+    FO_VALIDATE_ENTITY(NONE);
+
+    scoped_lock locker {_moveDestinationsLock};
+
+    auto prev_it {_critterMoveDestinations.find(cr_id)};
+
+    if (prev_it != _critterMoveDestinations.end()) {
+        for (mpos hex : prev_it->second) {
+            auto hex_it {_moveDestinationCritters.find(hex)};
+            FO_STRONG_ASSERT(hex_it != _moveDestinationCritters.end(), "Move destination index lost a critter hex", cr_id, hex);
+
+            auto& hex_critters {hex_it->second};
+            auto cr_it {std::ranges::find(hex_critters, cr_id)};
+            FO_STRONG_ASSERT(cr_it != hex_critters.end(), "Move destination index lost a critter entry", cr_id, hex);
+            hex_critters.erase(cr_it);
+
+            if (hex_critters.empty()) {
+                _moveDestinationCritters.erase(hex_it);
+            }
+        }
+
+        _critterMoveDestinations.erase(prev_it);
+    }
+
+    if (hexes.empty()) {
+        return;
+    }
+
+    for (mpos hex : hexes) {
+        _moveDestinationCritters[hex].emplace_back(cr_id);
+    }
+
+    _critterMoveDestinations.emplace(cr_id, std::move(hexes));
 }
 
 void Map::RefreshCritterPlayerState(ptr<Critter> cr)
@@ -780,6 +811,81 @@ void Map::MoveCritterOnField(ptr<Critter> cr, mpos hex)
     cr->SetHex(hex);
 }
 
+auto Map::GetStaticItemHexes(ptr<const StaticItem> item) const -> vector<mpos>
+{
+    vector<mpos> hexes {};
+    auto collect {[&hexes](mpos hex) { hexes.emplace_back(hex); }};
+
+    if (IsRuntimeStaticItem(item->GetId())) {
+        _runtimeStatics->ForEachItemHex(item->GetId(), collect);
+    }
+    else {
+        _staticMap->ForEachItemHex(item->GetId(), collect);
+    }
+
+    return hexes;
+}
+
+// Identical triggers (same prototype, same data apart from the placement: hex, facing and mesh) that touch each other act as one trigger
+auto Map::GetLinkedStaticTriggers(ptr<StaticItem> item) -> vector<ptr<StaticItem>>
+{
+    vector<ptr<StaticItem>> linked {};
+    small_vector<ptr<const Property>, 3> ignore_props {item->GetPropertyHex(), item->GetPropertyDir(), item->GetPropertyMultihexMesh()};
+
+    for (mpos cell : GetStaticItemHexes(item)) {
+        for (int32_t i {-1}; i < GameSettings::MAP_DIR_COUNT; i++) {
+            mpos hex {cell};
+
+            if (i >= 0 && !GeometryHelper::MoveHexByDir(hex, hdir(i), _mapSize)) {
+                continue;
+            }
+            if (!IsTriggerStaticItemOnHex(hex)) {
+                continue;
+            }
+
+            for (auto other : GetTriggerStaticItemsOnHex(hex)) {
+                if (other != item && other->GetProtoId() == item->GetProtoId() && !vec_exists(linked, other) && item->GetProperties()->CompareData(*other->GetProperties(), ignore_props, true)) {
+                    linked.emplace_back(other);
+                }
+            }
+        }
+    }
+
+    return linked;
+}
+
+auto Map::GetLinkedItemTriggers(ptr<Item> item) -> vector<ptr<Item>>
+{
+    vector<ptr<Item>> linked {};
+    small_vector<ptr<const Property>, 3> ignore_props {item->GetPropertyHex(), item->GetPropertyDir(), item->GetPropertyMultihexMesh()};
+    vector<mpos> cells {item->GetHex()};
+
+    if (auto entries {item->GetMultihexEntries()}) {
+        cells.insert(cells.end(), entries->begin(), entries->end());
+    }
+
+    for (mpos cell : cells) {
+        for (int32_t i {-1}; i < GameSettings::MAP_DIR_COUNT; i++) {
+            mpos hex {cell};
+
+            if (i >= 0 && !GeometryHelper::MoveHexByDir(hex, hdir(i), _mapSize)) {
+                continue;
+            }
+            if (!IsTriggerItemOnHex(hex)) {
+                continue;
+            }
+
+            for (auto other : GetTriggerItemsOnHex(hex)) {
+                if (other != item && other->GetProtoId() == item->GetProtoId() && !vec_exists(linked, other) && item->GetProperties()->CompareData(*other->GetProperties(), ignore_props, true)) {
+                    linked.emplace_back(other);
+                }
+            }
+        }
+    }
+
+    return linked;
+}
+
 void Map::SetMultihexCritter(ptr<Critter> cr, bool set)
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -806,13 +912,19 @@ void Map::SetMultihexCritter(ptr<Critter> cr, bool set)
     }
 }
 
-void Map::AddItem(ptr<Item> item, mpos hex, nptr<Critter> dropper)
+// Refusals of a placement, checked by a move before it detaches the item from its current holder
+void Map::ValidateCanAddItem(ptr<const Item> item, mpos hex) const
+{
+    FO_VERIFY_AND_THROW(!item->GetStatic(), "Item is static and cannot be attached here");
+    FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Server map cannot place item on a hex outside map bounds", GetId(), item->GetId(), item->GetProtoId(), hex, _mapSize);
+}
+
+void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
 {
     FO_TRACE_ZONE(Map);
 
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    FO_VERIFY_AND_THROW(!item->GetStatic(), "Item is static and cannot be attached here");
-    FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Server map cannot place item on a hex outside map bounds", GetId(), item->GetId(), item->GetProtoId(), hex, _mapSize);
+    ValidateCanAddItem(item, hex);
     EnsureEntitySynced(item);
     auto map_holder {refcount_ptr<Map>::from_addref(this)};
     auto item_holder {item.hold_ref()};
@@ -822,6 +934,7 @@ void Map::AddItem(ptr<Item> item, mpos hex, nptr<Critter> dropper)
     item->SetOwnership(ItemOwnership::MapHex);
     item->SetMapId(GetId());
     item->SetHex(hex);
+    item->SetDir(dir);
 
     SetItem(item);
 
@@ -882,45 +995,7 @@ void Map::SetItem(ptr<Item> item)
 
     RecacheHexFlags(field);
 
-    if (item->IsNonEmptyMultihexLines() || item->IsNonEmptyMultihexMesh()) {
-        vector<mpos> multihex_entries {};
-        auto multihex_lines {item->GetMultihexLines()};
-        auto multihex_mesh {item->GetMultihexMesh()};
-        multihex_entries.reserve(multihex_lines.size() + multihex_mesh.size());
-
-        GeometryHelper::ForEachMultihexLines(multihex_lines, hex, _mapSize, [&](mpos multihex) {
-            auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-            if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                RecacheHexFlags(multihex_field);
-                multihex_entries.emplace_back(multihex);
-            }
-        });
-
-        for (auto multihex : multihex_mesh) {
-            if (multihex != hex && _mapSize.is_valid_pos(multihex)) {
-                auto multihex_field {_hexField->GetCellForWriting(multihex)};
-
-                if (vec_safe_add_unique_value(multihex_field->Items, item)) {
-                    RecacheHexFlags(multihex_field);
-                    multihex_entries.emplace_back(multihex);
-                }
-
-                GeometryHelper::ForEachMultihexLines(multihex_lines, multihex, _mapSize, [&](mpos line_hex) {
-                    auto line_field {_hexField->GetCellForWriting(line_hex)};
-
-                    if (vec_safe_add_unique_value(line_field->Items, item)) {
-                        RecacheHexFlags(line_field);
-                        multihex_entries.emplace_back(line_hex);
-                    }
-                });
-            }
-        }
-
-        if (!multihex_entries.empty()) {
-            item->SetMultihexEntries(std::move(multihex_entries));
-        }
-    }
+    RegisterItemFootprint(item);
 }
 
 void Map::RemoveItem(ident_t item_id)
@@ -965,18 +1040,7 @@ void Map::RemoveItem(ident_t item_id)
 
     RecacheHexFlags(field);
 
-    if (item->HasMultihexEntries()) {
-        auto multihex_entries {item->GetMultihexEntries()};
-        FO_VERIFY_AND_THROW(multihex_entries, "Multihex entries collection is null");
-
-        for (auto multihex : *multihex_entries) {
-            auto multihex_field {_hexField->GetCellForWriting(multihex)};
-            vec_remove_unique_value(multihex_field->Items, item);
-            RecacheHexFlags(multihex_field);
-        }
-
-        item->SetMultihexEntries({});
-    }
+    UnregisterItemFootprint(item);
 
     // Process critters view
     for (auto cr : copy_hold_ref(_critters)) {
@@ -995,6 +1059,59 @@ void Map::RemoveItem(ident_t item_id)
             }
         }
     }
+}
+
+void Map::RefreshItemFootprint(ptr<Item> item)
+{
+    FO_TRACE_ZONE(Map);
+
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
+    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex && item->GetMapId() == GetId(), "Item is not placed on this map hex", GetId(), item->GetId(), item->GetProtoId());
+    FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance", GetId(), item->GetId());
+    EnsureEntitySynced(item);
+
+    UnregisterItemFootprint(item);
+    RegisterItemFootprint(item);
+
+    RecacheHexFlags(item->GetHex());
+}
+
+void Map::RegisterItemFootprint(ptr<Item> item)
+{
+    auto hexes {ItemFootprint::GetHexes(*_engine, *item, item->GetHex(), item->GetDir(), _mapSize)};
+
+    vector<mpos> multihex_entries {};
+    multihex_entries.reserve(hexes.size());
+
+    // The first hex is the origin, which the caller has already registered
+    for (size_t i {1}; i < hexes.size(); i++) {
+        auto multihex_field {_hexField->GetCellForWriting(hexes[i])};
+
+        if (vec_safe_add_unique_value(multihex_field->Items, item)) {
+            RecacheHexFlags(multihex_field);
+            multihex_entries.emplace_back(hexes[i]);
+        }
+    }
+
+    item->SetMultihexEntries(std::move(multihex_entries));
+}
+
+void Map::UnregisterItemFootprint(ptr<Item> item)
+{
+    if (!item->HasMultihexEntries()) {
+        return;
+    }
+
+    auto multihex_entries {item->GetMultihexEntries()};
+    FO_VERIFY_AND_THROW(multihex_entries, "Multihex entries collection is null");
+
+    for (auto multihex : *multihex_entries) {
+        auto multihex_field {_hexField->GetCellForWriting(multihex)};
+        vec_remove_unique_value(multihex_field->Items, item);
+        RecacheHexFlags(multihex_field);
+    }
+
+    item->SetMultihexEntries({});
 }
 
 void Map::SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEntity> entity)
@@ -1073,6 +1190,19 @@ auto Map::IsHexMovable(mpos hex) const noexcept -> bool
     const auto& static_field {GetStaticField(hex)};
 
     return !field.MoveBlocked && !static_field.MoveBlocked;
+}
+
+// A stopped critter keeps the lag offset of its plan, which can reach into the next hex; the client re-homes it there
+// unless that hex is blocked. Only an offset inside its own hex or one the client declines is settled
+auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    mpos normalized_hex {hex};
+    ipos16 normalized_offset {hex_offset};
+    auto is_movable {[this](mpos check_hex) { return IsHexMovable(check_hex); }};
+
+    return !GeometryHelper::NormalizeHexOffset(normalized_hex, normalized_offset, GetSize(), is_movable) || normalized_hex == hex;
 }
 
 auto Map::IsHexShootable(mpos hex) const noexcept -> bool
@@ -1357,19 +1487,6 @@ auto Map::GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>
     }
 
     return triggers;
-}
-
-auto Map::IsValidPlaceForItem(mpos hex, ptr<const ProtoItem> proto_item) const -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
-    if (!IsHexMovable(hex)) {
-        return false;
-    }
-
-    bool is_critter {false};
-    GeometryHelper::ForEachMultihexLines(proto_item->GetMultihexLines(), hex, _mapSize, [this, &is_critter](mpos multihex) { is_critter |= IsCritterOnHex(multihex, CritterFindType::Any); });
-    return !is_critter;
 }
 
 void Map::RecacheHexFlags(mpos hex)
@@ -1864,6 +1981,11 @@ void Map::AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items)
         FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(static_item->GetHex()), "Runtime static item is outside the map", GetId(), GetProtoId(), static_item->GetId(), static_item->GetHex());
     }
 
+    // The footprint can throw, so it is assigned before the runtime static map is touched
+    for (auto& static_item : static_items) {
+        _engine->MapMngr.AssignStaticItemFootprint(static_item, _mapSize);
+    }
+
     if (!_runtimeStatics) {
         _runtimeStatics = safe_alloc::make_unique<StaticMap>(_mapSize, _engine->Settings->Server.MapInstanceGridType);
     }
@@ -1942,6 +2064,39 @@ auto Map::IsOutsideArea(mpos hex) const noexcept -> bool
     return false;
 }
 
+auto Map::IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    small_vector<ident_t, 2> claimants {};
+
+    {
+        shared_lock locker {_moveDestinationsLock};
+
+        auto it {_moveDestinationCritters.find(hex)};
+
+        if (it == _moveDestinationCritters.end()) {
+            return false;
+        }
+
+        claimants = it->second;
+    }
+
+    for (ident_t cr_id : claimants) {
+        if (ignore_cr && cr_id == ignore_cr->GetId()) {
+            continue;
+        }
+
+        auto it {_crittersMap.find(cr_id)};
+
+        if (it != _crittersMap.end() && it->second->CheckFind(find_type)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
@@ -1971,81 +2126,197 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return;
     }
 
-    if (IsTriggerStaticItemOnHex(from_hex)) {
-        // Own the list: a callback below may call RemoveStaticItem(), which rebuilds the very field the
-        // returned span borrows from
-        auto from_triggers {to_vector(GetTriggerStaticItemsOnHex(from_hex))};
+    // A trigger is entered once any hex of the critter's footprint lands on it and left only when no hex remains on it
+    int32_t multihex {cr->GetMultihex()};
 
-        for (auto static_item : from_triggers) {
-            if (static_item->TriggerScriptFunc) {
-                static_item->TriggerScriptFunc.Call(cr, static_item, false, dir);
+    auto get_footprint {[this, multihex](mpos center) {
+        int32_t hexes_count {GeometryHelper::HexesInRadius(multihex)};
+        vector<mpos> hexes {};
+        hexes.reserve(numeric_cast<size_t>(hexes_count));
 
-                if (is_trigger_context_changed()) {
-                    return;
-                }
-            }
+        for (int32_t i {0}; i < hexes_count; i++) {
+            mpos hex {center};
 
-            ValidateEntityAccess(static_item);
-            ValidateEntityAccess(cr);
-            _engine->OnStaticItemWalk.Fire(static_item, cr, false, dir);
-
-            if (is_trigger_context_changed()) {
-                return;
+            if (i == 0 || GeometryHelper::MoveHexAroundAway(hex, i, _mapSize)) {
+                hexes.emplace_back(hex);
             }
         }
-    }
 
-    if (IsTriggerStaticItemOnHex(to_hex)) {
-        auto to_triggers {to_vector(GetTriggerStaticItemsOnHex(to_hex))};
+        return hexes;
+    }};
 
-        for (auto static_item : to_triggers) {
-            if (static_item->TriggerScriptFunc) {
-                static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
+    auto from_footprint {get_footprint(from_hex)};
+    auto to_footprint {get_footprint(to_hex)};
 
-                if (is_trigger_context_changed()) {
-                    return;
+    auto collect_static_triggers {[this](const vector<mpos>& footprint) {
+        vector<ptr<StaticItem>> static_items {};
+
+        for (mpos hex : footprint) {
+            if (IsTriggerStaticItemOnHex(hex)) {
+                for (auto static_item : GetTriggerStaticItemsOnHex(hex)) {
+                    if (!vec_exists(static_items, static_item)) {
+                        static_items.emplace_back(static_item);
+                    }
                 }
             }
+        }
 
-            ValidateEntityAccess(static_item);
-            ValidateEntityAccess(cr);
-            _engine->OnStaticItemWalk.Fire(static_item, cr, true, dir);
+        return static_items;
+    }};
 
-            if (is_trigger_context_changed()) {
-                return;
+    auto collect_item_triggers {[this](const vector<mpos>& footprint) {
+        vector<ptr<Item>> items {};
+
+        for (mpos hex : footprint) {
+            if (IsTriggerItemOnHex(hex)) {
+                for (auto item : GetTriggerItemsOnHex(hex)) {
+                    if (!vec_exists(items, item)) {
+                        items.emplace_back(item);
+                    }
+                }
             }
         }
-    }
 
-    if (IsTriggerItemOnHex(from_hex)) {
-        for (auto item : GetTriggerItemsOnHex(from_hex)) {
-            if (item->IsDestroyed()) {
+        return items;
+    }};
+
+    // EachStep repeats only the arrival. Losing contact still emits a single exit for the whole group
+    auto select_triggers {[](const auto& touched, const auto& other, bool step_arrival, const auto& get_linked) {
+        std::remove_cvref_t<decltype(touched)> selected {};
+        unordered_set<ident_t> grouped {};
+
+        for (auto trigger : touched) {
+            TriggerPolicyType policy {trigger->GetTriggerPolicy()};
+            bool repeat {step_arrival && policy == TriggerPolicyType::EachStep};
+
+            if ((!repeat && vec_exists(other, trigger)) || grouped.contains(trigger->GetId())) {
+                continue;
+            }
+            if (policy == TriggerPolicyType::ItemBoundary) {
+                selected.emplace_back(trigger);
                 continue;
             }
 
-            ValidateEntityAccess(item);
-            ValidateEntityAccess(cr);
-            item->OnCritterWalk.Fire(cr, false, dir);
+            // Only a trigger with an identical peer among the compared ones can belong to a larger group
+            bool has_peer {false};
+
+            auto find_peer {[&](const auto& list) {
+                for (auto candidate : list) {
+                    has_peer |= candidate != trigger && candidate->GetProtoId() == trigger->GetProtoId();
+                }
+            }};
+
+            find_peer(touched);
+            if (!repeat) {
+                find_peer(other);
+            }
+
+            bool reaches_other {false};
+
+            if (has_peer) {
+                auto queue {std::remove_cvref_t<decltype(touched)> {trigger}};
+                unordered_set<ident_t> visited {trigger->GetId()};
+
+                for (size_t i {0}; i < queue.size() && !reaches_other; i++) {
+                    for (auto next : get_linked(queue[i])) {
+                        if (!repeat && vec_exists(other, next)) {
+                            reaches_other = true;
+                            break;
+                        }
+                        if (visited.insert(next->GetId()).second) {
+                            queue.emplace_back(next);
+                        }
+                    }
+                }
+
+                grouped.insert(visited.begin(), visited.end());
+            }
+
+            if (!reaches_other) {
+                selected.emplace_back(trigger);
+            }
+        }
+
+        return selected;
+    }};
+
+    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) { //
+        return select_triggers(touched, other, step_arrival, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); });
+    }};
+
+    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) { //
+        return select_triggers(touched, other, step_arrival, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); });
+    }};
+
+    // Own the lists: a callback below may call RemoveStaticItem(), which rebuilds the very field the
+    // returned span borrows from
+    auto from_static_triggers {collect_static_triggers(from_footprint)};
+    auto from_item_triggers {collect_item_triggers(from_footprint)};
+    auto exited_static_triggers {select_static(from_static_triggers, collect_static_triggers(to_footprint), false)};
+    auto exited_item_triggers {select_items(from_item_triggers, collect_item_triggers(to_footprint), false)};
+
+    for (auto static_item : exited_static_triggers) {
+        if (static_item->TriggerScriptFunc) {
+            static_item->TriggerScriptFunc.Call(cr, static_item, false, dir);
 
             if (is_trigger_context_changed()) {
                 return;
             }
         }
+
+        ValidateEntityAccess(static_item);
+        ValidateEntityAccess(cr);
+        _engine->OnStaticItemWalk.Fire(static_item, cr, false, dir);
+
+        if (is_trigger_context_changed()) {
+            return;
+        }
     }
 
-    if (IsTriggerItemOnHex(to_hex)) {
-        for (auto item : GetTriggerItemsOnHex(to_hex)) {
-            if (item->IsDestroyed()) {
-                continue;
-            }
-
-            ValidateEntityAccess(item);
-            ValidateEntityAccess(cr);
-            item->OnCritterWalk.Fire(cr, true, dir);
+    // Read after the exit callbacks: a removed static item contributes no trigger
+    for (auto static_item : select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex)) {
+        if (static_item->TriggerScriptFunc) {
+            static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
 
             if (is_trigger_context_changed()) {
                 return;
             }
+        }
+
+        ValidateEntityAccess(static_item);
+        ValidateEntityAccess(cr);
+        _engine->OnStaticItemWalk.Fire(static_item, cr, true, dir);
+
+        if (is_trigger_context_changed()) {
+            return;
+        }
+    }
+
+    for (auto item : exited_item_triggers) {
+        if (item->IsDestroyed()) {
+            continue;
+        }
+
+        ValidateEntityAccess(item);
+        ValidateEntityAccess(cr);
+        item->OnCritterWalk.Fire(cr, false, dir);
+
+        if (is_trigger_context_changed()) {
+            return;
+        }
+    }
+
+    for (auto item : select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex)) {
+        if (item->IsDestroyed()) {
+            continue;
+        }
+
+        ValidateEntityAccess(item);
+        ValidateEntityAccess(cr);
+        item->OnCritterWalk.Fire(cr, true, dir);
+
+        if (is_trigger_context_changed()) {
+            return;
         }
     }
 }

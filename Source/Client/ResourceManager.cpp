@@ -5,14 +5,16 @@
 
 #include "Application.h"
 #include "DefaultSprites.h"
+#include "EngineBase.h"
 
 FO_BEGIN_NAMESPACE
 
 static constexpr timespan DUMMY_ANIMATION_FRAME_DURATION {std::chrono::milliseconds {100}};
 
-ResourceManager::ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr, nptr<WorkScheduler> work_scheduler, ResourcePreparation::Decoder resource_decoder) :
+ResourceManager::ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr, nptr<const EngineMetadata> metadata, nptr<WorkScheduler> work_scheduler, ResourcePreparation::Decoder resource_decoder) :
     _resources {resources},
     _sprMngr {spr_mngr},
+    _metadata {metadata},
     _workScheduler {work_scheduler},
     _resourceDecoder {std::move(resource_decoder)}
 {
@@ -67,6 +69,13 @@ auto ResourceManager::LoadSpriteAsQuad(hstring path, AtlasType atlas_type) -> sh
     auto factory {GetSpriteFactory(typeid(DefaultSpriteFactory)).dyn_cast<DefaultSpriteFactory>()};
     FO_VERIFY_AND_THROW(factory, "Default sprite factory is not registered", path);
     return factory->LoadSpriteAsQuad(path, atlas_type);
+}
+
+auto ResourceManager::CreateQuadSprite(AtlasType atlas_type, isize32 size, const_span<ucolor> pixels) -> shared_ptr<AtlasSprite>
+{
+    auto factory {GetSpriteFactory(typeid(DefaultSpriteFactory)).dyn_cast<DefaultSpriteFactory>()};
+    FO_VERIFY_AND_THROW(factory, "Default sprite factory is not registered", size);
+    return factory->CreateQuadSprite(atlas_type, size, pixels);
 }
 
 void ResourceManager::LoadDefaultSprites(const RenderSettings& settings)
@@ -124,7 +133,12 @@ auto ResourceManager::PrefetchSpriteResource(hstring path, AtlasType atlas_type,
         return false;
     }
 
-    if (!as_quad && (_copyableSpriteCache.count({path, atlas_type}) != 0 || _nonFoundSprites.count(path) != 0)) {
+    if (!as_quad && (_copyableSpriteCache.count({path, atlas_type, -1}) != 0 || _nonFoundSprites.count(path) != 0)) {
+        return false;
+    }
+
+    // A sprite with geometry decodes only its requested direction on the owner thread, so a whole-file preparation would never be consumed
+    if (!as_quad && _metadata && _metadata->GetSpriteGeometry(path)) {
         return false;
     }
 
@@ -263,13 +277,25 @@ auto ResourceManager::LoadSprite(string_view path, AtlasType atlas_type, bool no
 
 auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, bool no_warn_if_not_exists) -> shared_ptr<Sprite>
 {
+    return LoadSprite(path, atlas_type, mdir {}, no_warn_if_not_exists);
+}
+
+auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, mdir dir, bool no_warn_if_not_exists) -> shared_ptr<Sprite>
+{
     FO_TRACE_ZONE(Render);
 
     if (!path) {
         return nullptr;
     }
 
-    if (auto it {_copyableSpriteCache.find({path, atlas_type})}; it != _copyableSpriteCache.end()) {
+    nptr<const SpriteGeometry> geometry {_metadata ? _metadata->GetSpriteGeometry(path) : nullptr};
+    int32_t direction {-1};
+
+    if (geometry) {
+        direction = numeric_cast<int32_t>(SpriteGeometryHelper::ResolveAngleIndex(*geometry, dir));
+    }
+
+    if (auto it {_copyableSpriteCache.find({path, atlas_type, direction})}; it != _copyableSpriteCache.end()) {
         return it->second->MakeCopy();
     }
 
@@ -295,7 +321,18 @@ auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, bool no_war
         return nullptr;
     }
 
-    auto spr {it->second->LoadSprite(path, atlas_type)};
+    shared_ptr<Sprite> spr {};
+
+    if (geometry) {
+        // A sprite with geometry stores one direction per angle, and only the requested one is decoded
+        auto default_factory {it->second.dyn_cast<DefaultSpriteFactory>()};
+        FO_VERIFY_AND_THROW(default_factory, "Sprite with geometry requires the default sprite factory", path);
+
+        spr = default_factory->LoadSpriteDirection(path, atlas_type, direction);
+    }
+    else {
+        spr = it->second->LoadSprite(path, atlas_type);
+    }
 
     if (!spr) {
         if (!no_warn_if_not_exists) {
@@ -309,7 +346,7 @@ auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, bool no_war
 
     if (spr->IsCopyable()) {
         auto copy {spr->MakeCopy()};
-        _copyableSpriteCache.emplace(pair {path, atlas_type}, spr);
+        _copyableSpriteCache.emplace(tuple {path, atlas_type, direction}, spr);
         return copy;
     }
 
@@ -331,7 +368,7 @@ void ResourceManager::InvalidateSpriteResource(string_view path)
     _nonFoundSprites.erase(hashed_path);
 
     for (auto it {_copyableSpriteCache.begin()}; it != _copyableSpriteCache.end();) {
-        if (it->first.first == hashed_path) {
+        if (std::get<0>(it->first) == hashed_path) {
             it = _copyableSpriteCache.erase(it);
         }
         else {
