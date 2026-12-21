@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Fixed
+
+- Native scripting compiles as a unity build again: `NativeScriptManifest.cpp` and `NativeScriptValues.cpp` each defined a file-local `IsScriptRefType`, which collided once both files joined one unity translation unit (`FO_UNITY_BUILD=ON`, as the project CI builds). The predicate is now the single exported `IsNativeScriptFieldRefType` in `NativeScriptManifest.h`.
+
+### Migration
+
+- No migration: the renamed predicate is internal to the native scripting backend.
+
+## 2026.1.239-dev - 2026-12-21
+
 ### Changed
 
 - CI: each `unit-tests-sanitizers` leg of `validate.yml` prints a `[heartbeat]` line every minute with the runner's memory and disk use and the newest unit-test log line. The thread-sanitizer leg has repeatedly lost its runner during the test run with only `The runner has received a shutdown signal`, which discards the file log; the heartbeat keeps the last resource state and test progress in the job log.

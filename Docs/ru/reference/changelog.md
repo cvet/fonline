@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"850543ee3eb805bfa87580441e02c6ca55f3cb1a926176ba7e6d15d65db7ef10"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"466b69f4c67b6fc36cd79847f13cf03023ad98ab5e7d8a0f6bbf142aa828dff8"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-21
+
+### Исправлено
+
+- Нативный скриптинг снова собирается unity-сборкой: `NativeScriptManifest.cpp` и `NativeScriptValues.cpp` определяли каждый свою локальную `IsScriptRefType`, и определения сталкивались, когда оба файла попадали в одну unity-единицу трансляции (`FO_UNITY_BUILD=ON`, как собирает CI проекта). Теперь это единственный экспортируемый предикат `IsNativeScriptFieldRefType` в `NativeScriptManifest.h`.
+
+### Миграция
+
+- Миграция не нужна: переименованный предикат внутренний для бэкенда нативного скриптинга.
+
+## 2026.1.239-dev - 2026-12-21
 
 ### Изменено
 
