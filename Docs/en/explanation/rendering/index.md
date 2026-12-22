@@ -308,6 +308,8 @@ The stub layer is not a full renderer. It exists so tests and non-graphical flow
 
 Desktop client, Mapper, and viewer loops use `FrameBalancer` (`Source/Common/Common.h`). `Render.VSync = true` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FixedFPS` caps the loop with `precise_sleep` regardless of `Render.Sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. `Render.Sleep` applies only when `FixedFPS = 0`: zero yields, a positive value uses `coarse_sleep`, and `-1` leaves the loop unpaced. `Source/Tests/Test_Common.cpp` exercises the branches.
 
+`Render.FixedFPS` is only the startup value of the cap. `Application` keeps the live one, and the desktop client and Mapper loops hand it to the balancer before every loop, so `Game.SetFrameRateCap(fps)` takes effect on the next frame; zero removes the cap and falls back to `Render.Sleep`. Changing the cap drops the time debt of the previous one. The cap has no effect while `Render.VSync` is on, and in Web, Android and iOS builds, whose loops are paced by the platform. The viewers read `Render.FixedFPS` once.
+
 ## Rendering abstraction
 
 `Source/Frontend/Rendering.h` defines the renderer-facing types:

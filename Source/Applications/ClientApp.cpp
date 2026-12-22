@@ -258,6 +258,7 @@ static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResu
         auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
 
         while (!GetApp()->IsQuitRequested()) {
+            balancer.SetFixedFps(GetApp()->GetFrameRateCap());
             balancer.StartLoop();
             MainEntry(nullptr);
             balancer.EndLoop();

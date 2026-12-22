@@ -517,6 +517,28 @@ FO_SCRIPT_API void Client_Game_SetAlwaysOnTop(ptr<ClientEngine> client, bool ena
     client->SprMngr.SetAlwaysOnTop(enable);
 }
 
+// Returns the live frame rate cap of the application loop in frames per second, or zero when the loop runs uncapped
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetFrameRateCap(ptr<ClientEngine> client)
+{
+    ignore_unused(client);
+
+    return GetApp()->GetFrameRateCap();
+}
+
+// Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetFrameRateCap(ptr<ClientEngine> client, int32_t fps)
+{
+    ignore_unused(client);
+
+    if (fps < 0) {
+        throw ScriptException("Frame rate cap can't be negative", fps);
+    }
+
+    GetApp()->SetFrameRateCap(fps);
+}
+
 // Returns the live music-volume percentage owned by the audio manager
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetMusicVolume(ptr<ClientEngine> client)

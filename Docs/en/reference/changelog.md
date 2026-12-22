@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Script methods `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)` read and change the frame rate cap of the running desktop client or Mapper, so a project can offer the cap in its options without a restart. Zero removes the cap and a negative value is rejected. `Render.FixedFPS` stays the startup value.
+- `FrameBalancer::SetFixedFps` and `Application::GetFrameRateCap`/`SetFrameRateCap` carry the live cap in native code. A changed cap starts without the time debt of the previous one.
+
+### Migration
+
+- No project migration is required. An application with its own main loop passes `GetApp()->GetFrameRateCap()` to its balancer before each loop to follow the live cap. No save, network or package format changed.
+
+## 2026.1.248-dev - 2026-12-22
+
+### Added
+
 - `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
 
 ### Changed

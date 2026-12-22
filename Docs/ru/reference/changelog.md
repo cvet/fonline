@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"68d6f9fb147983d02910ac6285ab1df9f06eac98fb45f50a0b5c3538017bd2f3"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b0428efe1ac6c58f479d7c921356b1a05fd78c56f53a492997758370527b4764"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-22
+
+### Добавлено
+
+- Методы скриптов `Game.GetFrameRateCap()` и `Game.SetFrameRateCap(fps)` читают и меняют предел частоты кадров работающего desktop-клиента или Mapper, поэтому проект может вынести его в настройки без перезапуска. Ноль снимает предел, отрицательное значение отклоняется. `Render.FixedFPS` остаётся стартовым значением.
+- В нативном коде действующий предел передают `FrameBalancer::SetFixedFps` и `Application::GetFrameRateCap`/`SetFrameRateCap`. Новый предел начинает работать без долга времени, накопленного при прежнем.
+
+### Миграция
+
+- Миграция проекта не требуется. Приложение со своим главным циклом передаёт балансировщику `GetApp()->GetFrameRateCap()` перед каждым проходом, чтобы следовать действующему пределу. Форматы сохранений, сети и пакетов не изменились.
+
+## 2026.1.248-dev - 2026-12-22
 
 ### Добавлено
 

@@ -695,6 +695,7 @@ public:
     [[nodiscard]] auto IsQuitRequested() const -> bool;
     [[nodiscard]] auto GetRequestedQuitSuccess() const -> bool { return _quitSuccess; }
     [[nodiscard]] auto IsHeadless() const noexcept -> bool;
+    [[nodiscard]] auto GetFrameRateCap() const noexcept -> int32_t { return _frameRateCap; }
     [[nodiscard]] auto GetActiveWindow() noexcept -> nptr<AppWindow> { return _activeWindow; }
     [[nodiscard]] auto GetChildWindowsCount() const noexcept -> size_t { return _childWindows.size(); }
 
@@ -731,6 +732,7 @@ public:
 
     void OpenLink(string_view link);
     void LoadImGuiEffect(const FileSystem& resources);
+    void SetFrameRateCap(int32_t fps) noexcept { _frameRateCap = fps; }
     void BeginFrame();
     void EndFrame();
     void RequestQuit(bool success = true) noexcept;
@@ -814,6 +816,7 @@ private:
     void UpdateGamepadButton(int32_t button, bool pressed);
 
     unique_ptr<Context> _ctx;
+    int32_t _frameRateCap {Settings.Render.FixedFPS};
     uint64_t _time {};
     uint64_t _timeFrequency {};
     bool _isTablet {};

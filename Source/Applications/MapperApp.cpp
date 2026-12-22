@@ -100,6 +100,7 @@ int main(int argc, char** argv) // Handled by SDL
         auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
 
         while (!GetApp()->IsQuitRequested()) {
+            balancer.SetFixedFps(GetApp()->GetFrameRateCap());
             balancer.StartLoop();
             MapperEntry(nullptr);
             balancer.EndLoop();
