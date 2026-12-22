@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"0a657e3f26e3205fac4a2f56915c52dafa8babf2dc35e8b132d205cd9204b470"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"da09e6c14f03dc399636385043968f2f4b0a1377297243fcbf02916bb4374c58"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -339,7 +339,10 @@ Workflow `validate.yml` выполняет их матрицей `unit-tests-san
 памяти и диска runner-а и последней строкой журнала unit-тестов. Hosted runner, погибший
 от нехватки памяти или диска, сообщает только `The runner has received a shutdown signal`
 и теряет файловый журнал, поэтому эти строки показывают последнее состояние ресурсов и то,
-до какого места дошли тесты. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
+до какого места дошли тесты, а также самый крупный процесс и его резидентную память. Под TSan
+единственный процесс unit-тестов разрастается почти до всей памяти hosted runner-а, поэтому эта
+ветка задаёт `memory_limit_mb` в `TSAN_OPTIONS`: за пределом runtime сбрасывает теневую память,
+а не даёт runner-у погибнуть; ни одна проверка при этом не отключается. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
 инструментированных `libc++`, `libc++abi`, `libunwind` и передает
 `FO_MSAN_LIBCXX_ROOT`. Узкий libunwind ignorelist не дает unwinding-у исключений
 самому срабатывать на ABI snapshots. Native stack capture и crash handlers

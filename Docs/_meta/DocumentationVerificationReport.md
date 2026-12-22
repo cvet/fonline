@@ -1,5 +1,32 @@
 # Documentation Verification Report
 
+## 2026-12-22 - Integrate client workers with master 246
+
+Merge the integration `5863ee7e6d8eec5fad0ca802cb72e3183ad5dbe1` with published
+master `5a08e5313e4bc0dddef8c1f3f38a9487ce1d5a1f` (`2026.1.246-dev`). Audit all 3
+incoming commits: the sanitizer and test expectation update, the single draw of
+flat map sprites with the OpenGL sampler units, and the mounted critter preview
+with bounded Effekseer catch-up. The sources merge without a semantic conflict:
+the rider preview keeps the branch's three-phase pose, and the bounded catch-up
+runs before the scheduler-parallel handle update. Both tests that met at one
+place in `Test_ClientEngine.cpp` are kept. The branch's `Current` changelog entry
+stays on top; master's entry becomes `2026.1.246-dev`, the next version is
+`2026.1.247-dev` and the native inventory has 2674 symbols.
+
+Two merged bodies are reviewed in the exception-safety baseline:
+`EffekseerParticleRuntimeSystem::UpdateInternal` and `MapView::CalculateHexLight`.
+Two comments that arrived with master ended their final sentence with a period
+and failed the native comment check; both are corrected.
+
+Description translations are 5622/5622 current. Documentation preparation and
+validation pass with 484 Markdown entries. The contract comparison against
+master passes 23 changes across 17 domains with 3 exact dispositions and none
+missing. The 118 distinct Python commands of `validate.yml` pass, including the
+native audits and the exception-safety audit (8659 functions, 0 errors, 13
+warnings). The Windows `LF_UnitTests` run in four shards covers 1347 test cases
+with 6 skips; one shard stopped on the wall-clock database panic watchdog while
+other builds loaded the machine and passed when it ran alone.
+
 ## 2026-12-22 - Integrate client workers with master 243
 
 Merge the integration `5b85fa0e178eaaab650a9a4f43037b780eac0fbd` with published
@@ -64,6 +91,119 @@ Markdown links and `format-source` pass. The Windows `LF_UnitTests` run passes
 1334 test cases with 6 skips. Under a concurrent runtime build, the wall-clock
 recovery check in `ModelAnimationUsesProjectLocomotionAndFrozenPose` and the
 UDP updater ping check failed; both pass alone and in the full run on an idle host.
+
+## 2026-12-22 - Test and CI updates under the local renderer
+
+Reviewed `95cfa473944d320e878c67a5b12aafdfd37be3ea..62e81a67bc6f34c2df67f7e488e17bcdf99c5486`.
+The local renderer moved from `0aa3a1c20cfa203b9d9a316cab1adec6da995394`
+to `d1109e4b2aa8d90ff82842f4053d9e10b25f677b` (2026.1.245-dev).
+Both version transitions passed. The English and Russian changelogs retain
+the published 244-dev notes and the local rendering fixes in separate entries.
+
+The testing guides describe the hosted TSan memory limit and process
+diagnostics. The Asio shutdown test retries occupied ports. The upstream
+exception audit hashes and documentation counts match the local ones.
+The API test retains its explicit check that ModelDirectDraw is absent.
+The renderer sources are unchanged. No project migration is required.
+
+The contract check found no differences across 17 domains against either
+243-dev or 244-dev. Documentation preparation and validation passed for
+482 Markdown entries. The version and documentation suites passed 106 tests
+on Windows, including the Ninja fixture. The POSIX permissions case was skipped.
+All 46 exception audit tests passed.
+
+## 2026-12-21 - Rider visibility and native call metadata
+
+Reviewed `e03894ab460995ac7ab21b31abb59c2e566ea97b..95cfa473944d320e878c67a5b12aafdfd37be3ea`.
+The local renderer moved from `fb8c03fa4438148837fee22554653038edc64a8e`
+to `03cce4014d3b97e311e972d006144e0b4cf5e06f` (2026.1.244-dev).
+The two latest version transitions passed. The older zero-increment
+range is recorded separately below.
+
+The initial critter packet carries the attachment master. The client
+applies it before the attached flag, including in subsequent updates.
+The protocol marker advances to 0.0.100. Client, server and resources
+must be rebuilt together. The mesh batching limit uses the actual vertex
+count after cuts. No saved state or authored model conversion is needed.
+The project metadata decoder handles native module calls. Networking,
+model, migration and metadata references and both changelogs cover the
+changes. Generated API and image references and the public index were
+regenerated and checked. Across 17 domains the only classified change was
+the migration marker, with the required disposition present. There was
+no additional change over 243-dev. Eight documentation suites passed
+124 tests. Preparation and validation passed for 482 Markdown entries.
+
+## 2026-12-21 - Native script integration follow-up
+
+Reviewed `4c912c52549783a40ac6118b3516b1cac33ed72c..e03894ab460995ac7ab21b31abb59c2e566ea97b`.
+The local renderer was rebased from `56450fe7c4642b5300f63bc05c0f6e29ed88d0c0`
+to `fb8c03fa4438148837fee22554653038edc64a8e`. Its source is unchanged.
+Both incoming commits retain 2026.1.242-dev. The published history fails the
+required master version increment check. The local step from the new tip to
+2026.1.243-dev passes. Published history was preserved.
+
+Managed dictionary construction caches factory delegates by type pair.
+Static native script builds now select the configuring checkout's source
+directory. Void callback lookup uses the registry overload without a result.
+Both lookups are no-throw reads after interning the name. The refreshed
+host function retains its Basic guarantee. The scripting runtime pages and
+changelog translations cover the source changes. The comparisons against
+both bases found no changes across the 17 contract domains. Preparation,
+the API, description, CMake, scripting, localization and validation tests
+and the documentation validator passed. The generated index is current.
+
+## 2026-12-21 - Atlas rendering and native script metadata
+
+Reviewed `ef2af0668649450a87333d6ace0b4409db435fc7..4c912c52549783a40ac6118b3516b1cac33ed72c`
+(2026.1.238-dev through 2026.1.242-dev). The local renderer change moved
+from `a94c48ae68fd1b00a98e5f5c58b8bd057100e35f` to
+`56450fe7c4642b5300f63bc05c0f6e29ed88d0c0` (2026.1.243-dev).
+
+The upstream change removes `Render.ModelDirectDraw` and the direct model
+path. The model, particle and script references cover atlas projection of
+bone anchors. Rendering and viewer guides describe multihex strips, ground
+bands, lighting and picking. Both changelogs preserve the published migration
+and distinguish the local flat pass, sampler bindings and flipped targets.
+The renderer keeps a single flat pass and the new strip sorting. The native
+script field predicate keeps its no-throw contract and all five reviewed
+callers retain their exception safety levels. The migration marker remains
+0.0.99. Rebuild all consumers against the new native codegen inventory.
+
+Regenerated and checked the API, model and particle references, examples
+and public index. Comparing 17 domains against 238-dev found three API
+changes, one model change and one particle change, with all four required
+dispositions satisfied. No additional change appeared against 242-dev.
+The only removed symbol was the direct drawing setting. Updated the
+inventory and translation test counts and checked its absence explicitly.
+All 132 tests in nine documentation suites passed after rechecking the two
+affected suites. Preparation verified 655 normative snippets, 5,588 current
+translations and 83 retrieval checks. Validation covered 482 Markdown entries.
+Version history, source layouts and modules passed. The exception safety
+audit found no errors and 11 unchanged review advisories.
+
+## 2026-12-21 - Trigger policies and renderer integration
+
+Reviewed `93384c8ae10acb33fbf8583e12a09f749b255f56..ef2af0668649450a87333d6ace0b4409db435fc7`
+(2026.1.237-dev to 2026.1.238-dev) and the renderer update rebased from
+`7502b2b2049d1eee8836e089810e9221d427888b` to
+`a94c48ae68fd1b00a98e5f5c58b8bd057100e35f` (2026.1.239-dev).
+
+The server item property `TriggerPolicy` defaults to `GroupBoundary`. The two
+opt-in modes track individual items or repeat arrivals on each step. The map
+format and map transition guides and both changelogs cover these semantics
+and the rebuild required by the compatibility change from 0.0.98 to 0.0.99.
+The rendering and effect format guides cover sampler assignment, flat sprite
+ordering and flipped targets. The rebase preserved the renderer sources and
+kept the published migration under 2026.1.238-dev in both languages.
+
+Regenerated and checked the API, map, prototype and image models, examples and
+public index. Across 17 domains the contract comparison against 2026.1.237-dev
+found eight API changes, one map change and one prototype change. Both required
+dispositions were present. The renderer added no contract delta over 2026.1.238-dev.
+Version history, native module and layout checks passed. Documentation preparation
+verified 655 normative snippets, 5,589 translated descriptions and 83 retrieval checks.
+
+## 2026-12-08 - Game-specific mechanics removed from the Engine
 
 Scope: pages, generated references, description translations, contract dispositions and the change notes for the Engine change that removes critter actions, the life condition, `CritterItemSlot::Main`, global-map trip ids, day time, `Item.PicInv` and `Item.NoHighlight`, the distance tiers, the mini-map and 33 `EngineInfoMessage` values. The global map becomes a neutral off-map group, and the change adds observer remote calls, `Item.IsPublic`, `Game.OnCritterItemMoved`, `Critter.FadeUp`, `Map.GetCrittersAtScreenPos` and the reduced extension-call form of the Managed sync-cover analyzer. Baseline `919bc9f0c51e3c238e7051100f5ca0cd2152e678` (`2026.1.206-dev`) plus the uncommitted Engine source change; the update is `2026.1.207-dev` and advances the compatibility marker from `0 0 97` to `0 0 98`.
 

@@ -23796,6 +23796,18 @@
       "release_note": "No release note: the change corrects an explanation and alters no behavior.",
       "compatibility": "Documentation-only rationale; bakers, model descriptions and runtime behavior are unchanged.",
       "owner": "model-format"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1491d4efa4ffd285",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "fec2364df2bfdf6ee969910c3d11cfa1a7b3ac7da69ffc3a93fa4013a8595bcd",
+      "classification": "breaking",
+      "rationale": "Against the master inventory of 2662 symbols, the merged native-codegen inventory has 2674: the four Client.Multithreading worker settings, Render.ParallelSpriteUpdateMinCount and Render.ParallelSpriteGeometryMinCount, the client Game.PrepareTextLayouts and Game.CanPrepareTextLayoutsInParallel methods, and TextLayoutResult with its Width, Height and Lines fields. Every master symbol keeps its ID, signature and stability label; SymbolCount and InventorySha256 are updated for owner review.",
+      "migration": "Regenerate native API models and enabled script bindings, rebuild every role and rebake matching metadata. Main configs that list every Engine setting add the six worker and threshold settings. Client.Multithreading stays false by default. See Docs/en/explanation/runtime/client-multithreading.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-22, Added and Migration.",
+      "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 100 is unchanged. Engine binaries, generated metadata and baked resources update together.",
+      "owner": "client-runtime"
     }
   ]
 }

@@ -5,7 +5,7 @@ locale: ru
 document_id: particle-format-guide
 permalink: /Docs/ru/how-to/content/particle-format.html
 ---
-<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"10eaa89438e0ab3e57621a59b8907d2545e0b5c1e7ae83c15feb7a5e89857c1b"} -->
+<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"c7748c0fd85e875e2b435f6d96cb5d9729d929a9e6b72a0d017a37253af929b0"} -->
 # Авторинг и runtime частиц
 
 FOnline предоставляет два опциональных backend частиц за единым
@@ -331,6 +331,12 @@ Non-finite callback geometry по-прежнему отклоняется runtim
 Перед прогревом частиц на костях корневая модель готовит раскладку кадра и
 выставляет позу всей иерархии. Затем прогреваются эмиттеры корневой и дочерних
 моделей. Частицы в мировых координатах сохраняют точку рождения.
+
+Если бесконечный эффект Effekseer не обновлялся дольше секунды, движок
+продвигает действующий экземпляр на одну секунду за 60 шагов в текущем положении.
+Так пропущенные частицы не появляются все сразу в первом видимом кадре.
+Конечные эффекты учитывают весь интервал. `ParticleSystem::GetElapsedTime()`
+по-прежнему включает всю паузу.
 
 ## Интеграция
 

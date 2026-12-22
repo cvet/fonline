@@ -148,6 +148,8 @@ public:
     // A mounted model is posed and drawn by this model on its seat bone but animated by its own caller
     auto MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>;
     void UnmountModel(ptr<ModelInstance> mounted);
+    // A standalone preview has at most one rider. Empty names clear it when the same slot shows a bare model
+    auto SetPreviewRider(hstring model_name, hstring seat_bone) -> nptr<ModelInstance>;
 
 private:
     struct PoseJointBinding
@@ -238,6 +240,7 @@ private:
     ipos32 _framePivot {};
     isize32 _lightingDrawSize {};
     irect32 _viewRect {};
+    bool _fitPreviewRider {};
     optional<ModelBounds3D> _configurationModelBounds {};
     optional<ModelBounds3D> _configurationViewBounds {};
     uint64_t _configurationLayoutRevision {};

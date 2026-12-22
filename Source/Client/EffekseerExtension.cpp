@@ -3681,6 +3681,13 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
         return;
     }
 
+    // A single large SDK step emits every missed birth at once. Resume endless effects
+    // with the normal prewarm steps at the current pose, keeping finite timelines intact
+    if (delta_seconds > EFFEKSEER_PREWARM_SECONDS && _impl->Effect->CalculateTerm().TermMax == std::numeric_limits<int32_t>::max()) {
+        Prewarm();
+        return;
+    }
+
     ApplyEffekseerRootMatrix(_impl);
 
     {

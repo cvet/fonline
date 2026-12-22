@@ -2135,7 +2135,7 @@ void MapView::MarkLightColor(ptr<LightSource> ls, mpos hex, ucolor light_color)
 
 void MapView::CalculateHexLight(ptr<Field> field)
 {
-    auto& hex_light {field->Light};
+    ucolor& hex_light {field->Light};
 
     hex_light = {};
 
@@ -2771,6 +2771,40 @@ void MapView::DrawMap()
             int32_t target_height {iround<int32_t>(std::ceil(source_height * draw_scale.y))};
             irect32 target_rect {target_x, target_y, target_width, target_height};
 
+            auto set_camera_buffer {[&](ptr<RenderEffect> effect, ptr<RenderTarget> target) {
+                if (!effect->IsNeedCameraBuf()) {
+                    return;
+                }
+
+                ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
+                ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+                fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
+                ptr<RenderTexture> texture {target->GetTexture()};
+                float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
+                float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
+                float32_t scale_x {numeric_cast<float32_t>(texture->Size.width) / sw_f};
+                float32_t scale_y {numeric_cast<float32_t>(texture->Size.height) / sh_f};
+                float32_t origin_x {(chunk_origin_x - source_x) / sw_f};
+                float32_t origin_y {(chunk_origin_y - source_y) / sh_f};
+
+                // DrawTextureCopies supplies 1-v for a flipped source. Invert that transform in both affine bases
+                if (texture->FlippedHeight) {
+                    origin_y += scale_y;
+                    scale_y = -scale_y;
+                }
+
+                // Keep the map anchor in pre-zoom units and the screen anchor continuous across chunks
+                auto& cam_buf {effect->CameraBuf = RenderEffect::CameraBuffer()};
+                cam_buf->MapAnchorScreenPos[0] = origin_x - anchor_world.x / sw_f;
+                cam_buf->MapAnchorScreenPos[1] = origin_y - anchor_world.y / sh_f;
+                cam_buf->MapAnchorScreenPos[2] = scale_x;
+                cam_buf->MapAnchorScreenPos[3] = scale_y;
+                cam_buf->ChunkScreenAnchor[0] = origin_x * draw_scale.x;
+                cam_buf->ChunkScreenAnchor[1] = origin_y * draw_scale.y;
+                cam_buf->ChunkScreenAnchor[2] = scale_x * draw_scale.x;
+                cam_buf->ChunkScreenAnchor[3] = scale_y * draw_scale.y;
+            }};
+
             _currentRenderDrawArea = draw_area;
             auto reset_render_draw_area {scope_exit([this]() noexcept { _currentRenderDrawArea.reset(); })};
 
@@ -2796,23 +2830,7 @@ void MapView::DrawMap()
                 auto flush_light {_engine->EffectMngr.Effects.FlushLight};
                 FO_VERIFY_AND_THROW(flush_light, "Flush light effect is null");
 
-                if (flush_light->IsNeedCameraBuf()) {
-                    ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
-                    ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
-                    fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
-                    isize32 rt_size {_rtLight->GetTexture()->Size};
-                    float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
-                    float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
-                    auto& cam_buf {flush_light->CameraBuf = RenderEffect::CameraBuffer()};
-                    cam_buf->MapAnchorScreenPos[0] = chunk_origin_x / sw_f - (anchor_world.x + source_x) / sw_f;
-                    cam_buf->MapAnchorScreenPos[1] = chunk_origin_y / sh_f - (anchor_world.y + source_y) / sh_f;
-                    cam_buf->MapAnchorScreenPos[2] = numeric_cast<float32_t>(rt_size.width) / sw_f;
-                    cam_buf->MapAnchorScreenPos[3] = numeric_cast<float32_t>(rt_size.height) / sh_f;
-                    cam_buf->ChunkScreenAnchor[0] = (chunk_origin_x / sw_f - source_x / sw_f) * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[1] = (chunk_origin_y / sh_f - source_y / sh_f) * draw_scale.y;
-                    cam_buf->ChunkScreenAnchor[2] = cam_buf->MapAnchorScreenPos[2] * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[3] = cam_buf->MapAnchorScreenPos[3] * draw_scale.y;
-                }
+                set_camera_buffer(flush_light, _rtLight);
 
                 irect32 composite_rect {GetMapCompositeRect(draw_area)};
                 frect32 composite_source {frect32(composite_rect)};
@@ -2821,14 +2839,6 @@ void MapView::DrawMap()
                 _engine->OnRenderMap_AfterLighting.Fire(this, draw_area);
             }
 
-            // Flat sprites
-            _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
-            FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), false, DrawOrderType::AfterLight, DrawOrderType::FlatEnd, GetMapDayColor(), _engine->EffectMngr.Effects.Flat);
-            _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
-
-            // Other sprites, with fog layers interleaved by their draw order
-            _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
             DrawSpritesWithFog(draw_area);
             _engine->OnRenderMap_AfterSprites.Fire(this, draw_area);
 
@@ -2864,27 +2874,7 @@ void MapView::DrawMap()
                     }
                 }
 
-                if (flush_map->IsNeedCameraBuf()) {
-                    // TexCoord never spans [0,1] across a chunk, because `_rtMap` is padded past the screen, so
-                    // an affine basis is what keeps the seam continuous and a pre-zoom anchor keeps ps zoom-invariant
-                    ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
-                    ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
-                    fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
-                    isize32 rt_size {_rtMap->GetTexture()->Size};
-                    float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
-                    float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
-                    auto& cam_buf {flush_map->CameraBuf = RenderEffect::CameraBuffer()};
-                    cam_buf->MapAnchorScreenPos[0] = chunk_origin_x / sw_f - (anchor_world.x + source_x) / sw_f;
-                    cam_buf->MapAnchorScreenPos[1] = chunk_origin_y / sh_f - (anchor_world.y + source_y) / sh_f;
-                    cam_buf->MapAnchorScreenPos[2] = numeric_cast<float32_t>(rt_size.width) / sw_f;
-                    cam_buf->MapAnchorScreenPos[3] = numeric_cast<float32_t>(rt_size.height) / sh_f;
-                    // Screen-anchored twin of the above, for effects that must stay attached to the screen frame;
-                    // it takes the same rt-vs-screen correction, and the chunk anchor backs out source_x
-                    cam_buf->ChunkScreenAnchor[0] = (chunk_origin_x / sw_f - source_x / sw_f) * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[1] = (chunk_origin_y / sh_f - source_y / sh_f) * draw_scale.y;
-                    cam_buf->ChunkScreenAnchor[2] = cam_buf->MapAnchorScreenPos[2] * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[3] = cam_buf->MapAnchorScreenPos[3] * draw_scale.y;
-                }
+                set_camera_buffer(flush_map, _rtMap);
 
                 FO_VERIFY_AND_THROW(_rtMap, "Map render target is not allocated");
                 _engine->SprMngr.DrawRenderTarget(_rtMap, false, &source_rect, &target_rect);
@@ -2898,61 +2888,53 @@ void MapView::DrawSpritesWithFog(const irect32& draw_area)
 {
     FO_TRACE_ZONE(Render);
 
-    ucolor day_color {GetMapDayColor()};
+    auto has_fog {[this]() { return !_engine->Settings->View.DisableFog && !_mapperMode && HasFogLayers(); }};
+    auto draw_segment {[&](DrawOrderType from, DrawOrderType to, ptr<RenderEffect> effect, bool use_egg, bool with_fog, ucolor day_color) {
+        size_t begin {static_cast<size_t>(from)};
+        size_t end {static_cast<size_t>(to)};
+        FO_VERIFY_AND_THROW(begin <= end, "Requested fogged draw-order segment has inverted boundaries", from, to);
+
+        if (with_fog) {
+            for (size_t order {begin}; order <= end && order < static_cast<size_t>(DrawOrderType::Last); order++) {
+                if (_fogs[order].empty()) {
+                    continue;
+                }
+
+                DrawOrderType boundary {static_cast<DrawOrderType>(order)};
+                _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), boundary, day_color, effect);
+                DrawFogSlot(draw_area, boundary);
+
+                begin = order + 1;
+            }
+        }
+
+        if (begin <= end) {
+            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), to, day_color, effect);
+        }
+    }};
+
+    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites
+    _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
+
+    bool flat_fog {has_fog()};
+    if (flat_fog) {
+        for (size_t order {0}; order < static_cast<size_t>(DrawOrderType::Light); order++) {
+            DrawFogSlot(draw_area, static_cast<DrawOrderType>(order));
+        }
+    }
+
+    draw_segment(DrawOrderType::AfterLight, DrawOrderType::FlatEnd, _engine->EffectMngr.Effects.Flat, false, flat_fog, GetMapDayColor());
+    _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
+
+    _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Generic, "Generic effect is null");
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Roof, "Roof effect is null");
 
-    struct SpriteDrawSegment
-    {
-        DrawOrderType From {};
-        DrawOrderType To {};
-        ptr<RenderEffect> Effect;
-    };
-
-    const SpriteDrawSegment sprite_draw_segments[] {
-        {DrawOrderType::AfterLight, DrawOrderType::FlatEnd, _engine->EffectMngr.Effects.Flat},
-        {DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, _engine->EffectMngr.Effects.Generic},
-        {DrawOrderType::Roof, DrawOrderType::Last, _engine->EffectMngr.Effects.Roof},
-    };
-
-    if (_engine->Settings->View.DisableFog || _mapperMode || !HasFogLayers()) {
-        for (const SpriteDrawSegment& segment : sprite_draw_segments) {
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, segment.From, segment.To, day_color, segment.Effect);
-        }
-
-        return;
-    }
-
-    size_t last_sprite_order {static_cast<size_t>(DrawOrderType::Last)};
-
-    // Fog slots below the main sprite pass (draw order < Light) blit first, at ground level
-    for (size_t order {0}; order < static_cast<size_t>(DrawOrderType::Light); order++) {
-        DrawFogSlot(draw_area, static_cast<DrawOrderType>(order));
-    }
-
-    for (const SpriteDrawSegment& segment : sprite_draw_segments) {
-        size_t segment_begin {static_cast<size_t>(segment.From)};
-        size_t segment_end {static_cast<size_t>(segment.To)};
-        FO_VERIFY_AND_THROW(segment_begin <= segment_end, "Requested fogged draw-order segment has inverted boundaries", segment.From, segment.To);
-        size_t sprite_segment_begin {segment_begin};
-
-        for (size_t order {segment_begin}; order <= segment_end && order < last_sprite_order; order++) {
-            if (_fogs[order].empty()) {
-                continue;
-            }
-
-            DrawOrderType boundary {static_cast<DrawOrderType>(order)};
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, static_cast<DrawOrderType>(sprite_segment_begin), boundary, day_color, segment.Effect);
-            DrawFogSlot(draw_area, boundary);
-
-            sprite_segment_begin = order + 1;
-        }
-
-        if (sprite_segment_begin <= segment_end) {
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, static_cast<DrawOrderType>(sprite_segment_begin), segment.To, day_color, segment.Effect);
-        }
-    }
+    bool sprite_fog {has_fog()};
+    ucolor day_color {GetMapDayColor()};
+    draw_segment(DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, _engine->EffectMngr.Effects.Generic, true, sprite_fog, day_color);
+    draw_segment(DrawOrderType::Roof, DrawOrderType::Last, _engine->EffectMngr.Effects.Roof, true, sprite_fog, day_color);
 }
 
 void MapView::DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order)

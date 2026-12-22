@@ -1628,6 +1628,17 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     REQUIRE(repeated_bounds);
     CHECK(same_bounds(*first_bounds, *repeated_bounds));
 
+    // A plain preview requires no seat, and a bad seat must leave the bare model drawable
+    CHECK_FALSE(warm_model->SetPreviewRider({}, {}));
+    hstring rider_name {client->Hashes.to_hashed_string(model_path)};
+    hstring missing_seat {client->Hashes.to_hashed_string("MissingSeat")};
+    CHECK_THROWS_WITH(warm_model->SetPreviewRider(rider_name, missing_seat), Catch::Matchers::ContainsSubstring("Model does not declare the requested seat"));
+    CHECK_FALSE(warm_model->SetPreviewRider({}, {}));
+
+    optional<ModelSpriteBounds> bare_bounds {measure(warm_model.as_ptr())};
+    REQUIRE(bare_bounds);
+    CHECK(same_bounds(*first_bounds, *bare_bounds));
+
     optional<ModelSpriteBounds> previous_bounds {};
     size_t moved_steps {0};
 
@@ -1758,6 +1769,66 @@ TEST_CASE("ModelSpriteBoundsStayValidAcrossFinitePreviewRotations")
     REQUIRE(strong_roll_bounds);
     bool roll_matches_control_frame = strong_roll_bounds->Rect == control_first->Rect && strong_roll_bounds->RequiredFrameSize == control_first->RequiredFrameSize;
     CHECK_FALSE(roll_matches_control_frame);
+}
+
+TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
+{
+    constexpr string_view mesh_path {"Models/PreviewMount.fbx"};
+    constexpr string_view model_path {"Models/PreviewMount.fo3d"};
+    constexpr string_view description {"Model PreviewMount.fbx\nSeat Limb\nAnim 1 1 PreviewMount.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    model_resources.emplace_back(string {mesh_path}, mesh_blob);
+    model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+
+    auto make_model {[&factory, model_path]() {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        FO_VERIFY_AND_THROW(model, "Preview test model was not created", model_path);
+        auto owned {model.take_not_null()};
+
+        owned->StartMeshGeneration();
+        (void)owned->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze);
+        return owned;
+    }};
+
+    auto measure_view {[](ptr<ModelInstance> model) -> irect32 {
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        model->PoseSpriteFrame(false);
+        return model->GetViewRect();
+    }};
+
+    hstring seat {client->Hashes.to_hashed_string("Limb")};
+    hstring rider_name {client->Hashes.to_hashed_string(mesh_path)};
+    auto preview {make_model()};
+    irect32 bare_view {measure_view(preview.as_ptr())};
+    REQUIRE(bare_view.height > 0);
+
+    // The rider stands taller than the authored envelope of the mount, so only a combined view can reach its head
+    auto rider {preview->SetPreviewRider(rider_name, seat)};
+    REQUIRE(rider);
+    irect32 mounted_view {measure_view(preview.as_ptr())};
+    CHECK(mounted_view.y < bare_view.y);
+    CHECK(mounted_view.y + mounted_view.height >= bare_view.y + bare_view.height);
+    CHECK(mounted_view.x <= bare_view.x);
+    CHECK(mounted_view.x + mounted_view.width >= bare_view.x + bare_view.width);
+    CHECK(preview->SetPreviewRider(rider_name, seat) == rider);
+
+    // A rider mounted in the world leaves the view rectangle that anchors nameplates alone
+    auto world_model {make_model()};
+    (void)world_model->MountModel(rider_name, seat);
+    CHECK(measure_view(world_model.as_ptr()) == bare_view);
+
+    CHECK_FALSE(preview->SetPreviewRider({}, {}));
+    CHECK(measure_view(preview.as_ptr()) == bare_view);
 }
 #endif
 

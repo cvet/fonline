@@ -220,6 +220,16 @@ Canonical names, exact runtime names, and name/index bindings are independent of
 
 Static `.fo3d` instances evaluate empty Ozz track sets, sharing animated-instance canonical rest/procedural body/head transforms. Only direct raw models bypass Ozz and build parent-ordered world matrices through `ModelAnimation` validation helpers.
 
+Use `Game.DrawMountedCritter3d(...)` to preview a model with a rider. Supply the
+same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
+then a seat declared by the base model, a rider model, its state, action and
+layers. The rider follows the seat and its IK targets. Both models share one
+rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
+includes the seated rider above the idle silhouette of the base model.
+World nameplates retain their usual anchor. Repeated calls reuse the
+rider until the model or seat changes. A plain draw on the same instance
+clears the rider. An empty model name for the rider or a missing seat is an error.
+
 `Game.DrawCritter3d(...)` and `Game.GetDrawCritter3dBounds(...)` support GUI model layout. After a draw, the query returns two draw-anchor-relative rectangles, or `false` if no valid model sprite exists. `drawRect` covers the selected animation's full cycle/continuous facing range and projected shadow; `viewRect` is the stable logical model/layers rectangle for names and coarse picking. GUI previews fit/centre it; world overlays anchor to it without duplicating 3D projection or following atlas crops. The old custom evaluator/shared mutable matrix table are gone. Baked meshes require `LFMODMSH` schema-1 headers and only recursive hierarchy/bind/drawable mesh data. Clients consume exactly that payload, rejecting headerless, mismatched, truncated, or trailing data; no serialized TRS tail or legacy fallback remains. Only the baked Ozz rig supplies clip identity, duration, joint presence, and sampling.
 
 The nested LF archive hash detects corruption, not authenticity. Ozz deserialization trusts baked packs; deployments allowing attacker-rewritable packs must authenticate them before loading.

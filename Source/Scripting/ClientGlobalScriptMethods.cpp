@@ -1768,9 +1768,16 @@ FO_SCRIPT_API void Client_Game_DrawCritter2d(ptr<ClientEngine> client, hstring m
     }
 }
 
-// Draws a cached 3D critter instance using layers and optional position values x, y, rotations, scales, speed, normalized time, and scissor bounds; throws without 3D support
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color)
+struct CritterPreviewRider
+{
+    hstring Seat {};
+    hstring Model {};
+    CritterStateAnim State {};
+    CritterActionAnim Action {};
+    const_span<int32_t> Layers {};
+};
+
+static void DrawCritter3dPreview(ptr<ClientEngine> client, uint32_t instance, hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, const_span<int32_t> layers, const_span<float32_t> position, ucolor color, const CritterPreviewRider& rider)
 {
 #if FO_ENABLE_3D
     size_t instance_index {numeric_cast<size_t>(instance)};
@@ -1782,16 +1789,16 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
         client->DrawCritterModelFailedToLoad.resize(instance_index + 1);
     }
 
-    if (client->DrawCritterModelFailedToLoad[instance_index] && client->DrawCritterModelCrType[instance_index] == modelName) {
+    if (client->DrawCritterModelFailedToLoad[instance_index] && client->DrawCritterModelCrType[instance_index] == model_name) {
         return;
     }
 
     auto& model_spr {client->DrawCritterModel[instance_index]};
 
-    if (!model_spr || client->DrawCritterModelCrType[instance_index] != modelName) {
-        model_spr = client->ResMngr.LoadSprite(modelName, AtlasType::IfaceSprites).dyn_cast<ModelSprite>();
+    if (!model_spr || client->DrawCritterModelCrType[instance_index] != model_name) {
+        model_spr = client->ResMngr.LoadSprite(model_name, AtlasType::IfaceSprites).dyn_cast<ModelSprite>();
 
-        client->DrawCritterModelCrType[instance_index] = modelName;
+        client->DrawCritterModelCrType[instance_index] = model_name;
         client->DrawCritterModelFailedToLoad[instance_index] = false;
 
         if (!model_spr) {
@@ -1844,7 +1851,18 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
     model->SetRotation(rx * DEG_TO_RAD_FLOAT, ry * DEG_TO_RAD_FLOAT, rz * DEG_TO_RAD_FLOAT);
     model->SetScale(sx, sy, sz);
     model->SetSpeed(speed);
-    model->PlayAnim(stateAnim, actionAnim, client->DrawCritterModelLayers, ntime, ModelAnimFlags::NoSmooth);
+    model->PlayAnim(state_anim, action_anim, client->DrawCritterModelLayers, ntime, ModelAnimFlags::NoSmooth);
+
+    if (auto mounted {model->SetPreviewRider(rider.Model, rider.Seat)}) {
+        int32_t rider_layers[MODEL_LAYERS_COUNT] {};
+
+        for (size_t i {0}; i < rider.Layers.size() && i < MODEL_LAYERS_COUNT; i++) {
+            rider_layers[i] = rider.Layers[i];
+        }
+
+        mounted->SetSpeed(speed);
+        mounted->PlayAnim(rider.State, rider.Action, rider_layers, ntime, ModelAnimFlags::NoSmooth);
+    }
 
     if (count > 13) {
         int32_t max_height {iround<int32_t>(stb - stt) * 4 / 3};
@@ -1865,15 +1883,36 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
 #else
     ignore_unused(client);
     ignore_unused(instance);
-    ignore_unused(modelName);
-    ignore_unused(stateAnim);
-    ignore_unused(actionAnim);
+    ignore_unused(model_name);
+    ignore_unused(state_anim);
+    ignore_unused(action_anim);
     ignore_unused(layers);
     ignore_unused(position);
     ignore_unused(color);
+    ignore_unused(rider);
 
     throw NotEnabled3DException("3D submodule not enabled");
 #endif
+}
+
+// Draws a cached 3D critter instance using layers and optional position values x, y, rotations, scales, speed, normalized time, and scissor bounds; throws without 3D support
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color)
+{
+    DrawCritter3dPreview(client, instance, modelName, stateAnim, actionAnim, layers, position, color, {});
+}
+
+///@ ApiContract script.method.client.Game.DrawMountedCritter3d experimental Since=2026.1.246-dev
+// Draws a cached 3D preview with an independently posed rider on a declared seat. Uses the same placement and bounds as DrawCritter3d
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_DrawMountedCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color, hstring seatBone, hstring riderModelName, CritterStateAnim riderStateAnim, CritterActionAnim riderActionAnim, readonly_vector<int32_t> riderLayers)
+{
+    if (!seatBone || !riderModelName) {
+        throw GenericException("A mounted preview requires a seat and a rider model", seatBone, riderModelName);
+    }
+
+    CritterPreviewRider rider {seatBone, riderModelName, riderStateAnim, riderActionAnim, riderLayers};
+    DrawCritter3dPreview(client, instance, modelName, stateAnim, actionAnim, layers, position, color, rider);
 }
 
 // Returns positive draw and view bounds for a previously loaded 3D critter instance, false when unavailable, and throws without 3D support

@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-21
+## Current - 2026-12-22
 
 ### Added
 
@@ -32,6 +32,48 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 100`, because the client-only settings and methods change no network message, stored property or resource format.
 - `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
 - Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
+
+## 2026.1.246-dev - 2026-12-22
+
+### Added
+
+- `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
+
+### Fixed
+
+- A long pause could make an endless Effekseer emitter draw thousands of missed births together and exceed its sprite budget. After a gap longer than the one-second prewarm interval, these emitters now advance by one prewarm interval in frame steps.
+
+### Migration
+
+- Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing effects, attachments, seeds, saved data and network messages need no conversion. Finite effects still advance by the full frame duration. The elapsed time exposed by the particle facade still includes the whole pause.
+
+## 2026.1.245-dev - 2026-12-22
+
+### Fixed
+
+- OpenGL and OpenGL ES assign each linked sampler its baked texture unit. Indoor masks, scene backgrounds and extra model textures can now sample their own inputs. Model texture binding checks the slots used by the effect independently of the pass number.
+- Flat map sprites draw once within the flat stage, with fog interleaved by draw order. This removes a redundant draw that darkened translucent decals and obscured overlays submitted by `BeforeSprites`.
+- Map and light effects receive top-down world and screen coordinates even when the source render target is vertically flipped. The camera bases now include the flip and the full height of the padded target.
+
+### Migration
+
+No project migration is required. Existing sampler names, pass metadata and texture units are unchanged. Rebuild the renderer and check multi-texture effects that previously sampled the primary texture in every slot. No script, save, network or package format changed.
+
+## 2026.1.244-dev - 2026-12-22
+
+### Changed
+
+- CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.
+
+### Fixed
+
+- The exception-safety baseline re-accepts the five native scripting functions whose bodies now call `IsNativeScriptFieldRefType`; their levels are unchanged, so `native_safety_audit.py exception-safety --require-classified` and its baseline test pass again.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` walks test ports until one listens, like the other socket tests, instead of failing when its first port is already held (`Address already in use` on a wide-coordinates CI run).
+- `BuildTools/tests/test_docs_api.py` expects 2661 explicit contract symbols (2660 experimental) after `setting.common.Render.ModelDirectDraw` was removed, and `test_docs_description_translations.py` expects 5588 description entries for the same reason, and the exception-safety baseline re-accepts `NativeScriptHost::FindScriptFunc`, whose body gained the no-result lookup; its level stays Basic.
+
+### Migration
+
+- CI and audit-baseline changes only; projects need no migration.
 
 ## 2026.1.243-dev - 2026-12-21
 

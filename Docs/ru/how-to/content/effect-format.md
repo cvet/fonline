@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"1223120f40bde828feae537282a81c81917809cd0eff77e280cf41c64b7b0f17"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"45aea54e9b30857f58aca92bb9df755c9c7f572dc4f581c7041c4ea8e62c0ed3"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -325,7 +325,10 @@ uniform buffer-ами. Переназначенный модуль сохран�
 
 ## Текстуры, предоставляемые Engine
 
-Runtime распознаёт следующие имена sampler-ов:
+Движок распознаёт перечисленные ниже имена сэмплеров. При компоновке
+каждой программы OpenGL и OpenGL ES назначают текстурные блоки по
+метаданным запечённого прохода. Используйте указанные имена и для
+дополнительных текстур, включая маску помещений.
 
 | Sampler | Доступность | Producer |
 |---|---|---|
@@ -371,6 +374,10 @@ vec2 uv = Basis.xy + TexCoord * Basis.zw;
 ```
 
 `MapAnchorScreenPos` привязан к миру и не зависит от zoom.
+При вертикальном перевороте исходной текстуры у обоих базисов смещается
+начало отсчёта и меняется знак вертикального масштаба. В формулу и в выборку
+из текстуры передавайте исходные текстурные координаты. Координаты мира
+и экрана на всех платформах растут вниз.
 `ChunkScreenAnchor` привязан к экрану. Не сводите ни один из них к вычитанию:
 масштабные компоненты учитывают дополненные/разбитые на chunks render target-ы.
 

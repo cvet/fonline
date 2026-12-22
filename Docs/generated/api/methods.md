@@ -351,6 +351,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-drawcritter3d-2f31446190"></a>
 - [`symbol-script-method-client-game-drawcritter3d-2f31446190`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawcritter3d-2f31446190)
 
+<a id="symbol-script-method-client-game-drawmountedcritter3d-4003de0689"></a>
+- [`symbol-script-method-client-game-drawmountedcritter3d-4003de0689`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawmountedcritter3d-4003de0689)
+
 <a id="symbol-script-method-client-game-drawprimitive-b32e5884a9"></a>
 - [`symbol-script-method-client-game-drawprimitive-b32e5884a9`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawprimitive-b32e5884a9)
 

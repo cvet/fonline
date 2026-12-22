@@ -327,6 +327,12 @@ Before prewarming model-bone particles, the root model prepares its frame layout
 and poses the whole hierarchy. It then prewarms emitters on the root and its
 descendants. World-space particles keep the position they had at birth.
 
+When an Effekseer effect with an unbounded lifetime resumes after more than one
+second, the runtime advances its existing handle by one second in 60 frame steps
+at the current transform. This keeps missed emissions from appearing together
+on the first visible frame. Finite effects advance by the full interval.
+`ParticleSystem::GetElapsedTime()` still counts the entire interval.
+
 ## Integration
 
 `ParticleSpriteFactory` exposes all enabled runtime extensions to the generic

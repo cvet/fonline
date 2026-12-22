@@ -1698,6 +1698,30 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
     root->RequestRedraw();
 }
 
+auto ModelInstance::SetPreviewRider(hstring model_name, hstring seat_bone) -> nptr<ModelInstance>
+{
+    FO_TRACE_ZONE(Model);
+
+    _fitPreviewRider = static_cast<bool>(model_name);
+    auto it {std::ranges::find_if(_children, [](const unique_ptr<ModelInstance>& child) { return child->_mounted; })};
+
+    if (it != _children.end()) {
+        auto rider {it->as_ptr()};
+
+        if (rider->_mountSeat == seat_bone && rider->_modelInfo->_fileName == model_name.as_str()) {
+            return rider;
+        }
+
+        UnmountModel(rider);
+    }
+
+    if (!model_name) {
+        return nullptr;
+    }
+
+    return MountModel(model_name, seat_bone);
+}
+
 void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
 {
     for (size_t track_index {0}; track_index < track_inputs.size(); track_index++) {
@@ -2630,7 +2654,27 @@ void ModelInstance::RefreshConfigurationLayout()
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(*_configurationModelBounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
+
     ModelBounds3D view_bounds {SelectModelViewBounds(_modelInfo->_viewBounds, current_model_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, max_logical_frame)};
+
+    // Fit both logical silhouettes in the same model space after posing the seat. The full draw bounds
+    // reserve room for moving attachments and can dwarf the preview. World nameplates keep their usual anchor
+    if (_fitPreviewRider) {
+        optional<ModelBounds3D> combined {view_bounds};
+
+        for (const auto& child : _children) {
+            if (child->_mounted) {
+                mat44 seat_transform {glm::inverse(_parentMatrix) * child->_parentMatrix};
+
+                if (!IncludeTransformedModelBounds(combined, child->_modelInfo->_viewBounds, seat_transform)) {
+                    return;
+                }
+            }
+        }
+
+        view_bounds = *combined;
+    }
+
     optional<ModelSpriteLayout> view_layout {CalculateModelSpriteLayout(view_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
 
     if (!lighting_layout || !view_layout) {

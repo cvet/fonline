@@ -433,8 +433,9 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2673)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 19)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2674)
+        self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
         trigger_policy = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.property.Item.TriggerPolicy"
@@ -449,7 +450,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2672, "internal": 1},
+            {"experimental": 2673, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -473,6 +474,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         attachment_id = "script.method.client.Critter.GetAttachedCritterIds"
         mouse_grab_id = "script.method.client.Game.SetMouseGrab"
+        preview_id = "script.method.client.Game.DrawMountedCritter3d"
         manual_scroll_property_ids = {
             "script.property.Map.ManualScroll",
             "script.property.Map.ManualScrollSpeed",
@@ -496,7 +498,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {attachment_id, mouse_grab_id}))
+                            | move_destination_ids | departed_map_ids | {attachment_id, mouse_grab_id, preview_id}))
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
@@ -509,6 +511,14 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
                             for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids))
+        preview = next(symbol for symbol in experimental_symbols if symbol["id"] == preview_id)
+        self.assertEqual(preview["since"], "2026.1.246-dev")
+        self.assertEqual(preview["runtime_sides"], ["client", "mapper"])
+        self.assertEqual(preview["contract"]["selector"], preview_id)
+        self.assertEqual(preview["signature"],
+                         "void Game.DrawMountedCritter3d(uint32 instance, hstring modelName, CritterStateAnim stateAnim, "
+                         "CritterActionAnim actionAnim, int32[] layers, float32[] position, ucolor color, hstring seatBone, "
+                         "hstring riderModelName, CritterStateAnim riderStateAnim, CritterActionAnim riderActionAnim, int32[] riderLayers)")
         attachment_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == attachment_id)
         self.assertEqual(attachment_symbol["since"], "2026.1.120-dev")
         self.assertEqual(attachment_symbol["signature"], "ident[] Critter.GetAttachedCritterIds()")
@@ -535,7 +545,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, mouse_grab_id}))
+                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, mouse_grab_id, preview_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(
