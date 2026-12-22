@@ -22,6 +22,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 5, and `MigrationRule Version 0 0 101` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
 
+## 2026.1.246-dev - 2026-12-22
+
+### Added
+
+- `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
+
+### Fixed
+
+- A long pause could make an endless Effekseer emitter draw thousands of missed births together and exceed its sprite budget. After a gap longer than the one-second prewarm interval, these emitters now advance by one prewarm interval in frame steps.
+
+### Migration
+
+- Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing effects, attachments, seeds, saved data and network messages need no conversion. Finite effects still advance by the full frame duration. The elapsed time exposed by the particle facade still includes the whole pause.
+
 ## 2026.1.245-dev - 2026-12-22
 
 ### Fixed

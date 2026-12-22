@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2699,
-      "inventory_sha256": "381c5edb4d0796308cbbf266f2638895ee6ff16f499aa64d84c78b760eac088c",
+      "symbol_count": 2700,
+      "inventory_sha256": "819e05b884247a66bd61fb62235b4873a1dda6b7226de36740e52837b2fa8d93",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -69,13 +69,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2699,
+    "symbol_count": 2700,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 60,
       "enum-value": 713,
       "event": 114,
-      "method": 1110,
+      "method": 1111,
       "migration-rule": 26,
       "property": 127,
       "ref-field": 43,
@@ -86,17 +86,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2698,
+      "experimental": 2699,
       "internal": 1
     },
-    "explicit_contract_declaration_count": 18,
-    "explicit_contract_symbol_count": 2699,
+    "explicit_contract_declaration_count": 19,
+    "explicit_contract_symbol_count": 2700,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2698,
+      "experimental": 2699,
       "internal": 1
     },
-    "described_symbol_count": 2699,
+    "described_symbol_count": 2700,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 45,
@@ -38272,7 +38272,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1921
+        "line": 1960
       },
       "contract": {
         "explicit": true,
@@ -38322,7 +38322,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2267
+        "line": 2306
       },
       "contract": {
         "explicit": true,
@@ -38362,7 +38362,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2374
+        "line": 2413
       },
       "contract": {
         "explicit": true,
@@ -38417,7 +38417,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2350
+        "line": 2389
       },
       "contract": {
         "explicit": true,
@@ -38472,7 +38472,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2362
+        "line": 2401
       },
       "contract": {
         "explicit": true,
@@ -38527,7 +38527,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2398
+        "line": 2437
       },
       "contract": {
         "explicit": true,
@@ -38575,7 +38575,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2422
+        "line": 2461
       },
       "contract": {
         "explicit": true,
@@ -38615,7 +38615,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2386
+        "line": 2425
       },
       "contract": {
         "explicit": true,
@@ -38663,7 +38663,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2314
+        "line": 2353
       },
       "contract": {
         "explicit": true,
@@ -38718,7 +38718,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2326
+        "line": 2365
       },
       "contract": {
         "explicit": true,
@@ -38773,7 +38773,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2302
+        "line": 2341
       },
       "contract": {
         "explicit": true,
@@ -38828,7 +38828,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2279
+        "line": 2318
       },
       "contract": {
         "explicit": true,
@@ -38890,7 +38890,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2338
+        "line": 2377
       },
       "contract": {
         "explicit": true,
@@ -38952,7 +38952,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2410
+        "line": 2449
       },
       "contract": {
         "explicit": true,
@@ -39163,7 +39163,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2061
+        "line": 2100
       },
       "contract": {
         "explicit": true,
@@ -39211,7 +39211,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2217
+        "line": 2256
       },
       "contract": {
         "explicit": true,
@@ -39356,7 +39356,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2202
+        "line": 2241
       },
       "contract": {
         "explicit": true,
@@ -39396,7 +39396,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2233
+        "line": 2272
       },
       "contract": {
         "explicit": true,
@@ -39744,7 +39744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2240
+        "line": 2279
       },
       "contract": {
         "explicit": true,
@@ -39902,7 +39902,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1742
+        "line": 1869
       },
       "contract": {
         "explicit": true,
@@ -39967,6 +39967,131 @@
         {
           "name": "color",
           "type": "ucolor",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.client.Game.DrawMountedCritter3d",
+      "family_id": "script.method.client.Game.DrawMountedCritter3d",
+      "kind": "method",
+      "name": "DrawMountedCritter3d",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.DrawMountedCritter3d(uint32 instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, int32[] layers, float32[] position, ucolor color, hstring seatBone, hstring riderModelName, CritterStateAnim riderStateAnim, CritterActionAnim riderActionAnim, int32[] riderLayers)",
+      "description": "Draws a cached 3D preview with an independently posed rider on a declared seat. Uses the same placement and bounds as DrawCritter3d",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2026.1.246-dev",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+        "line": 1877
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "script.method.client.Game.DrawMountedCritter3d",
+        "source": {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "line": 1875
+        },
+        "notes": ""
+      },
+      "declared_target": "client",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "instance",
+          "type": "uint32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "modelName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "stateAnim",
+          "type": "CritterStateAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "actionAnim",
+          "type": "CritterActionAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "layers",
+          "type": "int32[]",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "position",
+          "type": "float32[]",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "color",
+          "type": "ucolor",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "seatBone",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "riderModelName",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "riderStateAnim",
+          "type": "CritterStateAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "riderActionAnim",
+          "type": "CritterActionAnim",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "riderLayers",
+          "type": "int32[]",
           "nullable": false,
           "by_reference": false,
           "default": null
@@ -40667,7 +40792,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2224
+        "line": 2263
       },
       "contract": {
         "explicit": true,
@@ -40755,7 +40880,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2126
+        "line": 2165
       },
       "contract": {
         "explicit": true,
@@ -40803,7 +40928,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2140
+        "line": 2179
       },
       "contract": {
         "explicit": true,
@@ -42129,7 +42254,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1850
+        "line": 1889
       },
       "contract": {
         "explicit": true,
@@ -43342,7 +43467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2147
+        "line": 2186
       },
       "contract": {
         "explicit": true,
@@ -44557,7 +44682,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1895
+        "line": 1934
       },
       "contract": {
         "explicit": true,
@@ -44645,7 +44770,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2019
+        "line": 2058
       },
       "contract": {
         "explicit": true,
@@ -44749,7 +44874,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1974
+        "line": 2013
       },
       "contract": {
         "explicit": true,
@@ -44811,7 +44936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1991
+        "line": 2030
       },
       "contract": {
         "explicit": true,
@@ -44901,7 +45026,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1964
+        "line": 2003
       },
       "contract": {
         "explicit": true,
@@ -44997,7 +45122,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 1888
+        "line": 1927
       },
       "contract": {
         "explicit": true,
@@ -45092,7 +45217,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2154
+        "line": 2193
       },
       "contract": {
         "explicit": true,
@@ -45264,7 +45389,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2038
+        "line": 2077
       },
       "contract": {
         "explicit": true,
@@ -45312,7 +45437,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2078
+        "line": 2117
       },
       "contract": {
         "explicit": true,
@@ -45457,7 +45582,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2113
+        "line": 2152
       },
       "contract": {
         "explicit": true,
@@ -45519,7 +45644,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2106
+        "line": 2145
       },
       "contract": {
         "explicit": true,
@@ -45574,7 +45699,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2133
+        "line": 2172
       },
       "contract": {
         "explicit": true,
@@ -45843,7 +45968,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2194
+        "line": 2233
       },
       "contract": {
         "explicit": true,
@@ -45891,14 +46016,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2210
+        "line": 2249
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.client.Game.SetMouseGrab",
         "source": {
           "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-          "line": 2208
+          "line": 2247
         },
         "notes": ""
       },
@@ -45939,7 +46064,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2187
+        "line": 2226
       },
       "contract": {
         "explicit": true,
@@ -46207,7 +46332,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2247
+        "line": 2286
       },
       "contract": {
         "explicit": true,
@@ -46358,7 +46483,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2174
+        "line": 2213
       },
       "contract": {
         "explicit": true,
@@ -46406,7 +46531,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "line": 2161
+        "line": 2200
       },
       "contract": {
         "explicit": true,
