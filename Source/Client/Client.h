@@ -38,6 +38,9 @@
 FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(ResourcesOutdatedException);
+#if FO_HAVE_AGENT_CLIENT
+FO_DECLARE_EXCEPTION(SceneAppearanceException);
+#endif
 
 struct VideoPlaybackResources
 {
@@ -359,6 +362,12 @@ public:
     bool MouseGrabRequested {};
 
     bool CanDrawInScripts {};
+
+#if FO_HAVE_AGENT_CLIENT
+    // Applies project-selected public visuals to detached properties before the offline view creates the actor
+    using SceneEquipment = pair<CritterItemSlot, ptr<const ProtoItem>>;
+    function<void(ptr<ClientEngine>, Properties&, const_span<SceneEquipment>, const vector<int32_t>&, string_view)> ApplySceneAppearance {};
+#endif
 
     vector<nptr<RenderEffect>> OffscreenEffects {};
     vector<ptr<RenderTarget>> OffscreenSurfaces {};

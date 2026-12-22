@@ -142,6 +142,20 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     REQUIRE(scale);
     options.CritterVisuals.emplace_back(scale.as_ptr());
 
+    options.SelectCritterAppearance = [](ptr<const Critter> subject, const MapSceneCritter& actor) {
+        MapSceneAppearance appearance {};
+
+        if (!actor.Visuals.empty() && actor.Visuals.front() == subject->GetScaleFactor()) {
+            appearance.Layers.emplace_back(actor.Visuals.front());
+        }
+
+        if (!actor.Equipment.empty()) {
+            appearance.Style = actor.Equipment.front().Proto;
+        }
+
+        return appearance;
+    };
+
     // A compact selection stays in the actor. Longer selections must still retain every value
     MapSceneOptions selection {};
     selection.CritterVisuals.assign(24, scale.as_ptr());
@@ -175,6 +189,8 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     REQUIRE(minimal.Critters.size() == 1);
     CHECK(minimal.Critters.front().Equipment.empty());
     CHECK(minimal.Critters.front().Visuals.empty());
+    CHECK(minimal.Critters.front().Appearance.Layers.empty());
+    CHECK_FALSE(minimal.Critters.front().Appearance.Style);
 
     item->SetHidden(true);
     observer.RecordBoundary(map, MapSceneMoment::Final);
@@ -201,6 +217,13 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK(frames[1].Critters.front().Equipment.front().Slot == 1);
     CHECK(frames[1].Critters.front().Equipment.front().Proto == item_pid);
     CHECK(frames[2].Critters.front().Equipment.empty());
+
+    // A selected style sees only the public slot. Later property and visibility changes cannot alter a stored appearance
+    CHECK(frames[0].Critters.front().Appearance.Layers == vector<int32_t> {1100});
+    CHECK_FALSE(frames[0].Critters.front().Appearance.Style);
+    CHECK(frames[1].Critters.front().Appearance.Layers == vector<int32_t> {1200});
+    CHECK(frames[1].Critters.front().Appearance.Style == item_pid);
+    CHECK_FALSE(frames[2].Critters.front().Appearance.Style);
 }
 
 TEST_CASE("MapScenePassTimingSeparatesLateStartsFromBusyMaps")

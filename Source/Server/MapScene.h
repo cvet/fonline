@@ -13,6 +13,7 @@ class Critter;
 class Item;
 class Map;
 class Property;
+struct MapSceneCritter;
 
 enum class MapSceneMoment : uint8_t
 {
@@ -27,6 +28,12 @@ enum class MapSceneItemPose : uint8_t
     Default,
     FirstFrame,
     LastFrame,
+};
+
+struct MapSceneAppearance
+{
+    vector<int32_t> Layers {};
+    hstring Style {};
 };
 
 struct MapSceneOptions
@@ -45,6 +52,8 @@ struct MapSceneOptions
     bool SampleBeforeScriptRelease {};
     // Keep a bounded trace of completed sampling cycles for shutdown diagnostics
     bool TracePassTimings {};
+    // Called under map cover after filtering equipment. Read only public presentation data, without waiting or retaining entities
+    function<MapSceneAppearance(ptr<const Critter>, const MapSceneCritter&)> SelectCritterAppearance {};
 };
 
 struct MapSceneEquipment
@@ -70,6 +79,7 @@ struct MapSceneCritter
     bool Blocked {true};
     vector<MapSceneEquipment> Equipment {};
     small_vector<int32_t, 24> Visuals {};
+    MapSceneAppearance Appearance {};
 };
 
 struct MapSceneItem

@@ -2231,10 +2231,10 @@ Symbol ID: <code>script.ref-type.client.VideoPlayback</code><br>
 Runtime: client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: <code>RefCounted</code>, <code>Export</code>, <code>=</code>, <code>Stopped</code><br>
-Source: [Source/Client/Client.h:49](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L49)
+Source: [Source/Client/Client.h:52](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L52)
 
 Script-owned controller for a video clip and render texture created by Game.CreateVideoPlayback and advanced by Game.DrawVideoPlayback
 
 | Kind | Member | Symbol ID | Member contract | API contract | Source | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| ref-field | <code>bool VideoPlayback.Stopped</code> | <a id="symbol-script-ref-field-client-videoplayback-stopped-941befb4f8"></a><code>script.ref-field.client.VideoPlayback.Stopped</code> | mutable | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/Client.h:49](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L49) | Becomes true after DrawVideoPlayback observes that the underlying clip has stopped and releases its playback resources |
+| ref-field | <code>bool VideoPlayback.Stopped</code> | <a id="symbol-script-ref-field-client-videoplayback-stopped-941befb4f8"></a><code>script.ref-field.client.VideoPlayback.Stopped</code> | mutable | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/Client.h:52](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L52) | Becomes true after DrawVideoPlayback observes that the underlying clip has stopped and releases its playback resources |

@@ -90,6 +90,10 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
                 }
             }
         }
+
+        if (options.SelectCritterAppearance) {
+            actor.Appearance = options.SelectCritterAppearance(cr, actor);
+        }
     }
 
     const_span<ptr<Item>> items {map->GetItems()};

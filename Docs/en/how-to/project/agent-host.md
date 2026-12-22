@@ -191,6 +191,16 @@ number per capture. The detached view is destroyed before the call completes.
   Use the project's `CritterStateAnim` number for `state` (zero lets the project select
   it) and a nonzero `CritterActionAnim` number for `action`. This takes priority over
   the movement pose. Unknown enum values fail the call.
+- A project can set `ClientEngine::ApplySceneAppearance` during client initialization.
+  The handler receives a detached copy of the properties after `traits` and a list
+  of resolved equipment slots and prototypes before the critter enters the view.
+  Use only public presentation properties. Reject incompatible input with
+  `SceneAppearanceException` to return a failed operation without stopping the client.
+  Optional `visualLayers` contains exactly `MODEL_LAYERS_COUNT` integers from 0 to
+  65535. Optional `visualStyle` is a nonempty string of up to 128 bytes. Missing
+  fields arrive as an empty vector or string. Validate combinations and style
+  names against project content. The tool rejects either field without a handler.
+  When using these fields, require `sampledAppearance: true` in the response.
 - A critter's `equipment` array contains `slot` and `proto` pairs. Its `traits` object
   maps public synchronized or immutable common enum and boolean property names to
   integers (0 or 1 for booleans). Send only the data authorized for the picture.

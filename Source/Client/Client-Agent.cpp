@@ -155,40 +155,49 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
             nlohmann::json args {};
             args = nlohmann::json::parse(call.ArgumentsJson);
             int32_t frame {SceneInteger(args.at("frame"), 0, 999999)};
-            auto scene {CreateScene(this, args.at("scene"))};
-            auto release_scene {scope_exit([&]() noexcept { safe_call([&] { scene->DestroySelf(); }); })};
 
-            // Draw and read back in the same main-loop call, before the next interface pass can replace the frame
-            auto abort_on_fail {scope_fail([this]() noexcept {
-                SprMngr.AbortScene();
+            try {
+                auto scene {CreateScene(this, args.at("scene"))};
+                auto release_scene {scope_exit([&]() noexcept { safe_call([&] { scene->DestroySelf(); }); })};
+
+                // Draw and read back in the same main-loop call, before the next interface pass can replace the frame
+                auto abort_on_fail {scope_fail([this]() noexcept {
+                    SprMngr.AbortScene();
+                    ReleaseAbandonedOffscreenSurfaces();
+                })};
+
+                EffectMngr.UpdateEffects(GameTime);
+                SprMngr.BeginScene();
+                CanDrawInScripts = true;
+                auto restore_draw_scope {scope_exit([this]() noexcept { CanDrawInScripts = false; })};
+
+                scene->DrawMap();
                 ReleaseAbandonedOffscreenSurfaces();
-            })};
+                SprMngr.EndScene();
+                abort_on_fail.release();
 
-            EffectMngr.UpdateEffects(GameTime);
-            SprMngr.BeginScene();
-            CanDrawInScripts = true;
-            auto restore_draw_scope {scope_exit([this]() noexcept { CanDrawInScripts = false; })};
+                isize32 size {};
+                vector<ucolor> pixels {CaptureScreen(0, size)};
+                string path {fs::make_writable_path(Settings->Common.UserWritablePath, strex("scene-{}.png", frame).str())};
+                ImageWriter::WritePng(path, size, pixels);
 
-            scene->DrawMap();
-            ReleaseAbandonedOffscreenSurfaces();
-            SprMngr.EndScene();
-            abort_on_fail.release();
+                nlohmann::json result {{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}};
 
-            isize32 size {};
-            vector<ucolor> pixels {CaptureScreen(0, size)};
-            string path {fs::make_writable_path(Settings->Common.UserWritablePath, strex("scene-{}.png", frame).str())};
-            ImageWriter::WritePng(path, size, pixels);
+                for (const auto& row : args.at("scene").at("critters")) {
+                    if (row.contains("moveDir")) {
+                        result["sampledMoveDir"] = true;
+                    }
 
-            nlohmann::json result {{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}};
-
-            for (const auto& row : args.at("scene").at("critters")) {
-                if (row.contains("moveDir")) {
-                    result["sampledMoveDir"] = true;
-                    break;
+                    if (row.contains("visualLayers") || row.contains("visualStyle")) {
+                        result["sampledAppearance"] = true;
+                    }
                 }
-            }
 
-            return MakeSuccess(result);
+                return MakeSuccess(result);
+            }
+            catch (const SceneAppearanceException& ex) {
+                return MakeFailure(ex.what());
+            }
         });
     }
 
@@ -467,16 +476,63 @@ static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const 
         }
     }
 
-    mpos hex {SceneHex(row.at("hex"), scene->GetSize())};
-    mdir dir {SceneInteger(row.at("dir"), 0, 359)};
-    actor.SetDir(dir);
-    auto cr {scene->AddMapperCritter(proto->GetProtoId(), hex, dir, make_nptr(&props))};
+    small_vector<ClientEngine::SceneEquipment, 4> equipment {};
 
     for (const auto& item : row.at("equipment")) {
         auto equipped {client->GetProtoItem(client->Hashes.to_hashed_string(item.at("proto").get<string>()))};
         FO_VERIFY_AND_THROW(equipped, "Unknown equipped item prototype");
 
         auto slot {static_cast<CritterItemSlot>(SceneInteger(item.at("slot"), 1, 255))};
+        equipment.emplace_back(slot, equipped.as_ptr());
+    }
+
+    if (row.contains("visualLayers") || row.contains("visualStyle")) {
+        if (!client->ApplySceneAppearance) {
+            throw SceneAppearanceException("Scene appearance is not configured");
+        }
+
+        vector<int32_t> layers {};
+        string style {};
+
+        if (row.contains("visualLayers")) {
+            const auto& values {row.at("visualLayers")};
+            if (!values.is_array() || values.size() != MODEL_LAYERS_COUNT) {
+                throw SceneAppearanceException("Invalid scene model layer count");
+            }
+
+            layers.reserve(values.size());
+
+            for (const auto& value : values) {
+                if (!value.is_number_integer() || value < 0 || value > 65535) {
+                    throw SceneAppearanceException("Invalid scene model layer");
+                }
+
+                layers.emplace_back(value.get<int32_t>());
+            }
+        }
+
+        if (row.contains("visualStyle")) {
+            const auto& value {row.at("visualStyle")};
+            if (!value.is_string()) {
+                throw SceneAppearanceException("Expected a scene style name");
+            }
+
+            style = value.get<string>();
+
+            if (style.empty() || style.size() > 128) {
+                throw SceneAppearanceException("Invalid scene style name length");
+            }
+        }
+
+        client->ApplySceneAppearance(client, props, equipment, layers, style);
+    }
+
+    mpos hex {SceneHex(row.at("hex"), scene->GetSize())};
+    mdir dir {SceneInteger(row.at("dir"), 0, 359)};
+    actor.SetDir(dir);
+    auto cr {scene->AddMapperCritter(proto->GetProtoId(), hex, dir, make_nptr(&props))};
+
+    for (const auto& [slot, equipped] : equipment) {
         cr->AddMapperInvItem(scene->GenTempEntityId(), equipped, slot, nullptr);
     }
 
