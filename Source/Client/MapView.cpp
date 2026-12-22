@@ -3065,7 +3065,7 @@ void MapView::DrawSpritesWithFog(const irect32& draw_area)
         }
     }};
 
-    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites.
+    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites
     _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
 
