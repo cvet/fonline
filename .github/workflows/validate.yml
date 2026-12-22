@@ -574,13 +574,17 @@ jobs:
       fail-fast: false
       matrix:
         sanitizer: [address, undefined, thread, memory]
+        include:
+        # Under TSan one unit-test process grows to the whole hosted-runner memory and memory_limit_mb does not
+        # bound it, so the run is split into shards that each start a fresh process; every test still runs
+        - sanitizer: thread
+          test_shards: 4
     env:
       ASAN_OPTIONS: detect_leaks=1
       MSAN_OPTIONS: halt_on_error=1:abort_on_error=1:symbolize=1:print_stacktrace=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-      # The unit-test process grows to the whole hosted-runner memory under TSan; a flush of its shadow memory keeps it
-      # alive without dropping any check
-      TSAN_OPTIONS: halt_on_error=1:memory_limit_mb=10240
+      TSAN_OPTIONS: halt_on_error=1
+      FO_TEST_SHARD_COUNT: ${{matrix.test_shards}}
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh linux-packages

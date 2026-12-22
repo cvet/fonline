@@ -868,7 +868,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
         opengl_effect->Program[pass] = program;
 
-        // GLSL 330 and ES 300 link every sampler to unit zero. Assign the other units once per program.
+        // GLSL 330 and ES 300 link every sampler to unit zero. Assign the other units once per program
         auto bind_sampler {[&](const char* uniform_name, int32_t unit) {
             if (unit <= 0) {
                 return;

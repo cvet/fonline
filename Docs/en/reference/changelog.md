@@ -14,6 +14,26 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-22
 
+### Changed
+
+- `BuildTools/cmake/RunTestExecutable.cmake` reads a positive `FO_TEST_SHARD_COUNT` environment variable and runs that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with a `<target>-<config>-shard<index>.log`; every shard must exit with 0 and print a Catch2 summary. Without the variable the runner behaves as before.
+- CI: the thread-sanitizer leg of `validate.yml` runs the unit tests in four such shards and drops `memory_limit_mb` from `TSAN_OPTIONS`. With the limit set to 10 GB the single unit-test process still grew to 14.9 GB of the hosted runner's 15.7 GB, so the limit did not bound it and the runner was lost again; each shard now starts a fresh process, and no test is dropped.
+- The client map takes every whole `Hex.ScrollFixedDt` step a frame covers, up to ten, instead of one step per frame. Below 100 FPS manual scrolling, automatic scrolling and zoom used to run slower than their configured speeds: at 60 FPS they reached 60% of them, at 25 FPS a quarter. Steps of automatic scrolling and zoom compound, so one long frame eases exactly as far as the same time split into short ones. A non-positive `Hex.ScrollFixedDt` is now an error.
+
+### Fixed
+
+- `Map.MoveScreenToHex` puts the visual center of the hex in the middle of the view at every speed, window size and zoom. The view origin used to be rounded to a whole hex and the half-hex bias was missing, so the view stopped up to two hexes away, at a distance that depended on the window size.
+- Zero-speed `Map.MoveScreenToHex` (`MapView::InstantScrollTo`) no longer keeps the previous offset inside a hex, and an unfinished automatic scroll no longer moves the view after the jump. An extra scroll offset, such as a screen shake, is still preserved for its owner to remove.
+- `MapView::ScrollToHex` adds the critter `HexOffset` instead of subtracting it, so the view stops at the critter rather than on the opposite side of its hex. The unused `MapView::GetCenterRawHex` is removed.
+- Two new comments in `MapView.cpp` and `Rendering-OpenGL.cpp` drop the final period of their concluding sentence, so `check_native_source_layout.py --comments` and its baseline test pass again.
+
+### Migration
+
+- A project that wants sharded unit-test runs sets `FO_TEST_SHARD_COUNT` in the environment of the `RunUnitTests` build.
+- Scroll and zoom speeds tuned on a client that runs below 100 FPS now feel faster, because the configured values apply in full. Lower `Hex.ScrollSpeed`, `Hex.ZoomSpeed` or the speeds passed from scripts if the old pace was intended. No script signature, save, network or package format changed.
+
+## 2026.1.246-dev - 2026-12-22
+
 ### Added
 
 - `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
