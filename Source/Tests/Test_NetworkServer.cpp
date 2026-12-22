@@ -962,12 +962,29 @@ TEST_CASE("NetworkServerAsioShutdownDisconnectsAcceptedConnections")
     REQUIRE(net_sockets::startup());
 
     auto settings {MakeServerNetworkSettings()};
-    uint16_t port {TestServerPort.fetch_add(1)};
-    BakerTests::OverrideSetting(settings.Network.ServerPort, port);
-
     std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
     auto accepted_connection_future {accepted_connection_promise.get_future()};
-    unique_ptr<NetworkServer> server {NetworkServer::StartAsioServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+
+    // A port another process or an outgoing socket happens to hold is skipped instead of failing the shutdown check
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+    string startup_error {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestServerPort.fetch_add(1);
+        BakerTests::OverrideSetting(settings.Network.ServerPort, port);
+
+        try {
+            server = NetworkServer::StartAsioServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); });
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+
     bool server_shutdown {false};
     auto shutdown {scope_exit([&server, &server_shutdown]() noexcept {
         if (!server_shutdown) {

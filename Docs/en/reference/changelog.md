@@ -12,9 +12,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-21
+## Current - 2026-12-22
 
-Merge the preserved local engine history with the upstream 2026.1.243-dev update.
+Merge the preserved local engine history with the upstream 2026.1.245-dev update.
 
 ### Added
 
@@ -74,6 +74,35 @@ Merge the preserved local engine history with the upstream 2026.1.243-dev update
 - From the local base of this integration (the local `2026.1.233-dev`, distinct from the published `2026.1.233-dev` record), apply the published 2026.1.233-dev record: regenerate both script backends and rebuild the server before using `Critter.LeaveOffMapGroup()`. The combined runtime marker stays `0.0.99`, above the published `0.0.98`, and no stored data changes.
 - From the local base of this integration (the local `2026.1.234-dev`, distinct from the published `2026.1.234-dev` record), apply the published 2026.1.234-dev through 2026.1.236-dev records and the published Unreleased notes in order. The optional Native scripting backend stays disabled unless a project enables `FO_NATIVE_SCRIPTING`, but every main config that initializes all Engine settings adds the `NativeScript.*` settings, and the removed visibility engine hooks move into `ServerEngine::Hooks` as those notes require. The combined runtime marker stays `0.0.99`, above the published `0.0.98`; rebuild every native role, regenerate both script backends and rebake matching assemblies and resources together.
 - From the local base of this integration (the local `2026.1.237-dev`, distinct from the published `2026.1.237-dev` record), apply the published 2026.1.237-dev through 2026.1.243-dev records in order. `Render.ModelDirectDraw` is removed, so delete it from every configuration before loading; regenerate both script backends, rebuild every native role and rebake matching assemblies and resources together. The published 2026.1.238-dev advanced its runtime marker to `0.0.99` and the published 2026.1.243-dev to `0.0.100`, values the preserved local history had already used, so the combined marker advances to `0.0.101` and neither build reuses the other's value; no stored data changes. The published 2026.1.243-dev `AddCritter` layout (attached flag, master ID, attached-ID list) is the layout the local history already sent, so the merged server and client keep it unchanged.
+- From the local base of this integration (the local `2026.1.244-dev`, distinct from the published `2026.1.244-dev` record), apply the published 2026.1.244-dev and 2026.1.245-dev records in order: rebuild the client renderer and rebake effects. No contract, stored data or runtime marker changes; the combined marker stays `0.0.101`.
+
+## 2026.1.245-dev - 2026-12-22
+
+### Fixed
+
+- OpenGL and OpenGL ES assign each linked sampler its baked texture unit. Indoor masks, scene backgrounds and extra model textures can now sample their own inputs. Model texture binding checks the slots used by the effect independently of the pass number.
+- Flat map sprites draw once within the flat stage, with fog interleaved by draw order. This removes a redundant draw that darkened translucent decals and obscured overlays submitted by `BeforeSprites`.
+- Map and light effects receive top-down world and screen coordinates even when the source render target is vertically flipped. The camera bases now include the flip and the full height of the padded target.
+
+### Migration
+
+No project migration is required. Existing sampler names, pass metadata and texture units are unchanged. Rebuild the renderer and check multi-texture effects that previously sampled the primary texture in every slot. No script, save, network or package format changed.
+
+## 2026.1.244-dev - 2026-12-22
+
+### Changed
+
+- CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.
+
+### Fixed
+
+- The exception-safety baseline re-accepts the five native scripting functions whose bodies now call `IsNativeScriptFieldRefType`; their levels are unchanged, so `native_safety_audit.py exception-safety --require-classified` and its baseline test pass again.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` walks test ports until one listens, like the other socket tests, instead of failing when its first port is already held (`Address already in use` on a wide-coordinates CI run).
+- `BuildTools/tests/test_docs_api.py` expects 2661 explicit contract symbols (2660 experimental) after `setting.common.Render.ModelDirectDraw` was removed, and `test_docs_description_translations.py` expects 5588 description entries for the same reason, and the exception-safety baseline re-accepts `NativeScriptHost::FindScriptFunc`, whose body gained the no-result lookup; its level stays Basic.
+
+### Migration
+
+- CI and audit-baseline changes only; projects need no migration.
 
 ## 2026.1.243-dev - 2026-12-21
 

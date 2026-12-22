@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"f55d43fa0c8fab8390805bf8e35ed62003e48932704416296d20f843f11bc154"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"094144728ae8ca3b111d867b996ad844ad0afa447c88da55055b3056114367f8"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1514,6 +1514,13 @@ sprite, который сортируется, освещается и учас�
 нарисованной в этом месте.
 
 ### Полосы земли плоских спрайтов
+
+Диапазон от `AfterLight` до `FlatEnd` рисуется один раз между
+`BeforeFlatSprites` и `AfterFlatSprites`. На каждой границе порядка
+отрисовки слой тумана следует за спрайтами до этой границы включительно.
+Полосы динамических предметов рисуются позже, на этапе обычных спрайтов.
+Чтобы сохранить порядок перекрытия, эффект такого предмета должен
+окрашивать сам спрайт.
 
 Плоское существо (`DrawFlatten`, обычно труп) и плоский динамический предмет
 (`DrawFlatten` без `Static`, например добыча на земле) лежат на земле. Если
