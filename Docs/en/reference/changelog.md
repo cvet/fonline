@@ -28,6 +28,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
 - `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
 - Rounding a floating-point value to an integer (`iround`) no longer calls the C library, the browser build reads its clock without 64-bit conversions, and a model recomputes the joints of an animation track only when the track changes its animation. Vector map drawing and animated critters take less processor time in the browser.
+- The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
 - The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
 - An immediate camera jump to a hex lands where a smooth scroll to that hex ends and replaces an unfinished one. The view used to keep the part of a hex left by the earlier scroll and could stop up to two hexes away.
 

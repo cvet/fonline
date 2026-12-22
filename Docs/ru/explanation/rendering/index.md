@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"1015bdea78931393affcd646f6c84dc4a82994fed5a2d56978fbd4595295009c"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"f813a7391493cf55ce5fe46d8fd5a11df6b931853cb237884ae281f3b2343389"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -699,6 +699,8 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 - загружает vertex/fragment shader через effect loader;
 - сообщает `IsRenderTargetFlipped() == true`;
 - укладывает требуемые shader uniform blocks в один bump-allocated UBO, zero-initializes отсутствующие blocks, делает один `glBufferSubData` и связывает ranges через `glBindBufferRange`;
+- в Web даёт каждому draw собственный маленький uniform buffer из пула, который `Present()` начинает заново. Браузер может копировать uniform buffer целиком для каждого draw после его обновления (так делает Chrome на Windows), и с общим буфером в мегабайты частоту кадров ограничивает GPU process;
+- в Web проверяет ошибки GL раз в 60 вызовов `Present()`, а с `Render.RenderDebug` — на каждом. `getError` останавливает страницу, пока браузер не выполнит кадр, а GL хранит ошибку до чтения, поэтому клиент по-прежнему останавливается на ней, самое большее на 60 кадров позже;
 - пропускает redundant `SetRenderTarget` для уже применённого target; cache invalidates при resize/destruction, а texture creation восстанавливает текущий framebuffer.
 
 OpenGL — основной путь WebAssembly/WebGL; изменения проверяются по
