@@ -1356,9 +1356,9 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_events.find("result = (int)EventResult.StopChain;") == string::npos);
 
     // An entity argument rides the event frame as a pointer slot: the adapter wraps it, Fire writes the wrapper's pointer
-    CHECK(server_events.find("Critter __a0 = global::FOnline.Native.WrapEntityNotNull<Critter>((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)));") != string::npos);
+    CHECK(server_events.find("Critter __a0 = global::FOnline.Native.WrapEntityNotNull<Critter>(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)));") != string::npos);
     CHECK(server_events.find("int __a1 = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<int>(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 8));") != string::npos);
-    CHECK(server_events.find("global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[0], (long)other.EntityPtr);") != string::npos);
+    CHECK(server_events.find("global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[0], global::FOnline.Native.MakeHandleSlot(other.EntityPtr));") != string::npos);
     CHECK(server_events.find("return EventResult.StopChain;") != string::npos);
     CHECK(server_events.find("public delegate void GameOnManagedArrayEventHandler(List<int> values)") != string::npos);
     CHECK(server_events.find("object?[] __args = new object?[]\n            {\n                values,\n            };") != string::npos);
@@ -1425,7 +1425,7 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_types.find("if (handler is Callback_void_CritterAsync typedAsync) {") != string::npos);
     CHECK(server_types.find("if (handler is global::System.Action<Critter> action) {") != string::npos);
     CHECK(server_types.find("if (handler is global::System.Func<Critter, global::System.Threading.Tasks.Task> asyncFunc) {") != string::npos);
-    CHECK(server_types.find("global::FOnline.Native.WrapEntityNotNull<Critter>((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)))") != string::npos);
+    CHECK(server_types.find("global::FOnline.Native.WrapEntityNotNull<Critter>(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)))") != string::npos);
     CHECK(server_types.find("global::FOnline.Native.InvokeCallback(handler, __args);") != string::npos);
 
     // An inbound remote call gets an adapter over the calling Player plus its wire arguments, once per signature and

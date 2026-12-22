@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b0428efe1ac6c58f479d7c921356b1a05fd78c56f53a492997758370527b4764"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"4a16fb62ff16ee19789a4b3e931a04bb661e03c2cde97ab1feee3ed09d980b52"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-22
+
+### Исправлено
+
+- Managed-скрипты 32-битного процесса принимают нативные объекты выше 2 ГБ. Сгенерированная обёртка переводила 64-битный слот handle в знаковый `IntPtr` с проверкой переполнения, поэтому сущность или нативная ссылка из верхней половины адресного пространства x86-процесса с large address aware завершалась `OverflowException` в адаптерах событий, обратных вызовах скриптов, аргументах и результатах методов. Теперь сгенерированный код использует `Native.ReadHandleSlot` и `Native.MakeHandleSlot`, которые сохраняют биты адреса без знака. Раскладка упакованного кадра одинакова при любой ширине указателя.
+
+### Миграция
+
+- Перезапеките Managed-ресурсы, чтобы сгенерированный API использовал новые функции. Сигнатуры скриптов, форматы сохранений, сети и пакетов не изменились.
+
+## 2026.1.249-dev - 2026-12-22
 
 ### Добавлено
 

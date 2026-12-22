@@ -967,7 +967,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                             // A nullable argument wraps to null; native dispatch never sends null through any other
                             bool is_ref {event.Args[i].Type.BaseType.IsRefType};
                             string_view wrap {is_ref ? (slot.Nullable ? "WrapRef" : "WrapRefNotNull") : (slot.Nullable ? "WrapEntity" : "WrapEntityNotNull")};
-                            out << CS_INDENT << "        " << MakeCsTypeName(event.Args[i].Type, slot.Nullable) << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << ")));\n";
+                            out << CS_INDENT << "        " << MakeCsTypeName(event.Args[i].Type, slot.Nullable) << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << ")));\n";
                         }
                         else {
                             out << CS_INDENT << "        " << arg_type << " " << arg_name << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << arg_type << ">(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << "));\n";
@@ -2911,7 +2911,7 @@ static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys,
 
         if (slot.Kind == ManagedAbiValueKind::Handle) {
             string_view wrap {args[i].BaseType.IsRefType ? "WrapRefNotNull" : "WrapEntityNotNull"};
-            out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(" << slot_ref << "));\n";
+            out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">(global::FOnline.Native.ReadHandleSlot(" << slot_ref << "));\n";
         }
         else {
             out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << arg_type << ">(" << slot_ref << ");\n";
@@ -3716,10 +3716,10 @@ static auto MakeCsFrameValueExpression(const ManagedAbiSlot& slot, const Complex
     string_view ptr_member {type.BaseType.IsRefType ? "RefPtr" : "EntityPtr"};
 
     if (slot.Nullable) {
-        return strex("(long)({} == null ? global::System.IntPtr.Zero : {}.{})", value_name, value_name, ptr_member).str();
+        return strex("global::FOnline.Native.MakeHandleSlot({} == null ? global::System.IntPtr.Zero : {}.{})", value_name, value_name, ptr_member).str();
     }
 
-    return strex("(long){}.{}", value_name, ptr_member).str();
+    return strex("global::FOnline.Native.MakeHandleSlot({}.{})", value_name, ptr_member).str();
 }
 
 static void AppendIndexedMethodCall(ostringstream& out, string_view indent, const ManagedAbiMethodEntry& method, string_view entity_ptr, const_span<ArgDesc> args, string_view ret, bool keep_receiver)
@@ -3755,7 +3755,7 @@ static void AppendIndexedMethodCall(ostringstream& out, string_view indent, cons
     if (method.Ret.Kind == ManagedAbiValueKind::Handle) {
         // The wrapper takes a reference of its own, so a reference the export handed over is given back after it
         string_view wrap {method.Ret.Nullable ? "WrapEntity" : "WrapEntityNotNull"};
-        out << indent << "global::System.IntPtr __handle = (global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref __frame[" << method.ResultOffset << "]);\n";
+        out << indent << "global::System.IntPtr __handle = global::FOnline.Native.ReadHandleSlot(ref __frame[" << method.ResultOffset << "]);\n";
 
         if (method.PassOwnership) {
             out << indent << ret << (method.Ret.Nullable ? "? " : " ") << "__result;\n";

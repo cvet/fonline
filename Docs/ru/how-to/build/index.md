@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/
 ---
 
 # Процесс сборки
-<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"569baef3d669ef87f925533ee85139d5638c3eb64bb13c6356ddac5077ec8a72"} -->
+<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"176b0c188f88c4890c1ae4fcfa4df1c2ce8e78f347f3a556278c59ef67d63207"} -->
 Этот документ объясняет, как работать со сборками FOnline, не перенося
 предположения одного проекта в другой.
 
@@ -152,6 +152,8 @@ CI gate и приёмка на живом хосте принадлежат иг
 `AddExecutableApplication` в `BuildTools/cmake/helpers/Build.cmake` добавляет `/LARGEADDRESSAWARE` всем 32-битным Windows executables движка: client hosts, headless applications, servers и tools. Решение зависит от платформы и размера указателя, а не имени project target или binary postfix; shared libraries не задают предел процесса.
 
 На 64-битной Windows флаг позволяет x86-процессу использовать до 4 GB пользовательского адресного пространства вместо 2 GB. На 32-битной Windows 7 стандартный предел остаётся 2 GB; физическую RAM флаг не увеличивает. `check_windows7_imports.py --require-large-address-aware` проверяет PE flag готового EXE вместе с совместимостью imports и не требует этот flag от DLL. Обе проверки не доказывают загрузку реальных карт, устойчивое потребление памяти или приёмку на настоящей Windows 7.
+
+С этим флагом старший бит нативного адреса может быть установлен. Код на границе с Managed обязан сохранять адрес беззнаковым; см. [handle slots](../../contributing/coding-contracts/nullability.md#runtime-enforcement).
 
 ## Unity-сборка
 
