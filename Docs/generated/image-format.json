@@ -1981,7 +1981,7 @@
             "if (_meshData)",
             "for (uint16_t local_index : mesh.Indices)",
             "1px border for correct linear interpolation",
-            "hit_test_data[i] = _sprMngr->CheckHitTest"
+            "hit_mask = MakeSpriteHitMask(pixel_data"
           ]
         },
         {
@@ -2310,5 +2310,5 @@
       "internal": 9
     }
   },
-  "contract_digest": "da283677956928cc6505de7cbcfe0e74cdf8b4304fe6ab1cd63c45e69cd6d5a5"
+  "contract_digest": "c2f38abd569e603ab82647c479f4919bec46f82561b05861d9064d25e38c135f"
 }

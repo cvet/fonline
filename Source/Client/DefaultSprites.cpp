@@ -863,7 +863,7 @@ auto DefaultSpriteFactory::PublishSprite(hstring path, AtlasType atlas_type, Spr
                 SpriteResourceFrameData& frame {direction.Frames[j]};
 
                 if (!frame.SharedFrameIndex.has_value()) {
-                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh))};
+                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), std::move(frame.HitMask))};
                     ipos32 offset {spr->GetOffset()};
                     dir_anim->SetFrame(numeric_cast<int32_t>(j), std::move(spr), offset, frame.NextOffset);
                 }
@@ -892,7 +892,7 @@ auto DefaultSpriteFactory::PublishSprite(hstring path, AtlasType atlas_type, Spr
         SpriteResourceDirectionData& direction {resource.Directions.front()};
         SpriteResourceFrameData& frame {direction.Frames.front()};
         FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Single-frame sprite resource cannot contain a shared-frame reference");
-        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh));
+        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), std::move(frame.HitMask));
     }
 
     result->SetDrawEffect(effect);
@@ -930,7 +930,7 @@ auto DefaultSpriteFactory::PublishQuad(hstring path, AtlasType atlas_type, Sprit
 
     nptr<RenderEffect> effect {LoadResourceEffect(path, resource.Effect)};
     SpriteResourceImageData image {ExtractSpriteResourceFrameImage(std::move(frame))};
-    auto result {FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt)};
+    auto result {FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt, std::move(image.HitMask))};
     result->SetDrawEffect(effect);
     return result;
 }
@@ -977,10 +977,10 @@ auto DefaultSpriteFactory::CreateQuadSprite(AtlasType atlas_type, isize32 size, 
     FO_VERIFY_AND_THROW(size.width > 0 && size.height > 0, "Generated sprite size must be positive", size);
     FO_VERIFY_AND_THROW(pixels.size() == numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height), "Generated sprite pixel count must match its size", size, pixels.size());
 
-    return FillAtlas(atlas_type, size, {}, pixels.data(), std::nullopt);
+    return FillAtlas(atlas_type, size, {}, pixels.data(), std::nullopt, std::nullopt);
 }
 
-auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data) -> shared_ptr<AtlasSprite>
+auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data, optional<SpriteHitMask> hit_mask) -> shared_ptr<AtlasSprite>
 {
     FO_TRACE_ZONE(Render);
 
@@ -1025,12 +1025,12 @@ auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 
         _borderBuf[size.height + 1] = _borderBuf[size.height];
         tex->UpdateTextureRegion({pos.x + size.width, pos.y - 1}, {1, size.height + 2}, border_pixels);
 
-        // Evaluate hit mask
-        hit_test_data.resize(numeric_cast<size_t>(size.width) * size.height);
-
-        for (size_t i {0}, j {pixel_data.size()}; i < j; i++) {
-            hit_test_data[i] = _sprMngr->CheckHitTest(numeric_cast<int32_t>(pixel_data[i].comp.a));
+        if (!hit_mask.has_value() || hit_mask->Threshold != _sprMngr->GetHitThreshold()) {
+            hit_mask = MakeSpriteHitMask(pixel_data, _sprMngr->GetHitThreshold());
         }
+
+        FO_VERIFY_AND_THROW(hit_mask->Pixels.size() == pixel_data.size(), "Sprite hit mask must cover every pixel", size, hit_mask->Pixels.size());
+        hit_test_data = std::move(hit_mask->Pixels);
     }
 
     frect32 atlas_rect {};

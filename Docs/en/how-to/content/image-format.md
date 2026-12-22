@@ -466,7 +466,7 @@ events, both backends, arrays, ownership, timing, failures, acceptance and rollo
 
 ## Bounded CPU resource preparation
 
-With effective client workers, `ResourceManager::PrepareSprite(path, atlas_type, as_quad)` asks for a sprite ahead of its load. The application thread finds the file and admits the request; a worker opens the file through its data source, unpacks it and decodes it with `ReadSpriteResource`. The worker receives a file header, owned storage and the decoder, never a hash resolver, factory, entity or renderer. False, zero-worker, Web and Mapper paths create no lane.
+With effective client workers, `ResourceManager::PrepareSprite(path, atlas_type, as_quad)` asks for a sprite ahead of its load. The application thread finds the file and admits the request; a worker opens the file through its data source, unpacks it, decodes it with `ReadSpriteResource` and builds the hit masks of its frames for the `Render.SpriteHitValue` of the request. The publication takes the masks over and rebuilds them only if the setting has changed since. The worker receives a file header, owned storage and the decoder, never a hash resolver, factory, entity or renderer. False, zero-worker, Web and Mapper paths create no lane.
 
 | Result | Meaning for the caller |
 | --- | --- |

@@ -189,7 +189,7 @@ auto ResourceManager::PrepareSprite(hstring path, AtlasType atlas_type, bool as_
         return SpritePreparation::Unavailable;
     }
 
-    auto result = _resourcePreparation->Request(std::move(key), std::move(header));
+    auto result = _resourcePreparation->Request(std::move(key), std::move(header), _sprMngr->GetHitThreshold());
 
     if (result.Status == ResourcePreparation::Admission::Accepted) {
         return SpritePreparation::Pending;

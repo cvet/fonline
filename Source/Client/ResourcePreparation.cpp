@@ -112,7 +112,7 @@ auto ResourcePreparation::Poll(uint64_t ticket) const -> Completion
     return Completion::Stale;
 }
 
-auto ResourcePreparation::Request(Key key, FileHeader source) -> RequestResult
+auto ResourcePreparation::Request(Key key, FileHeader source, optional<int32_t> hit_threshold) -> RequestResult
 {
     FO_TRACE_ZONE(Threading);
 
@@ -161,6 +161,7 @@ auto ResourcePreparation::Request(Key key, FileHeader source) -> RequestResult
     auto job = safe_alloc::make_shared<Job>();
     job->Identity = std::move(key);
     job->Source = std::move(source);
+    job->HitThreshold = hit_threshold;
     job->Ticket = ++_nextTicket;
     job->EncodedReservation = encoded;
     job->DecodedReservation = decoded;
@@ -210,6 +211,10 @@ void ResourcePreparation::RunJob(Job& job, const Decoder& decoder)
     }
 
     auto data = decoder(bytes);
+
+    if (job.HitThreshold.has_value()) {
+        BuildSpriteHitMasks(data, *job.HitThreshold);
+    }
 
     if (auto decoded = MeasureSpriteResourceStorage(data, job.DecodedReservation)) {
         job.Data.emplace(std::move(data));

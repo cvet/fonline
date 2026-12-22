@@ -160,7 +160,8 @@ public:
     [[nodiscard]] auto IsAlwaysOnTop() const noexcept -> bool { return _alwaysOnTop; }
     [[nodiscard]] auto IsDrawWireframe() const noexcept -> bool { return _drawWireframe; }
     [[nodiscard]] auto IsWindowFocused() const -> bool;
-    [[nodiscard]] auto CheckHitTest(int32_t value) const -> bool { return value > _settings->Render.SpriteHitValue; }
+    [[nodiscard]] auto GetHitThreshold() const -> int32_t { return _settings->Render.SpriteHitValue; }
+    [[nodiscard]] auto CheckHitTest(int32_t value) const -> bool { return value > GetHitThreshold(); }
     [[nodiscard]] auto SpriteHitTest(ptr<const Sprite> spr, ipos32 pos) const -> bool;
     [[nodiscard]] auto IsEggTransp(ipos32 pos, ptr<const MapSprite> mspr) const -> bool;
     [[nodiscard]] auto GetMapSpriteDrawRect(ptr<const MapSprite> mspr, irect32 draw_area) const -> optional<irect32>;

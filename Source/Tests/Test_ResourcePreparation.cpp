@@ -1183,6 +1183,85 @@ TEST_CASE("ResourcePreparationSpriteManagerLeavesExclusiveSourcesToTheOwner", "[
     CHECK_FALSE(assets.ReindexResources());
 }
 
+TEST_CASE("ResourcePreparationBuildsHitMasksForTheRequestedThreshold", "[resource-preparation]")
+{
+    if constexpr (FO_WEB) {
+        SKIP("This build has no worker threads");
+    }
+
+    // Two pixels side by side: one a hit test accepts at any threshold below 255, one only below 10
+    auto decode_pair = [](const_span<uint8_t> bytes) {
+        auto result = ReadSpriteResource(bytes);
+        auto& frame = result.Directions[0].Frames[0];
+        frame.Size = {2, 1};
+        frame.Pixels.assign({ucolor {17, 29, 43, 255}, ucolor {17, 29, 43, 10}});
+        return result;
+    };
+
+    SECTION("The worker builds a mask only when the request names a threshold")
+    {
+        WorkScheduler scheduler {"preparation-hit-mask", 1};
+        PreparationFiles files;
+        ResourcePreparation lane {&scheduler, ResourcePreparation::Limits {}, decode_pair};
+        auto plain = RequestPreparation(lane, files, MakePreparationInput("plain.png"));
+        auto input = MakePreparationInput("masked.png");
+        auto header = files.Add("masked.png", std::move(input.Bytes));
+        auto masked = lane.Request(std::move(input.Identity), std::move(header), 100);
+        REQUIRE(plain.Status == ResourcePreparation::Admission::Accepted);
+        REQUIRE(masked.Status == ResourcePreparation::Admission::Accepted);
+        lane.Drain();
+
+        CHECK(lane.Consume(plain.Ticket, [](SpriteResourceData&& data) { CHECK_FALSE(data.Directions[0].Frames[0].HitMask); }));
+        CHECK(lane.Consume(masked.Ticket, [](SpriteResourceData&& data) {
+            const auto& mask = data.Directions[0].Frames[0].HitMask;
+            REQUIRE(mask);
+            CHECK(mask->Threshold == 100);
+            CHECK(mask->Pixels == vector<bool> {true, false});
+        }));
+        CHECK(lane.GetDiagnostics().ReservedBytes == 0);
+    }
+
+    SECTION("A published sprite follows the threshold of its publication")
+    {
+        GlobalSettings settings {false};
+        settings.SetupDefaultSettings();
+        BakerTests::ApplySelfContainedClientSettings(settings);
+        BakerTests::OverrideSetting(settings.Render.SpriteHitValue, 100);
+        auto window = GetAppWindowStub(settings);
+        FileSystem resources;
+        GameTimer timer {&settings};
+        hash_storage hashes;
+        EffectManager effects {&settings, &resources, window->GetRender()};
+        WorkScheduler scheduler {"preparation-hit-threshold", 1};
+        SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
+        ResourceManager assets {&resources, &sprites, nullptr, &scheduler, decode_pair};
+        assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&sprites, &assets));
+        auto source = safe_alloc::make_unique<BakerTests::MemoryDataSource>("PreparationHitMask");
+        source->AddFile("Same.png", MakePreparationInput("Same.png").Bytes);
+        source->AddFile("Changed.png", MakePreparationInput("Changed.png").Bytes);
+        resources.AddCustomSource(std::move(source));
+        hstring same = hashes.to_hashed_string("Same.png");
+        hstring changed = hashes.to_hashed_string("Changed.png");
+
+        REQUIRE(assets.PrepareSprite(same, AtlasType::MapSprites) == SpritePreparation::Pending);
+        REQUIRE(assets.PrepareSprite(changed, AtlasType::MapSprites) == SpritePreparation::Pending);
+        assets.DrainPreparedSpriteResources();
+
+        auto same_sprite = assets.LoadSprite(same, AtlasType::MapSprites);
+        REQUIRE(same_sprite);
+        CHECK(same_sprite->IsHitTest({0, 0}));
+        CHECK_FALSE(same_sprite->IsHitTest({1, 0}));
+
+        // The mask built for the old threshold is not used
+        BakerTests::OverrideSetting(settings.Render.SpriteHitValue, 5);
+        auto changed_sprite = assets.LoadSprite(changed, AtlasType::MapSprites);
+        REQUIRE(changed_sprite);
+        CHECK(changed_sprite->IsHitTest({0, 0}));
+        CHECK(changed_sprite->IsHitTest({1, 0}));
+        CHECK(assets.GetResourcePreparationDiagnostics().Consumed == 2);
+    }
+}
+
 TEST_CASE("ResourcePreparationDeadlineLeavesARunningSpriteToTheNextStep", "[resource-preparation]")
 {
     if constexpr (FO_WEB) {

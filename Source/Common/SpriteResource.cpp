@@ -220,6 +220,10 @@ auto MeasureSpriteResourceStorage(const SpriteResourceData& resource, size_t lim
             if (frame.Mesh.has_value() && (!add(frame.Mesh->Vertices.capacity(), sizeof(ipos32)) || !add(frame.Mesh->Indices.capacity(), sizeof(uint16_t)))) {
                 return std::nullopt;
             }
+
+            if (frame.HitMask.has_value() && !add(frame.HitMask->Pixels.capacity() / 8, sizeof(uint8_t))) {
+                return std::nullopt;
+            }
         }
     }
 
@@ -247,7 +251,7 @@ auto ExtractSpriteResourceFrameImage(SpriteResourceFrameData frame) -> SpriteRes
     FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Cannot extract image pixels from a shared sprite frame", frame.SharedFrameIndex.value_or(0));
 
     if (!frame.Mesh.has_value() || frame.Mesh->Indices.empty()) {
-        return SpriteResourceImageData {.Size = frame.Size, .Pixels = std::move(frame.Pixels)};
+        return SpriteResourceImageData {.Size = frame.Size, .Pixels = std::move(frame.Pixels), .HitMask = std::move(frame.HitMask)};
     }
 
     const SpriteMeshData& mesh {*frame.Mesh};
@@ -487,6 +491,32 @@ static auto ReadSpriteStorageUInt32(const_span<uint8_t> data, size_t& cursor) ->
 
     cursor += sizeof(uint32_t);
     return value;
+}
+
+auto MakeSpriteHitMask(const_span<ucolor> pixels, int32_t threshold) -> SpriteHitMask
+{
+    FO_TRACE_ZONE(Render);
+
+    SpriteHitMask mask {.Threshold = threshold, .Pixels = vector<bool>(pixels.size())};
+
+    for (size_t i {0}; i < pixels.size(); i++) {
+        mask.Pixels[i] = numeric_cast<int32_t>(pixels[i].comp.a) > threshold;
+    }
+
+    return mask;
+}
+
+void BuildSpriteHitMasks(SpriteResourceData& resource, int32_t threshold)
+{
+    FO_TRACE_ZONE(Render);
+
+    for (auto& direction : resource.Directions) {
+        for (auto& frame : direction.Frames) {
+            if (!frame.SharedFrameIndex.has_value()) {
+                frame.HitMask = MakeSpriteHitMask(frame.Pixels, threshold);
+            }
+        }
+    }
 }
 
 FO_END_NAMESPACE

@@ -118,8 +118,9 @@ public:
     [[nodiscard]] auto FindRequest(const Key& key) const -> uint64_t;
     [[nodiscard]] auto Poll(uint64_t ticket) const -> Completion;
 
-    // A worker opens the file itself, so its source must allow concurrent reads and outlive the request
-    auto Request(Key key, FileHeader source) -> RequestResult;
+    // A worker opens the file itself, so its source must allow concurrent reads and outlive the request.
+    // With a hit threshold the worker also builds the hit masks, which the publication then only takes over
+    auto Request(Key key, FileHeader source, optional<int32_t> hit_threshold = std::nullopt) -> RequestResult;
     // Runs a queued request right here and waits for a running one until the deadline; false means it still runs
     auto Finish(uint64_t ticket, nanotime deadline) -> bool;
     // Finishes a pending request first. The reservation stays charged for the complete publication, including unwind
@@ -135,6 +136,7 @@ private:
     {
         Key Identity {};
         FileHeader Source {};
+        optional<int32_t> HitThreshold {};
         optional<SpriteResourceData> Data {};
         shared_ptr<WorkScheduler::BackgroundGroup> Group {};
         shared_ptr<WorkScheduler::BackgroundTask> Task {};

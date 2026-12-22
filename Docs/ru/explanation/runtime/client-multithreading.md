@@ -5,7 +5,7 @@ locale: ru
 document_id: client-multithreading
 permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 ---
-<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"a3b7ac5791895e4e81d269bf300fd359a52d498f6a787b4c9861492d90e15951"} -->
+<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"dd7a55ccea608ca81fb1902bfcd0dc9d922599b797c26b489684fe863ae69b40"} -->
 
 # Необязательная многопоточность клиента
 
@@ -190,7 +190,7 @@ Ozz пишет в буферы конкретной pose: sampling contexts, tra
 | Публикация света и тумана | Поля карты, владение источниками, счётчики видимости/global, заимствования смещений и переходы тумана остаются у владельца; workers вычисляют пассивные отметки и геометрию. |
 | Владение частицами | Loading, transforms, prewarm, неподдерживаемая simulation, lifecycle общего manager, создание детей и рисование остаются у владельца; workers используют только описанные выше проверенные kernels. |
 | Сеть | Stream decompression хранит состояние и порядок, handlers меняют сущности. Нужна упорядоченная передача bytes, а не parallel loop. |
-| Приём и публикация ресурсов | Владелец находит файл, принимает запрос и публикует factories, cache, atlas и GPU. Worker `ResourcePreparation` открывает, распаковывает и декодирует принятый файл. `ResourceManager::PrepareSprite` отклоняет спрайт, метаданные которого объявляют геометрию спрайта: он декодирует у владельца только запрошенное направление; см. [ограничения и lifetime](../../how-to/content/image-format.md#ограниченная-cpu-подготовка-ресурсов). |
+| Приём и публикация ресурсов | Владелец находит файл, принимает запрос и публикует factories, cache, atlas и GPU. Worker `ResourcePreparation` открывает, распаковывает и декодирует принятый файл и строит его маски попадания. `ResourceManager::PrepareSprite` отклоняет спрайт, метаданные которого объявляют геометрию спрайта: он декодирует у владельца только запрошенное направление; см. [ограничения и lifetime](../../how-to/content/image-format.md#ограниченная-cpu-подготовка-ресурсов). |
 | Скрипты, рендерер, GPU | По контракту имеют одного владельца. Конкурентные C# callbacks и render thread вне этой функции. Маска попадания модели уже приходит через [неблокирующее чтение текстуры](../rendering/index.md#чтение-текстуры-на-cpu), поэтому picking не создаёт прежнюю синхронную остановку будущего render thread. |
 
 SDL требует основной поток для [SDL_PollEvent](https://wiki.libsdl.org/SDL3/SDL_PollEvent) и [SDL_GL_MakeCurrent](https://wiki.libsdl.org/SDL3/SDL_GL_MakeCurrent); переносимый renderer остаётся там независимо от CPU workers.

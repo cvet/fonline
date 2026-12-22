@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"e4d660c8bc4f3a63c899165899df10161464ec993d88d091ddf28b0b5f71c970"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"28038f553daa0672de64dd129a21b3f239484535e2ef30e61a160aab887ed85e"} -->
 
 # Форматы изображений и спрайтов
 
@@ -496,7 +496,7 @@ Handle удаляется до Stop. Исключение остановки н�
 
 ## Ограниченная CPU-подготовка ресурсов
 
-При наличии клиентских workers `ResourceManager::PrepareSprite(path, atlas_type, as_quad)` запрашивает спрайт до его загрузки. Поток приложения находит файл и принимает запрос; worker открывает файл через его источник данных, распаковывает и декодирует функцией `ReadSpriteResource`. Worker получает заголовок файла, собственную память и decoder, но не hash resolver, factory, entity или renderer. False, нулевой бюджет workers, Web и Mapper не создают полосу.
+При наличии клиентских workers `ResourceManager::PrepareSprite(path, atlas_type, as_quad)` запрашивает спрайт до его загрузки. Поток приложения находит файл и принимает запрос; worker открывает файл через его источник данных, распаковывает, декодирует функцией `ReadSpriteResource` и строит маски попадания его кадров для значения `Render.SpriteHitValue` на момент запроса. Публикация забирает готовые маски и строит их заново, только если настройка с тех пор изменилась. Worker получает заголовок файла, собственную память и decoder, но не hash resolver, factory, entity или renderer. False, нулевой бюджет workers, Web и Mapper не создают полосу.
 
 | Результат | Что он значит для вызывающего |
 | --- | --- |
