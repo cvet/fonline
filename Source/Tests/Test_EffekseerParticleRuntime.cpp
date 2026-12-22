@@ -2831,6 +2831,53 @@ TEST_CASE("Effekseer shared-manager identities track their own refresh controls"
     DrawAndCompareEffekseerPair(*queried_rig, *control_rig, *respawned_first, *control_respawned_first);
 }
 
+TEST_CASE("Effekseer resumes an endless trail after a long frame without replaying missed births", "[particle][effekseer-runtime][effekseer-resume]")
+{
+    // The compiler stores infinite generation as the maximum signed count
+    constexpr int32_t endless {std::numeric_limits<int32_t>::max()};
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(30, endless, 3.0f)};
+    unique_ptr<EffekseerRuntimeTestRig> control_rig {MakeModelTrailFixture(30, endless, 3.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    unique_ptr<ParticleRuntimeSystem> control {control_rig->CreateSystem()};
+    ParticleRuntimeSetup setup {MakeEffekseerIdentitySetup()};
+    system->Setup(setup);
+    control->Setup(setup);
+    system->Respawn(419);
+    control->Respawn(419);
+    REQUIRE(system->Prewarm() == control->Prewarm());
+
+    for (float32_t gap : {12.0f, 815.0f}) {
+        CAPTURE(gap);
+        system->Update(gap);
+        REQUIRE(control->Prewarm() == 1.0f);
+        vector<CapturedEffekseerDraw> draws {DrawModelTrail(*rig, *system)};
+        REQUIRE(system->IsActive());
+        REQUIRE(draws.size() == 1);
+        // Birth and expiration may coincide on the last tick of this fixed lifetime
+        REQUIRE(draws.front().Vertices.size() <= (30 / 3 + 1) * 4);
+        CheckEffekseerDrawsEqual(draws, DrawModelTrail(*control_rig, *control));
+
+        system->Update(1.0f / 60.0f);
+        control->Update(1.0f / 60.0f);
+        REQUIRE(system->IsActive());
+        CheckEffekseerDrawsEqual(DrawModelTrail(*rig, *system), DrawModelTrail(*control_rig, *control));
+    }
+}
+
+TEST_CASE("Effekseer finite trails still expire across a long frame", "[particle][effekseer-runtime][effekseer-resume]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(180, 1, 1.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(419);
+    system->Update(1.0f / 60.0f);
+    REQUIRE_FALSE(DrawModelTrail(*rig, *system).empty());
+
+    system->Update(815.0f);
+    system->RefreshRenderTransform();
+    CHECK_FALSE(system->IsActive());
+}
+
 TEST_CASE("Effekseer expired prewarm retires on its first render refresh", "[particle][effekseer-runtime][effekseer-refresh-contract]")
 {
     unique_ptr<EffekseerRuntimeTestRig> queried_rig {MakeModelTrailFixture(6, 4, 2.0f)};
