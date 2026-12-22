@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a8383783b3f5253e7ecc8cf35806e378982bf734bc689abd1078d7971f3e9fc8"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"4999e8bbb4ee7fbadf2161559cb2b08c349c773e68ead68332307450256ddf2b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -15,6 +15,15 @@ permalink: /Docs/ru/reference/changelog.html
 ### Добавлено
 
 - `ManagedScript.InterpreterOnly` выполняет управляемые скрипты интерпретатором Mono на desktop: цену, которую платит цель без JIT, например Web, можно снять native-инструментами. По умолчанию выключено; Web-клиент настройка не меняет, он интерпретирует всегда. См. [Диагностика и debugging](../how-to/scripting/managed-csharp.md#диагностика-и-debugging).
+
+### Изменено
+
+- Web собирается и линкуется с нативными исключениями WebAssembly вместо JavaScript-модели исключений. Нативный код и вызовы между C# и движком больше не проходят через переходники на JavaScript, модуль клиента стал меньше. Минимальные браузеры теперь Chrome 95, Firefox 100 и Safari 15.4.
+- `WebRelated::StartMainLoop()` возвращает управление, а `exit_app()` останавливает страницу ловушкой WebAssembly. Оба больше не покидают нативный код через JavaScript-исключение. См. [Main loop, audio и input](../how-to/platforms/web-debugging.md#main-loop-audio-и-input).
+
+### Миграция
+
+Пересоберите Web целиком. Проект, который линкует свою готовую Web-библиотеку, должен собрать её с `-fwasm-exceptions`: библиотеку для JavaScript-модели линковка отклонит. Web-приложение, вызывающее `WebRelated::StartMainLoop()`, должно сразу после этого выйти из `main`, а собственная оболочка страницы — игнорировать необработанную ошибку, которая приходит после установки `window.foClientExited`.
 
 ## Current - 2026-12-22
 

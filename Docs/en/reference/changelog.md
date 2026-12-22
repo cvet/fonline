@@ -16,6 +16,15 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
 
+### Changed
+
+- The Web target builds and links with native WebAssembly exceptions instead of the JavaScript exception model. Native code and calls between C# and the Engine no longer pass through JavaScript trampolines, and the client module is smaller. The browser minimum becomes Chrome 95, Firefox 100 and Safari 15.4.
+- `WebRelated::StartMainLoop()` returns to its caller, and `exit_app()` stops a page with a WebAssembly trap. Neither leaves native code through a JavaScript exception anymore. See [Main loop, audio, and input](../how-to/platforms/web-debugging.md#main-loop-audio-and-input).
+
+### Migration
+
+Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
+
 ## Current - 2026-12-22
 
 ### Fixed

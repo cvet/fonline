@@ -82,6 +82,26 @@ extern "C" void mono_sgen_mono_ilgen_init();
 
 // The single-threaded browser queues finalizers here instead of waking a finalizer thread
 extern "C" void mono_background_exec();
+
+// Mono unwinds the native frames under a managed exception with this pair. Its own copy comes from the compiler of
+// dotnet and references that compiler's unwinder, so the engine builds the pair itself
+extern "C" void mono_llvm_cpp_throw_exception()
+{
+    int32_t* ex {};
+    throw ex;
+}
+
+extern "C" void mono_llvm_cpp_catch_exception(void (*callback)(void*), void* arg, int32_t* out_thrown)
+{
+    *out_thrown = 0;
+
+    try {
+        callback(arg);
+    }
+    catch (int32_t*) {
+        *out_thrown = 1;
+    }
+}
 #endif
 
 FO_BEGIN_NAMESPACE
