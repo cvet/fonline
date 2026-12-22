@@ -873,7 +873,40 @@ internal static partial class Native
 
     private static Span<IntPtr> EntityPointers(IntPtr entities, int count)
     {
-        return MemoryMarshal.CreateSpan(ref Unsafe.AddByteOffset(ref Unsafe.NullRef<IntPtr>(), entities), count);
+        return EngineBlock<IntPtr>(entities, count);
+    }
+
+    // Memory the engine owns for the time of the call
+    private static Span<T> EngineBlock<T>(IntPtr block, int count)
+    {
+        Invariant.Verify(!RuntimeHelpers.IsReferenceOrContainsReferences<T>(),
+                         "A block of engine memory holds no managed references");
+        return MemoryMarshal.CreateSpan(ref Unsafe.AddByteOffset(ref Unsafe.NullRef<T>(), block), count);
+    }
+
+    // The struct any is one text reference, so an array of strings reads as a block of any values as well
+    private static ReadOnlySpan<T> TextBlock<T>(string[] texts)
+    {
+        Invariant.Verify(typeof(T) == typeof(string) || typeof(T) == typeof(any),
+                         "Only strings and any values travel as text");
+        return MemoryMarshal.CreateReadOnlySpan(
+            ref Unsafe.As<string, T>(ref MemoryMarshal.GetArrayDataReference(texts)),
+            texts.Length);
+    }
+
+    private static List<T> ListFromBlock<T>(ReadOnlySpan<T> items)
+    {
+        List<T> list = new List<T>(items.Length);
+        CollectionsMarshal.SetCount(list, items.Length);
+        items.CopyTo(CollectionsMarshal.AsSpan(list));
+        return list;
+    }
+
+    [CallableByEngine]
+    internal static object CreateTextList(Type elementType, string[] texts)
+    {
+        return elementType == typeof(any) ? ListFromBlock(TextBlock<any>(texts))
+                                          : ListFromBlock(TextBlock<string>(texts));
     }
 
     // A list of plain numbers crosses the boundary as one byte block; null and false send the engine back to the
@@ -953,6 +986,68 @@ internal static partial class Native
         return DictionaryOfListFactories.GetOrAdd(
             (keyType, elementType),
             static types => MakeDictionaryFactory(types.Item1, typeof(List<>).MakeGenericType(types.Item2)))();
+    }
+
+    private delegate object DictionaryReader(IntPtr keys, IntPtr listSizes, IntPtr elements, string[]? texts,
+                                             int count);
+
+    private static readonly ConcurrentDictionary<(Type, Type), DictionaryReader> DictionaryReaders =
+        new ConcurrentDictionary<(Type, Type), DictionaryReader>();
+
+    // A dictionary of fixed-size or text values crosses in one call, whatever its size. List sizes are absent when
+    // the values are not lists, and the elements of all lists follow each other in one block
+    [CallableByEngine]
+    internal static object CreateDictionaryFromBlocks(Type keyType, Type elementType, IntPtr keys, IntPtr listSizes,
+                                                      IntPtr elements, string[]? texts, int count)
+    {
+        return DictionaryReaders.GetOrAdd(
+            (keyType, elementType),
+            static types => MakeDictionaryReader(types.Item1, types.Item2))(keys, listSizes, elements, texts, count);
+    }
+
+    private static DictionaryReader MakeDictionaryReader(Type keyType, Type elementType)
+    {
+        MethodInfo? read =
+            typeof(Native).GetMethod(nameof(ReadDictionary), BindingFlags.Static | BindingFlags.NonPublic);
+        Invariant.Verify(read != null, "The dictionary reader method must exist");
+        return read.MakeGenericMethod(keyType, elementType).CreateDelegate<DictionaryReader>();
+    }
+
+    private static object ReadDictionary<TKey, TElement>(IntPtr keys, IntPtr listSizes, IntPtr elements,
+                                                         string[]? texts, int count)
+        where TKey : notnull
+    {
+        ReadOnlySpan<TKey> keyBlock = EngineBlock<TKey>(keys, count);
+
+        if (listSizes == IntPtr.Zero) {
+            ReadOnlySpan<TElement> values = EngineBlock<TElement>(elements, count);
+            Dictionary<TKey, TElement> dictionary = new Dictionary<TKey, TElement>(count);
+
+            for (int i = 0; i < count; i++) {
+                dictionary.Add(keyBlock[i], values[i]);
+            }
+
+            return dictionary;
+        }
+
+        ReadOnlySpan<int> sizes = EngineBlock<int>(listSizes, count);
+        int total = 0;
+
+        for (int i = 0; i < count; i++) {
+            total += sizes[i];
+        }
+
+        ReadOnlySpan<TElement> items =
+            texts != null ? TextBlock<TElement>(texts) : EngineBlock<TElement>(elements, total);
+        Dictionary<TKey, List<TElement>> lists = new Dictionary<TKey, List<TElement>>(count);
+        int offset = 0;
+
+        for (int i = 0; i < count; i++) {
+            lists.Add(keyBlock[i], ListFromBlock(items.Slice(offset, sizes[i])));
+            offset += sizes[i];
+        }
+
+        return lists;
     }
 
     private static Func<object> MakeDictionaryFactory(Type keyType, Type valueType)
@@ -1637,8 +1732,7 @@ internal static partial class Native
     internal static void CallMethodTexts(int methodId, IntPtr entityPtr, ref byte frame, int frameSize,
                                          ref NativeCallTexts texts)
     {
-        ThrowNativeError(
-            CallMethodTextsInternal(BoundBackend, methodId, entityPtr, ref frame, frameSize, ref texts));
+        ThrowNativeError(CallMethodTextsInternal(BoundBackend, methodId, entityPtr, ref frame, frameSize, ref texts));
     }
 
     // Six arguments are the most the interpreter passes to an internal call without a slower generic thunk

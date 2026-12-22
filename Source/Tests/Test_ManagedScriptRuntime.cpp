@@ -25,6 +25,14 @@ public:
                                             {
                                                 {"Critter", "Server", "string", "RuntimeStoredText", "Mutable"},
                                                 {"Critter", "Server", "string", "RuntimeVirtualText", "Virtual"},
+                                                {"Critter", "Server", "string[]", "RuntimeTexts", "Mutable"},
+                                                {"Critter", "Server", "any[]", "RuntimeAnyValues", "Mutable"},
+                                                {"Critter", "Server", "int32=>any[]", "RuntimeAnyGroups", "Mutable"},
+                                                {"Critter", "Server", "hstring=>string[]", "RuntimeTextGroups", "Mutable"},
+                                                {"Critter", "Server", "hstring=>hstring[]", "RuntimeHashGroups", "Mutable"},
+                                                {"Critter", "Server", "int8=>int64", "RuntimeNumbers", "Mutable"},
+                                                {"Critter", "Server", "ident=>hstring", "RuntimeHashes", "Mutable"},
+                                                {"Critter", "Server", "CritterProperty=>any[]", "RuntimeEnumGroups", "Mutable"},
                                             }},
                                         {"RemoteCall",
                                             {
@@ -265,6 +273,11 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     REQUIRE(property_bridge);
     REQUIRE(property_bridge.Call(critter));
     CHECK(property_bridge.GetResult() == "set:probe|get:set:probe|1|1");
+
+    auto property_collections {server->FindFunc<string, ptr<Critter>>(name("ProbePropertyCollections"))};
+    REQUIRE(property_collections);
+    REQUIRE(property_collections.Call(critter));
+    CHECK(property_collections.GetResult() == "ok");
 
     auto critter_id {server->FindFunc<int64_t, ptr<Critter>>(name("GetCritterId"))};
     REQUIRE(critter_id);

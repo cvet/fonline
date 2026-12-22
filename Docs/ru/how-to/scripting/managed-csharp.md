@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"b556bf29b4c7015194540fca85952aeb2843a807410ea8889a01b1d70015e381"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"0af2633bcc79d413bdc7e84648abb551f635f0a640367b80fbd59b7039d0d629"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -275,7 +275,7 @@ Refcounted-обёртки реализуют `IDisposable` и владеют о�
 
 `hstring` — восьмибайтовый blittable указатель на native intern entry. Frames/value types копируют его без изменений; property/RPC storage преобразует его в 64-bit hash и обратно. Interning и поиск текста используют точные Engine metadata entry assembly, без process-wide hash table. Static fields инициализируются отдельно в каждом load context.
 
-Массивы primitives, enums, `hstring` и зарегистрированных value types проходят как raw bytes через `GetPropertyList<T>` / `SetPropertyList<T>`. Длинный read повторяется прямо в итоговый storage списка при сохранённом cover. Strings, dictionaries, dynamic ref types, nullable proto/fixed-type values и другие structured forms остаются на converting bridge, но generated access выбирает property по registrar index и не передаёт имена owner/property повторно. Пустой список или словарь на этом bridge возвращается как null, и generated accessor создаёт его сам: скрипты по-прежнему читают пустую коллекцию, а не null.
+Массивы primitives, enums, `hstring` и зарегистрированных value types проходят как raw bytes через `GetPropertyList<T>` / `SetPropertyList<T>`. Длинный read повторяется прямо в итоговый storage списка при сохранённом cover. Strings, dictionaries, dynamic ref types, nullable proto/fixed-type values и другие structured forms остаются на converting bridge, но generated access выбирает property по registrar index и не передаёт имена owner/property повторно. Пустой список или словарь на этом bridge возвращается как null, и generated accessor создаёт его сам: скрипты по-прежнему читают пустую коллекцию, а не null. Чтение списка `string` или `any`, а также словаря, ключи и значения которого — primitives, enums, `hstring`, зарегистрированные value types или списки таких значений (в том числе списки `string` и `any`), входит в managed-код один раз при любом размере. Словарь с ключами или значениями типа prototype либо fixed type, список dynamic ref types и запись всех таких свойств по-прежнему преобразуются поэлементно.
 
 Обычные аргументы и результаты `List<T>` пересекают native/managed границу одним блоком байтов для `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float` и `double`. Список сущностей, прототипов или fixed types одного конкретного типа проходит одним блоком нативных указателей, поэтому его длина не умножает число вызовов между движком и скриптами; элементы абстрактного типа по-прежнему оборачиваются по одному, потому что каждый получает обёртку своего типа. Другие типы элементов сохраняют поэлементное преобразование. Коллекция, которую вернул метод движка, создаётся один раз и передаётся как есть. Принимающая сторона отклоняет блок, длина которого не кратна размеру элемента; порядок списка и сигнатура метода не меняются.
 

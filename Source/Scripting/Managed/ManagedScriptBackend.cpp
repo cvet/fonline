@@ -659,6 +659,8 @@ static void CountManagedListItemCrossing(ptr<const ManagedScriptBackend> backend
 static auto IsManagedRawArrayElement(const BaseTypeDesc& element_type) -> bool;
 static auto TryReadManagedListRaw(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, MonoObject* list, span<uint8_t> dest) -> bool;
 static auto TryWriteManagedListRaw(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const ManagedObjectRoot& list_root, const_span<uint8_t> src) -> bool;
+static auto CreateManagedTextArray(ptr<const ManagedScriptBackend> backend, const_span<string_view> texts) -> MonoObject*;
+static auto CreateManagedTextList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const_span<string_view> texts) -> MonoObject*;
 static auto CreateManagedDictionary(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& key_type, const BaseTypeDesc& value_type) -> MonoObject*;
 static auto CreateManagedDictionaryOfList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& key_type, const BaseTypeDesc& element_type) -> MonoObject*;
 static auto GetManagedDictionaryCount(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary) -> size_t;
@@ -687,6 +689,8 @@ static void ValidateManagedFrameHandle(const ManagedAbiSlot& slot, const ArgDesc
 // Property value marshaling
 static auto BoxSimplePropertyValue(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& base_type, span<const uint8_t> raw_data) -> MonoObject*;
 static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const Property> prop, span<const uint8_t> raw_data) -> MonoObject*;
+static auto IsManagedBlockDictionaryProperty(ptr<const Property> prop) -> bool;
+static auto BoxPropertyDictionaryBlocks(ptr<const ManagedScriptBackend> backend, ptr<const Property> prop, const_span<uint8_t> raw_data) -> MonoObject*;
 static auto ConvertManagedSimpleObjectToPropertyData(ptr<ManagedScriptBackend> backend, const BaseTypeDesc& base_type, MonoObject* value) -> PropertyRawData;
 static auto ConvertManagedObjectToPropertyData(ptr<ManagedScriptBackend> backend, ptr<const Property> prop, MonoObject* value) -> PropertyRawData;
 static auto GetPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> PropertyRawData;
@@ -1119,15 +1123,17 @@ struct ManagedDynamicFieldAccessors
 };
 
 // Native helpers the bridge invokes by name, resolved once when the ABI binds
-static constexpr array<pair<string_view, int32_t>, 20> MANAGED_NATIVE_HELPERS {{
+static constexpr array<pair<string_view, int32_t>, 22> MANAGED_NATIVE_HELPERS {{
     {"IsDelegate", 1},
     {"IsDictionary", 1},
     {"IsList", 1},
     {"AddDictionaryItem", 3},
     {"AddListItem", 2},
     {"CreateDictionary", 2},
+    {"CreateDictionaryFromBlocks", 7},
     {"CreateDictionaryOfList", 2},
     {"CreateList", 1},
+    {"CreateTextList", 2},
     {"DescribeScriptEntry", 1},
     {"DescribeException", 1},
     {"EventHandlersEqual", 2},
@@ -6741,6 +6747,42 @@ static auto TryWriteManagedListRaw(ptr<const ManagedScriptBackend> backend, cons
     return result != nullptr && *static_cast<MonoBoolean*>(mono_object_unbox(result)) != 0;
 }
 
+static auto CreateManagedTextArray(ptr<const ManagedScriptBackend> backend, const_span<string_view> texts) -> MonoObject*
+{
+    CountManagedObject();
+
+    MonoDomain* domain {GetDomainOrThrow(backend->GetDomain())};
+    ManagedObjectRoot array_root {};
+    array_root.SetObject(reinterpret_cast<MonoObject*>(mono_array_new(domain, mono_get_string_class(), texts.size())));
+    FO_VERIFY_AND_THROW(array_root.GetObject() != nullptr, "Can't allocate a managed text array", texts.size());
+
+    for (size_t i {0}; i < texts.size(); i++) {
+        MonoString* text {mono_string_new_len(domain, texts[i].data(), numeric_cast<uint32_t>(texts[i].size()))};
+        mono_array_setref(reinterpret_cast<MonoArray*>(array_root.GetObject()), i, text);
+    }
+
+    return array_root.GetObject();
+}
+
+// Text elements cross as one array of strings, so the length of a list does not multiply the calls into scripts
+static auto CreateManagedTextList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const_span<string_view> texts) -> MonoObject*
+{
+    CountManagedObject();
+
+    ManagedObjectRoot texts_root {};
+    texts_root.SetObject(CreateManagedTextArray(backend, texts));
+    MonoReflectionType* reflection_type {mono_type_get_object(GetDomainOrThrow(backend->GetDomain()), mono_class_get_type(GetManagedClass(backend, element_type)))};
+    void* args[] {reflection_type, texts_root.GetObject()};
+    MonoObject* list {InvokeNativeHelper(backend, "CreateTextList", 2, args)};
+    CountManagedListItemCrossing(backend);
+
+    if (list == nullptr) {
+        throw ScriptSystemException("Managed text list creation failed", element_type.Name);
+    }
+
+    return list;
+}
+
 static auto CreateManagedDictionary(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& key_type, const BaseTypeDesc& value_type) -> MonoObject*
 {
     CountManagedObject();
@@ -7212,6 +7254,23 @@ static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const 
 {
     const BaseTypeDesc& base_type {prop->GetBaseType()};
 
+    if (prop->IsArrayOfString() && !raw_data.empty()) {
+        size_t data_pos {0};
+        uint32_t arr_size {span_read_aligned_object<uint32_t>(raw_data, data_pos)};
+        vector<string_view> texts {};
+
+        for (uint32_t i {0}; i < arr_size; i++) {
+            uint32_t text_size {span_read_aligned_object<uint32_t>(raw_data, data_pos)};
+            const_span<uint8_t> text {span_read_bytes(raw_data, data_pos, text_size)};
+            texts.emplace_back(reinterpret_cast<const char*>(text.data()), text.size());
+        }
+
+        if (data_pos != raw_data.size()) {
+            throw ScriptSystemException("Corrupted Managed array property tail", prop->GetName());
+        }
+
+        return CreateManagedTextList(backend, base_type, texts);
+    }
     if (prop->IsArray()) {
         ManagedObjectRoot list {};
         list.SetObject(CreateManagedList(backend, base_type));
@@ -7222,21 +7281,7 @@ static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const 
             return list.GetObject();
         }
 
-        if (prop->IsArrayOfString()) {
-            auto data_span {const_span<uint8_t> {raw_data.data(), raw_data.size()}};
-            size_t data_pos {0};
-            uint32_t arr_size {span_read_aligned_object<uint32_t>(data_span, data_pos)};
-
-            for (uint32_t i {0}; i < arr_size; i++) {
-                uint32_t str_size {span_read_aligned_object<uint32_t>(data_span, data_pos)};
-                string text {span_read_string(data_span, data_pos, str_size)};
-                MonoObject* item {reinterpret_cast<MonoObject*>(mono_string_new_len(GetDomainOrThrow(backend->GetDomain()), text.data(), numeric_cast<uint32_t>(text.size())))};
-                AddManagedListItem(backend, list.GetObject(), item);
-            }
-
-            data = raw_data.data() + data_pos;
-        }
-        else if (prop->IsBaseTypeRefType()) {
+        if (prop->IsBaseTypeRefType()) {
             if (!IsDynamicManagedRefType(base_type)) {
                 throw ScriptSystemException("Managed property ref type array is not supported", prop->GetName());
             }
@@ -7276,6 +7321,10 @@ static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const 
             throw ScriptSystemException("Managed dictionary property type is not supported", prop->GetName());
         }
 
+        if (!raw_data.empty() && IsManagedBlockDictionaryProperty(prop)) {
+            return BoxPropertyDictionaryBlocks(backend, prop, raw_data);
+        }
+
         const BaseTypeDesc& key_type {prop->GetDictKeyType()};
         ManagedObjectRoot dictionary {};
         dictionary.SetObject(prop->IsDictOfArray() ? CreateManagedDictionaryOfList(backend, key_type, base_type) : CreateManagedDictionary(backend, key_type, base_type));
@@ -7297,23 +7346,27 @@ static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const 
 
             if (prop->IsDictOfArray()) {
                 ManagedObjectRoot list {};
-                list.SetObject(CreateManagedList(backend, base_type));
                 uint32_t arr_size {span_read_aligned_object<uint32_t>(data_span, data_pos)};
 
-                for (uint32_t i {0}; i < arr_size; i++) {
-                    MonoObject* item {nullptr};
+                if (prop->IsDictOfArrayOfString()) {
+                    vector<string_view> texts {};
 
-                    if (prop->IsDictOfArrayOfString()) {
+                    for (uint32_t i {0}; i < arr_size; i++) {
                         uint32_t text_size {span_read_aligned_object<uint32_t>(data_span, data_pos)};
-                        auto text_data {span_read_bytes(data_span, data_pos, text_size)};
-                        item = BoxSimplePropertyValue(backend, base_type, text_data);
-                    }
-                    else {
-                        auto item_data {span_read_aligned_bytes(data_span, data_pos, base_type.Size, alignment_for_size(base_type.Size))};
-                        item = BoxSimplePropertyValue(backend, base_type, item_data);
+                        const_span<uint8_t> text {span_read_bytes(data_span, data_pos, text_size)};
+                        texts.emplace_back(reinterpret_cast<const char*>(text.data()), text.size());
                     }
 
-                    AddManagedListItem(backend, list.GetObject(), item);
+                    list.SetObject(CreateManagedTextList(backend, base_type, texts));
+                }
+                else {
+                    list.SetObject(CreateManagedList(backend, base_type));
+
+                    for (uint32_t i {0}; i < arr_size; i++) {
+                        auto item_data {span_read_aligned_bytes(data_span, data_pos, base_type.Size, alignment_for_size(base_type.Size))};
+                        MonoObject* item {BoxSimplePropertyValue(backend, base_type, item_data)};
+                        AddManagedListItem(backend, list.GetObject(), item);
+                    }
                 }
 
                 AddManagedDictionaryItem(backend, dictionary.GetObject(), key.GetObject(), list.GetObject());
@@ -7333,6 +7386,100 @@ static auto BoxPropertyValue(ptr<const ManagedScriptBackend> backend, ptr<const 
     }
 
     return BoxSimplePropertyValue(backend, base_type, raw_data);
+}
+
+// Keys and values of a fixed size look the same on both sides, and lists of text travel as one array of strings
+static auto IsManagedBlockDictionaryProperty(ptr<const Property> prop) -> bool
+{
+    if (!IsManagedAbiFixedPropertyValue(prop->GetDictKeyType())) {
+        return false;
+    }
+
+    return IsManagedAbiFixedPropertyValue(prop->GetBaseType()) || prop->IsDictOfArrayOfString();
+}
+
+// The whole dictionary crosses in one managed call: a block of keys, a block of list sizes and a block of elements
+static auto BoxPropertyDictionaryBlocks(ptr<const ManagedScriptBackend> backend, ptr<const Property> prop, const_span<uint8_t> raw_data) -> MonoObject*
+{
+    const BaseTypeDesc& key_type {prop->GetDictKeyType()};
+    const BaseTypeDesc& element_type {prop->GetBaseType()};
+    bool text_elements {prop->IsDictOfArrayOfString()};
+    FO_VERIFY_AND_THROW(key_type.Size != 0 && (text_elements || element_type.Size != 0), "Corrupted Managed dictionary property", prop->GetName());
+
+    vector<uint8_t> keys {};
+    vector<int32_t> list_sizes {};
+    vector<uint8_t> elements {};
+    vector<string_view> texts {};
+    int32_t count {0};
+    size_t data_pos {0};
+
+    auto read_value {[&](const BaseTypeDesc& type, vector<uint8_t>& block) {
+        const_span<uint8_t> value {span_read_aligned_bytes(raw_data, data_pos, type.Size, alignment_for_size(type.Size))};
+        size_t offset {block.size()};
+        block.insert(block.end(), value.begin(), value.end());
+
+        if (type.IsHashedString || type.IsStruct) {
+            PropertyDataToValue(backend, type, block.data() + offset);
+        }
+    }};
+
+    while (data_pos < raw_data.size()) {
+        read_value(key_type, keys);
+        count++;
+
+        if (!prop->IsDictOfArray()) {
+            read_value(element_type, elements);
+            continue;
+        }
+
+        uint32_t list_size {span_read_aligned_object<uint32_t>(raw_data, data_pos)};
+        list_sizes.emplace_back(numeric_cast<int32_t>(list_size));
+
+        for (uint32_t i {0}; i < list_size; i++) {
+            if (text_elements) {
+                uint32_t text_size {span_read_aligned_object<uint32_t>(raw_data, data_pos)};
+                const_span<uint8_t> text {span_read_bytes(raw_data, data_pos, text_size)};
+                texts.emplace_back(reinterpret_cast<const char*>(text.data()), text.size());
+            }
+            else {
+                read_value(element_type, elements);
+            }
+        }
+    }
+
+    if (data_pos != raw_data.size()) {
+        throw ScriptSystemException("Corrupted Managed dictionary property tail", prop->GetName());
+    }
+
+    CountManagedObject();
+
+    MonoDomain* domain {GetDomainOrThrow(backend->GetDomain())};
+    MonoClass* key_class {GetManagedClass(backend, key_type)};
+    MonoClass* element_class {GetManagedClass(backend, element_type)};
+    FO_VERIFY_AND_THROW(numeric_cast<size_t>(mono_class_value_size(key_class, nullptr)) == key_type.Size, "Managed dictionary key size does not match the property", prop->GetName());
+    FO_VERIFY_AND_THROW(text_elements || numeric_cast<size_t>(mono_class_value_size(element_class, nullptr)) == element_type.Size, "Managed dictionary element size does not match the property", prop->GetName());
+
+    ManagedObjectRoot texts_root {};
+
+    if (text_elements) {
+        texts_root.SetObject(CreateManagedTextArray(backend, texts));
+    }
+
+    ManagedObjectRoot key_reflection_type {};
+    key_reflection_type.SetObject(reinterpret_cast<MonoObject*>(mono_type_get_object(domain, mono_class_get_type(key_class))));
+    MonoReflectionType* element_reflection_type {mono_type_get_object(domain, mono_class_get_type(element_class))};
+    void* keys_data {keys.data()};
+    void* list_sizes_data {prop->IsDictOfArray() ? list_sizes.data() : nullptr};
+    void* elements_data {elements.data()};
+    void* args[] {key_reflection_type.GetObject(), element_reflection_type, &keys_data, &list_sizes_data, &elements_data, texts_root.GetObject(), &count};
+    MonoObject* dictionary {InvokeNativeHelper(backend, "CreateDictionaryFromBlocks", 7, args)};
+    CountManagedListItemCrossing(backend);
+
+    if (dictionary == nullptr) {
+        throw ScriptSystemException("Managed dictionary creation failed", key_type.Name, element_type.Name);
+    }
+
+    return dictionary;
 }
 
 static auto ConvertManagedSimpleObjectToPropertyData(ptr<ManagedScriptBackend> backend, const BaseTypeDesc& base_type, MonoObject* value) -> PropertyRawData
@@ -7480,10 +7627,13 @@ static auto ConvertManagedObjectToPropertyData(ptr<ManagedScriptBackend> backend
 
         for (size_t i {0}; i < arr_size; i++) {
             MonoObject* item {GetManagedListItem(backend, collection.GetObject(), i)};
-            string text {ToStringAndFree(reinterpret_cast<MonoString*>(item))};
-            uint32_t text_size {numeric_cast<uint32_t>(text.size())};
+            PropertyRawData item_data {ConvertManagedSimpleObjectToPropertyData(backend, base_type, item)};
+            uint32_t text_size {numeric_cast<uint32_t>(item_data.GetSize())};
             AppendAlignedRawValue(data, text_size, sizeof(uint32_t));
-            AppendManagedRawBytes(data, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
+
+            if (text_size != 0) {
+                AppendManagedRawBytes(data, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(item_data.GetPtr().get()), item_data.GetSize()});
+            }
         }
     }
     else if (prop->IsBaseTypeRefType()) {
@@ -7710,6 +7860,7 @@ static void BuildWrapperClassCache(ptr<ManagedScriptBackend> backend)
 
     add_class("Native");
     add_class("hstring");
+    add_class("any");
 
     for (const string& type_name : CollectManagedAbiWrapperClasses(*meta)) {
         add_class(type_name);
