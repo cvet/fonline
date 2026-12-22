@@ -1145,18 +1145,117 @@ TEST_CASE("ContentUpdater")
         };
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
-        const string chunk_path = strex("{}.__fastupd.{}", client_file_path, 0).str();
-        const vector<uint8_t> corrupted_chunk = {1, 2, 3};
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        vector<uint8_t> corrupted_payload {payload};
+        std::fill(corrupted_payload.begin() + 257, corrupted_payload.end(), uint8_t {0xEE});
 
-        REQUIRE(fs::write_file(chunk_path, corrupted_chunk));
-        REQUIRE(fs::exists(chunk_path));
+        REQUIRE(fs::write_file(partial_path, corrupted_payload));
 
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
 
         REQUIRE_FALSE(fast_client.IsFailed());
+        CHECK_FALSE(fast_client.IsFinished());
+        CHECK(fast_client.GetContiguousChunkCount() == 1);
+        CHECK(fast_client.GetVerifiedBytes() == 257);
+        CHECK(fs::file_size(partial_path) == optional<uint64_t> {257});
+    }
+
+    SECTION("FastClientOrdersChunksInOnePartialFile")
+    {
+        REQUIRE(net_sockets::startup());
+
+        string temp_dir {MakeTempContentUpdaterDir("content_updater_partial_order")};
+        (void)fs::remove_dir_tree(temp_dir);
+        auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); })};
+
+        uint16_t port {AcquireContentUpdaterTestPort()};
+        auto settings {MakeUpdaterSettings(temp_dir, port)};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 3\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        settings.ApplyConfigFile(transfer_config, "");
+        vector<uint8_t> payload {MakePayload(700)};
+
+        ContentUpdateManifest manifest {};
+        manifest.FastUpdateEnabled = true;
+        manifest.SessionId = 1;
+        manifest.ChunkSize = 257;
+        manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = port, .Priority = 1});
+
+        ContentUpdateFileInfo file_info {};
+        file_info.FileIndex = 1;
+        file_info.Name = "FastPack.fores";
+        file_info.Target = UpdateFileTarget::ClientBinaries;
+        file_info.Size = payload.size();
+        file_info.Hash = fs::hash_data(payload);
+
+        auto get_chunk {[&payload](uint32_t chunk_index) -> const_span<uint8_t> { return const_span<uint8_t> {payload}.subspan(chunk_index * 257, std::min<size_t>(257, payload.size() - chunk_index * 257)); }};
+
+        for (uint32_t chunk_index {0}; chunk_index != 3; chunk_index++) {
+            file_info.ChunkHashes.emplace_back(fs::hash_data(get_chunk(chunk_index)));
+        }
+
+        udp_socket mirror {};
+        REQUIRE(mirror.bind("127.0.0.1", port, false));
+
+        string client_file_path {strex(temp_dir).combine_path("client_resources/FastPack.fores").str()};
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
+        REQUIRE_FALSE(fast_client.IsFailed());
+        fast_client.Process();
+
+        map<uint32_t, uint16_t> requester_ports {};
+
+        while (requester_ports.size() != 3) {
+            REQUIRE(mirror.can_read(std::chrono::milliseconds {2000}));
+
+            array<uint8_t, 256> request_buf {};
+            string host {};
+            uint16_t requester_port {};
+            int32_t received {mirror.receive_from(request_buf, host, requester_port)};
+            ContentUpdateChunkRequest request {};
+            REQUIRE(received > 0);
+            REQUIRE(TryReadContentUpdateChunkRequestData({request_buf.data(), numeric_cast<size_t>(received)}, request));
+            requester_ports.emplace(request.ChunkIndex, requester_port);
+        }
+
+        auto deliver_chunk {[&](uint32_t chunk_index, uint64_t verified_bytes) {
+            ContentUpdateChunkDataHeader header {.SessionId = 1, .FileIndex = 1, .ChunkIndex = chunk_index, .ChunkSize = numeric_cast<uint32_t>(get_chunk(chunk_index).size()), .ChunkHash = file_info.ChunkHashes[chunk_index]};
+            vector<uint8_t> data {};
+            MakeContentUpdateChunkData(header, get_chunk(chunk_index), data);
+            REQUIRE(mirror.send_to("127.0.0.1", requester_ports.at(chunk_index), data) == numeric_cast<int32_t>(data.size()));
+
+            nanotime deadline {nanotime::now() + std::chrono::seconds {2}};
+
+            while (fast_client.GetVerifiedBytes() != verified_bytes && nanotime::now() < deadline) {
+                fast_client.Process();
+                std::this_thread::sleep_for(std::chrono::milliseconds {1});
+            }
+
+            REQUIRE(fast_client.GetVerifiedBytes() == verified_bytes);
+        }};
+
+        // Chunks ahead of a missing one wait in memory, so the file on disk never holds a gap
+        deliver_chunk(2, 186);
+        deliver_chunk(1, 443);
         CHECK(fast_client.GetContiguousChunkCount() == 0);
-        CHECK(fast_client.GetVerifiedBytes() == 0);
-        CHECK_FALSE(fs::exists(chunk_path));
+        CHECK(fs::file_size(partial_path) == optional<uint64_t> {0});
+        CHECK_FALSE(fast_client.AssembleFile(client_file_path));
+
+        deliver_chunk(0, 700);
+        CHECK(fast_client.GetContiguousChunkCount() == 3);
+        CHECK(fast_client.IsFinished());
+
+        // A file per chunk made a large pack cost thousands of disk operations in one client tick
+        size_t disk_files {};
+
+        for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator {fs::make_path(strex(client_file_path).extract_dir().str())}) {
+            disk_files++;
+        }
+
+        CHECK(disk_files == 1);
+
+        REQUIRE(fast_client.AssembleFile(client_file_path));
+        CHECK(fs::compare_file_content(client_file_path, payload));
+        CHECK_FALSE(fs::exists(partial_path));
     }
 
     SECTION("FastClientRechecksChunksBeforeAssembly")
@@ -1196,11 +1295,8 @@ TEST_CASE("ContentUpdater")
         };
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
-        const string first_chunk_path = strex("{}.__fastupd.{}", client_file_path, 0).str();
-        const string second_chunk_path = strex("{}.__fastupd.{}", client_file_path, 1).str();
-
-        REQUIRE(fs::write_file(first_chunk_path, first_chunk));
-        REQUIRE(fs::write_file(second_chunk_path, second_chunk));
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        REQUIRE(fs::write_file(partial_path, payload));
 
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
 
@@ -1208,8 +1304,9 @@ TEST_CASE("ContentUpdater")
         REQUIRE(fast_client.IsFinished());
         CHECK(fast_client.GetVerifiedBytes() == payload.size());
 
-        const vector<uint8_t> corrupted_chunk(second_chunk.size(), 0xEE);
-        REQUIRE(fs::write_file(second_chunk_path, corrupted_chunk));
+        vector<uint8_t> corrupted_payload {payload};
+        std::fill(corrupted_payload.begin() + 257, corrupted_payload.end(), uint8_t {0xEE});
+        REQUIRE(fs::write_file(partial_path, corrupted_payload));
 
         CHECK_FALSE(fast_client.AssembleFile(client_file_path));
     }
@@ -1251,19 +1348,17 @@ TEST_CASE("ContentUpdater")
         };
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
-        const string first_chunk_path = strex("{}.__fastupd.{}", client_file_path, 0).str();
-        const string second_chunk_path = strex("{}.__fastupd.{}", client_file_path, 1).str();
-
-        REQUIRE(fs::write_file(first_chunk_path, first_chunk));
-        REQUIRE(fs::write_file(second_chunk_path, second_chunk));
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        REQUIRE(fs::write_file(partial_path, payload));
 
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
 
         REQUIRE_FALSE(fast_client.IsFailed());
         REQUIRE(fast_client.IsFinished());
 
-        const vector<uint8_t> corrupted_chunk(second_chunk.size(), 0xEE);
-        REQUIRE(fs::write_file(second_chunk_path, corrupted_chunk));
+        vector<uint8_t> corrupted_payload {payload};
+        std::fill(corrupted_payload.begin() + 257, corrupted_payload.end(), uint8_t {0xEE});
+        REQUIRE(fs::write_file(partial_path, corrupted_payload));
 
         const string direct_path = client_file_path + ".direct";
         fs::disk_write_file temp_file {direct_path, fs::disk_write_mode::create};
@@ -1276,8 +1371,7 @@ TEST_CASE("ContentUpdater")
 
         CHECK(written_bytes == first_chunk.size());
         CHECK(written_payload == first_chunk);
-        CHECK_FALSE(fs::exists(first_chunk_path));
-        CHECK_FALSE(fs::exists(second_chunk_path));
+        CHECK_FALSE(fs::exists(partial_path));
     }
 
     SECTION("FastClientChecksAssembledFileHash")
@@ -1317,11 +1411,8 @@ TEST_CASE("ContentUpdater")
         };
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
-        const string first_chunk_path = strex("{}.__fastupd.{}", client_file_path, 0).str();
-        const string second_chunk_path = strex("{}.__fastupd.{}", client_file_path, 1).str();
-
-        REQUIRE(fs::write_file(first_chunk_path, first_chunk));
-        REQUIRE(fs::write_file(second_chunk_path, second_chunk));
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        REQUIRE(fs::write_file(partial_path, payload));
 
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
 
@@ -1341,8 +1432,7 @@ TEST_CASE("ContentUpdater")
 
         CHECK(written_bytes == payload.size());
         CHECK(written_payload == payload);
-        CHECK_FALSE(fs::exists(first_chunk_path));
-        CHECK_FALSE(fs::exists(second_chunk_path));
+        CHECK_FALSE(fs::exists(partial_path));
     }
 
     SECTION("BackendStorageModesProduceMatchingFastUpdateData")

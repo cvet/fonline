@@ -45,7 +45,7 @@ class UpdaterFastClient final
 {
 public:
     UpdaterFastClient() = delete;
-    UpdaterFastClient(const GlobalSettings& settings, const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file_info, string chunk_base_path);
+    UpdaterFastClient(const GlobalSettings& settings, const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file_info, string_view base_path);
     UpdaterFastClient(const UpdaterFastClient&) = delete;
     UpdaterFastClient(UpdaterFastClient&&) noexcept = delete;
     auto operator=(const UpdaterFastClient&) = delete;
@@ -59,7 +59,7 @@ public:
     [[nodiscard]] auto IsFailed() const noexcept -> bool { return _failed; }
     [[nodiscard]] auto GetError() const noexcept -> string_view { return _error; }
     [[nodiscard]] auto GetVerifiedBytes() const noexcept -> uint64_t { return _verifiedBytes; }
-    [[nodiscard]] auto GetContiguousChunkCount() const noexcept -> uint32_t;
+    [[nodiscard]] auto GetContiguousChunkCount() const noexcept -> uint32_t { return _writtenChunkCount; }
     [[nodiscard]] auto WriteContiguousData(fs::disk_write_file& temp_file, uint64_t& written_bytes) -> bool;
     [[nodiscard]] auto AssembleFile(string_view temp_file_path) -> bool;
 
@@ -72,7 +72,6 @@ private:
         bool Requested {};
         int32_t AttemptCount {};
         nanotime RequestTime {};
-        string Path;
     };
 
     struct SocketState
@@ -86,16 +85,14 @@ private:
     };
 
     void Fail(string_view message);
-    void LoadExistingChunks();
+    void OpenPartialFile();
     void ProcessTimeouts();
     void ProcessReceives();
     void ProcessSends();
     void TryFinalize();
+    void AcceptChunk(uint32_t chunk_index, const_span<uint8_t> payload);
 
-    [[nodiscard]] auto ReadChunkFile(uint32_t chunk_index, vector<uint8_t>& data) const -> bool;
-    [[nodiscard]] auto ReadVerifiedChunkFile(uint32_t chunk_index, vector<uint8_t>& data) const -> bool;
-    [[nodiscard]] auto VerifyExistingChunk(uint32_t chunk_index) const -> bool;
-    [[nodiscard]] auto GetChunkPath(uint32_t chunk_index) const -> string;
+    [[nodiscard]] auto ReadVerifiedChunk(const fs::disk_read_file& file, uint32_t chunk_index, vector<uint8_t>& data) const -> bool;
     [[nodiscard]] auto FindNextChunkToRequest() const noexcept -> int32_t;
     [[nodiscard]] auto GetChunkEndpointIndex(const ChunkState& chunk) const -> int32_t;
     [[nodiscard]] auto GetMaxAttempts() const -> int32_t;
@@ -107,7 +104,10 @@ private:
     uint64_t _fileHash {};
     UpdateFileTarget _fileTarget {UpdateFileTarget::ClientResources};
     uint32_t _chunkSize {};
-    string _chunkBasePath;
+    string _partialPath;
+    fs::disk_write_file _partialFile {};
+    uint32_t _writtenChunkCount {};
+    map<uint32_t, vector<uint8_t>> _chunksAhead {};
     vector<ContentUpdateEndpoint> _endpoints {};
     vector<ChunkState> _chunks {};
     vector<SocketState> _sockets {};

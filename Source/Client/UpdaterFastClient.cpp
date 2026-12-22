@@ -38,6 +38,9 @@ FO_BEGIN_NAMESPACE
 
 static constexpr int32_t MaxFastUpdateClientSockets = 64;
 
+// Bounds the verified chunks held in memory while an earlier one is still being retried
+static constexpr uint32_t MaxFastUpdateChunksAhead {1024};
+
 static auto MakeOrderedEndpoints(const ContentUpdateManifest& manifest) -> vector<ContentUpdateEndpoint>
 {
     FO_TRACE_ZONE(Core);
@@ -49,22 +52,7 @@ static auto MakeOrderedEndpoints(const ContentUpdateManifest& manifest) -> vecto
     return endpoints;
 }
 
-static auto ReadWholeDiskFile(string_view path, vector<uint8_t>& data) -> bool
-{
-    FO_TRACE_ZONE(Core);
-
-    auto file = fs::open_ifstream(path);
-
-    if (!file) {
-        return false;
-    }
-
-    const size_t file_size = fs::stream_get_size(file);
-    data.resize(file_size);
-    return fs::stream_read_exact(file, data);
-}
-
-UpdaterFastClient::UpdaterFastClient(const GlobalSettings& settings, const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file_info, string chunk_base_path) :
+UpdaterFastClient::UpdaterFastClient(const GlobalSettings& settings, const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file_info, string_view base_path) :
     _settings {make_ptr(&settings)},
     _sessionId {manifest.SessionId},
     _fileIndex {file_info.FileIndex},
@@ -72,7 +60,7 @@ UpdaterFastClient::UpdaterFastClient(const GlobalSettings& settings, const Conte
     _fileHash {file_info.Hash},
     _fileTarget {file_info.Target},
     _chunkSize {manifest.ChunkSize},
-    _chunkBasePath {std::move(chunk_base_path)},
+    _partialPath {strex("{}.__fastupd.part", base_path)},
     _endpoints {MakeOrderedEndpoints(manifest)}
 {
     FO_TRACE_ZONE(Core);
@@ -102,7 +90,6 @@ UpdaterFastClient::UpdaterFastClient(const GlobalSettings& settings, const Conte
         ChunkState chunk;
         chunk.Hash = file_info.ChunkHashes[chunk_index];
         chunk.Size = GetContentUpdateChunkSize(_fileSize, _chunkSize, numeric_cast<uint32_t>(chunk_index));
-        chunk.Path = GetChunkPath(numeric_cast<uint32_t>(chunk_index));
         _chunks.emplace_back(std::move(chunk));
     }
 
@@ -136,7 +123,7 @@ UpdaterFastClient::UpdaterFastClient(const GlobalSettings& settings, const Conte
         return;
     }
 
-    LoadExistingChunks();
+    OpenPartialFile();
     TryFinalize();
 }
 
@@ -170,26 +157,9 @@ void UpdaterFastClient::Cleanup()
 {
     FO_TRACE_ZONE(Core);
 
-    for (size_t chunk_index = 0; chunk_index < _chunks.size(); chunk_index++) {
-        (void)fs::remove_file(GetChunkPath(numeric_cast<uint32_t>(chunk_index)));
-    }
-}
-
-auto UpdaterFastClient::GetContiguousChunkCount() const noexcept -> uint32_t
-{
-    FO_TRACE_ZONE(Core);
-
-    uint32_t result = 0;
-
-    for (const auto& chunk : _chunks) {
-        if (!chunk.Complete) {
-            break;
-        }
-
-        result++;
-    }
-
-    return result;
+    _partialFile.close();
+    _chunksAhead.clear();
+    (void)fs::remove_file(_partialPath);
 }
 
 auto UpdaterFastClient::WriteContiguousData(fs::disk_write_file& temp_file, uint64_t& written_bytes) -> bool
@@ -197,20 +167,23 @@ auto UpdaterFastClient::WriteContiguousData(fs::disk_write_file& temp_file, uint
     FO_TRACE_ZONE(Core);
 
     written_bytes = 0;
+    _partialFile.close();
 
-    vector<uint8_t> chunk_data;
-    const uint32_t contiguous_chunks = GetContiguousChunkCount();
+    {
+        fs::disk_read_file partial_file {_partialPath};
+        vector<uint8_t> chunk_data {};
 
-    for (uint32_t chunk_index = 0; chunk_index < contiguous_chunks; chunk_index++) {
-        if (!ReadVerifiedChunkFile(numeric_cast<uint32_t>(chunk_index), chunk_data)) {
-            break;
+        for (uint32_t chunk_index {0}; chunk_index < _writtenChunkCount; chunk_index++) {
+            if (!ReadVerifiedChunk(partial_file, chunk_index, chunk_data)) {
+                break;
+            }
+
+            if (!temp_file.write(chunk_data)) {
+                return false;
+            }
+
+            written_bytes += chunk_data.size();
         }
-
-        if (!chunk_data.empty() && !temp_file.write(chunk_data)) {
-            return false;
-        }
-
-        written_bytes += chunk_data.size();
     }
 
     if (!temp_file.flush()) {
@@ -225,57 +198,31 @@ auto UpdaterFastClient::AssembleFile(string_view temp_file_path) -> bool
 {
     FO_TRACE_ZONE(Core);
 
-    const auto dir = strex(temp_file_path).extract_dir().str();
-
-    if (!dir.empty() && !fs::create_directories(dir)) {
+    if (!_finished) {
         return false;
     }
 
-    fs::disk_write_file temp_file {temp_file_path, fs::disk_write_mode::create};
+    // The chunks already lie in file order, so a finished partial file only has to be checked and renamed
+    auto partial_size {fs::file_size(_partialPath)};
 
-    if (!temp_file) {
-        return false;
-    }
-
-    vector<uint8_t> chunk_data;
-
-    for (size_t chunk_index = 0; chunk_index < _chunks.size(); chunk_index++) {
-        if (!ReadVerifiedChunkFile(numeric_cast<uint32_t>(chunk_index), chunk_data)) {
-            return false;
-        }
-
-        if (!chunk_data.empty() && !temp_file.write(chunk_data)) {
-            return false;
-        }
-    }
-
-    if (!temp_file.flush()) {
-        return false;
-    }
-
-    temp_file.close();
-
-    const auto assembled_size = fs::file_size(temp_file_path);
-
-    if (!assembled_size.has_value() || *assembled_size != _fileSize) {
+    if (!partial_size.has_value() || *partial_size != _fileSize) {
         return false;
     }
 
     if (_fileTarget == UpdateFileTarget::ClientResources) {
-        if (!VerifyResourcePackFile(temp_file_path, _fileHash)) {
+        if (!VerifyResourcePackFile(_partialPath, _fileHash)) {
             return false;
         }
     }
     else {
-        const auto assembled_hash = fs::hash_file(temp_file_path);
+        auto partial_hash {fs::hash_file(_partialPath)};
 
-        if (!assembled_hash.has_value() || *assembled_hash != _fileHash) {
+        if (!partial_hash.has_value() || *partial_hash != _fileHash) {
             return false;
         }
     }
 
-    Cleanup();
-    return true;
+    return fs::rename(_partialPath, temp_file_path);
 }
 
 void UpdaterFastClient::Fail(string_view message)
@@ -286,18 +233,33 @@ void UpdaterFastClient::Fail(string_view message)
     _error = message;
 }
 
-void UpdaterFastClient::LoadExistingChunks()
+void UpdaterFastClient::OpenPartialFile()
 {
     FO_TRACE_ZONE(Core);
 
-    for (size_t chunk_index = 0; chunk_index < _chunks.size(); chunk_index++) {
-        if (VerifyExistingChunk(numeric_cast<uint32_t>(chunk_index))) {
-            _chunks[chunk_index].Complete = true;
-            _verifiedBytes += _chunks[chunk_index].Size;
+    // The reading handle closes before the same file is opened for writing
+    {
+        fs::disk_read_file partial_file {_partialPath};
+        vector<uint8_t> chunk_data {};
+
+        while (_writtenChunkCount < _chunks.size() && ReadVerifiedChunk(partial_file, _writtenChunkCount, chunk_data)) {
+            _chunks[_writtenChunkCount].Complete = true;
+            _verifiedBytes += chunk_data.size();
+            _writtenChunkCount++;
         }
-        else {
-            (void)fs::remove_file(GetChunkPath(numeric_cast<uint32_t>(chunk_index)));
-        }
+    }
+
+    string dir {strex(_partialPath).extract_dir().str()};
+
+    if (!dir.empty() && !fs::create_directories(dir)) {
+        Fail("Fast updater partial file directory is unavailable");
+        return;
+    }
+
+    _partialFile = fs::disk_write_file {_partialPath, fs::disk_write_mode::append};
+
+    if (!_partialFile || !_partialFile.truncate_to(_verifiedBytes)) {
+        Fail("Fast updater partial file is unavailable");
     }
 }
 
@@ -392,14 +354,12 @@ void UpdaterFastClient::ProcessReceives()
                 continue;
             }
 
-            if (!chunk.Complete && !fs::write_file(chunk.Path, payload)) {
-                Fail("Fast updater chunk write failed");
-                return;
-            }
-
             if (!chunk.Complete) {
-                chunk.Complete = true;
-                _verifiedBytes += chunk.Size;
+                AcceptChunk(header.ChunkIndex, payload);
+
+                if (_failed) {
+                    return;
+                }
             }
 
             chunk.Requested = false;
@@ -472,67 +432,81 @@ void UpdaterFastClient::TryFinalize()
         return;
     }
 
-    for (const auto& chunk : _chunks) {
-        if (!chunk.Complete) {
-            return;
-        }
+    if (_writtenChunkCount != _chunks.size()) {
+        return;
+    }
+
+    bool flushed {_partialFile.flush()};
+    _partialFile.close();
+
+    if (!flushed) {
+        Fail("Fast updater partial file flush failed");
+        return;
     }
 
     _finished = true;
 }
 
-auto UpdaterFastClient::ReadChunkFile(uint32_t chunk_index, vector<uint8_t>& data) const -> bool
+void UpdaterFastClient::AcceptChunk(uint32_t chunk_index, const_span<uint8_t> payload)
+{
+    FO_TRACE_ZONE(Core);
+
+    auto& chunk {_chunks[chunk_index]};
+    FO_VERIFY_AND_THROW(!chunk.Complete, "Chunk is already accepted", chunk_index);
+
+    chunk.Complete = true;
+    _verifiedBytes += chunk.Size;
+
+    if (chunk_index != _writtenChunkCount) {
+        _chunksAhead.emplace(chunk_index, vector<uint8_t>(payload.begin(), payload.end()));
+        return;
+    }
+
+    if (!_partialFile.write(payload)) {
+        Fail("Fast updater chunk write failed");
+        return;
+    }
+
+    _writtenChunkCount++;
+
+    for (auto it {_chunksAhead.begin()}; it != _chunksAhead.end() && it->first == _writtenChunkCount; it = _chunksAhead.erase(it)) {
+        if (!_partialFile.write(it->second)) {
+            Fail("Fast updater chunk write failed");
+            return;
+        }
+
+        _writtenChunkCount++;
+    }
+}
+
+auto UpdaterFastClient::ReadVerifiedChunk(const fs::disk_read_file& file, uint32_t chunk_index, vector<uint8_t>& data) const -> bool
 {
     FO_TRACE_ZONE(Core);
 
     FO_VERIFY_AND_THROW(chunk_index < _chunks.size(), "Chunk index is out of the chunk table range");
-    return ReadWholeDiskFile(GetChunkPath(chunk_index), data);
-}
 
-auto UpdaterFastClient::ReadVerifiedChunkFile(uint32_t chunk_index, vector<uint8_t>& data) const -> bool
-{
-    FO_TRACE_ZONE(Core);
+    const auto& chunk {_chunks[chunk_index]};
+    uint64_t offset {numeric_cast<uint64_t>(chunk_index) * _chunkSize};
 
-    FO_VERIFY_AND_THROW(chunk_index < _chunks.size(), "Chunk index is out of the chunk table range");
-
-    const auto& chunk = _chunks[chunk_index];
-    const auto file_size = fs::file_size(chunk.Path);
-
-    if (!file_size.has_value() || *file_size != numeric_cast<uint64_t>(chunk.Size)) {
+    if (!file || offset + chunk.Size > file.get_size()) {
         return false;
     }
 
-    if (!ReadChunkFile(chunk_index, data)) {
-        return false;
-    }
-
-    return fs::hash_data(data) == chunk.Hash;
-}
-
-auto UpdaterFastClient::VerifyExistingChunk(uint32_t chunk_index) const -> bool
-{
-    FO_TRACE_ZONE(Core);
-
-    vector<uint8_t> data;
-    return ReadVerifiedChunkFile(chunk_index, data);
-}
-
-auto UpdaterFastClient::GetChunkPath(uint32_t chunk_index) const -> string
-{
-    FO_TRACE_ZONE(Core);
-
-    return strex("{}.__fastupd.{}", _chunkBasePath, chunk_index);
+    data.resize(chunk.Size);
+    return file.read_at(offset, data) && fs::hash_data(data) == chunk.Hash;
 }
 
 auto UpdaterFastClient::FindNextChunkToRequest() const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Core);
 
-    for (int32_t chunk_index = 0; chunk_index < numeric_cast<int32_t>(_chunks.size()); chunk_index++) {
-        const auto& chunk = _chunks[numeric_cast<size_t>(chunk_index)];
+    size_t chunk_end {std::min(_chunks.size(), size_t {_writtenChunkCount} + MaxFastUpdateChunksAhead)};
+
+    for (size_t chunk_index {_writtenChunkCount}; chunk_index < chunk_end; chunk_index++) {
+        const auto& chunk {_chunks[chunk_index]};
 
         if (!chunk.Complete && !chunk.Requested) {
-            return chunk_index;
+            return numeric_cast<int32_t>(chunk_index);
         }
     }
 
