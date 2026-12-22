@@ -23,6 +23,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Repeated access to an entity from client scripts reuses a cached wrapper, component access no longer creates its wrapper through reflection, and entity `==` compares pointers in place. This matters most where scripts are interpreted.
 - Client and mapper scripts read a virtual property of a scalar, `hstring` or value type by calling its registered getter directly, without two crossings into native code. An exception of the getter reaches the reading script unchanged. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
 - A list of one concrete entity, prototype or fixed type crosses between native code and scripts as one block of pointers, and a collection returned by an Engine method is no longer copied item by item a second time.
+- An immediate camera jump to a hex lands where a smooth scroll to that hex ends and replaces an unfinished one. The view used to keep the part of a hex left by the earlier scroll and could stop up to two hexes away.
 
 ### Migration
 

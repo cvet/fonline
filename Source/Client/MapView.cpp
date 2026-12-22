@@ -4473,9 +4473,10 @@ void MapView::InstantScrollTo(mpos center_hex)
 {
     FO_VERIFY_AND_THROW(!_viewField.empty(), "Client map view-field is empty while scrolling to a center hex", GetId(), center_hex, _mapSize, _wVisible, _hVisible);
 
-    ipos32 new_screen_hex {ConvertToScreenRawHex(ipos32(center_hex))};
-    ipos32 offset_to_new_pos {GeometryHelper::GetHexOffset(_screenRawHex, new_screen_hex)};
-    InstantScroll(fpos32(offset_to_new_pos));
+    // The jump replaces an unfinished smooth scroll and lands exactly where a smooth one to this hex ends
+    ipos32 offset_to_new_pos {GeometryHelper::GetHexOffset(GetCenterRawHex(), ipos32(center_hex))};
+    _autoScrollActive = false;
+    InstantScroll(fpos32(offset_to_new_pos) - _scrollOffset);
 }
 
 void MapView::RebuildMap()

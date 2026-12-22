@@ -292,6 +292,41 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         }
     }
 
+    SECTION("InstantJumpReplacesAnUnfinishedSmoothScroll")
+    {
+        map->SetScrollCheck(false);
+        auto camera_position {[&map]() { return fpos32(GeometryHelper::GetHexPos(map->GetScreenRawHex())) + map->GetScrollOffset(); }};
+        map->InstantScrollTo(mpos {8, 8});
+        fpos32 direct_position {camera_position()};
+
+        map->InstantScroll(fpos32 {21.0f, 17.0f});
+        CHECK(camera_position() != direct_position);
+        map->InstantScrollTo(mpos {8, 8});
+        CHECK(camera_position() == direct_position);
+
+        map->ScrollToHex(mpos {12, 12}, {}, 20, true);
+        coarse_sleep(std::chrono::milliseconds {20});
+        client->GameTime.FrameAdvance(false);
+        map->Process();
+        CHECK(map->IsAutoScrolling());
+        map->InstantScrollTo(mpos {8, 8});
+        CHECK_FALSE(map->IsAutoScrolling());
+        CHECK(camera_position() == direct_position);
+
+        // A smooth scroll to the same hex ends where the jump lands, up to the pixel it rounds its target to
+        map->InstantScrollTo(mpos {12, 12});
+        map->ScrollToHex(mpos {8, 8}, {}, 1000, true);
+
+        for (int32_t frame {0}; frame < 100 && map->IsAutoScrolling(); frame++) {
+            coarse_sleep(std::chrono::milliseconds {10});
+            client->GameTime.FrameAdvance(false);
+            map->Process();
+        }
+
+        CHECK_FALSE(map->IsAutoScrolling());
+        CHECK((camera_position() - direct_position).dist() < 1.0f);
+    }
+
     SECTION("BoundedViewCanScrollWithoutMovingVisibility")
     {
         map->SetScrollAxialArea(irect32 {-38, 0, 76, 40});
