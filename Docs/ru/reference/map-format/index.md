@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-map-format-index","locale":"ru","source_path":"Docs/en/reference/map-format/index.md","source_sha256":"9e1fa93c2f1830dc9671228d68c62b4efb2553c1fc38e007bb2131b434cd8ad1"} -->
+<!-- docs-translation: {"document_id":"generated-map-format-index","locale":"ru","source_path":"Docs/en/reference/map-format/index.md","source_sha256":"bef91f91731823b4d0b7b5f6288ecc1292ea73b36ac6c3de399909df17036585"} -->
 
 # Справочник формата карт
 
@@ -22,12 +22,12 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт генерируется для закреплённой ревизии движка. Каталоги карт проекта, пользовательские метаданные, игровая семантика и правила композиции остаются во владении проекта. |
 | Исходный манифест | [BuildTools/MapFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/MapFormatInterface.json) |
-| Дайджест контракта | <code>4ed67044c69471d0fb81446cf7a07eabe79d5c476aff6f2b6d502f618efb4b65</code> |
+| Дайджест контракта | <code>ec3026e4ddd3e73fe47f81938345b66d45285ea6e26e290130b90a2ba55c5dea</code> |
 
 | Справочник | Записей | Назначение |
 | --- | --- | --- |
 | [Синтаксис](syntax.md) | 8 | Секции и управляющие директивы. |
-| [Свойства](properties.md) | 103 | Свойства Map, Critter и Item, которыми владеет движок. |
+| [Свойства](properties.md) | 104 | Свойства Map, Critter и Item, которыми владеет движок. |
 | [Запекание](baking.md) | 4 | Владение и материализация на сервере и клиенте. |
 | [Валидация](validation.md) | 19 | Требования и ограничения, подтверждённые исходным кодом. |
 

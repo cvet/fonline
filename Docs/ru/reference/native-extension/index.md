@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-native-extension-index","locale":"ru","source_path":"Docs/en/reference/native-extension/index.md","source_sha256":"3d4553f3c11f91e2c4a89451ee8232a3a7558a2ce2f4e2f44a196144b3474af5"} -->
+<!-- docs-translation: {"document_id":"generated-native-extension-index","locale":"ru","source_path":"Docs/en/reference/native-extension/index.md","source_sha256":"2d6a21d275b44637e99cafd850ad3be508f81f7812736eb681660792e8ecc0ab"} -->
 
 # Сгенерированный интерфейс нативных расширений
 
@@ -22,12 +22,12 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Использование с совместимостью исходного кода документировано для закреплённой ревизии движка; бинарная совместимость независимо собранных компонентов не обещается. |
 | Исходный манифест | [BuildTools/NativeExtensionInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/NativeExtensionInterface.json) |
-| Дайджест контракта | <code>a5205a041f3420b226eb1f1c1dfc6686a0ccaccaae14948ba3f9d3cb2ad32f41</code> |
+| Дайджест контракта | <code>2c438cb24396d8dd4ae294fb62650c5c3ad5aac42b1d2803cfc99823e76ab9f5</code> |
 
 | Справочник | Записей | Назначение |
 | --- | --- | --- |
 | [Роли](roles.md) | 6 | Маршрутизация исходников CMake, библиотеки, заголовки и потребители. |
-| [Хуки](hooks.md) | 11 | Необязательные объявления, места вызова, значения по умолчанию и состояние совместимости. |
+| [Хуки](hooks.md) | 7 | Необязательные объявления, места вызова, значения по умолчанию и состояние совместимости. |
 | [Биндинги](bindings.md) | 6 | Правила регистрации, пространства имён, указателей и зависимостей. |
 
 ## Граница

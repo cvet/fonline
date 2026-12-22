@@ -54,31 +54,3 @@ Continue with the [canonical reference](../../en/reference/native-extension/hook
 ## `SetupBakersHook`
 
 Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
-
-<a id="entry-native-extension-hook-checkcrittervisibilityhook-c0d19676e0"></a>
-- [`entry-native-extension-hook-checkcrittervisibilityhook-c0d19676e0`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-checkcrittervisibilityhook-c0d19676e0)
-
-## `CheckCritterVisibilityHook`
-
-Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
-
-<a id="entry-native-extension-hook-checkitemvisibilityhook-ff63fc0529"></a>
-- [`entry-native-extension-hook-checkitemvisibilityhook-ff63fc0529`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-checkitemvisibilityhook-ff63fc0529)
-
-## `CheckItemVisibilityHook`
-
-Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
-
-<a id="entry-native-extension-hook-checkviewmapcrittervisibilityhook-22eaa6e045"></a>
-- [`entry-native-extension-hook-checkviewmapcrittervisibilityhook-22eaa6e045`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-checkviewmapcrittervisibilityhook-22eaa6e045)
-
-## `CheckViewMapCritterVisibilityHook`
-
-Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
-
-<a id="entry-native-extension-hook-checkviewmapitemvisibilityhook-dd501614f5"></a>
-- [`entry-native-extension-hook-checkviewmapitemvisibilityhook-dd501614f5`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-checkviewmapitemvisibilityhook-dd501614f5)
-
-## `CheckViewMapItemVisibilityHook`
-
-Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).

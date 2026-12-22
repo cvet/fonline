@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"fd18de566d3535061e592a33ca95792edeadf9511645896a6a675349cb07a3af"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"9fc577c2f78a1c4408b8be6e4b7cf47aa79789f26ef13a3451ceba07f59c031f"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -57,7 +57,7 @@ Essentials следует строгому dependency DAG: зависимост�
 Точный umbrella order: `BasicCore`, `GlobalData`, `StackTrace`, `BaseLogging`,
 `FatalError`, `FunctionObjects`, `SmartPointers`, `MemorySystem`, `StringObject`,
 `DequeObject`, `Containers`, `StringUtils`, `WinApi`, `Posix`, `Platform`,
-`ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`, `DataSerialization`,
+`ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`, `Sha256`, `DataSerialization`,
 `HashedString`, `StrongType`, `TimeRelated`, `ExtendedTypes`, `Compressor`,
 `WorkThread`, `Logging`, `DiskFileSystem`, `CommonHelpers` и `NetSockets`.
 Не меняйте этот список местами для исправления cycle. Передавайте reverse
@@ -127,6 +127,8 @@ test Essentials не обходит contract-change gate.
 - `Source/Essentials/Threading.cpp`
 - `Source/Essentials/SafeArithmetics.h`
 - `Source/Essentials/SafeArithmetics.cpp`
+- `Source/Essentials/Sha256.h`
+- `Source/Essentials/Sha256.cpp`
 - `Source/Essentials/DataSerialization.h`
 - `Source/Essentials/DataSerialization.cpp`
 - `Source/Essentials/HashedString.h`
@@ -160,7 +162,7 @@ test Essentials не обходит contract-change gate.
 
 `Source/Essentials/Essentials.h` является общим umbrella-заголовком. Его точный include order одновременно задаёт dependency order фундаментального слоя:
 
-`BasicCore` → `GlobalData` → `StackTrace` → `BaseLogging` → `FatalError` → `FunctionObjects` → `SmartPointers` → `MemorySystem` → `StringObject` → `DequeObject` → `Containers` → `StringUtils` → `WinApi` → `Posix` → `Platform` → `ExceptionHandling` → `RandomGenerator` → `Threading` → `SafeArithmetics` → `DataSerialization` → `HashedString` → `StrongType` → `TimeRelated` → `ExtendedTypes` → `Compressor` → `Cryptography` → `WorkThread` → `Logging` → `DiskFileSystem` → `CommonHelpers` → `NetSockets`.
+`BasicCore` → `GlobalData` → `StackTrace` → `BaseLogging` → `FatalError` → `FunctionObjects` → `SmartPointers` → `MemorySystem` → `StringObject` → `DequeObject` → `Containers` → `StringUtils` → `WinApi` → `Posix` → `Platform` → `ExceptionHandling` → `RandomGenerator` → `Threading` → `SafeArithmetics` → `Sha256` → `DataSerialization` → `HashedString` → `StrongType` → `TimeRelated` → `ExtendedTypes` → `Compressor` → `Cryptography` → `WorkThread` → `Logging` → `DiskFileSystem` → `CommonHelpers` → `NetSockets`.
 
 Этот список намеренно точный, а не тематический. `Essentials.h` задаёт строгий DAG зависимостей: каждый заголовок Essentials и соответствующий `.cpp` может подключать и вызывать только modules, расположенные в umbrella-блоке выше него. Объявление API в раннем header с определением в более позднем `.cpp` всё равно создаёт обратную link dependency. `BuildTools/tests/test_essentials_layering.py` проверяет прямые includes и ownership внешних namespace-level definitions. Не меняйте порядок ради сокрытия цикла; передайте данные параметром или разделите ответственность на правильной границе слоёв.
 
@@ -427,6 +429,8 @@ standard stream копируется через `make_stream_string`,
 
 `StringUtils.*`, `HashedString.*`, `StrongType.*`, `ExtendedTypes.*`, `SafeArithmetics.*` и `TimeRelated.*` владеют примитивными значениями. `synctime` хранит signed int64 milliseconds; getters миллисекунд/секунд избегают переполнения наносекунд. `iround` отвергает non-finite/out-of-int64 input перед `std::llround`. `hash_storage::set_resolve_hash_failure_handler` наблюдает unresolved hashes в throwing и flagged no-throw paths; восстановлением владеют вышележащие слои.
 
+`Sha256.*` вычисляет SHA-256 и HMAC-SHA-256 для проверки целостности обновлений: `Sha256Hasher` хеширует поток по частям, `ComputeSha256` и `ComputeHmacSha256` — один span, а `Sha256DigestToHex` / `TryParseSha256Digest` преобразуют шестнадцатеричную запись, не бросая исключений на некорректном вводе.
+
 `timespan::to_ms/to_sec` сохраняют дробь для floating T; целые усекают к нулю.
 Для отношений — `div<T>`. Числовым единицам файлов/конфигов/сети нужны явные адаптеры.
 Для явного нулевого интервала используйте существующую `timespan::zero`;
@@ -438,7 +442,7 @@ standard stream копируется через `make_stream_string`,
 
 Сначала согласуйте числовые типы. Количества, длины, размеры и их индексы обычно используют `int32_t`; для полного промежуточного диапазона при необходимости выбирайте более широкий знаковый тип фиксированной ширины. Оставляйте `size_t` только там, где именно его ожидает целевой контейнер, байтовый буфер или внешний API, unsigned-типы — для идентичностей, битовых представлений и сериализованных/внешних полей. Каждый переход между разными числовыми типами проводите через `numeric_cast`, включая расширение, индексы контейнеров и длины буферов. Важную арифметику выполняйте с одинаковыми фиксированными типами, затем преобразуйте результат на целевой границе. Проверяйте отрицательные величины до выделения памяти/индексирования и сохраняйте checked-арифметику при согласовании типов.
 
-`span_align_pos` проверяет арифметику выравнивания до изменения позиции. `data_writer` проверяет итоговую длину в байтах и вычисляет полный целевой размер геометрического роста до резервирования памяти, включая рост из нулевой ёмкости; размеры массивов объектов в байтах используют проверяемое умножение. Форматы сериализации и обычные размеры в байтах сохраняются.
+`span_align_pos` проверяет арифметику выравнивания до изменения позиции. `data_writer` заранее резервирует `BUF_RESERVE_SIZE` байт, если его конструктор не задаёт другой размер, например ноль для небольшого значения, которое сразу копируется дальше. Он проверяет итоговую длину в байтах и вычисляет полный целевой размер геометрического роста до резервирования памяти, включая рост из нулевой ёмкости; размеры массивов объектов в байтах используют проверяемое умножение. Форматы сериализации и обычные размеры в байтах сохраняются.
 
 ### Файловая система, сжатие, сокеты и рабочие потоки
 

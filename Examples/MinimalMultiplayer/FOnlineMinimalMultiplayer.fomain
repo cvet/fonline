@@ -46,6 +46,15 @@ ManagedScript.PatchPointWeaver =
 ManagedScript.ServerPatchesEnabled = False
 ManagedScript.ClientPatchesEnabled = False
 
+# NativeScript
+NativeScript.OverrunReportTime = 0
+NativeScript.CMake =
+NativeScript.ConfigureArgs =
+NativeScript.BuildConfig = RelWithDebInfo
+NativeScript.GeneratedDir =
+NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk
+NativeScript.PrebuiltDir =
+
 # Network
 Network.ServerPort = 4010
 Network.WebSocketPort = 4011
@@ -220,7 +229,6 @@ Render.CritterHeadTurnFactor = 0.4f
 Render.ModelProjFactor = 40.0f
 Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
-Render.ModelDirectDraw = False
 Render.ModelShadowBlur = 0.0f
 Render.MapMaxElevation = 4096
 Render.EggEllipseWidthExt = 0

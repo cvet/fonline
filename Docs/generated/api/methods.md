@@ -2377,6 +2377,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-critter-isseenby-98c7e8ae04"></a>
 - [`symbol-script-method-server-critter-isseenby-98c7e8ae04`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-isseenby-98c7e8ae04)
 
+<a id="symbol-script-method-server-critter-leaveoffmapgroup-048187b3d3"></a>
+- [`symbol-script-method-server-critter-leaveoffmapgroup-048187b3d3`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-leaveoffmapgroup-048187b3d3)
+
 <a id="symbol-script-method-server-critter-makecontrollable-2c101c1a96"></a>
 - [`symbol-script-method-server-critter-makecontrollable-2c101c1a96`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-makecontrollable-2c101c1a96)
 
@@ -3377,6 +3380,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-map-setupscriptex-0e1a93fc1a"></a>
 - [`symbol-script-method-server-map-setupscriptex-0e1a93fc1a`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-setupscriptex-0e1a93fc1a)
+
+<a id="symbol-script-method-server-map-traceshootableline-5e3f390aff"></a>
+- [`symbol-script-method-server-map-traceshootableline-5e3f390aff`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-traceshootableline-5e3f390aff)
 
 <a id="symbol-script-method-server-map-unblockhex-63bc03334d"></a>
 - [`symbol-script-method-server-map-unblockhex-63bc03334d`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-unblockhex-63bc03334d)

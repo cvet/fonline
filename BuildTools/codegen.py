@@ -35,10 +35,6 @@ ENGINE_HOOK_NAMES = (
     'ClientStartupSettingsHook',
     'SetupContentUpdateTransportsHook',
     'SetupBakersHook',
-    'CheckCritterVisibilityHook',
-    'CheckItemVisibilityHook',
-    'CheckViewMapCritterVisibilityHook',
-    'CheckViewMapItemVisibilityHook',
 )
 INTERNAL_CONFIG_CAPACITY = 40000
 
@@ -2390,29 +2386,6 @@ def generate_generic_code() -> None:
         global_lines.append('class BaseBaker;')
         global_lines.append('class BakingContext;')
         global_lines.append('void SetupBakersHook(span<const string>, vector<unique_ptr<BaseBaker>>&, shared_ptr<BakingContext>) { /* Stub */ }')
-    if not is_engine_hook_enabled('CheckCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Critter;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; }')
-    if not is_engine_hook_enabled('CheckViewMapCritterVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Critter;')
-        global_lines.append('CritterVisibilityMode CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; }')
-    if not is_engine_hook_enabled('CheckViewMapItemVisibilityHook'):
-        global_lines.append('class ServerEngine;')
-        global_lines.append('class Map;')
-        global_lines.append('class Entity;')
-        global_lines.append('class Item;')
-        global_lines.append('bool CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; }')
     global_lines.append('')
     
     # Engine properties
@@ -2601,6 +2574,18 @@ def hash_resolved_value_type_layouts() -> None:
             hash_recursive(compatibility_hasher, (value_type_tag.name, get_resolved_value_type_layout(value_type_tag)))
 
     run_codegen_step(hash_resolved_value_type_layouts_impl, 'Can\'t resolve value type layouts')
+
+
+def hash_native_script_abi_version() -> None:
+    def hash_native_script_abi_version_impl() -> None:
+        # A native script library binds only to an engine of its compatibility version, so the C boundary
+        # layout joins it whether or not this build compiles the native backend
+        abi_header = Path(__file__).resolve().parents[1] / 'Source' / 'Scripting' / 'Native' / 'Sdk' / 'NativeScriptAbi.h'
+        match = re.search(r'^#define FO_NATIVE_SCRIPT_ABI_VERSION (\d+)u$', abi_header.read_text(encoding='utf-8'), re.MULTILINE)
+        assert match, 'FO_NATIVE_SCRIPT_ABI_VERSION not found in ' + str(abi_header)
+        hash_recursive(compatibility_hasher, ('NativeScriptAbi', int(match.group(1))))
+
+    run_codegen_step(hash_native_script_abi_version_impl, 'Can\'t read the native script ABI version')
 
 
 def append_value_type_registration(helper_lines: list[str], register_lines: list[str]) -> None:
@@ -2793,6 +2778,7 @@ def append_method_registration(extern_lines: list[str], helper_lines: list[str],
                     (', .PassOwnership = true' if 'PassOwnership' in method_tag.flags else '') +
                     (', .ReturnNullable = true' if method_tag.ret_nullable else '') +
                     (', .Async = true' if 'Async' in method_tag.flags else '') +
+                    (', .ReadOnly = true' if 'ReadOnly' in method_tag.flags else '') +
                     (', .ReturnProvidesCover = true' if method_tag.ret_provides_cover else '') +
                     (', .ReturnIsParent = true' if method_tag.ret_is_parent else '') +
                     (', .ReturnIsAncestor = true' if method_tag.ret_is_ancestor else '') +
@@ -2908,7 +2894,6 @@ def generate_metadata_registration(target: str, is_stub: bool) -> None:
     append_event_registration(helper_lines, register_lines, target)
     append_migration_rule_registration(helper_lines, register_lines)
     include_lines = build_common_header_include_lines()
-    
     generated_output.create_file('MetadataRegistration-' + target + ('Stub' if is_stub else '') + '.gen.cpp', args.genoutput)
     generated_output.write_codegen_template('MetadataRegistration')
     generated_output.insert_codegen_lines(register_lines, 'Register')
@@ -2997,6 +2982,7 @@ def run_codegen() -> None:
     parse_meta_files()
     parse_all_tags()
     hash_resolved_value_type_layouts()
+    hash_native_script_abi_version()
     run_generic_codegen()
     run_metadata_registration_codegen()
     write_embedded_resources()

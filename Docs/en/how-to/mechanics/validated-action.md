@@ -26,7 +26,7 @@ A player clicks a device and the client asks the server to activate it. This rec
 - `Examples/MechanicsSandbox/mechanics-smoke.json`
 - `Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain`
 - `Source/Server/Server.cpp`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/EntitySync.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
@@ -195,7 +195,7 @@ The client handler only presents. A real interface would update a widget; it nev
 | Owner, reach, energy | Server properties and `Game.GetDistance`, read under the new cover |
 | Result | The server's reply; the client only displays it |
 
-Transport checks run before the handler. `ServerEngine::Process_RemoteCall` in `Source/Server/Server.cpp` resolves the call by name and throws when the payload is larger than the bound the call's arguments add up to, eight bytes here, or `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, default 1 MiB), before the body is copied. `ValidateInboundRemoteCallData` in `Source/Server/ClientDataValidation.cpp` then checks the declared shape and collection counts, and only after that is the player covered and the handler invoked; the AngelScript decoder repeats each argument's limits for every inbound call (`AngelScriptRemoteCalls.cpp`). A call that fails these checks never reaches the handler. A well-formed request with a forged id is a domain question, and the handler answers it with a refusal ([authority and failure handling](../../reference/scripting/remote-calls.md#authority-and-failure-handling)).
+Transport checks run before the handler. `ServerEngine::Process_RemoteCall` in `Source/Server/Server.cpp` resolves the call by name and throws when the payload is larger than the bound the call's arguments add up to, eight bytes here, or `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, default 1 MiB), before the body is copied. `ValidateInboundRemoteCallData` in `Source/Common/ClientDataValidation.cpp` then checks the declared shape and collection counts, and only after that is the player covered and the handler invoked; the AngelScript decoder repeats each argument's limits for every inbound call (`AngelScriptRemoteCalls.cpp`). A call that fails these checks never reaches the handler. A well-formed request with a forged id is a domain question, and the handler answers it with a refusal ([authority and failure handling](../../reference/scripting/remote-calls.md#authority-and-failure-handling)).
 
 The player job of one connection processes its messages in order (`ServerEngine::ProcessPlayer`), so its handlers start in arrival order. A handler that suspends with `Yield` returns to that loop, and the next request of the same client can run before it resumes. If an action needs a delay, keep ids across it and repeat steps 2 to 5 afterwards, as in [Lock several entities for one action](cover-transactions.md#widening-and-revalidation-after-suspension); never charge before a suspension and check after it.
 

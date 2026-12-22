@@ -459,7 +459,7 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
         }
     }
 
-    SECTION("DirectSceneSpriteIgnoresTheRange")
+    SECTION("DirectSceneSpriteIsDrawnWholeOnlyByTheRangeAtTheHexCenter")
     {
         RecordingSceneSprite visual {&client->SprMngr};
         MapSpriteList list {};
@@ -467,10 +467,31 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
         draw(list);
         REQUIRE(visual.Calls.size() == 1);
 
-        mspr->SetClipX(1000, 2000);
+        mspr->SetClipX(-1000, 1);
         draw(list);
         REQUIRE(visual.Calls.size() == 2);
         CHECK(visual.Calls.back() == visual.Calls.front());
+
+        for (auto [left, right] : {pair<int32_t, int32_t> {1000, 2000}, pair<int32_t, int32_t> {-8, 0}, pair<int32_t, int32_t> {1, 8}}) {
+            CAPTURE(left, right);
+            mspr->SetClipX(left, right);
+            draw(list);
+            CHECK(visual.Calls.size() == 2);
+        }
+    }
+
+    SECTION("DirectSceneSpriteCutIntoStripsIsDrawnOnce")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+
+        for (auto [left, right] : {pair<int32_t, int32_t> {std::numeric_limits<int32_t>::min(), -16}, pair<int32_t, int32_t> {-16, 16}, pair<int32_t, int32_t> {16, std::numeric_limits<int32_t>::max()}}) {
+            auto strip {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            strip->SetClipX(left, right);
+        }
+
+        draw(list);
+        CHECK(visual.Calls.size() == 1);
     }
 }
 
@@ -491,6 +512,26 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
             ignore_unused(buffer, position, colors);
             return 0;
         }
+
+        void DrawInScene(fpos32 position, float32_t depth) const override
+        {
+            ignore_unused(position, depth);
+            Calls++;
+        }
+
+        mutable int32_t Calls {};
+    };
+
+    // An atlas frame that renders straight into the scene, as a scene particle does
+    class RecordingSceneAtlasSprite final : public AtlasSprite
+    {
+    public:
+        explicit RecordingSceneAtlasSprite(ptr<SpriteManager> manager) :
+            AtlasSprite(manager, isize32 {8, 8}, ipos32 {}, nullptr, nullptr, frect32 {0.0f, 0.0f, 1.0f, 1.0f}, vector<bool> {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
 
         void DrawInScene(fpos32 position, float32_t depth) const override
         {
@@ -586,6 +627,23 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
 
         draw(list);
         CHECK(visual.Calls == 1);
+    }
+
+    SECTION("DirectDrawAtlasFrameIsDrawnOnceByTheBandAtTheHexCenter")
+    {
+        RecordingSceneAtlasSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetGroundBand(0, -1, 1);
+
+        for (int32_t row_shift : {-1, 1}) {
+            auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            band->SetGroundBand(row_shift, -1, 1);
+        }
+
+        draw(list);
+        CHECK(visual.Calls == 1);
+        CHECK(effect.Draws.empty());
     }
 }
 
@@ -1149,6 +1207,10 @@ TEST_CASE("ParticleSpriteInitialSimulationUsesSceneSpace", "[particles][effeksee
 
         atlas->SetDrawInScene(true);
         atlas->SetDrawInScene(false);
+
+        // Only the atlas picture of a particle can be cut into strips or ground bands
+        CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(actual)));
+        CHECK(static_cast<bool>(AtlasSprite::FindRegionDrawable(atlas)));
 
         for (auto sprite : {actual, reference, wrong, atlas}) {
             auto system {sprite->GetParticle()};
@@ -1972,9 +2034,6 @@ TEST_CASE("BoneMapAnchorPreservesTheCarrierAndModelDepth")
     resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh, {}, {}, nullptr, false, {}, 0.0f, nullptr, DESCRIPTION));
     resources.emplace_back("AnchorSprite.png", BakerTests::MakeMinimalBakedSprite(8, 8));
     auto settings {MakeClientTestSettings()};
-    bool direct_draw {GENERATE(false, true)};
-    CAPTURE(direct_draw);
-    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, direct_draw);
     BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -2078,11 +2137,6 @@ TEST_CASE("BoneMapAnchorPreservesTheCarrierAndModelDepth")
                     Client_Map_DrawMapSprite(map, &holder);
                     REQUIRE(holder.Valid);
                     REQUIRE(holder.MSpr);
-
-                    if (direct_draw) {
-                        CHECK(is_float_equal(depth, physical_depth));
-                        continue;
-                    }
 
                     auto carrier {cr->GetMapSprite()};
                     auto local_point {model->GetBonePos(bone, local)};
@@ -2219,7 +2273,7 @@ TEST_CASE("BoneMapAnchorPreservesTheCarrierAndModelDepth")
     }
 }
 
-TEST_CASE("ModelBoneDepthKeepsThePosedPointAcrossRenderPaths")
+TEST_CASE("ModelBoneDepthKeepsThePosedPoint")
 {
     constexpr string_view MESH_PATH {"Models/BoneDepth.fbx"};
     constexpr string_view MODEL_PATH {"Models/BoneDepth.fo3d"};
@@ -2262,7 +2316,7 @@ TEST_CASE("ModelBoneDepthKeepsThePosedPointAcrossRenderPaths")
         CHECK(is_float_equal(near_depth, 40.0f));
     }
 
-    SECTION("WorldProjectionIsIndependentOfPivotAndDirectSceneScale")
+    SECTION("WorldProjectionIsIndependentOfPivot")
     {
         vec3 local {0.7f, 0.4f, 0.3f};
 
@@ -2286,15 +2340,6 @@ TEST_CASE("ModelBoneDepthKeepsThePosedPointAcrossRenderPaths")
                 CHECK(offset->x == iround<int32_t>(expected.x));
                 CHECK(offset->y == iround<int32_t>(expected.y));
                 CHECK(is_float_equal(depth, expected.z));
-
-                for (float32_t scale : {0.5f, 2.0f}) {
-                    mat44 projection {client->SprMngr.GetRender().CreateOrthoMatrix(-50.0f, 200.0f, -75.0f, 175.0f, -10.0f, 10.0f)};
-                    model->DrawInScene(projection, scale);
-                    float32_t direct_depth {-1.0f};
-                    auto direct_offset {model->GetBonePos(bone, local, make_ptr(&direct_depth))};
-                    CHECK(direct_offset == offset);
-                    CHECK(is_float_equal(direct_depth, expected.z));
-                }
             }
         }
     }
@@ -2894,125 +2939,12 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         ignore_unused(model->NeedDraw());
     }
 
-    SECTION("ScenePreparationIncludesPoseChangesRequestedByAnimationCallbacks")
-    {
-        auto state {static_cast<CritterStateAnim>(1)};
-        auto action {static_cast<CritterActionAnim>(1)};
-        (void)model->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::Freeze);
-        model->StartMeshGeneration();
-        model->SetDir(mdir {int16_t {180}}, false);
-        client->GameTime.FrameAdvance(false);
-        model->PoseSpriteFrame(true);
-
-        int32_t callbacks {0};
-        hstring middle_event {client->Hashes.to_hashed_string("TestMiddle")};
-        model->SetAnimationEventCallback([&model, &callbacks, middle_event](hstring event_name, hstring event_bone) {
-            ignore_unused(event_bone);
-
-            if (event_name == middle_event) {
-                callbacks++;
-                model->SetDir(mdir {int16_t {90}}, false);
-            }
-        });
-        model->SetSpeed(10.0f);
-        (void)model->PlayAnim(state, action, nullptr, 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
-        model->PoseSpriteFrame(true);
-
-        coarse_sleep(std::chrono::milliseconds {200});
-        client->GameTime.FrameAdvance(false);
-        REQUIRE(model->PrepareSceneFrame(1.0f));
-        REQUIRE(callbacks == 1);
-
-        hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        auto point {vec3 {4.0f, 2.0f, 1.0f}};
-        auto prepared {model->GetBonePos(root_bone, point)};
-        REQUIRE(prepared);
-
-        model->PoseSpriteFrame(false);
-        auto settled {model->GetBonePos(root_bone, point)};
-        REQUIRE(settled);
-
-        CAPTURE(prepared->x, prepared->y, settled->x, settled->y);
-        CHECK(prepared == settled);
-        CHECK(callbacks == 1);
-    }
-
-    SECTION("RepeatedDirectSceneDrawKeepsTheDisplayedBonePose")
-    {
-        BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, true);
-
-        auto sprite {factory->LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::OneImage).dyn_cast<ModelSprite>()};
-        REQUIRE(sprite);
-        REQUIRE(sprite->IsDirectDraw());
-
-        auto instance {sprite->GetModel()};
-        instance->StartMeshGeneration();
-        instance->SetDir(mdir {int16_t {0}}, false);
-        CHECK(sprite->Update());
-
-        instance->SetDir(mdir {int16_t {90}}, true);
-        coarse_sleep(std::chrono::milliseconds {50});
-        client->GameTime.FrameAdvance(false);
-        CHECK(sprite->Update());
-
-        sprite->DrawInScene(fpos32 {64.0f, 64.0f}, 0.0f);
-
-        hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        auto point {vec3 {4.0f, 2.0f, 1.0f}};
-        auto submitted_anchor {instance->GetBonePos(root_bone, point)};
-        REQUIRE(submitted_anchor);
-
-        float32_t submitted_angle {instance->GetMoveDirAngle()};
-
-        for (fpos32 scene_pos : {fpos32 {160.0f, 96.0f}, fpos32 {240.0f, 128.0f}}) {
-            sprite->DrawInScene(scene_pos, 0.0f);
-
-            auto drawn_anchor {instance->GetBonePos(root_bone, point)};
-            REQUIRE(drawn_anchor);
-            CAPTURE(submitted_anchor->x, submitted_anchor->y, drawn_anchor->x, drawn_anchor->y, submitted_angle, instance->GetMoveDirAngle());
-
-            CHECK(drawn_anchor == submitted_anchor);
-            CHECK(instance->GetMoveDirAngle() == submitted_angle);
-        }
-    }
-
-    SECTION("BoneOffsetsKeepSpriteCoordinatesAfterDirectSceneDraw")
-    {
-        // ModelManager names the physical root after the loaded mesh resource
-        hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
-        CHECK_FALSE(model->GetBonePos(client->Hashes.to_hashed_string("MissingBone")));
-
-        ignore_unused(model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze));
-        model->StartMeshGeneration();
-
-        for (ipos32 pivot : {ipos32 {64, 96}, ipos32 {23, 71}}) {
-            model->SetupFrame(isize32 {128, 128}, pivot);
-            model->PoseSpriteFrame(false);
-            auto atlas_offset {model->GetBonePos(root_bone)};
-            REQUIRE(atlas_offset);
-
-            // The independently posed atlas is the reference, including authored/default layer transforms
-            for (float32_t scene_scale : {0.5f, 2.0f}) {
-                mat44 proj {client->SprMngr.GetRender().CreateOrthoMatrix(-50.0f, 200.0f, -75.0f, 175.0f, -10.0f, 10.0f)};
-                model->DrawInScene(proj, scene_scale);
-                auto direct_offset {model->GetBonePos(root_bone)};
-                REQUIRE(direct_offset);
-                CHECK(direct_offset->x == atlas_offset->x);
-                CHECK(direct_offset->y == atlas_offset->y);
-            }
-
-            model->PoseSpriteFrame(false);
-
-            CHECK(model->GetBonePos(root_bone) == atlas_offset);
-        }
-    }
-
-    SECTION("BoneLocalPointsRotateAndKeepSpriteCoordinatesAfterDirectDraw")
+    SECTION("BoneLocalPointsRotateWithTheModel")
     {
         hstring root_bone {client->Hashes.to_hashed_string(MESH_PATH)};
         model->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
         model->StartMeshGeneration();
-        auto point {vec3 {0.7f, 0.4f, 0.3f}};
+        vec3 point {0.7f, 0.4f, 0.3f};
         optional<ipos32> previous {};
 
         for (int16_t angle : {int16_t {0}, int16_t {90}, int16_t {180}}) {
@@ -3030,13 +2962,6 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
             }
 
             previous = shifted;
-
-            for (float32_t scene_scale : {0.5f, 2.0f}) {
-                mat44 proj {client->SprMngr.GetRender().CreateOrthoMatrix(-50.0f, 200.0f, -75.0f, 175.0f, -10.0f, 10.0f)};
-                model->DrawInScene(proj, scene_scale);
-
-                CHECK(model->GetBonePos(root_bone, point) == shifted);
-            }
         }
 
         CHECK_FALSE(model->GetBonePos(client->Hashes.to_hashed_string("MissingBone"), point));
@@ -3056,9 +2981,6 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
         REQUIRE_NOTHROW(model->DrawSpriteFrame());
         REQUIRE_NOTHROW(model->DrawSpriteFrame(ModelSpritePasses::Shadow));
         REQUIRE_NOTHROW(model->DrawSpriteFrame(ModelSpritePasses::Body));
-
-        mat44 proj {client->SprMngr.GetRender().CreateOrthoMatrix(0.0f, 128.0f, 0.0f, 128.0f, -10.0f, 10.0f)};
-        REQUIRE_NOTHROW(model->DrawInScene(proj, 1.0f));
 
         REQUIRE_NOTHROW(model->PrewarmParticles());
         REQUIRE_NOTHROW(model->PoseSpriteFrame(false));
@@ -3181,7 +3103,7 @@ TEST_CASE("ModelSpritePreparesItsHitMaskDuringRenderUpdate")
 #endif
 
 #if (FO_ENABLE_3D)
-TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
+TEST_CASE("MapSpriteClipCutsAnAtlasModelSprite")
 {
     constexpr string_view MESH_PATH {"Models/ClipModel.fbx"};
     constexpr string_view MODEL_PATH {"Models/ClipModel.fo3d"};
@@ -3193,7 +3115,6 @@ TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
     model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3202,45 +3123,156 @@ TEST_CASE("MapSpriteClipLeavesAnAtlasModelSpriteWhole")
     REQUIRE(static_cast<bool>(model_spr));
     REQUIRE(model_spr->Update());
     REQUIRE_FALSE(model_spr->IsDirectDraw());
-    CHECK_FALSE(model_spr->IsRegionDrawable());
+    CHECK(model_spr->IsRegionDrawable());
 
     RecordingQuadEffect effect {};
     ipos32 field_offset {100, 100};
-    auto draw_with_clip {[&](optional<pair<int32_t, int32_t>> clip) {
-        MapSpriteList list {};
-        auto mspr {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, ipos32 {12, -17}, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+    constexpr ipos32 hex_offset {12, -17};
+    constexpr int32_t hex_center_x {112};
+    constexpr int32_t open_left {std::numeric_limits<int32_t>::min()};
+    constexpr int32_t open_right {std::numeric_limits<int32_t>::max()};
+    ucolor light {};
+    ucolor light_right {120, 80, 40};
 
-        if (clip) {
-            mspr->SetClipX(clip->first, clip->second);
+    // Without parts the picture is drawn whole; body parts sort with the hex, other parts are item footprint strips
+    auto draw_parts {[&](DrawOrderType draw_order, const vector<pair<int32_t, int32_t>>& parts, bool body) {
+        MapSpriteList list {};
+        size_t sprites_count {std::max<size_t>(parts.size(), 1)};
+
+        for (size_t index {0}; index < sprites_count; index++) {
+            auto mspr {list.AddSprite(draw_order, mpos {3, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+            mspr->SetLight(&light, &light_right, &light);
+
+            if (parts.empty()) {
+                continue;
+            }
+
+            if (body) {
+                mspr->SetBodyStrip(parts[index].first, parts[index].second, mpos {3, 3});
+            }
+            else {
+                mspr->SetClipX(parts[index].first, parts[index].second);
+            }
         }
 
         effect.Draws.clear();
-        client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, DrawOrderType::Item, DrawOrderType::Item, ucolor {255, 255, 255}, &effect);
+        client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, draw_order, draw_order, ucolor {10, 10, 10}, &effect);
+        REQUIRE(effect.Draws.size() == 1);
+        return effect.Draws.front().Vertices;
     }};
 
-    draw_with_clip(std::nullopt);
-    REQUIRE(effect.Draws.size() == 1);
-    vector<Vertex2D> whole {effect.Draws.front().Vertices};
-    REQUIRE_FALSE(whole.empty());
-    REQUIRE(whole.size() >= 4);
-    CHECK(whole[2].PosX - whole[1].PosX > 2.0f);
+    SECTION("ColumnsAroundTheHexCenterBecomeOneQuad")
+    {
+        vector<Vertex2D> whole {draw_parts(DrawOrderType::Item, {}, false)};
+        REQUIRE(whole.size() == 4);
+        float32_t whole_left {whole[1].PosX};
+        float32_t whole_right {whole[2].PosX};
+        REQUIRE(whole_right - whole_left > 2.0f);
 
-    draw_with_clip(pair<int32_t, int32_t> {0, 1});
-    REQUIRE(effect.Draws.size() == 1);
-    const auto& clipped {effect.Draws.front().Vertices};
-    REQUIRE(clipped.size() == whole.size());
+        int32_t left {iround<int32_t>(whole_left) + 1};
+        int32_t right {left + 1};
+        vector<Vertex2D> clipped {draw_parts(DrawOrderType::Item, {{left - hex_center_x, right - hex_center_x}}, false)};
+        REQUIRE(clipped.size() == 4);
+        float32_t u_per_pixel {(whole[2].TexU - whole[1].TexU) / (whole_right - whole_left)};
 
-    for (size_t index {0}; index < whole.size(); index++) {
-        CHECK(clipped[index].PosX == Catch::Approx(whole[index].PosX));
-        CHECK(clipped[index].PosY == Catch::Approx(whole[index].PosY));
-        CHECK(clipped[index].TexU == Catch::Approx(whole[index].TexU));
-        CHECK(clipped[index].TexV == Catch::Approx(whole[index].TexV));
+        CHECK(clipped[1].PosX == Catch::Approx(numeric_cast<float32_t>(left)));
+        CHECK(clipped[2].PosX == Catch::Approx(numeric_cast<float32_t>(right)));
+        CHECK(clipped[1].TexU == Catch::Approx(whole[1].TexU + (numeric_cast<float32_t>(left) - whole_left) * u_per_pixel));
+        CHECK(clipped[2].TexU == Catch::Approx(whole[1].TexU + (numeric_cast<float32_t>(right) - whole_left) * u_per_pixel));
+
+        for (size_t index {0}; index < clipped.size(); index++) {
+            CHECK(clipped[index].PosY == Catch::Approx(whole[index].PosY));
+            CHECK(clipped[index].TexV == Catch::Approx(whole[index].TexV));
+            CHECK(clipped[index].PosZ == Catch::Approx(whole[index].PosZ));
+        }
+    }
+
+    SECTION("BodyStripsShareTheLightOfTheWholePicture")
+    {
+        vector<Vertex2D> whole {draw_parts(DrawOrderType::Critter, {}, false)};
+        REQUIRE(whole.size() == 4);
+        float32_t whole_left {whole[1].PosX};
+        float32_t whole_right {whole[2].PosX};
+        int32_t cut {iround<int32_t>((whole_left + whole_right) * 0.5f)};
+        REQUIRE(numeric_cast<float32_t>(cut) > whole_left);
+        REQUIRE(numeric_cast<float32_t>(cut) < whole_right);
+
+        vector<Vertex2D> strips {draw_parts(DrawOrderType::Critter, {{open_left, cut - hex_center_x}, {cut - hex_center_x, open_right}}, true)};
+        REQUIRE(strips.size() == 8);
+
+        CHECK(strips[1].PosX == Catch::Approx(whole_left));
+        CHECK(strips[2].PosX == Catch::Approx(numeric_cast<float32_t>(cut)));
+        CHECK(strips[5].PosX == Catch::Approx(numeric_cast<float32_t>(cut)));
+        CHECK(strips[6].PosX == Catch::Approx(whole_right));
+        CHECK(strips[1].Color == whole[1].Color);
+        CHECK(strips[6].Color == whole[2].Color);
+        CHECK(strips[2].Color == strips[5].Color);
+
+        // The light runs across the whole picture, so the cut takes the color the whole picture has at that column
+        float32_t fraction {(numeric_cast<float32_t>(cut) - whole_left) / (whole_right - whole_left)};
+        auto expected_channel {[fraction](uint8_t left, uint8_t right) { return numeric_cast<float32_t>(left) + (numeric_cast<float32_t>(right) - numeric_cast<float32_t>(left)) * fraction; }};
+        CHECK(numeric_cast<float32_t>(strips[2].Color.comp.r) == Catch::Approx(expected_channel(whole[1].Color.comp.r, whole[2].Color.comp.r)).margin(1.0f));
+        CHECK(numeric_cast<float32_t>(strips[2].Color.comp.g) == Catch::Approx(expected_channel(whole[1].Color.comp.g, whole[2].Color.comp.g)).margin(1.0f));
+        CHECK(numeric_cast<float32_t>(strips[2].Color.comp.b) == Catch::Approx(expected_channel(whole[1].Color.comp.b, whole[2].Color.comp.b)).margin(1.0f));
+
+        // A footprint strip of an item is lit by its own hex instead
+        vector<Vertex2D> item_strips {draw_parts(DrawOrderType::Critter, {{open_left, cut - hex_center_x}, {cut - hex_center_x, open_right}}, false)};
+        REQUIRE(item_strips.size() == 8);
+        CHECK(item_strips[2].Color == ucolor {70, 50, 30});
+        CHECK(item_strips[5].Color == ucolor {10, 10, 10});
+    }
+
+    SECTION("GroundBandsSplitTheCachedModelAtTheRowBoundary")
+    {
+        int32_t height {sprite->GetSize().height};
+        REQUIRE(height >= 2);
+
+        // Put the boundary between the far and center rows inside even a tightly cropped frame
+        constexpr int32_t boundary {GameSettings::MAP_HEX_HEIGHT / 2 - GameSettings::MAP_HEX_LINE_HEIGHT};
+        ipos32 offset {0, boundary + height / 2 - sprite->GetOffset().y};
+        auto draw_ground {[&](int32_t first_shift) {
+            MapSpriteList list {};
+            for (int32_t shift {0}; shift >= first_shift; shift--) {
+                auto band {list.AddSprite(DrawOrderType::GroundCritter, mpos {3, 3}, ipos32 {}, &field_offset, sprite.get(), nullptr, &offset, nullptr, nullptr, nullptr, nullptr, 0)};
+                band->SetLight(&light, &light_right, &light);
+
+                if (first_shift < 0) {
+                    band->SetGroundBand(shift, first_shift, 0);
+                }
+            }
+
+            effect.Draws.clear();
+            client->SprMngr.DrawSprites(list, irect32 {0, 0, 640, 480}, 0, false, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, ucolor {10, 10, 10}, &effect);
+            REQUIRE(effect.Draws.size() == 1);
+            return effect.Draws.front().Vertices;
+        }};
+
+        auto reference {draw_ground(0)};
+        auto bands {draw_ground(-1)};
+        REQUIRE(reference.size() == 4);
+        REQUIRE(bands.size() == 8);
+
+        CHECK(bands[1].PosY == Catch::Approx(reference[1].PosY));
+        CHECK(bands[1].TexV == Catch::Approx(reference[1].TexV));
+        CHECK(bands[0].PosY == Catch::Approx(numeric_cast<float32_t>(field_offset.y + boundary)));
+        CHECK(bands[0].PosY == Catch::Approx(bands[5].PosY));
+        CHECK(bands[0].TexV == Catch::Approx(bands[5].TexV));
+        CHECK(bands[4].PosY == Catch::Approx(reference[0].PosY));
+        CHECK(bands[4].TexV == Catch::Approx(reference[0].TexV));
+
+        for (size_t index {0}; index < bands.size(); index++) {
+            const auto& original {reference[index % 4]};
+            CHECK(bands[index].PosX == Catch::Approx(original.PosX));
+            CHECK(bands[index].TexU == Catch::Approx(original.TexU));
+            CHECK(bands[index].PosZ == Catch::Approx(original.PosZ));
+            CHECK(bands[index].Color == original.Color);
+        }
     }
 }
 #endif
 
 #if (FO_ENABLE_3D)
-TEST_CASE("SpriteRegionDrawingStillCutsAnAtlasModelSprite")
+TEST_CASE("SpriteRegionDrawingCutsAnAtlasModelSprite")
 {
     constexpr string_view MESH_PATH {"Models/RegionModel.fbx"};
     constexpr string_view MODEL_PATH {"Models/RegionModel.fo3d"};
@@ -3252,7 +3284,6 @@ TEST_CASE("SpriteRegionDrawingStillCutsAnAtlasModelSprite")
     model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelDirectDraw, false);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -3261,26 +3292,24 @@ TEST_CASE("SpriteRegionDrawingStillCutsAnAtlasModelSprite")
     REQUIRE(static_cast<bool>(model_spr));
     REQUIRE(model_spr->Update());
     REQUIRE_FALSE(model_spr->IsDirectDraw());
-    REQUIRE_FALSE(model_spr->IsRegionDrawable());
+    REQUIRE(model_spr->IsRegionDrawable());
 
     RecordingQuadEffect effect {};
     sprite->SetDrawEffect(make_nptr(&effect));
 
-    // Explicit region drawing keeps working on an atlas model sprite, only the map strips need a cuttable frame
     CHECK(client->SprMngr.DrawSpriteRegion(sprite, {0.0f, 0.0f}, {1.0f, 1.0f}, {50.0f, 60.0f}, {4.0f, 3.0f}, ucolor {255, 255, 255, 255}));
     client->SprMngr.Flush();
 
     CHECK_FALSE(effect.Draws.empty());
 
-    // The strip decision refuses the model frame, also through a sheet, while the plain unwrap still finds it
-    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sprite)));
-    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sprite)));
+    // The cached model frame is cut like any atlas frame, also through a sheet
+    nptr<const AtlasSprite> model_frame {model_spr};
+    CHECK(AtlasSprite::FindRegionDrawable(sprite) == model_frame);
 
     auto sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
     sheet->SetFrame(0, sprite, ipos32 {}, ipos32 {});
 
-    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(sheet)));
-    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(sheet)));
+    CHECK(AtlasSprite::FindRegionDrawable(sheet) == model_frame);
 }
 #endif
 
@@ -3301,6 +3330,18 @@ TEST_CASE("AtlasSpriteFindsTheFrameThatCanDrawRegions")
 
             return 0;
         }
+    };
+
+    // An atlas frame drawn straight into the scene, as a scene particle is
+    class SceneFrame final : public AtlasSprite
+    {
+    public:
+        explicit SceneFrame(ptr<SpriteManager> spr_mngr) :
+            AtlasSprite(spr_mngr, isize32 {4, 4}, ipos32 {}, nullptr, nullptr, frect32 {0.0f, 0.0f, 1.0f, 1.0f}, vector<bool> {})
+        {
+        }
+
+        auto IsDirectDraw() const -> bool override { return true; }
     };
 
     auto settings {MakeClientTestSettings()};
@@ -3337,6 +3378,16 @@ TEST_CASE("AtlasSpriteFindsTheFrameThatCanDrawRegions")
     CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(plain_sprite)));
     CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(empty_sheet)));
     CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(nptr<const Sprite> {})));
+
+    // An atlas frame drawn straight into the scene is still found, but it has no atlas picture to cut
+    auto scene_sheet {safe_alloc::make_shared<SpriteSheet>(&client->SprMngr, 1, timespan::zero, 1)};
+    auto scene_frame {safe_alloc::make_shared<SceneFrame>(&client->SprMngr)};
+    scene_sheet->SetFrame(0, scene_frame, ipos32 {}, ipos32 {});
+
+    CHECK_FALSE(scene_frame->IsRegionDrawable());
+    CHECK(static_cast<bool>(AtlasSprite::FindAtlasFrame(scene_sheet)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(scene_frame)));
+    CHECK_FALSE(static_cast<bool>(AtlasSprite::FindRegionDrawable(scene_sheet)));
 }
 
 #if (FO_ENABLE_3D)

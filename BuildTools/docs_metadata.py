@@ -18,7 +18,7 @@ DEFAULT_JSON_OUTPUT = "Docs/generated/project-remote-calls.json"
 DEFAULT_MARKDOWN_OUTPUT = "Docs/generated/project-remote-calls.md"
 SOURCE_PARSER = "Source/Tools/MetadataBaker.cpp"
 METADATA_FILE_MAGIC = 0x46444D46
-METADATA_FILE_VERSION = 7
+METADATA_FILE_VERSION = 8
 VALID_TARGETS = {"Server": "server", "Client": "client"}
 OPPOSITE_SIDE = {"server": "client", "client": "server"}
 # Mirrors REMOTE_CALL_LIMIT_SELECTORS in Source/Common/Common.h: the selectors and their canonical order
@@ -254,11 +254,13 @@ def _argument_declaration(argument: dict[str, object]) -> str:
     return prefix + _argument_signature(argument)
 
 
-def _handler_signature(record: _RemoteCallRecord) -> str:
+def _handler_signature(record: _RemoteCallRecord, backend: str) -> str:
+    if backend == "native-cpp":
+        return f"NativeApi::ModuleContext::Bind_{record.name}(fn)"
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         arguments = "Player player" + (f", {arguments}" if arguments else "")
-    if _script_backend(record.subsystem_hint) == "managed-csharp":
+    if backend == "managed-csharp":
         # Metadata preserves neither the declaring C# type nor the actual void/Task return, so keep this an
         # unqualified lookup signature instead of fabricating either from the source file name
         return f"{record.name}({arguments})"
@@ -267,20 +269,30 @@ def _handler_signature(record: _RemoteCallRecord) -> str:
 
 
 def _script_backend(subsystem_hint: str) -> str:
-    # A Managed handler is found by name, so its declaration bakes only the backend `cs`; an AngelScript one keeps
-    # the file name whose stem is its namespace
+    # Managed declarations bake the backend token. AngelScript and native declarations keep the file name
     if subsystem_hint == "cs":
         return "managed-csharp"
-    if Path(subsystem_hint).suffix.lower() == ".fos":
+    extension = Path(subsystem_hint).suffix.lower()
+    if extension == ".fos":
         return "angelscript"
+    if extension in {".cppm", ".ixx"}:
+        return "native-cpp"
     raise MetadataDecodeError(f"RemoteCall subsystem hint has an unsupported script extension: {subsystem_hint}")
 
 
 def _handler_attribute_syntax(attribute: str, backend: str) -> str:
+    if not attribute:
+        return ""
     return f"[{attribute}]" if backend == "managed-csharp" else f"[[{attribute}]]"
 
 
-def _caller_surfaces(record: _RemoteCallRecord) -> list[str]:
+def _caller_surfaces(record: _RemoteCallRecord, backend: str) -> list[str]:
+    if backend == "native-cpp":
+        arguments = "".join(f", {argument['name']}" for argument in record.arguments)
+        surfaces = [f"NativeApi::ModuleContext::Send_{record.name}(target{arguments})"]
+        if record.target == "client":
+            surfaces.append(f"NativeApi::ModuleContext::SendToObservers_{record.name}(critter{arguments})")
+        return surfaces
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         return [f"Player.ServerCall.{record.name}({arguments})"]
@@ -364,7 +376,9 @@ def generate_remote_call_model(
 
         symbol_id = f"script.remote-call.{record.target}.{record.name}"
         script_backend = _script_backend(record.subsystem_hint)
-        handler_attribute = "ServerRemoteCall" if record.target == "server" else "ClientRemoteCall"
+        handler_attribute = ""
+        if script_backend != "native-cpp":
+            handler_attribute = "ServerRemoteCall" if record.target == "server" else "ClientRemoteCall"
         symbols.append(
             {
                 "id": symbol_id,
@@ -385,8 +399,8 @@ def generate_remote_call_model(
                 "script_backend": script_backend,
                 "handler_attribute": handler_attribute,
                 "handler_attribute_syntax": _handler_attribute_syntax(handler_attribute, script_backend),
-                "handler_signature": _handler_signature(record),
-                "caller_surfaces": _caller_surfaces(record),
+                "handler_signature": _handler_signature(record, script_backend),
+                "caller_surfaces": _caller_surfaces(record, script_backend),
                 "source": None,
                 "source_hint": record.subsystem_hint,
                 "support_status": "project-owned",
@@ -475,10 +489,11 @@ def render_remote_call_markdown(model: dict[str, Any]) -> str:
         "",
         f"This page contains **{len(symbols)}** paired remote-call contracts.",
         "",
-        "`Source hint` is the file name retained by runtime metadata for handler binding. The baked format "
-        "does not preserve a repository-relative declaration path or line number. For Managed C# it also "
+        "`Source hint` is the declaration file name or the Managed backend token retained by runtime metadata. "
+        "The baked format does not preserve a repository-relative declaration path or line number. For Managed C# it also "
         "does not preserve the declaring type or the actual `void`/`Task` return, so the handler column shows "
-        "an intentionally unqualified lookup signature rather than inventing a source declaration.",
+        "an intentionally unqualified lookup signature. Native modules bind `fn` on the receiving side. "
+        "It receives the nullable caller entity followed by the declared arguments.",
         "",
         "## Metadata inputs",
         "",
@@ -507,7 +522,9 @@ def render_remote_call_markdown(model: dict[str, Any]) -> str:
                 f"{item['metadata_side']}/{item['direction']}" for item in symbol["evidence"]
             )
             callers = "<br>".join(_code(caller) for caller in symbol["caller_surfaces"])
-            handler = f"{_code(symbol['handler_attribute_syntax'])}<br>{_code(symbol['handler_signature'])}"
+            handler = _code(symbol["handler_signature"])
+            if symbol["handler_attribute_syntax"]:
+                handler = f"{_code(symbol['handler_attribute_syntax'])}<br>{handler}"
             lines.append(
                 f"| {_code(symbol['signature'])} | "
                 f"<a id=\"{_anchor(str(symbol['id']))}\"></a>{_code(symbol['id'])} | {callers} | {handler} | {_code(symbol['script_backend'])} | {_code(symbol['source_hint'])} | "

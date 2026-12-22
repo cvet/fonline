@@ -24,7 +24,6 @@ enum class ParticleSceneBackgroundState : uint8_t
 {
     Unavailable,
     Available,
-    Deferred,
 };
 
 struct ParticleSceneBackgroundResult
@@ -33,8 +32,7 @@ struct ParticleSceneBackgroundResult
     nptr<const RenderTexture> Texture {};
 };
 
-// Unavailable means there is nothing to refract and fails the particle closed, while Deferred only skips this
-// draw during an auxiliary offscreen preview; called solely by a draw that needs it
+// Unavailable means there is nothing to refract and fails the particle closed; called solely by a draw that needs it
 using ParticleSceneBackgroundProvider = copyable_function<ParticleSceneBackgroundResult()>;
 
 // Two quantities because they do not transform alike: the position box follows the world placement in full,

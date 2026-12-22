@@ -106,6 +106,8 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/AnyData.h"
     "${FO_ENGINE_ROOT}/Source/Common/CacheStorage.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/CacheStorage.h"
+    "${FO_ENGINE_ROOT}/Source/Common/ClientDataValidation.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/ClientDataValidation.h"
     "${FO_ENGINE_ROOT}/Source/Common/ContentUpdater.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/ContentUpdater.h"
     "${FO_ENGINE_ROOT}/Source/Common/ConfigFile.cpp"
@@ -230,8 +232,6 @@ AppendList(FO_AGENT_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/AgentHost.h")
 
 AppendList(FO_SERVER_BASE_SOURCE
-    "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.cpp"
-    "${FO_ENGINE_ROOT}/Source/Server/ClientDataValidation.h"
     "${FO_ENGINE_ROOT}/Source/Server/Critter.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/Critter.h"
     "${FO_ENGINE_ROOT}/Source/Server/CritterManager.cpp"
@@ -279,6 +279,8 @@ AppendList(FO_SERVER_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Server/ServerConnection.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerEntity.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ServerEntity.h"
+    "${FO_ENGINE_ROOT}/Source/Server/ServerHooks.cpp"
+    "${FO_ENGINE_ROOT}/Source/Server/ServerHooks.h"
     "${FO_ENGINE_ROOT}/Source/Server/ServerImage.cpp"
     "${FO_ENGINE_ROOT}/Source/Server/ServerImage.h"
     "${FO_ENGINE_ROOT}/Source/Server/StaticMap.cpp"
@@ -544,6 +546,12 @@ if(FO_MANAGED_SCRIPTING)
         "${FO_ENGINE_ROOT}/Source/Tools/ManagedScriptBaker.cpp")
 endif()
 
+if(FO_NATIVE_SCRIPTING)
+    AppendList(FO_BAKER_SOURCE
+        "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptBaker.h"
+        "${FO_ENGINE_ROOT}/Source/Tools/NativeScriptBaker.cpp")
+endif()
+
 AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Essentials/ExtendedTypes.h"
     "${FO_ENGINE_ROOT}/Source/Essentials/TimeRelated.h"
@@ -577,6 +585,7 @@ AppendList(FO_SOURCE_META_FILES
     "${FO_ENGINE_ROOT}/Source/Server/ServerImage.h"
     "${FO_ENGINE_ROOT}/Source/Server/UpdaterBackend.h"
     "${FO_ENGINE_ROOT}/Source/Tools/Mapper.h"
+    "${FO_ENGINE_ROOT}/Source/Scripting/Native/Sdk/NativeScriptAbi.h"
     "${FO_ENGINE_ROOT}/Source/Scripting/ServerEntityScriptMethods.cpp"
     "${FO_ENGINE_ROOT}/Source/Scripting/ServerGlobalScriptMethods.cpp"
     "${FO_ENGINE_ROOT}/Source/Scripting/ServerPlayerScriptMethods.cpp"
@@ -742,7 +751,6 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptServerMapOperations.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_AngelScriptServerScriptMethods.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ClientEngine.cpp"
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_MapModelPose.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ModelLayoutException.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ModelMeshGenerationException.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_MapperFrameAbort.cpp"
@@ -753,6 +761,7 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ManagedScriptBaker.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_GeometryViewer.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_Mapper.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_NativeScripting.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp")

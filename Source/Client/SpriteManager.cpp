@@ -965,12 +965,11 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         nptr<const AtlasSprite> clip_atlas {};
 
         if (clip_x || clip_y) {
-            // Only a bitmap frame can be cut, any other sprite draws whole
             clip_atlas = AtlasSprite::FindRegionDrawable(spr);
         }
 
-        // Ground bands of a picture that cannot be cut would repeat it, so only the band at the hex center draws it
-        if (clip_y && !clip_atlas && !mspr->IsClipYOrigin()) {
+        // Parts of a picture that cannot be cut would repeat it, so only the part at the origin draws it whole
+        if ((clip_x || clip_y) && !clip_atlas && (!mspr->IsClipXOrigin() || !mspr->IsClipYOrigin())) {
             continue;
         }
 
@@ -1078,7 +1077,15 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
                 fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
 
-                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, {color_l, color_r});
+                // An item footprint strip is lit by its own hex; body strips and ground bands keep one hex and take
+                // their share of the light of the whole picture
+                tuple<ucolor, ucolor> region_colors {color_l, color_r};
+
+                if (!clip_x || mspr->IsBodyStrip()) {
+                    region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
+                }
+
+                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors);
             }
 
             batch_texture = clip_atlas->GetBatchTexture();

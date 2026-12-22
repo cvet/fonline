@@ -13,6 +13,7 @@
 /[Bb]uild-**
 /[Cc]make-[Bb]uild**
 __pycache__
+*.pyc
 .venv
 node_modules
 package-lock.json

@@ -438,7 +438,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("SERVER SourceExt/ServerExtension.cpp", tutorial_cmake)
         self.assertIn("///@ EngineHook", tutorial_server_extension)
-        self.assertIn("CheckCritterVisibilityHook", tutorial_server_extension)
+        self.assertIn("Hooks.SetCritterVisibility", tutorial_server_extension)
         self.assertIn("GetLookDistance()", tutorial_server_extension)
         tutorial_package = (ENGINE_ROOT / "Examples/MinimalMultiplayer/package-smoke.json").read_text(
             encoding="utf-8"

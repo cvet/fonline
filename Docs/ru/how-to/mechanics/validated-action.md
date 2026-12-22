@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Проверяемый запрос действия
-<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"fe897819a8f1924c2dc4e8b3b664964a68795e18f44e92cbbda231a44510f5a7"} -->
+<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"aad95fc1e3161998e22cd28039245dc2b8c31a3da3ac30515ff0cb0d5452c726"} -->
 Игрок щёлкает по устройству, и клиент просит сервер его активировать. Рецепт рассматривает этот удалённый вызов как намерение, а не как команду: сервер определяет действующего персонажа по соединению, разрешает названную цель только там, где персонаж может до неё дотянуться, выполняет все проверки в фиксированном порядке и лишь затем списывает стоимость и применяет эффект. Поддельные и устаревшие запросы отклоняются с записанной в журнал причиной и ничего не меняют.
 
 | Backend | Статус |
@@ -26,7 +26,7 @@ recipe_kind: primitive
 - `Examples/MechanicsSandbox/mechanics-smoke.json`
 - `Examples/MechanicsSandbox/FOnlineMechanicsSandbox.fomain`
 - `Source/Server/Server.cpp`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/EntitySync.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
@@ -195,7 +195,7 @@ void DeviceActivationResult(ident deviceId, bool accepted)
 | Владелец, дальность, энергия | Серверные свойства и `Game.GetDistance`, прочитанные под новым cover |
 | Результат | Ответ сервера; клиент только отображает его |
 
-Транспортные проверки выполняются до обработчика. `ServerEngine::Process_RemoteCall` в `Source/Server/Server.cpp` находит вызов по имени и выбрасывает исключение, если payload больше предела, который складывается из аргументов вызова (здесь восемь байт), или `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, по умолчанию 1 МиБ), ещё до копирования тела. Затем `ValidateInboundRemoteCallData` в `Source/Server/ClientDataValidation.cpp` проверяет объявленную форму и число элементов коллекций, и только после этого захватывается игрок и вызывается обработчик; декодер AngelScript повторяет пределы каждого аргумента для каждого входящего вызова (`AngelScriptRemoteCalls.cpp`). Вызов, не прошедший эти проверки, до обработчика не доходит. Корректно сформированный запрос с поддельным идентификатором — вопрос предметной области, и обработчик отвечает на него отказом ([авторитет и обработка ошибок](../../reference/scripting/remote-calls.md#авторитет-и-обработка-ошибок)).
+Транспортные проверки выполняются до обработчика. `ServerEngine::Process_RemoteCall` в `Source/Server/Server.cpp` находит вызов по имени и выбрасывает исключение, если payload больше предела, который складывается из аргументов вызова (здесь восемь байт), или `ServerNetwork.MaxRemoteCallPayloadSize` (`setting.server.ServerNetwork.MaxRemoteCallPayloadSize`, по умолчанию 1 МиБ), ещё до копирования тела. Затем `ValidateInboundRemoteCallData` в `Source/Common/ClientDataValidation.cpp` проверяет объявленную форму и число элементов коллекций, и только после этого захватывается игрок и вызывается обработчик; декодер AngelScript повторяет пределы каждого аргумента для каждого входящего вызова (`AngelScriptRemoteCalls.cpp`). Вызов, не прошедший эти проверки, до обработчика не доходит. Корректно сформированный запрос с поддельным идентификатором — вопрос предметной области, и обработчик отвечает на него отказом ([авторитет и обработка ошибок](../../reference/scripting/remote-calls.md#авторитет-и-обработка-ошибок)).
 
 Задание игрока обрабатывает сообщения одного соединения по порядку (`ServerEngine::ProcessPlayer`), поэтому его обработчики начинаются в порядке поступления. Обработчик, приостановившийся через `Yield`, возвращает управление в этот цикл, и следующий запрос того же клиента может выполниться раньше, чем он продолжится. Если действию нужна задержка, переносите через неё идентификаторы и после неё повторите шаги 2–5, как на странице [захват нескольких сущностей для одного действия](cover-transactions.md#расширение-cover-и-повторная-проверка-после-приостановки); никогда не списывайте стоимость до приостановки, чтобы проверить после неё.
 

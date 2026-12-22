@@ -327,12 +327,16 @@ Mono is initialized once for the process. The first managed entry on a native En
 Attaching once avoids repeated managed `Thread` allocation, but detaching a worker
 would not remove its native registration from Mono's preemptive stop-the-world.
 On Windows, the prepared Mono source retries a refused `SuspendThread` or
-`GetThreadContext` while the worker is alive. It may skip a thread only after
-that thread exits; after five seconds of refusal from a live thread it reports
-the thread id/name and Windows error to stderr and aborts instead of continuing
-with an unscanned stack and corrupting the managed heap. A later successful
-retry is also reported. The source-patch marker invalidates older Windows
-runtime caches; a prebuilt runtime must already include the patch.
+`GetThreadContext` while the worker is alive. After a failed context read,
+Mono releases its suspension, yields and suspends the worker again before
+retrying the read. The worker can leave the unreadable point before the
+collector scans any stacks. These retries share the context read's original
+five-second budget. Mono can skip a thread only once it exits. If a live
+thread keeps refusing for five seconds, Mono reports its ID, name and Windows
+error to stderr and aborts to protect the managed heap. It also reports
+successful retries.
+The source-patch marker invalidates older Windows runtime caches. A prebuilt
+runtime must already include the patch.
 
 Before any code or type initializer runs from an entry assembly, the backend calls `Native.BindBackend` with its own pointer. Every internal call that needs Engine state passes that bound pointer explicitly, so static constructors, marshalling constructors, callbacks, and continuations identify the correct Engine without thread-local caller state. Binding identifies ownership only; it does not create a script synchronization context or server entity cover.
 

@@ -250,6 +250,101 @@ options:
   -h, --help          show this help message and exit
 ```
 
+<a id="entry-cli-buildtools-command-native-scripts-build-120ebe321d"></a>
+## `native-scripts-build`
+
+build the native script libraries of a package target from a generated project of the bake
+
+Stable ID: `cli.buildtools.command.native-scripts-build`
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-platform-6c7ba6c0c9"></a><code>cli.buildtools.command.native-scripts-build.argument.platform</code> | <code>platform</code> | <code>positional</code> | yes | <code>1</code> | <code>linux</code>, <code>win32</code>, <code>win32-win7</code>, <code>win64</code>, <code>win64-win7</code> | - | engine platform key of the package target |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-project-9579a404b2"></a><code>cli.buildtools.command.native-scripts-build.argument.project</code> | <code>--project</code> | <code>option</code> | yes | <code>1</code> | - | - | generated native script project of the bake |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-output-ef2333fe09"></a><code>cli.buildtools.command.native-scripts-build.argument.output</code> | <code>--output</code> | <code>option</code> | yes | <code>1</code> | - | - | directory that receives &lt;Pack&gt;/NativeScripts/ as the bake lays it out |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-config-f24ffdf7d8"></a><code>cli.buildtools.command.native-scripts-build.argument.config</code> | <code>--config</code> | <code>option</code> | no | <code>1</code> | <code>Debug</code>, <code>RelWithDebInfo</code>, <code>Release</code>, <code>MinSizeRel</code> | <code>RelWithDebInfo</code> | CMake build configuration (default: RelWithDebInfo) |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-sanitizer-d86491bd53"></a><code>cli.buildtools.command.native-scripts-build.argument.sanitizer</code> | <code>--sanitizer</code> | <code>option</code> | no | <code>1</code> | <code>address</code>, <code>undefined</code> | - | instrument the libraries for a server built with this sanitizer (Windows: address only) |
+| <a id="entry-cli-buildtools-command-native-scripts-build-argument-baker-87e940e053"></a><code>cli.buildtools.command.native-scripts-build.argument.baker</code> | <code>--baker</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | also build the Baker library for a baker that takes staged libraries; packages carry none |
+
+### Exact `--help` output
+
+```text
+usage: buildtools.py native-scripts-build [-h] --project PROJECT --output OUTPUT [--config {Debug,RelWithDebInfo,Release,MinSizeRel}] [--sanitizer {address,undefined}] [--baker] {linux,win32,win32-win7,win64,win64-win7}
+
+positional arguments:
+  {linux,win32,win32-win7,win64,win64-win7}
+                        engine platform key of the package target
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT     generated native script project of the bake
+  --output OUTPUT       directory that receives <Pack>/NativeScripts/ as the bake lays it out
+  --config {Debug,RelWithDebInfo,Release,MinSizeRel}
+                        CMake build configuration (default: RelWithDebInfo)
+  --sanitizer {address,undefined}
+                        instrument the libraries for a server built with this sanitizer (Windows: address only)
+  --baker               also build the Baker library for a baker that takes staged libraries; packages carry none
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-export-62ead617f1"></a>
+## `native-scripts-export`
+
+copy the generated sources of a native script project for a build on another host
+
+Stable ID: `cli.buildtools.command.native-scripts-export`
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-project-37168161cf"></a><code>cli.buildtools.command.native-scripts-export.argument.project</code> | <code>--project</code> | <code>option</code> | no | <code>1</code> | - | - | generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build) |
+| <a id="entry-cli-buildtools-command-native-scripts-export-argument-output-78fc8661cb"></a><code>cli.buildtools.command.native-scripts-export.argument.output</code> | <code>--output</code> | <code>option</code> | yes | <code>1</code> | - | - | directory that receives the project sources |
+
+### Exact `--help` output
+
+```text
+usage: buildtools.py native-scripts-export [-h] [--project PROJECT] --output OUTPUT
+
+options:
+  -h, --help         show this help message and exit
+  --project PROJECT  generated native script project (default: NativeScript.GeneratedDir of the main config, else the one of the toolset build)
+  --output OUTPUT    directory that receives the project sources
+```
+
+<a id="entry-cli-buildtools-command-native-scripts-install-871affcf63"></a>
+## `native-scripts-install`
+
+add built native script libraries to a baked output and its resource usage manifest
+
+Stable ID: `cli.buildtools.command.native-scripts-install`
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-libraries-16de1b476e"></a><code>cli.buildtools.command.native-scripts-install.argument.libraries</code> | <code>--libraries</code> | <code>option</code> | yes | <code>1</code> | - | - | output directory of native-scripts-build; repeatable |
+| <a id="entry-cli-buildtools-command-native-scripts-install-argument-baking-50dffc4657"></a><code>cli.buildtools.command.native-scripts-install.argument.baking</code> | <code>--baking</code> | <code>option</code> | yes | <code>1</code> | - | - | baked output that holds Resources.usage.json |
+
+### Exact `--help` output
+
+```text
+usage: buildtools.py native-scripts-install [-h] --libraries LIBRARIES --baking BAKING
+
+options:
+  -h, --help            show this help message and exit
+  --libraries LIBRARIES
+                        output directory of native-scripts-build; repeatable
+  --baking BAKING       baked output that holds Resources.usage.json
+```
+
 <a id="entry-cli-buildtools-command-prepare-workspace-82abeebbaf"></a>
 ## `prepare-workspace`
 

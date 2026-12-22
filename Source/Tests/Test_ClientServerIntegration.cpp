@@ -360,7 +360,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
                 scoped_lock locker {logins_locker};
                 logins.emplace_back(LoginIds {.MapId = map->GetId(), .CritterId = cr->GetId()});
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto previous_exception_callback {exceptions::get_callback()};
@@ -1899,7 +1899,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
                 server->SwitchPlayerCritter(logged, cr);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
         server->SetRemoteCallHandler(
             server->Hashes.to_hashed_string("UnitTestWorldStep"),
             [&](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) {
@@ -1910,7 +1910,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
                 world_sum += step;
                 steps_by_player[player->GetId()]++;
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     auto login {[&](ptr<ClientEngine> client, size_t expected_connections) {
@@ -2051,6 +2051,154 @@ TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "[network][map][attachments]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto first_settings {MakeClientTestSettings(port)};
+    auto second_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto first {TestClientServerIntegration::MakeClientEngine(first_settings)};
+    auto second {TestClientServerIntegration::MakeClientEngine(second_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { second->Shutdown(); });
+        safe_call([&] { first->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        // The first player creates the master. The second player enters its hex, rebuilding local visibility
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, master_id = ident_t {}](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto rider {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(rider, "Attachment requires a controlled critter");
+
+                if (rider->GetIsAttached()) {
+                    rider->DetachFromCritter();
+                    return;
+                }
+
+                auto map {server->EntityMngr.GetMap(rider->GetMapId())};
+                FO_VERIFY_AND_THROW(map, "Attachment requires a local map");
+
+                if (!master_id) {
+                    auto master {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+                    master_id = master->GetId();
+                    server->MapMngr.TransferToMap(master, map, rider->GetHex(), mdir {}, std::nullopt);
+                    rider->AttachToCritter(master);
+                    return;
+                }
+
+                auto master {server->EntityMngr.GetCritter(master_id)};
+                FO_VERIFY_AND_THROW(master, "Attachment master is missing");
+                server->MapMngr.TransferToMap(rider, map, master->GetHex(), mdir {}, std::nullopt);
+                rider->AttachToCritter(master);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    auto toggle_attachment {[](ptr<ClientEngine> client) {
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(0);
+        client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestWorldStep"), client->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+    }};
+
+    REQUIRE(LogInSharedMapSession(first, second, server, 1));
+    ident_t first_id {first->GetChosen()->GetId()};
+    toggle_attachment(first);
+    REQUIRE(PumpClientsUntil(first, second, [&]() {
+        auto rider {first->GetChosen()};
+        return rider && rider->GetIsAttached() && rider->GetAttachMaster();
+    }));
+
+    ident_t master_id {first->GetChosen()->GetAttachMaster()};
+    REQUIRE(master_id != first_id);
+
+    // Check exactly what a script sees on entry, before a later attachment update could repair an incomplete snapshot
+    vector<ident_t> masters_on_entry {};
+    Entity::EventCallbackData entry {};
+    entry.Callback = [&masters_on_entry, first_id](FuncCallData& call) {
+        nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+        auto rider {entity.dyn_cast<CritterView>()};
+
+        if (rider && rider->GetId() == first_id && rider->GetIsAttached()) {
+            masters_on_entry.emplace_back(rider->GetAttachMaster());
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    entry.SubscriptionPtr = reinterpret_cast<uintptr_t>(&masters_on_entry);
+    second->OnCritterIn.Subscribe(std::move(entry));
+    auto unsubscribe {scope_exit([&]() noexcept { second->OnCritterIn.Unsubscribe(reinterpret_cast<uintptr_t>(&masters_on_entry)); })};
+
+    REQUIRE(LogInSharedMapSession(second, first, server, 2));
+    ident_t second_id {second->GetChosen()->GetId()};
+    REQUIRE(PumpClientsUntil(first, second, [&]() {
+        auto master {FindMapCritter(second, master_id)};
+        return master && master->IsAttachedCritter(first_id) && FindMapCritter(second, first_id);
+    }));
+    REQUIRE(masters_on_entry.size() == 1);
+    CHECK(masters_on_entry.front() == master_id);
+    CHECK_FALSE(second->GetChosen()->GetIsAttached());
+    CHECK_FALSE(second->GetChosen()->GetAttachMaster());
+
+    toggle_attachment(second);
+    REQUIRE(PumpClientsUntil(first, second, [&]() {
+        auto master {FindMapCritter(second, master_id)};
+        auto other_master {FindMapCritter(first, master_id)};
+        return master && other_master && master->IsAttachedCritter(second_id) && other_master->IsAttachedCritter(second_id);
+    }));
+    REQUIRE(masters_on_entry.size() == 2);
+    CHECK(masters_on_entry.back() == master_id);
+
+    for (ptr<ClientEngine> client : {first.as_ptr(), second.as_ptr()}) {
+        auto master {FindMapCritter(client, master_id)};
+        REQUIRE(master);
+        CHECK_FALSE(master->GetIsAttached());
+        CHECK_FALSE(master->GetAttachMaster());
+        CHECK(master->GetAttachedCritters().size() == 2);
+
+        for (ident_t id : {first_id, second_id}) {
+            auto rider {FindMapCritter(client, id)};
+            REQUIRE(rider);
+            CHECK(rider->GetIsAttached());
+            CHECK(rider->GetAttachMaster() == master_id);
+            CHECK(master->IsAttachedCritter(id));
+        }
+    }
+
+    toggle_attachment(second);
+    toggle_attachment(first);
+    REQUIRE(PumpClientsUntil(first, second, [&]() {
+        auto master {FindMapCritter(second, master_id)};
+        auto rider {FindMapCritter(second, first_id)};
+        return master && !master->HasAttachedCritters() && rider && !rider->GetIsAttached() && !rider->GetAttachMaster();
+    }));
+
+    first->Disconnect();
+    second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][map]")
 {
     uint16_t port {IntegrationTestPort.fetch_add(1)};
@@ -2100,7 +2248,7 @@ TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][ma
                 auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
                 server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
@@ -2246,7 +2394,7 @@ TEST_CASE("ClientDoesNotReportAWalkEndingOnTheDepartedMap", "[network][map]")
                 auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
                 server->MapMngr.TransferToMap(cr, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     REQUIRE(LogInSharedMapSession(traveller, observer, server, 1));
@@ -2389,7 +2537,7 @@ static void CheckRpcRuntimeTransport(bool disconnect, bool deferred, bool disabl
 
                 probe->Finished.store(true);
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     RawChannelClient client {port};

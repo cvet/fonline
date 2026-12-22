@@ -17,8 +17,6 @@
 
 FO_BEGIN_NAMESPACE
 
-CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>);
-
 MapManager::MapManager(ptr<ServerEngine> engine) :
     _engine {engine}
 {
@@ -1197,10 +1195,19 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
     }
 
     // Exit callbacks may put the group critter on a map or merge the groups; the critter then keeps its group
-    auto target_group {FindOffMapGroup(cr, group_cr_id)};
+    auto target_group {group_cr_id ? FindOffMapGroup(cr, group_cr_id) : safe_alloc::make_shared<OffMapGroup>()};
 
     if (!target_group || target_group == cr->GetRawOffMapGroup()) {
         return;
+    }
+
+    // No map reload clears the departing client's view when it starts a group of its own
+    if (!group_cr_id) {
+        for (ptr<Critter> member : cr->GetOffMapGroup()) {
+            if (member != cr) {
+                cr->Send_RemoveCritter(member);
+            }
+        }
     }
 
     DetachCritterFromMap(cr, nullptr);
@@ -1793,7 +1800,7 @@ auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, 
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
     FO_VERIFY_AND_THROW(!target->IsDestroyed(), "Map transfer target is already destroyed");
 
-    return CheckCritterVisibilityHook(_engine, map, cr, target);
+    return _engine->Hooks.CheckCritterVisibility(map, cr, target);
 }
 
 void MapManager::ProcessVisibleItems(ptr<Critter> cr)

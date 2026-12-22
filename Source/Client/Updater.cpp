@@ -15,28 +15,32 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr string_view StrCheckUpdates = "Check updates";
-static constexpr string_view StrConnectToServer = "Connect to the server";
-static constexpr string_view StrCantConnectToServer = "Can't connect to the server!";
-static constexpr string_view StrConnectionEstablished = "Connection established";
-static constexpr string_view StrConnectionFailure = "Connection failure!";
-static constexpr string_view StrFilesystemError = "File system error!";
-static constexpr string_view StrServerMissingNativeUpdate = "Server doesn't provide a native client update for binary target {}. Please update the client manually";
-static constexpr string_view StrUpdaterOutdated = "Client updater is incompatible with this server. Please install the latest full client package.";
-static constexpr string_view StrPlatformUnsupported = "Client outdated, please update via your app store";
-static constexpr string_view StrNativeUpdateFailed = "Failed to update native client modules for binary target {}. Please update the client manually";
-static constexpr string_view StrRestartRequired = "Update downloaded. Please restart the client to apply the update.";
-static constexpr string_view StrMetadataMismatch = "Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later.";
-static constexpr string_view StrErrorMessageCaption = "";
+static constexpr string_view StrCheckUpdates {"Check updates"};
+static constexpr string_view StrConnectToServer {"Connect to the server"};
+static constexpr string_view StrCantConnectToServer {"Can't connect to the server!"};
+static constexpr string_view StrConnectionEstablished {"Connection established"};
+static constexpr string_view StrConnectionFailure {"Connection failure!"};
+static constexpr string_view StrFilesystemError {"File system error!"};
+static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
+static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
+#if FO_WEB
+// The page itself delivers the client, so a reload brings the current one
+static constexpr string_view StrPlatformUnsupported {"Client outdated, please reload the page"};
+#else
+static constexpr string_view StrPlatformUnsupported {"Client outdated, please update via your app store"};
+#endif
+static constexpr string_view StrRestartRequired {"Update downloaded. Please restart the client to apply the update."};
+static constexpr string_view StrMetadataMismatch {"Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later."};
+static constexpr string_view StrErrorMessageCaption {""};
 static constexpr string_view StrUpdateFailed {"Client update failed. Please install the latest full client package."};
 static constexpr string_view StrServerUnavailable {"Can't connect to the server. It may be offline or restarting, please try again later."};
 static constexpr string_view StrWaitingForAnotherClient {"Waiting for another game window to finish its update"};
 static constexpr string_view StrCheckLocalFiles {"Check local game files"};
-static constexpr string_view StrUpdaterDescriptorError = "Update descriptor error!";
-static constexpr string_view StrExternalUpdateStarted = "External updater: download from mirror";
-static constexpr string_view StrExternalUpdateFallback = "External mirror failed, trying fallback";
-static constexpr string_view StrFastUpdateStarted = "Fast updater: download from UDP mirrors";
-static constexpr string_view StrFastUpdateFallback = "Fast updater failed, fallback to game channel";
+static constexpr string_view StrUpdaterDescriptorError {"Update descriptor error!"};
+static constexpr string_view StrExternalUpdateStarted {"External updater: download from mirror"};
+static constexpr string_view StrExternalUpdateFallback {"External mirror failed, trying fallback"};
+static constexpr string_view StrFastUpdateStarted {"Fast updater: download from UDP mirrors"};
+static constexpr string_view StrFastUpdateFallback {"Fast updater failed, fallback to game channel"};
 
 static constexpr string_view ClientBinaryStagingSuffix {"-staging"};
 static constexpr string_view ClientRuntimeBootstrapExtension {".path"};

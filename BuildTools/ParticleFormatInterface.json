@@ -2861,7 +2861,7 @@
       "id": "particle-format.integration.bone-sprite-map-anchor",
       "name": "Independent map sprite on the displayed model",
       "stability": "experimental",
-      "requirement": "Call Critter.GetBoneSpriteMapAnchor in authored bone-local units. It uses the same bone pose as GetBoneMapAnchor and resolves the submitted bitmap point and plane for an atlas model or the physical bone point for a direct scene model. Apply the current hex, Offset and DepthOffset to one holder and reattach after movement/rebuild. Hidden, unavailable or invalid anchors return false with sprite offset/zero depth; off-map throws. GetBoneMapAnchor keeps physical depth in both render modes.",
+      "requirement": "Call Critter.GetBoneSpriteMapAnchor in authored bone-local units. It uses the same bone pose as GetBoneMapAnchor and resolves the submitted bitmap point and plane of the atlas model. Apply the current hex, Offset and DepthOffset to one holder and reattach after movement/rebuild. Hidden, unavailable or invalid anchors return false with sprite offset/zero depth; off-map throws. GetBoneMapAnchor keeps the physical depth of the pose.",
       "rationale": "An atlas model discards its physical per-pixel depth when copied to a bitmap. A physical bone depth can hide an independent particle behind its own displayed carrier.",
       "source": [
         {

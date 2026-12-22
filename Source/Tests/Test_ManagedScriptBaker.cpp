@@ -1148,9 +1148,10 @@ TEST_CASE("ManagedScriptBaker")
     // A project among the extra references builds as itself, and only the target naming it copies its package assemblies
     CHECK(unified_project.find("<ProjectReference Include=\"../../ManagedSupport/Compiler/UnitCompiler.csproj\" GlobalPropertiesToRemove=\"OutputPath;Configuration;Platform\" />") != string::npos);
     CHECK(unified_project.find("<Reference Include=\"UnitCompiler\">") == string::npos);
-    CHECK(unified_project.find("<DefineConstants>TRACE;SERVER</DefineConstants>\n    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>\n    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>") != string::npos);
-    CHECK(unified_project.find("<DefineConstants>TRACE;CLIENT</DefineConstants>\n  </PropertyGroup>") != string::npos);
-    CHECK(unified_project.find("<DefineConstants>TRACE;MAPPER</DefineConstants>\n  </PropertyGroup>") != string::npos);
+    string_view native_define = FO_NATIVE_SCRIPTING ? ";NATIVE_SCRIPTING" : "";
+    CHECK(unified_project.find(strex("<DefineConstants>TRACE;SERVER{}</DefineConstants>\n    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>\n    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>", native_define).str()) != string::npos);
+    CHECK(unified_project.find(strex("<DefineConstants>TRACE;CLIENT{}</DefineConstants>\n  </PropertyGroup>", native_define).str()) != string::npos);
+    CHECK(unified_project.find(strex("<DefineConstants>TRACE;MAPPER{}</DefineConstants>\n  </PropertyGroup>", native_define).str()) != string::npos);
 
     // Every target keeps its portable PDB inside the assembly, so script frames carry file and line wherever it runs
     for (string_view target : {"Server", "Client", "Mapper"}) {
@@ -2152,9 +2153,10 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
         ManagedScriptBaker baker {rig.MakeContext()};
         REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
         string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
+        string_view native_define {FO_NATIVE_SCRIPTING ? ";NATIVE_SCRIPTING" : ""};
 
         for (string_view role : {"SERVER", "CLIENT", "MAPPER"}) {
-            CHECK(project.find(strex("<DefineConstants>TRACE;{};DEVTOOLS;Extra_2</DefineConstants>", role).str()) != string::npos);
+            CHECK(project.find(strex("<DefineConstants>TRACE;{}{};DEVTOOLS;Extra_2</DefineConstants>", role, native_define).str()) != string::npos);
         }
 
         // The host compiles engine-owned source, which no project symbol may change

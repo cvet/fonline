@@ -869,6 +869,8 @@ python Engine/BuildTools/docs_metadata.py \
 
 Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-argument limits keyed by selector such as `MaxCount` or `Item.MaxBytes`, input hashes, and paired direction evidence. Every baked argument record must end with the count of its declared limits and a selector/value pair for each. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
 
+For declarations in `.cppm` and `.ixx` modules, `script_backend` is `native-cpp`. Both handler attribute fields are empty strings. The receiving library registers its callback with `NativeApi::ModuleContext::Bind_<Name>(fn)`. The callback receives the nullable caller entity followed by the declared arguments. The catalog lists `Send_<Name>` for either direction and `SendToObservers_<Name>` for client targets. The source hint identifies the declaration, which can live in a different module from the binding.
+
 The complete declaration, runtime, authority, compatibility, and troubleshooting contract is [Remote Calls](../../reference/scripting/remote-calls.md). The engine-owned minimal project validates the decoder against real baker output without making this repository depend on an external game.
 
 ## Metadata registration entry points
@@ -900,8 +902,8 @@ Project/native extension code can mark selected C++ functions with `///@ EngineH
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 - `SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&)`
 - `SetupBakersHook(...)`
-- `CheckCritterVisibilityHook(...)`
-- `CheckItemVisibilityHook(...)`
+
+Visibility policy is not a link-time hook: the server asks it through `ServerEngine::Hooks`, which a native script module or `ServerInitHook` owns.
 
 `ClientStartupSettingsHook` is called by app entry points immediately before constructing a client engine. Use it for project-owned startup setting adjustments; do not use it as a gameplay authority bypass.
 
@@ -954,7 +956,7 @@ EntityHolder side filtering precedes type lookup; shared off-target holders keep
 
 `FO_COMPATIBILITY_VERSION` cannot enforce this invariant by itself. Codegen sees engine and embedding-project C++ metadata sources, while project `///@ Property` declarations are registered from baked script metadata at runtime. The binary compatibility version therefore describes executables; the property layout belongs to resources.
 
-`MetadataBaker` derives a deterministic metadata version from every parsed codegen tag before target filtering. Client, server, and mapper outputs from one bake share the version even though their emitted sections differ. Any tag-level contract change—property ordering, a fixed-type layout, enum values, events, settings, or remote calls—changes that version.
+`MetadataBaker` derives a deterministic metadata version from every parsed codegen tag before target filtering. Client, server, and mapper outputs from one bake share the version even though their emitted sections differ. Any tag-level contract change—property ordering, a fixed-type layout, enum values, events, settings, or remote calls—changes that version. With the Native backend the text of native script modules in `Common` and `Client` folders joins it as well, line endings aside: a client that links its library carries that code compiled in, so a client built from another bake must see another version. Server and Mapper modules stay out, so a server or mapper that links its library is built from the generated project of the same bake.
 
 Every `Metadata.fometa-*` file begins with a fixed header before the section table:
 
@@ -967,8 +969,10 @@ Every `Metadata.fometa-*` file begins with a fixed header before the section tab
 Changing the token layout of any metadata section changes the file layout and
 requires a `METADATA_FILE_VERSION` bump. The metadata version cannot replace
 this guard: it hashes code-generation tags, so a reader/writer token change can
-leave that hash unchanged. The current file version is `6`; an older layout is
+leave that hash unchanged. The current file version is `8`; an older layout is
 rejected with a rebake verdict before section decoding starts.
+
+Besides the sections of the codegen tags, `Target` names the target of the file, and `NativeScript` holds the role of that target when the bake built the role a native script library. `EngineMetadata::HasNativeScriptLibrary()` reports it to the loader; an engine built without the Native backend refuses such a pack.
 
 `MakeMetadataHeader()` and `ReadMetadataHeader()` own the format in `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` reads the header before any section and passes the value to `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` reads only the header for updater and server-startup checks; runtime code retrieves the registered value through `EngineMetadata::GetMetadataVersion()`. The value is computed, not configured. `Network.ForceMetadataVersion` exists only to simulate mismatches in tests.
 

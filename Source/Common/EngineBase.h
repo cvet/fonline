@@ -41,6 +41,8 @@ public:
 
     [[nodiscard]] auto GetSide() const noexcept -> EngineSideKind { return _side; }
     [[nodiscard]] auto GetMetadataVersion() const noexcept -> string_view { return _metadataVersion; }
+    // Whether the bake of this metadata built a native script library for the role, which then cannot start without it
+    [[nodiscard]] auto HasNativeScriptLibrary(string_view role) const noexcept -> bool;
     [[nodiscard]] auto GetPropertyRegistrar(hstring type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrar(string_view type_name) const noexcept -> nptr<const PropertyRegistrar>;
     [[nodiscard]] auto GetPropertyRegistrarForEdit(string_view type_name) -> ptr<PropertyRegistrar>;
@@ -62,11 +64,14 @@ public:
     [[nodiscard]] auto GetFixedTypes() const noexcept -> const map<hstring, EntityTypeDesc>&;
     [[nodiscard]] auto GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) const -> ptr<const Property>;
     [[nodiscard]] auto GetAllEnums() const noexcept -> const auto& { return _enums; }
+    [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>;
     [[nodiscard]] auto GetOutboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_outboundRemoteCalls; }
     [[nodiscard]] auto GetInboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_inboundRemoteCalls; }
     [[nodiscard]] auto GetGameSetting(string_view name) const -> const BaseTypeDesc&;
     [[nodiscard]] auto GetGameSettings() const noexcept -> const auto& { return _gameSettings; }
     [[nodiscard]] auto CheckMigrationRule(hstring rule_name, hstring extra_info, hstring target) const noexcept -> optional<hstring> override;
+    [[nodiscard]] auto GetStructLayouts() const noexcept -> const auto& { return _structLayouts; }
+    [[nodiscard]] auto GetRefTypes() const noexcept -> const auto& { return _refTypes; }
     [[nodiscard]] auto GetAllProtos() const noexcept -> const auto& { return _protoMngr.GetAllProtos(); }
     [[nodiscard]] auto GetProtoItems() const noexcept -> const auto& { return _protoMngr.GetProtoItems(); }
     [[nodiscard]] auto GetProtoCritters() const noexcept -> const auto& { return _protoMngr.GetProtoCritters(); }
@@ -86,6 +91,7 @@ public:
 
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
+    void RegisterNativeScriptLibrary(string_view role);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
     void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
@@ -123,6 +129,7 @@ private:
 
     EngineSideKind _side {};
     string _metadataVersion {};
+    vector<string> _nativeScriptLibraries {};
     bool _registrationFinalized {};
     map<hstring, EntityTypeDesc> _entityTypes {};
     map<hstring, EntityTypeDesc> _fixedTypes {};
@@ -178,6 +185,16 @@ class BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, pu
 public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
 
+    enum class RemoteCallHandlerMode : uint8_t
+    {
+        // Reject any existing handler
+        Strict,
+        // Register a handler that a later authoritative backend may replace
+        Fallback,
+        // Replace only a fallback; reject duplicate authoritative handlers
+        OverrideFallback,
+    };
+
     BaseEngine(const BaseEngine&) = delete;
     BaseEngine(BaseEngine&&) noexcept = delete;
     auto operator=(const BaseEngine&) = delete;
@@ -214,7 +231,7 @@ public:
     void FlushScriptOverrunLog();
 
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
-    void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, bool replace = false);
+    void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
     void VerifyInboundRemoteCallLimits() const;
     void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
@@ -244,6 +261,7 @@ private:
     mutable mutex _randomGeneratorLocker {};
     mutable random_generator _randomGenerator FO_TSA_GUARDED_BY(_randomGeneratorLocker) {};
     unordered_map<hstring, RemoteCallHandler> _inboundRemoteCallHandlers {};
+    unordered_set<hstring> _fallbackInboundRemoteCallHandlers {};
 };
 
 FO_END_NAMESPACE

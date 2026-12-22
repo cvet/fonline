@@ -1836,10 +1836,20 @@ auto Properties::GetPlainDataValueAsInt(ptr<const Property> prop) const -> int32
 
     if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            return numeric_cast<int32_t>(GetValue<uint8_t>(prop));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return numeric_cast<int32_t>(GetValue<int8_t>(prop));
+            }
+            else {
+                return numeric_cast<int32_t>(GetValue<uint8_t>(prop));
+            }
         }
         if (base_type.Size == 2) {
-            return numeric_cast<int32_t>(GetValue<uint16_t>(prop));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return numeric_cast<int32_t>(GetValue<int16_t>(prop));
+            }
+            else {
+                return numeric_cast<int32_t>(GetValue<uint16_t>(prop));
+            }
         }
         if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -1901,10 +1911,20 @@ auto Properties::GetPlainDataValueAsAny(ptr<const Property> prop) const -> any_t
     }
     else if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            return any_t {strex("{}", GetValue<uint8_t>(prop))};
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return any_t {strex("{}", GetValue<int8_t>(prop))};
+            }
+            else {
+                return any_t {strex("{}", GetValue<uint8_t>(prop))};
+            }
         }
         if (base_type.Size == 2) {
-            return any_t {strex("{}", GetValue<uint16_t>(prop))};
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                return any_t {strex("{}", GetValue<int16_t>(prop))};
+            }
+            else {
+                return any_t {strex("{}", GetValue<uint16_t>(prop))};
+            }
         }
         if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -1963,10 +1983,20 @@ void Properties::SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value)
 
     if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -2031,10 +2061,20 @@ void Properties::SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& v
         int64_t enum_value {ResolveAnyEnumValue(value, base_type, *_registrar->GetNameResolver())};
 
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(enum_value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(enum_value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(enum_value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(enum_value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(enum_value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(enum_value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {
@@ -2190,10 +2230,20 @@ void Properties::SetValueAsIntProps(int32_t property_index, int32_t value)
     }
     else if (base_type.IsEnum) {
         if (base_type.Size == 1) {
-            SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int8_t>(prop, numeric_cast<int8_t>(value));
+            }
+            else {
+                SetValue<uint8_t>(prop, numeric_cast<uint8_t>(value));
+            }
         }
         else if (base_type.Size == 2) {
-            SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            if (base_type.EnumUnderlyingType->IsSignedInt) {
+                SetValue<int16_t>(prop, numeric_cast<int16_t>(value));
+            }
+            else {
+                SetValue<uint16_t>(prop, numeric_cast<uint16_t>(value));
+            }
         }
         else if (base_type.Size == 4) {
             if (base_type.EnumUnderlyingType->IsSignedInt) {

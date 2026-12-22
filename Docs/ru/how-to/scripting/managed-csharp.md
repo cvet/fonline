@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"abbeb79114a82ddec70890d64b676a116ad092d51e1047c86c20803677dbef8d"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"c81bb1c6a3c44ef557a5cd670c084d3f64dd43ced3a61d176d9ed2a164fa0ee5"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 
@@ -329,13 +329,16 @@ Mono инициализируется один раз на процесс. Пе�
 Однократное присоединение избавляет от повторного создания managed `Thread`,
 но отсоединение worker не удаляет его native registration из preemptive
 stop-the-world Mono. На Windows подготовленный исходник Mono повторяет
-отказавшие `SuspendThread` и `GetThreadContext`, пока worker жив. Пропустить
-thread можно только после его завершения; после пяти секунд отказов живого
-thread runtime сообщает в stderr его id/имя и Windows error и завершает
-процесс вместо продолжения с непросканированным stack и повреждённой managed
-heap. Последующий успешный retry тоже сообщается. Source-patch marker
-инвалидирует старые Windows runtime caches; prebuilt runtime уже должен
-содержать этот патч.
+вызовы `SuspendThread` и `GetThreadContext` при отказах, пока поток жив.
+Если контекст прочитать не удалось, Mono снимает свою приостановку, уступает
+процессор и вновь приостанавливает поток перед повторным чтением. Так поток
+может пройти проблемную точку до начала сканирования стеков. На все повторы
+после первого отказа чтения отведено пять секунд. Пропустить поток можно
+только после его завершения. Если живой поток отказывает в течение пяти
+секунд, среда выводит в stderr его идентификатор, имя и ошибку Windows
+и завершает процесс для защиты управляемой памяти. Об успешном
+повторе она тоже сообщает. Маркер патча сбрасывает старый кеш среды Windows.
+Готовая среда уже должна содержать этот патч.
 
 До выполнения кода или type initializer из entry assembly backend вызывает `Native.BindBackend` со своим pointer. Каждый internal call, которому нужно состояние Engine, явно передаёт этот bound pointer, поэтому static constructors, marshalling constructors, callbacks и continuations определяют правильный Engine без thread-local caller state. Binding определяет только владельца; он не создаёт script synchronization context или server entity cover.
 

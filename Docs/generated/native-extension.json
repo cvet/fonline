@@ -259,81 +259,6 @@
       "default_behavior": "Register no project-owned bakers.",
       "compatibility_hashed": true,
       "description": "Append project-owned resource bakers requested by the active bake configuration."
-    },
-    {
-      "id": "native-extension.hook.CheckCritterVisibilityHook",
-      "name": "CheckCritterVisibilityHook",
-      "role": "SERVER",
-      "signature": "CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine> server, ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target)",
-      "call_sites": [
-        "Source/Server/MapManager.cpp"
-      ],
-      "stub_declarations": [
-        "class ServerEngine;",
-        "class Map;",
-        "class Critter;"
-      ],
-      "stub_definition": "CritterVisibilityMode CheckCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; }",
-      "default_behavior": "Return CritterVisibilityMode::Full.",
-      "compatibility_hashed": true,
-      "description": "Apply project visibility policy between an observer and target critter."
-    },
-    {
-      "id": "native-extension.hook.CheckItemVisibilityHook",
-      "name": "CheckItemVisibilityHook",
-      "role": "SERVER",
-      "signature": "bool CheckItemVisibilityHook(ptr<const ServerEngine> server, ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item)",
-      "call_sites": [
-        "Source/Server/Critter.cpp"
-      ],
-      "stub_declarations": [
-        "class ServerEngine;",
-        "class Map;",
-        "class Critter;",
-        "class Item;"
-      ],
-      "stub_definition": "bool CheckItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; }",
-      "default_behavior": "Return true.",
-      "compatibility_hashed": true,
-      "description": "Apply project visibility policy between an observer critter and map item."
-    },
-    {
-      "id": "native-extension.hook.CheckViewMapCritterVisibilityHook",
-      "name": "CheckViewMapCritterVisibilityHook",
-      "role": "SERVER",
-      "signature": "CritterVisibilityMode CheckViewMapCritterVisibilityHook(ptr<const ServerEngine> server, ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Critter> target)",
-      "call_sites": [
-        "Source/Server/Map.cpp"
-      ],
-      "stub_declarations": [
-        "class ServerEngine;",
-        "class Map;",
-        "class Entity;",
-        "class Critter;"
-      ],
-      "stub_definition": "CritterVisibilityMode CheckViewMapCritterVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return CritterVisibilityMode::Full; }",
-      "default_behavior": "Return CritterVisibilityMode::Full.",
-      "compatibility_hashed": true,
-      "description": "Apply project map-view critter visibility policy using an opaque nullable entity context and view center. Hooks are synchronous read-only checks under complete entity cover; null meaning is project-owned."
-    },
-    {
-      "id": "native-extension.hook.CheckViewMapItemVisibilityHook",
-      "name": "CheckViewMapItemVisibilityHook",
-      "role": "SERVER",
-      "signature": "bool CheckViewMapItemVisibilityHook(ptr<const ServerEngine> server, ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Item> target)",
-      "call_sites": [
-        "Source/Server/Map.cpp"
-      ],
-      "stub_declarations": [
-        "class ServerEngine;",
-        "class Map;",
-        "class Entity;",
-        "class Item;"
-      ],
-      "stub_definition": "bool CheckViewMapItemVisibilityHook(ptr<const ServerEngine>, ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) { return true; }",
-      "default_behavior": "Return true.",
-      "compatibility_hashed": true,
-      "description": "Apply project map-view item visibility policy using an opaque nullable entity context and view center. Hooks are synchronous read-only checks under complete entity cover; null meaning is project-owned."
     }
   ],
   "binding_rules": [
@@ -376,15 +301,15 @@
   ],
   "summary": {
     "role_count": 6,
-    "hook_count": 11,
+    "hook_count": 7,
     "binding_rule_count": 6,
-    "compatibility_hashed_hook_count": 10,
+    "compatibility_hashed_hook_count": 6,
     "hooks_by_role": {
       "BAKER": 1,
       "CLIENT": 2,
       "COMMON": 3,
-      "SERVER": 5
+      "SERVER": 1
     }
   },
-  "contract_digest": "a5205a041f3420b226eb1f1c1dfc6686a0ccaccaae14948ba3f9d3cb2ad32f41"
+  "contract_digest": "2c438cb24396d8dd4ae294fb62650c5c3ad5aac42b1d2803cfc99823e76ab9f5"
 }

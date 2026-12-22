@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Триггер, отправляющий персонажа на другую карту
-<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"97bd6a85795031fcd598613ddc94400a887d3578279ef484c278a03ceb18c915"} -->
+<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"82dd0786dcf7e35e84f469fe851b4dc1ce237a3d465f834bf306a7d780db2fc2"} -->
 Этот рецепт строит площадку выхода: статический предмет на полу одной карты, который отправляет каждое наступившее на него существо на гекс другой карты. Площадка несёт пункт назначения как данные, а ключ может её запирать. Перенос нельзя выполнять внутри callback триггера: движок вызывает триггер, когда покрыта только карта, по которой идёт существо; рецепт запускает time event с нулевой задержкой, который покрывает существо, обе карты и локацию назначения и только потом вызывает `TransferToMap`. Песочница хранит вариант с переносом внутри триггера как отрицательный контроль и показывает его сбой.
 
 | Backend | Статус |
@@ -44,6 +44,7 @@ recipe_kind: primitive
 | --- | --- | --- |
 | `script.property.Item.IsTrigger` | сервер | Включает площадку в поиск триггеров и обработку триггеров при движении |
 | `script.property.Item.TriggerScript` | сервер | Называет функцию `[[ItemTrigger]]`, которую движок вызывает при каждом входе и выходе |
+| `script.property.Item.TriggerPolicy` | сервер | Площадка использует стандартный режим `GroupBoundary`. Отдельные площадки и повторные входы описаны в [политике срабатывания триггеров](../content/map-format.md). |
 | `script.property.Item.NoBlock` | сервер | У площадки должно быть true, иначе движение не сможет закончиться на её гексе |
 | `script.property.Item.ShootThru` | сервер | Тоже должно быть true; площадка, останавливающая выстрелы, блокирует и движение |
 | `script.event.server.Game.OnStaticItemWalk` | сервер | Вызывается для того же пересечения после скрипта триггера; тест считает его вызовы |

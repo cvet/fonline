@@ -1500,7 +1500,7 @@ namespace ClientServerIntegrationClient
                 server->SwitchPlayerCritter(logged, cr);
                 sessions++;
             },
-            true);
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
     }
 
     // Connects a session and logs it in through the login call while the other session keeps being serviced

@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"2acfa52543a4573c3ed1ca76a11f79a8dd698ac8d154fa635f9273b93f69f11a"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"bfc34c61fc41eec2cd03032ab1c55a226b3473c5b230fd2b5eda48a65f9243b1"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -16,7 +16,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 
 1. одного общего объявления `///@ RemoteCall`;
 2. исходящего метода, сгенерированного на отправляющей стороне;
-3. обработчика принимающей стороны с AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]`;
+3. обработчика принимающей стороны с AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]`, а с `FO_NATIVE_SCRIPTING` — обработчика `Bind_<Name>` нативной библиотеки;
 4. запечённых метаданных, которые задают обоим runtime одинаковые имя, порядок аргументов, типы, nullable-признаки и подсказку имени исходного файла.
 
 Удалённые вызовы не являются событиями движка, обычными вызовами функций или функциями «запрос-ответ». Они возвращают `void`; ответ оформляется как другой явно объявленный удалённый вызов.
@@ -32,8 +32,8 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
-- `Source/Server/ClientDataValidation.h`
-- `Source/Server/ClientDataValidation.cpp`
+- `Source/Common/ClientDataValidation.h`
+- `Source/Common/ClientDataValidation.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
@@ -41,9 +41,12 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 - `Source/Scripting/Managed/CoreScripts/RemoteCall.cs`
 - `Source/Scripting/Managed/CoreScripts/RemoteCallScriptFuncs.cs`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Scripting/Managed/Tests/BootstrapScenarios.cs`
 - `Source/Tests/Test_ClientDataValidation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -218,6 +221,12 @@ player.ClientCall.RenameResult(true, "");
 
 `FOnline.RemoteCall.Send(...)` остаётся низкоуровневым named entry point для generated surface и диагностики; gameplay code следует предпочитать generated method, чтобы C# compiler проверял список arguments. `RemoteCall.Loopback(...)` предназначен только для diagnostic/tests и не доказывает real peer, authentication или transport path.
 
+## Контракт binding нативных модулей
+
+С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы. `Send_<Name>` отправляет с аудиторией владельца. Серверный модуль для каждого клиентского вызова также получает `SendToObservers_<Name>(critter, args...)` — аналог `ObserversClientCall` с тем же набором наблюдателей и тем же правилом для payload. Нативное объявление принимает те же пределы аргументов, что и другие бэкенды: сервер проверяет каждый входящий payload по ним до обработчика библиотеки, а клиент проверяет входящие вызовы, объявляющие пределы.
+
+Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба скриптовых backend регистрируют свои handlers как fallback.
+
 ## Аргументы и сериализация
 
 Общий wire format поддерживает разрешённые metadata primitives, integer-backed enums, `string`, `hstring`, зарегистрированные reference types, fixed-layout structs, arrays, dictionaries и dictionaries of arrays. AngelScript bridge покрывает весь этот список. Текущий Managed bridge принимает scalar values и arrays, а из ref types — только dynamic managed ref types; dictionaries, dictionary-of-array shapes и native-only ref wrappers отклоняются. Поэтому известность типа metadata ещё не является полноценным backend/transport test: скомпилируйте и запеките обе стороны, затем выполните call через каждый поставляемый scripting backend и целевой network path.
@@ -250,7 +259,7 @@ player.ClientCall.RenameResult(true, "");
 
 На сервере `ServerEngine::Process_RemoteCall()` отклоняет отрицательный размер payload или размер, превышающий остаток текущего frame, и разрешает объявленный вызов до allocation или копирования его тела. Поэтому неизвестный вызов не может принудить сервер выделить память под тело. Неизвестный вызов, неверный размер, payload сверх любого из пределов и payload, который validator отклоняет, вызывают `ClientDataValidationException`; job игрока считает это нарушением формата кадра: пишет одно предупреждение, жёстко отключает это соединение с `ProtocolError` и не вызывает exception reporter, который завершил бы headless-сервер для всех остальных игроков (`ServerRejectsForgedRemoteCallWithoutExceptionReport`). Структурный предел тела вызова сервер выводит из аргументов: значение фиксированного размера даёт свой размер на проводе, значение-строка или ref type — свой `MaxBytes`, а коллекция — префикс количества плюс `MaxCount`, умноженный на наибольшую запись; запись словаря массивов — это ключ плюс вложенный массив, ограниченный так же через `Value.MaxCount` и `Value.MaxBytes`. Объявленный `MaxBytes` всей коллекции или вложенного массива сужает подсчитанный размер. Запечённые метаданные всегда ограничивают вызов `Server`; без структурного предела тела вызов остаётся только у собранного вручную дескриптора с неограниченным узлом. Эффективный предел байтов — меньшее из выведенного значения и общей настройки `ServerNetwork.MaxRemoteCallPayloadSize` (по умолчанию 1 МиБ, `0` её отключает); оба проверяются до выделения памяти под тело. Выведенное значение определяет допустимую форму протокола, а global value остаётся защитным пределом для враждебного input.
 
-Затем сервер выполняет `ValidateInboundRemoteCallData()` до получения cover вызывающего `Player` и запуска handler. Validator сначала разрешает пределы всех аргументов, чтобы ошибка конфигурации никогда не приписывалась пиру, затем проходит metadata shape, проверяет enum/hash/reference data, отклоняет отрицательное или превышающее предел число элементов collections, доказывает наличие минимально требуемых bytes до обхода collection, отклоняет ключ, значение, элемент, вложенный массив или аргумент, сериализованный размер которого превышает его `MaxBytes`, и требует полного потребления payload. AngelScript decoder независимо применяет каждый предел количества до `Reserve()` или создания container, включая nested dictionary arrays, а каждый предел размера — после чтения своего узла. Managed decoder использует общий reader `RemoteCall::ReadSimple`, повторяет проверку количества массива до создания managed `List<T>`, проверку размера элемента после каждого элемента и проверку размера аргумента после каждого аргумента, требует полного потребления и вызывает attributed handler внутри backend context. На сервере сбой внутри самого handler, например script exception, спровоцированное payload, записывается в log как ошибка с именем вызова и вызывающей стороной и не передаётся reporter, поэтому один пир не может им завершить headless-сервер; следующий вызов обслуживается как обычно (`AngelScriptServerSurvivesRemoteCallHandlerFaultWithoutExceptionReport`). Клиент по-прежнему сообщает о сбое handler. Записи свойств, сообщения движения и прочие игровые сообщения подчиняются тому же правилу для поддельных значений: отправителя отключают, и ничего не сообщается ([Сеть и авторитетность](../../explanation/authority-and-networking/)). Эти transport checks не заменяют domain validation. Записывайте в log достаточно call/caller context для диагностики, не журналируя secrets или полный untrusted payload.
+Затем сервер выполняет `ValidateInboundRemoteCallData()` до получения cover вызывающего `Player` и запуска handler. Validator сначала разрешает пределы всех аргументов, чтобы ошибка конфигурации никогда не приписывалась пиру, затем проходит metadata shape, проверяет enum/hash/reference data, отклоняет отрицательное или превышающее предел число элементов collections, доказывает наличие минимально требуемых bytes до обхода collection, отклоняет ключ, значение, элемент, вложенный массив или аргумент, сериализованный размер которого превышает его `MaxBytes`, и требует полного потребления payload. AngelScript decoder независимо применяет каждый предел количества до `Reserve()` или создания container, включая nested dictionary arrays, а каждый предел размера — после чтения своего узла. Managed decoder использует общий reader `RemoteCall::ReadSimple`, повторяет проверку количества массива до создания managed `List<T>`, проверку размера элемента после каждого элемента и проверку размера аргумента после каждого аргумента, требует полного потребления и вызывает attributed handler внутри backend context. Нативная библиотека декодирует payload в своём сгенерированном коде, поэтому на клиенте хост выполняет `ValidateInboundRemoteCallData()` для вызова, объявляющего пределы, до обработчика библиотеки. На сервере сбой внутри самого handler, например script exception, спровоцированное payload, записывается в log как ошибка с именем вызова и вызывающей стороной и не передаётся reporter, поэтому один пир не может им завершить headless-сервер; следующий вызов обслуживается как обычно (`AngelScriptServerSurvivesRemoteCallHandlerFaultWithoutExceptionReport`). Клиент по-прежнему сообщает о сбое handler. Записи свойств, сообщения движения и прочие игровые сообщения подчиняются тому же правилу для поддельных значений: отправителя отключают, и ничего не сообщается ([Сеть и авторитетность](../../explanation/authority-and-networking/)). Эти transport checks не заменяют domain validation. Записывайте в log достаточно call/caller context для диагностики, не журналируя secrets или полный untrusted payload.
 
 ## Мониторинг времени выполнения и отключение
 
@@ -359,6 +368,7 @@ python Engine/BuildTools/docs_metadata.py \
 ## Диагностика
 
 - `Remote call function not found`: в AngelScript проверьте stem файла и namespace, side guards, имя handler и точную signature; в Managed C# проверьте, что source попал в target assembly и найден matching attributed static method.
+- `Remote call declared in a native module has no handler in the library`: привяжите вызов через `Bind_<Name>` в модуле принимающей роли. `Remote call declared in a native module takes its handler from the native library, not a managed method`: удалите Managed handler этого вызова.
 - Ошибка проверки атрибута: используйте только marker принимающей стороны — `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо `[ServerRemoteCall]` / `[ClientRemoteCall]`.
 - Managed rejection collection/ref type: сократите declaration до scalars, arrays и dynamic managed ref types либо оставьте этот call на AngelScript до расширения Managed bridge.
 - Дублирующаяся регистрация: имена вызовов пересекаются внутри одного входящего или исходящего направления; переименуйте один контракт.

@@ -60,6 +60,17 @@ SETTING(bool, ManagedScript, ClientPatchesEnabled, false); // If true, a client 
 SETTING_GROUP_END(ManagedScript);
 
 ///@ ExportSettings Common
+SETTING_GROUP(NativeScript, virtual BaseSettings)
+SETTING(int32_t, NativeScript, OverrunReportTime); // Time in milliseconds to report native script callback execution or entity-lock wait overrun, 0 to disable
+SETTING(string, NativeScript, CMake); // CMake command that builds the native script libraries (empty uses the CMake that configured the engine)
+SETTING(vector<string>, NativeScript, ConfigureArgs); // Configure arguments of the native script project replacing the defaults (empty repeats the generator, platform, toolset and compiler of the engine build)
+SETTING(string, NativeScript, BuildConfig, "RelWithDebInfo"); // Build configuration of the native script libraries
+SETTING(string, NativeScript, GeneratedDir); // Directory for the generated native script project and its build tree (empty targets the build GeneratedSource/NativeScripts directory)
+SETTING(string, NativeScript, SdkDir, "Engine/Source/Scripting/Native/Sdk"); // Native script SDK directory the generated project compiles against, relative to the main config
+SETTING(string, NativeScript, PrebuiltDir); // Directory of libraries built elsewhere in the native-scripts-build layout, relative to the main config; a role whose library there has the inputs key of this bake takes it instead of building (empty builds every role)
+SETTING_GROUP_END(NativeScript);
+
+///@ ExportSettings Common
 SETTING_GROUP(Network, virtual BaseSettings)
 SETTING(int32_t, Network, ServerPort, 4000); // Server port number
 SETTING(int32_t, Network, WebSocketPort, 4001); // WebSockets port for server listen and client connect
@@ -254,7 +265,6 @@ SETTING(float32_t, Render, CritterHeadTurnFactor, 0.4f); // Critter head turn fa
 SETTING(float32_t, Render, ModelProjFactor, 40.0f); // Screen px per 3D world unit (1 unit = 1 hex = 1 m); scales 3D models and in-scene particles
 SETTING(int32_t, Render, ModelSpriteMaxTextureWidth, 2048); // Max GPU scratch-texture width a 3D model sprite may allocate; larger envelopes clamp and draw cropped
 SETTING(int32_t, Render, ModelSpriteMaxTextureHeight, 2048); // Max GPU scratch-texture height a 3D model sprite may allocate; larger envelopes clamp and draw cropped
-SETTING(bool, Render, ModelDirectDraw, false); // If true, map 3D models render directly into the scene depth buffer; otherwise they render as cached atlas sprites
 SETTING(float32_t, Render, ModelShadowBlur, 0.0f); // Blur radius of the projected 3D model shadow in logical sprite pixels; 0 keeps the hard-edged shadow
 SETTING(int32_t, Render, MapMaxElevation, 4096); // Max abs sprite elevation (px) used to size the scene depth range of a map view; smaller = more depth-buffer precision (less z-fighting), but sprites beyond it would be depth-clipped
 SETTING(int32_t, Render, EggEllipseWidthExt, 0); // Transparency egg ellipse extra width in pixels added to logical sprite/view width
@@ -316,7 +326,7 @@ SETTING(int32_t, Timer, DeltaTimeCap, 100); // Frame delta time cap in milliseco
 SETTING_GROUP_END(Timer);
 
 ///@ ExportSettings Common
-SETTING_GROUP(Baking, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual SpriteMeshSettings, virtual AnimationSettings, virtual BaseSettings)
+SETTING_GROUP(Baking, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual NativeScriptSettings, virtual SpriteMeshSettings, virtual AnimationSettings, virtual BaseSettings)
 SETTING(bool, Baking, ForceBaking, false); // If true, baking of all packs are forced
 SETTING(bool, Baking, FilterResources, false); // If true, resource packs contain only outputs reachable from authored resource references instead of every baked output
 SETTING(bool, Baking, SingleThreadBaking, false); // If true, single-threaded baking is enabled

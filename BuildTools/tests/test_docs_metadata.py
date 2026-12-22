@@ -54,8 +54,8 @@ class DocumentationMetadataTests(unittest.TestCase):
         match = re.search(r"constexpr uint16_t METADATA_FILE_VERSION \{(\d+)\};", header)
         self.assertIsNotNone(match)
         self.assertEqual(docs_metadata.METADATA_FILE_VERSION, int(match.group(1)))
-        # Per-argument RemoteCall limits replaced the call-level Limits trailer
-        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 7)
+        # Version 7 gave RemoteCall arguments their own limits, version 8 added the NativeScript section of library roles
+        self.assertEqual(docs_metadata.METADATA_FILE_VERSION, 8)
 
     def test_paired_remote_calls_decode_to_deterministic_json_and_markdown(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -188,13 +188,62 @@ class DocumentationMetadataTests(unittest.TestCase):
             self.assertIn("[ServerRemoteCall]", markdown)
             self.assertNotIn("cs::ManagedCoverage", markdown)
 
+    def test_native_modules_bind_callbacks_and_send_to_the_correct_audience(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            server_path = _write_metadata(
+                root,
+                "Server",
+                [
+                    ["RequestInfo", "Probe.cppm", "In", "string", "", "label", "1", "MaxBytes", "128"],
+                    ["InfoReady", "View.ixx", "Out"],
+                ],
+            )
+            client_path = _write_metadata(
+                root,
+                "Client",
+                [
+                    ["RequestInfo", "Probe.cppm", "Out", "string", "", "label", "1", "MaxBytes", "128"],
+                    ["InfoReady", "View.ixx", "In"],
+                ],
+            )
+
+            model = docs_metadata.generate_remote_call_model(root, [server_path, client_path])
+            client_call, server_call = model["symbols"]
+            for symbol in (server_call, client_call):
+                self.assertEqual(symbol["script_backend"], "native-cpp")
+                self.assertEqual(symbol["handler_attribute"], "")
+                self.assertEqual(symbol["handler_attribute_syntax"], "")
+                self.assertEqual(symbol["handler_signature"], f"NativeApi::ModuleContext::Bind_{symbol['name']}(fn)")
+            self.assertEqual(server_call["source_hint"], "Probe.cppm")
+            self.assertEqual(server_call["signature"], "remote server RequestInfo([MaxBytes 128] string label)")
+            self.assertEqual(
+                server_call["caller_surfaces"],
+                ["NativeApi::ModuleContext::Send_RequestInfo(target, label)"],
+            )
+            self.assertEqual(
+                client_call["caller_surfaces"],
+                [
+                    "NativeApi::ModuleContext::Send_InfoReady(target)",
+                    "NativeApi::ModuleContext::SendToObservers_InfoReady(critter)",
+                ],
+            )
+
+            markdown = docs_metadata.render_remote_call_markdown(model)
+            self.assertIn("NativeApi::ModuleContext::Bind_RequestInfo(fn)", markdown)
+            self.assertIn("NativeApi::ModuleContext::SendToObservers_InfoReady(critter)", markdown)
+            self.assertNotIn("<code></code>", markdown)
+            self.assertNotIn("ServerRemoteCall", markdown)
+            self.assertNotIn("Probe::RequestInfo", markdown)
+
     def test_unknown_subsystem_hint_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            server_path = _write_metadata(root, "Server", [["Legacy", "Coverage.Part.cs", "In", "int32", "", "amount", "0"]])
-
-            with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "unsupported script extension"):
-                docs_metadata.generate_remote_call_model(root, [server_path], require_paired=False)
+            for hint in ("Coverage.Part.cs", "Probe.cpp"):
+                with self.subTest(hint=hint):
+                    server_path = _write_metadata(root, "Server", [["Legacy", hint, "In", "int32", "", "amount", "0"]])
+                    with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "unsupported script extension"):
+                        docs_metadata.generate_remote_call_model(root, [server_path], require_paired=False)
 
     def test_mismatched_or_unpaired_metadata_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

@@ -313,6 +313,9 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-tilelayer-3dc44871f5"></a>
 - [`symbol-script-property-item-tilelayer-3dc44871f5`](../../en/reference/script-api/properties.md#symbol-script-property-item-tilelayer-3dc44871f5)
 
+<a id="symbol-script-property-item-triggerpolicy-2f2bea0f51"></a>
+- [`symbol-script-property-item-triggerpolicy-2f2bea0f51`](../../en/reference/script-api/properties.md#symbol-script-property-item-triggerpolicy-2f2bea0f51)
+
 <a id="symbol-script-property-item-triggerscript-ebd04dc49e"></a>
 - [`symbol-script-property-item-triggerscript-ebd04dc49e`](../../en/reference/script-api/properties.md#symbol-script-property-item-triggerscript-ebd04dc49e)
 

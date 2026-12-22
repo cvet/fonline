@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"a8ad0ad480eceb234ed5e54c0ff07c0380b10804b8f078655abff135442c376f"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"28b5f34c906069e8526ec36da89827bf437b4bf44b2467073a9472696f09cd3f"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -121,7 +121,8 @@ Agent.ReportFile =
 | `Agent.AuditFile` | Журнал аудируемых вызовов в формате JSON lines, только дозапись. |
 | `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
 | `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
-| `Agent.MaxConnections`, `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
+| `Agent.MaxConnections` | Положительный лимит открытых соединений. Соединение, закрытое пиром, сразу освобождает место; на лимите host до 500 мс ждёт закрывающееся соединение и лишь затем отклоняет новое с `-32002` (`Too many agent connections`). |
+| `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
 | `Agent.MaxRunningOperations` | Положительный лимит начатых и незавершённых операций, например асинхронных tools скриптов. На лимите новый вызов `MainLoop` или `Worker` завершается ошибкой `-32002` (`Too many running operations`), а tools `Immediate`, такие как `app.status` и `app.log`, остаются доступны. |
 | `Agent.ReportFile` | Отчёт о запуске пакетных приложений роли `Baker`; пустое значение ничего не пишет. См. [Пакетные приложения](#пакетные-приложения). |
 

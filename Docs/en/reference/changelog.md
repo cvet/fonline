@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-19
+## Current - 2026-12-22
 
 ### Added
 
@@ -20,7 +20,230 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 5, and `MigrationRule Version 0 0 99` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 5, and `MigrationRule Version 0 0 101` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+
+## 2026.1.245-dev - 2026-12-22
+
+### Fixed
+
+- OpenGL and OpenGL ES assign each linked sampler its baked texture unit. Indoor masks, scene backgrounds and extra model textures can now sample their own inputs. Model texture binding checks the slots used by the effect independently of the pass number.
+- Flat map sprites draw once within the flat stage, with fog interleaved by draw order. This removes a redundant draw that darkened translucent decals and obscured overlays submitted by `BeforeSprites`.
+- Map and light effects receive top-down world and screen coordinates even when the source render target is vertically flipped. The camera bases now include the flip and the full height of the padded target.
+
+### Migration
+
+No project migration is required. Existing sampler names, pass metadata and texture units are unchanged. Rebuild the renderer and check multi-texture effects that previously sampled the primary texture in every slot. No script, save, network or package format changed.
+
+## 2026.1.244-dev - 2026-12-22
+
+### Changed
+
+- CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.
+
+### Fixed
+
+- The exception-safety baseline re-accepts the five native scripting functions whose bodies now call `IsNativeScriptFieldRefType`; their levels are unchanged, so `native_safety_audit.py exception-safety --require-classified` and its baseline test pass again.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` walks test ports until one listens, like the other socket tests, instead of failing when its first port is already held (`Address already in use` on a wide-coordinates CI run).
+- `BuildTools/tests/test_docs_api.py` expects 2661 explicit contract symbols (2660 experimental) after `setting.common.Render.ModelDirectDraw` was removed, and `test_docs_description_translations.py` expects 5588 description entries for the same reason, and the exception-safety baseline re-accepts `NativeScriptHost::FindScriptFunc`, whose body gained the no-result lookup; its level stays Basic.
+
+### Migration
+
+- CI and audit-baseline changes only; projects need no migration.
+
+## 2026.1.243-dev - 2026-12-21
+
+### Fixed
+
+- Riders already attached when they enter view now retain their master ID. A passenger joining a vehicle can see the driver even if the driver never changes seats.
+- When combining meshes, the renderer starts another draw buffer if the new vertices would exceed the index range. Large models with mounted characters keep their geometry.
+- `BuildTools/docs_metadata.py` now recognizes remote calls declared in native `.cppm` and `.ixx` modules and documents their `Bind_<Name>`, `Send_<Name>` and client-target `SendToObservers_<Name>` methods.
+
+### Migration
+
+- Rebuild and deploy client and server together. The compatibility marker in `Source/Common/Common.h` advances from `0 0 99` to `0 0 100`. In `NetMessage::AddCritter`, `Player::SendCritter` now writes the master's `ident_t` between the attached flag and the child count. Update any external decoders of that message to read this field even when the flag is false. The identifier is zero for an unattached critter. The old layout cannot decode the new packet. `CritterAttachments` keeps its layout. The client sets `AttachMaster` before `IsAttached` for both messages.
+- No script, saved-data or model conversion is needed. The mesh split only affects runtime batching.
+- Regenerate project remote-call catalogs with `BuildTools/docs_metadata.py --write` using server and client metadata from the same bake. For `native-cpp` records, both handler attribute fields are empty strings.
+
+## 2026.1.242-dev - 2026-12-21
+
+### Removed
+
+- `Render.ModelDirectDraw` (`bool Render.ModelDirectDraw = false`, `setting.common.Render.ModelDirectDraw`, read-only, present since `2022.1.0.wip`): with `true`, map 3D models were drawn straight into the scene and its depth buffer instead of through their cached atlas frames. Every map model now renders as a cached atlas sprite, which is cut into strips and ground bands like any other atlas frame; the direct path posed, lit and placed the particles of a model a second way and could not be cut. A configuration that still names the key fails while the settings load with `SettingsException` `Map 3D models always render as cached atlas sprites, remove the setting` instead of becoming a custom setting.
+- Native client API of the direct model path: the `ModelSprite::IsDirectDraw` and `ModelSprite::DrawInScene` overrides (a `ModelSprite` keeps the `Sprite` defaults: not a direct draw, no scene draw), `ModelInstance::PrepareSceneFrame`, `ModelInstance::DrawPreparedInScene`, `ModelInstance::DrawInScene`, the free function `ResolveModelParticleSceneBackground`, the trailing `ParticleSceneBackgroundProvider scene_background_provider` parameter of the `ModelManager` constructor and `ParticleSceneBackgroundState::Deferred`. The particles of a model get no scene background, so a distortion node attached to a model fails the particle closed, as it already did for an atlas model.
+- AnimationViewer: the `Direct draw` toggle and its persisted `DirectDraw` preference. A 3D model is always shown as its cached atlas frame.
+
+### Fixed
+
+- A standing critter with a positive `Multihex` radius whose picture is an atlas frame, a 3D model frame included, is cut into vertical body strips. Each strip sorts with the row of the footprint hex nearest to the camera in its column, so the body no longer draws over the standing sprites beside its far side or under the ones its front hexes reach.
+- A flattened 3D model draws in ground bands again, as in `2026.1.237-dev`, now through the sprite capability instead of a model cast in `SpriteManager::DrawSprites`: standing objects cover the parts of the model behind them, and the bands join without a light seam.
+- A particle drawn directly into the scene as the picture of a flattened critter, a dynamic flat item or a standing item with sprite geometry is drawn once, in the part that holds its hex center, instead of once per band or strip.
+
+### Changed
+
+- Client rendering: `AtlasSprite::IsRegionDrawable` is `!IsDirectDraw()` by default, so a `ParticleSprite` in scene mode is cut neither into strips nor into bands and `ItemHexView::GetStrips` gives such an item no strips, while a `ModelSprite` is region-drawable like any atlas frame. `SpriteManager::DrawSprites` draws a sprite without a usable atlas region whole, once, in the part that holds the hex center on both axes (`MapSprite::IsClipXOrigin`, `MapSprite::IsClipYOrigin`).
+- Client rendering: `AtlasSprite::GetSpanColors(left, right, colors)` returns the light colors at two picture columns, interpolated over the lighting span with the per-vertex rounding of a mesh frame; `ModelSprite` overrides it to span its lighting frame rather than its pose crop. Body strips and ground bands take their edge colors from it, so a picture cut into parts keeps the light of the whole picture; item strips keep the light of their own hexes.
+- Client rendering: `MapSprite::SetBodyStrip(left, right, sortHex)` and `MapSprite::IsBodyStrip()` make a body strip. Its column range is measured from the sprite root and moves with it, its map-sprite hex (light, depth, entity hex queries, hiding) stays the critter hex, and only its sort key follows `sortHex`; `SetClipX`, `ResetClipX` and the sprite pool end it. `MapView::AddBodyStrips` builds the strips with `SpriteGeometryHelper::ComputeStrips`, which returns `SpriteGeometryStrips` by the column rule that bakes item strips.
+- Client picking: `MapView::GetCrittersAtScreen` orders critters by the part drawn under the point, as `GetCritterAtScreen` does, so a body cut into strips or bands is ordered by the part drawn there.
+- The `Critter.GetBoneSpriteMapAnchor` client method always projects through the atlas picture plane.
+
+### Migration
+
+- Base `2026.1.241-dev`; update `2026.1.242-dev`. `Render.ModelDirectDraw`: find every use with `rg -n 'ModelDirectDraw'` over the main configuration, sub-configurations, local-config caches, launch command lines (`--Render.ModelDirectDraw`), generators and AngelScript, Managed and native scripts. Delete each assignment; a script that read the setting drops the read and treats the value as `false`, and fails to compile until it does, because the generated settings surfaces no longer declare it. An assignment of `False` had the current behavior, so nothing else changes. With `True`, the models draw as atlas sprites: their pictures come from the cached frames at the native model scale and get the depth slope of standing sprites instead of per-pixel mesh depth, and a distortion node attached to a model fails its particle closed with the log line `distortion nodes need a scene background, which this draw target has none of`; move such an effect to a standalone particle with `DrawInScene`, which keeps the scene background. `Critter.GetBoneSpriteMapAnchor` then returns the bitmap point and plane of the atlas picture where it returned the physical bone point; a holder keeps applying its hex, `Offset` and `DepthOffset` unchanged. No replacement setting exists.
+- Native code: a call to `ModelInstance::PrepareSceneFrame`, `DrawPreparedInScene` or `DrawInScene`, to `ResolveModelParticleSceneBackground`, a `ModelManager` constructed with a scene-background provider and a use of `ParticleSceneBackgroundState::Deferred` fail to compile. Draw a model through its `ModelSprite` with the `SpriteManager` sprite calls, or, below the sprite, through `ModelInstance::PoseSpriteFrame` and `DrawSpriteFrame` into the bound sprite render target; drop the provider argument; return `Unavailable` where a provider returned `Deferred`. Native code that called `DrawInScene` on a `ModelSprite` drew the model directly and now draws nothing; draw the sprite as an atlas sprite instead. A native `AtlasSprite` subclass that keeps the default `IsRegionDrawable` and returns true from `IsDirectDraw` is no longer region-drawable; override `IsRegionDrawable` only if such a frame really has an atlas picture to cut. A subclass whose lighting spans more than its picture overrides `GetSpanColors` as `ModelSprite` does.
+- Ordered steps: remove the setting from configurations and scripts; reconfigure and regenerate the script API, Managed bindings and metadata; rebuild Client, Server, Mapper, Baker, native extensions and unit tests; rebake and deploy server and client resources from one bake; repackage. Roll back binaries, configurations and resources together.
+- Persisted data: none. No entity property, `MigrationRule` operation, stored document or save conversion is introduced; `Multihex`, sprite and model resources keep their meaning.
+- Compatibility: the manual `MigrationRule Version` marker stays `0.0.99`. No network message, serialization, resource schema, updater format or client runtime host ABI (`3`) changes. The removed setting is hashed by codegen into `FO_COMPATIBILITY_VERSION`, so clients, servers and resources built before and after this change reject each other; deploy matching binaries and resources together.
+- Acceptance: a configuration that still assigns `Render.ModelDirectDraw` fails at settings load, before gameplay; a project without it keeps its results except the intended cuts of standing multihex critters and flattened models; a standing multihex critter is drawn in body strips and a flattened model in ground bands that sort with the standing sprites of their rows. Native unit tests cover the strip geometry, body strips, ground bands, span colors, picking, the settings refusal and model particle posing; a visible client check of a multihex critter and a corpse beside walls and other critters is a separate gate.
+
+## 2026.1.241-dev - 2026-12-21
+
+### Changed
+
+- Revert the ground-band drawing of flattened atlas model sprites published in `2026.1.237-dev` (`93384c8ae1`) for rework: `SpriteManager::DrawSprites` recognized an atlas `ModelSprite` through `ModelSprites.h` and a cast instead of a sprite capability. Such a model is drawn whole again, once, by the band that holds its hex center. The other changes of `2026.1.237-dev` stay. The client sources, tests, documentation and exception-safety rows of this path are again those of `2026.1.236-dev`.
+
+### Migration
+
+- Baseline `a7377f3e63` (`2026.1.240-dev`) to `2026.1.241-dev`. Rebuild clients and Mapper: standing objects no longer cover the parts of a flattened atlas model behind them. `ModelSprite::GetCropColors`, public in `2026.1.237-dev`, is removed; native code outside the Engine that called it draws the model through `FillData`. No script, content, network or saved data changes are required.
+
+## 2026.1.240-dev - 2026-12-21
+
+### Fixed
+
+- Native scripting compiles as a unity build again: `NativeScriptManifest.cpp` and `NativeScriptValues.cpp` each defined a file-local `IsScriptRefType`, which collided once both files joined one unity translation unit (`FO_UNITY_BUILD=ON`, as the project CI builds). The predicate is now the single exported `IsNativeScriptFieldRefType` in `NativeScriptManifest.h`.
+
+### Migration
+
+- No migration: the renamed predicate is internal to the native scripting backend.
+
+## 2026.1.239-dev - 2026-12-21
+
+### Changed
+
+- CI: each `unit-tests-sanitizers` leg of `validate.yml` prints a `[heartbeat]` line every minute with the runner's memory and disk use and the newest unit-test log line. The thread-sanitizer leg has repeatedly lost its runner during the test run with only `The runner has received a shutdown signal`, which discards the file log; the heartbeat keeps the last resource state and test progress in the job log.
+
+### Fixed
+
+- The `map-transition` mechanics recipe lists `script.property.Item.TriggerPolicy` among its manifest symbols (`Examples/MechanicsSandbox/recipes.json`), so `mechanics_recipes.py --check` accepts the page citation of that property again. `Map::VerifyTrigger` is formatted as `format-source` requires.
+
+### Migration
+
+- The sanitizer heartbeat in the Engine's own CI workflow, the recipe manifest symbol and the formatting of `Map::VerifyTrigger` need no project migration.
+
+## 2026.1.238-dev - 2026-12-21
+
+### Added
+
+- Server items can select `TriggerPolicy` (`TriggerPolicyType`) for movement across a trigger. The default `GroupBoundary` keeps connected identical items together. `ItemBoundary` tracks individual items. `EachStep` sends one arrival per step touching a group at the destination, including steps within one mesh.
+
+### Migration
+
+- Rebuild binaries and scripts and rebake resources together. The new server property and enum change generated metadata and advance the compatibility marker from `0 0 98` to `0 0 99`. Existing maps, prototypes and saved items default to `GroupBoundary` without data conversion. Callback signatures and existing entry and exit behavior are unchanged unless a different policy is selected.
+
+## 2026.1.237-dev - 2026-12-20
+
+### Added
+
+- Optional Native scripting backend under `FO_NATIVE_SCRIPTING` (default `OFF`), a third script backend beside AngelScript and Managed C#, built on the Managed model: project C++20 modules compile into one library per role, which the engine loads and verifies instead of containing the scripts. `Source/Scripting/Native/` holds the C boundary (`Sdk/NativeScriptAbi.h`), the library-side SDK (`Sdk/NativeScriptSdk.h`, standard library only), the manifest, the host, the value codec, the backend (`ScriptSystemBackend::NATIVE_BACKEND_INDEX`) and the loader. Server, Client and Mapper start their library after the other backends; the baker loads its Baker library for the rest of a bake.
+- `NativeScriptBaker` (`Source/Tools/NativeScriptBaker.*`, baker name `NativeScript`, order 3) generates the `NativeApi` module of each role from the baked metadata, script declarations included, together with an entry unit and a CMake project. It builds the `*.cppm` and `*.ixx` modules of its pack, in whatever folders they lie, into `NativeScripts/NativeScripts-<role>/<Pack>.<Role>.<Target>.<dll|so|dylib>` resources, `<Target>` being the `<Platform>-<Arch>` of the baker build as packages name it, such as `Windows-win64` or `Linux-x64`. Each role library compiles its modules with `SERVER`, `CLIENT`, `MAPPER` or `BAKER` defined to 1, and a module joins every role whose macro leaves its initializer line active: an unconditional initializer joins Server, Client and Mapper, and the Baker library takes only an initializer under a condition naming `BAKER`. The generated project resolves module and SDK paths against `FO_NATIVE_SCRIPT_SOURCE_DIR`, by default the root of the baked project, and names a shared library after `FO_NATIVE_SCRIPT_TARGET`, derived from the compiler target unless given, so a build of the moved project on another host produces the library of that host. The libraries compile at the warning level of the engine build, and any warning fails the build, as it does for Managed scripts. The `NativeScript` settings group (`CMake`, `ConfigureArgs`, `BuildConfig`, `GeneratedDir`, `SdkDir`) joins `BakingSettings`; codegen records the toolchain of the engine build as `FO_NATIVE_SCRIPT_CMAKE_*` and `FO_NATIVE_SCRIPT_CXX_COMPILER`, substituting Ninja for a generator that cannot build C++ modules, such as Unix Makefiles or NMake Makefiles.
+- A library is accepted only for the ABI version, `FO_COMPATIBILITY_VERSION`, role, manifest hash and bake (`FONativeScriptModuleInfo::MetadataVersion`) of the engine that loads it. `FO_NATIVE_SCRIPT_ABI_VERSION` joins the compatibility version hash. The metadata of each runtime target records in its `NativeScript` section that the bake built a library for the role of that target; such a role fails to start without its library, and a build without the backend refuses these resources.
+- `ModuleContext::AddInitFunc(name, priority, fn)` adds a module initializer through the `AddInitFunc` host function of `FO_NATIVE_SCRIPT_ABI_VERSION` 4. It runs with the module initializers of the other backends in ascending priority, where the Managed `Initialize` with its `[ModuleInit]` methods takes 0, and the host accepts it only while the library initializes.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 5 shortens the hot paths of the boundary. A scalar property the manifest marks plain (`NativeScriptManifestProperty::PlainSize`: numbers, `bool`, enums, `hstring` and names of prototypes and fixed types) crosses `GetPlainProperty` and `SetPlainProperty` as its stored bytes, and the generated accessors take that path. Remote calls go by their manifest identifier (`NativeScriptManifestRemoteCall::Id`) instead of a name hash; the SDK helpers that send, bind and loop them back become protected members the generated `ModuleContext` calls. A function made by `MakeScriptFunc` lives while a `ScriptFunc` copy of it does and returns through `ReleaseScriptFunc` with the last copy, while an engine that keeps it holds a share from `NativeScriptFuncRegistry`; one made by `MakeGlobalScriptFunc` stays registered until shutdown. The values of an ordinary call stay in inline storage on both sides, and `data_writer` takes the size it reserves, `BUF_RESERVE_SIZE` by default.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 6 reaches prototypes, fixed types and holder entries. The manifest lists fixed types after the entity types (`NativeScriptManifestEntity::Id`, `IsFixedType`) with read-only properties and adds `NativeScriptManifestHolderEntry`. `GetProto` and `GetProtos` find prototypes and fixed-type entries by name, ordered by name; `GetInnerEntities`, `GetInnerEntity` and the server-only `CreateInnerEntity` reach inner entities. The generated global entity gets `GetProto<Type>`, `CheckProto<Type>` and `GetProto<Type>s` for custom entity types and `Get<Fixed>`, `Check<Fixed>` and `Get<Fixed>s` for fixed types, and a holder gets `Has<Entry>s`, `Get<Entry>s`, `Get<Entry>(id)` and, on the server, `Add<Entry>`. A property is writable only when it is mutable, as in Managed: core properties such as `<Entry>Ids` and `CustomHolderId` lose their generated setters.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 8 carries mutable event arguments across the boundary. The manifest keeps events with mutable arguments, and the generated event types spell them as non-const references. An event callback result holds the int32 chain result when the handler has one, then the mutable arguments, which the host writes into the variables of the firing code; `FireEvent` takes a sink for the mutable arguments as the handlers left them, and `Fire` of a library reads them back into its referenced variables.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 9 carries objects of engine RefTypes. The manifest adds `NativeScriptManifestRefType` and RefType methods (`NativeScriptManifestMethod::OnRefType`); the host adds `AddRefObjectRef`, `ReleaseRefObjectRef`, `CreateRefObject` and `CallRefObjectMethod` with the opaque `FONativeRefObject` handle. The generated API gets a class derived from `NativeApi::RefObject` for each RefType, with `Get<Field>`/`Set<Field>` field accessors and `ModuleContext::Create<Type>()` for a RefType with a factory, so engine methods, events and script functions that take a RefType such as `TimeEventContext` or `MovingContext` reach libraries. Containers, mutable arguments, properties, remote calls and library function results refuse RefType objects.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 10 carries values of script RefTypes with fields as copies: their fields in registrar order, each in the encoding of a property of its type. The manifest adds `NativeScriptManifest::ValueRefTypes`, and the generated API gets a struct with the fields, `==`, `EncodeValue` and `DecodeValue` for each, nested types first. Calls, events, script functions, properties and remote calls take such values alone, in arrays and in dictionaries; mutable arguments and library function results refuse them. The host re-encodes the arguments of a remote call carrying one between the library encoding and the serialized raw data of the remote-call wire. The property value codec moves from `NativeScriptHost.cpp` into `NativeScriptPropertyCodec`, and `NativeScriptValueStorage` and `EncodeNativeScriptValue` take the `EngineMetadata` that resolves hashes and enum names.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 11 passes the audience of an outbound remote call to `SendRemoteCall` (`FO_NATIVE_REMOTE_CALL_OWNER` or `FO_NATIVE_REMOTE_CALL_OBSERVERS`). A server module gets `SendToObservers_<Name>(critter, args...)` for every client call beside `Send_<Name>`, the native counterpart of `ObserversClientCall`. A client library checks an inbound call that declares limits with `ValidateInboundRemoteCallData` before its handler decodes the payload, as the decoders of the other backends do; `ClientDataValidation` moves from `Source/Server/` to `Source/Common/` for it.
+- `FO_NATIVE_SCRIPT_ABI_VERSION` 7 adds property callbacks. `SetPropertyGetter`, `AddPropertySetter` and `AddPropertyPostSetter` join the engine getter, setters and post-setters of a manifest property while the library initializes; a getter needs a virtual property without one, and an engine property accepts post-setters only. The generated `<Owner>Props::<Property>` aliases of `Detail::PropertyTag` name a property for `ModuleContext::SetPropertyGetter<Prop>`, `AddPropertySetter<Prop>` and `AddPropertyPostSetter<Prop>`, and the manifest hash covers whether a property is virtual or an engine one.
+- Library events, script functions and inbound remote calls run through `BaseEngine::RunScriptContext()` under a `Script` trace zone, and `NativeScript.OverrunReportTime` reports their execution and entity-lock wait overruns as the AngelScript and Managed settings of that name do. A failing native inbound handler goes to `BaseEngine::ReportRemoteCallHandlerFault()`. Settings reach a library read-only, a typed getter parsing its text once per engine, and `ModuleContext::GetModuleState<T>()` keeps one state object per engine.
+- The generated `NativeApi` names every member of its manifest or fails the bake. A property accessor whose name an entity identity query, a method or an event of its class already uses takes the `Property` suffix, so engine methods such as `Critter::SetDir()` keep their names; a component marker reads as `Has<Component>()`. `Entity::GetName()` returns the engine name through the `GetEntityName` host function of `FO_NATIVE_SCRIPT_ABI_VERSION` 3, and the reference plumbing of entity wrappers moves to `Detail::EntityAccess`, freeing names such as `GetHandle()` and `GetHost()` for generated members. The engine vector and time types carry the arithmetic of their engine counterparts, `ToTimespan()` and `ToDuration()` convert to and from `std::chrono`, and `std::hash` covers `HString` and entity wrappers.
+- `FO_NATIVE_SCRIPTING_STATIC_ROLES` (`Client` forced on Web, iOS and Android) links the role libraries of the generated project named by `FO_NATIVE_SCRIPTS_GENERATED_DIR` into the applications of each listed role (`Client`, `Server`, `Mapper`), one role per executable; every other role of the process loads its library from the resources. BuildTools configures a Linux build with Ninja Multi-Config when its environment sets `FO_NATIVE_SCRIPTING_STATIC_ROLES`. A generated Linux library links with `-Bsymbolic`, so it never runs the module initializers that an executable linking another role exports. Applications compile `Source/Applications/NativeScriptLinkedLibrary.cpp`, whose `GetLinkedNativeScriptLibrary` the engine passes to `InitNativeScripting`. A generated project without modules for a role has no library of it, and that role runs no native scripts. Both options are part of the documented CMake project interface. A named directory without a generated project fails the configuration. A linking binary records its role in `<target>.native-scripts`, and `package.py` leaves the baked library of that role out of the package and out of the client payloads. The text of `Common` and `Client` modules joins the metadata version, so the handshake marks a client whose linked library comes from another bake than the server metadata as outdated (`IsNativeScriptLibraryOutdated`).
+- With the backend compiled in, the Metadata baker reads the script tags of `.cppm` and `.ixx` sources like those of `.fos` and `.cs` (`ResourceExtensions::Cppm`, `ResourceExtensions::Ixx`), and generated Managed projects define `NATIVE_SCRIPTING`.
+- `BaseEngine::RemoteCallHandlerMode` (`Strict`, `Fallback`, `OverrideFallback`) replaces the `replace` flag of `SetRemoteCallHandler`; both script backends register their inbound remote-call handlers as fallbacks, so a native library can claim one, while a second authoritative claim fails. A remote call declared in a native module takes its handler from the library of the receiving role: `NativeScriptBackend::Start` refuses a Server or Client library that leaves such an inbound call without a handler, and the Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for it, which would never run. `ResourceExtensions::IsNativeScriptModule()` names the native module sources for the Metadata and Native bakers.
+- `RunBakerCommand` (`Baker.h`) runs a tool command of a baker with its output in the log; the Managed and Native bakers share it.
+- `Test_NativeScripting.cpp` covers the manifest, the generator, the SDK against the host in-process, the refusal of incompatible libraries and of a library that leaves the remote call of its module unbound. `buildtools.py validate` gains the `native-scripting-server` and `native-scripting-client` targets, configured with `FO_NATIVE_SCRIPTING=ON`.
+- BuildTools builds the native script libraries of a package target other than the bake host from the generated project of that bake: `buildtools.py native-scripts-export` copies the generated sources without their build tree (by default the project the baker writes: `NativeScript.GeneratedDir`, else that of the toolset build), `native-scripts-build <platform>` compiles the runtime role libraries for `linux`, `win64`, `win32`, `win64-win7` or `win32-win7` with the toolchain of that platform and checks the Windows 7 imports of a `-win7` library, and `native-scripts-install` copies them into the baked output and lists them in `Resources.usage.json`. The logic lives in `BuildTools/native_script_libraries.py`, covered by `tests/test_native_script_libraries.py`.
+- The baker writes the inputs key of each role, `<Role>/NativeScriptInputs.txt` (`MakeNativeScriptRoleInputs`): a hash of the generated API and entry, the module texts by module name and the SDK texts by file name, with line endings normalized and without paths or the toolchain. `native-scripts-build` stages it beside each library as `<library>.inputs`, and `native-scripts-install` leaves it out of the baked output. `NativeScript.PrebuiltDir` names a directory in that layout: a stale role whose library there has the key of the bake takes it instead of building, so a host without the C++ toolchain bakes with libraries built elsewhere from the same sources.
+- `native-scripts-build --sanitizer address|undefined` builds the libraries for a server built with that sanitizer, in a build tree of its own; Windows takes `address` only. `--baker` also builds the Baker library for a baker that takes staged libraries, and `native-scripts-install` leaves it out of the baked output.
+- `ServerEngine::Hooks` (`ServerHooks`, `Source/Server/ServerHooks.*`) holds the gameplay rules the server asks on hot paths: `CheckCritterVisibility`, `CheckItemVisibility`, `CheckViewMapCritterVisibility` and `CheckViewMapItemVisibility`, each with at most one owner, set while the server initializes and sealed before the module initializers run. An unowned hook admits every subject in full. `FO_NATIVE_SCRIPT_ABI_VERSION` 12 lets a Server library own them: the host adds `SetHook` with the hook catalog `FO_NATIVE_HOOK_*` (`GetNativeScriptHooks()`), typed call arguments (`FONativeHookArgs`) and an integer result, and the generated `ModuleContext::Set<Name>Hook(fn)` claims a hook while the library initializes. The engine lends the entities of a call without a reference. A hook runs read-only: the host refuses writes, entity creation, events, remote calls, script functions and methods not exported `ReadOnly`. `///@ ExportMethod ReadOnly` (`MethodDesc::ReadOnly`) marks such queries; `Critter.IsMoving` carries it, and the new `Map.TraceShootableLine(fromHex, toHex, preBlockHex)` traces the shootable line. `NativeApi::Geometry` gives the distance and direction angles of the engine grid, plain value types such as `mpos` read as their bytes, and the generator asserts their size against the engine layout. `GetPlainProperties` and `NativeApi::ReadProperties<Props...>(entity)` read several plain properties of one entity in one host call; inside a hook, reads of the lent entities skip the access check the engine already made.
+
+### Changed
+
+- `buildtools.py format-source` applies the `fix_fos_nullable_suffix` repair to `.cs` files as well, so a format pass no longer tears `?` off a nullable C# type; a ternary whose condition is a literal (`null ? a : b`) is left alone.
+- Packaging leaves the `-baker` resource directories out of Server and Client packages.
+- BuildTools configures Web and Android with Ninja Multi-Config on Linux as on Windows, because a statically linked native script library needs C++ modules; the Linux `web-packages` and `android-packages` host features install `ninja-build`. Android configuration names the `clang-scan-deps` of the NDK as `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS`: CMake would otherwise prefer a versioned host `clang-scan-deps` on `PATH`, which cannot read the precompiled headers of the NDK compiler.
+- The Scripting runtime page documents the Native backend and its library contract.
+- An outdated Web client asks the player to reload the page instead of updating through an app store.
+- Packaging keeps only the native script library of each package target in its resource packs and fails when a role with baked libraries has none for that target; Web, Android and iOS packages take none. The generic client packs of a server package leave the libraries out, each `PlatformBinaries/<target>/` payload of the script pack carries the library of its target, and `-expect-client-runtime` requires that payload. Client libraries ship stripped like the client binaries, a Windows one names its PDB without the build-machine path, and `ClientSymbols/NativeScripts/` of the server package keeps the unstripped client libraries with the PDBs that `symbolize_stack.py` resolves their frames with.
+- The bake builds the library of a runtime role only for modules of the role or Common ones, and metadata records only the roles it built. A project with only Server modules builds no Client or Mapper library, so its clients load no library and its client packages need none.
+- The generated native script project leaves symbols in every configuration, a PDB with MSVC and a GNU build id elsewhere, and the baker writes the PDB of a Windows client library to `NativeScripts/ClientSymbols-server/`.
+- Migration Guard reads the `.cppm` and `.ixx` native script modules of `Metadata` packs as script sources, as `MetadataBaker` does.
+- The Linux `common-packages` host feature installs `ninja-build`, which the native script baker needs whenever the configured generator cannot build C++ modules.
+- Packaging runs `Packaging.CodeSigningHook` on a Windows client native script library before its resource pack seals the bytes, as on the other staged Windows binaries.
+- Managed scripts create a dictionary or a dictionary of lists that the engine hands them through a delegate made once per key and value type, as they already did for lists, instead of a generic type construction and `Activator` on every dictionary property read.
+- An engine build that links a role library compiles its native script modules from the checkout it configures: `CoreLibs` sets `FO_NATIVE_SCRIPT_SOURCE_DIR` to the source directory of the build, so a project that `native-scripts-export` copied from a bake on another host links like one left beside its sources.
+
+### Fixed
+
+- A flattened 3D model rendered into the sprite atlas now draws in ground bands. Standing objects can cover the parts of the model behind them. Each band retains the lighting of the cropped frame. Direct scene draws and vertical strips of standing items keep their previous behavior.
+- Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
+- The generated entry of a role library names its module context only when the role has modules, so MSVC no longer reports the unused context as warning C4100, which the warnings-as-errors build of the library rejected.
+- `FindScriptFunc` of a native script library finds a script function without a result: the host looked every name up through the registry search that requires a result type, so a `void` signature never matched.
+
+### Migration
+
+- Rebuild clients and Mapper to pick up the rendering fix. No script, content, network or saved data changes are required. The model sprite uses the existing atlas frame and ground band boundaries.
+- With the backend disabled the script-visible API, Managed ABI, resource schemas and saved data are unchanged. Every main config that initializes all Engine settings, as the shipped examples do, must add `NativeScript.OverrunReportTime`, `NativeScript.CMake`, `NativeScript.ConfigureArgs`, `NativeScript.BuildConfig = RelWithDebInfo`, `NativeScript.GeneratedDir`, `NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk` and `NativeScript.PrebuiltDir`: the config baker rejects a config that leaves them uninitialized with `Uninitialized server setting NativeScript.CMake`. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` are regenerated with their `generate_config.py`. The compatibility version now hashes the native ABI version and the new settings group, so rebuild clients and servers together and rebake, as for any compatibility change.
+- `METADATA_FILE_VERSION` is 8 for the `NativeScript` metadata section: rebake every resource set, as an engine refuses an older pack with a rebake verdict.
+- Linux hosts run `prepare-host-workspace` with `common-packages` again: the group changed its version to install `ninja-build`.
+- A project whose native script modules declare persistent identifiers updates its Migration Guard manifest with `--update-manifest`, since those declarations now join it.
+- Native callers of `BaseEngine::SetRemoteCallHandler(name, handler, replace)` pass `RemoteCallHandlerMode::OverrideFallback` where they passed `replace = true`.
+- A `///@ RemoteCall` in a native module takes the per-argument limits of every other declaration, and a `Server` call bounds every level of its arguments. The generated `Send_<Name>` sends with the owner audience and the server `SendToObservers_<Name>` with the observer audience, which, as for `ObserversClientCall`, must carry only what every observer may learn. A library built against an older ABI fails to load with `Native script library uses another ABI version`, so rebake to rebuild it.
+- To enable the backend, set `FO_NATIVE_SCRIPTING=ON`, add the module folders to the inputs of the Metadata pack and list the `NativeScript` baker in a pack over the same folders; a build without the backend skips that baker, so it can share the pack of the Managed baker. A module `<Stem>.cppm` declares `export module <Name>;`, imports `NativeApi` and exports `void <Stem>Init(NativeApi::ModuleContext&)` on one line, under `#if SERVER`, `#if CLIENT`, `#if MAPPER` or `#if BAKER` to pick its roles. The baker builds the libraries with CMake 3.28 or newer and a toolchain that scans named modules: MSVC with a Visual Studio generator, GCC 14 or newer with Ninja, or Clang with Ninja; a Ninja build with MSVC runs the baker in its developer environment or names `NativeScript.ConfigureArgs`. A baker configured with a Makefile generator builds the libraries with Ninja, so its host needs Ninja on `PATH`; configuration fails without it.
+- Web, iOS and Android clients link their library statically: bake on a desktop host, then configure the client with `FO_NATIVE_SCRIPTS_GENERATED_DIR` pointing at the generated project.
+- Linux hosts that build Web or Android through BuildTools need Ninja. The `web-packages` and `android-packages` groups changed their version, so the next `prepare-host-workspace` run with either feature installs `ninja-build`; BuildTools resets a build directory configured with Unix Makefiles on its own.
+- The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. A project that relies on all four rules checks `server->Hooks.HasAllVisibilityHooks()` in `ServerInitHook`, since an unowned hook admits everything. Native script libraries rebuild for ABI 12.
+
+## 2026.1.236-dev - 2026-12-20
+
+### Fixed
+
+- Agent host: `AgentHost.h` compiles again under Clang thread-safety analysis. The `CountLiveConnectionsLocked()` declaration added in 2026.1.234-dev placed its `FO_TSA_REQUIRES(_locker)` capability after a trailing return type, where Clang parses the attribute immediately and does not yet see the `_locker` member, so every Clang build that includes the header failed with `use of undeclared identifier '_locker'`. The declaration now uses a leading return type like the other locked helpers; behavior is unchanged.
+- Repository: compiled Python bytecode (`*.pyc`) is ignored by Git.
+
+### Migration
+
+- No project migration is required: no API, setting, protocol or data format changes. Projects pinned to 2026.1.234-dev or 2026.1.235-dev that build with Clang must update to compile.
+
+## 2026.1.235-dev - 2026-12-20
+
+### Fixed
+
+- On Windows, Mono now lets a thread run briefly when its context cannot be read, then suspends it again before scanning its stack. This lets a thread move past an unreadable suspension point. Persistent failures still stop the process after five seconds to protect the managed heap.
+- Rebuilding Mono from source now preserves per-framework output directories when the parent build sets `ArtifactsPath`.
+
+### Migration
+
+- Rebuild Windows binaries with the updated Mono runtime. The new cache marker triggers a source rebuild. Replace prebuilt Windows runtimes before linking. No script, save or protocol changes are required.
+
+## 2026.1.234-dev - 2026-12-19
+
+### Fixed
+
+- Agent host: a connection closed by its peer frees its `Agent.MaxConnections` slot at once. Previously it held the slot until the accept loop next reaped finished connections, so a client that closed one connection and opened the next immediately, such as a gateway issuing short reads, was refused with `-32002` `Too many agent connections` while fewer connections than the limit were open. At the limit the host now waits up to 500 ms for a closing connection before refusing; `status.connections` counts open connections only.
+
+### Migration
+
+- No project migration is required: settings, protocol messages and error codes are unchanged. Clients that retried `Too many agent connections` after a reconnect may drop that retry.
+
+## 2026.1.233-dev - 2026-12-19
+
+### Added
+
+- Server scripts can call `Critter.LeaveOffMapGroup()` to give an off-map member a group of its own. Cover the entire source group. A lone member stays put. A split fires `OnOffMapCritterOut` without a new map entry and removes former peers from the departing client's view.
+
+### Migration
+
+- No existing call or saved data changes. Regenerate the script bindings and rebuild the server before using the new method. Projects that track trips separately must register the new trip after the split.
 
 ## 2026.1.232-dev - 2026-12-18
 
