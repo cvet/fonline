@@ -1198,6 +1198,73 @@ TEST_CASE("WorkerPoolActiveJobTimeExcludesMatchingHoldsAndGlobalFreezes")
     CHECK(observed_ns.load() >= submitted.nanoseconds());
 }
 
+TEST_CASE("WorkerPoolActiveJobTimeReportsDispatchLagOnlyWhileTheKeyRuns")
+{
+    using std::chrono::milliseconds;
+
+    std::atomic_bool shutdown {};
+    std::atomic_bool occupied {};
+    std::atomic_bool release {};
+    WorkerJobKey scene {WorkerJobType::MapScene, 0};
+    array types {WorkerJobType::MapScene};
+    nanotime started {};
+    timespan dispatch {};
+    timespan repeated {};
+    bool advanced {};
+    WorkerPool pool {"job-dispatch", 1, &shutdown, /*start_paused*/ true};
+    auto gate_guard {scope_exit([&]() noexcept { release.store(true); })};
+
+    // The held clock gives an exact deadline even if submission straddles a scheduling freeze
+    pool.HoldJobTypes(types);
+    nanotime held {pool.GetActiveJobTime(scene)};
+    timespan delay {milliseconds {1}};
+    nanotime due {held + delay};
+    pool.FreezeSchedulingTime();
+    pool.Submit(scene, delay, [&]() -> optional<timespan> {
+        started = pool.GetActiveJobTime(scene, dispatch);
+        advanced = WaitFor([&] { return pool.GetActiveJobTime(scene, repeated) > started; });
+        return std::nullopt;
+    });
+
+    pool.Submit([&]() -> optional<timespan> {
+        occupied.store(true);
+
+        while (!release.load()) {
+            coarse_sleep(milliseconds {1});
+        }
+
+        return std::nullopt;
+    });
+
+    pool.ResumeSchedulingTime();
+    pool.Resume();
+    REQUIRE(WaitFor([&] { return occupied.load(); }, milliseconds {5000}));
+
+    timespan anonymous {delay};
+    (void)pool.GetActiveJobTime(WorkerPool::ANONYMOUS_JOB, anonymous);
+    CHECK(anonymous == timespan::zero);
+    timespan queued {delay};
+    nanotime pending {pool.GetActiveJobTime(scene, queued)};
+    CHECK(pending == held);
+    CHECK(queued == timespan::zero);
+
+    // Bracket dequeue by observations on the same clock, without assuming worker wake-up latency
+    pool.ReleaseHeldJobTypes();
+    REQUIRE(WaitFor([&] { return pool.GetActiveJobTime(scene) > due; }, milliseconds {5000}));
+    nanotime earliest {pool.GetActiveJobTime(scene)};
+    release.store(true);
+    REQUIRE(pool.WaitIdle(std::chrono::seconds {5}));
+
+    CHECK(dispatch >= earliest - due);
+    CHECK(dispatch <= started - due);
+    CHECK(advanced);
+    CHECK(repeated == dispatch);
+
+    timespan finished {delay};
+    (void)pool.GetActiveJobTime(scene, finished);
+    CHECK(finished == timespan::zero);
+}
+
 TEST_CASE("WorkerPoolSchedulingTimeFreezePreservesDelays")
 {
     std::atomic<bool> shutdown_flag {false};
@@ -1237,6 +1304,46 @@ TEST_CASE("WorkerPoolSchedulingTimeFreezePreservesDelays")
 // ============================================================================
 // WorkerPool — player input ahead of a backlog
 // ============================================================================
+
+TEST_CASE("WorkerPoolDispatchLagUsesTheDeadlineOfOvertakingInput")
+{
+    std::atomic_bool shutdown {};
+    WorkerJobKey scene {WorkerJobType::MapScene, 0};
+    WorkerJobKey input {WorkerJobType::Player, 1};
+    timespan separation {std::chrono::seconds {60}};
+    timespan scene_lag {};
+    timespan input_lag {};
+    nanotime input_started {};
+    bool input_ran {};
+    bool input_first {};
+    WorkerPool pool {"job-priority-lag", 1, &shutdown, /*start_paused*/ true};
+
+    // Both deadlines share a frozen clock. Only the scene is overdue when the input becomes due
+    pool.FreezeSchedulingTime();
+    nanotime input_due {pool.GetActiveJobTime(input)};
+    pool.Submit(scene, timespan::zero - separation, [&]() -> optional<timespan> {
+        (void)pool.GetActiveJobTime(scene, scene_lag);
+        input_first = input_ran;
+        return std::nullopt;
+    });
+    pool.Submit(input, [&]() -> optional<timespan> {
+        input_started = pool.GetActiveJobTime(input, input_lag);
+        input_ran = true;
+        return std::nullopt;
+    });
+
+    WorkerPool::Diagnostics waiting {pool.GetDiagnostics()};
+    CHECK(waiting.OverdueJobs == 1);
+    CHECK(waiting.LongestOverdue == separation);
+
+    pool.ResumeSchedulingTime();
+    pool.Resume();
+    REQUIRE(pool.WaitIdle(std::chrono::seconds {5}));
+    REQUIRE(input_first);
+    CHECK(input_lag >= timespan::zero);
+    CHECK(input_lag <= input_started - input_due);
+    CHECK(scene_lag >= input_lag + separation);
+}
 
 TEST_CASE("WorkerPoolInputPriority")
 {

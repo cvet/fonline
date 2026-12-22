@@ -234,20 +234,44 @@ TEST_CASE("MapScenePassTimingSeparatesLateStartsFromBusyMaps")
     CHECK(recorder.GetMissedSampleCount() == 0);
 }
 
-TEST_CASE("MapScenePassTimingKeepsHoldsAndRetriesInTheirOwnCycle")
+TEST_CASE("MapScenePassTimingKeepsOnlyAggregateLagByDefault")
 {
     using std::chrono::milliseconds;
 
     nanotime start {timespan {milliseconds {500}}};
     MapSceneRecorder recorder {MapSceneOptions {}, [](MapSceneFrame&&) { return true; }};
-    recorder.RecordPass(start, start, start + milliseconds {2}, milliseconds {148}, false);
+    recorder.RecordPass(start, start, start + milliseconds {1}, milliseconds {10}, false);
+    recorder.RecordPass(start + milliseconds {15}, start + milliseconds {15}, start + milliseconds {16}, milliseconds {10}, true, milliseconds {3});
+    recorder.RecordPass(start + milliseconds {32}, start + milliseconds {32}, start + milliseconds {33}, milliseconds {10}, false, milliseconds {5});
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK_FALSE(recorder.TracesPassTimings());
+    CHECK(report.Stored == 0);
+    CHECK(report.Overwritten == 0);
+    CHECK(report.Longest.RetryLag == milliseconds {4});
+    CHECK(report.Longest.FullLag == milliseconds {6});
+    CHECK(report.Longest.RetryDispatchLag == timespan::zero);
+    CHECK(report.Longest.FullDispatchLag == timespan::zero);
+    CHECK_THROWS_AS((void)recorder.GetTraceCycle(0), VerificationException);
+}
+
+TEST_CASE("MapScenePassTimingKeepsHoldsAndRetriesInTheirOwnCycle")
+{
+    using std::chrono::milliseconds;
+
+    nanotime start {timespan {milliseconds {500}}};
+    MapSceneOptions options {};
+    options.TracePassTimings = true;
+    MapSceneRecorder recorder {std::move(options), [](MapSceneFrame&&) { return true; }};
+    recorder.RecordPass(start, start, start + milliseconds {2}, milliseconds {148}, false, milliseconds {20});
+    CHECK(recorder.GetPassReport().Stored == 0);
     CHECK(recorder.GetPassReport().Longest.Wall == timespan::zero);
 
     start += milliseconds {150};
     recorder.RecordPass(start, start, start + milliseconds {4}, milliseconds {10}, false);
-    recorder.RecordPass(start + milliseconds {325}, start + milliseconds {25}, start + milliseconds {30}, milliseconds {15}, true);
-    recorder.RecordPass(start + milliseconds {352}, start + milliseconds {52}, start + milliseconds {53}, milliseconds {97}, true);
-    recorder.RecordPass(start + milliseconds {454}, start + milliseconds {154}, start + milliseconds {155}, milliseconds {149}, false);
+    recorder.RecordPass(start + milliseconds {325}, start + milliseconds {25}, start + milliseconds {30}, milliseconds {15}, true, milliseconds {7});
+    recorder.RecordPass(start + milliseconds {352}, start + milliseconds {52}, start + milliseconds {53}, milliseconds {97}, true, milliseconds {5});
+    recorder.RecordPass(start + milliseconds {454}, start + milliseconds {154}, start + milliseconds {155}, milliseconds {149}, false, milliseconds {3});
 
     const auto& report {recorder.GetPassReport()};
     CHECK(report.Full == 3);
@@ -265,7 +289,60 @@ TEST_CASE("MapScenePassTimingKeepsHoldsAndRetriesInTheirOwnCycle")
     CHECK(cycle.FullLag == milliseconds {4});
     CHECK(cycle.RetryLag == milliseconds {18});
     CHECK(cycle.Retries == 2);
+    CHECK(cycle.Wall - cycle.Active == milliseconds {300});
+    CHECK(cycle.FullDispatchLag == milliseconds {3});
+    CHECK(cycle.RetryDispatchLag == milliseconds {12});
+    CHECK(cycle.FullLag - cycle.FullDispatchLag == milliseconds {1});
+    CHECK(cycle.RetryLag - cycle.RetryDispatchLag == milliseconds {6});
     CHECK(cycle.Active == cycle.Scan + cycle.Delay + cycle.FullLag + cycle.RetryLag);
+
+    REQUIRE(report.Stored == 2);
+    CHECK(report.Overwritten == 0);
+    CHECK(recorder.GetTraceCycle(0).FullDispatchLag == timespan::zero);
+    CHECK(recorder.GetTraceCycle(0).RetryDispatchLag == timespan::zero);
+    CHECK(recorder.GetTraceCycle(1).FullDispatchLag == cycle.FullDispatchLag);
+    CHECK(recorder.GetTraceCycle(1).RetryDispatchLag == cycle.RetryDispatchLag);
+}
+
+TEST_CASE("MapScenePassTimingKeepsTheLatestCyclesInOrderAndTheFirstMaximum")
+{
+    using std::chrono::milliseconds;
+
+    MapSceneOptions options {};
+    options.TracePassTimings = true;
+    MapSceneRecorder recorder {std::move(options), [](MapSceneFrame&&) { return true; }};
+    nanotime start {timespan {milliseconds {500}}};
+    nanotime current {start};
+    auto full {[&](int32_t advance, int32_t dispatch) {
+        current += milliseconds {advance};
+        recorder.RecordPass(current, current, current + milliseconds {1}, milliseconds {5}, false, milliseconds {dispatch});
+    }};
+
+    full(0, 0);
+    full(100, 50);
+    full(100, 40);
+    nanotime oldest {current};
+
+    for (int32_t i {0}; i < 256; i++) {
+        full(10, 2);
+    }
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK(report.Full == 259);
+    REQUIRE(report.Stored == 256);
+    CHECK(report.Overwritten == 2);
+    CHECK(report.Longest.Start == start);
+    CHECK(report.Longest.Wall == milliseconds {100});
+    CHECK(report.Longest.FullDispatchLag == milliseconds {50});
+
+    for (size_t i {0}; i < report.Stored; i++) {
+        const auto& cycle {recorder.GetTraceCycle(i)};
+        CHECK(cycle.Start == oldest + milliseconds {10 * numeric_cast<int32_t>(i)});
+        CHECK(cycle.Wall == milliseconds {10});
+        CHECK(cycle.FullDispatchLag == milliseconds {2});
+    }
+
+    CHECK_THROWS_AS((void)recorder.GetTraceCycle(report.Stored), VerificationException);
 }
 
 TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")

@@ -243,9 +243,21 @@ MapSceneRecorder::MapSceneRecorder(MapSceneOptions options, function<bool(MapSce
     _consume {std::move(consume)}
 {
     FO_VERIFY_AND_THROW(_consume, "Missing map scene consumer");
+
+    if (TracesPassTimings()) {
+        _trace.resize(TRACE_CAPACITY);
+    }
 }
 
-void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry) noexcept
+auto MapSceneRecorder::GetTraceCycle(size_t index) const -> const MapSceneCycle&
+{
+    FO_VERIFY_AND_THROW(index < _passReport.Stored, "Map scene trace index out of bounds", index, _passReport.Stored);
+
+    size_t oldest {_passReport.Stored == TRACE_CAPACITY ? _nextTrace : 0};
+    return _trace[(oldest + index) % TRACE_CAPACITY];
+}
+
+void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry, timespan dispatch_lag) noexcept
 {
     // The returned delay starts after the job and its cleanup. Measure all excess time on the same active clock
     timespan lag {_passReport.Full == 0 ? timespan::zero : std::max(timespan::zero, (active_start - _passEnd) - _passDelay)};
@@ -253,6 +265,11 @@ void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, na
     if (retry) {
         _cycle.Retries++;
         _cycle.RetryLag += lag;
+
+        if (TracesPassTimings()) {
+            _cycle.RetryDispatchLag += dispatch_lag;
+        }
+
         _passReport.Retry++;
         _passReport.MaxRetryLag = std::max(_passReport.MaxRetryLag, lag);
     }
@@ -262,6 +279,19 @@ void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, na
             _cycle.Wall = wall_start - _cycle.Start;
             _cycle.Active = active_start - _cycleStart;
             _cycle.FullLag = lag;
+
+            if (TracesPassTimings()) {
+                _cycle.FullDispatchLag = dispatch_lag;
+                _trace[_nextTrace] = _cycle;
+                _nextTrace = (_nextTrace + 1) % TRACE_CAPACITY;
+
+                if (_passReport.Stored < TRACE_CAPACITY) {
+                    _passReport.Stored++;
+                }
+                else {
+                    _passReport.Overwritten++;
+                }
+            }
 
             if (_passReport.Full == 1 || _cycle.Wall > _passReport.Longest.Wall) {
                 _passReport.Longest = _cycle;

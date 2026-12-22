@@ -71,6 +71,8 @@ public:
     [[nodiscard]] auto IsKeyActive(JobKey key) const -> bool;
     [[nodiscard]] auto IsJobTypeHeld(WorkerJobType type) const -> bool;
     [[nodiscard]] auto GetActiveJobTime(JobKey key) const -> nanotime;
+    // Lateness at dequeue on the scheduling clock, zero for anonymous or non-running keys
+    [[nodiscard]] auto GetActiveJobTime(JobKey key, timespan& dispatch_lag) const -> nanotime;
 
     void Resume();
     void Pause();
@@ -100,9 +102,11 @@ private:
 
     static auto IsInputJob(WorkerJobType type) noexcept -> bool;
     static auto GetJobDeadline(nanotime now, timespan delay) -> nanotime;
+    static auto GetJobLateness(nanotime now, nanotime fire_time) noexcept -> timespan;
 
     bool IsAnyJobReadyNow() const noexcept FO_TSA_REQUIRES(_mutex);
     bool IsBarrierIdle() const noexcept FO_TSA_REQUIRES(_mutex);
+    auto ReadActiveJobTime(JobKey key, nptr<timespan> dispatch_lag) const -> nanotime;
     nanotime GetSchedulingTime() const noexcept FO_TSA_REQUIRES(_mutex);
     bool IsJobHeld(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
     size_t FindNextRunnableJob() const noexcept FO_TSA_REQUIRES(_mutex);
@@ -122,7 +126,7 @@ private:
     mutable mutex _mutex {};
     vector<ScheduledJob> _jobs FO_TSA_GUARDED_BY(_mutex) {}; // Sorted ascending by FireTime
     unordered_set<JobKey> _queuedKeys FO_TSA_GUARDED_BY(_mutex) {};
-    unordered_set<JobKey> _runningKeys FO_TSA_GUARDED_BY(_mutex) {};
+    unordered_map<JobKey, timespan> _runningKeys FO_TSA_GUARDED_BY(_mutex) {};
     unordered_map<JobKey, ScheduledJob> _pendingRerun FO_TSA_GUARDED_BY(_mutex) {};
     unordered_set<JobKey> _cancelOnFinish FO_TSA_GUARDED_BY(_mutex) {};
     unordered_set<JobKey> _wakeRequests FO_TSA_GUARDED_BY(_mutex) {};

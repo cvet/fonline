@@ -43,6 +43,8 @@ struct MapSceneOptions
     timespan SupplementAfter {};
     // Requires read-only predicates and a synchronous consumer that cannot reenter the world or wait for its locks
     bool SampleBeforeScriptRelease {};
+    // Keep a bounded trace of completed sampling cycles for shutdown diagnostics
+    bool TracePassTimings {};
 };
 
 struct MapSceneEquipment
@@ -140,6 +142,8 @@ struct MapSceneCycle
     timespan FullLag {};
     timespan RetryLag {};
     int64_t Retries {};
+    timespan FullDispatchLag {};
+    timespan RetryDispatchLag {};
 };
 
 struct MapScenePassReport
@@ -150,6 +154,8 @@ struct MapScenePassReport
     timespan MaxRetryLag {};
     timespan MaxScan {};
     MapSceneCycle Longest {};
+    size_t Stored {};
+    uint64_t Overwritten {};
 };
 
 // Boundary observers run under the existing map cover and may only hand off detached values.
@@ -161,6 +167,7 @@ public:
 
     [[nodiscard]] auto SamplesBeforeScriptRelease() const noexcept -> bool { return _options.SampleBeforeScriptRelease; }
     [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
+    [[nodiscard]] auto TracesPassTimings() const noexcept -> bool { return _options.TracePassTimings; }
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
     [[nodiscard]] auto GetDeferredSampleCount() const noexcept -> uint64_t { return _deferredSamples.load(std::memory_order_relaxed); }
@@ -169,9 +176,11 @@ public:
 
     [[nodiscard]] auto HasDeferredSamples() const noexcept -> bool { return _waiting.load(std::memory_order_relaxed) != 0 && _active; }
 
-    // Only the sampling job updates timings. Read the report after joining the worker pool
-    void RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry) noexcept;
+    // Only the sampling job updates timings. Read the report and trace in chronological order after joining the pool
     [[nodiscard]] auto GetPassReport() const noexcept -> const MapScenePassReport& { return _passReport; }
+    [[nodiscard]] auto GetTraceCycle(size_t index) const -> const MapSceneCycle&;
+
+    void RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry, timespan dispatch_lag = {}) noexcept;
 
     // One sampler retries a busy instance until completion or the last attempt. Completion also covers removed maps
     auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
@@ -185,6 +194,8 @@ public:
     auto TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>;
 
 private:
+    static constexpr size_t TRACE_CAPACITY = 256;
+
     struct CoveredCopy
     {
         nanotime Previous {};
@@ -219,6 +230,8 @@ private:
     std::atomic_bool _active {true};
 
     MapScenePassReport _passReport {};
+    vector<MapSceneCycle> _trace {};
+    size_t _nextTrace {};
     MapSceneCycle _cycle {};
     nanotime _cycleStart {};
     nanotime _passEnd {};

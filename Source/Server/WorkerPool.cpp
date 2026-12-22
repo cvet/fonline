@@ -230,8 +230,8 @@ void WorkerPool::Clear()
 
     // Any in-flight run should drop its self-reschedule. We can't know its key from here, so mark
     // every currently-running key
-    for (const auto& key : _runningKeys) {
-        _cancelOnFinish.insert(key);
+    for (const auto& entry : _runningKeys) {
+        _cancelOnFinish.insert(entry.first);
     }
 }
 
@@ -431,13 +431,12 @@ auto WorkerPool::IsJobTypeHeld(WorkerJobType type) const -> bool
 
 auto WorkerPool::GetActiveJobTime(JobKey key) const -> nanotime
 {
-    size_t index {static_cast<size_t>(key.Type)};
-    FO_VERIFY_AND_THROW(index < JOB_TYPE_COUNT, "Unknown worker job type", index);
+    return ReadActiveJobTime(key, nullptr);
+}
 
-    scoped_lock locker {_mutex};
-
-    // The scheduling clock already excludes global freezes, including those inside a type hold
-    return GetJobSchedulingTime(key) - _completedHolds[index];
+auto WorkerPool::GetActiveJobTime(JobKey key, timespan& dispatch_lag) const -> nanotime
+{
+    return ReadActiveJobTime(key, &dispatch_lag);
 }
 
 auto WorkerPool::GetPendingJobCount() const -> size_t
@@ -462,7 +461,7 @@ auto WorkerPool::GetDiagnostics() const -> Diagnostics
         }
         else if (job.FireTime < now) {
             overdue_jobs++;
-            longest_overdue = std::max(longest_overdue, now - job.FireTime);
+            longest_overdue = std::max(longest_overdue, GetJobLateness(now, job.FireTime));
         }
     }
 
@@ -535,6 +534,14 @@ auto WorkerPool::GetJobDeadline(nanotime now, timespan delay) -> nanotime
     return now + delay;
 }
 
+auto WorkerPool::GetJobLateness(nanotime now, nanotime fire_time) noexcept -> timespan
+{
+    // Negative delays can place a valid deadline more than one signed duration in the past
+    int64_t deadline_ns {fire_time.nanoseconds()};
+    bool overflow {deadline_ns < 0 && now.nanoseconds() > std::numeric_limits<int64_t>::max() + deadline_ns};
+    return overflow ? timespan {std::numeric_limits<int64_t>::max()} : now - fire_time;
+}
+
 auto WorkerPool::IsAnyJobReadyNow() const noexcept -> bool
 {
     size_t index {FindNextRunnableJob()};
@@ -544,6 +551,22 @@ auto WorkerPool::IsAnyJobReadyNow() const noexcept -> bool
 auto WorkerPool::IsBarrierIdle() const noexcept -> bool
 {
     return !IsAnyJobReadyNow() && _activeWorkers == 0 && _pendingRerun.empty();
+}
+
+auto WorkerPool::ReadActiveJobTime(JobKey key, nptr<timespan> dispatch_lag) const -> nanotime
+{
+    size_t index {static_cast<size_t>(key.Type)};
+    FO_VERIFY_AND_THROW(index < JOB_TYPE_COUNT, "Unknown worker job type", index);
+
+    scoped_lock locker {_mutex};
+
+    if (dispatch_lag) {
+        auto it {_runningKeys.find(key)};
+        *dispatch_lag = it != _runningKeys.end() ? it->second : timespan::zero;
+    }
+
+    // The scheduling clock already excludes global freezes, including those inside a type hold
+    return GetJobSchedulingTime(key) - _completedHolds[index];
 }
 
 auto WorkerPool::GetSchedulingTime() const noexcept -> nanotime
@@ -636,8 +659,11 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                 }
 
                 if (job.Key != ANONYMOUS_JOB) {
+                    // Due input can overtake an older job. Its deadline belongs to the selected entry
+                    timespan dispatch_lag {GetJobLateness(now, job.FireTime)};
+
                     _queuedKeys.erase(job.Key);
-                    _runningKeys.insert(job.Key);
+                    _runningKeys.emplace(job.Key, dispatch_lag);
                 }
 
                 _activeWorkers++;

@@ -294,7 +294,8 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
             return std::chrono::milliseconds {10};
         }
 
-        nanotime active_start {_workerPool->GetActiveJobTime(key)};
+        timespan dispatch_lag {};
+        nanotime active_start {_mapSceneRecorder->TracesPassTimings() ? _workerPool->GetActiveJobTime(key, dispatch_lag) : _workerPool->GetActiveJobTime(key)};
         nanotime wall_start {nanotime::now()};
         bool retry {!pending.empty()};
         bool last_attempt {schedule.BeginPass(active_start)};
@@ -316,7 +317,7 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
 
         nanotime active_end {_workerPool->GetActiveJobTime(key)};
         timespan delay {schedule.EndPass(active_end, !pending.empty())};
-        _mapSceneRecorder->RecordPass(wall_start, active_start, active_end, delay, retry);
+        _mapSceneRecorder->RecordPass(wall_start, active_start, active_end, delay, retry, dispatch_lag);
         return delay;
     });
 }
@@ -1628,6 +1629,17 @@ void ServerEngine::Shutdown()
             logging::write("Map scene longest cycle: start_ns={} wall_ns={} active_ns={} scan_ns={} delay_ns={} full_lag_ns={} retry_lag_ns={} retries={}",
                 cycle.Start.nanoseconds(), cycle.Wall.nanoseconds(), cycle.Active.nanoseconds(), cycle.Scan.nanoseconds(), cycle.Delay.nanoseconds(),
                 cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries);
+        }
+
+        if (_mapSceneRecorder->TracesPassTimings()) {
+            logging::write("Map scene cycle trace: stored={} overwritten={}", passes.Stored, passes.Overwritten);
+
+            for (size_t i {0}; i < passes.Stored; i++) {
+                const auto& cycle {_mapSceneRecorder->GetTraceCycle(i)};
+                logging::write("Map scene cycle: start_ns={} wall_ns={} active_ns={} scan_ns={} delay_ns={} full_lag_ns={} retry_lag_ns={} retries={} full_dispatch_ns={} retry_dispatch_ns={}",
+                    cycle.Start.nanoseconds(), cycle.Wall.nanoseconds(), cycle.Active.nanoseconds(), cycle.Scan.nanoseconds(), cycle.Delay.nanoseconds(),
+                    cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries, cycle.FullDispatchLag.nanoseconds(), cycle.RetryDispatchLag.nanoseconds());
+            }
         }
 
         _mapSceneRecorder.reset();
