@@ -30,6 +30,16 @@ struct local_time_data
 };
 FO_GLOBAL_DATA(local_time_data, local_time);
 
+auto nanotime::now() noexcept -> nanotime
+{
+#if FO_WEB
+    // The standard clock asks the same browser timer through a slower call that passes 64-bit integers to JavaScript
+    return nanotime {static_cast<int64_t>(emscripten_get_now() * 1000000.0)};
+#else
+    return nanotime {steady_time_point::clock::now()};
+#endif
+}
+
 auto make_time_desc(timespan time_offset, bool local) -> time_desc_t
 {
     time_desc_t result {};

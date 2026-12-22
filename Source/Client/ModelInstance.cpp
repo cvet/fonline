@@ -40,11 +40,11 @@ ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation>
     _matRot = glm::rotate(mat44 {1.0f}, _modelMngr->_settings->Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f});
     _worldMatrices.assign(_modelInfo->_poseJointRuntimeNames.size(), mat44 {1.0f});
 
-    for (auto& joint_mask : _animationBodyJointMasks) {
-        joint_mask.assign(_worldMatrices.size(), 0);
+    for (auto& track_mask : _animationBodyMasks) {
+        track_mask.Joints.assign(_worldMatrices.size(), 0);
     }
-    for (auto& joint_mask : _animationMovementJointMasks) {
-        joint_mask.assign(_worldMatrices.size(), 0);
+    for (auto& track_mask : _animationMovementMasks) {
+        track_mask.Joints.assign(_worldMatrices.size(), 0);
     }
 
     RequestRedraw();
@@ -1672,25 +1672,32 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
     root->RequestRedraw();
 }
 
-void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
+void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<AnimationTrackMask, 2>& track_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
 {
     for (size_t track_index {0}; track_index < track_inputs.size(); track_index++) {
-        vector<uint8_t>& joint_mask {joint_masks[track_index]};
+        AnimationTrackMask& track_mask {track_masks[track_index]};
+        vector<uint8_t>& joint_mask {track_mask.Joints};
         FO_STRONG_ASSERT(joint_mask.size() == _modelInfo->_poseJointRuntimeNames.size(), "Animation runtime track mask does not match the canonical model pose", _modelInfo->_fileName, track_index, joint_mask.size(), _modelInfo->_poseJointRuntimeNames.size());
         ModelAnimationRuntimePose::TrackInput& input {track_inputs[track_index]};
         input.JointMask = joint_mask;
 
         if (!controller) {
             std::ranges::fill(joint_mask, uint8_t {});
+            track_mask.BonesRevision = 0;
             continue;
         }
 
         int32_t track {numeric_cast<int32_t>(track_index)};
         ModelAnimationController::TrackState state {controller->GetTrackState(track)};
 
-        for (size_t joint_index {0}; joint_index < joint_mask.size(); joint_index++) {
-            // Bindings use the runtime name; the model root can intentionally differ from its authored source name
-            joint_mask[joint_index] = controller->IsTrackBoneEnabled(track, _modelInfo->_poseJointRuntimeNames[joint_index]) ? 1 : 0;
+        // Every joint costs several set lookups, and the bones of a track change only together with its animation
+        if (track_mask.BonesRevision != state.BonesRevision) {
+            for (size_t joint_index {0}; joint_index < joint_mask.size(); joint_index++) {
+                // Bindings use the runtime name; the model root can intentionally differ from its authored source name
+                joint_mask[joint_index] = controller->IsTrackBoneEnabled(track, _modelInfo->_poseJointRuntimeNames[joint_index]) ? 1 : 0;
+            }
+
+            track_mask.BonesRevision = state.BonesRevision;
         }
 
         input.ClipIndex = state.ClipIndex;
@@ -1778,8 +1785,8 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         array<ModelAnimationRuntimePose::TrackInput, 2> movement_tracks {};
 
         if (_bodyAnimController) {
-            FillAnimationTrackInputs(&*_bodyAnimController, true, _animationBodyJointMasks, body_tracks);
-            FillAnimationTrackInputs(_moveAnimController ? make_nptr(&*_moveAnimController) : nullptr, _isMoving || _turnAnimPlaying, _animationMovementJointMasks, movement_tracks);
+            FillAnimationTrackInputs(&*_bodyAnimController, true, _animationBodyMasks, body_tracks);
+            FillAnimationTrackInputs(_moveAnimController ? make_nptr(&*_moveAnimController) : nullptr, _isMoving || _turnAnimPlaying, _animationMovementMasks, movement_tracks);
         }
 
         array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS> procedural_rotations {};

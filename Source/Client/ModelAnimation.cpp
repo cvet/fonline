@@ -196,6 +196,7 @@ auto ModelAnimationController::GetTrackState(int32_t track) const -> TrackState
         .ClipIndex = clip_index,
         .Reversed = reversed,
         .Looping = track_data.Looping,
+        .BonesRevision = track_data.BonesRevision,
     };
 }
 
@@ -246,6 +247,7 @@ void ModelAnimationController::SetTrackAnimation(int32_t track, int32_t anim_ind
     track_data.AllowedBones = std::move(filtered_allowed_bones);
     track_data.SuppressedBones.clear();
     track_data.AnimationIndex = anim_index;
+    track_data.BonesRevision++;
 }
 
 void ModelAnimationController::ResetBonesTransition(int32_t skip_track, const vector<hstring>& bone_names)
@@ -275,6 +277,7 @@ void ModelAnimationController::ResetBonesTransition(int32_t skip_track, const ve
     for (size_t i {0}; i < _tracks.size(); i++) {
         if (i != skipped_track) {
             _tracks[i].SuppressedBones = std::move(suppressed_bones[i]);
+            _tracks[i].BonesRevision++;
         }
     }
 }

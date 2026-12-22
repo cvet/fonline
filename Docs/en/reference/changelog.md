@@ -26,6 +26,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - An Engine method that takes up to two strings or returns one no longer boxes its other arguments, and reading an empty list or dictionary property no longer calls back into scripts to create it.
 - An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
 - `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
+- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, the browser build reads its clock without 64-bit conversions, and a model recomputes the joints of an animation track only when the track changes its animation. Vector map drawing and animated critters take less processor time in the browser.
 - The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
 - An immediate camera jump to a hex lands where a smooth scroll to that hex ends and replaces an unfinished one. The view used to keep the part of a hex left by the earlier scroll and could stop up to two hexes away.
 

@@ -161,6 +161,13 @@ private:
         mat44 InverseBindMatrix {1.0f};
     };
 
+    // Joints an animation track drives, computed for one BonesRevision of the track
+    struct AnimationTrackMask
+    {
+        vector<uint8_t> Joints {};
+        uint64_t BonesRevision {};
+    };
+
     struct CombinedMesh
     {
         nptr<RenderEffect> DrawEffect {};
@@ -211,7 +218,7 @@ private:
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
-    void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
+    void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<AnimationTrackMask, 2>& track_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
     void BuildRestWorldMatrices();
     void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes);
@@ -247,8 +254,8 @@ private:
     unique_nptr<ModelAnimationRuntimePose> _animationRuntimePose {};
     vector<mat44> _worldMatrices {};
     bool _worldPoseReady {};
-    array<vector<uint8_t>, 2> _animationBodyJointMasks {};
-    array<vector<uint8_t>, 2> _animationMovementJointMasks {};
+    array<AnimationTrackMask, 2> _animationBodyMasks {};
+    array<AnimationTrackMask, 2> _animationMovementMasks {};
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};

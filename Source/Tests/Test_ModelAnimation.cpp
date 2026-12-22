@@ -458,12 +458,26 @@ TEST_CASE("Model animation track bindings preserve allowed masks and transition 
     CHECK(controller.IsTrackBoneEnabled(1, other));
     CHECK_FALSE(controller.IsTrackBoneEnabled(1, missing));
 
+    // The revision covers every change of the reported bones and nothing else
+    uint64_t first_bones {first_track.BonesRevision};
+    uint64_t second_bones {controller.GetTrackState(1).BonesRevision};
+    CHECK(first_bones != 0);
+    controller.SetTrackEnable(1, false);
+    controller.SetTrackEnable(1, true);
+    controller.SetTrackPosition(1, timespan {std::chrono::milliseconds {250}});
+    controller.AdvanceTimeline(timespan {std::chrono::milliseconds {0}});
+    CHECK(controller.GetTrackState(1).BonesRevision == second_bones);
+
     controller.ResetBonesTransition(0, {bone});
     CHECK(controller.IsTrackBoneEnabled(0, bone));
     CHECK_FALSE(controller.IsTrackBoneEnabled(1, bone));
     CHECK(controller.IsTrackBoneEnabled(1, other));
+    CHECK(controller.GetTrackState(0).BonesRevision == first_bones);
+    CHECK(controller.GetTrackState(1).BonesRevision != second_bones);
+    second_bones = controller.GetTrackState(1).BonesRevision;
 
     controller.SetTrackAnimation(1, second_index, nullptr);
+    CHECK(controller.GetTrackState(1).BonesRevision != second_bones);
     CHECK(controller.IsTrackBoneEnabled(1, bone));
     CHECK(controller.IsTrackBoneEnabled(1, other));
 

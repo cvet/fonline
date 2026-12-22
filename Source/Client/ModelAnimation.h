@@ -45,6 +45,8 @@ public:
         int32_t ClipIndex {-1};
         bool Reversed {};
         bool Looping {true};
+        // Moves with every change of the bones IsTrackBoneEnabled reports; zero is never used
+        uint64_t BonesRevision {};
     };
 
     explicit ModelAnimationController(int32_t track_count);
@@ -114,6 +116,7 @@ private:
         int32_t AnimationIndex {-1};
         optional<unordered_set<hstring>> AllowedBones {};
         unordered_set<hstring> SuppressedBones {};
+        uint64_t BonesRevision {1};
         vector<Event> Events {};
     };
 
