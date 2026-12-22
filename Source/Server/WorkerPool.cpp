@@ -8,6 +8,7 @@
 FO_BEGIN_NAMESPACE
 
 static auto WorkerJobDeadline(nanotime now, timespan delay) -> nanotime;
+static auto IsInputJob(WorkerJobType type) noexcept -> bool;
 
 WorkerPool::WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused) :
     _name {name},
@@ -434,11 +435,18 @@ auto WorkerPool::GetDiagnostics() const -> Diagnostics
 {
     scoped_lock locker {_mutex};
 
+    nanotime now {GetSchedulingTime()};
     size_t held_jobs {0};
+    size_t overdue_jobs {0};
+    timespan longest_overdue {};
 
     for (const auto& job : _jobs) {
         if (IsJobHeld(job.Key)) {
             held_jobs++;
+        }
+        else if (job.FireTime < now) {
+            overdue_jobs++;
+            longest_overdue = std::max(longest_overdue, now - job.FireTime);
         }
     }
 
@@ -454,6 +462,8 @@ auto WorkerPool::GetDiagnostics() const -> Diagnostics
         .SchedulingTimeFrozen = _schedulingTimeFrozen,
         .JobTypesHeld = _jobTypesHeld,
         .HeldJobs = held_jobs,
+        .OverdueJobs = overdue_jobs,
+        .LongestOverdue = longest_overdue,
         .CompletedJobs = _completedJobs,
     };
 }
@@ -525,6 +535,23 @@ auto WorkerPool::FindNextRunnableJob() const noexcept -> size_t
     return index;
 }
 
+auto WorkerPool::FindNextJobToRun(nanotime now) const noexcept -> size_t
+{
+    size_t oldest {FindNextRunnableJob()};
+
+    if (_inputOvertook) {
+        return oldest;
+    }
+
+    for (size_t i {oldest}; i < _jobs.size() && _jobs[i].FireTime <= now; i++) {
+        if (IsInputJob(_jobs[i].Key.Type) && !IsJobHeld(_jobs[i].Key)) {
+            return i;
+        }
+    }
+
+    return oldest;
+}
+
 auto WorkerPool::GetJobSchedulingTime(JobKey key) const noexcept -> nanotime
 {
     // A job submitted or rearmed during a hold starts its delay on the frozen type clock.
@@ -549,21 +576,24 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                     continue;
                 }
 
-                size_t runnable_index {FindNextRunnableJob()};
+                nanotime now {GetSchedulingTime()};
+                size_t oldest_index {FindNextRunnableJob()};
 
-                if (runnable_index == _jobs.size()) {
+                if (oldest_index == _jobs.size()) {
                     _workSignal.wait(locker);
                     continue;
                 }
 
-                nanotime front_fire {_jobs[runnable_index].FireTime};
-                nanotime now {GetSchedulingTime()};
+                nanotime front_fire {_jobs[oldest_index].FireTime};
 
                 if (front_fire > now) {
                     // Wait until the earliest job becomes due, or until something nearer arrives
                     _workSignal.wait_for(locker, (front_fire - now).value());
                     continue;
                 }
+
+                size_t runnable_index {FindNextJobToRun(now)};
+                _inputOvertook = runnable_index != oldest_index;
 
                 job = std::move(_jobs[runnable_index]);
                 _jobs.erase(_jobs.begin() + numeric_cast<ptrdiff_t>(runnable_index));
@@ -705,6 +735,11 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
 
         _idleSignal.notify_all();
     }
+}
+
+static auto IsInputJob(WorkerJobType type) noexcept -> bool
+{
+    return type == WorkerJobType::Player || type == WorkerJobType::NotLoggedInPlayer;
 }
 
 static auto WorkerJobDeadline(nanotime now, timespan delay) -> nanotime

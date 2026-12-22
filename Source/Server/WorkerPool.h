@@ -49,6 +49,8 @@ public:
         bool SchedulingTimeFrozen {};
         bool JobTypesHeld {};
         size_t HeldJobs {};
+        size_t OverdueJobs {};
+        timespan LongestOverdue {};
         uint64_t CompletedJobs {};
     };
 
@@ -96,6 +98,9 @@ private:
     nanotime GetSchedulingTime() const noexcept FO_TSA_REQUIRES(_mutex);
     bool IsJobHeld(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
     size_t FindNextRunnableJob() const noexcept FO_TSA_REQUIRES(_mutex);
+    // The job a free worker takes at `now`: a due input job may overtake older due jobs every other time, so a
+    // backlog of world jobs cannot hold back player input and a flood of input cannot stop the world
+    size_t FindNextJobToRun(nanotime now) const noexcept FO_TSA_REQUIRES(_mutex);
     nanotime GetJobSchedulingTime(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
 
     void EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept FO_TSA_REQUIRES(_mutex);
@@ -116,6 +121,7 @@ private:
     std::condition_variable_any _workSignal {};
     mutable std::condition_variable_any _idleSignal {};
     int32_t _activeWorkers FO_TSA_GUARDED_BY(_mutex) {};
+    bool _inputOvertook FO_TSA_GUARDED_BY(_mutex) {}; // The last taken job was an input job ahead of an older due one
     bool _finish FO_TSA_GUARDED_BY(_mutex) {};
     bool _paused FO_TSA_GUARDED_BY(_mutex) {};
     size_t _anonymousScheduledJobs FO_TSA_GUARDED_BY(_mutex) {};

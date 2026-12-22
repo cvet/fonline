@@ -2277,6 +2277,8 @@ void ServerEngine::DrawGui()
             info_row("Worker pool threads", has_worker_pool ? strex("{}", worker_pool_diagnostics.ThreadCount).str() : string("n/a"));
             info_row("Worker pool completed jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.CompletedJobs).str() : string("n/a"));
             info_row("Worker pool scheduled jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.ScheduledJobs).str() : string("n/a"));
+            info_row("Worker pool overdue jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.OverdueJobs).str() : string("n/a"));
+            info_row("Worker pool longest overdue", has_worker_pool ? strex("{}", worker_pool_diagnostics.LongestOverdue).str() : string("n/a"));
             info_row("Worker pool running jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.RunningJobs).str() : string("n/a"));
             info_row("Worker pool pending reruns", has_worker_pool ? strex("{}", worker_pool_diagnostics.PendingReruns).str() : string("n/a"));
             info_row("Worker pool queued keys", has_worker_pool ? strex("{}", worker_pool_diagnostics.QueuedKeys).str() : string("n/a"));

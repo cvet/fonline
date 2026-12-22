@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-22
 
+### Added
+
+- `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
+
+### Changed
+
+- `WorkerPool` takes a due `Player` or `NotLoggedInPlayer` job ahead of older due world jobs, every other time. A woken player job becomes due at the moment of the wake, so in strict deadline order it waited behind every world job that was already late: on a busy server input could wait for more than a second while the workers were partly idle. The job after an overtaking one is always the oldest due job, so a flood of input cannot stop movement and time events.
+
+### Migration
+
+- No project migration is required. Jobs of one kind keep their order; code that relied on a player job running after older due jobs of another kind must synchronize through entity cover instead. No script signature, save, network or package format changed.
+
+## 2026.1.247-dev - 2026-12-22
+
 ### Changed
 
 - `BuildTools/cmake/RunTestExecutable.cmake` reads a positive `FO_TEST_SHARD_COUNT` environment variable and runs that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with a `<target>-<config>-shard<index>.log`; every shard must exit with 0 and print a Catch2 summary. Without the variable the runner behaves as before.
