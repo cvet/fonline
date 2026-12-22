@@ -842,6 +842,12 @@ auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -
     const vector<ComplexTypeDesc>& callback_args {*callback_type.CallbackArgs};
     span<const ComplexTypeDesc> args {callback_args.data() + 1, callback_args.size() - 1};
     hstring func_name {_meta->Hashes.to_hashed_string(name)};
+
+    // The registry matches a function without a result only through the lookup that takes no result type
+    if (!IsTypeDefined(callback_args.front())) {
+        return GetScriptSystem()->FindFunc(func_name, args);
+    }
+
     return GetScriptSystem()->FindFunc(func_name, args, callback_args.front());
 }
 

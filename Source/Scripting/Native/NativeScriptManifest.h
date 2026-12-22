@@ -160,6 +160,8 @@ auto IsNativeScriptAbiRemoteCall(const RemoteCallDesc& call) noexcept -> bool;
 // An engine RefType crosses as a reference-counted object, a script RefType with fields as a copy of its fields
 auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool;
 auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool;
+// A script RefType has fields and crosses as a value; an engine one crosses as an object handle
+auto IsNativeScriptFieldRefType(const BaseTypeDesc& type) noexcept -> bool;
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>;
 
 // Metadata spelling of a type: `int32`, `string[]`, `hstring=>int32[]`, `callback(void,int32)`

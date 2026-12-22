@@ -228,7 +228,6 @@ public:
     void SetScreenSize(isize32 size);
     auto ScreenToMapPos(ipos32 screen_pos) const -> ipos32;
     auto MapToScreenPos(ipos32 map_pos) const -> ipos32;
-    auto GetCenterRawHex() const -> ipos32;
     auto ConvertToScreenRawHex(ipos32 center_raw_hex) const -> ipos32;
     auto GetHexMapPos(mpos hex) const -> ipos32;
     auto GetMapDepthOriginY() const -> int32_t;
@@ -330,8 +329,8 @@ private:
         bool Valid {};
     };
 
-    void ProcessScroll(timespan elapsed);
-    void ProcessZoom(timespan elapsed);
+    void ProcessScroll(timespan step_dt, int32_t steps);
+    void ProcessZoom(timespan step_dt, int32_t steps);
     void RefreshMinZoom();
 
     auto AddCritterInternal(ptr<CritterHexView> cr) -> ptr<CritterHexView>;
@@ -360,10 +359,12 @@ private:
     void HideHex(const ViewField& vf);
 
     auto GetViewSize() const -> isize32;
+    auto GetScrollToHexCenter(mpos hex, ipos32 hex_offset) const -> fpos32;
     auto CalculateMapRenderTargetSize() const noexcept -> isize32;
     void InitView();
 
     void AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr);
+    void AddBodyStrips(ptr<CritterHexView> cr, ptr<MapSprite> origin, ptr<Field> field, mpos hex);
     void AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden);
     void InvalidateSpriteChain(ptr<Field> field);
 
@@ -373,7 +374,6 @@ private:
 #if FO_ENABLE_3D
     void ScheduleCritterSprites();
 #endif
-    void PrepareCritterSceneFrames(const irect32& draw_area);
     void DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order);
     auto GetMapCompositeRect(const irect32& draw_area) const -> irect32;
 

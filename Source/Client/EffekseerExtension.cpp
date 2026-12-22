@@ -1229,13 +1229,9 @@ private:
             return;
         }
 
-        // Without a scene to refract there is nothing to draw. A direct-scene model has one auxiliary atlas refresh
-        // before its actual draw; skip only that explicitly deferred preview without poisoning the live attachment
+        // Without a scene to refract there is nothing to draw
         ParticleSceneBackgroundResult background {_sceneBackgroundProvider ? _sceneBackgroundProvider() : ParticleSceneBackgroundResult {}};
 
-        if (background.State == ParticleSceneBackgroundState::Deferred) {
-            return;
-        }
         if (background.State != ParticleSceneBackgroundState::Available || !background.Texture) {
             FailEffekseerSystem(system, "distortion nodes need a scene background, which this draw target has none of");
             return;
@@ -3496,6 +3492,13 @@ void EffekseerParticleRuntimeSystem::UpdateInternal(float32_t delta_seconds, boo
     }
     if (!_impl->Runtime->GetManager()->Exists(_impl->Handle)) {
         RetireEffekseerHandle(_impl);
+        return;
+    }
+
+    // A single large SDK step emits every missed birth at once. Resume endless effects
+    // with the normal prewarm steps at the current pose, keeping finite timelines intact
+    if (delta_seconds > EFFEKSEER_PREWARM_SECONDS && _impl->Effect->CalculateTerm().TermMax == std::numeric_limits<int32_t>::max()) {
+        Prewarm();
         return;
     }
 

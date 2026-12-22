@@ -126,14 +126,6 @@ private:
     float32_t _zoom {1.0f};
     fpos32 _pan {}; // camera pan offset (screen px), held-RMB drag
 
-    // Direct draw renders a 3D model straight into the scene (real geometry +
-    // depth) instead of through the cached atlas sprite. Off by default
-    bool _directDraw {};
-
-    // Direct draw scales the model to the zoom while sprite mode keeps native scale; tracked so an
-    // unchanged effective scale skips the relayout
-    float32_t _appliedModelScale {};
-
     // Debug overlays, all opt-in (off by default) for verifying a model's
     // authored anchor geometry
     bool _drawRoot {};

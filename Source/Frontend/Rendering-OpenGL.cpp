@@ -101,6 +101,7 @@ FO_BEGIN_NAMESPACE
     X(glGetShaderiv, PFNGLGETSHADERIVPROC); \
     X(glGetString, PFNGLGETSTRINGPROC); \
     X(glGetUniformBlockIndex, PFNGLGETUNIFORMBLOCKINDEXPROC); \
+    X(glGetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC); \
     X(glLinkProgram, PFNGLLINKPROGRAMPROC); \
     X(glPixelStorei, PFNGLPIXELSTOREIPROC); \
     X(glPolygonMode, PFNGLPOLYGONMODEPROC); \
@@ -112,6 +113,7 @@ FO_BEGIN_NAMESPACE
     X(glTexImage2D, PFNGLTEXIMAGE2DPROC); \
     X(glTexParameteri, PFNGLTEXPARAMETERIPROC); \
     X(glTexSubImage2D, PFNGLTEXSUBIMAGE2DPROC); \
+    X(glUniform1i, PFNGLUNIFORM1IPROC); \
     X(glUniformBlockBinding, PFNGLUNIFORMBLOCKBINDINGPROC); \
     X(glUseProgram, PFNGLUSEPROGRAMPROC); \
     X(glVertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC); \
@@ -865,6 +867,39 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
         }
 
         opengl_effect->Program[pass] = program;
+
+        // GLSL 330 and ES 300 link every sampler to unit zero. Assign the other units once per program
+        auto bind_sampler {[&](const char* uniform_name, int32_t unit) {
+            if (unit <= 0) {
+                return;
+            }
+
+            GLint location {glGetUniformLocation(program, uniform_name)};
+
+            if (location == -1) {
+                return;
+            }
+
+            GLint previous_program {};
+            GL(glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program));
+            auto restore_program {scope_exit([previous = numeric_cast<GLuint>(previous_program)]() noexcept { glUseProgram(previous); })};
+
+            GL(glUseProgram(program));
+            GL(glUniform1i(location, unit));
+        }};
+
+        bind_sampler("MainTex", opengl_effect->_posMainTex[pass]);
+        bind_sampler("IndoorMaskTex", opengl_effect->_posIndoorMaskTex[pass]);
+        bind_sampler("BackgroundTex", opengl_effect->_posBackgroundTex[pass]);
+
+#if FO_ENABLE_3D
+        for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
+            if (opengl_effect->_posModelTex[pass][i] > 0) {
+                string uniform_name {static_cast<string&&>(strex("ModelTex{}", i))};
+                bind_sampler(uniform_name.c_str(), opengl_effect->_posModelTex[pass][i]);
+            }
+        }
+#endif
 
         if (GL_HAS(uniform_buffer_object)) {
             auto bind_ubo_block {[&](const char* block_name, int32_t block_pos) {
@@ -1744,7 +1779,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
         }
 
 #if FO_ENABLE_3D
-        if (_needModelTex[pass]) {
+        if (_needAnyModelTex) {
             for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
                 if (_posModelTex[pass][i] != -1) {
                     nptr<RenderTexture> model_tex_source {ModelTex[i] ? ModelTex[i] : _ctx->DummyTexture};

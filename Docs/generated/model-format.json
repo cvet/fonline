@@ -1662,21 +1662,21 @@
     {
       "id": "model-format.rule.bone-point-depth",
       "name": "Bone-local point projection",
-      "requirement": "The depth-capable ModelInstance.GetBonePos projects authored model units to sprite-relative integer pixels and logical view depth from one pose, independent of pivot/direct-scene scale. Keep the two-argument 2D result; invalid points have no position and clear requested depth.",
+      "requirement": "The depth-capable ModelInstance.GetBonePos projects authored model units to sprite-relative integer pixels and logical view depth from one pose, independent of the frame pivot and FRAME_SCALE. Keep the two-argument 2D result; invalid points have no position and clear requested depth.",
       "rationale": "Screen XY cannot distinguish depths along the camera ray.",
       "source": [
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
             "GetBonePos(hstring bone_name, vec3 local_offset, nptr<float32_t> view_depth)",
-            "_poseToSpriteFrame",
+            "root->_frameProj, viewport, screen_pos",
             "*view_depth = 0.0f"
           ]
         },
         {
           "path": "Source/Tests/Test_ClientEngine.cpp",
           "anchors": [
-            "ModelBoneDepthKeepsThePosedPointAcrossRenderPaths",
+            "ModelBoneDepthKeepsThePosedPoint",
             "BoneMapAnchorPreservesTheCarrierAndModelDepth"
           ]
         }
@@ -1701,7 +1701,7 @@
       "id": "model-format.rule.reduced-indices",
       "name": "Optional simplified mesh topology",
       "stability": "experimental",
-      "requirement": "LFMODMSH schema 1 flag 1 appends two counted index arrays per drawable node in preorder. Zero length selects a finer level. A count must be divisible by three, no larger than the original and address only original vertices. Flag 0 retains the original layout. Runtime compatibility 0.0.99 requires matching builds and a new mesh bake.",
+      "requirement": "LFMODMSH schema 1 flag 1 appends two counted index arrays per drawable node in preorder. Zero length selects a finer level. A count must be divisible by three, no larger than the original and address only original vertices. Flag 0 retains the original layout. Runtime compatibility 0.0.101 requires matching builds and a new mesh bake.",
       "rationale": "Shared vertex attributes preserve authored skinning, UVs and material bindings across changes in crowd density.",
       "source": [
         {
@@ -1719,7 +1719,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 99"
+            "MigrationRule Version 0 0 101"
           ]
         }
       ]
@@ -1812,5 +1812,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "429b1b4c4a9ea477f6fd434a10a12d62785f8d12358f5b473d67e8839576b72c"
+  "contract_digest": "72a721f4a9453983f3ea9ac55298be8340fea039385fe58dd1a2e2935e87b534"
 }

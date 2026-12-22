@@ -116,8 +116,6 @@ void ModelInstance::PrewarmParticles()
     PrepareFrameLayout();
     PoseSpriteFrame(false);
 
-    InvalidateSceneFrame();
-
     // Reset on the next animation advance, not here: a prepared model may wait off-screen, and feeding that wall
     // time to the emitters as one frame would expire the warmed distribution into a detached clump
     _resetDrawTimeOnNextAnimationAdvance = true;
@@ -137,8 +135,6 @@ void ModelInstance::PrewarmParticles()
 
 void ModelInstance::AddMoveOffset(ipos32 offset)
 {
-    InvalidateSceneFrame();
-
     vec3 pos_zero {Convert2dTo3d({0, 0})};
     vec3 pos {Convert2dTo3d(offset)};
     vec3 diff {pos - pos_zero};
@@ -360,7 +356,6 @@ void ModelInstance::SetLookDir(mdir dir)
 
     if (!_noRotate) {
         if (!is_float_equal(new_angle, _lookDirAngle)) {
-            InvalidateSceneFrame();
             _lookDirAngle = new_angle;
             RefreshMoveAnimation();
         }
@@ -375,7 +370,6 @@ void ModelInstance::SetMoveDir(mdir dir, bool smooth_rotation)
     float32_t new_angle {numeric_cast<float32_t>(180 - dir.angle())};
 
     if (!is_float_equal(new_angle, _targetMoveDirAngle) || (!smooth_rotation && !is_float_equal(new_angle, _moveDirAngle))) {
-        InvalidateSceneFrame();
         _targetMoveDirAngle = new_angle;
 
         if (!smooth_rotation) {
@@ -393,8 +387,6 @@ void ModelInstance::SetMoveDir(mdir dir, bool smooth_rotation)
 
 void ModelInstance::SetRotation(float32_t rx, float32_t ry, float32_t rz)
 {
-    InvalidateSceneFrame();
-
     mat44 mx {glm::rotate(mat44 {1.0f}, rx, vec3 {1.0f, 0.0f, 0.0f})};
     mat44 my {glm::rotate(mat44 {1.0f}, ry, vec3 {0.0f, 1.0f, 0.0f})};
     mat44 mz {glm::rotate(mat44 {1.0f}, rz, vec3 {0.0f, 0.0f, 1.0f})};
@@ -405,8 +397,6 @@ void ModelInstance::SetRotation(float32_t rx, float32_t ry, float32_t rz)
 
 void ModelInstance::SetScale(float32_t sx, float32_t sy, float32_t sz)
 {
-    InvalidateSceneFrame();
-
     _matScale = glm::scale(mat44 {1.0f}, vec3 {sx, sy, sz});
     RefreshFrameLayout();
 }
@@ -419,7 +409,6 @@ void ModelInstance::EnableShadow(bool enabled)
         return;
     }
 
-    InvalidateSceneFrame();
     _shadowDisabled = shadow_disabled;
     RefreshFrameLayout();
     RequestRedraw();
@@ -427,7 +416,6 @@ void ModelInstance::EnableShadow(bool enabled)
 
 void ModelInstance::SetSpeed(float32_t speed)
 {
-    InvalidateSceneFrame();
     _speedAdjustBase = speed;
 }
 
@@ -482,8 +470,6 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
     FO_VERIFY_AND_THROW(std::isfinite(ntime) && ntime >= 0.0f && ntime <= 1.0f, "Invalid normalized model animation time", ntime);
     FO_VERIFY_AND_THROW(std::isfinite(playback_speed) && playback_speed > 0.0f, "Invalid model playback speed", playback_speed);
-
-    InvalidateSceneFrame();
 
     auto prev_state_anim {_curStateAnim};
     auto prev_action_anim {_curActionAnim};
@@ -874,10 +860,6 @@ void ModelInstance::SetMovementState(bool movement_enabled, bool moving, int32_t
 {
     FO_VERIFY_AND_THROW(moving_speed >= 0, "Invalid movement speed", moving_speed);
 
-    if (_movementEnabled != movement_enabled || _isMoving != (movement_enabled && moving) || _movingSpeed != moving_speed) {
-        InvalidateSceneFrame();
-    }
-
     _movementEnabled = movement_enabled;
     _isMoving = movement_enabled && moving;
 
@@ -1165,7 +1147,7 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     int32_t frame_width {_frameSize.width / FRAME_SCALE};
     int32_t frame_height {_frameSize.height / FRAME_SCALE};
     ipos32 root_pos {_framePivot};
-    mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE), false)};
+    mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
     vec3 ground_pos {_spriteBoundsPoseReady ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
     bool include_shadow {!_shadowDisabled && !_modelInfo->_shadowDisabled};
     float32_t shadow_margin {GetModelShadowBlurMargin(GetShadowBlur())};
@@ -1518,31 +1500,6 @@ auto ModelInstance::GetTime() const -> nanotime
     return _modelMngr->_gameTime->GetFrameTime();
 }
 
-auto ModelInstance::IsWorldPoseReady() const -> bool
-{
-    if (!_worldPoseReady) {
-        return false;
-    }
-
-    for (const auto& child : _children) {
-        if (!child->IsWorldPoseReady()) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-void ModelInstance::InvalidateSceneFrame() noexcept
-{
-    _scenePoseReady = false;
-    _scenePoseMutated = true;
-
-    if (_parent) {
-        _parent->InvalidateSceneFrame();
-    }
-}
-
 auto ModelInstance::GetPoseJointIndex(ptr<const ModelBone> bone) const -> uint32_t
 {
     auto it {_modelInfo->_poseBoneJointIndexes.find(bone)};
@@ -1711,6 +1668,30 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
     root->RequestRedraw();
 }
 
+auto ModelInstance::SetPreviewRider(hstring model_name, hstring seat_bone) -> nptr<ModelInstance>
+{
+    FO_TRACE_ZONE(Model);
+
+    _fitPreviewRider = static_cast<bool>(model_name);
+    auto it {std::ranges::find_if(_children, [](const unique_ptr<ModelInstance>& child) { return child->_mounted; })};
+
+    if (it != _children.end()) {
+        auto rider {it->as_ptr()};
+
+        if (rider->_mountSeat == seat_bone && rider->_modelInfo->_fileName == model_name.as_str()) {
+            return rider;
+        }
+
+        UnmountModel(rider);
+    }
+
+    if (!model_name) {
+        return nullptr;
+    }
+
+    return MountModel(model_name, seat_bone);
+}
+
 void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
 {
     if (!controller) {
@@ -1749,18 +1730,13 @@ void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController
     }
 }
 
-void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale)
+void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
 {
     FO_TRACE_ZONE(Model);
 
     // Update world matrix, only for root
     if (!_parent) {
-        _poseScale = scale;
-        _parentMatrix = MakeRootTransformation(pos, scale, _directSceneDraw);
-
-        // Direct poses omit the atlas pivot, supersample and camera tilt. Keep their conversion with the pose:
-        // _directSceneDraw is restored after drawing, while script callbacks can query the retained matrices later
-        _poseToSpriteFrame = _directSceneDraw ? MakeRootTransformation(pos, const_numeric_cast<float32_t>(FRAME_SCALE), false) * glm::inverse(_parentMatrix) : mat44 {1.0f};
+        _parentMatrix = MakeRootTransformation(pos, const_numeric_cast<float32_t>(FRAME_SCALE));
         _groundPos = vec3 {_parentMatrix[3][0], _parentMatrix[3][1], _parentMatrix[3][2]};
     }
 
@@ -1913,7 +1889,7 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos, float32_t sca
 
     // Move child animations
     for (size_t i {0}; i != _children.size(); ++i) {
-        _children[i]->ProcessAnimation(elapsed, pos, 1.0f);
+        _children[i]->ProcessAnimation(elapsed, pos);
     }
 
     // Placed only after the whole hierarchy is posed: a child-joint effect left one pose behind is a harmless lag
@@ -2015,17 +1991,16 @@ void ModelInstance::UpdateModelParticle(ModelParticleSystem& model_particle, tim
     }
 
     ptr<ModelInstance> root {GetRoot()};
-    const mat44& proj {root->_directSceneDraw ? root->_drawProj : root->_frameProj};
     const mat44& bone_world_matrix {model_particle.Owner->GetWorldMatrix(model_particle.JointIndex)};
-    vec3 view_offset {root->_directSceneDraw ? vec3 {} : root->_moveOffset};
     float32_t rotation {model_particle.Id == 0 ? model_particle.Rot : model_particle.Rot + _lookDirAngle};
 
-    // Particles drift in the root's posed space: atlas poses carry the camera tilt, both carry the root scale
-    mat44 wind_scale {glm::scale(mat44 {1.0f}, vec3 {root->_poseScale, root->_poseScale, root->_poseScale})};
-    model_particle.Particle->SetWindTransform(root->_directSceneDraw ? wind_scale : root->_matRot * wind_scale);
+    // Particles drift in the root's posed space, which carries the camera tilt and the atlas supersample
+    float32_t frame_scale {const_numeric_cast<float32_t>(FRAME_SCALE)};
+    mat44 wind_scale {glm::scale(mat44 {1.0f}, vec3 {frame_scale, frame_scale, frame_scale})};
+    model_particle.Particle->SetWindTransform(root->_matRot * wind_scale);
 
     // The bone transform already includes camera tilt; applying it again makes frame sizing chase a growing box
-    model_particle.Particle->Setup(proj, bone_world_matrix, model_particle.Move, rotation, view_offset, true);
+    model_particle.Particle->Setup(root->_frameProj, bone_world_matrix, model_particle.Move, rotation, root->_moveOffset, true);
 
     // A newborn emits without inheriting time before its request; later atlas re-poses also keep a zero delta
     timespan particle_elapsed {model_particle.Initialized ? std::max(elapsed, timespan::zero) : timespan::zero};
@@ -2226,6 +2201,18 @@ auto ModelInstance::CreateCombinedMesh() -> unique_ptr<CombinedMesh>
     });
 }
 
+static constexpr size_t MAX_MODEL_VERTEX_INDEX {numeric_cast<size_t>(std::numeric_limits<vindex_t>::max())};
+
+// Both the base offset and the last rebased index must fit the draw buffer's index type
+static constexpr auto FitsCombinedMeshIndices(size_t base, size_t count) -> bool
+{
+    return base <= MAX_MODEL_VERTEX_INDEX && (count == 0 || count - 1 <= MAX_MODEL_VERTEX_INDEX - base);
+}
+
+static_assert(FitsCombinedMeshIndices(MAX_MODEL_VERTEX_INDEX, 1));
+static_assert(!FitsCombinedMeshIndices(MAX_MODEL_VERTEX_INDEX, 2));
+static_assert(!FitsCombinedMeshIndices(2, MAX_MODEL_VERTEX_INDEX));
+
 void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model)
 {
     // Skip disabled meshes
@@ -2375,9 +2362,8 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
     auto& vertices {combined_mesh->MeshBuf->Vertices3D};
     auto& indices {combined_mesh->MeshBuf->Indices};
     size_t vertices_old_size {vertices.size()};
-    constexpr size_t max_index {std::numeric_limits<vindex_t>::max()};
 
-    if (vertices_old_size > max_index || source_vertices.empty() || source_vertices.size() - 1 > max_index - vertices_old_size) {
+    if (source_vertices.empty() || !FitsCombinedMeshIndices(vertices_old_size, source_vertices.size())) {
         return false;
     }
 
@@ -2540,7 +2526,6 @@ void ModelInstance::SetupFrame(isize32 draw_size, ipos32 frame_pivot)
 
     _spriteBoundsPoseReady = false;
     _worldPoseReady = false;
-    InvalidateSceneFrame();
     _frameSize = frame_size;
     _frameProj = frame_proj;
     _framePivot = frame_pivot;
@@ -2572,12 +2557,9 @@ void ModelInstance::RequestRedraw() noexcept
 {
     _forceDraw = true;
 
-    for (nptr<ModelInstance> current {this}; current; current = current->_parent) {
-        current->_scenePoseReady = false;
-
-        if (_mounted && !current->_parent) {
-            current->_forceDraw = true;
-        }
+    // A mounted model is drawn by the root it rides on
+    if (_mounted) {
+        GetRoot()->_forceDraw = true;
     }
 }
 
@@ -2649,7 +2631,27 @@ void ModelInstance::RefreshConfigurationLayout()
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(*_configurationModelBounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
+
     ModelBounds3D view_bounds {SelectModelViewBounds(_modelInfo->_viewBounds, current_model_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, max_logical_frame)};
+
+    // Fit both logical silhouettes in the same model space after posing the seat. The full draw bounds
+    // reserve room for moving attachments and can dwarf the preview. World nameplates keep their usual anchor
+    if (_fitPreviewRider) {
+        optional<ModelBounds3D> combined {view_bounds};
+
+        for (const auto& child : _children) {
+            if (child->_mounted) {
+                mat44 seat_transform {glm::inverse(_parentMatrix) * child->_parentMatrix};
+
+                if (!IncludeTransformedModelBounds(combined, child->_modelInfo->_viewBounds, seat_transform)) {
+                    return;
+                }
+            }
+        }
+
+        view_bounds = *combined;
+    }
+
     optional<ModelSpriteLayout> view_layout {CalculateModelSpriteLayout(view_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
 
     if (!lighting_layout || !view_layout) {
@@ -2740,14 +2742,12 @@ auto ModelInstance::UnprojectPoint(vec3 win_pos, const mat44& model_matrix, cons
     return true;
 }
 
-auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale, bool direct_scene) const -> mat44
+auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale) const -> mat44
 {
-    vec3 pos3d {direct_scene ? vec3 {} : Convert2dTo3d(pos)};
     mat44 mat_scale {glm::scale(mat44 {1.0f}, vec3 {scale, scale, scale})};
     mat44 mat_rot_y {glm::rotate(mat44 {1.0f}, GetBodyDirAngle() * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f})};
-    mat44 mat_trans {glm::translate(mat44 {1.0f}, pos3d)};
-    mat44 mat_camera_tilt {direct_scene ? mat44 {1.0f} : _matRot};
-    return mat_trans * _matTransBase * mat_camera_tilt * mat_rot_y * _matRotBase * mat_scale * _matScale * _matScaleBase;
+    mat44 mat_trans {glm::translate(mat44 {1.0f}, Convert2dTo3d(pos))};
+    return mat_trans * _matTransBase * _matRot * mat_rot_y * _matRotBase * mat_scale * _matScale * _matScaleBase;
 }
 
 auto ModelInstance::NeedDraw() const -> bool
@@ -2783,7 +2783,7 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
 
     bool disabled {_shadowDisabled || _modelInfo->_shadowDisabled};
     const auto& textures {_combinedMeshes[0]->Textures};
-    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && pose.ShadowDisabled == disabled && pose.Projection == _drawProj && pose.Ground == _groundPos &&
+    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && pose.ShadowDisabled == disabled && pose.Projection == _frameProj && pose.Ground == _groundPos &&
         pose.Light == _modelMngr->_lightColor && std::ranges::equal(pose.Textures, textures) && pose.World == _worldMatrices) {
         return true;
     }
@@ -2793,7 +2793,7 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
     std::ranges::copy(textures, pose.Textures.begin());
     pose.Time = GetTime();
     pose.Quality = _spriteQuality;
-    pose.Projection = _drawProj;
+    pose.Projection = _frameProj;
     pose.Ground = _groundPos;
     pose.Light = _modelMngr->_lightColor;
     pose.ShadowDisabled = disabled;
@@ -2803,98 +2803,8 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
 
 void ModelInstance::PoseSpriteFrame(bool advance_animation)
 {
-    InvalidateSceneFrame();
-
     // GetSpriteBounds derives the extent from the posed skeleton and the baked particle box rather than from pixels,
     // so the atlas path sizes the frame from this pose and draws only once, at the final size
-    _drawProj = _frameProj;
-    _directSceneDraw = false;
-    Pose(const_numeric_cast<float32_t>(FRAME_SCALE), advance_animation);
-}
-
-void ModelInstance::DrawSpriteFrame(ModelSpritePasses passes)
-{
-    // Draw the pose established by the preceding PoseSpriteFrame into the currently bound sprite render target.
-    // Particles belong to the body only: the shadow mask carries the mesh silhouette alone
-    DrawPosed(passes != ModelSpritePasses::Shadow, passes);
-}
-
-auto ModelInstance::PrepareSceneFrame(float32_t scale) -> bool
-{
-    FO_TRACE_ZONE(Model);
-
-    nanotime time {GetTime()};
-
-    if (_scenePoseReady && _scenePoseTime == time && _scenePoseScale == scale) {
-        return true;
-    }
-
-    _scenePoseReady = false;
-
-    _drawProj = _frameProj;
-    _directSceneDraw = true;
-    bool previous_manager_direct_scene {_modelMngr->_directSceneDraw};
-    _modelMngr->_directSceneDraw = true;
-    auto restore_direct_scene {scope_exit([this, previous_manager_direct_scene]() noexcept {
-        _directSceneDraw = false;
-        _modelMngr->_directSceneDraw = previous_manager_direct_scene;
-    })};
-
-    for (int32_t pass {0}; pass < 3; pass++) {
-        isize32 frame_size {_frameSize};
-        ipos32 frame_pivot {_framePivot};
-        _scenePoseMutated = false;
-        Pose(scale, pass == 0);
-
-        if (!_scenePoseMutated && IsWorldPoseReady() && _frameSize == frame_size && _framePivot == frame_pivot) {
-            _scenePoseReady = true;
-            break;
-        }
-    }
-
-    _scenePoseTime = time;
-    _scenePoseScale = scale;
-
-    return _scenePoseReady;
-}
-
-void ModelInstance::DrawPreparedInScene(const mat44& proj)
-{
-    FO_TRACE_ZONE(Model);
-
-    FO_VERIFY_AND_THROW(_scenePoseReady && _scenePoseTime == GetTime(), "Direct scene draw requires a current prepared pose");
-
-    _drawProj = proj;
-    _directSceneDraw = true;
-    bool previous_manager_direct_scene {_modelMngr->_directSceneDraw};
-    _modelMngr->_directSceneDraw = true;
-    auto restore_direct_scene {scope_exit([this, previous_manager_direct_scene]() noexcept {
-        _directSceneDraw = false;
-        _modelMngr->_directSceneDraw = previous_manager_direct_scene;
-    })};
-
-    RefreshSceneParticleTransforms(proj);
-    DrawPosed(true, ModelSpritePasses::All);
-}
-
-void ModelInstance::DrawInScene(const mat44& proj, float32_t scale)
-{
-    if (PrepareSceneFrame(scale)) {
-        DrawPreparedInScene(proj);
-    }
-}
-
-auto ModelInstance::GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>
-{
-    FO_VERIFY_AND_THROW(slot < MODEL_MAX_TEXTURES, "Model texture slot is out of range", slot);
-
-    return _allMeshes.at(mesh_index)->CurTexures[slot];
-}
-
-void ModelInstance::Pose(float32_t scale, bool advance_animation)
-{
-    FO_TRACE_ZONE(Model);
-
     _spriteBoundsPoseReady = false;
 
     // The atlas frame-sizing loop re-poses the model several times to converge, and those re-poses must not step the
@@ -2917,22 +2827,31 @@ void ModelInstance::Pose(float32_t scale, bool advance_animation)
     _forceDraw = false;
 
     // Move animation
-    ProcessAnimation(elapsed, _framePivot, scale);
+    ProcessAnimation(elapsed, _framePivot);
 
-    _spriteBoundsPoseReady = !_directSceneDraw;
+    _spriteBoundsPoseReady = true;
 }
 
-void ModelInstance::DrawPosed(bool draw_particles, ModelSpritePasses passes)
+void ModelInstance::DrawSpriteFrame(ModelSpritePasses passes)
 {
+    // Draw the pose established by the preceding PoseSpriteFrame into the currently bound sprite render target
     if (_actualCombinedMeshesCount != 0) {
         for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
             DrawCombinedMesh(_combinedMeshes[i], _shadowDisabled || _modelInfo->_shadowDisabled, passes);
         }
     }
 
-    if (draw_particles) {
+    // Particles belong to the body only: the shadow mask carries the mesh silhouette alone
+    if (passes != ModelSpritePasses::Shadow) {
         DrawAllParticles();
     }
+}
+
+auto ModelInstance::GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>
+{
+    FO_VERIFY_AND_THROW(slot < MODEL_MAX_TEXTURES, "Model texture slot is out of range", slot);
+
+    return _allMeshes.at(mesh_index)->CurTexures[slot];
 }
 
 void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes)
@@ -2944,7 +2863,7 @@ void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shado
 
     auto& proj_buf {effect->ProjBuf = RenderEffect::ProjBuffer()};
     ptr<float32_t> proj_matrix {proj_buf->ProjMatrix};
-    auto draw_projection_values {make_ptr(glm::value_ptr(_drawProj))};
+    auto draw_projection_values {make_ptr(glm::value_ptr(_frameProj))};
     memory::copy(proj_matrix, draw_projection_values, 16 * sizeof(float32_t));
 
     if (combined_mesh->Textures[0]) {
@@ -3010,7 +2929,7 @@ void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shado
 
     // An opened mesh shows its inner side through the cut, and the effect shades those back faces as the interior
     effect->CullMode = combined_mesh->TwoSided ? CullModeType::None : CullModeType::Back;
-    effect->DisableShadow = shadow_disabled || _directSceneDraw || passes == ModelSpritePasses::Body;
+    effect->DisableShadow = shadow_disabled || passes == ModelSpritePasses::Body;
     effect->ShadowPassesOnly = passes == ModelSpritePasses::Shadow;
 
     combined_mesh->MeshBuf->Upload(effect->GetUsage());
@@ -3027,36 +2946,6 @@ void ModelInstance::DrawAllParticles()
 
     for (size_t i {0}; i != _children.size(); ++i) {
         _children[i]->DrawAllParticles();
-    }
-}
-
-void ModelInstance::RefreshSceneParticleTransforms(const mat44& proj)
-{
-    for (auto& model_particle : _modelParticles) {
-        if (!model_particle.Initialized) {
-            continue;
-        }
-
-        FO_VERIFY_AND_THROW(model_particle.Owner, "Model particle has no pose owner", model_particle.Id);
-
-        const mat44& world {model_particle.Owner->GetWorldMatrix(model_particle.JointIndex)};
-        float32_t rotation {model_particle.Id == 0 ? model_particle.Rot : model_particle.Rot + _lookDirAngle};
-
-        model_particle.Particle->Setup(proj, world, model_particle.Move, rotation, vec3 {}, true);
-        model_particle.Particle->RefreshRenderTransform();
-    }
-
-    for (auto it {_modelParticles.begin()}; it != _modelParticles.end();) {
-        if (it->Initialized && !it->Particle->IsActive()) {
-            it = _modelParticles.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
-
-    for (auto& child : _children) {
-        child->RefreshSceneParticleTransforms(proj);
     }
 }
 
@@ -3085,7 +2974,7 @@ auto ModelInstance::GetBonePos(hstring bone_name, vec3 local_offset, nptr<float3
 
     // A mounted model is drawn into its owner's frame
     ptr<const ModelInstance> root {GetRoot()};
-    auto frame_pos {root->_poseToSpriteFrame * binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
+    auto frame_pos {binding->Owner->GetWorldMatrix(binding->JointIndex) * glm::vec4 {local_offset, 1.0f}};
     vec3 pos {frame_pos.x, frame_pos.y, frame_pos.z};
 
     if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) {

@@ -442,7 +442,7 @@ to compensate for the movement of the emitter in world space.
 
 An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
-When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.99 requires matching runtime tools and a fresh bake.
+When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.101 requires matching runtime tools and a fresh bake.
 
 ### Effects
 
@@ -631,6 +631,7 @@ triangles leaves nothing to draw. Appending a mesh must keep the resulting
 vertex indices within `vindex_t`. If no existing batch can accept the mesh,
 the renderer starts a new one. It reports an error if the mesh alone exceeds
 the capacity of an empty batch.
+This applies to mounted characters and their equipment as well.
 
 The skin palette holds up to `FO_MODEL_MAX_BONES` bindings per batch (54 by
 default). With the default model effect, a mesh can reuse a slot already in the

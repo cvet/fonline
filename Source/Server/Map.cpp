@@ -2180,13 +2180,20 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return items;
     }};
 
-    // Returns one touched trigger for every linked group of the touched triggers that has no member among the other ones
-    auto find_left_triggers {[](const auto& touched, const auto& other, const auto& get_linked) {
-        std::remove_cvref_t<decltype(touched)> left {};
+    // EachStep repeats only the arrival. Losing contact still emits a single exit for the whole group
+    auto select_triggers {[](const auto& touched, const auto& other, bool step_arrival, const auto& get_linked) {
+        std::remove_cvref_t<decltype(touched)> selected {};
         unordered_set<ident_t> grouped {};
 
         for (auto trigger : touched) {
-            if (vec_exists(other, trigger) || grouped.contains(trigger->GetId())) {
+            TriggerPolicyType policy {trigger->GetTriggerPolicy()};
+            bool repeat {step_arrival && policy == TriggerPolicyType::EachStep};
+
+            if ((!repeat && vec_exists(other, trigger)) || grouped.contains(trigger->GetId())) {
+                continue;
+            }
+            if (policy == TriggerPolicyType::ItemBoundary) {
+                selected.emplace_back(trigger);
                 continue;
             }
 
@@ -2200,7 +2207,9 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
             }};
 
             find_peer(touched);
-            find_peer(other);
+            if (!repeat) {
+                find_peer(other);
+            }
 
             bool reaches_other {false};
 
@@ -2210,7 +2219,7 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 
                 for (size_t i {0}; i < queue.size() && !reaches_other; i++) {
                     for (auto next : get_linked(queue[i])) {
-                        if (vec_exists(other, next)) {
+                        if (!repeat && vec_exists(other, next)) {
                             reaches_other = true;
                             break;
                         }
@@ -2224,23 +2233,27 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
             }
 
             if (!reaches_other) {
-                left.emplace_back(trigger);
+                selected.emplace_back(trigger);
             }
         }
 
-        return left;
+        return selected;
     }};
 
-    auto left_static {[this, &find_left_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other) { return find_left_triggers(touched, other, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); }); }};
+    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) { //
+        return select_triggers(touched, other, step_arrival, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); });
+    }};
 
-    auto left_items {[this, &find_left_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other) { return find_left_triggers(touched, other, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); }); }};
+    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) { //
+        return select_triggers(touched, other, step_arrival, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); });
+    }};
 
     // Own the lists: a callback below may call RemoveStaticItem(), which rebuilds the very field the
     // returned span borrows from
     auto from_static_triggers {collect_static_triggers(from_footprint)};
     auto from_item_triggers {collect_item_triggers(from_footprint)};
-    auto exited_static_triggers {left_static(from_static_triggers, collect_static_triggers(to_footprint))};
-    auto exited_item_triggers {left_items(from_item_triggers, collect_item_triggers(to_footprint))};
+    auto exited_static_triggers {select_static(from_static_triggers, collect_static_triggers(to_footprint), false)};
+    auto exited_item_triggers {select_items(from_item_triggers, collect_item_triggers(to_footprint), false)};
 
     for (auto static_item : exited_static_triggers) {
         if (static_item->TriggerScriptFunc) {
@@ -2261,7 +2274,7 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 
     // Read after the exit callbacks: a removed static item contributes no trigger
-    for (auto static_item : left_static(collect_static_triggers(to_footprint), from_static_triggers)) {
+    for (auto static_item : select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex)) {
         if (static_item->TriggerScriptFunc) {
             static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
 
@@ -2293,7 +2306,7 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         }
     }
 
-    for (auto item : left_items(collect_item_triggers(to_footprint), from_item_triggers)) {
+    for (auto item : select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex)) {
         if (item->IsDestroyed()) {
             continue;
         }

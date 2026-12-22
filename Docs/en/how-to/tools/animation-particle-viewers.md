@@ -237,9 +237,8 @@ an animation list, and the 3D model hierarchy.
    case-insensitive part of the label.
 7. Enable `Root`, `Name level`, `Draw rect`, and `View rect` as needed to
    inspect anchors and authored bounds.
-8. For a 3D model, compare atlas-backed sprite rendering with `Direct draw`,
-   then inspect the hierarchy. Tick relevant bones and attachments to project
-   their markers into the preview: a cross at the point and three arrows from it,
+8. For a 3D model, inspect the hierarchy. Tick relevant bones and attachments
+   to project their markers into the preview: a cross at the point and three arrows from it,
    the local X (red), Y (green) and Z (blue) axes, so the tilt of a bone and the
    direction an attached effect emits along (its local Y) can be checked against
    the model. A bone that only an attached model has, such as the smoke bone of a
@@ -264,20 +263,10 @@ and supplies the selected prototype's property values to 3D animation
 playback. Missing or disabled properties are ignored; malformed mappings are
 written to the application log.
 
-`Direct draw` affects 3D models only:
-
-- off renders the normal cached atlas sprite and magnifies its pixels;
-- on draws geometry directly into the preview and applies zoom as model
-  scale.
-
-The atlas path blends the magnified frame with its own alpha, exactly as the
-game blends the cached sprite over the map. The direct path renders into a
-preview target that the window blends once more, so its translucent pixels —
-the shadow, particles — look lighter than in the game; judge opacity by the
-atlas path or in a client scene.
-
-The direct path is useful for geometry inspection, but the atlas path remains
-the closer representation of ordinary cached gameplay drawing.
+A 3D model is shown as its cached atlas sprite, the frame the game draws on the
+map. Zoom magnifies the pixels of that frame, and the window blends it with its
+own alpha exactly as the game blends it over the map, so translucent pixels —
+the shadow, particles — keep their in-game opacity.
 
 ## Particle review workflow
 
@@ -522,7 +511,7 @@ The viewers persist their layout and review state on clean shutdown:
 |---|---|---|
 | ImGui layout | ImGui layout | ImGui layout |
 | zoom and direction | zoom and direction | zoom, layers, and grid |
-| direct-draw, loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
+| loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
 | root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
 | last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
@@ -599,7 +588,7 @@ Update this guide in the same change when:
   application links, or package roles change;
 - viewer data-source mounting, startup hooks, frame lifecycle, or shutdown
   persistence changes;
-- AnimationViewer discovery, layer mapping, direct drawing, controls,
+- AnimationViewer discovery, layer mapping, model frame drawing, controls,
   hierarchy, attachments, overlays, or input changes;
 - ParticleViewer extension discovery, seed/prewarm/loop behavior, direction,
   panning, direct-scene drawing, wireframe, overlays, or input changes;

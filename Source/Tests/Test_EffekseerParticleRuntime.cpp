@@ -64,7 +64,6 @@ struct EffekseerDrawCapture
 enum class TestSceneBackgroundMode : uint8_t
 {
     Available,
-    Deferred,
     Unavailable,
 };
 
@@ -127,7 +126,6 @@ public:
 
     [[nodiscard]] auto GetDraws() const -> const vector<CapturedEffekseerDraw>&;
     [[nodiscard]] auto GetTextureRequests() const -> const vector<string>&;
-    [[nodiscard]] auto GetSceneBackground() const -> nptr<const RenderTexture>;
 
     [[nodiscard]] auto GetParticleManager() -> ptr<ParticleManager>;
 
@@ -458,11 +456,6 @@ auto EffekseerRuntimeTestRig::GetTextureRequests() const -> const vector<string>
     return _textureRequests;
 }
 
-auto EffekseerRuntimeTestRig::GetSceneBackground() const -> nptr<const RenderTexture>
-{
-    return _sceneBackground.as_nptr();
-}
-
 void EffekseerRuntimeTestRig::SetSceneBackgroundMode(TestSceneBackgroundMode mode)
 {
     _sceneBackgroundMode = mode;
@@ -473,8 +466,6 @@ auto EffekseerRuntimeTestRig::ProvideSceneBackground() const -> ParticleSceneBac
     switch (_sceneBackgroundMode) {
     case TestSceneBackgroundMode::Available:
         return {.State = ParticleSceneBackgroundState::Available, .Texture = _sceneBackground.as_nptr()};
-    case TestSceneBackgroundMode::Deferred:
-        return {.State = ParticleSceneBackgroundState::Deferred};
     case TestSceneBackgroundMode::Unavailable:
         return {};
     }
@@ -1327,7 +1318,7 @@ TEST_CASE("Effekseer particle runtime refracts the scene through distortion node
     }
 }
 
-TEST_CASE("Effekseer direct-model distortion survives its atlas preview", "[particle][effekseer-runtime]")
+TEST_CASE("Effekseer distortion without a scene background fails the particle closed", "[particle][effekseer-runtime]")
 {
     unique_ptr<EffekseerRuntimeTestRig> rig {MakeDistortionFixtureRig(1.0f, 1)};
     unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
@@ -1340,50 +1331,19 @@ TEST_CASE("Effekseer direct-model distortion survives its atlas preview", "[part
         system->Update(1.0f / 60.0f);
     }
 
-    // ModelDirectDraw keeps one auxiliary atlas frame for preview/hit testing. The ModelManager provider marks only
-    // that offscreen draw as deferred, so its live distortion attachment must remain available for the scene replay
-    rig->SetSceneBackgroundMode(TestSceneBackgroundMode::Deferred);
     rig->ClearDraws();
-    system->Draw();
-    CHECK(system->IsActive());
-    CHECK(rig->GetDraws().empty());
-
-    rig->SetSceneBackgroundMode(TestSceneBackgroundMode::Available);
     system->Draw();
     REQUIRE(system->IsActive());
     REQUIRE(rig->GetDraws().size() == 1);
     CHECK(rig->GetDraws().front().HasBackgroundTexture);
 
-    // The deferred state is explicit. A normal runtime with no scene background retains the fail-closed contract
+    // A model atlas frame has no scene behind it, so its distortion retires instead of waiting for one
     rig->SetSceneBackgroundMode(TestSceneBackgroundMode::Unavailable);
+    rig->ClearDraws();
     system->Draw();
+    CHECK(rig->GetDraws().empty());
     CHECK_FALSE(system->IsActive());
 }
-
-#if FO_ENABLE_3D
-TEST_CASE("Model particle background policy defers atlas preview then supplies scene replay", "[particle][effekseer-runtime]")
-{
-    unique_ptr<EffekseerRuntimeTestRig> rig {MakeDistortionFixtureRig(1.0f, 1)};
-    int32_t provider_calls {0};
-    ParticleSceneBackgroundProvider provider {[&provider_calls, &rig]() -> ParticleSceneBackgroundResult {
-        provider_calls++;
-        return {.State = ParticleSceneBackgroundState::Available, .Texture = rig->GetSceneBackground()};
-    }};
-
-    ParticleSceneBackgroundResult atlas_preview {ResolveModelParticleSceneBackground(false, true, provider)};
-    CHECK(atlas_preview.State == ParticleSceneBackgroundState::Deferred);
-    CHECK(provider_calls == 0);
-
-    ParticleSceneBackgroundResult scene_replay {ResolveModelParticleSceneBackground(true, true, provider)};
-    CHECK(scene_replay.State == ParticleSceneBackgroundState::Available);
-    CHECK(scene_replay.Texture == rig->GetSceneBackground());
-    CHECK(provider_calls == 1);
-
-    CHECK(ResolveModelParticleSceneBackground(false, false, provider).State == ParticleSceneBackgroundState::Unavailable);
-    CHECK(ResolveModelParticleSceneBackground(false, true, {}).State == ParticleSceneBackgroundState::Unavailable);
-    CHECK(ResolveModelParticleSceneBackground(true, true, {}).State == ParticleSceneBackgroundState::Unavailable);
-}
-#endif
 
 TEST_CASE("Effekseer particle runtime picks the distortion blend the node asks for", "[particle][effekseer-runtime]")
 {
@@ -2871,6 +2831,53 @@ TEST_CASE("Effekseer shared-manager identities track their own refresh controls"
     DrawAndCompareEffekseerPair(*queried_rig, *control_rig, *respawned_first, *control_respawned_first);
 }
 
+TEST_CASE("Effekseer resumes an endless trail after a long frame without replaying missed births", "[particle][effekseer-runtime][effekseer-resume]")
+{
+    // The compiler stores infinite generation as the maximum signed count
+    constexpr int32_t endless {std::numeric_limits<int32_t>::max()};
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(30, endless, 3.0f)};
+    unique_ptr<EffekseerRuntimeTestRig> control_rig {MakeModelTrailFixture(30, endless, 3.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    unique_ptr<ParticleRuntimeSystem> control {control_rig->CreateSystem()};
+    ParticleRuntimeSetup setup {MakeEffekseerIdentitySetup()};
+    system->Setup(setup);
+    control->Setup(setup);
+    system->Respawn(419);
+    control->Respawn(419);
+    REQUIRE(system->Prewarm() == control->Prewarm());
+
+    for (float32_t gap : {12.0f, 815.0f}) {
+        CAPTURE(gap);
+        system->Update(gap);
+        REQUIRE(control->Prewarm() == 1.0f);
+        vector<CapturedEffekseerDraw> draws {DrawModelTrail(*rig, *system)};
+        REQUIRE(system->IsActive());
+        REQUIRE(draws.size() == 1);
+        // Birth and expiration may coincide on the last tick of this fixed lifetime
+        REQUIRE(draws.front().Vertices.size() <= (30 / 3 + 1) * 4);
+        CheckEffekseerDrawsEqual(draws, DrawModelTrail(*control_rig, *control));
+
+        system->Update(1.0f / 60.0f);
+        control->Update(1.0f / 60.0f);
+        REQUIRE(system->IsActive());
+        CheckEffekseerDrawsEqual(DrawModelTrail(*rig, *system), DrawModelTrail(*control_rig, *control));
+    }
+}
+
+TEST_CASE("Effekseer finite trails still expire across a long frame", "[particle][effekseer-runtime][effekseer-resume]")
+{
+    unique_ptr<EffekseerRuntimeTestRig> rig {MakeModelTrailFixture(180, 1, 1.0f)};
+    unique_ptr<ParticleRuntimeSystem> system {rig->CreateSystem()};
+    system->Setup(MakeEffekseerIdentitySetup());
+    system->Respawn(419);
+    system->Update(1.0f / 60.0f);
+    REQUIRE_FALSE(DrawModelTrail(*rig, *system).empty());
+
+    system->Update(815.0f);
+    system->RefreshRenderTransform();
+    CHECK_FALSE(system->IsActive());
+}
+
 TEST_CASE("Effekseer expired prewarm retires on its first render refresh", "[particle][effekseer-runtime][effekseer-refresh-contract]")
 {
     unique_ptr<EffekseerRuntimeTestRig> queried_rig {MakeModelTrailFixture(6, 4, 2.0f)};
@@ -3442,26 +3449,22 @@ static void AddModelChildPoseParticleFixtureResources(BakerTests::MemoryDataSour
     source.AddFile("Effects/3D_Skinned.fofx-1-info", "[EffectInfo]\nProjBuf = 0\nModelBuf = 1\nModelAnimBuf = 2\n");
 }
 
-static auto CaptureModelChildPoseParticleDraw(CapturingAppRender& render, EffectManager& effects, string_view model_shader, ptr<ModelInstance> instance, const mat44& projection, hstring anchor_bone, vec3 anchor_offset, int32_t callback_count) -> ModelChildPoseParticleDrawSnapshot
+static auto CaptureModelChildPoseParticleDraw(CapturingAppRender& render, EffectManager& effects, string_view model_shader, ptr<ModelInstance> instance, hstring anchor_bone, vec3 anchor_offset, int32_t callback_count) -> ModelChildPoseParticleDrawSnapshot
 {
-    array<float32_t, 16> expected {};
-
-    for (size_t i {0}; i < expected.size(); i++) {
-        expected[i] = glm::value_ptr(projection)[i];
-    }
-
     ModelChildPoseParticleDrawSnapshot snapshot {};
     render.ClearDraws();
-    instance->DrawPreparedInScene(projection);
+    instance->DrawSpriteFrame();
     snapshot.Draws = render.GetDraws();
+
+    // Meshes and particles of the whole hierarchy share the projection of the root atlas frame
+    REQUIRE(!snapshot.Draws.empty());
+    REQUIRE(snapshot.Draws.front().Projection);
+    array<float32_t, 16> frame_projection {*snapshot.Draws.front().Projection};
 
     for (const CapturedEffekseerDraw& draw : snapshot.Draws) {
         REQUIRE(draw.HasProjection);
         REQUIRE(draw.Projection);
-
-        for (size_t i {0}; i < expected.size(); i++) {
-            CHECK((*draw.Projection)[i] == expected[i]);
-        }
+        CHECK(*draw.Projection == frame_projection);
 
         if (draw.EffectName == ModelChildPoseParticleParticleShader) {
             snapshot.Particles.emplace_back(draw);
@@ -3872,20 +3875,18 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     // The pre-birth interval is longer than the five-frame effect life; the callback still births at zero age
     coarse_sleep(ModelChildPoseParticleAdvanceInterval);
     client->GameTime.FrameAdvance(false);
-    REQUIRE(model->PrepareSceneFrame(1.0f));
-    REQUIRE(control->PrepareSceneFrame(1.0f));
-    REQUIRE(parent_control->PrepareSceneFrame(1.0f));
+    model->PoseSpriteFrame(true);
+    control->PoseSpriteFrame(true);
+    parent_control->PoseSpriteFrame(true);
     REQUIRE(child_callbacks == 1);
     REQUIRE(control_callbacks == 1);
     REQUIRE(parent_control_callbacks == 1);
 
     string model_shader {effects.Effects.SkinnedModel->GetName()};
-    mat44 first_projection {render.CreateOrthoMatrix(-50.0f, 200.0f, -75.0f, 175.0f, -10.0f, 10.0f)};
-    mat44 second_projection {render.CreateOrthoMatrix(-20.0f, 300.0f, -35.0f, 225.0f, -15.0f, 20.0f)};
 
-    auto first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, child_bone, offset, child_callbacks)};
-    auto control_first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, control.get(), first_projection, child_bone, offset, control_callbacks)};
-    auto parent_control_first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, parent_control.get(), first_projection, parent_bone, offset, parent_control_callbacks)};
+    auto first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, child_callbacks)};
+    auto control_first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, control.get(), child_bone, offset, control_callbacks)};
+    auto parent_control_first {CaptureModelChildPoseParticleDraw(render, effects, model_shader, parent_control.get(), parent_bone, offset, parent_control_callbacks)};
     REQUIRE(first.Particles.size() == 1);
     REQUIRE(control_first.Particles.size() == 1);
     REQUIRE(parent_control_first.Particles.size() == 1);
@@ -3913,15 +3914,6 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     CAPTURE(first.PacketCenter.x, first.PacketCenter.y, first.PacketCenter.z, parent_control_first.PacketCenter.x, parent_control_first.PacketCenter.y, parent_control_first.PacketCenter.z);
     REQUIRE(glm::length(first.PacketCenter - parent_control_first.PacketCenter) > 0.01f);
 
-    REQUIRE(first.Particles.front().Projection);
-    bool first_matches_second {true};
-
-    for (size_t i {0}; i < first.Particles.front().Projection->size(); i++) {
-        first_matches_second = first_matches_second && (*first.Particles.front().Projection)[i] == glm::value_ptr(second_projection)[i];
-    }
-
-    CHECK_FALSE(first_matches_second);
-
     float32_t animation_duration {model->GetAnimDuration().to_sec<float32_t>()};
     REQUIRE(animation_duration > 0.0f);
     CHECK(animation_duration == Catch::Approx(1.0f));
@@ -3936,8 +3928,10 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     CHECK(first.AnimAbsoluteTime == parent_control_first.AnimAbsoluteTime);
     CHECK(first.AnimNormalizedTime == parent_control_first.AnimNormalizedTime);
 
-    auto second {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), second_projection, child_bone, offset, child_callbacks)};
-    auto third {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, child_bone, offset, child_callbacks)};
+    // A frame-sizing re-pose keeps a zero delta, and a repeated draw replays the same pose
+    model->PoseSpriteFrame(false);
+    auto second {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, child_callbacks)};
+    auto third {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, child_callbacks)};
     REQUIRE(second.Particles.size() == 1);
     REQUIRE(third.Particles.size() == 1);
     CheckEffekseerDrawsEqual(first.Particles, second.Particles);
@@ -3950,7 +3944,7 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     CHECK(first.Particles.front().CullMode == third.Particles.front().CullMode);
     CheckModelChildPoseParticlePacketFramesEqual(ModelChildPoseParticlePacketFrame {.Center = first.PacketCenter, .Right = first.PacketRight, .Up = first.PacketUp}, ModelChildPoseParticlePacketFrame {.Center = second.PacketCenter, .Right = second.PacketRight, .Up = second.PacketUp});
     CheckModelChildPoseParticlePacketFramesEqual(ModelChildPoseParticlePacketFrame {.Center = first.PacketCenter, .Right = first.PacketRight, .Up = first.PacketUp}, ModelChildPoseParticlePacketFrame {.Center = third.PacketCenter, .Right = third.PacketRight, .Up = third.PacketUp});
-    CHECK(first.Particles.front().Projection.value() != second.Particles.front().Projection.value());
+    CHECK(first.Particles.front().Projection.value() == second.Particles.front().Projection.value());
     CHECK(first.Particles.front().Projection.value() == third.Particles.front().Projection.value());
     CHECK(second.AnimAbsoluteTime == first.AnimAbsoluteTime);
     CHECK(second.AnimNormalizedTime == first.AnimNormalizedTime);
@@ -3973,15 +3967,21 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     CHECK(second.ParticleAttachment->BoneName == child_bone);
     CHECK(third.ParticleAttachment->BoneName == child_bone);
 
-    // The attached numeric age has no public getter; a later advancing preparation retires the repeated and control effects
+    // The attached numeric age has no public getter; a later advancing pose ends the repeated and control effects
     coarse_sleep(ModelChildPoseParticleAdvanceInterval);
     client->GameTime.FrameAdvance(false);
-    REQUIRE(model->PrepareSceneFrame(1.0f));
-    REQUIRE(control->PrepareSceneFrame(1.0f));
-    REQUIRE(parent_control->PrepareSceneFrame(1.0f));
-    auto retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, child_bone, offset, child_callbacks)};
-    auto control_retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, control.get(), first_projection, child_bone, offset, control_callbacks)};
-    auto parent_control_retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, parent_control.get(), first_projection, parent_bone, offset, parent_control_callbacks)};
+    model->PoseSpriteFrame(true);
+    control->PoseSpriteFrame(true);
+    parent_control->PoseSpriteFrame(true);
+    REQUIRE(CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, child_callbacks).Particles.empty());
+
+    // Effekseer drops an ended effect at its next update, so the next pose of the frame retires the attachment
+    model->PoseSpriteFrame(false);
+    control->PoseSpriteFrame(false);
+    parent_control->PoseSpriteFrame(false);
+    auto retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, child_callbacks)};
+    auto control_retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, control.get(), child_bone, offset, control_callbacks)};
+    auto parent_control_retired {CaptureModelChildPoseParticleDraw(render, effects, model_shader, parent_control.get(), parent_bone, offset, parent_control_callbacks)};
     REQUIRE(retired.Particles.empty());
     REQUIRE(control_retired.Particles.empty());
     REQUIRE(parent_control_retired.Particles.empty());
@@ -4073,14 +4073,13 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     model->PoseSpriteFrame(true);
 
     string model_shader {effects.Effects.SkinnedModel->GetName()};
-    mat44 first_projection {render.CreateOrthoMatrix(-50.0f, 200.0f, -75.0f, 175.0f, -10.0f, 10.0f)};
 
     CHECK(CountModelChildPoseParticleParticleAttachments(*model) == 0);
     model->RunParticle(ModelChildPoseParticleParticlePath, client->Hashes.to_hashed_string("MissingChildProjectionBone"), offset);
     CHECK(CountModelChildPoseParticleParticleAttachments(*model) == 0);
 
-    REQUIRE(model->PrepareSceneFrame(1.0f));
-    auto missing {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, child_bone, offset, callbacks)};
+    model->PoseSpriteFrame(true);
+    auto missing {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, callbacks)};
     CHECK(missing.ParticleAttachmentCount == 0);
     CHECK(missing.Particles.empty());
 
@@ -4101,10 +4100,10 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
 
     coarse_sleep(ModelChildPoseParticleAdvanceInterval);
     client->GameTime.FrameAdvance(false);
-    REQUIRE(model->PrepareSceneFrame(1.0f));
+    model->PoseSpriteFrame(true);
     REQUIRE(callbacks == 1);
 
-    auto live {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, child_bone, offset, callbacks)};
+    auto live {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), child_bone, offset, callbacks)};
     REQUIRE(live.Particles.size() == 1);
     CHECK(live.ParticleAttachmentCount == 1);
     CHECK(live.CallbackCount == 1);
@@ -4116,8 +4115,8 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     model->SetAnimationEventCallback({});
     (void)model->PlayAnim(state, action, no_layers.data(), 0.0f, ModelAnimFlags::Freeze);
     model->SetupFrame(isize32 {512, 512}, ipos32 {256, 384});
-    REQUIRE(model->PrepareSceneFrame(1.0f));
-    auto removed {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, parent_bone, offset, callbacks)};
+    model->PoseSpriteFrame(true);
+    auto removed {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), parent_bone, offset, callbacks)};
     CHECK_FALSE(model->FindBone(child_bone));
     CHECK_FALSE(model->GetBonePos(child_bone, offset));
     CHECK(removed.AttachPoints.empty());
@@ -4128,8 +4127,8 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     REQUIRE(model->FindBone(parent_bone));
 
     model->RunParticle(ModelChildPoseParticleParticlePath, parent_bone, offset);
-    REQUIRE(model->PrepareSceneFrame(1.0f));
-    auto reused {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), first_projection, parent_bone, offset, callbacks)};
+    model->PoseSpriteFrame(true);
+    auto reused {CaptureModelChildPoseParticleDraw(render, effects, model_shader, model.get(), parent_bone, offset, callbacks)};
     REQUIRE(reused.Particles.size() == 1);
     CHECK(reused.ParticleAttachmentCount == 1);
     CHECK(reused.CallbackCount == 1);
@@ -4156,14 +4155,14 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     CHECK(CountModelChildPoseParticleParticleAttachments(*child_probe) == 0);
     child_probe->RunParticle(ModelChildPoseParticleParticlePath, client->Hashes.to_hashed_string("MissingChildProjectionBone"), offset);
     CHECK(CountModelChildPoseParticleParticleAttachments(*child_probe) == 0);
-    REQUIRE(child_probe->PrepareSceneFrame(1.0f));
-    auto empty_probe {CaptureModelChildPoseParticleDraw(render, effects, model_shader, child_probe.get(), first_projection, child_bone, offset, 0)};
+    child_probe->PoseSpriteFrame(true);
+    auto empty_probe {CaptureModelChildPoseParticleDraw(render, effects, model_shader, child_probe.get(), child_bone, offset, 0)};
     CHECK(empty_probe.ParticleAttachmentCount == 0);
     CHECK(empty_probe.Particles.empty());
 
     child_probe->RunParticle(ModelChildPoseParticleParticlePath, child_bone, offset);
-    REQUIRE(child_probe->PrepareSceneFrame(1.0f));
-    auto child_live {CaptureModelChildPoseParticleDraw(render, effects, model_shader, child_probe.get(), first_projection, child_bone, offset, 0)};
+    child_probe->PoseSpriteFrame(true);
+    auto child_live {CaptureModelChildPoseParticleDraw(render, effects, model_shader, child_probe.get(), child_bone, offset, 0)};
     CHECK(child_live.ParticleAttachmentCount == 1);
     REQUIRE(child_live.Particles.size() == 1);
     REQUIRE(child_live.ParticleAttachment);

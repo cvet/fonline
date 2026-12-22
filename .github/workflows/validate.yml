@@ -574,15 +574,30 @@ jobs:
       fail-fast: false
       matrix:
         sanitizer: [address, undefined, thread, memory]
+        include:
+        # Under TSan one unit-test process grows to the whole hosted-runner memory and memory_limit_mb does not
+        # bound it, so the run is split into shards that each start a fresh process; every test still runs
+        - sanitizer: thread
+          test_shards: 4
     env:
       ASAN_OPTIONS: detect_leaks=1
       MSAN_OPTIONS: halt_on_error=1:abort_on_error=1:symbolize=1:print_stacktrace=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
       TSAN_OPTIONS: halt_on_error=1
+      FO_TEST_SHARD_COUNT: ${{matrix.test_shards}}
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh linux-packages
-    - run: BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
+    # A runner that dies under memory or disk pressure discards the file log, so the console keeps a heartbeat
+    - run: |
+        (while sleep 60; do
+          echo "[heartbeat] $(date -u +%H:%M:%S) $(free -m | awk '/^Mem:/ {printf "memory %d/%d MB", $3, $2}') $(df -m . | awk 'NR == 2 {printf "disk %d/%d MB", $3, $2}') $(ps -eo rss=,comm= --sort=-rss | awk 'NR == 1 {printf "largest %s %d MB", $2, $1 / 1024}')"
+          test_log=$(find Workspace -name '*_UnitTests-*.log' -mmin -2 2>/dev/null | head -n 1)
+          if [ -n "$test_log" ]; then echo "[heartbeat] $(wc -l < "$test_log") log lines, last: $(tail -n 1 "$test_log" | cut -c1-200)"; fi
+        done) &
+        heartbeat_pid=$!
+        trap 'pkill -P "$heartbeat_pid"; kill "$heartbeat_pid"' EXIT
+        BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
   code-coverage:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage

@@ -241,7 +241,6 @@ SETTING(float32_t, Render, CritterHeadTurnFactor, 0.4f); // Critter head turn fa
 SETTING(float32_t, Render, ModelProjFactor, 40.0f); // Screen px per 3D world unit (1 unit = 1 hex = 1 m); scales 3D models and in-scene particles
 SETTING(int32_t, Render, ModelSpriteMaxTextureWidth, 2048); // Max GPU scratch-texture width a 3D model sprite may allocate; larger envelopes clamp and draw cropped
 SETTING(int32_t, Render, ModelSpriteMaxTextureHeight, 2048); // Max GPU scratch-texture height a 3D model sprite may allocate; larger envelopes clamp and draw cropped
-SETTING(bool, Render, ModelDirectDraw, false); // If true, map 3D models render directly into the scene depth buffer; otherwise they render as cached atlas sprites
 SETTING(vector<string>, Render, ModelAtlasTextures); // Model textures to load together on one 2048 by 2048 page before other mesh textures. Empty keeps ordinary on-demand allocation
 SETTING(bool, Render, ModelSpriteShadows, true); // Draw projected model shadows in atlas sprites
 SETTING(int32_t, Render, ModelQuality, 0); // Map character quality: 0 fixed, 1 automatic, 2 maximum, 3 balanced, 4 performance

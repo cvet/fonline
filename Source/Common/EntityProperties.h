@@ -248,6 +248,9 @@ public:
     // Enables ColorizeColor tinting for the item's map sprite
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, Colorize);
+    // Selects which footprint transitions dispatch walk events for this trigger
+    ///@ ExportProperty Server Mutable Persistent
+    FO_ENTITY_PROPERTY(TriggerPolicyType, TriggerPolicy);
 };
 
 class CritterProperties : public EntityProperties

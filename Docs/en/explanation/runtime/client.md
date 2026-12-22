@@ -290,6 +290,16 @@ Only direct raw-model instances remain outside Ozz and build parent-ordered
 world matrices through the validation helpers owned by
 `ModelAnimation`.
 
+Use `Game.DrawMountedCritter3d(...)` to preview a model with a rider. Supply the
+same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
+then a seat declared by the base model, a rider model, its state, action and
+layers. The rider follows the seat and its IK targets. Both models share one
+rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
+includes the seated rider above the idle silhouette of the base model.
+World nameplates retain their usual anchor. Repeated calls reuse the
+rider until the model or seat changes. A plain draw on the same instance
+clears the rider. An empty model name for the rider or a missing seat is an error.
+
 The client script pair `Game.DrawCritter3d(...)` and
 `Game.GetDrawCritter3dBounds(...)` supports reusable GUI layout around a model
 sprite. After drawing an instance, the bounds query returns two rectangles

@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2659 InventorySha256=ae468e2d07ba226a1de3347d5b002718276a5681d93326751c492d6db9acfc46
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2665 InventorySha256=c8562f18a3fd3daf9eb53743932905aef25a23d72b8ae5f45846a77fbbc87c87
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 99
+///@ MigrationRule Version 0 0 101
 
 extern bool IsTestingInProgress;
 
@@ -1030,6 +1030,15 @@ enum class ItemOwnership : uint8_t
     CritterInventory = 1, // Item is owned by a critter inventory or equipped slot
     ItemContainer = 2, // Item is nested inside another item used as a container
     Nowhere = 3, // Item has no map, critter, or item-container owner
+};
+
+// Movement notifications for a critter footprint touching trigger items
+///@ ExportEnum
+enum class TriggerPolicyType : uint8_t
+{
+    GroupBoundary = 0, // Enter and leave a connected group of identical triggers once
+    ItemBoundary = 1, // Enter and leave each item independently, including its whole mesh
+    EachStep = 2, // Enter once per step touching the group at the destination and leave on last contact loss
 };
 
 // Wall-corner orientation used by map geometry and corner-aware rendering

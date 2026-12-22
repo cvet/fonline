@@ -22,7 +22,6 @@ static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t d
 static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
 static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
 static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -> bool;
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool;
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
 static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t;
 static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
@@ -118,7 +117,7 @@ static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t d
         }
 
         // A RefType object crosses alone: containers and mutable slots would hand references over implicitly
-        if (type.BaseType.IsRefType && !IsScriptRefType(type.BaseType)) {
+        if (type.BaseType.IsRefType && !IsNativeScriptFieldRefType(type.BaseType)) {
             return type.Kind == ComplexTypeKind::Simple && !type.IsMutable && IsNativeScriptAbiRefType(type.BaseType);
         }
 
@@ -201,6 +200,11 @@ auto IsNativeScriptAbiRefType(const BaseTypeDesc& type) noexcept -> bool
 auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool
 {
     return IsValueRefType(type, 0);
+}
+
+auto IsNativeScriptFieldRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>
@@ -622,7 +626,7 @@ static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bo
 
 static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool
 {
-    if (!IsScriptRefType(type) || depth > MAX_VALUE_REFTYPE_DEPTH) {
+    if (!IsNativeScriptFieldRefType(type) || depth > MAX_VALUE_REFTYPE_DEPTH) {
         return false;
     }
 
@@ -642,16 +646,11 @@ static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -
 {
     const BaseTypeDesc& base {type.BaseType};
 
-    if ((base.IsEntity && !base.IsEntityProto) || (base.IsRefType && !IsScriptRefType(base))) {
+    if ((base.IsEntity && !base.IsEntityProto) || (base.IsRefType && !IsNativeScriptFieldRefType(base))) {
         return false;
     }
 
     return IsAbiType(type, false, depth);
-}
-
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool
-{
-    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 // Calls pass dictionary values through the data accessor as plain values, which an array value is not

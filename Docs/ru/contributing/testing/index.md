@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"48aea367d01fbb27c13053b654c7cc3cd5b3b686ab59388cd86b6d088191a3dc"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"3e7b3551be908a01e9acf968621f118f3f2835cef9f325883f0a736ab9d8bcaa"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -300,7 +300,12 @@ Catch2 (`All tests passed (...)` или строку итогов `test cases:`)
 cases не превращаются в ошибки MSBuild. При ненулевом exit code скрипт выводит
 captured output перед остановкой, поэтому CI log называет failing test/assertion даже
 после удаления runner workspace и file log; при успехе он печатает строку сводки
-и путь к log.
+и путь к log. Положительная переменная окружения `FO_TEST_SHARD_COUNT` делит
+прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`), каждый в
+отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
+Каждый шард обязан пройти и напечатать сводку, поэтому runtime, чья память только
+растёт за время жизни процесса, начинает каждый шард заново, и ни один тест не
+выпадает.
 
 BuildTools может запускать выбранные широкие сценарии:
 
@@ -342,7 +347,14 @@ Engine/BuildTools/validate.sh unit-tests-san-thread     # ThreadSanitizer
 ```
 
 Workflow `validate.yml` выполняет их матрицей `unit-tests-sanitizers`; все четыре
-ветки блокирующие. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
+ветки блокирующие. Раз в минуту каждая ветка печатает строку `[heartbeat]` с расходом
+памяти и диска runner-а и последней строкой журнала unit-тестов. Hosted runner, погибший
+от нехватки памяти или диска, сообщает только `The runner has received a shutdown signal`
+и теряет файловый журнал, поэтому эти строки показывают последнее состояние ресурсов и то,
+до какого места дошли тесты, а также самый крупный процесс и его резидентную память. Под TSan
+единственный процесс unit-тестов перерастает всю память hosted runner-а, а `memory_limit_mb` в
+`TSAN_OPTIONS` его не ограничивает, поэтому эта ветка задаёт `FO_TEST_SHARD_COUNT=4`: прогон
+делится на шарды Catch2, каждый из которых запускает новый процесс, и ни одна проверка не выпадает. MemorySanitizer подготавливает `Workspace/msan-libcxx` из
 инструментированных `libc++`, `libc++abi`, `libunwind` и передает
 `FO_MSAN_LIBCXX_ROOT`. Узкий libunwind ignorelist не дает unwinding-у исключений
 самому срабатывать на ABI snapshots. Native stack capture и crash handlers

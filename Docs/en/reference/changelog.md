@@ -12,6 +12,183 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelAtlasTextures` lets a project load a list of model textures together when the model sprite factory starts. The first mesh texture page then defaults to 2048 × 2048. An empty list keeps the existing on-demand allocation.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. Moving a sprite without attached particles preserves its scheduled refresh. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Combined meshes check the available vertex index range after cuts so an oversized result cannot wrap an index.
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
+- To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
+- Initialize `Render.ModelQuality = 0` and `Render.ModelSpriteShadows = True` in the main profile for fixed rendering. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+
+## 2026.1.247-dev - 2026-12-22
+
+### Changed
+
+- `BuildTools/cmake/RunTestExecutable.cmake` reads a positive `FO_TEST_SHARD_COUNT` environment variable and runs that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with a `<target>-<config>-shard<index>.log`; every shard must exit with 0 and print a Catch2 summary. Without the variable the runner behaves as before.
+- CI: the thread-sanitizer leg of `validate.yml` runs the unit tests in four such shards and drops `memory_limit_mb` from `TSAN_OPTIONS`. With the limit set to 10 GB the single unit-test process still grew to 14.9 GB of the hosted runner's 15.7 GB, so the limit did not bound it and the runner was lost again; each shard now starts a fresh process, and no test is dropped.
+- The client map takes every whole `Hex.ScrollFixedDt` step a frame covers, up to ten, instead of one step per frame. Below 100 FPS manual scrolling, automatic scrolling and zoom used to run slower than their configured speeds: at 60 FPS they reached 60% of them, at 25 FPS a quarter. Steps of automatic scrolling and zoom compound, so one long frame eases exactly as far as the same time split into short ones. A non-positive `Hex.ScrollFixedDt` is now an error.
+
+### Fixed
+
+- `Map.MoveScreenToHex` puts the visual center of the hex in the middle of the view at every speed, window size and zoom. The view origin used to be rounded to a whole hex and the half-hex bias was missing, so the view stopped up to two hexes away, at a distance that depended on the window size.
+- Zero-speed `Map.MoveScreenToHex` (`MapView::InstantScrollTo`) no longer keeps the previous offset inside a hex, and an unfinished automatic scroll no longer moves the view after the jump. An extra scroll offset, such as a screen shake, is still preserved for its owner to remove.
+- `MapView::ScrollToHex` adds the critter `HexOffset` instead of subtracting it, so the view stops at the critter rather than on the opposite side of its hex. The unused `MapView::GetCenterRawHex` is removed.
+- Two new comments in `MapView.cpp` and `Rendering-OpenGL.cpp` drop the final period of their concluding sentence, so `check_native_source_layout.py --comments` and its baseline test pass again.
+
+### Migration
+
+- A project that wants sharded unit-test runs sets `FO_TEST_SHARD_COUNT` in the environment of the `RunUnitTests` build.
+- Scroll and zoom speeds tuned on a client that runs below 100 FPS now feel faster, because the configured values apply in full. Lower `Hex.ScrollSpeed`, `Hex.ZoomSpeed` or the speeds passed from scripts if the old pace was intended. No script signature, save, network or package format changed.
+
+## 2026.1.246-dev - 2026-12-22
+
+### Added
+
+- `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
+
+### Fixed
+
+- A long pause could make an endless Effekseer emitter draw thousands of missed births together and exceed its sprite budget. After a gap longer than the one-second prewarm interval, these emitters now advance by one prewarm interval in frame steps.
+
+### Migration
+
+- Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing effects, attachments, seeds, saved data and network messages need no conversion. Finite effects still advance by the full frame duration. The elapsed time exposed by the particle facade still includes the whole pause.
+
+## 2026.1.245-dev - 2026-12-22
+
+### Fixed
+
+- OpenGL and OpenGL ES assign each linked sampler its baked texture unit. Indoor masks, scene backgrounds and extra model textures can now sample their own inputs. Model texture binding checks the slots used by the effect independently of the pass number.
+- Flat map sprites draw once within the flat stage, with fog interleaved by draw order. This removes a redundant draw that darkened translucent decals and obscured overlays submitted by `BeforeSprites`.
+- Map and light effects receive top-down world and screen coordinates even when the source render target is vertically flipped. The camera bases now include the flip and the full height of the padded target.
+
+### Migration
+
+No project migration is required. Existing sampler names, pass metadata and texture units are unchanged. Rebuild the renderer and check multi-texture effects that previously sampled the primary texture in every slot. No script, save, network or package format changed.
+
+## 2026.1.244-dev - 2026-12-22
+
+### Changed
+
+- CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.
+
+### Fixed
+
+- The exception-safety baseline re-accepts the five native scripting functions whose bodies now call `IsNativeScriptFieldRefType`; their levels are unchanged, so `native_safety_audit.py exception-safety --require-classified` and its baseline test pass again.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` walks test ports until one listens, like the other socket tests, instead of failing when its first port is already held (`Address already in use` on a wide-coordinates CI run).
+- `BuildTools/tests/test_docs_api.py` expects 2661 explicit contract symbols (2660 experimental) after `setting.common.Render.ModelDirectDraw` was removed, and `test_docs_description_translations.py` expects 5588 description entries for the same reason, and the exception-safety baseline re-accepts `NativeScriptHost::FindScriptFunc`, whose body gained the no-result lookup; its level stays Basic.
+
+### Migration
+
+- CI and audit-baseline changes only; projects need no migration.
+
+## 2026.1.243-dev - 2026-12-21
+
+### Fixed
+
+- Riders already attached when they enter view now retain their master ID. A passenger joining a vehicle can see the driver even if the driver never changes seats.
+- When combining meshes, the renderer starts another draw buffer if the new vertices would exceed the index range. Large models with mounted characters keep their geometry.
+- `BuildTools/docs_metadata.py` now recognizes remote calls declared in native `.cppm` and `.ixx` modules and documents their `Bind_<Name>`, `Send_<Name>` and client-target `SendToObservers_<Name>` methods.
+
+### Migration
+
+- Rebuild and deploy client and server together. The compatibility marker in `Source/Common/Common.h` advances from `0 0 99` to `0 0 100`. In `NetMessage::AddCritter`, `Player::SendCritter` now writes the master's `ident_t` between the attached flag and the child count. Update any external decoders of that message to read this field even when the flag is false. The identifier is zero for an unattached critter. The old layout cannot decode the new packet. `CritterAttachments` keeps its layout. The client sets `AttachMaster` before `IsAttached` for both messages.
+- No script, saved-data or model conversion is needed. The mesh split only affects runtime batching.
+- Regenerate project remote-call catalogs with `BuildTools/docs_metadata.py --write` using server and client metadata from the same bake. For `native-cpp` records, both handler attribute fields are empty strings.
+
+## 2026.1.242-dev - 2026-12-21
+
+### Removed
+
+- `Render.ModelDirectDraw` (`bool Render.ModelDirectDraw = false`, `setting.common.Render.ModelDirectDraw`, read-only, present since `2022.1.0.wip`): with `true`, map 3D models were drawn straight into the scene and its depth buffer instead of through their cached atlas frames. Every map model now renders as a cached atlas sprite, which is cut into strips and ground bands like any other atlas frame; the direct path posed, lit and placed the particles of a model a second way and could not be cut. A configuration that still names the key fails while the settings load with `SettingsException` `Map 3D models always render as cached atlas sprites, remove the setting` instead of becoming a custom setting.
+- Native client API of the direct model path: the `ModelSprite::IsDirectDraw` and `ModelSprite::DrawInScene` overrides (a `ModelSprite` keeps the `Sprite` defaults: not a direct draw, no scene draw), `ModelInstance::PrepareSceneFrame`, `ModelInstance::DrawPreparedInScene`, `ModelInstance::DrawInScene`, the free function `ResolveModelParticleSceneBackground`, the trailing `ParticleSceneBackgroundProvider scene_background_provider` parameter of the `ModelManager` constructor and `ParticleSceneBackgroundState::Deferred`. The particles of a model get no scene background, so a distortion node attached to a model fails the particle closed, as it already did for an atlas model.
+- AnimationViewer: the `Direct draw` toggle and its persisted `DirectDraw` preference. A 3D model is always shown as its cached atlas frame.
+
+### Fixed
+
+- A standing critter with a positive `Multihex` radius whose picture is an atlas frame, a 3D model frame included, is cut into vertical body strips. Each strip sorts with the row of the footprint hex nearest to the camera in its column, so the body no longer draws over the standing sprites beside its far side or under the ones its front hexes reach.
+- A flattened 3D model draws in ground bands again, as in `2026.1.237-dev`, now through the sprite capability instead of a model cast in `SpriteManager::DrawSprites`: standing objects cover the parts of the model behind them, and the bands join without a light seam.
+- A particle drawn directly into the scene as the picture of a flattened critter, a dynamic flat item or a standing item with sprite geometry is drawn once, in the part that holds its hex center, instead of once per band or strip.
+
+### Changed
+
+- Client rendering: `AtlasSprite::IsRegionDrawable` is `!IsDirectDraw()` by default, so a `ParticleSprite` in scene mode is cut neither into strips nor into bands and `ItemHexView::GetStrips` gives such an item no strips, while a `ModelSprite` is region-drawable like any atlas frame. `SpriteManager::DrawSprites` draws a sprite without a usable atlas region whole, once, in the part that holds the hex center on both axes (`MapSprite::IsClipXOrigin`, `MapSprite::IsClipYOrigin`).
+- Client rendering: `AtlasSprite::GetSpanColors(left, right, colors)` returns the light colors at two picture columns, interpolated over the lighting span with the per-vertex rounding of a mesh frame; `ModelSprite` overrides it to span its lighting frame rather than its pose crop. Body strips and ground bands take their edge colors from it, so a picture cut into parts keeps the light of the whole picture; item strips keep the light of their own hexes.
+- Client rendering: `MapSprite::SetBodyStrip(left, right, sortHex)` and `MapSprite::IsBodyStrip()` make a body strip. Its column range is measured from the sprite root and moves with it, its map-sprite hex (light, depth, entity hex queries, hiding) stays the critter hex, and only its sort key follows `sortHex`; `SetClipX`, `ResetClipX` and the sprite pool end it. `MapView::AddBodyStrips` builds the strips with `SpriteGeometryHelper::ComputeStrips`, which returns `SpriteGeometryStrips` by the column rule that bakes item strips.
+- Client picking: `MapView::GetCrittersAtScreen` orders critters by the part drawn under the point, as `GetCritterAtScreen` does, so a body cut into strips or bands is ordered by the part drawn there.
+- The `Critter.GetBoneSpriteMapAnchor` client method always projects through the atlas picture plane.
+
+### Migration
+
+- Base `2026.1.241-dev`; update `2026.1.242-dev`. `Render.ModelDirectDraw`: find every use with `rg -n 'ModelDirectDraw'` over the main configuration, sub-configurations, local-config caches, launch command lines (`--Render.ModelDirectDraw`), generators and AngelScript, Managed and native scripts. Delete each assignment; a script that read the setting drops the read and treats the value as `false`, and fails to compile until it does, because the generated settings surfaces no longer declare it. An assignment of `False` had the current behavior, so nothing else changes. With `True`, the models draw as atlas sprites: their pictures come from the cached frames at the native model scale and get the depth slope of standing sprites instead of per-pixel mesh depth, and a distortion node attached to a model fails its particle closed with the log line `distortion nodes need a scene background, which this draw target has none of`; move such an effect to a standalone particle with `DrawInScene`, which keeps the scene background. `Critter.GetBoneSpriteMapAnchor` then returns the bitmap point and plane of the atlas picture where it returned the physical bone point; a holder keeps applying its hex, `Offset` and `DepthOffset` unchanged. No replacement setting exists.
+- Native code: a call to `ModelInstance::PrepareSceneFrame`, `DrawPreparedInScene` or `DrawInScene`, to `ResolveModelParticleSceneBackground`, a `ModelManager` constructed with a scene-background provider and a use of `ParticleSceneBackgroundState::Deferred` fail to compile. Draw a model through its `ModelSprite` with the `SpriteManager` sprite calls, or, below the sprite, through `ModelInstance::PoseSpriteFrame` and `DrawSpriteFrame` into the bound sprite render target; drop the provider argument; return `Unavailable` where a provider returned `Deferred`. Native code that called `DrawInScene` on a `ModelSprite` drew the model directly and now draws nothing; draw the sprite as an atlas sprite instead. A native `AtlasSprite` subclass that keeps the default `IsRegionDrawable` and returns true from `IsDirectDraw` is no longer region-drawable; override `IsRegionDrawable` only if such a frame really has an atlas picture to cut. A subclass whose lighting spans more than its picture overrides `GetSpanColors` as `ModelSprite` does.
+- Ordered steps: remove the setting from configurations and scripts; reconfigure and regenerate the script API, Managed bindings and metadata; rebuild Client, Server, Mapper, Baker, native extensions and unit tests; rebake and deploy server and client resources from one bake; repackage. Roll back binaries, configurations and resources together.
+- Persisted data: none. No entity property, `MigrationRule` operation, stored document or save conversion is introduced; `Multihex`, sprite and model resources keep their meaning.
+- Compatibility: the manual `MigrationRule Version` marker stays `0.0.99`. No network message, serialization, resource schema, updater format or client runtime host ABI (`3`) changes. The removed setting is hashed by codegen into `FO_COMPATIBILITY_VERSION`, so clients, servers and resources built before and after this change reject each other; deploy matching binaries and resources together.
+- Acceptance: a configuration that still assigns `Render.ModelDirectDraw` fails at settings load, before gameplay; a project without it keeps its results except the intended cuts of standing multihex critters and flattened models; a standing multihex critter is drawn in body strips and a flattened model in ground bands that sort with the standing sprites of their rows. Native unit tests cover the strip geometry, body strips, ground bands, span colors, picking, the settings refusal and model particle posing; a visible client check of a multihex critter and a corpse beside walls and other critters is a separate gate.
+
+## 2026.1.241-dev - 2026-12-21
+
+### Changed
+
+- Revert the ground-band drawing of flattened atlas model sprites published in `2026.1.237-dev` (`93384c8ae1`) for rework: `SpriteManager::DrawSprites` recognized an atlas `ModelSprite` through `ModelSprites.h` and a cast instead of a sprite capability. Such a model is drawn whole again, once, by the band that holds its hex center. The other changes of `2026.1.237-dev` stay. The client sources, tests, documentation and exception-safety rows of this path are again those of `2026.1.236-dev`.
+
+### Migration
+
+- Baseline `a7377f3e63` (`2026.1.240-dev`) to `2026.1.241-dev`. Rebuild clients and Mapper: standing objects no longer cover the parts of a flattened atlas model behind them. `ModelSprite::GetCropColors`, public in `2026.1.237-dev`, is removed; native code outside the Engine that called it draws the model through `FillData`. No script, content, network or saved data changes are required.
+
+## 2026.1.240-dev - 2026-12-21
+
+### Fixed
+
+- Native scripting compiles as a unity build again: `NativeScriptManifest.cpp` and `NativeScriptValues.cpp` each defined a file-local `IsScriptRefType`, which collided once both files joined one unity translation unit (`FO_UNITY_BUILD=ON`, as the project CI builds). The predicate is now the single exported `IsNativeScriptFieldRefType` in `NativeScriptManifest.h`.
+
+### Migration
+
+- No migration: the renamed predicate is internal to the native scripting backend.
+
+## 2026.1.239-dev - 2026-12-21
+
+### Changed
+
+- CI: each `unit-tests-sanitizers` leg of `validate.yml` prints a `[heartbeat]` line every minute with the runner's memory and disk use and the newest unit-test log line. The thread-sanitizer leg has repeatedly lost its runner during the test run with only `The runner has received a shutdown signal`, which discards the file log; the heartbeat keeps the last resource state and test progress in the job log.
+
+### Fixed
+
+- The `map-transition` mechanics recipe lists `script.property.Item.TriggerPolicy` among its manifest symbols (`Examples/MechanicsSandbox/recipes.json`), so `mechanics_recipes.py --check` accepts the page citation of that property again. `Map::VerifyTrigger` is formatted as `format-source` requires.
+
+### Migration
+
+- The sanitizer heartbeat in the Engine's own CI workflow, the recipe manifest symbol and the formatting of `Map::VerifyTrigger` need no project migration.
+
+## 2026.1.238-dev - 2026-12-21
+
+### Added
+
+- Server items can select `TriggerPolicy` (`TriggerPolicyType`) for movement across a trigger. The default `GroupBoundary` keeps connected identical items together. `ItemBoundary` tracks individual items. `EachStep` sends one arrival per step touching a group at the destination, including steps within one mesh.
+
+### Migration
+
+- Rebuild binaries and scripts and rebake resources together. The new server property and enum change generated metadata and advance the compatibility marker from `0 0 98` to `0 0 99`. Existing maps, prototypes and saved items default to `GroupBoundary` without data conversion. Callback signatures and existing entry and exit behavior are unchanged unless a different policy is selected.
+
+## 2026.1.237-dev - 2026-12-20
+
 ### Added
 
 - Optional Native scripting backend under `FO_NATIVE_SCRIPTING` (default `OFF`), a third script backend beside AngelScript and Managed C#, built on the Managed model: project C++20 modules compile into one library per role, which the engine loads and verifies instead of containing the scripts. `Source/Scripting/Native/` holds the C boundary (`Sdk/NativeScriptAbi.h`), the library-side SDK (`Sdk/NativeScriptSdk.h`, standard library only), the manifest, the host, the value codec, the backend (`ScriptSystemBackend::NATIVE_BACKEND_INDEX`) and the loader. Server, Client and Mapper start their library after the other backends; the baker loads its Baker library for the rest of a bake.
@@ -39,8 +216,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
-- Automatic model quality rotates large moving groups separately from one-shot actions at the busiest level. Static attachments without procedural joints now inherit linked world transforms in the same pass that poses their unlinked joints. No changes to assets, settings or saved data are required.
-- Model animation skips the movement blend when both movement tracks are inactive and selects the local transforms directly for a single contributing track. Masks, crossfades and event timing keep their existing meanings.
 - `buildtools.py format-source` applies the `fix_fos_nullable_suffix` repair to `.cs` files as well, so a format pass no longer tears `?` off a nullable C# type; a ternary whose condition is a literal (`null ? a : b`) is left alone.
 - Packaging leaves the `-baker` resource directories out of Server and Client packages.
 - BuildTools configures Web and Android with Ninja Multi-Config on Linux as on Windows, because a statically linked native script library needs C++ modules; the Linux `web-packages` and `android-packages` host features install `ninja-build`. Android configuration names the `clang-scan-deps` of the NDK as `CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS`: CMake would otherwise prefer a versioned host `clang-scan-deps` on `PATH`, which cannot read the precompiled headers of the NDK compiler.
@@ -52,14 +227,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Migration Guard reads the `.cppm` and `.ixx` native script modules of `Metadata` packs as script sources, as `MetadataBaker` does.
 - The Linux `common-packages` host feature installs `ninja-build`, which the native script baker needs whenever the configured generator cannot build C++ modules.
 - Packaging runs `Packaging.CodeSigningHook` on a Windows client native script library before its resource pack seals the bytes, as on the other staged Windows binaries.
+- Managed scripts create a dictionary or a dictionary of lists that the engine hands them through a delegate made once per key and value type, as they already did for lists, instead of a generic type construction and `Activator` on every dictionary property read.
+- An engine build that links a role library compiles its native script modules from the checkout it configures: `CoreLibs` sets `FO_NATIVE_SCRIPT_SOURCE_DIR` to the source directory of the build, so a project that `native-scripts-export` copied from a bake on another host links like one left beside its sources.
 
 ### Fixed
 
+- A flattened 3D model rendered into the sprite atlas now draws in ground bands. Standing objects can cover the parts of the model behind them. Each band retains the lighting of the cropped frame. Direct scene draws and vertical strips of standing items keep their previous behavior.
 - Property serialization and `Properties` read and write one- and two-byte enums by the signedness of their underlying type; a negative value of an `int8` or `int16` enum failed its cast to the unsigned type.
 - The generated entry of a role library names its module context only when the role has modules, so MSVC no longer reports the unused context as warning C4100, which the warnings-as-errors build of the library rejected.
+- `FindScriptFunc` of a native script library finds a script function without a result: the host looked every name up through the registry search that requires a result type, so a `void` signature never matched.
 
 ### Migration
 
+- Rebuild clients and Mapper to pick up the rendering fix. No script, content, network or saved data changes are required. The model sprite uses the existing atlas frame and ground band boundaries.
 - With the backend disabled the script-visible API, Managed ABI, resource schemas and saved data are unchanged. Every main config that initializes all Engine settings, as the shipped examples do, must add `NativeScript.OverrunReportTime`, `NativeScript.CMake`, `NativeScript.ConfigureArgs`, `NativeScript.BuildConfig = RelWithDebInfo`, `NativeScript.GeneratedDir`, `NativeScript.SdkDir = Engine/Source/Scripting/Native/Sdk` and `NativeScript.PrebuiltDir`: the config baker rejects a config that leaves them uninitialized with `Uninitialized server setting NativeScript.CMake`. The generated configs of `ContentShowcase`, `MechanicsSandbox`, `MinimalMultiplayer` and `PackagingMatrix` are regenerated with their `generate_config.py`. The compatibility version now hashes the native ABI version and the new settings group, so rebuild clients and servers together and rebake, as for any compatibility change.
 - `METADATA_FILE_VERSION` is 8 for the `NativeScript` metadata section: rebake every resource set, as an engine refuses an older pack with a rebake verdict.
 - Linux hosts run `prepare-host-workspace` with `common-packages` again: the group changed its version to install `ninja-build`.
@@ -70,30 +250,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Web, iOS and Android clients link their library statically: bake on a desktop host, then configure the client with `FO_NATIVE_SCRIPTS_GENERATED_DIR` pointing at the generated project.
 - Linux hosts that build Web or Android through BuildTools need Ninja. The `web-packages` and `android-packages` groups changed their version, so the next `prepare-host-workspace` run with either feature installs `ninja-build`; BuildTools resets a build directory configured with Unix Makefiles on its own.
 - The `CheckCritterVisibilityHook`, `CheckItemVisibilityHook`, `CheckViewMapCritterVisibilityHook` and `CheckViewMapItemVisibilityHook` engine hooks are removed, and codegen rejects them. Move each rule into `ServerInitHook` as `server->Hooks.SetCritterVisibility(owner, fn)` and its siblings, where `fn` takes the arguments of the old hook without the server, or into a Server native script module as `ctx.Set<Name>Hook(fn)`. A project that relies on all four rules checks `server->Hooks.HasAllVisibilityHooks()` in `ServerInitHook`, since an unowned hook admits everything. Native script libraries rebuild for ABI 12.
-
-
-## Current - 2026-12-20
-
-### Added
-
-- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
-- `Render.ModelAtlasTextures` lets a project load a list of model textures together when the model sprite factory starts. The first mesh texture page then defaults to 2048 × 2048. An empty list keeps the existing on-demand allocation.
-
-### Changed
-
-- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
-- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
-
-### Fixed
-
-- Combined meshes check the available vertex index range after cuts so an oversized result cannot wrap an index.
-- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
-
-### Migration
-
-- Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
-- To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
-- Initialize `Render.ModelQuality = 0` and `Render.ModelSpriteShadows = True` in the main profile for fixed rendering. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.99 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
 
 ## 2026.1.236-dev - 2026-12-20
 

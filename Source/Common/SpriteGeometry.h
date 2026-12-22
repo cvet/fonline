@@ -36,6 +36,14 @@ struct SpriteGeometryAngle
     vector<int32_t> StripHexes {};
 };
 
+// Vertical strips of a picture standing on footprint hexes: Cuts are ascending screen X offsets from the first hex,
+// and Hexes index the footprint hexes, one per strip, the strip lying between its neighbouring cuts
+struct SpriteGeometryStrips
+{
+    vector<int32_t> Cuts {};
+    vector<int32_t> Hexes {};
+};
+
 // Angles are ascending
 struct SpriteGeometry
 {
@@ -66,6 +74,9 @@ struct SpriteGeometryFileEntry
 namespace SpriteGeometryHelper
 {
     auto ComputeAngle(const SpriteGeometryBox& box, int16_t angle, int32_t coverage_percent) -> SpriteGeometryAngle;
+    // Column k spans [k * C, (k + 1) * C) of screen X from the first hex, C being half a hex width, and belongs to the
+    // covering hex nearest to the camera, which is the front edge of the footprint
+    auto ComputeStrips(const_span<ipos32> raw_hexes) -> SpriteGeometryStrips;
     // Index of the connected placement that ComputeAngle keeps: each criterion in turn (largest IoU, largest margin,
     // shortest shift) keeps the candidates near its best value, and candidate order breaks the final tie
     auto SelectPlacement(const SpriteGeometryBox& box, int16_t angle, const vector<SpriteGeometryPlacement>& placements) -> size_t;
