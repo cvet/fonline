@@ -22,9 +22,9 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
         guide = self._read(GUIDE_PATH)
 
         self.assertIn("FO_CLIENT_RUNTIME_HOST_ABI_VERSION {3}", runtime_api)
-        self.assertIn("FO_UPDATER_VERSION {5}", common)
+        self.assertIn("FO_UPDATER_VERSION {6}", common)
         self.assertIn("`FO_CLIENT_RUNTIME_HOST_ABI_VERSION = 3`", guide)
-        self.assertIn("`FO_UPDATER_VERSION = 5`", guide)
+        self.assertIn("`FO_UPDATER_VERSION = 6`", guide)
         for result in ("Shutdown", "ReloadRequested", "FatalError"):
             self.assertIn(result, runtime_api)
             self.assertIn(f"`{result}`", guide)
@@ -67,14 +67,14 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
 
         signatures = (
             "void ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size);",
-            "auto GetUpdateDescriptor(string_view binary_target_name) const -> const_span<uint8_t>;",
+            "auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0) -> shared_ptr<const vector<uint8_t>>;",
         )
         for signature in signatures:
             self.assertIn(signature, header)
             self.assertIn(signature, guide)
 
         self.assertIn("auto start_offset {in_buf->Read<uint64_t>()};", backend)
-        self.assertIn("update_file.File.read_at(start_offset, disk_update_data)", backend)
+        self.assertIn("ReadUpdateFileData(*update_file, start_offset, disk_update_data)", backend)
         self.assertIn("uint64_t requested_size {in_buf->Read<uint64_t>()};", backend)
         self.assertIn("uint64_t expected_hash {in_buf->Read<uint64_t>()};", backend)
         self.assertIn("start_offset: uint64", guide)
@@ -144,7 +144,7 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
         )
         for contract in (
             "`FO_CLIENT_RUNTIME_HOST_ABI_VERSION = 3`",
-            "`FO_UPDATER_VERSION = 5`",
+            "`FO_UPDATER_VERSION = 6`",
             "`PromoteStagedReloadForRestart`",
             "`ResourcePairVerifier`",
             "`const_span<uint8_t>`",

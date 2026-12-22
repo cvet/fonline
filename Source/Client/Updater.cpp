@@ -52,6 +52,7 @@ static auto MakeVerifiedIdentityKey(string_view path) -> string;
 static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view;
 static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) noexcept;
 static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeader& advertised) -> bool;
+static auto RetireSupersededResourcePatch(string_view base_path) -> bool;
 
 extern void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings);
 
@@ -361,6 +362,17 @@ void Updater::Abort(UpdaterResult result, string_view text)
     _conn.Disconnect();
 
     _tempFile.close();
+
+    if (_fastUpdateClient) {
+        _fastUpdateClient->Cleanup();
+        _fastUpdateClient.reset();
+    }
+
+    if (_externalUpdate) {
+        _externalUpdate->Cancel();
+        _externalUpdate.reset();
+    }
+
     _patchWriter.reset();
     _verifications.clear();
     _directoryLock.reset();
@@ -521,16 +533,6 @@ void Updater::FinishPackVerification(const PackVerification& verification)
 
     if (verification.PatchIdentity.has_value()) {
         RecordVerifiedIdentity(verification.PatchPath, verification.PatchIdentity.value());
-    }
-
-    if (_fastUpdateClient) {
-        _fastUpdateClient->Cleanup();
-        _fastUpdateClient.reset();
-    }
-
-    if (_externalUpdate) {
-        _externalUpdate->Cancel();
-        _externalUpdate.reset();
     }
 }
 
@@ -1008,10 +1010,21 @@ void Updater::GetNextFile()
                     }
 
                     logging::write("Client updater: promoted existing temp file to {}, binary {}", final_path, next_update_file.IsClientBinary ? "yes" : "no");
+
                     if (!TryPromoteStagedBinary(next_update_file, final_path)) {
                         Abort(UpdaterResult::Failed, StrFilesystemError);
                         return;
                     }
+
+                    if (!next_update_file.IsClientBinary) {
+                        if (!RetireSupersededResourcePatch(final_path)) {
+                            Abort(UpdaterResult::Failed, StrFilesystemError);
+                            return;
+                        }
+
+                        RecordVerifiedBase(final_path);
+                    }
+
                     _filesToUpdate.erase(_filesToUpdate.begin());
                     GetNextFile();
                     return;
@@ -1513,6 +1526,8 @@ void Updater::Net_OnInitData()
         _filesToUpdate.emplace_back(std::move(update_file));
     }
 
+    RemoveStaleTempPacks();
+
     if (!_filesToUpdate.empty()) {
         logging::write("Client updater: {} files need update in {} mode", _filesToUpdate.size(), _binariesMode ? "binaries" : "resources");
         GetNextFile();
@@ -1658,9 +1673,19 @@ auto Updater::FinalizeCurrentFile() -> FinalizeResult
     }
 
     logging::write("Client updater: promoted downloaded file to {}, binary {}", final_path, update_file.IsClientBinary ? "yes" : "no");
+
     if (!TryPromoteStagedBinary(update_file, final_path)) {
         return FinalizeResult::FileSystemFailure;
     }
+
+    if (!update_file.IsClientBinary) {
+        if (!RetireSupersededResourcePatch(final_path)) {
+            return FinalizeResult::FileSystemFailure;
+        }
+
+        RecordVerifiedBase(final_path);
+    }
+
     _filesToUpdate.erase(_filesToUpdate.begin());
     return FinalizeResult::Succeeded;
 }
@@ -1998,37 +2023,6 @@ void Updater::RemoveStaleTempPacks() const
         logging::write("Client updater: removing stale temp pack {}", stale_path);
         (void)fs::remove_file(stale_path);
     }
-}
-
-auto Updater::IsDownloadedFileHashMatch(string_view file_path, const UpdateFile& update_file) -> bool
-{
-    FO_TRACE_ZONE(FileSystem);
-
-    if (IsResourcePackName(update_file.Name)) {
-        auto local_size {fs::file_size(file_path)};
-
-        if (!local_size || *local_size != update_file.Size || !VerifyResourcePackFile(file_path, update_file.Hash)) {
-            return false;
-        }
-
-        try {
-            ResourcePackSource resource {file_path};
-            return resource.GetContentHash() == update_file.PackHeader.ContentHash;
-        }
-        catch (const std::exception& ex) {
-            logging::write(logging::type::warning, "Client updater: invalid downloaded resource catalog {}, {}", file_path, ex.what());
-            return false;
-        }
-    }
-
-    auto local_size {fs::file_size(file_path)};
-
-    if (!local_size || *local_size != update_file.Size) {
-        return false;
-    }
-
-    auto local_hash {fs::hash_file(file_path)};
-    return local_hash.has_value() && *local_hash == update_file.Hash;
 }
 
 auto Updater::IsResourcePackName(string_view file_name) noexcept -> bool
@@ -2491,6 +2485,26 @@ static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeade
     fs::disk_read_file file {temp_path};
     vector<uint8_t> prefix {vector<uint8_t>(numeric_cast<size_t>(std::min<uint64_t>(file.get_size(), expected.size())))};
     return file && file.read_at(0, prefix) && std::equal(prefix.begin(), prefix.end(), expected.begin());
+}
+
+static auto RetireSupersededResourcePatch(string_view base_path) -> bool
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    // A full pack replaces the base the old patch was built against, so that patch must be gone durably before
+    // the new base is recorded as verified, otherwise the next mount layers it over the wrong base
+    string superseded_patch {GetResourcePatchPath(base_path)};
+
+    if (fs::exists(superseded_patch) && !fs::remove_file(superseded_patch)) {
+        logging::write(logging::type::warning, "Client updater: can't remove superseded resource patch {}", superseded_patch);
+        return false;
+    }
+    if (!fs::sync_parent(base_path)) {
+        logging::write(logging::type::warning, "Client updater: can't persist removal of superseded resource patch {}", superseded_patch);
+        return false;
+    }
+
+    return true;
 }
 
 FO_END_NAMESPACE

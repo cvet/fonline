@@ -72,10 +72,10 @@ class DocumentationNativeExtensionTests(unittest.TestCase):
         self.assertEqual(model["scope"]["stability"], "experimental")
         self.assertEqual(model["summary"], {
             "role_count": 6,
-            "hook_count": 10,
+            "hook_count": 11,
             "binding_rule_count": 6,
-            "compatibility_hashed_hook_count": 9,
-            "hooks_by_role": {"BAKER": 1, "CLIENT": 1, "COMMON": 3, "SERVER": 5},
+            "compatibility_hashed_hook_count": 10,
+            "hooks_by_role": {"BAKER": 1, "CLIENT": 2, "COMMON": 3, "SERVER": 5},
         })
         self.assertEqual([role["name"] for role in model["roles"]], ["COMMON", "SERVER", "CLIENT", "MAPPER", "BAKER", "TESTS"])
         roles = {role["name"]: role for role in model["roles"]}

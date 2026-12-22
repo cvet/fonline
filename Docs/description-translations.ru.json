@@ -18575,6 +18575,14 @@
           "source_sha256": "1e4ed6eea885aac480ee4d56a2e77f541f888bf16f691f1278d661976de624db",
           "translation": "Инициализирует принадлежащие проекту серверные сервисы и пользовательские данные движка."
         },
+        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/default_behavior": {
+          "source_sha256": "30c14e9f615944cf6f4190ecd18879bcc76fdbf444111847f0740b1eab9b76ac",
+          "translation": "Не регистрирует внешние транспорты обновления контента; updater использует только доставку движка."
+        },
+        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/description": {
+          "source_sha256": "1fcb6b9e1c7fbfb3c7d5fb57b1092502ef217b0698fe70c43301e6283236bcef",
+          "translation": "Регистрирует проектные внешние транспорты обновления контента для каждого экземпляра updater."
+        },
         "/hooks/@id=native-extension.hook.SetupBakersHook/default_behavior": {
           "source_sha256": "4c53dc7581dcb6dd08df42ee3ed32c41564e56559b6f0e7f1f27359296312a19",
           "translation": "Не регистрирует проектные запекатели."

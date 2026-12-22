@@ -16,7 +16,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
-- Add signed content-update manifests, external artifact sources and their server script API, an extensible transport hook, UDP fast downloads, SHA-256 integrity checks with resumable transfers, and incremental `.fores` resource patches. See the [client updater](../../ClientUpdater.md) contract.
+- Add signed content-update manifests, external artifact sources and their server script API, an extensible transport hook, UDP fast downloads, SHA-256 integrity checks with resumable transfers, and incremental `.fores` resource patches. See the [client updater](../explanation/runtime/client-updater.md) contract.
 
 ### Migration
 

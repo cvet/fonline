@@ -227,6 +227,23 @@
       "description": "Adjust per-client startup settings, including embedded multi-client instances."
     },
     {
+      "id": "native-extension.hook.SetupContentUpdateTransportsHook",
+      "name": "SetupContentUpdateTransportsHook",
+      "role": "CLIENT",
+      "signature": "void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings)",
+      "call_sites": [
+        "Source/Client/Updater.cpp"
+      ],
+      "stub_declarations": [
+        "class ContentUpdateTransportRegistry;",
+        "struct GlobalSettings;"
+      ],
+      "stub_definition": "void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&) { /* Stub */ }",
+      "default_behavior": "Register no external content update transports; the updater uses engine delivery only.",
+      "compatibility_hashed": true,
+      "description": "Register project-owned external content update transports for each updater instance."
+    },
+    {
       "id": "native-extension.hook.SetupBakersHook",
       "name": "SetupBakersHook",
       "role": "BAKER",
@@ -359,15 +376,15 @@
   ],
   "summary": {
     "role_count": 6,
-    "hook_count": 10,
+    "hook_count": 11,
     "binding_rule_count": 6,
-    "compatibility_hashed_hook_count": 9,
+    "compatibility_hashed_hook_count": 10,
     "hooks_by_role": {
       "BAKER": 1,
-      "CLIENT": 1,
+      "CLIENT": 2,
       "COMMON": 3,
       "SERVER": 5
     }
   },
-  "contract_digest": "c33b2496092e63c15c18e3c22e1874417290c93bff974d30736e8d42896d0229"
+  "contract_digest": "a5205a041f3420b226eb1f1c1dfc6686a0ccaccaae14948ba3f9d3cb2ad32f41"
 }

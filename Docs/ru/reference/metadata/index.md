@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"028e6884a065e05b5e4a26ea60599f7e566350e0e245ca6418e4eec976c732ec"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"98f822908f59a2b4d90a86c6770c1e73e35cdf9928aa587aa443da2e7743c2ef"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -883,6 +883,7 @@ Hand-authored declarations находятся в `Source/Common/MetadataRegistra
 - `ServerInitHook(ServerEngine*)`
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
+- `SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&)`
 - `SetupBakersHook(...)`
 - `CheckCritterVisibilityHook(...)`
 - `CheckItemVisibilityHook(...)`

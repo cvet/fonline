@@ -105,6 +105,16 @@ auto ParseResourcePackHeader(const_span<uint8_t> data, ResourcePackHeader& heade
     return data.size() == RESOURCE_PACK_HEADER_SIZE && ParseHeaderBytes(data, header);
 }
 
+static auto IsResourcePackLayoutValid(const ResourcePackHeader& header, uint64_t pack_size) noexcept -> bool
+{
+    return header.DataOffset == RESOURCE_PACK_HEADER_SIZE && header.DataSize <= pack_size - RESOURCE_PACK_HEADER_SIZE && header.IndexOffset == header.DataOffset + header.DataSize && header.IndexOffset <= pack_size && header.IndexStoredSize == pack_size - header.IndexOffset;
+}
+
+auto ParseResourcePackHeader(const_span<uint8_t> data, uint64_t pack_size, ResourcePackHeader& header) noexcept -> bool
+{
+    return pack_size >= RESOURCE_PACK_HEADER_SIZE && ParseResourcePackHeader(data, header) && IsResourcePackLayoutValid(header, pack_size);
+}
+
 auto ResolveResourcePackPath(const vector<string>& directories, string_view name) -> string
 {
     FO_VERIFY_AND_THROW(!directories.empty() && IsResourcePathCanonical(name), "Invalid resource pack search", name);
@@ -197,8 +207,7 @@ auto ReadResourcePackHeader(const fs::disk_read_file& file, ResourcePackHeader& 
         return false;
     }
 
-    uint64_t size {file.get_size()};
-    return ParseHeaderBytes(buf, header) && header.DataOffset == RESOURCE_PACK_HEADER_SIZE && header.DataSize <= size - RESOURCE_PACK_HEADER_SIZE && header.IndexOffset == header.DataOffset + header.DataSize && header.IndexOffset <= size && header.IndexStoredSize == size - header.IndexOffset;
+    return ParseHeaderBytes(buf, header) && IsResourcePackLayoutValid(header, file.get_size());
 }
 
 auto VerifyResourcePackFile(string_view path, uint64_t expected_pack_hash) noexcept -> bool

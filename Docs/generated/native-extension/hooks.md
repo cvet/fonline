@@ -41,6 +41,13 @@ Continue with the [canonical reference](../../en/reference/native-extension/hook
 
 Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
 
+<a id="entry-native-extension-hook-setupcontentupdatetransportshook-636657cd42"></a>
+- [`entry-native-extension-hook-setupcontentupdatetransportshook-636657cd42`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-setupcontentupdatetransportshook-636657cd42)
+
+## `SetupContentUpdateTransportsHook`
+
+Continue with the [canonical reference](../../en/reference/native-extension/hooks.md).
+
 <a id="entry-native-extension-hook-setupbakershook-a30d9e9944"></a>
 - [`entry-native-extension-hook-setupbakershook-a30d9e9944`](../../en/reference/native-extension/hooks.md#entry-native-extension-hook-setupbakershook-a30d9e9944)
 

@@ -763,8 +763,11 @@ void UpdaterBackend::LoadFromClientResources(const GlobalSettings& settings, str
         }
 
         if (target == UpdateFileTarget::ClientResources) {
+            // The header comes from the bytes this catalog serves, so a pack replaced on disk meanwhile can't pair its hash with the old payload
+            vector<uint8_t> header_bytes {vector<uint8_t>(RESOURCE_PACK_HEADER_SIZE)};
             ResourcePackHeader pack_header {};
-            FO_VERIFY_AND_THROW(ReadResourcePackHeader(disk_path, pack_header), "Client update resource header is invalid", disk_path);
+            bool header_valid {ReadUpdateFileData(data, 0, header_bytes) && ParseResourcePackHeader(header_bytes, data.Size, pack_header)};
+            FO_VERIFY_AND_THROW(header_valid, "Client update resource header is invalid", disk_path);
             data.Hash = pack_header.PackHash;
             data.PackHeader = pack_header;
         }

@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"f1b018e55ddb9d2b020cad955ff1d7c3b5af95d9bc50a2289dd7ce22da5b7349"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"c88039b8b24b113b08a207502404affeaa9b17d404bb6e0e5dcdc003c85f6cf6"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -44,8 +44,8 @@ Android дополнительно использует `FO_BUILD_LIBRARY` дл�
 ## Статус контракта
 
 Страница является основанным на исходном коде объяснением текущего поведения
-host/runtime и updater. Версия C ABI и поколение сетевого протокола - явные
-контракты совместимости. Настройки, сгенерированные package metadata и
+host/runtime и updater. Версия C ABI, поколение сетевого протокола и версии
+манифеста, подписанного descriptor и UDP-датаграммы - явные контракты совместимости. Настройки, сгенерированные package metadata и
 документированные параметры командной строки сохраняют стабильность, указанную
 в их владеющих справочниках. Native-классы, helper-функции, формат cache key и
 реализация staging являются внутренними деталями движка, если
@@ -58,13 +58,15 @@ host/runtime и updater. Версия C ABI и поколение сетевог
 Клиентский updater обслуживается авторитетным сервером. При запуске packaged
 server `ServerEngine` создаёт `UpdaterBackend` из `Source/Server/UpdaterBackend.*`.
 Backend сканирует клиентские resource packs и native runtime, строит descriptor
-для каждой целевой платформы и отвечает на запросы частей файла сообщениями
-`NetMessage::UpdateFileData`.
+для каждой целевой платформы (подписанный, если это настроено), отвечает на запросы
+частей файла сообщениями `NetMessage::UpdateFileData`, отдаёт chunks необязательному
+собственному UDP-зеркалу (`UpdaterFastServer`) и хранит внешние источники, которые
+серверные скрипты публикуют для артефактов каталога.
 
 Граница владения намеренная:
 
 - [Серверная среда выполнения](server.md) описывает размещение `UpdaterBackend`, запуск сервера и обработку соединений;
-- эта страница описывает ABI host/runtime, staging, переход через restart, проверки совместимости и наблюдаемый клиентом протокол updater.
+- эта страница описывает ABI host/runtime, staging, promotion и переход через restart, проверки совместимости и наблюдаемый клиентом протокол updater.
 
 Детали протокола и host/runtime остаются здесь, а серверный lifecycle и владение
 менеджерами - в разделе о серверной среде выполнения.
@@ -77,27 +79,42 @@ Backend сканирует клиентские resource packs и native runtime
 - `Source/Client/ClientRuntimeApi.cpp`
 - `Source/Client/Updater.h`
 - `Source/Client/Updater.cpp`
+- `Source/Client/UpdaterFastClient.h`
+- `Source/Client/UpdaterFastClient.cpp`
+- `Source/Client/ContentUpdateTransport.h`
+- `Source/Client/ContentUpdateTransport.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Frontend/ApplicationInit.cpp`
 - `Source/Server/UpdaterBackend.h`
 - `Source/Server/UpdaterBackend.cpp`
+- `Source/Server/UpdaterFastServer.h`
+- `Source/Server/UpdaterFastServer.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Server/Player.h`
 - `Source/Server/Player.cpp`
 - `Source/Server/ServerConnection.h`
 - `Source/Server/ServerConnection.cpp`
 - `Source/Common/Common.h`
+- `Source/Common/ContentUpdater.h`
+- `Source/Common/ContentUpdater.cpp`
 - `Source/Common/Settings.inc`
+- `Source/Scripting/ServerGlobalScriptMethods.cpp`
 - `Source/Essentials/DiskFileSystem.h`
 - `Source/Essentials/DiskFileSystem.cpp`
 - `Source/Essentials/Platform.h`
 - `Source/Essentials/Platform.cpp`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/helpers/Build.cmake`
+- `BuildTools/codegen.py`
 - `BuildTools/package.py`
 - `BuildTools/msicreator/createmsi.py`
 - `BuildTools/tests/test_package_resource_pack.py`
 - `BuildTools/tests/test_package_zip_helpers.py`
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
+- `Source/Tests/Test_ClientUpdater.cpp`
+- `Source/Tests/Test_ContentUpdater.cpp`
+- `Source/Tests/Test_ContentUpdateTransport.cpp`
+- `Source/Tests/Test_UpdaterBackend.cpp`
 - `Source/Tests/Test_DiskFileSystem.cpp`
 - `Source/Tests/Test_Platform.cpp`
 - `Source/Tests/Test_Settings.cpp`
@@ -155,7 +172,7 @@ No sibling DLL / LoadModule fails, or ForceEmbeddedRuntime is set:    ─── 
 Restart step (taken on either Case after ReloadRequested) — PromoteStagedReloadForRestart:
     The runtime already asked the user to restart (ShowUpdaterRestartRequired). The host runs
     ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
-    when a staged file exists (atomic .bak rollback). For an installed client it then persists that
+    when a staged file exists (atomic .fobackup rollback). For an installed client it then persists that
     absolute runtime path in the per-user bootstrap selector and EXITS. The update is applied on the
     next launch, which resolves the selector before settings and loads the promoted runtime as its
     single InitApp. The update is not applied in-process. See "Self-update applies on the next launch"
@@ -227,14 +244,17 @@ Runtime возвращает `ReloadRequested`, а
 Политика restart защищает не только SDL. Два engine-модуля в одном процессе имеют
 отдельные allocator, global data, logging и singleton state. Повторная
 инициализация runtime по тому же пути оставляла бы ссылки и thread-local state от
-выгруженного модуля. ABI 3 и updater generation 2 отвергают старые host, которые
-могли попытаться сделать in-process reload; для них нужен новый полный пакет.
+выгруженного модуля. ABI 3 и updater generation 2 начали отвергать старые host, которые
+могли попытаться сделать in-process reload, и последующие поколения сохраняют этот
+запрет; для таких host нужен новый полный пакет.
 
 Для установленного клиента после promotion host проверяет, что путь абсолютный,
 basename совпадает с runtime, отсутствуют newline/NUL, а live или staging файл
 существует. Затем selector записывается через временный файл и rename. При
 следующем старте selector читается до settings. Некорректный selector не блокирует
-запуск, а возвращает клиента к runtime из install directory.
+запуск, а возвращает клиента к runtime из install directory. Selector - это файл
+`<runtime><ext>.path` в writable root (`Common.UserWritablePath`); portable-клиент
+без writable root его не использует.
 
 ## Интерфейс командной строки host
 
@@ -276,6 +296,10 @@ updater пытается немедленно заменить live-файл; е
 не staging. Rename выполняется через `MakeClientRuntimeStagingPath`, после чего
 host выходит и только новый процесс вызывает `LoadModule`.
 
+**Авторизация staged runtime.** Если задана `Network.UpdateManifestSignatureRequired`, а staged-файл является самим runtime, updater до попытки promotion записывает рядом точную копию проверенного [подписанного descriptor](#подписанный-конверт-descriptor) как `<live>-staging.auth` (`MakeClientRuntimeAuthorizationPath`). Если запись не удалась, staged-файл удаляется и обновление завершается ошибкой; успешная немедленная замена удаляет sidecar. Promotion, отложенный до host, защищён trust root, заданным при компиляции host. Host, собранный с `FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED=1`, читает sidecar и доверяет перечисленным через запятую записям `key-id:public-key-hex` из `FO_UPDATE_MANIFEST_TRUSTED_PUBLIC_KEYS` (хотя бы одной, без повторяющихся id) с нижней границей `FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE`. Ключи `FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS` добавляются, только если host не packaged или собран с `FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS=1`; этот переключатель нужен для публичного тестового ключа в packaged-тестах без секретов и в release-сборках должен оставаться выключенным. Затем `VerifyContentUpdateStagedBinaryAuthorization` требует, чтобы конверт называл точный binary target host и содержал запись `ClientBinaries`, имя которой совпадает с локальным или packaged именем файла runtime, а размер и SHA-256 - со staged-файлом.
+
+При отказе host пишет `Client runtime host: staged DLL authorization rejected for <path>`, удаляет staged DLL, её sidecar `.auth` и staged-компаньоны `.pdb` и продолжает работу с доверенным live runtime; неудачным promotion считается только неудачное удаление. Host удаляет `.auth` после успешного promotion или когда staged-файла нет. Он проверяет скомпилированный минимум, а не сохранённое состояние защиты от отката, потому что выполняется раньше заменяемых settings и кода runtime. Engine CMake не определяет эти макросы (проверка выключена, списки ключей пусты). Держите макрос host и настройку runtime согласованными: host, требующий авторизации, отбрасывает каждый staged runtime без sidecar, и следующий запуск скачивает его снова. Замороженный host не сможет получить новые ключи, поэтому при компиляции в него нужно включить все ключи, которым будут доверять его settings.
+
 **Изоляция модуля Linux.** Runtime `.so` должен загружаться через `dlopen`, даже
 когда host экспортирует собственные символы движка через `-rdynamic`. Поэтому
 `AddSharedApplication` в
@@ -299,12 +323,14 @@ stripped client сообщает module offsets, которые
 
 ## Протокол updater
 
-Протокол версионируется константой `FO_UPDATER_VERSION = 5` из
+Протокол версионируется константой `FO_UPDATER_VERSION = 6` из
 [Common.h](../../../../Source/Common/Common.h). Поколение меняется при изменении
 wire format или когда lifecycle старого updater/host больше нельзя безопасно
 продолжать. Эта генерация требует защищённый канал до любого сообщения updater;
-клиент без канала не может обновить себя через него. Он получает единственный открытый ответ рукопожатия старого формата с `updater_outdated` и сообщает игроку о необходимости установить актуальный полный клиент, а не о недоступности сервера. Другой трафик updater не обходит защищённый канал. Игровая
+клиент без канала не может обновить себя через него. Он получает единственный открытый ответ рукопожатия старого формата с `updater_outdated` и сообщает игроку о необходимости установить актуальный полный клиент, а не о недоступности сервера. Все сообщения между updater и игровым сервером идут внутри защищённого канала. Байты файлов вне канала получают два необязательных ускорителя: [быстрое UDP-зеркало](#быстрая-передача-по-udp) и [внешние транспорты распространения](#внешние-транспорты-распространения). Им не доверяют: клиент принимает их байты только после сверки с hashes descriptor, полученного по каналу. Игровая
 `Settings.CompatibilityVersion` независима. Это дайджест разобранных объявлений codegen (`FO_COMPATIBILITY_VERSION`), поэтому она меняется при изменении этих объявлений, а не с каждой сборкой.
+
+Форматы descriptor имеют собственные версии в [ContentUpdater.h](../../../../Source/Common/ContentUpdater.h): манифест - `ContentUpdateManifestVersion = 5` (`FUPD`), подписанный конверт - `ContentUpdateSignedDescriptorVersion = 1` (`FUSG`), UDP-датаграмма - `ContentUpdateDatagramVersion = 2` (`UUPD`). Клиент отвергает любую другую версию как невалидный descriptor или датаграмму, поэтому меняйте их вместе с поколением updater: тогда старый клиент получит `updater_outdated`, а не descriptor, который он не может разобрать.
 
 ### Handshake
 
@@ -319,7 +345,7 @@ wire format или когда lifecycle старого updater/host больше
 | server → client | `metadata_outdated` | `bool` | client resources запечены из другой ревизии |
 | server → client | `MetadataVersion` | `string` | версия metadata, которую сейчас использует server |
 
-Всё рукопожатие и обновление проходят внутри аутентифицированного [защищённого канала](../authority-and-networking/#защищённый-канал). Поколение 5 объединяет его с descriptor пакетов `.fores` и запросами ограниченных диапазонов. Клиенты поколений 3 и 4 не могут безопасно интерпретировать обе части и должны получить новый полный пакет. После установления канала `updater_outdated == true` фатален для соединения; `compatibility_outdated == true` блокирует игру, но updater ещё может доставить ресурсы и native module.
+Всё рукопожатие и обновление проходят внутри аутентифицированного [защищённого канала](../authority-and-networking/#защищённый-канал). Поколение 6 передаёт манифест версии 5, при необходимости внутри подписанного конверта, с SHA-256 каждого файла, внешними источниками и их report tickets и таблицами chunks для быстрой передачи, вместе с заголовками пакетов `.fores` и запросами ограниченных диапазонов из поколения 5. Старые поколения не могут интерпретировать такой descriptor; несовместимый клиент должен получить новый полный пакет. После установления канала `updater_outdated == true` фатален для соединения; `compatibility_outdated == true` блокирует игру, но updater ещё может доставить ресурсы и native module.
 
 `metadata_outdated == true` означает, что binaries совпадают, а baked data — нет.
 Server и client обязаны использовать metadata из одной bake, потому что entity
@@ -349,26 +375,93 @@ hard disconnect без exception stack trace. Ошибки decode после han
 
 ### Начальные данные
 
-`InitData` отправляется один раз после успешного handshake и содержит descriptor
-файлов для текущего binary target, global properties и synchronized time.
+`InitData` отправляется один раз после успешного handshake: длина descriptor (`uint32`), bytes descriptor, global properties и synchronized time. Оба читателя, `Updater::Net_OnInitData` и проверка актуальности игрового клиента `ClientEngine::Net_OnInitData`, отвергают объявленную длину больше `ContentUpdateMaxDescriptorSize` (64 MiB + 256 bytes) или выходящую за пределы полученного сообщения ещё до выделения буфера. Пустой descriptor означает, что сервер ничего не распространяет, как unpackaged dev server: resource pass завершается, а binaries pass сообщает `ServerMissingNativeUpdate`.
 
-Каждая запись descriptor имеет поля:
+При `Network.UpdateManifestSignatureRequired = True` descriptor является [подписанным конвертом](#подписанный-конверт-descriptor) вокруг [манифеста](#формат-манифеста); при значении движка по умолчанию `False` это сам манифест. Updater разбирает и проверяет весь descriptor до обработки любой записи, поэтому повреждённый или недоверенный descriptor ничего не меняет на disk. Ошибка пишет `Invalid content update descriptor: <reason>` и завершает updater с `Failed`. Игровой клиент повторяет проверку, а в packaged-режиме сверяет каждый объявленный resource pack с локальным и для устаревшего выбрасывает `ResourcesOutdatedException`.
+
+Общие gameplay-resource entries входят в descriptor любого target. Записи `UpdateFileTarget::ClientBinaries` добавляются только для `binary_target` из handshake; запись конкретного target заменяет общую запись с тем же target и путём, поэтому платформа может поставлять собственную сборку resource pack. Затем client фильтрует binary entries по basename runtime, полученному из host. Поэтому `<client-host>.exe` выбирает `<client-host>.dll`, а `<alternate-host>.exe` - `<alternate-host>.dll`, даже если CPU/OS target один. Resource entry, заголовок пакета которой противоречит размеру или hash, и любая запись, имя которой нельзя разместить внутри выходного каталога, завершают обновление ошибкой.
+
+### Подписанный конверт descriptor
+
+Конверт (`SignContentUpdateManifestDescriptor` / `VerifyContentUpdateManifestDescriptor`) устроен так:
 
 | Поле | Тип | Значение |
 |------|-----|----------|
-| `name_len` | `int16`, `-1` завершает список | длина client-relative path |
-| `name` | `char[name_len]` | client-relative path |
+| `signature` / `version` | `uint32` / `uint16` | `ContentUpdateSignedDescriptorSignature` (`FUSG`) / `ContentUpdateSignedDescriptorVersion = 1` |
+| `key_id` | `uint32` | ненулевой id, выбирающий один доверенный публичный ключ |
+| `release_sequence` | `uint64` | ненулевой номер выпуска; сравнивается с настроенным минимумом и наибольшим локально принятым выпуском |
+| `binary_target` | `uint16` длина + bytes | target из handshake, например `Windows-win64`, не длиннее 64 bytes; пуст только у descriptor без native-файлов |
+| `manifest_size`, `manifest` | `uint32` + bytes | от 1 byte до 64 MiB точных bytes манифеста |
+| `ed25519_signature` | 64 bytes | подпись Ed25519 всех предшествующих bytes |
+
+Проверка идёт в таком порядке: границы размера и заголовок, нулевой или меньший минимума номер выпуска, неизвестный key id, подпись и затем сам манифест. Target конверта должен совпадать с `GetCurrentBinaryUpdateTargetName()` клиента. Единственное исключение - пустой target у манифеста без записей `ClientBinaries`: так сервер подписывает общий descriptor только с ресурсами и отдаёт его target без native payload. Поэтому манифест с native-кодом никогда не совпадает с wildcard, как и авторизация staged runtime.
+
+Сервер читает `ServerNetwork.UpdateManifestSigningKey` как `key-id:public-key-hex:private-seed-hex`, а клиенты читают каждую запись `Network.UpdateManifestTrustedPublicKeys` как `key-id:public-key-hex`. Key id - ненулевое десятичное `uint32`; публичный ключ Ed25519 и private seed - по 64 шестнадцатеричных символа в любом регистре. При обязательной подписи загрузка каталога завершается `UpdaterException`, если signing key отсутствует или повреждён, `ServerNetwork.UpdateManifestReleaseSequence` не положителен, доверенная запись некорректна или повторяет id либо id и публичного ключа signing key нет в доверенном наборе. Клиент считает ошибкой descriptor некорректную или повторяющуюся доверенную запись и неположительный `Network.UpdateManifestMinimumReleaseSequence`.
+
+После проверки updater и игровой клиент записывают выпуск в состояние защиты от отката через `AcceptContentUpdateReleaseSequence`. Состояние хранится в `UpdaterTrust/` под `Common.UserWritablePath` как markers `release-<N>.accepted` с содержимым `FONLINE_CONTENT_UPDATE_TRUST_V1` и номером. Под `acceptance.lock` (эксклюзивное открытие в Windows, `flock` в POSIX) функция находит наибольший корректный marker:
+
+- равный ему выпуск принимается без записи;
+- меньший выпуск отвергается (`Content update release sequence was rolled back or could not be persisted`);
+- больший выпуск публикуется через уникальный pending-файл, flush, атомарный rename и, в POSIX, sync каталога.
+
+Marker, имя которого разбирается, а содержимое нет, переименовывается в `.release-<N>.accepted.corrupt-<pid>-<n>` и игнорируется; нераспознанные имена тоже игнорируются. Ошибка lock, чтения или записи отвергает descriptor, поэтому при нечитаемом состоянии доверия обновление отклоняется. Portable-клиент хранит `UpdaterTrust/` относительно рабочего каталога; новый каталог снова начинает с настроенного минимума.
+
+### Формат манифеста
+
+Манифест (`SerializeContentUpdateManifest` / `DeserializeContentUpdateManifest`) начинается с полей:
+
+| Поле | Тип | Значение |
+|------|-----|----------|
+| `signature` / `version` | `uint32` / `uint16` | `ContentUpdateManifestSignature` (`FUPD`) / `ContentUpdateManifestVersion = 5` |
+| `catalog_generation` | `uint64` | generation серверного каталога; его повторяют отчёты об источниках |
+| `fast_update_enabled` | `uint8` | `0` или `1`; сервер разрешает быструю UDP-передачу для этого descriptor |
+| `self_hosted_server_enabled` | `uint8` | `0` или `1`; справочный флаг собственного зеркала сервера; клиенты используют только список endpoints |
+| `session_id` | `uint32` | ненулевой id сессии быстрой передачи для каталога; различает каталоги и не является секретом |
+| `chunk_size` | `uint32` | размер chunk быстрой передачи; от 1 до 61 440 bytes, если быстрая передача включена |
+| `endpoints` | `uint32` число + `{ uint16 длина + host, uint16 port, int32 priority }` | не больше 64 UDP-зеркал; host не длиннее 255 bytes, port ненулевой |
+| `files` | `uint32` число + записи | не больше 65 536 |
+
+Каждая запись файла:
+
+| Поле | Тип | Значение |
+|------|-----|----------|
+| `file_index` | `uint32` | назначенный сервером индекс, уникальный в манифесте; используется в `GetUpdateFile`, UDP-запросах и отчётах об источниках |
+| `name` | `uint16` длина + bytes | client-relative path от 1 до 1024 bytes |
 | `size` | `uint64` | полный размер файла |
 | `hash` | `uint64` | `PackHash` из заголовка базы `.fores` для ресурсов; FNV-1a всего файла для native payload |
+| `sha256` | 32 bytes | SHA-256 всего файла, окончательная проверка приёмки |
 | `target` | `UpdateFileTarget` (`uint8`) | `ClientResources` или `ClientBinaries` |
-| `file_index` | `uint32` | индекс, назначенный сервером для `GetUpdateFile` |
-| `pack_header_size`, `pack_header` | `uint32`, bytes | 80-байтный заголовок базы версии 2 для ресурса; ноль bytes для native payload |
+| `pack_header` | семь `uint64`, два `uint32`, два `uint16` | заголовок базы `.fores`: `PackHash`, `ContentHash`, диапазоны каталога и данных, codec, число записей и версия; нули для native payload |
+| `chunk_hashes` | `uint32` число + значения `uint64` | FNV-1a каждого chunk быстрой передачи; ровно по одному на chunk при включённой быстрой передаче, иначе пусто; не больше 4 194 304 |
+| `sources` | `uint32` число + записи | не больше 16 [внешних источников](#внешние-транспорты-распространения) |
 
-Общие gameplay-resource entries входят в descriptor любого target. Записи
-`UpdateFileTarget::ClientBinaries` добавляются только для `binary_target` из
-handshake. Затем client фильтрует binary entries по basename runtime, полученному
-из host. Поэтому `<client-host>.exe` выбирает `<client-host>.dll`, а
-`<alternate-host>.exe` - `<alternate-host>.dll`, даже если CPU/OS target один.
+Источник содержит `provider`, `source_key`, `transport` и `locator` как `uint16` длина + bytes, затем `int32` priority, `int64` expiry и 16-байтный report token. Идентификаторы состоят из 1-64 символов `[A-Za-z0-9._-]` и начинаются с буквы или цифры. Locator - непрозрачная строка от 1 byte до 8 KiB без управляющих символов. Expiry - неотрицательное значение `Game.SynchronizedTime` в миллисекундах; ноль означает отсутствие срока. Пара `(provider, source_key)` уникальна в пределах файла, а сериализованные источники одного файла занимают не больше 64 KiB. Provider `fonline` в любом регистре и с любым суффиксом `fonline.` зарезервирован за доставкой движка. Источники хранятся в каноническом порядке: по убыванию priority, затем по provider, key, transport, locator и expiry.
+
+Строки не могут быть пустыми, флаги принимают только `0` или `1`, targets должны быть известны. Имена файлов должны быть относительными нормализованными путями: без начального разделителя, обратной косой черты и двоеточия, без пустых компонентов, `.` и `..`. Лишние bytes в конце отвергаются. Сервер применяет те же проверки при сериализации манифеста, поэтому нарушение срывает построение каталога. При включённой быстрой передаче таблицы chunks занимают 8 bytes на chunk: при размере chunk по умолчанию 1 KiB файл больше 4 GiB или примерно 8 GiB файлов в одном descriptor превышают лимиты и срывают построение каталога. Больший `Network.FastUpdateChunkSize` пропорционально поднимает оба лимита.
+
+### Внешние транспорты распространения
+
+Внешняя доставка - слой ускорения, а не замена игрового канала. Серверные скрипты прикрепляют готовый источник к артефакту текущего каталога (см. [backend](#серверная-сторона-updaterbackend)); до этого манифесты не содержат источников, и клиенты используют прежние маршруты. Регистрация, обновление, удаление или истечение источника, как и сбой provider, никогда не убирают артефакт из `GetUpdateFile`.
+
+Для каждого файла updater пробует по порядку:
+
+1. внешние источники манифеста по priority;
+2. [быстрый UDP-путь](#быстрая-передача-по-udp), если он применим и надёжной частичной загрузки нет;
+3. игровой канал: маршрут каталога и диапазонов `.fores`, если локальная база читается, иначе весь файл через `GetUpdateFile`.
+
+Внешний или быстрый маршрут скачивает весь артефакт, даже если маршрут диапазонов передал бы меньше.
+
+Клиентские gameplay-скрипты не могут реализовать транспорт: updater работает до `ClientEngine` и до того, как ресурсы с этими скриптами станут актуальны. Вместо этого проект реализует native engine hook `SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&)`; без объявления `///@ EngineHook` codegen создаёт пустую заглушку. Каждый экземпляр `Updater` владеет своим реестром и вызывает hook из конструктора, поэтому встроенные клиенты и параллельные экземпляры движка изолированы. Если hook выбрасывает исключение, сессия остаётся без внешних транспортов (`External updater transports are unavailable for this session: setup failure`).
+
+`ContentUpdateTransportRegistry::Register` отвергает пустое имя, пустую factory и повторное имя. Factory получает `ContentUpdateTransportRequest` с источником, описанием файла и путём кандидата. Она возвращает `ContentUpdateTransportDownload`, который updater ведёт через `Process`, опрашивает через `GetStatus` (`InProgress`, `Succeeded`, `Failed`) и `GetDownloadedBytes` и останавливает через `Cancel`. Детали протокола, например HTTPS ranges, redirects или реализация torrent, принадлежат транспорту; движок оставляет за собой порядок источников, окончательную проверку целостности, promotion и fallback.
+
+Updater пропускает источник, если его provider или transport уже отказал в этой сессии либо его expiry ненулевой и не позже synchronized time. Имя транспорта без зарегистрированной factory пропускается до конца сессии (`External updater skipped unsupported transport ...`). Factory, выбросившая исключение, отключает свой provider на сессию, а factory, вернувшая null, отказывается только от этого источника. Транспорт пишет только в выбранный движком файл-кандидат `~<name>.__external.<source_index>` рядом с надёжным temp-файлом `~<name>` и не может продвинуть файл.
+
+При `Succeeded` updater проверяет точный размер и SHA-256, перемещает кандидата на место `~<name>` (заменяя надёжную частичную загрузку) и завершает файл обычным путём без повторного вычисления SHA-256: FNV или `PackHash`, затем замена ресурса или native staging. Ошибка на этом этапе прерывает обновление. При `Failed`, исключении из `Process` или несовпадении размера либо SHA-256 updater удаляет кандидата и открывает circuit сессии для provider, так что его оставшиеся источники сразу пропускаются для этого и следующих файлов. Затем выбор продолжается со следующего кандидата. Логи (`External updater started/completed/failed for '<file>' from provider '<p>' source '<k>'`) никогда не содержат locator, в котором могут быть подписанные query-данные.
+
+После проверенного успеха или окончательной ошибки клиент отправляет `NetMessage::ReportUpdateSource`: `catalog_generation` (`uint64`), индекс файла (`int32`), 16-байтный report token источника и результат `uint8` (`Success`, `TransportFailure` или `IntegrityFailure`). Locator, текст provider, текст ошибки и локальные пути не передаются, а при нулевом generation или пустом token отчёт не отправляется вовсе. Сервер персонализирует tokens для каждого соединения. Каждый handshake updater начинает ненулевую feedback session, а каждый token - это HMAC-SHA-256, усечённый до 16 bytes, от id сессии, catalog generation, id файла и всех полей источника на случайном секрете процесса. Недопустимое значение результата разрывает соединение с `UpdaterError`. Token, уже использованный в этом соединении или сверх 256 запоминаемых соединением, игнорируется. Затем backend требует текущий generation, совпадение пересчитанного token и неистёкший источник.
+
+Отчёты носят **только рекомендательный характер**. При `ServerNetwork.UpdateSourceFeedbackEnabled` сервер ведёт для каждого источника окно с последним результатом не более 256 различных отправителей. Ключом служит remote host, поэтому повторные подключения с одного адреса учитываются один раз. Когда отчитались хотя бы `UpdateSourceFeedbackMinReports` hosts, а доля отказов достигла `UpdateSourceFeedbackFailurePercent`, сервер пишет одно предупреждение за окно (`Content update source '<provider>'/'<key>' file <id> reached <failures>/<total> distinct-client failures; ...`). Он никогда не меняет источники каталога, не фильтрует descriptors и не подавляет provider: каждый клиент уже выполнил локальный fallback, а будущие клиенты продолжают получать источник, пока publisher не удалит или не обновит его либо он не будет удалён по истечении срока.
 
 ### Возобновляемая передача файла
 
@@ -394,16 +487,17 @@ Updater connection участвует и в общем протоколе connec
 Серверная валидация в
 [UpdaterBackend.cpp](../../../../Source/Server/UpdaterBackend.cpp):
 
-- `file_index` вне range приводит к `LogType::Warning` и `HardDisconnect`;
-- `start_offset > file_size` приводит к warning и hard disconnect;
-- `requested_size` за пределами файла или несовпадающий `expected_hash` приводит к hard disconnect;
+- `file_index` вне range или отсутствие каталога приводит к `LogType::Warning` (`Wrong file index ...`) и `HardDisconnect`;
 - `update_file_max_portion_size <= 0` считается ошибкой конфигурации и разрывает соединение;
-- ошибка чтения disk-mode payload также завершает соединение. Disk mode держит открытый позиционный reader именно того artifact, который был объявлен, а memory mode — его bytes; развёртывание заменяет опубликованные файлы, но не переписывает их на месте;
+- `expected_hash`, отличный от объявленного hash, `start_offset > file_size` или `requested_size` за пределами файла приводит к warning (`Wrong update file offset ...`) и hard disconnect;
+- ошибка чтения disk-mode payload также завершает соединение. Disk mode читает закрытую копию из снимка каталога, поэтому pack, заменённый под работающим сервером, не может попасть к клиенту под hash, объявленным для прежнего;
 - `UpdateFileData`, который превысил бы фиксированный pre-login output ceiling, приводит к warning и `HardDisconnect` с `UpdaterError`.
 
-Для native files updater сохраняет загрузку во временном файле, проверяет потоковый FNV-1a hash и только затем заменяет live-файл. Для `.fores` он сравнивает логический `ContentHash` выбранной пары base/patch с descriptor, получает актуальный каталог, повторно использует локальные ресурсы по hash и размеру и скачивает лишь отсутствующие закодированные bytes. Append публикует полный каталог и footer после проверки payload; прерванный хвост может возобновить уже проверенные payload. Если итоговый patch достигнет размера полного pack или превысит его, либо base отсутствует или негодна, скачивается и проверяется полная замена. См. [формат пакетов ресурсов](../../../ResourcePackFormat.md).
+Загрузки целых файлов, то есть native files и полные замены resource packs, пишутся во временный файл `~<name>` в выходном каталоге. После завершения updater проверяет объявленный hash (FNV-1a всего файла или физический `PackHash` пакета) и SHA-256 и только затем продвигает файл. Завершённая загрузка по игровому каналу, не прошедшая любую из проверок, удаляется и запрашивается ещё раз с нулевого offset; повторное несовпадение прерывает обновление, а не зацикливает его. Перед выбором маршрута для файла updater удаляет устаревшие sidecar-файлы `~<name>.__external.*` и `~<name>.__fastupd.*` и старые частичные загрузки с digest в имени `~<name>.__sha256.*`. Полный temp-файл, прошедший обе проверки, продвигается без загрузки, а частичный temp `.fores`, префикс которого не совпадает с объявленным заголовком базы, удаляется, а не докачивается.
 
-До подключения updater по частям проверяет каждую локальную пару, не доказанную для текущей file identity: физический `PackHash` базы и hashes payload в зафиксированном patch. `ResourcePairVerifier` ограничивает объём работы за шаг, чтобы экран продолжал обновляться. Cache хранит path, size, mtime и identity пары; изменившийся файл проверяется снова. Повреждённая база заменяется полной загрузкой, повреждённый patch payload скачивается повторно. Отдельный cache `(size, mtime, hash)` остаётся для native files. После успешной синхронизации пересоздаётся удаляемый `Resources.foindex`; его ошибка не делает авторитетные пары непригодными. Web пропускает постоянный cache и этот этап проверки.
+Для `.fores` updater сравнивает логический `ContentHash` выбранной пары base/patch с descriptor, получает актуальный каталог, повторно использует локальные ресурсы по hash и размеру и скачивает лишь отсутствующие закодированные bytes. Append публикует полный каталог и footer после проверки payload; прерванный хвост может возобновить уже проверенные payload. Если итоговый patch достигнет размера полного pack или превысит его, либо base отсутствует или негодна, скачивается и проверяется полная замена. См. [формат пакетов ресурсов](../../../ResourcePackFormat.md).
+
+До подключения updater по частям проверяет каждую локальную пару, не доказанную для текущей file identity: физический `PackHash` базы и hashes payload в зафиксированном patch. `ResourcePairVerifier` ограничивает объём работы за шаг, чтобы экран продолжал обновляться. Cache хранит path, size, mtime и identity пары; изменившийся файл проверяется снова. Повреждённая база заменяется полной загрузкой, повреждённый patch payload скачивается повторно. Отдельный cache `(size, mtime, hash)` с ключом `<basename>-<path-hash>.hash` остаётся для native files. После успешной синхронизации пересоздаётся удаляемый `Resources.foindex`; его ошибка не делает авторитетные пары непригодными. Web пропускает постоянный cache и этот этап проверки.
 
 Backward-compatible fallback отсутствует. Старый протокол с server-side session
 state, file index и portion counter удалён при введении `FO_UPDATER_VERSION`.
@@ -411,38 +505,67 @@ Client и server обязаны использовать одно поколен
 
 Updater держит lock writable resource directory на протяжении всего запуска. Второй клиент с тем же каталогом ждёт и повторяет попытку, не соревнуясь за запись. Под lock восстанавливаются прерванные замены `.fobackup`; полная база продвигается только после проверки physical hash и каталога, а patch удаляется только после успешного продвижения. Append записывает и flush-ит payload и полный каталог до commit footer, поэтому ошибка оставляет прежний commit читаемым. Перед `ResourcesReady` повторно сверяются все объявленные ресурсы, затем — metadata. Packs фиксируются независимо; частичный набор не допускается в игру, но общего atomic switch и rollback всех packs нет. Ошибка обработчика обновления означает `Failed`, даже если вызванный ею disconnect случился при наличии ожидаемых файлов; действительно молчащий сервер ограничен `ClientNetwork.PingTimeout` и даёт `ConnectionFailed`. Сбой транспорта после ответа сервера на рукопожатие, например ошибка отправки UDP посреди скачивания, идёт тем же путём: `ClientConnection` не открывает сессию заново по TCP, потому что новое соединение — это новая серверная сессия, список обновления которой этот updater уже принял. Updater завершается с `ConnectionFailed`, подтверждённые байты временного файла остаются на диске, а следующий запуск докачивает их с обычными проверками докачки.
 
+### Быстрая передача по UDP
+
+Быстрый updater - необязательный ускоритель для целых файлов. Клиент использует его для файла, только если выполнены все условия:
+
+- `Network.FastUpdateEnabled` включён на клиенте;
+- манифест устанавливает `fast_update_enabled`, содержит хотя бы один endpoint, размер chunk от 1 до 61 440 bytes и hashes chunks для файла;
+- надёжной частичной загрузки файла нет.
+
+Сервер объявляет быструю передачу, если включён `Network.FastUpdateEnabled`, `Network.FastUpdateChunkSize` лежит в этом диапазоне, а `ServerNetwork.FastUpdateEndpoints` даёт хотя бы одну корректную запись `host:port[:priority]`. Размер chunk вне диапазона пишет `Fast updater is disabled because chunk size ...`, а некорректная запись endpoint пишет `Skip invalid fast updater endpoint` и пропускается. Endpoints упорядочиваются по убыванию priority. Список endpoints объявляется в настроенном виде независимо от того, отвечает ли на нём зеркало. Клиенты, обращающиеся к молчащему endpoint, ждут timeout и переходят на fallback, поэтому оставляйте список пустым, пока его не обслуживает зеркало.
+
+`UpdaterFastClient` открывает столько UDP-сокетов, сколько разрешает `Network.FastUpdateMaxSockets` (ограничено 1..64), но не больше числа chunks файла, и выдаёт каждому сокету случайный ненулевой client nonce из LibreSSL `RAND_bytes`. Первый запрос chunk идёт на endpoint с наибольшим priority. После timeout (`Network.FastUpdateRequestTimeout`, не меньше 1 ms) или ошибки отправки повторы перебирают список endpoints по кругу. Chunk можно запросить `(Network.FastUpdateMaxRetries + 1) × число endpoints` раз с насыщением на `INT32_MAX`, после чего передача считается неудачной. Каждый tick сначала разбирает полученные датаграммы и только потом применяет timeouts, поэтому ответ, пришедший вовремя, не отбрасывается из-за запоздавшего tick.
+
+Типы датаграмм: запрос chunk, cookie challenge и данные chunk. Запрос содержит id сессии, индекс файла, индекс chunk, client nonce и cookie со сроком действия. У первого запроса сокета нет действительного cookie, поэтому зеркало отвечает `CookieChallenge` того же layout. Он повторяет эти поля и добавляет 16-байтный cookie: усечённый HMAC-SHA-256 от remote host и port, id сессии, nonce и срока действия на случайном серверном секрете процесса. Клиент проверяет повторённые поля, запоминает cookie для этого сокета и снова запрашивает chunk, не расходуя попытку. Зеркало отдаёт данные только для cookie, который прошёл сравнение за постоянное время, не истёк и не уходит в будущее дальше своего срока жизни.
+
+Датаграмма данных должна совпадать с сессией, файлом и индексом chunk, а также с размером и hash chunk из манифеста, и её payload должен давать этот hash. Проверенные chunks записываются как sidecar-файлы `~<name>.__fastupd.<chunk_index>`. Когда все chunks получены, `AssembleFile` повторно проверяет каждый и склеивает их в `~<name>`. Затем он проверяет размер и FNV-1a или `PackHash`, удаляет sidecar-файлы и передаёт файл обычному завершению, которое проверяет и SHA-256. Ошибка завершения прерывает обновление. `UpdaterFastClient` умеет повторно использовать найденные проверенные sidecar-файлы, но updater удаляет их все до выбора маршрута, поэтому каждый запуск начинает быстрый путь с нуля.
+
+Если отказывает отправка, истекает timeout или ломается приём, запись, сборка либо проверка, updater пишет `Fast updater failed for '<file>': <reason>`. Он записывает в `~<name>` проверенный непрерывный префикс chunks, удаляет остальные sidecar-файлы и запрашивает остаток через `GetUpdateFile`. Ошибка настройки пишет `Fast updater failed to start for ...` и переходит к игровому каналу. Клиентские логи содержат `Fast updater started for ...` и `Fast updater completed for ...`, поэтому тесты отличают UDP-путь от fallback.
+
+`UpdaterFastServer`, встроенное зеркало, запускается, если включены `Network.FastUpdateEnabled` и `ServerNetwork.FastUpdateServerEnabled`, backend объявляет быструю передачу, а `ServerNetwork.FastUpdateBindPort` положителен. Зеркало привязывается к `FastUpdateBindHost:FastUpdateBindPort` и пишет `Fast updater UDP mirror started on ...`. Ошибка bind, отсутствие корректного endpoint или незаданный порт bind пишут `Fast updater UDP mirror is disabled because ...`. `ServerEngine` опрашивает зеркало из main-worker job каждую миллисекунду, до 64 датаграмм за опрос. Chunks читаются через `UpdaterBackend::ReadFastUpdateChunk`, поэтому оба режима хранения отдают те же bytes, hashes и индексы файлов, что и игровой канал.
+
+Зеркало отбрасывает запросы чужой сессии. Запрос без действительного cookie получает только challenge; их число глобально ограничено `ServerNetwork.FastUpdateChallengeRateLimit` в секунду в пределах 1..1 000 000. Strong assert не даёт challenge превысить размер запроса, поэтому неаутентифицированный трафик никогда не усиливается. Аутентифицированный запрос до любого чтения файла расходует `FastUpdateChunkSize + 64` bytes сначала из token bucket адреса, затем из глобального (`FastUpdatePerAddressRateLimit`/`FastUpdatePerAddressBurst`, `FastUpdateGlobalRateLimit`/`FastUpdateGlobalBurst`, каждое ограничено 1..`INT32_MAX`). Buckets адресов не больше 4096; когда таблица заполнена, освобождаются buckets, простаивающие пять минут, а запрос, которому всё равно не нашлось места, отбрасывается. `FastUpdateCookieLifetimeSeconds` ограничен 5..300 секундами. Зеркало выключено по умолчанию, а публичная эксплуатация по-прежнему требует firewall и мониторинга трафика.
+
 ## Серверная сторона: `UpdaterBackend`
 
-[UpdaterBackend.h](../../../../Source/Server/UpdaterBackend.h) принадлежит
-`ServerEngine` как `optional`. В unpackaged dev server `_updaterBackend` пуст,
-поэтому запрос `GetUpdateFile` получает `HardDisconnect`: серверу нечего
-отдавать.
+[UpdaterBackend.h](../../../../Source/Server/UpdaterBackend.h) принадлежит `ServerEngine` как `optional`, а собственное UDP-зеркало хранится отдельно как `optional<UpdaterFastServer>`. Backend создаёт только packaged server, и каталог загружается один раз, в стартовом job клиентских packs. В unpackaged dev server `_updaterBackend` пуст, поэтому запросы `GetUpdateFile` и `ReportUpdateSource` получают `HardDisconnect`: серверу нечего отдавать.
 
 Текущий native interface является внутренней частью движка, а не стабильным
 public API:
 
 ```cpp
+auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0) -> shared_ptr<const vector<uint8_t>>;
+auto BeginContentUpdateFeedbackSession() -> uint64_t;
+auto GetFastUpdateSessionId() const noexcept -> uint32_t;
+auto IsFastUpdateEnabled() const noexcept -> bool;
+auto GetContentUpdateCatalogGeneration() const noexcept -> uint64_t;
+auto GetContentUpdateCatalog() const -> vector<refcount_ptr<ContentUpdateArtifact>>;
+auto AcquireContentUpdateArtifact(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256) const -> shared_ptr<ContentUpdateArtifactLease>;
+auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
+auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
+auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
+auto ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackDecision;
 void LoadFromClientResources(const GlobalSettings& settings, string_view server_metadata_version);
 void ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size);
-auto GetUpdateDescriptor(string_view binary_target_name) const -> const_span<uint8_t>;
+void ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings);
+auto ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_index, vector<uint8_t>& data, uint64_t& chunk_hash) const -> bool;
 ```
 
-Descriptor возвращается как borrowed view `const_span<uint8_t>` на storage,
-принадлежащий backend; caller не должен сохранять его дольше lifetime storage.
+`GetUpdateDescriptor` возвращает общий неизменяемый снимок. Handshake удерживает этого владельца, пока `Player::Send_InitData` записывает borrowed view `const_span<uint8_t>` на него, поэтому параллельное изменение источников не может сделать bytes недействительными или смешать две версии descriptor. Caller не должен хранить view дольше владельца.
 
-`LoadFromClientResources` проходит `Settings.ClientResources`, выбирает packs из
-`Settings.ClientResourceEntries`, кроме `Embedded`, и перечисляет
-`Settings.PlatformBinaries/<target>/` для target-specific binaries. По умолчанию
-это `PlatformBinaries/`, соседний с `Resources/` в package layout.
-
-Записи сохраняют size, hash и заголовок ресурса. Memory mode держит bytes, disk mode — открытый позиционный reader именно объявленного artifact, так что замена path позднее не меняет отдаваемые bytes. Descriptor кэшируется по `binary_target_name`; общие
-resource entries объединяются с target-specific, а неизвестный target получает
-только common descriptor.
-
-`VerifyClientResourcesMetadata` монтирует client packs и сравнивает их metadata
-version с версией, загруженной server. Server исполняет `Settings.ServerResources`,
-но распространяет `Settings.ClientResources`, поэтому deployment только одной
-стороны теперь завершает startup с `UpdaterException`, где названы обе версии.
+- `LoadFromClientResources` проходит `Settings.ClientResources`, выбирает packs из `Settings.ClientResourceEntries`, кроме `Embedded`, и рекурсивно перечисляет `Settings.PlatformBinaries/<target>/` для файлов конкретных target. По умолчанию это `PlatformBinaries/`, соседний с `Resources/` в package layout. Файл target публикуется под своим именем файла; файл с именем клиентского resource pack становится собственной сборкой этого pack для target.
+- Каждая запись хранит размер, hash FNV-1a или `PackHash`, SHA-256, заголовок ресурса и, при быстрой передаче, hashes chunks. Memory mode держит bytes всё время работы сервера. Disk mode при построении каталога копирует каждый файл в закрытый снимок `<temp>/fonline-content-update-snapshots/catalog-<id>-<attempt>/`, вычисляет hashes по этой копии и отдаёт из неё все portions, chunks и leases. Оба режима разбирают заголовок ресурса из сохранённых bytes и не открывают исходный path повторно. Поэтому запись в исходный path или его замена не меняют bytes за объявленным hash и не сводят `PackHash` одного pack с payload другого. Вместо RAM размером с packs disk mode требует временного места на диске под один полный каталог.
+- Корень снимка содержит версионированный `owner.lock` под эксклюзивной блокировкой ОС, пока последний storage object или lease не освободит владельца; затем корень удаляется. Перед загрузкой в disk mode ограниченный scavenger проверяет корни с marker. Удавшийся захват lock доказывает, что владельца больше нет, и такой корень удаляется (`Removed orphaned content update snapshot`); заблокированные корни и нераспознанные каталоги сохраняются. Так убираются остатки после падения без удаления снимков, которые ещё обслуживает другой процесс.
+- Каждая загрузка получает ненулевой возрастающий generation. Счётчик ведётся в экземпляре backend и поэтому начинается заново с перезапуском сервера. Id артефактов непрозрачны в пределах generation. Publisher привязывает работу к generation, id файла и ожидаемому SHA-256; устаревший generation, неизвестный id или несовпадение digest возвращают `false`, а не прикрепляют источник к другим bytes.
+- `AcquireContentUpdateArtifact` возвращает `ContentUpdateArtifactLease` - native-границу publisher. Lease удерживает bytes в памяти или storage снимка и даёт вызовы `Read(offset, span)` с проверкой границ, поэтому расширениям не нужны серверные пути, а API одинаков в обоих режимах.
+- Внешние источники не зависят от provider. Идентичность upsert - `(provider, sourceKey)`; удаление дополнительно привязано к digest, а очистка всего provider - к generation. Общий validator применяет [лимиты манифеста](#формат-манифеста) до публикации и при нарушении выбрасывает исключение. Идентичный upsert проходит успешно без изменений. Существенное изменение перестраивает и проверяет затронутые descriptors до commit каталога и сброса отчётов об этом источнике, поэтому неудачная перестройка сохраняет опубликованный источник и его состояние. Provider должен сериализовать свои изменения одной пары `(provider, sourceKey)`.
+- Изменения источников копируют состояние каталога. Изменение файла конкретного target перестраивает descriptors только его targets, а изменение общего файла - все, потому что общие файлы входят в каждый target. Неизвестный target получает только общий descriptor, подписанный с пустым target.
+- Каждый handshake updater начинает в своём соединении ненулевую feedback session. Без внешних источников `GetUpdateDescriptor` возвращает кэшированный raw или подписанный descriptor и не выполняет работы для отдельного соединения. С источниками он захватывает каталог под `_catalogLocker`, а затем вне lock клонирует манифест, вставляет report tokens соединения и подписывает результат.
+- `expiresAt` задаётся в миллисекундах `Game.SynchronizedTime`, ноль означает отсутствие срока. Handshake передаёт текущее synchronized time, и истёкшие источники удаляются до построения его descriptor. Отчёт об истёкшем источнике игнорируется даже до следующей очистки.
+- Серверные скрипты используют `Game.GetContentUpdateCatalog()`, который возвращает неизменяемые объекты `ContentUpdateArtifact` (generation, id файла, имя, target, размер, hash, SHA-256 в виде hex в нижнем регистре и binary targets), а также `Game.UpsertContentUpdateSource(generation, fileId, expectedSha256, provider, sourceKey, transport, locator, priority, expiresAt)`, `Game.RemoveContentUpdateSource(generation, fileId, expectedSha256, provider, sourceKey)` и `Game.ClearContentUpdateSources(generation, provider)`; см. [методы скриптов](../../reference/script-api/methods.md). Некорректная строка SHA-256 вызывает script exception. `Game.OnContentUpdateCatalogReady(generation)` ([события скриптов](../../reference/script-api/events.md)) срабатывает в packaged server после инициализации модулей и до `OnInit`, поэтому обработчик может поставить фоновую публикацию в очередь. Его результат игнорируется и не задерживает готовность сервера.
+- Регистрация источников меняет только объявленные маршруты ускорения. `GetUpdateFile` остаётся доступным, пока publishers готовят данные, и после любого внешнего сбоя.
+- `VerifyClientResourcesMetadata` монтирует client packs и сравнивает их metadata version с версией, загруженной server. Server исполняет `Settings.ServerResources`, но распространяет `Settings.ClientResources`, поэтому deployment только одной стороны теперь завершает startup с `UpdaterException`, где названы обе версии.
 
 ## Настройки
 
@@ -452,10 +575,33 @@ version с версией, загруженной server. Server исполня�
 | `ServerNetwork.UpdateFilesInMemory` | top-level и `[SubConfig]` | `True` держит packaged payload в RAM, `False` читает portions с disk; default `False` |
 | `Network.ForceMetadataVersion` | top-level | только для tests: переопределяет metadata version, сообщаемую client, чтобы смоделировать mismatch без второй bake; в shipped configs должна быть empty |
 | `Common.PlatformBinariesPath` | top-level | каталог чтения и package staging target-specific runtime, default `PlatformBinaries` |
-| `Common.UserWritablePath` | common | **Read-only** writable root для всех runtime-записей: logs, cache, resource overlay, self-updated binaries и server database. Он разрешается до чтения config и не задаётся в нём: `--Common.UserWritablePath <path>` указывает путь; иначе marker `INSTALLED` рядом с executable выбирает per-OS user-data directory плюс имя проекта; при отсутствии обоих значение остаётся пустым и пути считаются от working directory. |
+| `Common.UserWritablePath` | common | **Read-only** writable root для всех runtime-записей: logs, cache, resource overlay, self-updated binaries, состояние доверия updater и server database. Он разрешается до чтения config и не задаётся в нём: `--Common.UserWritablePath <path>` указывает путь; иначе marker `INSTALLED` рядом с executable выбирает per-OS user-data directory плюс имя проекта; при отсутствии обоих значение остаётся пустым и пути считаются от working directory. |
+| `Network.UpdateManifestSignatureRequired` | top-level | требует, чтобы descriptor в `InitData` был подписанным конвертом; тогда серверу нужны корректные signing key и номер выпуска, а клиенты отвергают raw-манифест; default `False` |
+| `Network.UpdateManifestTrustedPublicKeys` | top-level | доверенные записи `key-id:public-key-hex` с уникальными id; несколько id позволяют ротацию ключей, а signing key сервера должен совпадать с одной из записей; default пуст |
+| `Network.UpdateManifestMinimumReleaseSequence` | top-level | положительная нижняя граница подписанных выпусков; клиенты также сохраняют наибольший принятый выпуск в `UpdaterTrust/` и отвергают меньшие; default 1 |
+| `ServerNetwork.UpdateManifestSigningKey` | top-level | активный ключ Ed25519 в виде `key-id:public-key-hex:private-seed-hex`; это секрет deployment: берите его из хранилища секретов, а не из распространяемого config; default пуст |
+| `ServerNetwork.UpdateManifestReleaseSequence` | top-level | положительный номер выпуска в каждом подписанном descriptor; увеличивайте его для каждого опубликованного выпуска клиента; default 1 |
+| `Network.FastUpdateEnabled` | top-level | включает объявление (server) и использование (client) быстрого UDP-пути; default `False` |
+| `Network.FastUpdateChunkSize` | top-level | payload UDP chunk в bytes, 1..61 440; значение вне диапазона отключает объявление; default 1024 |
+| `Network.FastUpdateRequestTimeout` | top-level | ожидание клиента в миллисекундах до повтора запроса chunk; default 750 |
+| `Network.FastUpdateMaxRetries` | top-level | дополнительные попытки на endpoint до перехода клиента на игровой канал; default 2 |
+| `Network.FastUpdateMaxSockets` | top-level | число одновременных клиентских UDP-сокетов, ограниченное 1..64 и числом chunks файла; default 4 |
+| `ServerNetwork.FastUpdateServerEnabled` | top-level | запускает встроенное UDP-зеркало в packaged server; default `False` |
+| `ServerNetwork.FastUpdateBindHost` / `ServerNetwork.FastUpdateBindPort` | top-level | адрес bind зеркала; неположительный port оставляет зеркало остановленным, а port вне 1..65535 оставляет флаг манифеста `self_hosted_server_enabled` ложным; defaults `0.0.0.0` / 0 |
+| `ServerNetwork.FastUpdateEndpoints` | top-level | объявляемые UDP endpoints в виде `host:port[:priority]`, больший priority первым; default пуст |
+| `ServerNetwork.FastUpdateCookieLifetimeSeconds` | top-level | срок жизни cookie зеркала, ограничен 5..300 секундами; default 60 |
+| `ServerNetwork.FastUpdateChallengeRateLimit` | top-level | глобальное число cookie challenges в секунду, ограничено 1..1 000 000; default 1024 |
+| `ServerNetwork.FastUpdateGlobalRateLimit` / `ServerNetwork.FastUpdateGlobalBurst` | top-level | глобальный бюджет аутентифицированных ответов: bytes в секунду и bytes burst; defaults 67 108 864 / 67 108 864 |
+| `ServerNetwork.FastUpdatePerAddressRateLimit` / `ServerNetwork.FastUpdatePerAddressBurst` | top-level | бюджет аутентифицированных ответов одному host: bytes в секунду и bytes burst; defaults 8 388 608 / 8 388 608 |
+| `ServerNetwork.UpdateSourceFeedbackEnabled` | top-level | собирает одноразовые клиентские отчёты об источниках для рекомендательного предупреждения; никогда не подавляет источник и не влияет на fallback клиента; default `True` |
+| `ServerNetwork.UpdateSourceFeedbackMinReports` | top-level | число различных клиентских hosts до рекомендательного предупреждения, ограничено 2..64; default 5 |
+| `ServerNetwork.UpdateSourceFeedbackFailurePercent` | top-level | доля отказов для рекомендательного предупреждения, ограничена 1..100; default 60 |
+| `ServerNetwork.UpdateSourceFeedbackWindowSeconds` | top-level | окно агрегации, ограничено 1..86 400 секундами; default 300 |
 
 Автоматического выбора memory/disk mode в C++ нет. Проект задаёт режим явно для
 каждого окружения и подтверждает его нагрузочными измерениями.
+
+Host проверяет staged runtime до чтения любых settings, поэтому его trust root задаётся определениями времени компиляции из `Common.h`: `FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED` (по умолчанию `0`), `FO_UPDATE_MANIFEST_TRUSTED_PUBLIC_KEYS` (по умолчанию пусто), `FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE` (по умолчанию `1`), `FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS` (по умолчанию пусто) и `FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS` (по умолчанию `0`). См. [авторизацию staged runtime](#abi-среды-выполнения).
 
 ## Writable data установленного и portable-клиента
 
@@ -469,7 +615,7 @@ Portable build хранит cache, log и self-update относительно w
 
 Resolution идемпотентен и создаёт выбранный root. После загрузки имён settings `LoadAppSettings` также создаёт cache и client-resource-overlay subdirectories. Если root нельзя определить или создать, записывается warning и процесс безопасно возвращается к working directory. Разрешённое значение доступно всем приложениям, включая server, как read-only `Common.UserWritablePath`.
 
-Через `fs::make_writable_path(UserWritablePath, relative)` в writable root попадают cache, log, resource patches и self-updated native runtime. `GetClientResources()` выбирает для каждого логического pack один effective source: writable полную базу при её наличии, иначе read-only installed/APK базу, и только привязанный к ней writable `Pack.patch.fores`. Порядок настроенных packs сохраняется. Gameplay и updater проверяют одинаковую metadata version из этого вида. Splash выбирается с тем же writable-first правилом; повреждённый splash журналируется и пропускается, но не останавливает обновление, которое должно его исправить. Packaged-режим и выбор resource root
+Через `fs::make_writable_path(UserWritablePath, relative)` в writable root попадают cache, log, состояние доверия updater (`UpdaterTrust/`), resource patches и self-updated native runtime. `GetClientResources()` выбирает для каждого логического pack один effective source: writable полную базу при её наличии, иначе read-only installed/APK базу, и только привязанный к ней writable `Pack.patch.fores`. Порядок настроенных packs сохраняется. Gameplay и updater проверяют одинаковую metadata version из этого вида. Splash выбирается с тем же writable-first правилом; повреждённый splash журналируется и пропускается, но не останавливает обновление, которое должно его исправить. Packaged-режим и выбор resource root
 в updater читают уже загруженный снимок `Common.Packaged`; из него же caller передаёт
 явный режим монтирования в файловую систему. Прямые проверки marker исполняемого
 файла остаются только в application bootstrap.
@@ -496,13 +642,14 @@ Host выбирает runtime до settings, поэтому runtime возвра
 в `ClientRuntimeResult::RequestedRuntimePath`.
 Host проверяет absolute path и basename, продвигает файл, получает путь selector
 через `MakeClientRuntimeBootstrapPath()`, записывает его через
-`WriteClientRuntimeBootstrapTarget()` и завершается. Следующий `INSTALLED` startup читает selector из
-`<Platform::GetUserDataBase()>/<FO_NICE_NAME>/ClientRuntimeHost/<runtime><ext>.path`
+`WriteClientRuntimeBootstrapTarget()` и завершается. При следующем запуске host читает selector из
+`<Common.UserWritablePath>/<runtime><ext>.path`
 до settings. Он принимает только корректный путь, для которого существует live
 или staging. Missing, oversized, relative, newline/NUL-containing,
 wrong-basename и stale selectors возвращают host к install-dir runtime.
 `--ClientLibPath` остаётся последним explicit override. Portable-клиент selector
-не читает и не пишет.
+не читает и не пишет. Writable root, заданный через `--Common.UserWritablePath`,
+использует тот же selector, что и установленный клиент.
 
 Bootstrap selectors публикуют полный проверенный путь через `fs::write_file` без общего фиксированного имени `.tmp`. Недопустимая цель или ошибка публикации сохраняет прежний выбор. Новые читатели получают полный новый selector, а уже открытый читатель сохраняет прежний.
 
@@ -590,6 +737,8 @@ Linux и macOS.
 - corrupt resource/native binary, missing resource pack и отсутствие target payload на server завершаются предсказуемо;
 - interrupted transfer возобновляется, stale staging восстанавливается, repeated outdated launch не зацикливается, invalid selector безопасно отклоняется;
 - postfix-варианты не конфликтуют, а client symbols из server package разрешают отчёт stripped client, если пакет их хранит;
+- при включённой подписи descriptor проверены корректный выпуск, откат ниже сохранённого выпуска, неверный ключ или target и отказ host в promotion изменённого staged runtime;
+- при включённых внешних источниках или быстром UDP сбой источника или зеркала приводит к переходу на игровой канал;
 - тестируется точный release package profile и directory server payload, а не только development build tree.
 
 [Внутренний реестр evidence внешних проектов](https://github.com/cvet/fonline/blob/master/Docs/generated/external-project-evidence/index.md)
@@ -601,9 +750,14 @@ Linux и macOS.
 
 Загруженный native runtime является исполняемым кодом. Transport encryption,
 descriptor hashes и atomic promotion обнаруживают повреждение передачи и помогают
-recovery, но не подтверждают identity издателя. Проект отвечает за authenticated
-distribution, code signing, timestamp, защиту ключей, revocation и incident
-response. Подробная граница описана в
+recovery, но не подтверждают identity издателя. При `Network.UpdateManifestSignatureRequired`
+движок дополнительно аутентифицирует каталог обновления: конверт Ed25519 связывает
+размер, hashes и SHA-256 каждого объявленного файла с доверенным ключом, сохранённая
+нижняя граница отвергает старые выпуски, а host, собранный с тем же trust root,
+повторяет проверку перед promotion staged runtime. Это доказывает клиенту
+происхождение каталога, но не подтверждает издателя binaries для операционной
+системы. Проект отвечает за authenticated distribution, code signing, timestamp,
+защиту ключей (включая signing key descriptor), revocation и incident response. Подробная граница описана в
 [Безопасности и секретах](../../how-to/release/security-and-secrets.md) и
 [Упаковке и выпуске](../../how-to/release/packaging.md).
 
@@ -613,6 +767,13 @@ response. Подробная граница описана в
 его `PlatformBinaries/<target>/` byte-for-byte совпадает с одобренным артефактом.
 Нельзя подписать один файл, а под тем же release identity обслуживать более
 позднюю repackaged или config-patched копию.
+
+Ротируйте ключи descriptor поэтапно. Сначала выпустите settings и host,
+скомпилированный с pins, которые доверяют и старому, и новому key id. Подписывайте
+новым ключом только после того, как не останется используемых базовых клиентов,
+доверяющих лишь старому ключу. Pins в host меняются только с полным пакетом клиента,
+потому что updater никогда не заменяет host. Увеличивайте
+`ServerNetwork.UpdateManifestReleaseSequence` для каждого опубликованного выпуска.
 
 ### Матрица приёмки выпуска
 
@@ -624,6 +785,8 @@ response. Подробная граница описана в
 | Client symbols | ни PDB, ни ELF symbol table в client packages и server payloads, `ClientSymbols/` совпадает с каждым поставленным binary и client assembly, отчёт stripped client разрешается через `symbolize_stack.py`, проверка signature после final patch |
 | Web / Android / iOS | resource update где доступен, явный unsupported-native-update result, инструкция store/manual replacement |
 | Packaged server | точный release profile, полный resource list, payload каждого target, memory/disk mode, missing-payload failure |
+| Подписанные descriptors | корректный выпуск принят; откат ниже сохранённого выпуска, неизвестный ключ и чужой target отвергнуты; изменённый staged runtime отброшен host; состояние доверия хранится в writable root |
+| Внешние источники / быстрый UDP | проверенная внешняя загрузка, fallback при сбое provider без повторных timeouts, рекомендательное предупреждение по отчётам, завершённая быстрая передача, fallback быстрой передачи с докачкой по игровому каналу, предупреждения об отключённом зеркале |
 | Compatibility break | тексты отказа updater generation/runtime ABI, full-client reinstall, rollback и support instructions |
 
 ## Жизненный цикл
@@ -634,6 +797,7 @@ response. Подробная граница описана в
     │
     ├── RunClientFromLibrary(argc, argv, requested, *)   # CASE 2: bundled runtime exists
     │     ├── ApplyStagedBinaryUpdate(requested.Path)    # promote <requested>-staging (no-op when missing)
+    │     │     (a host built with FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED verifies `.auth` first)
     │     ├── Platform::LoadModule + FO_QueryClientRuntimeExports
     │     ├── Validate exports + metadata
     │     ├── exports.Run(argc, argv, &result)           # DLL drives RunClientRuntime:
@@ -642,9 +806,11 @@ response. Подробная граница описана в
     │     │     │     └── CompatibilityOutdated:
     │     │     │             ├── if !CanSelfUpdate    → finish PlatformUnsupported, caller shows store msg
     │     │     │             └── else                  → binaries mode → write ClientBinaries to
-    │     │     │                                          `<live>-staging`, try immediate promote, or verify `<live>`,
+    │     │     │                                          `<live>-staging` (+ `.auth` when signed), try immediate promote, or verify `<live>`,
     │     │     │                                          finish BinariesStaged
-    │     │     ├── On BinariesStaged: set ResultKind = ReloadRequested, RequestedRuntimePath
+    │     │     ├── Both modes verify the InitData descriptor first; an invalid one finishes Failed
+    │     │     ├── On BinariesStaged: GUI holds the restart prompt until quit, headless continues;
+    │     │     │     set ResultKind = ReloadRequested, RequestedRuntimePath
     │     │     ├── On any other non-success result: ShowUpdaterFailure(result) and quit
     │     │     └── unload of DLL (scope_exit) frees the loaded module
     │     └── If ResultKind == ReloadRequested: PromoteStagedReloadForRestart
@@ -681,11 +847,18 @@ compatibility на этих платформах updater возвращает `P
 | Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; старый client требует base package, generation 2+ просит latest full client package |
 | Gameplay version outdated на self-update platform | resource pass сообщает compatibility outdated, binaries mode stages runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
 | Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store`, затем exit без native self-update |
-| Неверный file index/offset | server warning `Wrong file index ...` или `Wrong update file offset ...`, затем disconnect |
+| Неверный file index/offset/hash | server warning `Wrong file index ...` или `Wrong update file offset ...` (второе также при несовпадении hash или диапазона), затем disconnect |
 | Client data не совпадает с server data | server log `Connected client X runs metadata version A while the server runs B`; updater log называет local version, server version и resource directory. Найдите каталог из другой bake |
 | Server распространяет resources, на которых сам не работает | startup server завершается с `Distributed client resources were baked apart from the server resources`, называя оба resource directories и обе версии |
 | Resources старше текущего metadata format | metadata-header startup failure: `does not start with the metadata file marker`, `file version does not match the engine` или `carries no version`; выполните full rebake |
 | Server не имеет target payload | `Server doesn't provide a native client update for binary target <target>` |
+| Длина descriptor отвергнута | client log `Rejected invalid content update descriptor length: ...`: объявленный descriptor больше 64 MiB + 256 bytes или полученного сообщения; updater завершается с `Failed` |
+| Подписанный descriptor невалиден, недоверен или предназначен другому target | client log `Invalid content update descriptor: <reason>`, например `Unknown content update descriptor signing key`, `Invalid content update descriptor signature` или `Content update descriptor binary target mismatch`; updater завершается с `Failed` до использования записей. Сравните доверенные ключи клиента с signing key сервера |
+| Подписанный выпуск ниже границы доверия | `Content update descriptor release sequence is below the trusted minimum` либо `Content update release sequence was rolled back or could not be persisted` для сохранённой границы или недоступного для записи `UpdaterTrust/`; увеличьте `ServerNetwork.UpdateManifestReleaseSequence` или исправьте writable root |
+| Packaged server не запускается при включённой подписи | `UpdaterException` при загрузке каталога: signing key отсутствует или повреждён, номер выпуска не положителен, доверенная запись некорректна или signing key отсутствует в `Network.UpdateManifestTrustedPublicKeys` |
+| Host отбрасывает staged runtime | host log `Client runtime host: staged DLL authorization rejected for <path>`, затем `discarded unauthorized staged DLL ...`; проверьте `<live>-staging.auth`, скомпилированные в host key ids и минимум, target descriptor, а также имя, размер и SHA-256 staged DLL. Если host собран с проверкой, а runtime не пишет sidecar, загрузка повторяется при каждом запуске |
+| Сбой внешнего источника | client log `External updater failed for '<file>' from provider '<p>' source '<k>': <reason>`; оставшиеся источники этого provider пропускаются до конца сессии, а файл продолжает загружаться по UDP или игровому каналу. Server log `Content update source ... reached <n>/<m> distinct-client failures` носит только рекомендательный характер |
+| Быстрый UDP перешёл на fallback или не запустился | client log `Fast updater failed for ...` или `Fast updater failed to start for ...`, затем передача через `GetUpdateFile`; server log `Fast updater UDP mirror is disabled because ...` или `Fast updater is disabled because chunk size ...` |
 | Остался staging | следующий startup выполняет `ApplyStagedBinaryUpdate` до load runtime |
 | Linux каждый раз пишет `LoadModule failed` | проверить `-Wl,-Bsymbolic` и отсутствие initial-exec TLS; standalone `dlopen` выявит `cannot allocate memory in static TLS block`; silent embedded fallback иначе создаёт update loop |
 | Update завершился и ждёт на screen | ожидаемое поведение: закрыть client после prompt; host продвинет runtime и выйдет, следующий процесс выполнит единственный `InitApp` |
@@ -693,17 +866,20 @@ compatibility на этих платформах updater возвращает `P
 
 Локальная приёмка:
 
-1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, selector round-trip, validation, live selection, staging и fallback; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
+1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, selector round-trip, validation, live selection, staging и fallback; `Test_ContentUpdater.cpp` — SHA-256, round trip и повреждённый ввод манифеста, подписанные descriptors и состояние отката, авторизацию staged runtime, report tickets, лимиты источников, датаграммы, быстрый клиент и зеркало, а также storage, снимки, leases, источники и отчёты backend; `Test_ContentUpdateTransport.cpp` — реестр транспортов, lifecycle загрузки, отклонённые и неизвестные транспорты и изоляцию исключений; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
 2. Соберите generated client host. На native platform зависимость должна построить runtime alias рядом с host. Отдельно соберите runtime target для isolated validation.
 3. Запустите host с bundled runtime и подтвердите DLL happy path, resource update и вход в игру.
 4. Запустите с `--ClientLibPath <path>` и валидным alternate runtime.
 5. Добавьте `--ClientLibCompatibilityVersion <other>` и удалите runtime: host обязан завершиться без embedded fallback.
 6. Укажите invalid path без strict compatibility: host должен перейти на embedded client.
 7. Соберите project-owned packaged server и проверьте `PlatformBinaries/<target>/<name><ext>` и полный список `.fores` баз ресурсов.
-8. Прервите network mid-download и подключитесь снова: `GetUpdateFile` должен продолжить с temp-file size без полной загрузки.
+8. Прервите network mid-download и подключитесь снова: `GetUpdateFile` должен продолжить с размера `~<name>` без полной загрузки. Частичный `.fores`, префикс которого больше не совпадает с объявленным заголовком базы, вместо этого начинается с нуля.
 9. Соедините client со старой `FO_COMPATIBILITY_VERSION` и новый server. После prompt закройте client: host должен заменить `<live>-staging`, выйти без load и загрузить promoted runtime только при следующем запуске.
 10. Убейте host во время binary download. При restart полный staging продвигается, а неполный temp продолжается обычным updater session.
 11. Для installed smoke добавьте `INSTALLED`, запустите без writable-path CLI override и проверьте per-OS root плюс `FO_NICE_NAME`, cache/log/overlay, selector и повторный launch. Прогоните и обновление resource pack, и обновление native runtime: после перезапуска gameplay обязан читать обновлённый writable pack, а не замороженный аналог из install directory. Затем испортите selector и подтвердите fallback к install-dir runtime.
+12. Быстрый UDP: задайте `Network.FastUpdateEnabled = True`, `ServerNetwork.FastUpdateServerEnabled = True`, положительный `ServerNetwork.FastUpdateBindPort` и соответствующую запись `ServerNetwork.FastUpdateEndpoints`. Server пишет `Fast updater UDP mirror started on ...`, а client - `Fast updater started for ...` и `Fast updater completed for ...`. Заблокируйте порт посреди передачи и убедитесь, что после `Fast updater failed for ...` передача через `GetUpdateFile` завершается с корректными hashes.
+13. Авторизация staged runtime: соберите host с `FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED=1` и trust root, совпадающим с settings, включите `Network.UpdateManifestSignatureRequired` и держите live runtime заблокированным, чтобы promotion выполнил host. Убедитесь, что `<live>-staging.auth` содержит подписанный descriptor и что promotion его удаляет. На изолированных копиях измените descriptor, target, key id, нижнюю границу выпуска или bytes staged DLL и убедитесь, что host пишет `staged DLL authorization rejected` и сохраняет live runtime.
+14. Внешний транспорт: зарегистрируйте тестовый транспорт через `SetupContentUpdateTransportsHook`, опубликуйте источник из `Game.OnContentUpdateCatalogReady` и убедитесь в появлении `External updater completed for ...`. Заставьте транспорт отказать или вернуть повреждённые bytes и убедитесь, что provider пропускается до конца сессии, а файл приходит другим маршрутом.
 
 Project release gate должен дополнительно запускать точные updater pipeline tests
 для распространяемых package profiles: missing/corrupt packs, binary corruption,

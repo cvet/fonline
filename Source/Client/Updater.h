@@ -111,7 +111,6 @@ private:
         bool UseFastUpdate {};
         bool DirectRetryAttempted {};
         bool Sha256AlreadyVerified {};
-        bool RetriedWholeFile {};
         bool TryPatch {true};
         ResourcePackHeader PackHeader {};
     };
@@ -205,7 +204,6 @@ private:
     auto IsDiskFileHashMatch(string_view file_path, uint64_t expected_size, uint64_t expected_hash) -> bool;
     [[nodiscard]] auto IsDiskFileSha256Match(string_view file_path, uint64_t expected_size, const Sha256Digest& expected_sha256) const -> bool;
     [[nodiscard]] auto IsExternalSourceExpired(const ContentUpdateSource& source) const -> bool;
-    auto IsDownloadedFileHashMatch(string_view file_path, const UpdateFile& update_file) -> bool;
 
     static auto ReadBaseIdentity(string_view base_path) -> optional<VerifiedFileIdentity>;
     static auto ReadPatchIdentity(string_view patch_path, string_view base_path) -> optional<VerifiedFileIdentity>;

@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"58c3c3f9b7258bf8f8bb15a6896c4f368b5d476425e5c2d3e4d2e638aba55b4f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0c24523968e830a7fa6bf6ba2ea7f9653d788cf258552c9924b618a197dcae84"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -16,7 +16,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Добавлено
 
-- Добавлены подписанные манифесты обновления содержимого, внешние источники артефактов и их серверный скриптовый API, расширяемый transport hook, быстрая загрузка по UDP, проверка целостности SHA-256 с возобновлением передачи и инкрементальные патчи ресурсов `.fores`. См. контракт [client updater](../../ClientUpdater.md).
+- Добавлены подписанные манифесты обновления содержимого, внешние источники артефактов и их серверный скриптовый API, расширяемый transport hook, быстрая загрузка по UDP, проверка целостности SHA-256 с возобновлением передачи и инкрементальные патчи ресурсов `.fores`. См. контракт [client updater](../explanation/runtime/client-updater.md).
 
 ### Миграция
 
