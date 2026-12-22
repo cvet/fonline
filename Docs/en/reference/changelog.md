@@ -14,7 +14,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-22
 
-Merge the preserved local engine history with the upstream 2026.1.245-dev update.
+Merge the preserved local engine history with the upstream 2026.1.246-dev update.
 
 ### Added
 
@@ -75,6 +75,21 @@ Merge the preserved local engine history with the upstream 2026.1.245-dev update
 - From the local base of this integration (the local `2026.1.234-dev`, distinct from the published `2026.1.234-dev` record), apply the published 2026.1.234-dev through 2026.1.236-dev records and the published Unreleased notes in order. The optional Native scripting backend stays disabled unless a project enables `FO_NATIVE_SCRIPTING`, but every main config that initializes all Engine settings adds the `NativeScript.*` settings, and the removed visibility engine hooks move into `ServerEngine::Hooks` as those notes require. The combined runtime marker stays `0.0.99`, above the published `0.0.98`; rebuild every native role, regenerate both script backends and rebake matching assemblies and resources together.
 - From the local base of this integration (the local `2026.1.237-dev`, distinct from the published `2026.1.237-dev` record), apply the published 2026.1.237-dev through 2026.1.243-dev records in order. `Render.ModelDirectDraw` is removed, so delete it from every configuration before loading; regenerate both script backends, rebuild every native role and rebake matching assemblies and resources together. The published 2026.1.238-dev advanced its runtime marker to `0.0.99` and the published 2026.1.243-dev to `0.0.100`, values the preserved local history had already used, so the combined marker advances to `0.0.101` and neither build reuses the other's value; no stored data changes. The published 2026.1.243-dev `AddCritter` layout (attached flag, master ID, attached-ID list) is the layout the local history already sent, so the merged server and client keep it unchanged.
 - From the local base of this integration (the local `2026.1.244-dev`, distinct from the published `2026.1.244-dev` record), apply the published 2026.1.244-dev and 2026.1.245-dev records in order: rebuild the client renderer and rebake effects. No contract, stored data or runtime marker changes; the combined marker stays `0.0.101`.
+- From the local base of this integration (the local `2026.1.246-dev`, distinct from the published `2026.1.246-dev` record), apply the published 2026.1.246-dev record: regenerate both script backends and rebuild the client, mapper and particle tools. No stored data or runtime marker changes; the combined marker stays `0.0.101`.
+
+## 2026.1.246-dev - 2026-12-22
+
+### Added
+
+- `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
+
+### Fixed
+
+- A long pause could make an endless Effekseer emitter draw thousands of missed births together and exceed its sprite budget. After a gap longer than the one-second prewarm interval, these emitters now advance by one prewarm interval in frame steps.
+
+### Migration
+
+- Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing effects, attachments, seeds, saved data and network messages need no conversion. Finite effects still advance by the full frame duration. The elapsed time exposed by the particle facade still includes the whole pause.
 
 ## 2026.1.245-dev - 2026-12-22
 

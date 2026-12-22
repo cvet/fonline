@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"9a3170e89a4ccf3465f1ffdfe3c68aff339cf5da862ad686dcc415d2a70195a7"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"071a14b6d939233d55126f999d7724ba21d269957ab0de03cc86b0bdcf0e2433"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -233,6 +233,15 @@ Ozz выполняет sampling clip, blending тела, замену movement-o
 Canonical joint names, точные runtime lookup names и bindings name-to-index не зависят от физической hierarchy `ModelBone`. Base joints сохраняют read-only physical bone для meshes и cuts; joints из анимации не имеют `ModelBone` и никогда не материализуются в общей cached hierarchy. Base root намеренно хранит runtime alias resource path, а contributed joints используют canonical names, сохраняя точный legacy lookup и semantics подавления root animation. Runtime particles, attachment resolution, link-all matching и queries bone position работают с canonical indices; поэтому link-all может привязать contributed joints без physical bones. Authored one-bone link validation в текущей baking schema по-прежнему ограничена base hierarchy.
 
 Static `.fo3d` instances вычисляют пустой набор Ozz tracks, поэтому canonical rest и procedural transforms тела и головы используют тот же runtime, что и animated instances. За пределами Ozz остаются только direct raw-model instances, строящие parent-ordered world matrices через validation helpers из `ModelAnimation`.
+
+Для предпросмотра модели с седоком используйте `Game.DrawMountedCritter3d(...)`.
+После обычных аргументов `Game.DrawCritter3d(...)` укажите имя места из описания основной модели,
+модель седока, её состояние, действие и слои. Седок следует за костью места и его целями
+обратной кинематики. У обеих моделей общие поворот, время, область отсечения и габариты.
+В окне предпросмотра `viewRect` охватывает и ту часть фигуры седока, которая выступает
+над силуэтом основной модели в покое. Привязка имён на карте остаётся прежней.
+Повторные вызовы используют прежнего седока до смены модели или места. Обычная отрисовка
+того же экземпляра убирает седока. Пустое имя модели седока или отсутствие места вызывает ошибку.
 
 Клиентская script pair `Game.DrawCritter3d(...)` и `Game.GetDrawCritter3dBounds(...)` поддерживает переиспользуемый GUI layout вокруг model sprite. После отрисовки instance запрос bounds возвращает два rectangles относительно draw anchor либо `false`, если instance ещё не создал valid model sprite. `drawRect` охватывает полный цикл выбранной animation и непрерывный диапазон facing вместе с projected shadow. `viewRect` - стабильный логический rectangle модели и layers для names, coarse picking и подобного presentation. Код GUI preview вписывает и центрирует view rectangle; world-space overlays используют stable view rectangle как logical anchor, не дублируя 3D projection rules и не завися от текущего atlas crop.
 
