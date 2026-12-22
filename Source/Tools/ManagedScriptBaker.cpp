@@ -124,14 +124,19 @@ static void AppendSingleMutableArgAssignment(ostringstream& out, const_span<ArgD
 static void AppendMutableArgAssignments(ostringstream& out, const_span<ArgDesc> args, string_view source_name, size_t source_offset);
 static void AppendMutableEventArgAssignments(ostringstream& out, const_span<ArgDesc> args, string_view source_name);
 static void AppendProperty(ostringstream& out, const string& type_name, const string& property_name, bool writable, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names, optional<string_view> initializer, bool is_ref_type);
-static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names);
+static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names);
+static auto HasDirectPropertyGetters(const EntityTypeDesc& desc, string_view target_name) -> bool;
+static auto CanReadPropertyGetterDirectly(ptr<const Property> prop) -> bool;
+static auto MakeDirectPropertyGetterName(ptr<const Property> prop) -> string;
+static void AppendDirectPropertyGetterFields(ostringstream& out, string_view entity_type, ptr<const PropertyRegistrar> registrar);
+static void AppendDirectPropertyGetterSwitch(ostringstream& out, string_view entity_type, string_view enum_type, ptr<const PropertyRegistrar> registrar);
 static void AppendSettingProperty(ostringstream& out, string_view indent, const ComplexTypeDesc& type, const string& property_name, string_view setting_name, unordered_set<string>& member_names, nptr<const ManagedAbiSettingEntry> abi_setting);
 static void AppendMethod(ostringstream& out, const MethodDesc& method, size_t method_index, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, bool is_synced_entity_owner, const unordered_set<string>& reserved_names, unordered_set<string>& signatures, bool async_callbacks, nptr<const ManagedAbiMethodEntry> abi_method);
 static auto HasMethodSignature(const vector<MethodDesc>& methods, string_view method_name, string_view ret, std::initializer_list<string_view> arg_types) -> bool;
 static void AppendMethodProperties(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendMethods(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, bool is_synced_entity_owner, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view owner_type_name, unordered_set<string>& member_names);
-static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, unordered_set<string>& member_names);
+static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names);
 static void AppendComponentAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool is_static, unordered_set<string>& member_names);
 static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, string_view target_name, bool is_static, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendCustomEntityProtoGetters(ostringstream& out, const EngineMetadata& meta);
@@ -139,8 +144,9 @@ static void AppendPropertyGroupGetters(ostringstream& out, const EngineMetadata&
 static void AppendPropertyInfoAccessors(ostringstream& out, const EngineMetadata& meta);
 static void AppendEventAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool is_static, unordered_set<string>& member_names);
 static void AppendEntityClass(ostringstream& out, string_view class_name, string_view base_name, const EntityTypeDesc& desc, string_view target_name, const ManagedAbiManifest& abi, string_view native_owner_name = {}, bool is_fixed_type = false, bool data_only = false);
-static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc);
-static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta);
+static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool has_direct_getters);
+static auto CollectWrapperFactoryClasses(const EngineMetadata& meta) -> vector<string>;
+static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta, string_view target_name);
 static void AppendCallbackAdapters(ostringstream& out, const EngineMetadata& meta, string_view target_name, const vector<pair<string, ComplexTypeDesc>>& callbacks);
 static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys, string_view delegate_name, const ComplexTypeDesc& ret, const_span<ComplexTypeDesc> args);
 static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& meta, string_view target_name);
@@ -442,7 +448,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
     FO_TRACE_ZONE(Baking);
 
     ManagedAbiManifest abi {BuildManagedAbiManifest(meta, target_name)};
-    WriteGeneratedAbiFile(project_dir, target_name, abi, CollectManagedAbiWrapperClasses(meta), meta);
+    WriteGeneratedAbiFile(project_dir, target_name, abi, CollectWrapperFactoryClasses(meta), meta);
 
     unordered_map<string, ComplexTypeDesc> callbacks {};
     CollectCallbacks(meta, callbacks);
@@ -725,10 +731,10 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
         AppendEntityBaseClass(out);
 
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetEntityTypes())) {
-            AppendComponentClasses(out, type_name, *desc);
+            AppendComponentClasses(out, type_name, *desc, HasDirectPropertyGetters(*desc, target_name));
         }
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetFixedTypes())) {
-            AppendComponentClasses(out, type_name, *desc);
+            AppendComponentClasses(out, type_name, *desc, false);
         }
 
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetEntityTypes())) {
@@ -770,7 +776,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
         AppendPropertyGroupGetters(out, meta);
         AppendPropertyInfoAccessors(out, meta);
         AppendRemoteCallerSurface(out, meta, target_name);
-        AppendPropertyCallbackRegistrars(out, meta);
+        AppendPropertyCallbackRegistrars(out, meta, target_name);
 
         WriteGeneratedFile(project_dir, target_name, "Entities", out.str());
     }
@@ -2991,7 +2997,7 @@ static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys,
 
 // as one non-generic overload per distinct simple property value type; overload resolution then picks
 // the match from the supplied setter method group with no explicit type argument
-static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta)
+static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta, string_view target_name)
 {
     FO_TRACE_ZONE(Baking);
 
@@ -3047,7 +3053,16 @@ static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMet
         out << CS_INDENT << "public static void SetPropertyGetter<T>(" << enum_type << " property, global::System.Func<" << entity_type << ", T> getter)\n";
         out << CS_INDENT << "{\n";
         out << CS_INDENT << "    global::FOnline.Native.SetPropertyGetter(\"" << type_name << "\", GetPropertyCallbackName(property), getter);\n";
+
+        if (HasDirectPropertyGetters(*desc, target_name)) {
+            out << CS_INDENT << "    SetDirectPropertyGetter(property, getter);\n";
+        }
+
         out << CS_INDENT << "}\n\n";
+
+        if (HasDirectPropertyGetters(*desc, target_name)) {
+            AppendDirectPropertyGetterSwitch(out, entity_type, enum_type, registrar.as_ptr());
+        }
 
         // Deferred (post-set) reaction setter: receives only the entity, so a single non-generic
         // Action<Entity> overload covers every property of this type
@@ -3165,6 +3180,72 @@ static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMet
     }
 
     out << "}\n\n";
+}
+
+// Client and mapper scripts are single-threaded, so nothing of the native read of a virtual property is needed there
+// besides the getter itself. The server keeps that read: it takes the property lock and checks the entity cover
+static auto HasDirectPropertyGetters(const EntityTypeDesc& desc, string_view target_name) -> bool
+{
+    return target_name != "Server" && !desc.IsGlobal && !desc.HasAbstract;
+}
+
+static auto CanReadPropertyGetterDirectly(ptr<const Property> prop) -> bool
+{
+    return prop->IsVirtual() && !prop->IsDisabled() && !prop->IsNullable() && !prop->IsArray() && !prop->IsDict() && IsManagedAbiFixedPropertyValue(prop->GetBaseType());
+}
+
+static auto MakeDirectPropertyGetterName(ptr<const Property> prop) -> string
+{
+    return strex("DirectGetter_{}", prop->GetName()).replace('.', '_').str();
+}
+
+static void AppendDirectPropertyGetterFields(ostringstream& out, string_view entity_type, ptr<const PropertyRegistrar> registrar)
+{
+    bool has_fields {};
+
+    for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
+        auto prop {registrar->GetPropertyByIndexUnsafe(i)};
+
+        if (CanReadPropertyGetterDirectly(prop)) {
+            if (!has_fields) {
+                out << CS_INDENT << "// Getters scripts registered for virtual properties, so a read calls one without crossing into native code\n";
+                has_fields = true;
+            }
+
+            out << CS_INDENT << "internal static global::System.Func<" << EscapeCsIdentifier(entity_type) << ", " << MakeCsPropertyTypeName(prop) << ">? " << MakeDirectPropertyGetterName(prop) << ";\n";
+        }
+    }
+
+    if (has_fields) {
+        out << "\n";
+    }
+}
+
+static void AppendDirectPropertyGetterSwitch(ostringstream& out, string_view entity_type, string_view enum_type, ptr<const PropertyRegistrar> registrar)
+{
+    out << CS_INDENT << "private static void SetDirectPropertyGetter(" << enum_type << " property, global::System.Delegate getter)\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    switch (property)\n";
+    out << CS_INDENT << "    {\n";
+
+    for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
+        auto prop {registrar->GetPropertyByIndexUnsafe(i)};
+
+        if (!CanReadPropertyGetterDirectly(prop)) {
+            continue;
+        }
+
+        string getter_name {MakeDirectPropertyGetterName(prop)};
+
+        out << CS_INDENT << "    case " << enum_type << "." << EscapeCsIdentifier(prop->GetName()) << ":\n";
+        out << CS_INDENT << "        " << entity_type << "." << getter_name << " = getter as global::System.Func<" << entity_type << ", " << MakeCsPropertyTypeName(prop) << ">;\n";
+        out << CS_INDENT << "        return;\n";
+    }
+
+    out << CS_INDENT << "    default:\n";
+    out << CS_INDENT << "        return;\n";
+    out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
 }
 
 static void AppendPropertyInfoAccessor(ostringstream& out, string_view type_name, ptr<const PropertyRegistrar> registrar, const map<int32_t, string>& enum_values)
@@ -3406,7 +3487,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        ident result = new ident(global::FOnline.Native.GetEntityId(_entityPtr));\n";
+    out << CS_INDENT << "        ident result = new ident(global::FOnline.Native.GetEntityId(_boundEntityPtr));\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3415,7 +3496,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        hstring result = new hstring(global::FOnline.Native.GetEntityProtoId(_entityPtr));\n";
+    out << CS_INDENT << "        hstring result = new hstring(global::FOnline.Native.GetEntityProtoId(_boundEntityPtr));\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3424,7 +3505,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroyed(_entityPtr);\n";
+    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroyed(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3442,7 +3523,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroying(_entityPtr);\n";
+    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroying(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3453,7 +3534,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        string result = global::FOnline.Native.GetEntityName(_entityPtr);\n";
+    out << CS_INDENT << "        string result = global::FOnline.Native.GetEntityName(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3494,17 +3575,27 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    return _entityPtrValue.GetHashCode();\n";
     out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "// Scripts compare entities on every step, so both operators compare the pointers in place\n";
     out << CS_INDENT << "public static bool operator ==(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
-    out << CS_INDENT << "    return object.ReferenceEquals(left, right) || (!object.ReferenceEquals(left, null) && left.Equals(right));\n";
+    out << CS_INDENT << "    return object.ReferenceEquals(left, right) || (left is not null && right is not null && left._entityPtrValue == right._entityPtrValue);\n";
     out << CS_INDENT << "}\n\n";
     out << CS_INDENT << "public static bool operator !=(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
-    out << CS_INDENT << "    return !(left == right);\n";
+    out << CS_INDENT << "    return !object.ReferenceEquals(left, right) && (left is null || right is null || left._entityPtrValue != right._entityPtrValue);\n";
     out << CS_INDENT << "}\n\n";
     out << CS_INDENT << "private IntPtr _entityPtrValue;\n";
     out << CS_INDENT << "private readonly long _trackerId;\n\n";
+    out << CS_INDENT << "// Calls that pass the bound backend refuse an unbound one themselves\n";
     out << CS_INDENT << "protected IntPtr _entityPtr\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    get\n";
+    out << CS_INDENT << "    {\n";
+    out << CS_INDENT << "        return _entityPtrValue;\n";
+    out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "// Calls that take only the pointer would read a freed entity once the backend is unbound\n";
+    out << CS_INDENT << "private IntPtr _boundEntityPtr\n";
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
@@ -3535,6 +3626,10 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "        global::FOnline.EntityWrapperTracker.Unregister(_entityPtrValue, _trackerId);\n";
     out << CS_INDENT << "        _entityPtrValue = IntPtr.Zero;\n";
     out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "internal bool IsWrapperOf(IntPtr entityPtr)\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    return _entityPtrValue == entityPtr;\n";
     out << CS_INDENT << "}\n\n";
     out << CS_INDENT << "internal IntPtr EntityPtr\n";
     out << CS_INDENT << "{\n";
@@ -3864,7 +3959,7 @@ static void AppendProperty(ostringstream& out, const string& type_name, const st
     out << "\n\n";
 }
 
-static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names)
+static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names)
 {
     string type_name {MakeCsPropertyTypeName(prop)};
     string decl_type {prop->IsNullable() ? type_name + "?" : type_name};
@@ -3880,6 +3975,11 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
 
     string entity_ptr {string {MakeTargetPtrExpression(is_static, false)}};
     string result_prefix {is_static ? "return " : decl_type + " result = "};
+    string direct_getter {};
+
+    if (!direct_getter_owner.empty() && CanReadPropertyGetterDirectly(prop)) {
+        direct_getter = strex("{}.{}", EscapeCsIdentifier(direct_getter_owner), MakeDirectPropertyGetterName(prop)).str();
+    }
 
     out << CS_INDENT << "public ";
 
@@ -3894,6 +3994,14 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
+
+    if (!direct_getter.empty()) {
+        string getter_entity {prop->GetComponentName().empty() ? string {"this"} : strex("global::FOnline.Native.WrapEntityNotNull<{}>(_entityPtr)", EscapeCsIdentifier(direct_getter_owner)).str()};
+
+        out << CS_INDENT << "        if (" << direct_getter << " != null) {\n";
+        out << CS_INDENT << "            return " << direct_getter << "(" << getter_entity << ");\n";
+        out << CS_INDENT << "        }\n\n";
+    }
 
     if (use_integer_bridge) {
         out << CS_INDENT << "        " << result_prefix << "(" << decl_type << ")global::FOnline.Native.GetEntityValueAsInt(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
@@ -4422,7 +4530,7 @@ static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const Propert
     }
 }
 
-static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, unordered_set<string>& member_names)
+static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names)
 {
     for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
         auto prop {registrar->GetPropertyByIndexUnsafe(i)};
@@ -4443,7 +4551,7 @@ static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistr
         string prop_name {EscapeCsIdentifier(prop->GetNameWithoutComponent())};
 
         if (allow_native_bridge && CanUseManagedPropertyBridge(prop)) {
-            AppendNativeProperty(out, prop, is_static, shadows_entity_base, member_names);
+            AppendNativeProperty(out, prop, is_static, shadows_entity_base, direct_getter_owner, member_names);
         }
         else {
             AppendProperty(out, prop_type, prop_name, force_writable || prop->IsMutable(), is_static, shadows_entity_base, member_names);
@@ -4597,9 +4705,17 @@ static void AppendEntityClass(ostringstream& out, string_view class_name, string
         out << CS_INDENT << "    }\n";
         out << CS_INDENT << "}\n\n";
     }
+
+    bool has_direct_getters {!is_fixed_type && !data_only && HasDirectPropertyGetters(desc, target_name)};
+    string_view direct_getter_owner {has_direct_getters ? owner : string_view {}};
+
+    if (has_direct_getters) {
+        AppendDirectPropertyGetterFields(out, owner, desc.PropRegistrar.get());
+    }
+
     // A non-static entity class derives from the Entity base (`: base_name`), so a Name/Id/ProtoId/IsDestroyed
     // property shadows the base member and needs `new`; the static `Game` class has no such base
-    AppendEntityProperties(out, desc.PropRegistrar.get(), {}, is_static, true, false, !is_static, member_names);
+    AppendEntityProperties(out, desc.PropRegistrar.get(), {}, is_static, true, false, !is_static, direct_getter_owner, member_names);
 
     // A prototype is authored data, not a live entity: it carries the type's properties and components and stops
     // there
@@ -4659,7 +4775,7 @@ static void AppendEntityClass(ostringstream& out, string_view class_name, string
     out << "}\n\n";
 }
 
-static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc)
+static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool has_direct_getters)
 {
     for (const auto& [component_name, prop] : MakeSortedComponents(desc)) {
         unordered_set<string> member_names {};
@@ -4674,11 +4790,31 @@ static void AppendComponentClasses(ostringstream& out, string_view owner_type_na
         out << CS_INDENT << "{\n";
         out << CS_INDENT << "}\n\n";
         // A component class derives from Entity (`: Entity`), so its shadow-named properties need `new`
-        AppendEntityProperties(out, desc.PropRegistrar.get(), component_name, false, true, false, true, member_names);
+        AppendEntityProperties(out, desc.PropRegistrar.get(), component_name, false, true, false, true, has_direct_getters ? owner_type_name : string_view {}, member_names);
         out << "}\n\n";
 
         ignore_unused(prop);
     }
+}
+
+// Components are absent from the bridge manifest because the native side never wraps them, yet every component access in
+// scripts builds one, so they need the same reflection-free factory
+static auto CollectWrapperFactoryClasses(const EngineMetadata& meta) -> vector<string>
+{
+    vector<string> result {CollectManagedAbiWrapperClasses(meta)};
+
+    auto add_components {[&](const auto& types) {
+        for (const auto& [type_name, desc] : MakeSortedEntityTypes(types)) {
+            for (const auto& component_name : MakeSortedComponents(*desc) | std::views::keys) {
+                result.emplace_back(strex("{}{}Component", type_name, component_name).str());
+            }
+        }
+    }};
+
+    add_components(meta.GetEntityTypes());
+    add_components(meta.GetFixedTypes());
+
+    return result;
 }
 
 static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, string_view target_name, bool is_static, unordered_set<string>& member_names, const ManagedAbiManifest& abi)

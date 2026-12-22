@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"4999e8bbb4ee7fbadf2161559cb2b08c349c773e68ead68332307450256ddf2b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"899f3f760ab7392031b8a01761326ed98c31bc64183bff6680286e5818d7f58e"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -20,8 +20,13 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Web собирается и линкуется с нативными исключениями WebAssembly вместо JavaScript-модели исключений. Нативный код и вызовы между C# и движком больше не проходят через переходники на JavaScript, модуль клиента стал меньше. Минимальные браузеры теперь Chrome 95, Firefox 100 и Safari 15.4.
 - `WebRelated::StartMainLoop()` возвращает управление, а `exit_app()` останавливает страницу ловушкой WebAssembly. Оба больше не покидают нативный код через JavaScript-исключение. См. [Main loop, audio и input](../how-to/platforms/web-debugging.md#main-loop-audio-и-input).
+- Повторный доступ клиентских скриптов к сущности берёт обёртку из кэша, доступ к компоненту больше не создаёт обёртку через reflection, а `==` у сущностей сравнивает указатели на месте. Заметнее всего это там, где скрипты интерпретируются.
+- Скрипты клиента и Mapper читают виртуальное свойство скалярного типа, `hstring` или value type прямым вызовом зарегистрированного getter, без двух переходов в нативный код. Исключение getter доходит до читающего скрипта без изменений. См. [Скрипты Managed C#](../how-to/scripting/managed-csharp.md).
+- Список сущностей, прототипов или fixed types одного конкретного типа проходит между нативным кодом и скриптами одним блоком указателей, а коллекция, которую вернул метод движка, больше не копируется поэлементно второй раз.
 
 ### Миграция
+
+Пересоберите согласованные нативные компоненты и перевыпеките все managed-роли с ABI identity `10`; скрипты менять не нужно.
 
 Пересоберите Web целиком. Проект, который линкует свою готовую Web-библиотеку, должен собрать её с `-fwasm-exceptions`: библиотеку для JavaScript-модели линковка отклонит. Web-приложение, вызывающее `WebRelated::StartMainLoop()`, должно сразу после этого выйти из `main`, а собственная оболочка страницы — игнорировать необработанную ошибку, которая приходит после установки `window.foClientExited`.
 

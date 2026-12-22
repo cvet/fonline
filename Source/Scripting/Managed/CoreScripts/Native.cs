@@ -45,6 +45,53 @@ internal static class WrapperFactory<T>
     internal static Func<IntPtr, T>? Create;
 }
 
+#if !SERVER
+// Wrappers of the entities a frame keeps coming back to. A client script reads the same few entities hundreds of times a
+// frame, and every fresh wrapper costs two native calls, a registration and a finalizer. A slot holds its wrapper
+// strongly, so the native reference behind it keeps the pointer from being reused while the slot names it; the next
+// entity that hashes there replaces it. The server keeps a wrapper per access: its workers would share the slots
+internal static class WrapperCache<T>
+    where T : Entity
+{
+    internal static readonly T?[] Slots = WrapperCaches.Register(new T?[WrapperCaches.SlotCount]);
+}
+
+internal static class WrapperCaches
+{
+    // A power of two: the slot index is masked out of the pointer
+    internal const int SlotCount = 256;
+    private static readonly List<Array> AllSlots = new List<Array>();
+
+    internal static T?[] Register<T>(T?[] slots)
+        where T : Entity
+    {
+        lock (AllSlots)
+        {
+            AllSlots.Add(slots);
+        }
+
+        return slots;
+    }
+
+    // Entities are heap objects, so the low bits of a pointer carry no information
+    internal static int SlotOf(IntPtr entityPtr)
+    {
+        return unchecked((int)(entityPtr >> 4) ^ (int)(entityPtr >> 12)) & (SlotCount - 1);
+    }
+
+    // The slots are roots, so the wrappers they hold are released before teardown counts what is still alive
+    internal static void Clear()
+    {
+        lock (AllSlots)
+        {
+            foreach (Array slots in AllSlots) {
+                Array.Clear(slots);
+            }
+        }
+    }
+}
+#endif
+
 internal static partial class Native
 {
     static partial void ClearPropertyMigrators();
@@ -136,6 +183,26 @@ internal static partial class Native
             return null;
         }
 
+#if SERVER
+        return CreateEntityWrapper<T>(entityPtr);
+#else
+        T?[] slots = WrapperCache<T>.Slots;
+        int slot = WrapperCaches.SlotOf(entityPtr);
+        T? cached = slots[slot];
+
+        if (cached != null && cached.IsWrapperOf(entityPtr)) {
+            return cached;
+        }
+
+        T created = CreateEntityWrapper<T>(entityPtr);
+        slots[slot] = created;
+        return created;
+#endif
+    }
+
+    private static T CreateEntityWrapper<T>(IntPtr entityPtr)
+        where T : Entity
+    {
         if (CountWrappers) {
             Interlocked.Increment(ref WrappersCreated);
         }
@@ -750,6 +817,54 @@ internal static partial class Native
     internal static void AddListItem(object list, object value)
     {
         ((IList)list).Add(value);
+    }
+
+    private static readonly ConcurrentDictionary<Type, Func<IntPtr, int, object>> EntityListFactories =
+        new ConcurrentDictionary<Type, Func<IntPtr, int, object>>();
+
+    // A list of entities crosses the boundary as one block of pointers in either direction, so its length does not
+    // multiply the calls between the engine and scripts
+    [CallableByEngine]
+    internal static object CreateEntityList(Type elementType, IntPtr entities, int count)
+    {
+        return EntityListFactories.GetOrAdd(elementType, MakeEntityListFactory)(entities, count);
+    }
+
+    private static Func<IntPtr, int, object> MakeEntityListFactory(Type elementType)
+    {
+        MethodInfo? create =
+            typeof(Native).GetMethod(nameof(WrapEntityList), BindingFlags.Static | BindingFlags.NonPublic);
+        Invariant.Verify(create != null, "The entity list factory method must exist");
+        return create.MakeGenericMethod(elementType).CreateDelegate<Func<IntPtr, int, object>>();
+    }
+
+    private static object WrapEntityList<T>(IntPtr entities, int count)
+        where T : Entity
+    {
+        List<T?> list = new List<T?>(count);
+
+        foreach (IntPtr entity in EntityPointers(entities, count)) {
+            list.Add(WrapEntity<T>(entity));
+        }
+
+        return list;
+    }
+
+    [CallableByEngine]
+    internal static void ReadEntityList(object list, IntPtr entities, int count)
+    {
+        IList items = (IList)list;
+        Invariant.Verify(items.Count == count, "Entity list must keep its size while the engine reads it");
+        Span<IntPtr> pointers = EntityPointers(entities, count);
+
+        for (int i = 0; i < count; i++) {
+            pointers[i] = items[i] is Entity entity ? entity.EntityPtr : IntPtr.Zero;
+        }
+    }
+
+    private static Span<IntPtr> EntityPointers(IntPtr entities, int count)
+    {
+        return MemoryMarshal.CreateSpan(ref Unsafe.AddByteOffset(ref Unsafe.NullRef<IntPtr>(), entities), count);
     }
 
     // A list of plain numbers crosses the boundary as one byte block; null and false send the engine back to the

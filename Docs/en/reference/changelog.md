@@ -20,8 +20,13 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - The Web target builds and links with native WebAssembly exceptions instead of the JavaScript exception model. Native code and calls between C# and the Engine no longer pass through JavaScript trampolines, and the client module is smaller. The browser minimum becomes Chrome 95, Firefox 100 and Safari 15.4.
 - `WebRelated::StartMainLoop()` returns to its caller, and `exit_app()` stops a page with a WebAssembly trap. Neither leaves native code through a JavaScript exception anymore. See [Main loop, audio, and input](../how-to/platforms/web-debugging.md#main-loop-audio-and-input).
+- Repeated access to an entity from client scripts reuses a cached wrapper, component access no longer creates its wrapper through reflection, and entity `==` compares pointers in place. This matters most where scripts are interpreted.
+- Client and mapper scripts read a virtual property of a scalar, `hstring` or value type by calling its registered getter directly, without two crossings into native code. An exception of the getter reaches the reading script unchanged. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- A list of one concrete entity, prototype or fixed type crosses between native code and scripts as one block of pointers, and a collection returned by an Engine method is no longer copied item by item a second time.
 
 ### Migration
+
+Rebuild matching native components and rebake every managed role with ABI generator identity `10`; scripts need no changes.
 
 Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
 

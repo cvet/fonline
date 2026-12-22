@@ -647,6 +647,12 @@ static auto CreateManagedList(ptr<const ManagedScriptBackend> backend, const Bas
 static auto GetManagedListCount(ptr<const ManagedScriptBackend> backend, MonoObject* list) -> size_t;
 static auto GetManagedListItem(ptr<const ManagedScriptBackend> backend, MonoObject* list, size_t index) -> MonoObject*;
 static void AddManagedListItem(ptr<const ManagedScriptBackend> backend, MonoObject* list, MonoObject* item);
+static auto IsManagedEntityListElement(const BaseTypeDesc& element_type) -> bool;
+static auto CreateManagedEntityList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const_span<refcount_nptr<Entity>> entities) -> MonoObject*;
+static void ReadManagedEntityList(ptr<ManagedArrayBridgeData> array);
+static auto ResolveManagedArrayObject(ptr<ManagedArrayBridgeData> array) -> MonoObject*;
+static auto TakeManagedArrayResult(ptr<ManagedArrayBridgeData> array) -> MonoObject*;
+static auto TakeManagedDictResult(ptr<ManagedDictBridgeData> dict) -> MonoObject*;
 static void CountManagedListItemCrossing(ptr<const ManagedScriptBackend> backend);
 static auto IsManagedRawArrayElement(const BaseTypeDesc& element_type) -> bool;
 static auto TryReadManagedListRaw(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, MonoObject* list, span<uint8_t> dest) -> bool;
@@ -839,6 +845,9 @@ struct ManagedArrayBridgeData
     nptr<ManagedScriptBackend> Backend {};
     ComplexTypeDesc Type {};
     vector<ManagedScalarValue> Elements {};
+    // Entities native code returned, held until the managed list is built from all of them at once
+    vector<refcount_nptr<Entity>> ReturnedEntities {};
+    bool HasReturnedEntities {};
 };
 
 struct ManagedDictBridgeData
@@ -869,12 +878,24 @@ public:
     [[nodiscard]] auto GetArraySize(ptr<void> data) const -> size_t override
     {
         auto array {data.reinterpret_as<ManagedArrayBridgeData>()};
+
+        if (IsManagedEntityListElement(array->Type.BaseType)) {
+            (void)ResolveManagedArrayObject(array);
+            ReadManagedEntityList(array);
+            return array->Elements.size();
+        }
+
         return GetManagedListCount(array->Backend, array->Root.GetObject());
     }
 
     [[nodiscard]] auto GetArrayElement(ptr<void> data, size_t index) const -> ptr<void> override
     {
         auto array {data.reinterpret_as<ManagedArrayBridgeData>()};
+
+        // Reading the size of an entity list has already brought all its items over
+        if (IsManagedEntityListElement(array->Type.BaseType)) {
+            return &array->Elements.at(index).EntityPtr;
+        }
 
         if (array->Elements.size() <= index) {
             array->Elements.resize(index + 1);
@@ -919,13 +940,28 @@ public:
     void ClearArray(ptr<void> data) const override
     {
         auto array {data.reinterpret_as<ManagedArrayBridgeData>()};
-        array->Root.SetObject(CreateManagedList(array->Backend, array->Type.BaseType));
+
+        if (IsManagedEntityListElement(array->Type.BaseType)) {
+            array->ReturnedEntities.clear();
+            array->HasReturnedEntities = true;
+        }
+        else {
+            array->Root.SetObject(CreateManagedList(array->Backend, array->Type.BaseType));
+        }
+
         array->Elements.clear();
     }
 
     void AddArrayElement(ptr<void> data, ptr<void> value) const override
     {
         auto array {data.reinterpret_as<ManagedArrayBridgeData>()};
+
+        if (array->HasReturnedEntities) {
+            nptr<Entity> entity {*value.reinterpret_as<Entity*>()};
+            array->ReturnedEntities.emplace_back(entity.try_hold_ref());
+            return;
+        }
+
         MonoObject* item {BoxNativeSimpleValue(array->Backend, array->Type.BaseType, value.get())};
         AddManagedListItem(array->Backend, array->Root.GetObject(), item);
     }
@@ -4476,13 +4512,26 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
         passed_entity_ownership = refcount_nptr<Entity>::from_adopted_ref(ret_storage.EntityPtr.get());
     }
 
+    // The bridge has already built the managed collection native code filled, so it is the result itself, not a source
+    // to copy element by element
+    auto take_result {[&](const ComplexTypeDesc& type, void* data, bool is_return) -> MonoObject* {
+        if (type.Kind == ComplexTypeKind::Array) {
+            return TakeManagedArrayResult(ptr<void> {data}.reinterpret_as<ManagedArrayBridgeData>());
+        }
+        if (type.Kind == ComplexTypeKind::Dict) {
+            return TakeManagedDictResult(ptr<void> {data}.reinterpret_as<ManagedDictBridgeData>());
+        }
+
+        return is_return ? BoxNativeMethodReturnValue(backend, *method, is_ref_type_factory, data, call.Accessor.get()) : BoxNativeCallValue(backend, type, data, call.Accessor.get());
+    }};
+
     size_t mutable_args_count {static_cast<size_t>(std::ranges::count_if(method->Args, [](const ArgDesc& arg) { return arg.Type.IsMutable; }))};
 
     if (mutable_args_count != 0) {
         if (!IsTypeDefined(method->Ret) && mutable_args_count == 1) {
             for (size_t i {0}; i < args_count; i++) {
                 if (method->Args[i].Type.IsMutable) {
-                    return BoxNativeCallValue(backend, method->Args[i].Type, args_data[i + first_method_arg], call.Accessor.get());
+                    return take_result(method->Args[i].Type, args_data[i + first_method_arg], false);
                 }
             }
 
@@ -4498,7 +4547,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
         auto get_result {[result_handle]() -> MonoArray* { return reinterpret_cast<MonoArray*>(mono_gchandle_get_target(result_handle)); }};
 
         if (IsTypeDefined(method->Ret)) {
-            MonoObject* ret {BoxNativeMethodReturnValue(backend, *method, is_ref_type_factory, ret_data, call.Accessor.get())};
+            MonoObject* ret {take_result(method->Ret, ret_data, true)};
             mono_array_setref(get_result(), result_index, ret);
             result_index++;
         }
@@ -4508,7 +4557,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
                 continue;
             }
 
-            MonoObject* arg {BoxNativeCallValue(backend, method->Args[i].Type, args_data[i + first_method_arg], call.Accessor.get())};
+            MonoObject* arg {take_result(method->Args[i].Type, args_data[i + first_method_arg], false)};
             mono_array_setref(get_result(), result_index, arg);
             result_index++;
         }
@@ -4522,7 +4571,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
         return nullptr;
     }
 
-    return BoxNativeMethodReturnValue(backend, *method, is_ref_type_factory, ret_data, call.Accessor.get());
+    return take_result(method->Ret, ret_data, true);
 }
 
 static auto NativeCallMethodBoxed(void* backend_ptr, int32_t method_id, void* entity_ptr, MonoArray* args, MonoString** error) noexcept -> MonoObject*
@@ -4778,24 +4827,13 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
                 auto& ret_array {ret_storage.Array};
                 FO_VERIFY_AND_THROW(ret_array, "Managed invoke array return storage is null");
 
-                ret = ret_array->Root.GetObject();
-
-                if (ret == nullptr) {
-                    ret = CreateManagedList(backend, func_desc->Ret.BaseType);
-                    ret_array->Root.SetObject(ret);
-                }
+                ret = TakeManagedArrayResult(ret_array.as_ptr());
             }
             else if (func_desc->Ret.Kind == ComplexTypeKind::Dict) {
                 auto& ret_dict {ret_storage.Dict};
                 FO_VERIFY_AND_THROW(ret_dict, "Managed invoke dictionary return storage is null");
-                FO_VERIFY_AND_THROW(func_desc->Ret.KeyType, "Managed invoke dictionary return type has no key type");
 
-                ret = ret_dict->Root.GetObject();
-
-                if (ret == nullptr) {
-                    ret = CreateManagedDictionary(backend, *func_desc->Ret.KeyType, func_desc->Ret.BaseType);
-                    ret_dict->Root.SetObject(ret);
-                }
+                ret = TakeManagedDictResult(ret_dict.as_ptr());
             }
             else {
                 ret = BoxNativeCallValue(backend, func_desc->Ret, ret_data, call.Accessor.get());
@@ -6467,6 +6505,98 @@ static auto CreateManagedList(ptr<const ManagedScriptBackend> backend, const Bas
     }
 
     return list;
+}
+
+// A list of entities crosses in one block of pointers in either direction. An abstract element has no wrapper class of
+// its own: each item is wrapped by its runtime type, so such a list still goes item by item
+static auto IsManagedEntityListElement(const BaseTypeDesc& element_type) -> bool
+{
+    return (element_type.IsEntity || element_type.IsFixedType || element_type.IsEntityProto) && !element_type.IsAbstractEntity && element_type.Name != "Entity";
+}
+
+static auto CreateManagedEntityList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const_span<refcount_nptr<Entity>> entities) -> MonoObject*
+{
+    CountManagedObject();
+
+    vector<void*> entity_ptrs {};
+    entity_ptrs.reserve(entities.size());
+
+    for (const auto& entity : entities) {
+        entity_ptrs.emplace_back(entity.void_cast());
+    }
+
+    MonoReflectionType* reflection_type {mono_type_get_object(GetDomainOrThrow(backend->GetDomain()), mono_class_get_type(GetManagedClass(backend, element_type)))};
+    void* entities_data {entity_ptrs.data()};
+    int32_t count {numeric_cast<int32_t>(entity_ptrs.size())};
+    void* args[] {reflection_type, &entities_data, &count};
+    MonoObject* list {InvokeNativeHelper(backend, "CreateEntityList", 3, args)};
+    CountManagedListItemCrossing(backend);
+
+    if (list == nullptr) {
+        throw ScriptSystemException("Managed entity list creation failed", element_type.Name);
+    }
+
+    return list;
+}
+
+static void ReadManagedEntityList(ptr<ManagedArrayBridgeData> array)
+{
+    size_t count {GetManagedListCount(array->Backend, array->Root.GetObject())};
+    array->Elements.clear();
+
+    if (count == 0) {
+        return;
+    }
+
+    vector<void*> entity_ptrs {vector<void*>(count)};
+    void* entities_data {entity_ptrs.data()};
+    int32_t count_value {numeric_cast<int32_t>(count)};
+    void* args[] {array->Root.GetObject(), &entities_data, &count_value};
+    (void)InvokeNativeHelper(array->Backend, "ReadEntityList", 3, args);
+    CountManagedListItemCrossing(array->Backend);
+
+    array->Elements.resize(count);
+
+    for (size_t i {0}; i < count; i++) {
+        array->Elements[i].EntityPtr = static_cast<Entity*>(entity_ptrs[i]);
+        ValidateManagedEntityKind(array->Type.BaseType, array->Elements[i].EntityPtr);
+    }
+}
+
+static auto ResolveManagedArrayObject(ptr<ManagedArrayBridgeData> array) -> MonoObject*
+{
+    if (array->HasReturnedEntities) {
+        array->Root.SetObject(CreateManagedEntityList(array->Backend, array->Type.BaseType, array->ReturnedEntities));
+        array->ReturnedEntities.clear();
+        array->HasReturnedEntities = false;
+    }
+
+    return array->Root.GetObject();
+}
+
+static auto TakeManagedArrayResult(ptr<ManagedArrayBridgeData> array) -> MonoObject*
+{
+    MonoObject* list {ResolveManagedArrayObject(array)};
+
+    if (list == nullptr) {
+        list = CreateManagedList(array->Backend, array->Type.BaseType);
+        array->Root.SetObject(list);
+    }
+
+    return list;
+}
+
+static auto TakeManagedDictResult(ptr<ManagedDictBridgeData> dict) -> MonoObject*
+{
+    MonoObject* dictionary {dict->Root.GetObject()};
+
+    if (dictionary == nullptr) {
+        FO_VERIFY_AND_THROW(dict->Type.KeyType, "Dictionary bridge has no key type");
+        dictionary = CreateManagedDictionary(dict->Backend, *dict->Type.KeyType, dict->Type.BaseType);
+        dict->Root.SetObject(dictionary);
+    }
+
+    return dictionary;
 }
 
 static auto GetManagedListCount(ptr<const ManagedScriptBackend> backend, MonoObject* list) -> size_t
