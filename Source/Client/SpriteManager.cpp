@@ -318,6 +318,7 @@ auto SpriteManager::TryUpdateParticleCpuSpan(size_t begin) -> size_t
     // Nothing is allocated or copied until the complete contiguous span passes the threshold
     vector<ParticleUpdateJob> jobs;
     jobs.reserve(count);
+    size_t particle_count {};
     auto retire_on_failure = scope_fail([this, begin, end]() noexcept {
         for (size_t index = begin; index < end; index++) {
             auto sprite = _liveUpdateSprites[index].as_ptr().dyn_cast<ParticleSprite>();
@@ -330,10 +331,11 @@ auto SpriteManager::TryUpdateParticleCpuSpan(size_t begin) -> size_t
         ptr<ParticleSystem> particle = sprite->GetParticle();
         timespan elapsed = particle->PrepareCpuUpdate();
         jobs.emplace_back(ParticleUpdateJob {particle, elapsed, {}});
+        particle_count += particle->GetRuntimeSystem()->EstimateCpuUpdateParticles();
     }
 
     std::thread::id owner_thread = std::this_thread::get_id();
-    _workScheduler->RunBatch("ParticleCpuUpdate", jobs.size(), 1, [&jobs, owner_thread](size_t index) {
+    _workScheduler->RunBatch("ParticleCpuUpdate", jobs.size(), ChooseParticleChunkSize(jobs.size(), particle_count), [&jobs, owner_thread](size_t index) {
         auto& job = jobs[index];
         job.Particle->GetRuntimeSystem()->UpdateCpu(job.Elapsed.to_sec<float32_t>(), std::this_thread::get_id() != owner_thread, job.Result);
     });
@@ -409,7 +411,6 @@ void SpriteManager::AbortScene() noexcept
 {
     // Runs on the unwind path, so it hands the renderer back as it was found — dropped draws, released scissor and
     // render target — and reports rather than raises the one step that can fail on an already-gone render context
-    _geometryQueue.clear();
     _dipQueue.clear();
     _spriteWireframeVertices.clear();
     _spritesDrawBuf->VertCount = 0;
@@ -649,7 +650,7 @@ void SpriteManager::DisableScissor()
 void SpriteManager::Flush()
 {
     // Every render target switch flushes, and most find nothing queued, so only a real batch opens a zone
-    if (_spritesDrawBuf->VertCount == 0 && _geometryQueue.empty()) {
+    if (_spritesDrawBuf->VertCount == 0) {
         return;
     }
 
@@ -660,7 +661,6 @@ void SpriteManager::FlushBatch()
 {
     FO_TRACE_ZONE(Render);
 
-    CompleteSpriteGeometry();
     _spritesDrawBuf->Upload(EffectUsage::QuadSprite);
 
     size_t ipos {0};
@@ -708,8 +708,6 @@ void SpriteManager::FlushBatch()
 
 void SpriteManager::QueueSpriteWireframe(size_t start_index, size_t index_count)
 {
-    CompleteSpriteGeometry();
-
     FO_VERIFY_AND_THROW(index_count % 3 == 0, "Sprite wireframe source indices are not grouped by triangles", start_index, index_count);
     FO_VERIFY_AND_THROW(start_index <= _spritesDrawBuf->IndCount && index_count <= _spritesDrawBuf->IndCount - start_index, "Sprite wireframe source range is outside the index buffer", start_index, index_count, _spritesDrawBuf->IndCount);
 
@@ -785,8 +783,8 @@ void SpriteManager::DrawSprite(ptr<const Sprite> spr, ipos32 pos, ucolor color)
 
     color = ApplyColorBrightness(color);
 
-    size_t start_index = _spritesDrawBuf->IndCount;
-    size_t ind_count = FillSpriteGeometry(spr, frect32(fpos32(pos), fsize32(spr->GetSize())), {color, color});
+    size_t start_index {_spritesDrawBuf->IndCount};
+    size_t ind_count {spr->FillData(_spritesDrawBuf, frect32(fpos32(pos), fsize32(spr->GetSize())), {color, color})};
 
     if (ind_count != 0) {
         if (_drawWireframe) {
@@ -848,8 +846,8 @@ void SpriteManager::DrawSpriteSizeExt(ptr<const Sprite> spr, fpos32 pos, fsize32
 
     color = ApplyColorBrightness(color);
 
-    size_t start_index = _spritesDrawBuf->IndCount;
-    size_t ind_count = FillSpriteGeometry(spr, {xf, yf, wf, hf}, {color, color});
+    size_t start_index {_spritesDrawBuf->IndCount};
+    size_t ind_count {spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color, color})};
 
     if (ind_count != 0) {
         if (_drawWireframe) {
@@ -896,7 +894,7 @@ auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 u
 
     color = ApplyColorBrightness(color);
 
-    size_t ind_count = FillSpriteRegionGeometry(atlas_spr, uv0, uv1, frect32 {pos, size}, {color, color});
+    size_t ind_count {atlas_spr->FillRegionData(_spritesDrawBuf, uv0, uv1, frect32 {pos, size}, color)};
 
     if (ind_count != 0) {
         if (_dipQueue.empty() || _dipQueue.back().MainTexture != atlas_spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
@@ -954,7 +952,7 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
         for (float32_t xx {numeric_cast<float32_t>(pos.x)}; xx < end_x; xx += width) {
             float32_t local_width {std::min(width, end_x - xx)};
             fpos32 uv1 {local_width / width, local_height / height};
-            size_t ind_count = FillSpriteRegionGeometry(atlas_spr, {}, uv1, {xx, yy, local_width, local_height}, {color, color});
+            size_t ind_count {atlas_spr->FillRegionData(_spritesDrawBuf, {}, uv1, {xx, yy, local_width, local_height}, color)};
 
             if (ind_count != 0) {
                 if (_dipQueue.empty() || _dipQueue.back().MainTexture != atlas_spr->GetBatchTexture() || _dipQueue.back().SourceEffect != effect) {
@@ -1184,39 +1182,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         }
 
         // Fill buffer
-        float32_t xf = numeric_cast<float32_t>(mspr_rect.x);
-        float32_t yf = numeric_cast<float32_t>(mspr_rect.y);
-        float32_t wf = numeric_cast<float32_t>(spr->GetSize().width);
-        float32_t hf = numeric_cast<float32_t>(spr->GetSize().height);
-        size_t start_ipos = _spritesDrawBuf->IndCount;
-        float32_t sprite_depth {get_map_sprite_depth(mspr.get())};
-        PreparedSpriteTransform transform {
-            .MapSprite = true,
-            .ProjectionZ = sprite_depth,
-        };
-        int16_t angle_deg = mspr->GetAngle();
-        bool use_map_projected = mspr->GetMapProjected();
-
-        // Rotation and map-projected flattening turn around the whole bitmap, also for a clipped region of it
-        if (angle_deg != 0 || use_map_projected) {
-            float32_t rad = numeric_cast<float32_t>(angle_deg) * (3.14159265f / 180.0f);
-            transform.Rotate = true;
-            transform.Center = {xf + wf * 0.5f, yf + hf * 0.5f};
-            transform.CosAngle = angle_deg != 0 ? std::cos(rad) : 1.0f;
-            transform.SinAngle = angle_deg != 0 ? std::sin(rad) : 0.0f;
-            transform.YScale = use_map_projected ? std::cos(_settings->Geometry.MapCameraAngle * (3.14159265f / 180.0f)) : 1.0f;
-        }
-
-        if (is_standing_sprite(draw_order)) {
-            transform.Standing = true;
-            transform.SceneRootY = numeric_cast<float32_t>(mspr_rect.y + mspr->GetSpriteRootOffset().y - mspr->GetRootOffset().y);
-            float32_t angle_rad = GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT;
-            transform.DepthSlope = std::sin(angle_rad) / std::cos(angle_rad);
-        }
-
-        transform.EggFlags[0] = use_egg && CheckEggAppearence(TransparentEggSlot::Primary, mspr) ? EGG_ENABLED_FLAG : 0.0f;
-        transform.EggFlags[1] = use_egg && CheckEggAppearence(TransparentEggSlot::Secondary, mspr) ? EGG_ENABLED_FLAG : 0.0f;
-
+        float32_t xf {numeric_cast<float32_t>(mspr_rect.x)};
+        float32_t yf {numeric_cast<float32_t>(mspr_rect.y)};
+        float32_t wf {numeric_cast<float32_t>(spr->GetSize().width)};
+        float32_t hf {numeric_cast<float32_t>(spr->GetSize().height)};
+        size_t start_vpos {_spritesDrawBuf->VertCount};
+        size_t start_ipos {_spritesDrawBuf->IndCount};
         size_t ind_count {0};
         nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
 
@@ -1255,13 +1226,54 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                     region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
                 }
 
-                ind_count = FillSpriteRegionGeometry(clip_atlas, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors, transform);
+                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors);
             }
 
             batch_texture = clip_atlas->GetBatchTexture();
         }
         else {
-            ind_count = FillSpriteGeometry(spr, {xf, yf, wf, hf}, {color_l, color_r}, transform);
+            ind_count = spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r});
+        }
+
+        auto& vbuf {_spritesDrawBuf->Vertices};
+        bool standing_sprite {is_standing_sprite(draw_order)};
+        float32_t pos_z {get_map_sprite_depth(mspr.get())};
+
+        for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
+            vbuf[j].PosZ = pos_z;
+        }
+
+        // Rotation and map-projected flattening
+        MapSpriteTransform transform {MakeMapSpriteTransform(mspr->GetAngle(), mspr->GetMapProjected(), xf + wf * 0.5f, yf + hf * 0.5f, _settings->Geometry.MapCameraAngle)};
+
+        if (transform.Enabled) {
+            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
+                ApplyMapSpriteTransform(vbuf[j].PosX, vbuf[j].PosY, transform);
+            }
+        }
+
+        if (standing_sprite) {
+            float32_t scene_pos_y {numeric_cast<float32_t>(mspr_rect.y + mspr->GetSpriteRootOffset().y - mspr->GetRootOffset().y)};
+            float32_t angle_rad {GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT};
+            float32_t sin_a {std::sin(angle_rad)};
+            float32_t cos_a {std::cos(angle_rad)};
+            float32_t tan_a {sin_a / cos_a};
+
+            // A vertex's map row lies its screen offset from the root's, so only that offset scales the depth slope
+            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
+                vbuf[j].PosZ = pos_z - (vbuf[j].PosY - scene_pos_y) * tan_a;
+            }
+        }
+
+        // Setup eggs
+        bool use_first_egg {use_egg && CheckEggAppearence(TransparentEggSlot::Primary, mspr)};
+        bool use_second_egg {use_egg && CheckEggAppearence(TransparentEggSlot::Secondary, mspr)};
+
+        if (use_first_egg || use_second_egg) {
+            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
+                vbuf[j].EggFlags[0] = use_first_egg ? EGG_ENABLED_FLAG : 0.0f;
+                vbuf[j].EggFlags[1] = use_second_egg ? EGG_ENABLED_FLAG : 0.0f;
+            }
         }
 
         if (ind_count != 0) {
@@ -1643,107 +1655,6 @@ auto SpriteManager::ApplyColorBrightness(ucolor color) const -> ucolor
     }
     else {
         return color;
-    }
-}
-
-auto SpriteManager::FillSpriteGeometry(ptr<const Sprite> sprite, const frect32& pos, const tuple<ucolor, ucolor>& colors, const PreparedSpriteTransform& transform) -> size_t
-{
-    FO_TRACE_ZONE(Render);
-
-    if (_workScheduler && _workScheduler->IsParallel()) {
-        if (auto geometry = sprite->PrepareGeometry(pos, colors)) {
-            geometry->Transform = transform;
-            return SubmitSpriteGeometry(std::move(*geometry));
-        }
-
-        CompleteSpriteGeometry();
-    }
-
-    size_t start_vertex = _spritesDrawBuf->VertCount;
-    size_t index_count = sprite->FillData(_spritesDrawBuf, pos, colors);
-    TransformPreparedSpriteGeometry(transform, span<Vertex2D> {_spritesDrawBuf->Vertices}.subspan(start_vertex, _spritesDrawBuf->VertCount - start_vertex));
-    return index_count;
-}
-
-auto SpriteManager::FillSpriteRegionGeometry(ptr<const AtlasSprite> sprite, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors, const PreparedSpriteTransform& transform) -> size_t
-{
-    FO_TRACE_ZONE(Render);
-
-    if (!_workScheduler || !_workScheduler->IsParallel()) {
-        size_t start_vertex = _spritesDrawBuf->VertCount;
-        size_t index_count = sprite->FillRegionData(_spritesDrawBuf, uv0, uv1, pos, colors);
-        TransformPreparedSpriteGeometry(transform, span<Vertex2D> {_spritesDrawBuf->Vertices}.subspan(start_vertex, _spritesDrawBuf->VertCount - start_vertex));
-        return index_count;
-    }
-
-    auto geometry = sprite->PrepareRegionGeometry(uv0, uv1, pos, colors);
-
-    if (!geometry) {
-        return 0;
-    }
-
-    geometry->Transform = transform;
-    return SubmitSpriteGeometry(std::move(*geometry));
-}
-
-auto SpriteManager::SubmitSpriteGeometry(PreparedSpriteGeometry geometry) -> size_t
-{
-    FO_TRACE_ZONE(Render);
-
-    size_t vertex_count = GetPreparedSpriteVertexCount(geometry);
-    size_t index_count = GetPreparedSpriteIndexCount(geometry);
-
-    if (index_count == 0) {
-        return 0;
-    }
-
-    _spritesDrawBuf->CheckAllocBuf(vertex_count, index_count);
-    size_t vertex_offset = _spritesDrawBuf->VertCount;
-    size_t index_offset = _spritesDrawBuf->IndCount;
-
-    if (_workScheduler && _workScheduler->IsParallel()) {
-        _geometryQueue.emplace_back(GeometryCommand {std::move(geometry), vertex_offset, index_offset});
-    }
-    else {
-        WritePreparedSpriteGeometry(geometry, span<Vertex2D> {_spritesDrawBuf->Vertices}.subspan(vertex_offset, vertex_count), span<vindex_t> {_spritesDrawBuf->Indices}.subspan(index_offset, index_count), vertex_offset);
-    }
-
-    _spritesDrawBuf->VertCount += vertex_count;
-    _spritesDrawBuf->IndCount += index_count;
-    return index_count;
-}
-
-void SpriteManager::CompleteSpriteGeometry()
-{
-    FO_TRACE_ZONE_NAMED(Render, "SpriteGeometryBatch");
-
-    if (_geometryQueue.empty()) {
-        return;
-    }
-
-    auto clear_commands = scope_exit([this]() noexcept { _geometryQueue.clear(); });
-    auto discard_failed_batch = scope_fail([this]() noexcept {
-        _dipQueue.clear();
-        _spriteWireframeVertices.clear();
-        _spritesDrawBuf->VertCount = 0;
-        _spritesDrawBuf->IndCount = 0;
-    });
-    const_span<GeometryCommand> commands {_geometryQueue};
-    span<Vertex2D> vertices {_spritesDrawBuf->Vertices};
-    span<vindex_t> indices {_spritesDrawBuf->Indices};
-    auto write_geometry = [commands, vertices, indices](size_t index) {
-        const auto& command = commands[index];
-        WritePreparedSpriteGeometry(command.Geometry, vertices.subspan(command.VertexOffset, GetPreparedSpriteVertexCount(command.Geometry)), indices.subspan(command.IndexOffset, GetPreparedSpriteIndexCount(command.Geometry)), command.VertexOffset);
-    };
-    size_t min_count = numeric_cast<size_t>(std::max(_settings->Render.ParallelSpriteGeometryMinCount, 2));
-
-    if (_workScheduler && _workScheduler->ShouldRunParallel(commands.size(), min_count)) {
-        _workScheduler->RunBatch("SpriteGeometry", commands.size(), std::max<size_t>(min_count / 2, 1), write_geometry);
-    }
-    else {
-        for (size_t index = 0; index < commands.size(); index++) {
-            write_geometry(index);
-        }
     }
 }
 

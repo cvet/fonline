@@ -13,11 +13,11 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr int32_t LIGHT_INTENSITY_MAX = 100;
-static constexpr int32_t LIGHT_CAPACITY_MAX = 100;
 static constexpr float32_t MAP_DEPTH_RANGE_MARGIN = 1000.0f;
 static constexpr isize32 MAP_RENDER_TARGET_PADDING = {GameSettings::MAP_HEX_WIDTH, GameSettings::MAP_HEX_LINE_HEIGHT * 2};
 static constexpr timespan LIGHT_TRANSITION_DURATION {std::chrono::milliseconds {200}};
+// Neighbouring records often share a sprite, so the records read ahead outnumber the preparations that run at once
+static constexpr size_t STATIC_RECORDS_AHEAD {64};
 
 // A map flush effect may displace its lookup (a screen shake, a heat warp) by a few percent of the view
 static constexpr int32_t MAP_COMPOSITE_MARGIN_DIVISOR {8};
@@ -157,6 +157,15 @@ void MapView::OnDestroySelf()
     decltype(_fastPids) {}.swap(_fastPids);
     decltype(_ignorePids) {}.swap(_ignorePids);
     decltype(_headerExtraFields) {}.swap(_headerExtraFields);
+
+    // A map can be left before its static items are all there
+    decltype(_staticRecords) {}.swap(_staticRecords);
+    decltype(_removedStaticItemIds) {}.swap(_removedStaticItemIds);
+    _staticDataReader.reset();
+    _staticDataFile = File {};
+    _staticReadError = nullptr;
+    _staticItemsLeft = 0;
+    _staticSpritesAsked = 0;
 
     DestroyRenderTargets();
 }
@@ -330,37 +339,88 @@ auto MapView::ContinueStaticDataLoading(optional<nanotime> deadline) -> bool
     FO_VERIFY_AND_THROW(_staticDataReader, "Static data is not loading");
 
     {
-        auto& reader {_staticDataReader.value()};
-
         _mapLoading = true;
         auto reset_loading {scope_exit([this]() noexcept { _mapLoading = false; })};
 
-        vector<uint8_t> props_data;
-        bool prepare_resources = _engine->ResMngr.CanPrepareSpriteResources();
-        bool prepared_resources = false;
-        auto discard_preparation = scope_exit([&]() noexcept {
-            if (prepared_resources) {
+        bool more_steps {};
+        auto discard_sprites {scope_exit([&]() noexcept {
+            // Sprites prepared ahead outlive a step with a deadline, but not the loading itself
+            if (!more_steps && std::exchange(_staticSpritesPrepared, false)) {
                 _engine->ResMngr.DiscardPreparedSpriteResources();
             }
-        });
+        })};
 
-        // A prefetch window is tracked by the records left after its last one, so removed records still count
-        // towards it; each loading step opens its own windows because it discards what it did not consume
-        uint32_t preparation_window_last {_staticItemsLeft};
+        // Workers prepare the sprites of the records ahead; without them each record is read right before its item is created
+        size_t records_ahead {_engine->ResMngr.CanPrepareSpriteResources() ? STATIC_RECORDS_AHEAD : 1};
 
-        while (_staticItemsLeft != 0) {
+        while (true) {
+            ReadStaticItemRecords(records_ahead);
+
+            if (_staticRecords.empty()) {
+                break;
+            }
+
+            if (records_ahead > 1) {
+                PrepareStaticItemSprites();
+
+                // A sprite that a worker is still decoding goes to the next step instead of holding this one past its deadline
+                if (deadline && !_engine->ResMngr.FinishSpritePreparation(ItemProperties {_staticRecords.front().Props}.GetPicMap(), AtlasType::MapSprites, deadline.value())) {
+                    more_steps = true;
+                    return false;
+                }
+            }
+
+            StaticItemRecord record {std::move(_staticRecords.front())};
+            _staticRecords.pop_front();
+            _staticSpritesAsked -= std::min<size_t>(_staticSpritesAsked, 1);
+
+            auto static_item {safe_alloc::make_refcounted<ItemHexView>(this, record.Id, record.Proto, make_nptr(&record.Props))};
+            static_item->SetStatic(true);
+
+            AddItemInternal(static_item);
+
+            if (deadline && (_staticItemsLeft != 0 || !_staticRecords.empty()) && nanotime::now() >= deadline.value()) {
+                more_steps = true;
+                return false;
+            }
+        }
+
+        // The reader already stands after the broken record, so the next step goes on without it
+        if (_staticReadError) {
+            std::rethrow_exception(std::exchange(_staticReadError, nullptr));
+        }
+
+        _staticDataReader->verify_end();
+    }
+
+    _staticDataReader.reset();
+    _staticDataFile = File {};
+    _staticItemsLeft = 0;
+    _staticSpritesAsked = 0;
+    _removedStaticItemIds.clear();
+
+    EnsureRoofNums();
+    RebuildMapNow();
+    return true;
+}
+
+void MapView::ReadStaticItemRecords(size_t count)
+{
+    auto& reader {_staticDataReader.value()};
+    vector<uint8_t> props_data {};
+
+    while (_staticRecords.size() < count && _staticItemsLeft != 0 && !_staticReadError) {
+        try {
             _staticItemsLeft--;
 
             ident_t static_id {ident_t {reader.read<ident_t::underlying_type>()}};
-            auto item_pid_hash {reader.read<hstring::hash_t>()};
-            hstring item_pid {_engine->Hashes.resolve_hash(item_pid_hash)};
+            hstring item_pid {_engine->Hashes.resolve_hash(reader.read<hstring::hash_t>())};
 
             // A removed record still has to be walked past, because the entries are variable length and the
             // reader has no index to seek with
             auto item_proto {_engine->GetProtoItem(item_pid)};
             FO_VERIFY_AND_THROW(item_proto, "Missing required item prototype");
 
-            auto item_props {Properties(item_proto->GetProperties()->GetRegistrar())};
             auto props_data_size {reader.read<uint32_t>()};
             reader.verify_payload_count(props_data_size, sizeof(uint8_t));
             props_data.resize(props_data_size);
@@ -371,69 +431,37 @@ auto MapView::ContinueStaticDataLoading(optional<nanotime> deadline) -> bool
                 continue;
             }
 
+            Properties item_props {item_proto->GetProperties()->GetRegistrar()};
             item_props.RestoreAllData(props_data);
+            _staticRecords.emplace_back(StaticItemRecord {static_id, item_proto, std::move(item_props)});
+        }
+        catch (const std::exception& ex) {
+            // The records before the broken one still become items, and the loading reports the error once it gets there
+            ignore_unused(ex);
+            _staticReadError = std::current_exception();
+        }
+        catch (...) {
+            FO_UNKNOWN_EXCEPTION();
+        }
+    }
+}
 
-            if (prepare_resources && _staticItemsLeft < preparation_window_last && _engine->ResMngr.PrefetchSpriteResource(ItemProperties {item_props}.GetPicMap(), AtlasType::MapSprites)) {
-                prepared_resources = true;
-                uint32_t lookahead_count {std::min<uint32_t>(_staticItemsLeft, 63)};
-                preparation_window_last = _staticItemsLeft - lookahead_count;
-                auto lookahead = reader;
-                vector<uint8_t> preparation_props;
+void MapView::PrepareStaticItemSprites()
+{
+    while (_staticSpritesAsked < _staticRecords.size()) {
+        ItemProperties item_props {_staticRecords[_staticSpritesAsked].Props};
+        SpritePreparation preparation {_engine->ResMngr.PrepareSprite(item_props.GetPicMap(), AtlasType::MapSprites)};
 
-                for (uint32_t index {0}; index < lookahead_count; index++) {
-                    try {
-                        ident_t id {lookahead.read<ident_t::underlying_type>()};
-                        auto proto_hash = lookahead.read<hstring::hash_t>();
-                        uint32_t size = lookahead.read<uint32_t>();
-                        auto bytes = lookahead.read_bytes(size);
-
-                        if (_removedStaticItemIds.count(id) != 0) {
-                            continue;
-                        }
-
-                        auto proto = _engine->GetProtoItem(_engine->Hashes.resolve_hash(proto_hash));
-                        FO_VERIFY_AND_THROW(proto, "Missing required item prototype");
-                        Properties properties {proto->GetProperties()->GetRegistrar()};
-                        preparation_props.assign(bytes.begin(), bytes.end());
-                        properties.RestoreAllData(preparation_props);
-                        ItemProperties item_properties {properties};
-                        (void)_engine->ResMngr.PrefetchSpriteResource(item_properties.GetPicMap(), AtlasType::MapSprites);
-                    }
-                    catch (const std::exception& ex) {
-                        // Replay owns the diagnostic and the already-published prefix, even for a later broken record
-                        ignore_unused(ex);
-                        break;
-                    }
-                    catch (...) {
-                        FO_UNKNOWN_EXCEPTION();
-                    }
-                }
-
-                _engine->ResMngr.DrainPreparedSpriteResources();
-            }
-
-            auto item_props_ptr = make_nptr(&item_props);
-            auto static_item = safe_alloc::make_refcounted<ItemHexView>(this, static_id, item_proto, item_props_ptr);
-            static_item->SetStatic(true);
-
-            AddItemInternal(static_item);
-
-            if (deadline && _staticItemsLeft != 0 && nanotime::now() >= deadline.value()) {
-                return false;
-            }
+        if (preparation == SpritePreparation::Busy) {
+            break;
         }
 
-        reader.verify_end();
+        if (preparation == SpritePreparation::Pending) {
+            _staticSpritesPrepared = true;
+        }
+
+        _staticSpritesAsked++;
     }
-
-    _staticDataReader.reset();
-    _staticDataFile = File {};
-    _staticItemsLeft = 0;
-    _removedStaticItemIds.clear();
-
-    EnsureRoofNums();
-    RebuildMapNow();
-    return true;
 }
 
 auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, int64_t id_offset) -> vector<ident_t>

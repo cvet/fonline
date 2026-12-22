@@ -300,6 +300,10 @@ Cached directory mounts snapshot their file index when mounted. Long-running too
 
 Mount order matters for lookup behavior. When changing it, verify the runtime/tool path that owns the resource pack, not only the parser.
 
+### Concurrent reads
+
+`DataSource::CanReadConcurrently()` says whether several threads may open files of a mounted source at the same time while nobody reindexes it. Directory, ZIP, Fallout DAT, embedded, `.fores` and `.foindex` sources return true. The default is false, so `BakerDataSource`, which bakes a requested file on demand, and any custom source that does not override it stay with the application thread. Client workers open sprite files only from sources that return true; see [resource preparation](../../how-to/content/image-format.md#bounded-cpu-resource-preparation).
+
 ### Shared index over mounted sources
 
 Point lookups (`IsFileExists()`, `ReadFile()`, and `ReadFileHeader()`) use one shared index when every mounted source can provide a complete `DataSource::GetIndexSnapshot()`. `ResourcePackSource`, `ZipFile`, `EmbeddedFile`, and `FalloutDat` provide snapshots; the empty `DummySpace` used for an absent optional pack provides an empty snapshot. Directory sources, including `CachedDir`, keep the default `nullopt`, so adding any directory or other live source disables the index for that `FileSystem` and preserves ordered probing. Pure pack-backed filesystems used by packaged runtimes therefore index their resources, while unpacked development mounts, baker input directories, and mixed updater filesystems keep live lookup behavior.

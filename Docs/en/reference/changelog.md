@@ -16,9 +16,11 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
-- Optional client CPU workers. `Client.Multithreading` (default `False`) gives each `ClientEngine` a `WorkScheduler` whose worker count the engine derives from the machine at startup, bounded by `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` and `Client.MultithreadingHeadroomMinCores`. Eligible per-frame CPU work runs on the workers: sprite, glyph and map geometry, model pose evaluation, dirty light and fog calculations, SPARK and Effekseer CPU particle updates, text layout and sprite resource decoding. Entities, scripts, input, rendering, resource publication and draw order stay on the application thread, and a build that cannot start threads (Web) stays serial.
-- `Render.ParallelSpriteUpdateMinCount` and `Render.ParallelSpriteGeometryMinCount` set the smallest per-frame sprite update and geometry batches that the workers take.
+- Optional client CPU workers. `Client.Multithreading` (default `False`) gives each `ClientEngine` a `WorkScheduler` whose worker count the engine derives from the machine at startup, bounded by `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` and `Client.MultithreadingHeadroomMinCores`. Eligible per-frame CPU work runs on the workers: model pose evaluation, dirty light and fog calculations, SPARK and Effekseer CPU particle updates, text layout, and reading and decoding of sprite resources. Entities, scripts, input, rendering, resource publication and draw order stay on the application thread, and a build that cannot start threads (Web) stays serial.
+- `Render.ParallelSpriteUpdateMinCount` sets the smallest per-frame batch of sprite updates that the workers take.
 - `Game.PrepareTextLayouts(texts, size, format, colors)` lays out a list of texts with one format in one batch and returns a `TextLayoutResult` per text; `Game.CanPrepareTextLayoutsInParallel()` reports whether that batch can use the workers.
+- `ResourceManager::PrepareSprite` asks the client workers for a sprite ahead of its load, `FinishSpritePreparation` completes the request within a deadline, and `CancelSpritePreparation` revokes it. Static-map loading uses it in every step, and native extensions can load their images the same way. `DataSource::CanReadConcurrently()` names the sources whose files workers may open.
+- A script overrun line of a Managed entry names the time the Mono collector kept the script threads stopped (`gc pause`), and profiling captures show each pause as a `ManagedGcPause` zone.
 - [Optional Client Multithreading](../explanation/runtime/client-multithreading.md) describes the execution contract, the eligible stages and the worker selection.
 
 ### Changed
@@ -32,6 +34,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 100`, because the client-only settings and methods change no network message, stored property or resource format.
 - `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
 - Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
+- A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
 
 ## 2026.1.246-dev - 2026-12-22
 

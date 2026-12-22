@@ -1775,13 +1775,14 @@
       "id": "image-format.runtime.cpu-preparation",
       "name": "Bounded CPU preparation",
       "stability": "internal",
-      "requirement": "With effective workers, owner-read bytes may be decoded on the common scheduler before owner-only normal or quad publication. Preserve exact factory dispatch, original exceptions, generation/epoch revocation and active/publishing reservation lifetime.",
-      "rationale": "The 32-slot and 64 MiB input/decoded/control reservation uses a qualified default decoder and excludes retained diagnostic exception payloads, arbitrary decoder captures, allocator/transient/provider/GPU storage and process RSS. Capacity decline uses direct loading.",
+      "requirement": "With effective workers, a worker may open, unpack and decode a sprite file that the owner found and admitted, from a data source that allows concurrent reads, before owner-only normal or quad publication. Preserve exact factory dispatch, original exceptions, generation/epoch revocation and active/publishing reservation lifetime.",
+      "rationale": "The 32-slot and 64 MiB input/decoded/control reservation comes from the file header and shrinks to the measured data once a request finishes. It uses a qualified default decoder and excludes retained diagnostic exception payloads, arbitrary decoder captures, allocator/transient/decompression/GPU storage and process RSS. A declined request uses direct loading, and consumption finishes a pending one instead of reading twice.",
       "source": [
         {
           "path": "Source/Client/ResourcePreparation.cpp",
           "anchors": [
-            "EstimateReservation",
+            "TrimFinished",
+            "RunJob",
             "job->Publishing = true",
             "CancelGeneration",
             "MeasureSpriteResourceStorage"
@@ -1790,7 +1791,8 @@
         {
           "path": "Source/Client/ResourceManager.cpp",
           "anchors": [
-            "PrefetchSpriteResource",
+            "ResourceManager::PrepareSprite",
+            "CanReadConcurrently",
             "typeid(sprite_factory) != typeid(DefaultSpriteFactory)",
             "ShutdownResourcePreparation"
           ]
@@ -1976,22 +1978,16 @@
         {
           "path": "Source/Client/DefaultSprites.cpp",
           "anchors": [
-            "AtlasSprite::GetGeometry",
-            "WritePreparedSpriteGeometry",
+            "if (_meshData)",
+            "for (uint16_t local_index : mesh.Indices)",
             "1px border for correct linear interpolation",
             "hit_test_data[i] = _sprMngr->CheckHitTest"
           ]
         },
         {
-          "path": "Source/Client/PreparedSpriteGeometry.cpp",
-          "anchors": [
-            "for (uint16_t local_index : mesh.Indices)"
-          ]
-        },
-        {
           "path": "Source/Client/SpriteManager.cpp",
           "anchors": [
-            "FillSpriteGeometry",
+            "spr->FillData(_spritesDrawBuf",
             "DrawSpriteSize"
           ]
         }
@@ -2314,5 +2310,5 @@
       "internal": 9
     }
   },
-  "contract_digest": "1482d1937a602ec18bd59e18928e344f651413cfc0d3e7120e85824f7c65a145"
+  "contract_digest": "da283677956928cc6505de7cbcfe0e74cdf8b4304fe6ab1cd63c45e69cd6d5a5"
 }

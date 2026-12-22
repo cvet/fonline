@@ -12,6 +12,9 @@ FO_BEGIN_NAMESPACE
 
 static constexpr ucolor PARTICLE_WIREFRAME_COLOR {255, 0, 255, 255};
 
+// About 25 us of SPARK simulation; waking a sleeping worker and joining it takes 15-20 us
+static constexpr size_t MIN_PARTICLES_PER_CHUNK {1000};
+
 auto ParticleRuntimeSystem::GetCpuUpdateDiagnostics() const noexcept -> CpuUpdateDiagnostics
 {
     return {};
@@ -20,6 +23,11 @@ auto ParticleRuntimeSystem::GetCpuUpdateDiagnostics() const noexcept -> CpuUpdat
 auto ParticleRuntimeSystem::CanUpdateCpu() const noexcept -> bool
 {
     return false;
+}
+
+auto ParticleRuntimeSystem::EstimateCpuUpdateParticles() const noexcept -> size_t
+{
+    return 0;
 }
 
 void ParticleRuntimeSystem::UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result)
@@ -37,6 +45,15 @@ void ParticleRuntimeSystem::CommitCpuUpdate(const CpuUpdateDiagnostics& result) 
 
 void ParticleRuntimeSystem::RetireCpuUpdate() noexcept
 {
+}
+
+auto ChooseParticleChunkSize(size_t system_count, size_t particle_count) -> size_t
+{
+    if (particle_count == 0) {
+        return std::max<size_t>(system_count, 1);
+    }
+
+    return std::max<size_t>((system_count * MIN_PARTICLES_PER_CHUNK + particle_count - 1) / particle_count, 1);
 }
 
 auto MakeParticleBounds(const vec3& position_min, const vec3& position_max, float32_t billboard_radius) noexcept -> optional<ParticleBounds3D>

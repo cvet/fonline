@@ -814,7 +814,8 @@ static auto RunModelParticleGeometryScenario() -> ModelParticleWorkerEvidence
         auto resources = ParticleCpuTests::MakeResources(extension);
 #if FO_EFFEKSEER_PARTICLES
         if (extension == "efk") {
-            auto bytes = ParticleTests::MakeModernRingEffect(128);
+            // Sixteen vendor chunks per system, the least that is worth a worker beside the owner
+            auto bytes = ParticleTests::MakeModernRingEffect(256);
             AppendEffekseerBoundsTrailer(bytes, vec3 {-10.0f}, vec3 {10.0f}, 1.0f);
 
             for (auto& [name, data] : resources) {
@@ -891,8 +892,8 @@ static auto RunModelParticleGeometryScenario() -> ModelParticleWorkerEvidence
                     reference = render.GetDraws();
                     reference_points = points;
                     const auto& particle_draw = reference[1];
-                    CHECK(particle_draw.Vertices.size() == (extension == "spk" ? 4096 : 16384));
-                    CHECK(particle_draw.Indices.size() == (extension == "spk" ? 6144 : 24576));
+                    CHECK(particle_draw.Vertices.size() == (extension == "spk" ? 4096 : 32768));
+                    CHECK(particle_draw.Indices.size() == (extension == "spk" ? 6144 : 49152));
                     REQUIRE(!particle_draw.Vertices.empty());
                     const auto& first = particle_draw.Vertices.front();
                     logging::write("Model CPU old geometry {} frame {} first {} {} {}", extension, frame, first.PosX, first.PosY, first.PosZ);
@@ -2133,6 +2134,7 @@ static auto MakeMovingChildParticleResources() -> vector<pair<string, vector<uin
         animation.FileName = path;
         animation.Name = "Base";
         animation.Duration = 1.0f;
+        animation.Events = {{.Name = "ParticlesPosed", .Time = 0.0625f}};
 
         for (string_view name : {"Root", "Limb", "Anchor"}) {
             ModelAnimationJointSource joint;
@@ -2263,7 +2265,6 @@ static auto RunModelRootCallbackScenario() -> uint64_t
 
     for (size_t frame = 0; frame < 4; frame++) {
         for (auto& model : models) {
-            model->ClearAnimationCallbacks();
             // The return value reports changed mesh configuration, not whether the timeline restarted
             (void)model->PlayAnim(state, action, layers.data(), 0.0f, combine_enum(ModelAnimFlags::PlayOnce, ModelAnimFlags::NoSmooth));
             REQUIRE(model->GetStateAnim() == state);
@@ -2308,18 +2309,14 @@ static auto RunModelRootCallbackScenario() -> uint64_t
             vector<ParticleCpuTests::CapturedDraw> callback_child;
             size_t callbacks = 0;
             model->SetSpeed(speed);
-            model->AddAnimationCallback(ModelAnimationCallback {
-                .StateAnim = state,
-                .ActionAnim = action,
-                .NormalizedTime = 0.0625f,
-                .Callback =
-                    [&] {
-                        callbacks++;
-                        callback_root = capture(model.as_ptr(), "Root");
-                        callback_child = capture(model.as_ptr(), "Child");
-                    },
+            model->SetAnimationEventCallback([&](hstring event_name, hstring event_bone) {
+                CHECK(event_name.as_str() == "ParticlesPosed");
+                CHECK_FALSE(event_bone);
+                callbacks++;
+                callback_root = capture(model.as_ptr(), "Root");
+                callback_child = capture(model.as_ptr(), "Child");
             });
-            auto clear_callbacks = scope_exit([&model]() noexcept { model->ClearAnimationCallbacks(); });
+            auto clear_callback = scope_exit([&model]() noexcept { model->SetAnimationEventCallback({}); });
             model->PrepareSpriteFramePose(true);
             model->EvaluateFramePose();
             model->FinalizeFramePose();

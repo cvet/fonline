@@ -834,35 +834,6 @@
   ],
   "rendering_rules": [
     {
-      "id": "font-format.rendering.cpu-geometry",
-      "name": "Owner-prepared glyph geometry",
-      "stability": "internal",
-      "requirement": "Keep layout and font access on the application thread; submit immutable glyph values in draw order and complete their geometry before buffer upload.",
-      "rationale": "Glyphs share the pure sprite geometry kernel. Serial mode writes directly; optional client workers process disjoint reserved ranges without renderer or font-manager access.",
-      "source": [
-        {
-          "path": "Source/Client/FontManager.cpp",
-          "anchors": [
-            "SubmitSpriteGeometry",
-            "PreparedSpriteGeometry"
-          ]
-        },
-        {
-          "path": "Source/Client/SpriteManager.cpp",
-          "anchors": [
-            "CompleteSpriteGeometry",
-            "SpriteGeometryBatch"
-          ]
-        },
-        {
-          "path": "Source/Client/PreparedSpriteGeometry.cpp",
-          "anchors": [
-            "WritePreparedSpriteGeometry"
-          ]
-        }
-      ]
-    },
-    {
       "id": "font-format.rendering.one-pixel-cell-border",
       "name": "One-pixel glyph cell border",
       "stability": "experimental",
@@ -1209,17 +1180,17 @@
     }
   ],
   "summary": {
-    "entry_count": 47,
+    "entry_count": 46,
     "format_count": 3,
     "binding_rule_count": 10,
     "authoring_rule_count": 7,
     "layout_rule_count": 10,
-    "rendering_rule_count": 11,
+    "rendering_rule_count": 10,
     "validation_rule_count": 6,
     "entries_by_stability": {
       "experimental": 45,
-      "internal": 2
+      "internal": 1
     }
   },
-  "contract_digest": "e905d50533bc33b304c1a217a87c4540bfa09f2e597fbb35be97174acc284909"
+  "contract_digest": "5915f37baa8069365e72a10c2b54433e7891b87bc7a15b373125bdc7bde1eb1a"
 }

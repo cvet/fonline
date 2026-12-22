@@ -102,6 +102,8 @@ public:
 
     // Only an isolated, audited backend opts into an outer owner-prepared CPU batch
     [[nodiscard]] virtual auto CanUpdateCpu() const noexcept -> bool;
+    // How many particles the next isolated update works on, the measure of its cost
+    [[nodiscard]] virtual auto EstimateCpuUpdateParticles() const noexcept -> size_t;
     virtual void UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result);
     virtual void CommitCpuUpdate(const CpuUpdateDiagnostics& result) noexcept;
     virtual void RetireCpuUpdate() noexcept;
@@ -115,6 +117,9 @@ public:
     virtual void RefreshRenderTransform() = 0;
     virtual void Draw() = 0;
 };
+
+// How many of the systems of a CPU batch one chunk has to hold to be worth waking a worker
+auto ChooseParticleChunkSize(size_t system_count, size_t particle_count) -> size_t;
 
 class ParticleRuntimeBackend
 {

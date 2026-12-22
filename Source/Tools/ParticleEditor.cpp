@@ -383,7 +383,7 @@ void ParticlePreviewSubEditor::RefreshResources(bool force_reload)
 {
     FO_TRACE_ZONE(Editor);
 
-    bool resources_changed {_mapper->Resources.ReindexDataSources()};
+    bool resources_changed {_mapper->ResMngr.ReindexResources()};
 
     if (_resourcesIndexed && !force_reload && !resources_changed) {
         return;

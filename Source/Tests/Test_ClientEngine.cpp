@@ -4643,24 +4643,13 @@ TEST_CASE("SpriteManagerMapsPolygonAtlasPatternsAndPaddedEffects")
 
 TEST_CASE("SpriteManagerPreservesMixedImageTextPacketsAcrossScissorFlush")
 {
-    int32_t mode = GENERATE(0, 1, 2);
-    CAPTURE(mode);
-
     auto resources = MakeUnitTestFontResources();
     resources.emplace_back("HudBar.png", BakerTests::MakeMinimalBakedSprite(4, 4));
 
     RecordingQuadEffect effect;
     auto settings = MakeClientTestSettings();
-    BakerTests::OverrideSetting(settings.Client.Multithreading, mode != 0);
-    BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, int32_t {2});
-    BakerTests::OverrideSetting(settings.Client.MultithreadingHeadroomMinCores, int32_t {0});
-    BakerTests::OverrideSetting(settings.Render.ParallelSpriteGeometryMinCount, mode == 1 ? std::numeric_limits<int32_t>::max() : int32_t {2});
     auto client = MakeClientEngine(settings, MakeClientTestResources(std::move(resources)));
     auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
-
-    if (mode != 0 && !client->WorkSched.IsParallel()) {
-        SKIP("Prepared sprite geometry requires client workers on this platform");
-    }
 
     auto sprite = client->ResMngr.LoadSprite("HudBar.png", AtlasType::OneImage);
     REQUIRE(sprite);
@@ -4671,7 +4660,6 @@ TEST_CASE("SpriteManagerPreservesMixedImageTextPacketsAcrossScissorFlush")
     client->FontMngr.BindTrueTypeFont(FontType::Default, {"UnitTestFont.ttf"}, 20, font_options, {}, AtlasType::OneImage);
     client->FontMngr.SetFontEffect(FontType::Default, make_nptr(&effect));
 
-    auto before = client->WorkSched.GetDiagnostics();
     ucolor background {30, 80, 120, 210};
     ucolor foreground {100, 230, 40, 255};
     client->SprMngr.PushScissor({10, 20, 120, 24});
@@ -4681,8 +4669,6 @@ TEST_CASE("SpriteManagerPreservesMixedImageTextPacketsAcrossScissorFlush")
     client->SprMngr.DrawSpriteSize(sprite, {2, 3}, {4, 4}, false, false, background);
     client->SprMngr.Flush();
 
-    auto after = client->WorkSched.GetDiagnostics();
-    CHECK(after.ParallelBatches - before.ParallelBatches == (mode == 2 ? 1 : 0));
     REQUIRE(effect.Draws.size() == 3);
     CHECK(effect.Draws[0].StartIndex == 0);
     CHECK(effect.Draws[0].IndicesToDraw == 6);

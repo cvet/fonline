@@ -1200,6 +1200,73 @@ TEST_CASE("DataSource")
     }
 #endif
 
+#if FO_DATA_SOURCE_ZIP && FO_DATA_SOURCE_DAT
+    SECTION("SourcesThatAllowConcurrentReadsServeSeveralThreads")
+    {
+        string temp_dir {MakeTempDataSourceDir("data_source_concurrent_reads")};
+        bool removed_before {fs::remove_dir_tree(temp_dir)};
+        ignore_unused(removed_before);
+
+        REQUIRE(fs::create_directories(temp_dir));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("files/first.txt").str(), string_view {"one"}));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("files/second.txt").str(), string_view {"second"}));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Zip.zip").str(), MakeStoredZip({{.FileName = "first.txt", .FileContent = "one"}, {.FileName = "second.txt", .FileContent = "second"}})));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Dat.dat").str(), MakeFallout2Dat("first.txt", "one")));
+
+        {
+            ResourcePackWriter writer {strex(temp_dir).combine_path("Pack.fores").str()};
+            writer.AddFile("first.txt", vector<uint8_t> {'o', 'n', 'e'});
+            writer.AddFile("second.txt", vector<uint8_t> {'s', 'e', 'c', 'o', 'n', 'd'});
+            writer.Finish();
+        }
+
+        string files_dir {strex(temp_dir).combine_path("files").str()};
+        vector<unique_ptr<DataSource>> sources {};
+        sources.emplace_back(DataSource::MountDir(files_dir, true, false, false));
+        sources.emplace_back(DataSource::MountDir(files_dir, true, true, false));
+        sources.emplace_back(DataSource::MountPack(temp_dir, "Pack", false));
+        sources.emplace_back(DataSource::MountPack(temp_dir, "Zip", false));
+        sources.emplace_back(DataSource::MountPack(temp_dir, "Dat", false));
+
+        for (const auto& source : sources) {
+            INFO(source->GetPackName());
+            CHECK(source->CanReadConcurrently());
+            CHECK(DataSourceRef {source}.CanReadConcurrently());
+
+            // A reader that throws ends its thread quietly, so the right reads are counted rather than the wrong ones
+            std::atomic<int32_t> right_reads {};
+            vector<thread> readers {};
+
+            for (int32_t reader_index {0}; reader_index < 4; reader_index++) {
+                readers.emplace_back(run_thread("DataSourceReader", [&, reader_index] {
+                    for (int32_t i {0}; i < 100; i++) {
+                        bool second {(i + reader_index) % 2 != 0 && source->IsFileExists("second.txt")};
+                        size_t size {0};
+                        uint64_t write_time {0};
+                        auto buf {source->OpenFile(second ? "second.txt" : "first.txt", size, write_time)};
+
+                        if (buf && BufferAsString(buf, size) == (second ? "second" : "one")) {
+                            ++right_reads;
+                        }
+                    }
+                }));
+            }
+
+            for (auto& reader : readers) {
+                reader.join();
+            }
+
+            CHECK(right_reads == 4 * 100);
+        }
+
+        // Nobody can promise it for an unknown source, and an absent pack has no files to read
+        CHECK_FALSE(DataSource::MountPack(temp_dir, "NotThere", true)->CanReadConcurrently());
+
+        sources.clear();
+        CHECK(fs::remove_dir_tree(temp_dir));
+    }
+#endif
+
     // The combination that actually ships: a file system built from packs alone indexes itself, so this is
     // the shadowing and the metadata a packaged client resolves through
 #if FO_DATA_SOURCE_ZIP

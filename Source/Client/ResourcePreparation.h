@@ -35,6 +35,7 @@
 
 #include "Common.h"
 
+#include "FileSystem.h"
 #include "SpriteResource.h"
 #include "WorkScheduler.h"
 
@@ -63,7 +64,6 @@ public:
     {
         Pending,
         Ready,
-        Missing,
         Failed,
         Cancelled,
         Stale,
@@ -79,14 +79,6 @@ public:
         uint64_t Epoch {};
     };
 
-    struct Input
-    {
-        Key Identity {};
-        vector<uint8_t> Bytes {};
-        bool Missing {};
-        std::exception_ptr AcquisitionError {};
-    };
-
     struct RequestResult
     {
         Admission Status {};
@@ -97,8 +89,8 @@ public:
     {
         size_t Requests {32};
         size_t Bytes {64 * 1024 * 1024};
-        size_t EncodedBytes {8 * 1024 * 1024};
-        size_t DecodedBytes {16 * 1024 * 1024};
+        size_t EncodedBytes {16 * 1024 * 1024};
+        size_t DecodedBytes {40 * 1024 * 1024};
         size_t PathBytes {4096};
     };
 
@@ -123,14 +115,14 @@ public:
 
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
 
-    // Reclaim terminal cancelled requests on the owner without waiting; active/publication charges remain
-    [[nodiscard]] auto HasAvailableRequestSlot() -> bool;
     [[nodiscard]] auto FindRequest(const Key& key) const -> uint64_t;
     [[nodiscard]] auto Poll(uint64_t ticket) const -> Completion;
 
-    auto Request(Input input) -> RequestResult;
-    auto Request(Key key, const_span<uint8_t> bytes) -> RequestResult;
-    // The reservation stays charged for the complete owner publication callback, including unwind
+    // A worker opens the file itself, so its source must allow concurrent reads and outlive the request
+    auto Request(Key key, FileHeader source) -> RequestResult;
+    // Runs a queued request right here and waits for a running one until the deadline; false means it still runs
+    auto Finish(uint64_t ticket, nanotime deadline) -> bool;
+    // Finishes a pending request first. The reservation stays charged for the complete publication, including unwind
     auto Consume(uint64_t ticket, const function<void(SpriteResourceData&&)>& publish) -> bool;
     void Drain();
     void Release(uint64_t ticket);
@@ -142,23 +134,25 @@ private:
     struct Job
     {
         Key Identity {};
-        vector<uint8_t> Bytes {};
+        FileHeader Source {};
         optional<SpriteResourceData> Data {};
-        std::exception_ptr AcquisitionError {};
         shared_ptr<WorkScheduler::BackgroundGroup> Group {};
         shared_ptr<WorkScheduler::BackgroundTask> Task {};
         uint64_t Ticket {};
+        size_t EncodedReservation {};
+        size_t DecodedReservation {};
+        size_t DecodedBytes {};
         size_t Reservation {};
-        bool Missing {};
         bool BudgetDeclined {};
         bool Publishing {};
         std::atomic<bool> Cancelled {};
     };
 
+    static void RunJob(Job& job, const Decoder& decoder);
     void ValidateOwner() const;
-    [[nodiscard]] auto EstimateReservation(const Key& key, const_span<uint8_t> bytes, size_t capacity) const -> optional<pair<size_t, size_t>>;
     [[nodiscard]] auto IsFinished(const Job& job) const -> bool;
     void ReapCancelled();
+    void TrimFinished();
 
     std::thread::id _ownerThread {std::this_thread::get_id()};
     ptr<WorkScheduler> _scheduler;

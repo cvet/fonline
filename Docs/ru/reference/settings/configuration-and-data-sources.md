@@ -5,7 +5,7 @@ locale: ru
 document_id: configuration-data-sources
 permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 ---
-<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"8ab80916edd62dadfad2d5ba43f5e853eb657df8d5dc0d826ba0bab1785eddf2"} -->
+<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"c8554c421a49fdd798e9d9d8dbafccf8cafeeb32bdfdea73123e053080b8e3a2"} -->
 # Конфигурация и источники данных
 
 > Документация движка. Эта страница описывает переиспользуемые механизмы разбора конфигурации, runtime settings, смонтированные источники данных, поиск файлов и хранение кэша. Конкретные значения конфигурации и правила размещения контента принадлежат встраивающему проекту.
@@ -281,6 +281,10 @@ Arcanum DAT 2.1 хранит 24-байтную запись плюс имя. И�
 Cached directory mounts создают snapshot файлового индекса при монтировании. Долго работающие инструменты могут вызвать `FileSystem::ReindexDataSources()`, чтобы каждый смонтированный источник обновил snapshot; метод возвращает `true`, если изменились indexed paths, sizes или write times. Источники без кэширования disk state сохраняют default no-op behavior. Custom sources могут переопределить `DataSource::Reindex()`; `BakerDataSource` использует это для перестроения input mounts и baking новых или измененных ресурсов по запросу.
 
 Порядок mount влияет на lookup behavior. При его изменении проверяйте runtime/tool path, владеющий resource pack, а не только parser.
+
+### Одновременное чтение
+
+`DataSource::CanReadConcurrently()` сообщает, могут ли несколько потоков одновременно открывать файлы смонтированного источника, пока его никто не переиндексирует. Источники directory, ZIP, Fallout DAT, embedded, `.fores` и `.foindex` возвращают true. По умолчанию возвращается false, поэтому `BakerDataSource`, который запекает запрошенный файл по требованию, и любой custom source без переопределения остаются у потока приложения. Клиентские workers открывают файлы спрайтов только из источников, вернувших true; см. [подготовку ресурсов](../../how-to/content/image-format.md#ограниченная-cpu-подготовка-ресурсов).
 
 ### Общий индекс смонтированных источников
 

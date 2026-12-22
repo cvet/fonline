@@ -126,11 +126,6 @@ auto ModelSprite::GetSpanColors(int32_t left, int32_t right, const tuple<ucolor,
     return InterpolateSpanColors(left, right, span_left, lighting_size.width, colors);
 }
 
-auto ModelSprite::PrepareGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> optional<PreparedSpriteGeometry>
-{
-    return PrepareAtlasGeometry(pos, GetSpanColors(0, _size.width, colors));
-}
-
 auto ModelSprite::FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t
 {
     return AtlasSprite::FillData(dbuf, pos, GetSpanColors(0, _size.width, colors));

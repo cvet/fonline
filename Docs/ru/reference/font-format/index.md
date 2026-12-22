@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"d69ca13d87b7bf2dd2aab3e71b63e768c32739137ace6fac8bb41f1300da53b0"} -->
+<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"dbda3d1f96dcea2f972813f6fbce5387bc0cc9e4d246591a5ef8678de03a2785"} -->
 
 # Сгенерированный справочник форматов шрифтов
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | TrueType-лица — единственный runtime-формат текста, а поведение компоновки клиента поддерживается, но остаётся экспериментальным; выбор шрифтов, покрытие глифов, типографику, слоты GUI и визуальную приёмку определяют встраивающие проекты. |
 | Исходный манифест | [BuildTools/FontFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/FontFormatInterface.json) |
-| Дайджест контракта | <code>e905d50533bc33b304c1a217a87c4540bfa09f2e597fbb35be97174acc284909</code> |
+| Дайджест контракта | <code>5915f37baa8069365e72a10c2b54433e7891b87bc7a15b373125bdc7bde1eb1a</code> |
 | Runtime-лица | <code>.ttf</code> |
 | Шрифт по умолчанию | <code>Fonts/FOnline-Regular.ttf</code>, <code>10</code> px, <code>Embedded</code> |
 | Ёмкость встроенных данных по умолчанию | <code>400000</code> |
@@ -35,7 +35,7 @@ generated: true
 | [Привязка](binding.md) | 10 | Привязка лиц, шрифт по умолчанию, слоты, атлас и ёмкость Embedded. |
 | [Авторинг](authoring.md) | 7 | Конвертер bitmap-шрифтов, его результат и проверка актуальности. |
 | [Компоновка](layout.md) | 10 | TextFormat, перенос, выравнивание, измерение и fallback глифов. |
-| [Отрисовка](rendering.md) | 11 | Ячейки глифов, цвета, обводка, эффекты, теги цвета и кеш. |
+| [Отрисовка](rendering.md) | 10 | Ячейки глифов, цвета, обводка, эффекты, теги цвета и кеш. |
 | [Проверка](validation.md) | 6 | Режимы отказа и исполняемые gate проверки. |
 
 ## Граница ответственности

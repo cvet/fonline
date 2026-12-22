@@ -150,6 +150,9 @@ public:
     auto CreateBackgroundGroup() -> shared_ptr<BackgroundGroup>;
     auto TrySubmitBackground(shared_ptr<BackgroundGroup> group, function<void()> work) -> shared_ptr<BackgroundTask>;
     auto PollBackground(const shared_ptr<BackgroundTask>& task) const -> BackgroundResult;
+    // Returns once the task is terminal: one that no worker has taken yet runs right here instead of being waited for.
+    // A deadline bounds only the wait for a worker, and false means that the worker is still running the task
+    auto FinishBackground(shared_ptr<BackgroundTask> task, optional<nanotime> deadline = std::nullopt) -> bool;
     void CancelBackground(shared_ptr<BackgroundGroup> group);
     void DrainBackground(const shared_ptr<BackgroundGroup>& group);
 
@@ -188,6 +191,7 @@ private:
     int32_t _workerCount {};
     vector<thread> _workers {};
     std::thread::id _ownerThread {std::this_thread::get_id()};
+    bool _ownerInBatch {};
     uint64_t _nextBackgroundGroupId {};
     uint64_t _nextBackgroundTaskId {};
 

@@ -163,7 +163,7 @@ auto WorkScheduler::TrySubmitBackground(shared_ptr<BackgroundGroup> group, funct
     {
         scoped_lock locker {_mutex};
         FO_VERIFY_AND_THROW(_background && group->_identity == _background->Identity, "Background group belongs to another scheduler");
-        FO_VERIFY_AND_THROW(!_batchActive, "Background submission cannot nest inside a foreground batch");
+        FO_VERIFY_AND_THROW(!_ownerInBatch, "Background submission cannot nest inside a foreground batch");
 
         if (_finish || group->_cancelled.load(std::memory_order_acquire) || _background->Queued.size() + _background->Active.size() >= MAX_BACKGROUND_TASKS) {
             return nullptr;
@@ -190,6 +190,49 @@ auto WorkScheduler::PollBackground(const shared_ptr<BackgroundTask>& task) const
 
     // The completion release publishes the exception and the owned work's writes together
     return {status, status == BackgroundStatus::Completed ? task->_exception : std::exception_ptr {}};
+}
+
+auto WorkScheduler::FinishBackground(shared_ptr<BackgroundTask> task, optional<nanotime> deadline) -> bool
+{
+    FO_TRACE_ZONE(Threading);
+
+    FO_VERIFY_AND_THROW(std::this_thread::get_id() == _ownerThread, "Background completion belongs to the scheduler owner");
+    FO_VERIFY_AND_THROW(task, "Background task is absent");
+    optional<BackgroundWork> work;
+
+    {
+        unique_lock locker {_mutex};
+        FO_VERIFY_AND_THROW(_background && task->_group->_identity == _background->Identity, "Background task belongs to another scheduler");
+        FO_VERIFY_AND_THROW(!_ownerInBatch, "Background completion cannot nest inside a foreground batch");
+
+        auto it = std::find_if(_background->Queued.begin(), _background->Queued.end(), [&task](const BackgroundWork& queued) { return queued.Task == task; });
+
+        if (it != _background->Queued.end()) {
+            work.emplace(std::move(*it));
+            _background->Queued.erase(it);
+            _background->Active.emplace_back(task);
+            task->_status.store(BackgroundStatus::Running, std::memory_order_release);
+        }
+        else {
+            while (task->_status.load(std::memory_order_acquire) == BackgroundStatus::Running) {
+                if (!deadline) {
+                    _doneSignal.wait(locker);
+                }
+                else if (nanotime::now() < *deadline) {
+                    _doneSignal.wait_until(locker, deadline->value());
+                }
+                else {
+                    return false;
+                }
+            }
+        }
+    }
+
+    if (work) {
+        RunBackgroundWork(std::move(*work));
+    }
+
+    return true;
 }
 
 void WorkScheduler::CancelBackground(shared_ptr<BackgroundGroup> group)
@@ -229,7 +272,7 @@ void WorkScheduler::DrainBackground(const shared_ptr<BackgroundGroup>& group)
     FO_VERIFY_AND_THROW(group, "Background group is absent");
     unique_lock locker {_mutex};
     FO_VERIFY_AND_THROW(_background && group->_identity == _background->Identity, "Background group belongs to another scheduler");
-    FO_VERIFY_AND_THROW(!_batchActive, "Background drain cannot nest inside a foreground batch");
+    FO_VERIFY_AND_THROW(!_ownerInBatch, "Background drain cannot nest inside a foreground batch");
 
     while (group->_pending.load(std::memory_order_acquire) != 0) {
         _doneSignal.wait(locker);
@@ -253,8 +296,6 @@ auto WorkScheduler::ShouldRunParallel(size_t item_count, size_t min_parallel_ite
 
 void WorkScheduler::RunBatch(string_view batch_name, size_t item_count, size_t min_items_per_chunk, const function<void(size_t)>& item_work)
 {
-    FO_TRACE_ZONE(Threading);
-
     FO_VERIFY_AND_THROW(std::this_thread::get_id() == _ownerThread, "Client work batches belong to the scheduler owner", batch_name);
     FO_VERIFY_AND_THROW(item_work, "Client work batch has no item work", batch_name);
 
@@ -271,11 +312,26 @@ void WorkScheduler::RunBatch(string_view batch_name, size_t item_count, size_t m
         return;
     }
 
+    FO_VERIFY_AND_THROW(!_ownerInBatch, "Client work batch is already running", batch_name, _name);
+    _ownerInBatch = true;
+    auto leave_batch = scope_exit([this]() noexcept { _ownerInBatch = false; });
+
     // Chunks are coarse on purpose: at most one per participating thread, and never below the caller own minimum,
     // so scheduling cost stays proportional to threads rather than to items
     size_t chunk_limit = std::max<size_t>(item_count / std::max<size_t>(min_items_per_chunk, 1), 1);
     size_t chunk_count = std::min(numeric_cast<size_t>(_workerCount) + 1, chunk_limit);
     size_t items_per_chunk = (item_count + chunk_count - 1) / chunk_count;
+
+    // A single chunk has nobody to share it with, so it costs neither a wake-up nor a join
+    if (chunk_count == 1) {
+        for (size_t item_index = 0; item_index < item_count; item_index++) {
+            item_work(item_index);
+        }
+
+        return;
+    }
+
+    FO_TRACE_ZONE(Threading);
 
 #if FO_TRACE_CATEGORY_ENABLED(Threading)
     string trace_batch_name {batch_name};
@@ -299,7 +355,6 @@ void WorkScheduler::RunBatch(string_view batch_name, size_t item_count, size_t m
     {
         scoped_lock locker {_mutex};
 
-        FO_VERIFY_AND_THROW(!_batchActive, "Client work batch is already running", batch_name, _name);
         FO_VERIFY_AND_THROW(!_finish, "Client work scheduler is stopped", batch_name, _name);
 
         _nextChunk.store(0, std::memory_order_relaxed);
@@ -309,7 +364,10 @@ void WorkScheduler::RunBatch(string_view batch_name, size_t item_count, size_t m
         _batchGeneration++;
     }
 
-    _workSignal.notify_all();
+    // The owner takes a chunk itself, so waking more workers than the chunks left over only makes them contend for nothing
+    for (size_t helper_index = 1; helper_index < chunk_count; helper_index++) {
+        _workSignal.notify_one();
+    }
 
     // The owner participates rather than supervises: with slow or busy workers it runs the whole batch itself, so
     // no chunk is ever left unclaimed
@@ -453,13 +511,18 @@ void WorkScheduler::WorkerEntry(int32_t worker_index) noexcept
 
         RunClaimedChunks(batch);
 
+        bool last_participant = false;
+
         {
             scoped_lock locker {_mutex};
 
             _activeParticipants--;
+            last_participant = _activeParticipants == 0;
         }
 
-        _doneSignal.notify_all();
+        if (last_participant) {
+            _doneSignal.notify_all();
+        }
     }
 }
 

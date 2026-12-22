@@ -47,9 +47,65 @@
 
 FO_BEGIN_NAMESPACE
 
-static auto MakePreparationInput(string path, ucolor pixel = {17, 29, 43, 255}, uint64_t generation = 1) -> ResourcePreparation::Input
+struct PreparationInput
 {
-    ResourcePreparation::Input input;
+    ResourcePreparation::Key Identity {};
+    vector<uint8_t> Bytes {};
+};
+
+class PreparationFailingSource final : public DataSource
+{
+public:
+    explicit PreparationFailingSource(std::string diagnostic) :
+        _diagnostic {std::move(diagnostic)}
+    {
+    }
+
+    [[nodiscard]] auto IsDiskDir() const -> bool override { return false; }
+    [[nodiscard]] auto GetPackName() const -> string_view override { return "PreparationFailure"; }
+    [[nodiscard]] auto IsFileExists(string_view) const -> bool override { return true; }
+    [[nodiscard]] auto GetFileInfo(string_view, size_t&, uint64_t&) const -> bool override { return true; }
+    [[nodiscard]] auto OpenFile(string_view, size_t&, uint64_t&) const -> unique_del_nptr<const uint8_t> override { throw std::logic_error(_diagnostic); }
+    [[nodiscard]] auto GetFileNames(string_view, bool, string_view) const -> vector<string> override { return {}; }
+    [[nodiscard]] auto CanReadConcurrently() const -> bool override { return true; }
+
+private:
+    std::string _diagnostic;
+};
+
+// Every file gets a source of its own, because a source must not change while a worker reads from it
+class PreparationFiles final
+{
+public:
+    auto Add(string_view path, vector<uint8_t> bytes) -> FileHeader
+    {
+        size_t size = bytes.size();
+        auto source = safe_alloc::make_unique<BakerTests::MemoryDataSource>("Preparation");
+        source->AddFile(path, std::move(bytes));
+        return Mount(path, size, std::move(source));
+    }
+
+    auto AddFailing(string_view path, size_t size, std::string diagnostic) -> FileHeader { return Mount(path, size, safe_alloc::make_unique<PreparationFailingSource>(std::move(diagnostic))); }
+
+private:
+    auto Mount(string_view path, size_t size, unique_ptr<DataSource> source) -> FileHeader
+    {
+        _sources.emplace_back(std::move(source));
+        return FileHeader {path, size, 0, _sources.back().as_ptr()};
+    }
+
+    vector<unique_ptr<DataSource>> _sources {};
+};
+
+static auto RequestPreparation(ResourcePreparation& lane, PreparationFiles& files, PreparationInput input) -> ResourcePreparation::RequestResult
+{
+    auto header = files.Add(input.Identity.Path, std::move(input.Bytes));
+    return lane.Request(std::move(input.Identity), std::move(header));
+}
+
+static auto MakePreparationInput(string path, ucolor pixel = {17, 29, 43, 255}, uint64_t generation = 1) -> PreparationInput
+{
+    PreparationInput input;
     input.Identity = {std::move(path), ResourcePreparation::Kind::Sprite, 1, generation, 1};
     data_writer writer {input.Bytes};
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
@@ -122,13 +178,13 @@ static auto MakePreparationDirections(const vector<vector<uint32_t>>& timelines,
     return bytes;
 }
 
-static auto MakeExpandedPreparationInput() -> ResourcePreparation::Input
+static auto MakeExpandedPreparationInput() -> PreparationInput
 {
     constexpr uint16_t frame_count = 65535;
     constexpr uint32_t frame_duration = 40;
     constexpr uint32_t direction_duration = uint32_t {frame_count} * frame_duration;
 
-    ResourcePreparation::Input input;
+    PreparationInput input;
     input.Identity = {"expanded.png", ResourcePreparation::Kind::Sprite, 1, 1, 1};
     data_writer writer {input.Bytes};
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
@@ -215,6 +271,7 @@ TEST_CASE("ResourcePreparationAdmissionCoalescesAndRetainsCompletedReservations"
     auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     ResourcePreparation::Limits limits;
     limits.Requests = 2;
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler, limits, [gate](const_span<uint8_t> bytes) mutable {
                                   gate->Enter();
                                   return ReadSpriteResource(bytes);
@@ -222,21 +279,18 @@ TEST_CASE("ResourcePreparationAdmissionCoalescesAndRetainsCompletedReservations"
     auto unblock = scope_exit([&]() noexcept { gate->Open(); });
     auto input = MakePreparationInput("first.png");
     auto key = input.Identity;
-    auto first = lane.Request(std::move(input));
+    auto first = RequestPreparation(lane, files, std::move(input));
     REQUIRE(first.Status == ResourcePreparation::Admission::Accepted);
     REQUIRE(gate->WaitEntered());
     CHECK(lane.Poll(first.Ticket) == ResourcePreparation::Completion::Pending);
     CHECK(lane.FindRequest(key) == first.Ticket);
 
-    input = MakePreparationInput("first.png");
-    input.Bytes.assign(100, uint8_t {0});
-
-    auto duplicate = lane.Request(MakePreparationInput("first.png"));
+    auto duplicate = RequestPreparation(lane, files, MakePreparationInput("first.png"));
     CHECK(duplicate.Status == ResourcePreparation::Admission::Coalesced);
     CHECK(duplicate.Ticket == first.Ticket);
-    auto second = lane.Request(MakePreparationInput("second.png"));
+    auto second = RequestPreparation(lane, files, MakePreparationInput("second.png"));
     REQUIRE(second.Status == ResourcePreparation::Admission::Accepted);
-    CHECK(lane.Request(MakePreparationInput("full.png")).Status == ResourcePreparation::Admission::Full);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("full.png")).Status == ResourcePreparation::Admission::Full);
     size_t reserved = lane.GetDiagnostics().ReservedBytes;
     CHECK(reserved > 0);
 
@@ -245,11 +299,16 @@ TEST_CASE("ResourcePreparationAdmissionCoalescesAndRetainsCompletedReservations"
     CHECK(gate->GetCalls() == 2);
     CHECK(lane.GetDiagnostics().Outstanding == 2);
     CHECK(lane.GetDiagnostics().ReservedBytes == reserved);
-    CHECK(lane.Request(MakePreparationInput("still-full.png")).Status == ResourcePreparation::Admission::Full);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("still-full.png")).Status == ResourcePreparation::Admission::Full);
+
+    // A finished request keeps its slot, but its charge shrinks to the decoded data
+    size_t trimmed = lane.GetDiagnostics().ReservedBytes;
+    CHECK(trimmed > 0);
+    CHECK(trimmed < reserved);
     bool published = false;
     CHECK(lane.Consume(first.Ticket, [&](SpriteResourceData&& data) {
         published = true;
-        CHECK(lane.GetDiagnostics().ReservedBytes == reserved);
+        CHECK(lane.GetDiagnostics().ReservedBytes == trimmed);
         REQUIRE(data.Directions.size() == 1);
         REQUIRE(data.Directions[0].Frames.size() == 1);
         const auto& frame = data.Directions[0].Frames[0];
@@ -263,8 +322,8 @@ TEST_CASE("ResourcePreparationAdmissionCoalescesAndRetainsCompletedReservations"
     }));
     CHECK(published);
     CHECK(lane.Poll(first.Ticket) == ResourcePreparation::Completion::Stale);
-    CHECK(lane.GetDiagnostics().ReservedBytes < reserved);
-    CHECK(lane.Request(MakePreparationInput("replacement.png")).Status == ResourcePreparation::Admission::Accepted);
+    CHECK(lane.GetDiagnostics().ReservedBytes < trimmed);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("replacement.png")).Status == ResourcePreparation::Admission::Accepted);
 }
 
 TEST_CASE("ResourcePreparationCancelledGenerationCannotReleaseActiveReservation", "[resource-preparation]")
@@ -277,16 +336,17 @@ TEST_CASE("ResourcePreparationCancelledGenerationCannotReleaseActiveReservation"
     auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     ResourcePreparation::Limits limits;
     limits.Requests = 2;
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler, limits, [gate](const_span<uint8_t> bytes) mutable {
                                   gate->Enter();
                                   return ReadSpriteResource(bytes);
                               }};
     auto unblock = scope_exit([&]() noexcept { gate->Open(); });
-    auto active = lane.Request(MakePreparationInput("same.png"));
+    auto active = RequestPreparation(lane, files, MakePreparationInput("same.png"));
     REQUIRE(active.Status == ResourcePreparation::Admission::Accepted);
     REQUIRE(gate->WaitEntered());
     size_t active_reservation = lane.GetDiagnostics().ReservedBytes;
-    auto queued = lane.Request(MakePreparationInput("queued.png"));
+    auto queued = RequestPreparation(lane, files, MakePreparationInput("queued.png"));
     REQUIRE(queued.Status == ResourcePreparation::Admission::Accepted);
 
     lane.CancelGeneration(1);
@@ -294,11 +354,11 @@ TEST_CASE("ResourcePreparationCancelledGenerationCannotReleaseActiveReservation"
     CHECK(lane.GetDiagnostics().Outstanding == 1);
     CHECK(lane.Poll(active.Ticket) == ResourcePreparation::Completion::Cancelled);
     CHECK(gate->GetCalls() == 1);
-    CHECK(lane.Request(MakePreparationInput("same.png")).Status == ResourcePreparation::Admission::Stale);
-    auto current = lane.Request(MakePreparationInput("same.png", {201, 19, 7, 255}, 2));
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("same.png")).Status == ResourcePreparation::Admission::Stale);
+    auto current = RequestPreparation(lane, files, MakePreparationInput("same.png", {201, 19, 7, 255}, 2));
     REQUIRE(current.Status == ResourcePreparation::Admission::Accepted);
     CHECK(current.Ticket != active.Ticket);
-    CHECK(lane.Request(MakePreparationInput("full.png", {}, 2)).Status == ResourcePreparation::Admission::Full);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("full.png", {}, 2)).Status == ResourcePreparation::Admission::Full);
 
     gate->Open();
     lane.Drain();
@@ -315,13 +375,14 @@ TEST_CASE("ResourcePreparationCancelledGenerationCannotReleaseActiveReservation"
     CHECK(lane.GetDiagnostics().ReservedBytes == 0);
 }
 
-TEST_CASE("ResourcePreparationDistinguishesMalformedMissingAndBudgetDecline", "[resource-preparation]")
+TEST_CASE("ResourcePreparationDistinguishesMalformedAndBudgetDecline", "[resource-preparation]")
 {
     if constexpr (FO_WEB) {
         SKIP("This build has no worker threads");
     }
 
     WorkScheduler scheduler {"preparation-errors", 1};
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler};
     int32_t malformed_kind = GENERATE(0, 1, 2, 3);
     auto malformed = MakePreparationInput("bad.png");
@@ -352,39 +413,43 @@ TEST_CASE("ResourcePreparationDistinguishesMalformedMissingAndBudgetDecline", "[
         FAIL("Unexpected malformed resource variant");
     }
 
-    auto failed = lane.Request(std::move(malformed));
+    auto failed = RequestPreparation(lane, files, std::move(malformed));
     REQUIRE(failed.Status == ResourcePreparation::Admission::Accepted);
     lane.Drain();
     CHECK(lane.Poll(failed.Ticket) == ResourcePreparation::Completion::Failed);
     CHECK_THROWS_WITH(lane.Consume(failed.Ticket, [](SpriteResourceData&&) { FAIL("Malformed input must not publish"); }), Catch::Matchers::ContainsSubstring(std::string {expected_diagnostic}));
     CHECK(lane.GetDiagnostics().Outstanding == 0);
 
+    // Its records decode to far more than the file size promises, which only the worker finds out
     auto expanded = MakeExpandedPreparationInput();
     REQUIRE(expanded.Bytes.size() < ResourcePreparation::Limits {}.EncodedBytes);
 
     auto expanded_estimate = EstimateSpriteResourceStorage(expanded.Bytes, 4 * ResourcePreparation::Limits {}.DecodedBytes);
     REQUIRE(expanded_estimate);
-    CHECK(*expanded_estimate > ResourcePreparation::Limits {}.DecodedBytes);
-    CHECK_FALSE(EstimateSpriteResourceStorage(expanded.Bytes, ResourcePreparation::Limits {}.DecodedBytes));
+    CHECK(*expanded_estimate > expanded.Bytes.size() * 3);
 
-    auto expanded_request = lane.Request(std::move(expanded));
-    CHECK(expanded_request.Status == ResourcePreparation::Admission::BudgetDeclined);
+    auto expanded_request = RequestPreparation(lane, files, std::move(expanded));
+    REQUIRE(expanded_request.Status == ResourcePreparation::Admission::Accepted);
+    lane.Drain();
+    CHECK(lane.Poll(expanded_request.Ticket) == ResourcePreparation::Completion::BudgetDeclined);
+    CHECK_FALSE(lane.Consume(expanded_request.Ticket, [](SpriteResourceData&&) { FAIL("A declined resource must not publish"); }));
+    CHECK(lane.GetDiagnostics().Outstanding == 0);
 
-    auto missing = MakePreparationInput("missing.png");
-    missing.Bytes.clear();
-    missing.Missing = true;
-    auto absent = lane.Request(std::move(missing));
-    REQUIRE(absent.Status == ResourcePreparation::Admission::Accepted);
-    CHECK(lane.Poll(absent.Ticket) == ResourcePreparation::Completion::Missing);
-    CHECK(lane.Consume(absent.Ticket, [](SpriteResourceData&&) { FAIL("Missing input must not publish"); }));
-    auto valid = lane.Request(MakePreparationInput("valid.png"));
+    auto outgrown = MakePreparationInput("outgrown.png");
+    auto outgrown_header = files.Add("outgrown.png", outgrown.Bytes);
+    FileHeader stale_header {"outgrown.png", outgrown.Bytes.size() - 1, 0, outgrown_header.GetDataSource()};
+    auto outgrown_request = lane.Request(outgrown.Identity, std::move(stale_header));
+    REQUIRE(outgrown_request.Status == ResourcePreparation::Admission::Accepted);
+    CHECK_FALSE(lane.Consume(outgrown_request.Ticket, [](SpriteResourceData&&) { FAIL("An outgrown file must not publish"); }));
+
+    auto valid = RequestPreparation(lane, files, MakePreparationInput("valid.png"));
     REQUIRE(valid.Status == ResourcePreparation::Admission::Accepted);
     lane.Drain();
     CHECK(lane.Poll(valid.Ticket) == ResourcePreparation::Completion::Ready);
     lane.Shutdown();
     CHECK(lane.GetDiagnostics().Outstanding == 0);
     CHECK(lane.GetDiagnostics().ReservedBytes == 0);
-    CHECK(lane.Request(MakePreparationInput("stopped.png")).Status == ResourcePreparation::Admission::Stopped);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("stopped.png")).Status == ResourcePreparation::Admission::Stopped);
     CHECK_NOTHROW(lane.Shutdown());
 }
 
@@ -398,6 +463,7 @@ TEST_CASE("ResourcePreparationShutdownDrainsOwnedDecoderBeforeItsDependencies", 
     WorkScheduler scheduler {"preparation-shutdown", 1};
     auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     auto exited = safe_alloc::make_shared<std::atomic<bool>>();
+    PreparationFiles files;
     unique_nptr<ResourcePreparation> lane = safe_alloc::make_unique<ResourcePreparation>(&scheduler, ResourcePreparation::Limits {}, [gate, exited](const_span<uint8_t> bytes) mutable {
         gate->Enter();
         auto result = ReadSpriteResource(bytes);
@@ -405,7 +471,7 @@ TEST_CASE("ResourcePreparationShutdownDrainsOwnedDecoderBeforeItsDependencies", 
         return result;
     });
     auto unblock = scope_exit([&]() noexcept { gate->Open(); });
-    auto task = lane->Request(MakePreparationInput("shutdown.png"));
+    auto task = RequestPreparation(*lane, files, MakePreparationInput("shutdown.png"));
     REQUIRE(task.Status == ResourcePreparation::Admission::Accepted);
     REQUIRE(gate->WaitEntered());
     auto release = run_thread("PreparationRelease", [gate]() mutable { gate->Open(); });
@@ -416,7 +482,7 @@ TEST_CASE("ResourcePreparationShutdownDrainsOwnedDecoderBeforeItsDependencies", 
         CHECK(exited->load());
         CHECK(lane->GetDiagnostics().Outstanding == 0);
         CHECK(lane->GetDiagnostics().ReservedBytes == 0);
-        CHECK(lane->Request(MakePreparationInput("after-shutdown.png")).Status == ResourcePreparation::Admission::Stopped);
+        CHECK(RequestPreparation(*lane, files, MakePreparationInput("after-shutdown.png")).Status == ResourcePreparation::Admission::Stopped);
         CHECK_NOTHROW(lane->Shutdown());
     }
     else {
@@ -432,11 +498,20 @@ TEST_CASE("ResourcePreparationPublicationUnwindKeepsReservationUntilCallbackExit
     }
 
     WorkScheduler scheduler {"preparation-publication", 1};
-    ResourcePreparation lane {&scheduler};
-    auto first = lane.Request(MakePreparationInput("publish.png"));
+    auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
+    PreparationFiles files;
+    ResourcePreparation lane {&scheduler, ResourcePreparation::Limits {}, [gate](const_span<uint8_t> bytes) mutable {
+                                  gate->Enter();
+                                  return ReadSpriteResource(bytes);
+                              }};
+    auto unblock = scope_exit([&]() noexcept { gate->Open(); });
+    auto first = RequestPreparation(lane, files, MakePreparationInput("publish.png"));
     REQUIRE(first.Status == ResourcePreparation::Admission::Accepted);
     size_t first_reservation = lane.GetDiagnostics().ReservedBytes;
-    REQUIRE(lane.Request(MakePreparationInput("discard.png")).Status == ResourcePreparation::Admission::Accepted);
+    REQUIRE(RequestPreparation(lane, files, MakePreparationInput("discard.png")).Status == ResourcePreparation::Admission::Accepted);
+
+    // The worker is held until both are admitted, so no admission shrinks the charge of a finished request in between
+    gate->Open();
     lane.Drain();
 
     CHECK_THROWS_AS(lane.Consume(first.Ticket,
@@ -451,7 +526,7 @@ TEST_CASE("ResourcePreparationPublicationUnwindKeepsReservationUntilCallbackExit
     CHECK(lane.GetDiagnostics().Outstanding == 0);
     CHECK(lane.GetDiagnostics().ReservedBytes == 0);
     CHECK(lane.GetDiagnostics().Consumed == 0);
-    CHECK(lane.Request(MakePreparationInput("recovery.png")).Status == ResourcePreparation::Admission::Accepted);
+    CHECK(RequestPreparation(lane, files, MakePreparationInput("recovery.png")).Status == ResourcePreparation::Admission::Accepted);
 }
 
 TEST_CASE("ResourcePreparationCompletionOrderDoesNotPublishOnWorkers", "[resource-preparation]")
@@ -462,6 +537,7 @@ TEST_CASE("ResourcePreparationCompletionOrderDoesNotPublishOnWorkers", "[resourc
 
     WorkScheduler scheduler {"preparation-order", 2};
     auto first_gate = safe_alloc::make_shared<PreparationDecodeGate>();
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler, ResourcePreparation::Limits {}, [first_gate](const_span<uint8_t> bytes) mutable {
                                   auto result = ReadSpriteResource(bytes);
 
@@ -472,10 +548,10 @@ TEST_CASE("ResourcePreparationCompletionOrderDoesNotPublishOnWorkers", "[resourc
                                   return result;
                               }};
     auto unblock = scope_exit([&]() noexcept { first_gate->Open(); });
-    auto first = lane.Request(MakePreparationInput("first.png"));
+    auto first = RequestPreparation(lane, files, MakePreparationInput("first.png"));
     REQUIRE(first.Status == ResourcePreparation::Admission::Accepted);
     REQUIRE(first_gate->WaitEntered());
-    auto second = lane.Request(MakePreparationInput("second.png", {201, 19, 7, 255}));
+    auto second = RequestPreparation(lane, files, MakePreparationInput("second.png", {201, 19, 7, 255}));
     REQUIRE(second.Status == ResourcePreparation::Admission::Accepted);
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds {10};
 
@@ -511,14 +587,11 @@ TEST_CASE("ResourcePreparationPreservesOriginalExceptionTypeAndFullDiagnostic", 
     bool acquisition_failure = GENERATE(false, true);
     WorkScheduler scheduler {"preparation-exception", 1};
     std::string diagnostic(8192, 'q');
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler, ResourcePreparation::Limits {}, [diagnostic](const_span<uint8_t>) -> SpriteResourceData { throw std::logic_error(diagnostic); }};
     auto input = MakePreparationInput("failure.png");
-
-    if (acquisition_failure) {
-        input.AcquisitionError = std::make_exception_ptr(std::logic_error(diagnostic));
-    }
-
-    auto failed = lane.Request(std::move(input));
+    auto header = acquisition_failure ? files.AddFailing("failure.png", input.Bytes.size(), diagnostic) : files.Add("failure.png", input.Bytes);
+    auto failed = lane.Request(std::move(input.Identity), std::move(header));
     REQUIRE(failed.Status == ResourcePreparation::Admission::Accepted);
     size_t reserved = lane.GetDiagnostics().ReservedBytes;
     lane.Drain();
@@ -646,12 +719,13 @@ TEST_CASE("ResourcePreparationCapacityOracleAndDriftFallback", "[resource-prepar
     }
 
     WorkScheduler scheduler {"preparation-capacity", 1};
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler, ResourcePreparation::Limits {}, [](const_span<uint8_t> bytes) {
                                   auto result = ReadSpriteResource(bytes);
-                                  result.Directions[0].Frames[0].Pixels.reserve(4096);
+                                  result.Directions[0].Frames[0].Pixels.reserve(64 * 1024);
                                   return result;
                               }};
-    auto request = lane.Request(std::move(input));
+    auto request = RequestPreparation(lane, files, std::move(input));
     REQUIRE(request.Status == ResourcePreparation::Admission::Accepted);
     lane.Drain();
     CHECK(lane.Poll(request.Ticket) == ResourcePreparation::Completion::BudgetDeclined);
@@ -708,8 +782,9 @@ TEST_CASE("ResourcePreparationKeysAndByteLimitsKeepTheirDistinctMeaning", "[reso
     }
 
     WorkScheduler scheduler {"preparation-keys", 1};
+    PreparationFiles files;
     ResourcePreparation lane {&scheduler};
-    auto initial = lane.Request(MakePreparationInput("key.png"));
+    auto initial = RequestPreparation(lane, files, MakePreparationInput("key.png"));
     REQUIRE(initial.Status == ResourcePreparation::Admission::Accepted);
     size_t reservation = lane.GetDiagnostics().ReservedBytes;
     set<uint64_t> tickets {initial.Ticket};
@@ -734,7 +809,7 @@ TEST_CASE("ResourcePreparationKeysAndByteLimitsKeepTheirDistinctMeaning", "[reso
             FAIL("Unexpected key variant");
         }
 
-        auto request = lane.Request(std::move(input));
+        auto request = RequestPreparation(lane, files, std::move(input));
         REQUIRE(request.Status == ResourcePreparation::Admission::Accepted);
         CHECK(tickets.insert(request.Ticket).second);
     }
@@ -770,9 +845,17 @@ TEST_CASE("ResourcePreparationKeysAndByteLimitsKeepTheirDistinctMeaning", "[reso
                                          decoded.store(true);
                                          return ReadSpriteResource(bytes);
                                      }};
-        auto bounded_request = bounded.Request(std::move(input));
-        CHECK(bounded_request.Status == ResourcePreparation::Admission::BudgetDeclined);
-        bounded.Drain();
+        auto bounded_request = RequestPreparation(bounded, files, std::move(input));
+
+        if (limit_kind == 2) {
+            // The metadata of the records is known only once a worker has read the file
+            REQUIRE(bounded_request.Status == ResourcePreparation::Admission::Accepted);
+            CHECK_FALSE(bounded.Consume(bounded_request.Ticket, [](SpriteResourceData&&) { FAIL("A declined resource must not publish"); }));
+        }
+        else {
+            CHECK(bounded_request.Status == ResourcePreparation::Admission::BudgetDeclined);
+        }
+
         CHECK_FALSE(decoded.load());
         CHECK(bounded.GetDiagnostics().Outstanding == 0);
     }
@@ -782,10 +865,15 @@ struct PreparationReadObservation
 {
     nptr<MapView> Map {};
     std::thread::id Owner {std::this_thread::get_id()};
-    vector<pair<string, size_t>> SpriteReads {};
+    mutex Locker {};
+    // Sprite files in the order they were opened, with the item count of the map or -1 for a read on a worker
+    vector<pair<string, int32_t>> SpriteReads FO_TSA_GUARDED_BY(Locker) {};
     size_t HeaderReads {};
-    size_t FileReads {};
-    std::atomic<bool> ForeignRead {};
+    std::atomic<size_t> FileReads {};
+    std::atomic<size_t> WorkerReads {};
+    std::atomic<bool> ForeignHeaderRead {};
+    // Holds the workers that read a sprite file, when set
+    shared_ptr<PreparationDecodeGate> WorkerGate {};
 };
 
 struct PreparationDecodeObservation
@@ -812,7 +900,7 @@ public:
         auto observation = _observation;
 
         if (std::this_thread::get_id() != observation->Owner) {
-            observation->ForeignRead.store(true);
+            observation->ForeignHeaderRead.store(true);
         }
         else {
             observation->HeaderReads++;
@@ -821,28 +909,38 @@ public:
         return _files.GetFileInfo(path, size, write_time);
     }
     [[nodiscard]] auto GetFileNames(string_view dir, bool recursive, string_view ext) const -> vector<string> override { return _files.GetFileNames(dir, recursive, ext); }
+    [[nodiscard]] auto CanReadConcurrently() const -> bool override { return _concurrentReads; }
 
     [[nodiscard]] auto OpenFile(string_view path, size_t& size, uint64_t& write_time) const -> unique_del_nptr<const uint8_t> override
     {
         auto observation = _observation;
 
-        if (std::this_thread::get_id() != observation->Owner) {
-            observation->ForeignRead.store(true);
-        }
-        else {
-            observation->FileReads++;
+        bool on_worker = std::this_thread::get_id() != observation->Owner;
+        observation->FileReads.fetch_add(1);
 
-            if (observation->Map && path.ends_with(".png")) {
-                observation->SpriteReads.emplace_back(string(path), observation->Map->GetItems().size());
-            }
+        if (on_worker) {
+            observation->WorkerReads.fetch_add(1);
+        }
+
+        if (path.ends_with(".png")) {
+            int32_t item_count = on_worker || !observation->Map ? -1 : numeric_cast<int32_t>(observation->Map->GetItems().size());
+
+            scoped_lock locker {observation->Locker};
+            observation->SpriteReads.emplace_back(string(path), item_count);
+        }
+
+        if (on_worker && observation->WorkerGate && path.ends_with(".png")) {
+            observation->WorkerGate->Enter();
         }
 
         return _files.OpenFile(path, size, write_time);
     }
 
     void AddFile(string_view path, vector<uint8_t> bytes) { _files.AddFile(path, std::move(bytes)); }
+    void SetConcurrentReads(bool enabled) { _concurrentReads = enabled; }
 
 private:
+    bool _concurrentReads {true};
     BakerTests::MemoryDataSource _files {"PreparationMap"};
     shared_ptr<PreparationReadObservation> _observation;
 };
@@ -926,6 +1024,12 @@ static auto MakePreparationMapResources(shared_ptr<PreparationReadObservation> o
     return resources;
 }
 
+static auto GetPreparationSpriteReads(PreparationReadObservation& observation) -> vector<pair<string, int32_t>>
+{
+    scoped_lock locker {observation.Locker};
+    return observation.SpriteReads;
+}
+
 static auto ReadPreparationAtlasPixel(ptr<const Sprite> sprite) -> ucolor
 {
     auto atlas_sprite = sprite.dyn_cast<const AtlasSprite>();
@@ -946,7 +1050,7 @@ static void LoadPreparationStaticData(MapView& map)
     REQUIRE(map.ContinueStaticDataLoading(std::nullopt));
 }
 
-TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutDrain", "[resource-preparation]")
+TEST_CASE("ResourcePreparationSpriteManagerRunsQueuedRequestsAndWaitsForRunningOnes", "[resource-preparation]")
 {
     STATIC_REQUIRE(details::function_target_fits_inline<decltype(&ReadSpriteResource)>);
 
@@ -965,8 +1069,12 @@ TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutD
     WorkScheduler scheduler {"preparation-recovery", 1};
     auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
-    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [gate](const_span<uint8_t> bytes) mutable {
-                                gate->Enter();
+    std::thread::id owner = std::this_thread::get_id();
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [gate, owner](const_span<uint8_t> bytes) mutable {
+                                if (std::this_thread::get_id() != owner) {
+                                    gate->Enter();
+                                }
+
                                 return ReadSpriteResource(bytes);
                             }};
     auto unblock = scope_exit([&]() noexcept { gate->Open(); });
@@ -982,78 +1090,170 @@ TEST_CASE("ResourcePreparationSpriteManagerRecoversFullCancelledRequestsWithoutD
     }
 
     resources.AddCustomSource(std::move(source));
-    REQUIRE(assets.PrefetchSpriteResource(paths.front(), AtlasType::MapSprites));
+    size_t request_limit = ResourcePreparation::Limits {}.Requests;
+    CHECK(assets.PrepareSprite(paths.front(), AtlasType::MapSprites) == SpritePreparation::Pending);
     REQUIRE(gate->WaitEntered());
 
-    for (size_t index = 1; index < ResourcePreparation::Limits {}.Requests; index++) {
-        REQUIRE(assets.PrefetchSpriteResource(paths[index], AtlasType::MapSprites));
+    // A cancelled request keeps its slot for as long as a worker runs it
+    assets.DiscardPreparedSpriteResources();
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 1);
+
+    for (size_t index = 1; index < request_limit; index++) {
+        REQUIRE(assets.PrepareSprite(paths[index], AtlasType::MapSprites) == SpritePreparation::Pending);
     }
 
     auto full = assets.GetResourcePreparationDiagnostics();
-    CHECK(full.Outstanding == 32);
-    CHECK(full.Submitted == 32);
+    CHECK(full.Outstanding == request_limit);
+    CHECK(full.Submitted == request_limit);
     REQUIRE(full.ReservedBytes > 0);
+    CHECK(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Busy);
+    CHECK(assets.PrepareSprite(paths[1], AtlasType::MapSprites) == SpritePreparation::Pending);
+    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == full.ReservedBytes);
 
-    // All consumption is still pending: direct publication cancels each prepared request, but cannot reap it
-    for (size_t index = 0; index < ResourcePreparation::Limits {}.Requests; index++) {
+    // The only worker is held, so every load runs its own queued request right here, whatever the order
+    for (size_t index = request_limit - 1; index > 0; index--) {
         auto sprite = assets.LoadSprite(paths[index], AtlasType::MapSprites);
         REQUIRE(sprite);
         CHECK(ReadPreparationAtlasPixel(sprite.as_ptr()) == ucolor {17, 29, 43, 255});
+        CHECK(assets.PrepareSprite(paths[index], AtlasType::MapSprites) == SpritePreparation::Ready);
     }
 
     CHECK(gate->GetCalls() == 1);
-    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == full.Outstanding);
-    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == full.ReservedBytes);
-    CHECK(assets.GetResourcePreparationDiagnostics().Consumed == 0);
-    size_t headers = observation->HeaderReads;
-    size_t reads = observation->FileReads;
-    CHECK_FALSE(assets.PrefetchSpriteResource(paths.back(), AtlasType::MapSprites));
-    CHECK(observation->HeaderReads == headers);
-    CHECK(observation->FileReads == reads);
-    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == full.ReservedBytes);
-
-    gate->Open();
-
-    // A FIFO sentinel on the sole worker proves every earlier task is terminal without touching lane cleanup
-    auto sentinel_group = scheduler.CreateBackgroundGroup();
-    shared_ptr<WorkScheduler::BackgroundTask> sentinel;
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds {10};
-
-    while (!sentinel && std::chrono::steady_clock::now() < deadline) {
-        sentinel = scheduler.TrySubmitBackground(sentinel_group, []() { });
-        std::this_thread::yield();
-    }
-
-    REQUIRE(sentinel);
-
-    while (scheduler.PollBackground(sentinel).Status != WorkScheduler::BackgroundStatus::Completed && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::yield();
-    }
-
-    REQUIRE(scheduler.PollBackground(sentinel).Status == WorkScheduler::BackgroundStatus::Completed);
-    CHECK(gate->GetCalls() == 1);
-    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == full.Outstanding);
-    CHECK_FALSE(assets.PrefetchSpriteResource(paths.front(), AtlasType::MapSprites));
-    CHECK(observation->HeaderReads == headers);
-    CHECK(observation->FileReads == reads);
-    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == full.ReservedBytes);
-
-    // Cold admission itself must reclaim the completed cancelled slots before its bounded provider read
-    REQUIRE(assets.PrefetchSpriteResource(paths.back(), AtlasType::MapSprites));
+    CHECK(assets.GetResourcePreparationDiagnostics().Consumed == request_limit - 1);
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 1);
-    CHECK(assets.GetResourcePreparationDiagnostics().Submitted == 33);
-    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes < full.ReservedBytes);
-    CHECK(observation->HeaderReads == headers + 1);
-    CHECK(observation->FileReads == reads + 1);
-    CHECK_FALSE(observation->ForeignRead.load());
+    CHECK(observation->WorkerReads.load() == 1);
+    CHECK(observation->FileReads.load() == request_limit);
 
+    // The cancelled request never publishes, and its path loads anew
+    auto first = assets.LoadSprite(paths.front(), AtlasType::MapSprites);
+    REQUIRE(first);
+    CHECK(observation->FileReads.load() == request_limit + 1);
+    gate->Open();
     assets.DrainPreparedSpriteResources();
-    auto recovered = assets.LoadSprite(paths.back(), AtlasType::MapSprites);
-    REQUIRE(recovered);
-    CHECK(ReadPreparationAtlasPixel(recovered.as_ptr()) == ucolor {17, 29, 43, 255});
-    CHECK(assets.GetResourcePreparationDiagnostics().Consumed == 1);
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 0);
     CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == 0);
+
+    // A load that meets a running request waits for its result instead of reading the file once more
+    REQUIRE(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Pending);
+    auto last = assets.LoadSprite(paths.back(), AtlasType::MapSprites);
+    REQUIRE(last);
+    CHECK(ReadPreparationAtlasPixel(last.as_ptr()) == ucolor {17, 29, 43, 255});
+    CHECK(observation->FileReads.load() == request_limit + 2);
+    CHECK(assets.GetResourcePreparationDiagnostics().Consumed == request_limit);
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 0);
+    CHECK_FALSE(observation->ForeignHeaderRead.load());
+}
+
+TEST_CASE("ResourcePreparationSpriteManagerLeavesExclusiveSourcesToTheOwner", "[resource-preparation]")
+{
+    if constexpr (FO_WEB) {
+        SKIP("This build has no worker threads");
+    }
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    auto window = GetAppWindowStub(settings);
+    FileSystem resources;
+    GameTimer timer {&settings};
+    hash_storage hashes;
+    EffectManager effects {&settings, &resources, window->GetRender()};
+    WorkScheduler scheduler {"preparation-exclusive", 1};
+    SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler};
+    assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&sprites, &assets));
+    auto observation = safe_alloc::make_shared<PreparationReadObservation>();
+    auto source = safe_alloc::make_unique<PreparationMapSource>(observation);
+    source->SetConcurrentReads(false);
+    source->AddFile("Exclusive.png", MakePreparationInput("Exclusive.png").Bytes);
+    resources.AddCustomSource(std::move(source));
+
+    hstring path = hashes.to_hashed_string("Exclusive.png");
+    CHECK(assets.PrepareSprite(path, AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.PrepareSprite(hashes.to_hashed_string("Absent.png"), AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.PrepareSprite(hashes.to_hashed_string("Exclusive.unknown"), AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.PrepareSprite(hstring {}, AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.GetResourcePreparationDiagnostics().Submitted == 0);
+
+    auto sprite = assets.LoadSprite(path, AtlasType::MapSprites);
+    REQUIRE(sprite);
+    CHECK(ReadPreparationAtlasPixel(sprite.as_ptr()) == ucolor {17, 29, 43, 255});
+    CHECK(observation->FileReads.load() == 1);
+    CHECK(observation->WorkerReads.load() == 0);
+    CHECK_FALSE(assets.ReindexResources());
+}
+
+TEST_CASE("ResourcePreparationDeadlineLeavesARunningSpriteToTheNextStep", "[resource-preparation]")
+{
+    if constexpr (FO_WEB) {
+        SKIP("This build has no worker threads");
+    }
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    auto window = GetAppWindowStub(settings);
+    FileSystem resources;
+    GameTimer timer {&settings};
+    hash_storage hashes;
+    EffectManager effects {&settings, &resources, window->GetRender()};
+    WorkScheduler scheduler {"preparation-deadline", 1};
+    auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
+    SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
+    std::thread::id owner = std::this_thread::get_id();
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [gate, owner](const_span<uint8_t> bytes) mutable {
+                                if (std::this_thread::get_id() != owner) {
+                                    gate->Enter();
+                                }
+
+                                return ReadSpriteResource(bytes);
+                            }};
+    auto unblock = scope_exit([&]() noexcept { gate->Open(); });
+    assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&sprites, &assets));
+    auto source = safe_alloc::make_unique<BakerTests::MemoryDataSource>("PreparationDeadline");
+
+    source->AddFile("Running.png", MakePreparationInput("Running.png").Bytes);
+    source->AddFile("Queued.png", MakePreparationInput("Queued.png").Bytes);
+    source->AddFile("Expanded.png", MakeExpandedPreparationInput().Bytes);
+    resources.AddCustomSource(std::move(source));
+    hstring running = hashes.to_hashed_string("Running.png");
+    hstring queued = hashes.to_hashed_string("Queued.png");
+    hstring expanded = hashes.to_hashed_string("Expanded.png");
+
+    // A sprite nobody asked for has nothing to wait for
+    CHECK(assets.FinishSpritePreparation(running, AtlasType::MapSprites, nanotime::now()));
+    REQUIRE(assets.PrepareSprite(running, AtlasType::MapSprites) == SpritePreparation::Pending);
+    REQUIRE(gate->WaitEntered());
+    REQUIRE(assets.PrepareSprite(queued, AtlasType::MapSprites) == SpritePreparation::Pending);
+    REQUIRE(assets.PrepareSprite(expanded, AtlasType::MapSprites) == SpritePreparation::Pending);
+
+    // The held worker keeps one sprite past any deadline, and a queued one runs right here even after it
+    CHECK_FALSE(assets.FinishSpritePreparation(running, AtlasType::MapSprites, nanotime::now()));
+    CHECK_FALSE(assets.FinishSpritePreparation(running, AtlasType::MapSprites, nanotime::now() + timespan {std::chrono::milliseconds {5}}));
+    CHECK(assets.PrepareSprite(running, AtlasType::MapSprites) == SpritePreparation::Pending);
+    CHECK(assets.FinishSpritePreparation(queued, AtlasType::MapSprites, nanotime::now()));
+    CHECK(assets.PrepareSprite(queued, AtlasType::MapSprites) == SpritePreparation::Ready);
+
+    // A file that decodes past its reservation is left to the load, and asking again does not read it once more
+    CHECK(assets.FinishSpritePreparation(expanded, AtlasType::MapSprites, nanotime::now()));
+    CHECK(assets.PrepareSprite(expanded, AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.PrepareSprite(expanded, AtlasType::MapSprites) == SpritePreparation::Unavailable);
+    CHECK(assets.GetResourcePreparationDiagnostics().Submitted == 3);
+
+    // Trimming frees the unused sprites and keeps every preparation, unlike the full cleanup
+    assets.TrimSpriteCache();
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 3);
+    CHECK(assets.PrepareSprite(queued, AtlasType::MapSprites) == SpritePreparation::Ready);
+
+    gate->Open();
+    CHECK(assets.FinishSpritePreparation(running, AtlasType::MapSprites, nanotime::now() + timespan {std::chrono::seconds {10}}));
+    CHECK(assets.PrepareSprite(running, AtlasType::MapSprites) == SpritePreparation::Ready);
+    REQUIRE(assets.LoadSprite(running, AtlasType::MapSprites));
+    CHECK(assets.GetResourcePreparationDiagnostics().Consumed == 1);
+
+    assets.CleanupSpriteCache();
+    assets.DrainPreparedSpriteResources();
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 0);
 }
 
 TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "[resource-preparation]")
@@ -1074,18 +1274,21 @@ TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "
     EffectManager effects {&settings, &resources, window->GetRender()};
     WorkScheduler scheduler {"preparation-budget", 1};
     auto decode_observation = safe_alloc::make_shared<PreparationDecodeObservation>();
+    auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
     SpriteManager sprites {&settings, window, &timer, &effects, &hashes, &scheduler};
-    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [decode_observation](const_span<uint8_t> bytes) mutable {
+    ResourceManager assets {&resources, &sprites, nullptr, &scheduler, [decode_observation, gate](const_span<uint8_t> bytes) mutable {
                                 decode_observation->Calls.fetch_add(1);
 
                                 if (std::this_thread::get_id() != decode_observation->Owner) {
                                     decode_observation->WorkerCalls.fetch_add(1);
+                                    gate->Enter();
                                 }
 
                                 auto data = ReadSpriteResource(bytes);
                                 decode_observation->Successes.fetch_add(1);
                                 return data;
                             }};
+    auto unblock = scope_exit([&]() noexcept { gate->Open(); });
     assets.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&sprites, &assets));
     auto observation = safe_alloc::make_shared<PreparationReadObservation>();
     auto source = safe_alloc::make_unique<PreparationMapSource>(observation);
@@ -1101,7 +1304,7 @@ TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "
     resources.AddCustomSource(std::move(source));
 
     for (size_t index = 0; index < image_count - 1; index++) {
-        REQUIRE(assets.PrefetchSpriteResource(paths[index], AtlasType::MapSprites));
+        REQUIRE(assets.PrepareSprite(paths[index], AtlasType::MapSprites) == SpritePreparation::Pending);
     }
 
     auto held = assets.GetResourcePreparationDiagnostics();
@@ -1109,51 +1312,56 @@ TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "
     CHECK(held.Submitted == image_count - 1);
     REQUIRE(held.ReservedBytes > 0);
     CHECK(observation->HeaderReads == image_count - 1);
-    CHECK(observation->FileReads == image_count - 1);
 
-    // An admitted key coalesces before the header preflight
-    CHECK(assets.PrefetchSpriteResource(paths.front(), AtlasType::MapSprites));
+    // An admitted key coalesces before the header lookup
+    CHECK(assets.PrepareSprite(paths.front(), AtlasType::MapSprites) != SpritePreparation::Unavailable);
     CHECK(observation->HeaderReads == image_count - 1);
-    CHECK(observation->FileReads == image_count - 1);
 
-    size_t headers = observation->HeaderReads;
-    size_t reads = observation->FileReads;
-    CHECK_FALSE(assets.PrefetchSpriteResource(paths.back(), AtlasType::MapSprites));
-    CHECK(observation->HeaderReads == headers + 1);
-    CHECK(observation->FileReads == reads);
+    CHECK(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Busy);
+    CHECK(observation->HeaderReads == image_count);
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == held.Outstanding);
     CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == held.ReservedBytes);
 
+    // Nothing could finish and shrink its charge before the checks above
+    gate->Open();
     assets.DrainPreparedSpriteResources();
     auto completed = assets.GetResourcePreparationDiagnostics();
     CHECK(completed.Outstanding == held.Outstanding);
     CHECK(completed.Submitted == held.Submitted);
     CHECK(completed.Consumed == 0);
     CHECK(completed.ReservedBytes == held.ReservedBytes);
+    CHECK(observation->FileReads.load() == image_count - 1);
+    CHECK(observation->WorkerReads.load() == image_count - 1);
     CHECK(decode_observation->Calls.load() == image_count - 1);
     CHECK(decode_observation->Successes.load() == image_count - 1);
     CHECK(decode_observation->WorkerCalls.load() == image_count - 1);
+    CHECK(assets.PrepareSprite(paths.front(), AtlasType::MapSprites) == SpritePreparation::Ready);
+    CHECK(observation->FileReads.load() == image_count - 1);
 
-    headers = observation->HeaderReads;
-    reads = observation->FileReads;
-    CHECK_FALSE(assets.PrefetchSpriteResource(paths.back(), AtlasType::MapSprites));
-    CHECK(observation->HeaderReads == headers + 1);
-    CHECK(observation->FileReads == reads);
-    CHECK(decode_observation->Calls.load() == image_count - 1);
-    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == completed.Outstanding);
-    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == completed.ReservedBytes);
+    // A finished request is charged only for its pixels, which leaves room for one more until one of them is given up
+    CHECK(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Pending);
+    auto trimmed = assets.GetResourcePreparationDiagnostics();
+    CHECK(trimmed.Outstanding == image_count);
+    CHECK(trimmed.ReservedBytes < held.ReservedBytes);
+    CHECK(trimmed.ReservedBytes > (image_count - 1) * image.size());
+    assets.CancelSpritePreparation(paths.front(), AtlasType::MapSprites);
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == image_count - 1);
+    CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes < trimmed.ReservedBytes - image.size() + 1024);
+    assets.CancelSpritePreparation(paths.front(), AtlasType::MapSprites);
+    CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == image_count - 1);
+
+    assets.DrainPreparedSpriteResources();
+    CHECK(observation->FileReads.load() == image_count);
+    CHECK(decode_observation->Calls.load() == image_count);
 
     assets.DiscardPreparedSpriteResources();
     assets.DrainPreparedSpriteResources();
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 0);
     CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == 0);
 
-    headers = observation->HeaderReads;
-    reads = observation->FileReads;
-    REQUIRE(assets.PrefetchSpriteResource(paths.back(), AtlasType::MapSprites));
-    CHECK(observation->HeaderReads == headers + 1);
-    CHECK(observation->FileReads == reads + 1);
+    REQUIRE(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Pending);
     assets.DrainPreparedSpriteResources();
+    CHECK(assets.PrepareSprite(paths.back(), AtlasType::MapSprites) == SpritePreparation::Ready);
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 1);
     CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes > 0);
 
@@ -1173,12 +1381,11 @@ TEST_CASE("ResourcePreparationSpriteManagerRejectsHeaderBudgetBeforeFullRead", "
     CHECK(assets.GetResourcePreparationDiagnostics().Outstanding == 0);
     CHECK(assets.GetResourcePreparationDiagnostics().ReservedBytes == 0);
     CHECK(assets.GetResourcePreparationDiagnostics().Consumed == 1);
-    CHECK(decode_observation->Calls.load() == image_count);
-    CHECK(decode_observation->Successes.load() == image_count);
-    CHECK(decode_observation->WorkerCalls.load() == image_count);
-    CHECK(observation->HeaderReads == image_count + 2);
-    CHECK(observation->FileReads == image_count);
-    CHECK_FALSE(observation->ForeignRead.load());
+    CHECK(decode_observation->Calls.load() == image_count + 1);
+    CHECK(decode_observation->Successes.load() == image_count + 1);
+    CHECK(decode_observation->WorkerCalls.load() == image_count + 1);
+    CHECK(observation->FileReads.load() == image_count + 1);
+    CHECK_FALSE(observation->ForeignHeaderRead.load());
 }
 
 class PreparationClientEngine final : public ClientEngine
@@ -1213,6 +1420,11 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
             auto observation = safe_alloc::make_shared<PreparationReadObservation>();
             auto client = safe_alloc::make_refcounted<PreparationClientEngine>(&settings, MakePreparationMapResources(observation), &GetApp()->MainWindow);
             auto shutdown = scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); });
+
+            if (mode == 2 && !client->WorkSched.IsParallel()) {
+                SKIP("This host leaves no core for a client worker");
+            }
+
             auto map = safe_alloc::make_refcounted<MapView>(client, ident_t {5001}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
             observation->Map = map;
             auto destroy_map = scope_exit([&]() noexcept {
@@ -1237,9 +1449,21 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
             CHECK_FALSE(map->GetItem(ident_t {102}));
             CHECK(map->GetItems().size() == (remove_corrupt_record ? 2 : 1));
             CHECK(map->GetItems()[0]->GetId() == ident_t {101});
-            CHECK_FALSE(observation->ForeignRead.load());
-            REQUIRE(observation->SpriteReads.size() == (remove_corrupt_record ? 2 : 1));
-            CHECK(observation->SpriteReads[0] == pair<string, size_t> {"First.png", 0});
+            CHECK_FALSE(observation->ForeignHeaderRead.load());
+
+            // Every sprite is read once, by the owner right before its item or by whoever took the request first
+            auto sprite_reads = GetPreparationSpriteReads(*observation);
+            REQUIRE(sprite_reads.size() == (remove_corrupt_record ? 2 : 1));
+
+            if (mode == 2) {
+                std::ranges::sort(sprite_reads);
+            }
+            else {
+                CHECK(observation->WorkerReads.load() == 0);
+                CHECK(sprite_reads[0].second == 0);
+            }
+
+            CHECK(sprite_reads[0].first == "First.png");
 
             if (remove_corrupt_record) {
                 auto second = map->GetItem(ident_t {103});
@@ -1247,7 +1471,11 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
                 CHECK(second->GetPicMap().as_str() == "Second.png");
                 CHECK(ReadPreparationAtlasPixel(second->GetAnim()) == ucolor {201, 19, 7, 255});
                 CHECK(map->GetItems()[1]->GetId() == ident_t {103});
-                CHECK(observation->SpriteReads[1] == pair<string, size_t> {"Second.png", mode == 2 ? 0 : 1});
+                CHECK(sprite_reads[1].first == "Second.png");
+
+                if (mode != 2) {
+                    CHECK(sprite_reads[1].second == 1);
+                }
             }
 
             auto diagnostics = client->ResMngr.GetResourcePreparationDiagnostics();
@@ -1258,12 +1486,12 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
 
             if (mode == 2 && remove_corrupt_record) {
                 hstring third_path = client->Hashes.to_hashed_string("Third.png");
-                REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
-                REQUIRE(client->ResMngr.PrefetchSpriteResource(third_path, AtlasType::MapSprites));
+                REQUIRE(client->ResMngr.PrepareSprite(third_path, AtlasType::MapSprites) == SpritePreparation::Pending);
                 client->ResMngr.DrainPreparedSpriteResources();
+                CHECK(client->ResMngr.PrepareSprite(third_path, AtlasType::MapSprites) == SpritePreparation::Ready);
                 auto held = client->ResMngr.GetResourcePreparationDiagnostics();
                 REQUIRE(held.Outstanding == 1);
-                size_t reads_before_warm = observation->SpriteReads.size();
+                size_t reads_before_warm = GetPreparationSpriteReads(*observation).size();
                 auto warm_map = safe_alloc::make_refcounted<MapView>(client, ident_t {5002}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
                 observation->Map = warm_map;
                 auto destroy_warm_map = scope_exit([&]() noexcept {
@@ -1274,7 +1502,7 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
                 REQUIRE_NOTHROW(LoadPreparationStaticData(*warm_map));
                 REQUIRE(warm_map->GetItem(ident_t {103}));
                 CHECK(ReadPreparationAtlasPixel(warm_map->GetItem(ident_t {103})->GetAnim()) == ucolor {201, 19, 7, 255});
-                CHECK(observation->SpriteReads.size() == reads_before_warm);
+                CHECK(GetPreparationSpriteReads(*observation).size() == reads_before_warm);
                 auto after_warm = client->ResMngr.GetResourcePreparationDiagnostics();
                 CHECK(after_warm.Submitted == held.Submitted);
                 CHECK(after_warm.Consumed == held.Consumed);
@@ -1283,10 +1511,10 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
                 auto third = client->ResMngr.LoadSprite(third_path, AtlasType::MapSprites);
                 REQUIRE(third);
                 CHECK(ReadPreparationAtlasPixel(third.as_ptr()) == ucolor {77, 81, 99, 255});
-                CHECK(observation->SpriteReads.size() == reads_before_warm);
+                CHECK(GetPreparationSpriteReads(*observation).size() == reads_before_warm);
 
                 hstring fourth_path = client->Hashes.to_hashed_string("Fourth.png");
-                REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
+                REQUIRE(client->ResMngr.PrepareSprite(fourth_path, AtlasType::MapSprites) == SpritePreparation::Pending);
                 client->ResMngr.DrainPreparedSpriteResources();
                 bool cancelled_before_event = false;
                 Entity::EventCallbackData observer;
@@ -1299,12 +1527,170 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
                 auto unsubscribe = scope_exit([&]() noexcept { client->OnMapUnload.Unsubscribe(1); });
                 client->UnloadMap(false);
                 CHECK(cancelled_before_event);
-                REQUIRE(client->ResMngr.PrefetchSpriteResource(fourth_path, AtlasType::MapSprites));
+                REQUIRE(client->ResMngr.PrepareSprite(fourth_path, AtlasType::MapSprites) == SpritePreparation::Pending);
                 client->ResMngr.DrainPreparedSpriteResources();
                 auto fourth = client->ResMngr.LoadSprite(fourth_path, AtlasType::MapSprites);
                 REQUIRE(fourth);
                 CHECK(ReadPreparationAtlasPixel(fourth.as_ptr()) == ucolor {8, 27, 66, 255});
             }
+        },
+        false, ClientEngineTests::MinimalClientEffects::Missing);
+}
+
+TEST_CASE("ResourcePreparationOutlivesDeadlineStepsOfAStaticMap", "[resource-preparation]")
+{
+    int32_t workers = GENERATE(0, 1);
+    bool remove_corrupt_record = GENERATE(false, true);
+    bool cancel_between_steps = GENERATE(false, true);
+    CAPTURE(workers, remove_corrupt_record, cancel_between_steps);
+
+    if constexpr (FO_WEB) {
+        if (workers != 0) {
+            SKIP("This build has no worker threads");
+        }
+    }
+
+    ClientEngineTests::CheckMinimalClientDiagnostics(
+        [&] {
+            GlobalSettings settings {false};
+            settings.SetupDefaultSettings();
+            settings.ApplyAutoSettings({});
+            BakerTests::ApplySelfContainedClientSettings(settings);
+            BakerTests::OverrideSetting(settings.Common.Packaged, false);
+            BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+            BakerTests::OverrideSetting(settings.Client.Multithreading, true);
+            BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, workers);
+            auto observation = safe_alloc::make_shared<PreparationReadObservation>();
+            auto client = safe_alloc::make_refcounted<PreparationClientEngine>(&settings, MakePreparationMapResources(observation), &GetApp()->MainWindow);
+            auto shutdown = scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); });
+
+            if (workers != 0 && !client->WorkSched.IsParallel()) {
+                SKIP("This host leaves no core for a client worker");
+            }
+
+            auto map = safe_alloc::make_refcounted<MapView>(client, ident_t {5001}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
+            observation->Map = map;
+            auto destroy_map = scope_exit([&]() noexcept {
+                observation->Map = nullptr;
+                safe_call([&] { map->DestroySelf(); });
+            });
+
+            if (remove_corrupt_record) {
+                map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
+            }
+
+            map->StartStaticDataLoading();
+
+            // An expired deadline publishes one record per step, while the sprites of the records ahead are already asked for.
+            // A step that finds its sprite still on a worker ends empty instead of waiting past the deadline
+            auto take_step = [&]() -> bool {
+                size_t items_before = map->GetItems().size();
+
+                for (int32_t i = 0; i < 1000; i++) {
+                    if (map->ContinueStaticDataLoading(nanotime::now())) {
+                        return true;
+                    }
+                    if (map->GetItems().size() != items_before) {
+                        return false;
+                    }
+
+                    REQUIRE(workers != 0);
+                    coarse_sleep(std::chrono::milliseconds {10});
+                }
+
+                FAIL("The step made no progress");
+                return false;
+            };
+
+            CHECK_FALSE(take_step());
+            CHECK(map->IsStaticDataLoading());
+            CHECK(map->GetItems().size() == 1);
+
+            auto after_step = client->ResMngr.GetResourcePreparationDiagnostics();
+            size_t requested = workers == 0 ? 0 : remove_corrupt_record ? 2 : 1;
+            CHECK(after_step.Submitted == requested);
+            CHECK(after_step.Consumed == std::min<size_t>(requested, 1));
+            CHECK(after_step.Outstanding == requested - std::min<size_t>(requested, 1));
+
+            if (cancel_between_steps) {
+                client->ResMngr.AdvanceResourcePreparationGeneration();
+                client->ResMngr.DrainPreparedSpriteResources();
+                CHECK(client->ResMngr.GetResourcePreparationDiagnostics().Outstanding == 0);
+            }
+
+            // The broken record is reported once and costs only its own item
+            if (!remove_corrupt_record) {
+                CHECK_THROWS_AS(map->ContinueStaticDataLoading(nanotime::now()), DataReadingException);
+                CHECK(map->IsStaticDataLoading());
+                CHECK(map->GetItems().size() == 1);
+            }
+
+            CHECK(take_step());
+            CHECK_FALSE(map->IsStaticDataLoading());
+            REQUIRE(map->GetItems().size() == 2);
+            CHECK(map->GetItems()[1]->GetId() == ident_t {103});
+            CHECK(ReadPreparationAtlasPixel(map->GetItems()[1]->GetAnim()) == ucolor {201, 19, 7, 255});
+
+            auto finished = client->ResMngr.GetResourcePreparationDiagnostics();
+            CHECK(finished.Outstanding == 0);
+            CHECK(finished.ReservedBytes == 0);
+
+            if (!cancel_between_steps) {
+                CHECK(finished.Consumed == (workers == 0 ? 0 : 2));
+                CHECK(GetPreparationSpriteReads(*observation).size() == 2);
+            }
+        },
+        false, ClientEngineTests::MinimalClientEffects::Missing);
+}
+
+TEST_CASE("ResourcePreparationStaticMapStepLeavesARunningSpriteToTheNextStep", "[resource-preparation]")
+{
+    if constexpr (FO_WEB) {
+        SKIP("This build has no worker threads");
+    }
+
+    ClientEngineTests::CheckMinimalClientDiagnostics(
+        [&] {
+            GlobalSettings settings {false};
+            settings.SetupDefaultSettings();
+            settings.ApplyAutoSettings({});
+            BakerTests::ApplySelfContainedClientSettings(settings);
+            BakerTests::OverrideSetting(settings.Common.Packaged, false);
+            BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+            BakerTests::OverrideSetting(settings.Client.Multithreading, true);
+            BakerTests::OverrideSetting(settings.Client.MultithreadingMaxWorkers, 1);
+            auto gate = safe_alloc::make_shared<PreparationDecodeGate>();
+            auto observation = safe_alloc::make_shared<PreparationReadObservation>();
+            observation->WorkerGate = gate;
+            auto client = safe_alloc::make_refcounted<PreparationClientEngine>(&settings, MakePreparationMapResources(observation), &GetApp()->MainWindow);
+            auto shutdown = scope_exit([&]() noexcept { safe_call([&] { client->Shutdown(); }); });
+
+            if (!client->WorkSched.IsParallel()) {
+                SKIP("This host leaves no core for a client worker");
+            }
+
+            auto map = safe_alloc::make_refcounted<MapView>(client, ident_t {5001}, client->GetProtoMap(client->Hashes.to_hashed_string("PreparationMap")), isize32 {320, 200});
+            auto destroy_map = scope_exit([&]() noexcept { safe_call([&] { map->DestroySelf(); }); });
+            auto unblock = scope_exit([&]() noexcept { gate->Open(); });
+            map->SetRemovedStaticItemIds(vector<ident_t> {ident_t {102}});
+
+            // The only worker holds the sprite of the first item, so no step may wait for it past the deadline
+            REQUIRE(client->ResMngr.PrepareSprite(client->Hashes.to_hashed_string("First.png"), AtlasType::MapSprites) == SpritePreparation::Pending);
+            REQUIRE(gate->WaitEntered());
+            map->StartStaticDataLoading();
+
+            for (int32_t i = 0; i < 3; i++) {
+                CHECK_FALSE(map->ContinueStaticDataLoading(nanotime::now()));
+                CHECK(map->IsStaticDataLoading());
+                CHECK(map->GetItems().empty());
+            }
+
+            gate->Open();
+            REQUIRE(map->ContinueStaticDataLoading(std::nullopt));
+            REQUIRE(map->GetItems().size() == 2);
+            CHECK(map->GetItems()[0]->GetId() == ident_t {101});
+            CHECK(map->GetItems()[1]->GetId() == ident_t {103});
+            CHECK(ReadPreparationAtlasPixel(map->GetItems()[0]->GetAnim()) == ucolor {17, 29, 43, 255});
         },
         false, ClientEngineTests::MinimalClientEffects::Missing);
 }

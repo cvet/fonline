@@ -507,16 +507,15 @@
     {
       "id": "map-format.rule.client-resource-preparation",
       "name": "Client static resource preparation",
-      "requirement": "After original replay admits a cold eligible sprite, inspect at most 64 records including that record using passive owner properties, submit eligible resources before one window fence, then replay original item publication order. Skip removed IDs before property restoration. Defer speculative errors to original replay.",
+      "requirement": "Read static records into a bounded queue ahead of item creation, ask for the sprite of each queued record by its passive properties, and create and publish items from the front of the queue in source order. Skip removed IDs before property restoration. Report the error of a broken record only after the items before it exist.",
       "stability": "internal",
-      "description": "Direct, zero-worker and fully warm paths avoid lookahead, fences and epoch changes. A time-sliced loading step opens its own windows and discards preparations it did not consume. Preparation does not change the baked format, effective PicMap, factory overrides or the published failure prefix.",
+      "description": "Zero-worker loading reads one record right before its item. A step that ends at its deadline, also while a worker still prepares the next sprite, leaves the queue and its preparations to the next step; finished or failed loading discards them. Preparation does not change the baked format, effective PicMap, factory overrides or the published failure prefix.",
       "source": {
         "path": "Source/Client/MapView.cpp",
         "anchors": [
-          "preparation_window_last",
-          "PrefetchSpriteResource",
-          "DrainPreparedSpriteResources",
-          "Replay owns the diagnostic"
+          "STATIC_RECORDS_AHEAD",
+          "PrepareStaticItemSprites",
+          "_staticReadError"
         ]
       }
     }

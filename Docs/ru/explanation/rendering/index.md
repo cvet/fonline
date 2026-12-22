@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"716e9b7e2f882e849c8dd91876bd3c318a0e6bc4166a4fe1ef280bd89af161a2"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"f5bf668156b33fb56586c81ae421f7849e63ef22c94bc331230acb4d355cad04"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1576,10 +1576,6 @@ sprite, который сортируется, освещается и учас�
 - Web changes связаны со [сборкой, упаковкой и отладкой в браузере](../../how-to/platforms/web-debugging.md), Android — со [сборкой, упаковкой и отладкой на Android](../../how-to/platforms/android-debugging.md), native/script attach/debug — с [нативной, AngelScript и Managed отладкой](../../troubleshooting/debugging.md).
 
 Рендерер остаётся на потоке приложения при включении [многопоточности клиента](../runtime/client-multithreading.md); CPU-пакеты поз не владеют GPU-объектами и записью команд.
-
-### CPU-пакеты геометрии
-
-Спрайты атласа, quad областей и глифы шрифта используют общий чистый kernel `WritePreparedSpriteGeometry`. Поток приложения фиксирует неизменяемые входы, резервирует смещения выходных диапазонов и сохраняет порядок отрисовки. При включённых client workers геометрия завершается до upload и до чтения буфера wireframe или внешним sprite; смена render target и scissor сохраняет прежние границы flush. Последовательный клиент вызывает kernel напрямую. Поворот карты, flattening, глубина стоящего спрайта и оба egg flags передаются значениями; workers не читают сущности карты. В [многопоточности клиента](../runtime/client-multithreading.md#геометрия-спрайтов-и-глифов) описаны время жизни, исключения, пороги и ограничения замеров.
 
 ## Параллельная подготовка карты
 

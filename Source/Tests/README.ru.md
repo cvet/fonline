@@ -5,7 +5,7 @@ permalink: /Source/Tests/README.ru.html
 locale: ru
 document_id: unit-tests-readme
 ---
-<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"a08f1e5c7c66bf16107461f46ed3a818921d13e5b33c6e4d80f6e3e54759c07f"} -->
+<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"32ed61663beedf7d1f98c6722e51a61d345185aa49e00fa0631ab3c573afe387"} -->
 # Модульные тесты
 
 Детерминированные suites; [Тестирование](../../Docs/ru/contributing/testing/) описывает проверки, покрытие и полную карту.
@@ -82,11 +82,11 @@ Geometry equations использует 128 частиц по умолчанию
 
 Скрытый (`[.]`) тест `ClientPoseBatchCost` в `Test_ClientPoseBatchCost.cpp` требует 3D. Запускайте только его из каталога с `ClientPoseBatchCost.json`. Поля: `schema: 1`, `rigFile` (полный архив `WriteModelAnimationRigData`), `nearestSampling` (bool), `clipIndex` (0..65534), `poseCount` (1..1024), `workers` (0..64), `samples` (2..2000), `iterations` (1..64), `warmup` (1..512). Каждая дорожка ограничена четырьмя миллионами измеряемых вычислений.
 
-Тест чередует порядок прямого и пакетного расчёта при одинаковых временах clip, побайтово сравнивает все матрицы на владельце и сохраняет `samples.csv` и `result.json` с сигнатурами rig и счётчиками пакетов. Ноль workers означает прямую петлю; с workers тест обходит `ShouldRunParallel`, поэтому даже один элемент измеряет dispatch одного chunk. Прогрев, загрузка, сравнение результатов и файловый I/O не измеряются; dispatch/join scheduler измеряются. Нужны тихий хост, сырые пары и повторы. Замеры ядра не подтверждают ускорение кадра, визуальную или платформенную приёмку.
+Тест чередует порядок прямого и пакетного расчёта при одинаковых временах clip, побайтово сравнивает все матрицы на владельце и сохраняет `samples.csv` и `result.json` с сигнатурами rig и счётчиками пакетов. Ноль workers означает прямую петлю; с workers тест обходит `ShouldRunParallel`, а один элемент измеряет только путь batch из одного chunk на владельце, который счётчики пакетов не меняет. Прогрев, загрузка, сравнение результатов и файловый I/O не измеряются; dispatch/join scheduler измеряются. Нужны тихий хост, сырые пары и повторы. Замеры ядра не подтверждают ускорение кадра, визуальную или платформенную приёмку.
 
 ## Отдельная проверка scheduler trace
 
-При `Threading` и native threads в `Profiling_OnDemand` скрытые `[scheduler-trace]` cases `WorkSchedulerTrace*` проверяют asymmetric/single-item/empty-tail работу, отказы и изменяемые имена. Запускайте один case из нового каталога: `trace-fixture.ready` → совместимый Tracy capture → `trace-fixture.done` → завершение capture → `trace-fixture.release`; ожидания ограничены 30 секундами. Callback counts пишутся независимо. Fault ожидает два из восьми items: успешный native test оставляет batch незавершённым. Это проверка счётчиков, а не производительности.
+При `Threading` и native threads в `Profiling_OnDemand` скрытые `[scheduler-trace]` cases `WorkSchedulerTrace*` проверяют asymmetric/single-item/empty-tail работу, отказы и изменяемые имена. Запускайте один case из нового каталога: `trace-fixture.ready` → совместимый Tracy capture → `trace-fixture.done` → завершение capture → `trace-fixture.release`; ожидания ограничены 30 секундами. Callback counts пишутся независимо. Fault ожидает десять из шестнадцати items, из них два в отказавшем chunk: успешный native test оставляет batch незавершённым. Это проверка счётчиков, а не производительности.
 
 ## Запуск покрытия кода
 

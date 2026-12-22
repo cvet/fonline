@@ -20,7 +20,7 @@ This reference describes the Engine-owned TrueType text pipeline: face binding, 
 | Stability | <code>experimental</code> |
 | Support policy | TrueType faces are the only runtime text format and client layout behavior is supported but still experimental; embedding projects own font choice, glyph coverage, typography, GUI slots, and visual acceptance. |
 | Source manifest | [BuildTools/FontFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/FontFormatInterface.json) |
-| Contract digest | <code>e905d50533bc33b304c1a217a87c4540bfa09f2e597fbb35be97174acc284909</code> |
+| Contract digest | <code>5915f37baa8069365e72a10c2b54433e7891b87bc7a15b373125bdc7bde1eb1a</code> |
 | Runtime faces | <code>.ttf</code> |
 | Default font | <code>Fonts/FOnline-Regular.ttf</code>, <code>10</code> px, <code>Embedded</code> |
 | Embedded data capacity default | <code>400000</code> |
@@ -33,7 +33,7 @@ This reference describes the Engine-owned TrueType text pipeline: face binding, 
 | [Binding](binding.md) | 10 | Face binding, the default font, slots, atlas, and Embedded capacity. |
 | [Authoring](authoring.md) | 7 | The bitmap-font converter, its output, and its staleness check. |
 | [Layout](layout.md) | 10 | TextFormat, wrapping, alignment, measurement, and glyph fallback. |
-| [Rendering](rendering.md) | 11 | Glyph cells, colors, outlines, effects, color tags, and cache. |
+| [Rendering](rendering.md) | 10 | Glyph cells, colors, outlines, effects, color tags, and cache. |
 | [Validation](validation.md) | 6 | Failure modes and executable validation gates. |
 
 ## Boundary

@@ -207,7 +207,6 @@ Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
 Render.ModelShadowBlur = 0.0f
 Render.ParallelSpriteUpdateMinCount = 4
-Render.ParallelSpriteGeometryMinCount = 128
 Render.MapMaxElevation = 4096
 Render.EggEllipseWidthExt = 0
 Render.EggEllipseHeightExt = 0

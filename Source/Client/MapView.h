@@ -320,6 +320,13 @@ private:
     void DrawViewAreaMask(const irect32& draw_area);
     optional<pair<mpos, int32_t>> _viewArea {};
     array<ipos32, GameSettings::MAP_DIR_COUNT> _viewAreaBoundary {};
+    struct StaticItemRecord
+    {
+        ident_t Id {};
+        ptr<const ProtoItem> Proto;
+        Properties Props;
+    };
+
     struct TransparentEggInfo
     {
         mpos Hex {};
@@ -341,6 +348,8 @@ private:
     void DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex);
     auto IsCritterHit(ptr<CritterHexView> cr, ipos32 pos, int32_t extra_range, bool check_transparent) -> bool;
 
+    void ReadStaticItemRecords(size_t count);
+    void PrepareStaticItemSprites();
     auto AddItemInternal(ptr<ItemHexView> item) -> ptr<ItemHexView>;
     void AddItemToField(ptr<ItemHexView> item);
     void RemoveItemFromField(ptr<ItemHexView> item);
@@ -403,6 +412,11 @@ private:
     File _staticDataFile {};
     optional<data_reader> _staticDataReader {};
     uint32_t _staticItemsLeft {};
+    // Records read ahead of the item being created; the sprites of the first _staticSpritesAsked of them were asked for
+    deque<StaticItemRecord> _staticRecords {};
+    size_t _staticSpritesAsked {};
+    bool _staticSpritesPrepared {};
+    std::exception_ptr _staticReadError {};
     unordered_set<ident_t> _removedStaticItemIds {};
     msize _mapSize {};
     ident_t _workEntityId {};

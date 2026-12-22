@@ -40,34 +40,25 @@ public:
     // the lighting span to the second at its right edge; the span is the picture unless the sprite lights a wider frame
     [[nodiscard]] virtual auto GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>;
     [[nodiscard]] auto ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) const -> optional<AtlasSpriteRegion>;
-    // Colors belong to the left and right edge of pos, so a region narrower than pos receives the interpolated pair
-    [[nodiscard]] auto PrepareRegionGeometry(fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> optional<PreparedSpriteGeometry>;
 
-    [[nodiscard]] auto PrepareGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> optional<PreparedSpriteGeometry> override;
     // The atlas frame of a sprite, looking through a sprite sheet to its current frame
     static auto FindAtlasFrame(nptr<const Sprite> spr) -> nptr<const AtlasSprite>;
     // The atlas frame of a sprite when it can be cut into regions
     static auto FindRegionDrawable(nptr<const Sprite> spr) -> nptr<const AtlasSprite>;
 
     auto MakeCopy() const -> shared_ptr<Sprite> override;
-
     auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override;
     auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, ucolor color) const -> size_t;
     auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t;
 
-private:
-    [[nodiscard]] auto GetGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> PreparedSpriteGeometry;
-
 protected:
-    [[nodiscard]] auto PrepareAtlasGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> PreparedSpriteGeometry;
     // The same colors for a lighting span of span_width columns that starts at the picture column span_left
     static auto InterpolateSpanColors(int32_t left, int32_t right, int32_t span_left, int32_t span_width, const tuple<ucolor, ucolor>& colors) -> tuple<ucolor, ucolor>;
 
     nptr<TextureAtlas> _atlas {};
     frect32 _atlasRect {};
     vector<bool> _hitTestData {};
-    shared_ptr<const SpriteMeshData> _meshData {};
-    isize32 _meshFrameSize {};
+    optional<SpriteMeshData> _meshData {};
     unique_del_nptr<TextureAtlasLayout::Allocation> _atlasAllocation {};
 };
 
@@ -108,9 +99,7 @@ public:
     [[nodiscard]] auto GetFrameDurations() const noexcept -> const_span<timespan> { return GetCurrentDirection()->_frameDurations; }
     [[nodiscard]] auto GetFrameIndexAtPhase(float64_t phase, bool reversed = false) const -> int32_t;
 
-    [[nodiscard]] auto PrepareGeometry(const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> optional<PreparedSpriteGeometry> override;
     auto MakeCopy() const -> shared_ptr<Sprite> override;
-
     auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override;
     void SetFrame(int32_t index, shared_ptr<Sprite> sprite, ipos32 offset, ipos32 motion);
     void Prewarm() override;

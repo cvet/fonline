@@ -294,19 +294,26 @@ TEST_CASE("WorkSchedulerParallelMode")
 
     SECTION("NestedBatchIsRefusedRatherThanDeadlocked")
     {
+        // Neither side may depend on its size: a batch of one chunk runs on the owner alone and refuses all the same
+        size_t outer_min_items = GENERATE(1, 4);
+        size_t inner_items = GENERATE(1, 2);
+        CAPTURE(outer_min_items, inner_items);
         WorkScheduler scheduler {"test-parallel", 2};
         std::atomic<int32_t> nested_failures {0};
+        std::atomic<int32_t> nested_runs {0};
 
-        scheduler.RunBatch("outer", 4, 1, [&scheduler, &nested_failures](size_t) {
+        scheduler.RunBatch("outer", 4, outer_min_items, [&](size_t) {
             try {
-                scheduler.RunBatch("inner", 2, 1, [](size_t) { });
+                scheduler.RunBatch("inner", inner_items, 1, [&nested_runs](size_t) { nested_runs.fetch_add(1, std::memory_order_relaxed); });
             }
             catch (const std::exception&) {
                 nested_failures.fetch_add(1, std::memory_order_relaxed);
             }
         });
 
-        CHECK(nested_failures.load() > 0);
+        CHECK(nested_failures.load() == 4);
+        CHECK(nested_runs.load() == 0);
+        CHECK_NOTHROW(scheduler.RunBatch("next", inner_items, 1, [](size_t) { }));
     }
 
     SECTION("ShutdownWithIdleWorkersJoinsThemAll")
@@ -766,6 +773,96 @@ TEST_CASE("WorkSchedulerBackgroundAndForegroundShareTheSameWorker", "[resource-p
     CHECK_FALSE(wrong_worker.load());
 }
 
+TEST_CASE("WorkSchedulerFinishBackgroundRunsQueuedWorkAndWaitsForRunningWork", "[resource-preparation]")
+{
+    if constexpr (FO_WEB) {
+        SKIP("This build has no worker threads");
+    }
+
+    WorkScheduler scheduler {"background-finish", 1};
+    auto group = scheduler.CreateBackgroundGroup();
+    std::promise<void> entered;
+    std::promise<void> release;
+    auto entered_future = entered.get_future();
+    auto release_future = release.get_future();
+    bool released = false;
+    auto unblock = scope_exit([&]() noexcept {
+        if (!released) {
+            release.set_value();
+        }
+
+        scheduler.DrainBackground(group);
+    });
+
+    std::atomic<bool> running_finished {};
+    auto running = scheduler.TrySubmitBackground(group, [&] {
+        entered.set_value();
+
+        if (release_future.wait_for(std::chrono::seconds {10}) != std::future_status::ready) {
+            throw WorkSchedulerException("Background finish deadline expired");
+        }
+
+        running_finished.store(true);
+    });
+    REQUIRE(running);
+    REQUIRE(entered_future.wait_for(std::chrono::seconds {10}) == std::future_status::ready);
+
+    // The only worker is held, so the queue can move only on the owner, and only the requested task does
+    std::thread::id owner = std::this_thread::get_id();
+    std::thread::id first_thread;
+    std::thread::id failing_thread;
+    auto first = scheduler.TrySubmitBackground(group, [&] { first_thread = std::this_thread::get_id(); });
+    auto failing = scheduler.TrySubmitBackground(group, [&] {
+        failing_thread = std::this_thread::get_id();
+        throw WorkSchedulerException("Expected inline failure");
+    });
+    REQUIRE(first);
+    REQUIRE(failing);
+    CHECK_NOTHROW(scheduler.FinishBackground(failing));
+    CHECK(failing_thread == owner);
+    CHECK(scheduler.PollBackground(failing).Status == WorkScheduler::BackgroundStatus::Completed);
+    CHECK_THROWS_WITH(std::rethrow_exception(scheduler.PollBackground(failing).Exception), Catch::Matchers::ContainsSubstring("Expected inline failure"));
+    CHECK(scheduler.PollBackground(first).Status == WorkScheduler::BackgroundStatus::Queued);
+
+    CHECK(scheduler.FinishBackground(first, nanotime::now()));
+    CHECK(first_thread == owner);
+    CHECK(scheduler.PollBackground(first).Status == WorkScheduler::BackgroundStatus::Completed);
+
+    // A deadline gives up only the waiting, and the task goes on
+    CHECK_FALSE(scheduler.FinishBackground(running, nanotime::now()));
+    CHECK_FALSE(scheduler.FinishBackground(running, nanotime::now() + timespan {std::chrono::milliseconds {5}}));
+    CHECK(scheduler.PollBackground(running).Status == WorkScheduler::BackgroundStatus::Running);
+    CHECK_FALSE(running_finished.load());
+
+    auto opener = run_thread("BackgroundFinishRelease", [&] { release.set_value(); });
+    released = true;
+    auto join = scope_exit([&]() noexcept { opener.join(); });
+    CHECK(scheduler.FinishBackground(running));
+    CHECK(running_finished.load());
+    CHECK(scheduler.PollBackground(running).Status == WorkScheduler::BackgroundStatus::Completed);
+    CHECK_NOTHROW(scheduler.FinishBackground(running));
+
+    auto cancelled_group = scheduler.CreateBackgroundGroup();
+    scheduler.CancelBackground(cancelled_group);
+    CHECK_FALSE(scheduler.TrySubmitBackground(cancelled_group, [] { }));
+}
+
+TEST_CASE("WorkSchedulerSingleChunkStaysOnTheOwner")
+{
+    WorkScheduler scheduler {"single-chunk", 3};
+    std::thread::id owner = std::this_thread::get_id();
+    size_t runs = 0;
+
+    scheduler.RunBatch("single", 5, 5, [&](size_t) {
+        CHECK(std::this_thread::get_id() == owner);
+        runs++;
+    });
+
+    CHECK(runs == 5);
+    CHECK(scheduler.GetDiagnostics().ParallelBatches == 0);
+    CHECK_THROWS_AS(scheduler.RunBatch("single", 1, 1, [](size_t) { throw GenericException("Item failed"); }), GenericException);
+}
+
 TEST_CASE("WorkSchedulerBackgroundSerialModeCreatesNoGroup", "[resource-preparation]")
 {
     WorkScheduler scheduler {"background-serial", 0};
@@ -854,23 +951,24 @@ TEST_CASE("WorkSchedulerTraceSingleItems", "[.][scheduler-trace]")
     std::atomic<size_t> worker_items {0};
 
     for (size_t round = 0; round < 32; round++) {
-        scheduler.RunBatch("trace-proof-single", 1, 1, [&](size_t index) {
-            if (index != 0) {
+        // Two chunks of one item are the smallest batch that involves a worker at all
+        scheduler.RunBatch("trace-proof-single", 2, 1, [&](size_t index) {
+            if (index > 1) {
                 throw GenericException("Trace fixture received an unexpected item");
             }
 
             auto& count = std::this_thread::get_id() == owner ? owner_items : worker_items;
             count.fetch_add(1, std::memory_order_relaxed);
 
-            // Keep the sole claim open long enough to observe participants that receive no item
+            // Keep the claims open long enough to observe participants that receive no item
             coarse_sleep(std::chrono::milliseconds {1});
         });
     }
 
     size_t observed_owner = owner_items.load(std::memory_order_relaxed);
     size_t observed_workers = worker_items.load(std::memory_order_relaxed);
-    REQUIRE(observed_owner + observed_workers == 32);
-    logging::write("Trace fixture oracle: scenario=single;items=32;batches=32;ownerItems={};workerItems={}", observed_owner, observed_workers);
+    REQUIRE(observed_owner + observed_workers == 64);
+    logging::write("Trace fixture oracle: scenario=single;items=64;batches=32;ownerItems={};workerItems={}", observed_owner, observed_workers);
 
     FinishWorkSchedulerTraceFixture();
 }
@@ -881,10 +979,17 @@ TEST_CASE("WorkSchedulerTracePartialFailure", "[.][scheduler-trace]")
 
     WorkScheduler scheduler {"trace-fixture", 3};
     std::atomic<size_t> completed {0};
+    std::promise<void> other_chunk;
+    auto other_chunk_future = other_chunk.get_future();
 
-    CHECK_THROWS_AS(scheduler.RunBatch("trace-proof-fault", 8, 8,
+    CHECK_THROWS_AS(scheduler.RunBatch("trace-proof-fault", 16, 8,
                         [&](size_t index) {
+                            if (index == 8) {
+                                other_chunk.set_value();
+                            }
                             if (index == 2) {
+                                // The failure ends only the chunks nobody has claimed yet, so the other one is claimed first
+                                (void)other_chunk_future.wait_for(std::chrono::seconds {15}); // a miss shows in the count below
                                 throw GenericException("Trace fixture intentional item failure");
                             }
 
@@ -892,8 +997,8 @@ TEST_CASE("WorkSchedulerTracePartialFailure", "[.][scheduler-trace]")
                         }),
         GenericException);
 
-    REQUIRE(completed.load(std::memory_order_relaxed) == 2);
-    logging::write("Trace fixture oracle: scenario=fault;plannedItems=8;completedItems=2");
+    REQUIRE(completed.load(std::memory_order_relaxed) == 10);
+    logging::write("Trace fixture oracle: scenario=fault;plannedItems=16;completedItems=10;failedChunkItems=2");
 
     FinishWorkSchedulerTraceFixture();
 }
@@ -931,15 +1036,16 @@ TEST_CASE("WorkSchedulerTraceMutableName", "[.][scheduler-trace]")
     WorkScheduler scheduler {"trace-fixture", 3};
     string batch_name {"trace-proof-name-before"};
 
-    scheduler.RunBatch(batch_name, 1, 1, [&](size_t index) {
-        ignore_unused(index);
+    scheduler.RunBatch(batch_name, 2, 1, [&](size_t index) {
+        if (index == 0) {
+            batch_name = string(1024, 'x');
+        }
 
-        batch_name = string(1024, 'x');
         coarse_sleep(std::chrono::milliseconds {1});
     });
 
     REQUIRE(batch_name == string(1024, 'x'));
-    logging::write("Trace fixture oracle: scenario=mutable-name;items=1;originalName=trace-proof-name-before");
+    logging::write("Trace fixture oracle: scenario=mutable-name;items=2;originalName=trace-proof-name-before");
 
     FinishWorkSchedulerTraceFixture();
 }

@@ -374,6 +374,11 @@ every runtime method it reaches. Call zones, by contrast, cover only registered
 game assemblies; generated wrappers and runtime-library frames are deliberately
 absent. An inlined method may therefore contribute time without a named zone.
 
+A `ManagedGcPause` zone covers the time from the request to stop the managed threads until they run again.
+It lies on the thread that collects, so a pause can also explain a gap on other script threads. Outside a
+capture the same measurement appears as `gc pause` in the
+[overrun lines](../../explanation/scripting-runtime/index.md#angelscript-runtime-path).
+
 Choose the capture mode for the question. `Profiling_OnDemand` starts recording
 after startup and normally contains neither `OnStart*` work nor most first-use
 JIT. Use `Profiling_Total` when startup is the workload. Method instrumentation

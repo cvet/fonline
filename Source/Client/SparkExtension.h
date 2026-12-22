@@ -46,6 +46,7 @@ public:
     [[nodiscard]] auto GetLiveBounds() const noexcept -> optional<ParticleBounds3D> override;
     [[nodiscard]] auto GetCpuUpdateDiagnostics() const noexcept -> CpuUpdateDiagnostics override;
     [[nodiscard]] auto CanUpdateCpu() const noexcept -> bool override;
+    [[nodiscard]] auto EstimateCpuUpdateParticles() const noexcept -> size_t override;
 
     void UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result) override;
     void CommitCpuUpdate(const CpuUpdateDiagnostics& result) noexcept override;

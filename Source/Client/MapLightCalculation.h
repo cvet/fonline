@@ -39,6 +39,10 @@
 
 FO_BEGIN_NAMESPACE
 
+// Light intensity and capacity are percents
+inline constexpr int32_t LIGHT_INTENSITY_MAX {100};
+inline constexpr int32_t LIGHT_CAPACITY_MAX {100};
+
 struct MapLightObstacle
 {
     bool LightBlocked {};

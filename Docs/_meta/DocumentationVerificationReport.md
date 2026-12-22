@@ -1,5 +1,36 @@
 # Documentation Verification Report
 
+## 2026-12-22 - Direct sprite geometry and worker-side resource reads
+
+Audit the work on top of the integration `ece9f4dc603c9f946350b8df3710f9bd283cb843`.
+The deferred sprite and glyph geometry stage is removed with its module, its tests
+and `Render.ParallelSpriteGeometryMinCount`; the pages describe direct vertex
+writing again. Client workers now open, unpack and decode sprite files from
+sources that report `DataSource::CanReadConcurrently()`, and sliced map loading
+keeps its preparation requests between steps. The pages about client
+multithreading, image and map formats, data sources, rendering, script overruns
+and profiling are checked against `WorkScheduler`, `ResourcePreparation`,
+`ResourceManager::PrepareSprite`, `MapView::ContinueStaticDataLoading`,
+`BaseEngine::ReportScriptOverrun` and the Mono collector events of
+`ManagedScriptBackend`, in English and Russian.
+
+A second review of the code found that a step could wait past its deadline for a
+sprite that a worker was still decoding. `FinishSpritePreparation` now takes the
+deadline, and the map-format rule says that such a step ends without an item. The
+legacy configuration route gets the new `Concurrent reads` heading, and the font
+contract test counts 46 entries. A third pass corrected two statements: a batch of
+one chunk has no `RunBatch` zone, and a broken static record is reported once,
+after which the loading goes on behind it.
+
+The contract comparison against master `5a08e5313e4bc0dddef8c1f3f38a9487ce1d5a1f`
+passes 21 changes across 17 domains with 3 exact dispositions and none missing.
+Documentation preparation and validation pass with 484 Markdown entries and
+238/238 current required translations. All 118 distinct Python commands of
+`validate.yml` pass, including the native audits and the exception-safety audit
+(8658 functions, 0 errors, 13 warnings); `format-source` changes nothing. The
+Windows `LF_UnitTests` run in four shards passes 1344 test cases with 5 skips,
+and the 23 particle test cases also pass with SPARK compiled in.
+
 ## 2026-12-22 - Integrate client workers with master 246
 
 Merge the integration `5863ee7e6d8eec5fad0ca802cb72e3183ad5dbe1` with published

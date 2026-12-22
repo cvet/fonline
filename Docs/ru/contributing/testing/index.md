@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"da09e6c14f03dc399636385043968f2f4b0a1377297243fcbf02916bb4374c58"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"a3c78ceb7eed2ff8c265ebe0eb6bbf3c4de1e20f33e6f30bf138f82da9aec3d7"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -575,7 +575,7 @@ transport checks остаются assertions. На browser/device client зад�
 - [Profiling](../../how-to/quality/profiling.md) — Tracy build modes и captures.
 - [Нативная отладка, AngelScript и Managed C#](../../troubleshooting/debugging.md) для диагностики конкретного backend.
 
-`Test_WorkScheduler.cpp` проверяет выбор клиентских потоков, синхронные пакеты, передачу ошибок и порядок фаз спрайтов. `Test_PreparedSpriteGeometry.cpp` сравнивает подготовленную на workers геометрию спрайтов, областей, глифов и карты с прямым путём, включая границы drain и ошибок; `Test_SpriteGeometry.cpp` — отдельный набор запечённой геометрии спрайтов. `Test_ModelAnimationPoseProcedural.cpp` проверяет битовую идентичность параллельных поз; `ModelPosePhasesMatchTheSinglePassPose` в `Test_ClientEngine.cpp` использует общие model fixtures и не требует конкретного backend. См. [многопоточность клиента](../../explanation/runtime/client-multithreading.md).
+`Test_WorkScheduler.cpp` проверяет выбор клиентских потоков, синхронные пакеты, передачу ошибок и порядок фаз спрайтов. `Test_SpriteDrawing.cpp` проверяет вершины, которые спрайты, области, mesh, глифы и отрисовка карты записывают в буфер; `Test_SpriteGeometry.cpp` — отдельный набор запечённой геометрии спрайтов. `Test_ModelAnimationPoseProcedural.cpp` проверяет битовую идентичность параллельных поз; `ModelPosePhasesMatchTheSinglePassPose` в `Test_ClientEngine.cpp` использует общие model fixtures и не требует конкретного backend. См. [многопоточность клиента](../../explanation/runtime/client-multithreading.md).
 
 `Test_ClientPoseBatchCost.cpp` добавляет отдельный эксперимент на запечённом rig; см. [контракт входов и доказательств](../../../../Source/Tests/README.ru.md#отдельное-измерение-стоимости-пакета-поз).
 

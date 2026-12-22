@@ -507,6 +507,24 @@ auto SparkParticleRuntimeSystem::CanUpdateCpu() const noexcept -> bool
     return _impl->CpuEligible && _impl->RuntimeSystem && _impl->RuntimeSystem->isActive();
 }
 
+auto SparkParticleRuntimeSystem::EstimateCpuUpdateParticles() const noexcept -> size_t
+{
+    if (!_impl->RuntimeSystem) {
+        return 0;
+    }
+
+    size_t particle_count {_impl->RuntimeSystem->getNbParticles()};
+
+    // Nothing is alive before a burst, and a burst can fill the whole capacity
+    if (particle_count == 0) {
+        for (size_t group_index {0}; group_index < _impl->RuntimeSystem->getNbGroups(); group_index++) {
+            particle_count += _impl->RuntimeSystem->getGroup(group_index)->getCapacity();
+        }
+    }
+
+    return particle_count;
+}
+
 void SparkParticleRuntimeSystem::UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result)
 {
     if (!IsActive()) {

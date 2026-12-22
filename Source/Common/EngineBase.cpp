@@ -1329,6 +1329,11 @@ void BaseEngine::FrameAdvance(bool process_backends)
     }
 }
 
+static auto DescribeGcPause(timespan gc_pause) -> string
+{
+    return gc_pause > timespan::zero ? strex(", gc pause: {}", gc_pause).str() : string {};
+}
+
 void BaseEngine::RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait)
 {
     constexpr size_t max_distinct_entries {32};
@@ -1358,7 +1363,7 @@ auto BaseEngine::TakeScriptOverruns() -> vector<ScriptOverrunRecord>
     return std::exchange(_scriptOverruns, {});
 }
 
-void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time)
+void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time, timespan gc_pause)
 {
     bool execution_overrun {execution >= report_time};
     bool lock_wait_overrun {lock_wait >= report_time};
@@ -1383,6 +1388,7 @@ void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, time
             record.MaxExecution = std::max(record.MaxExecution, execution);
             record.MaxLockWait = std::max(record.MaxLockWait, lock_wait);
             record.MaxTotal = std::max(record.MaxTotal, total);
+            record.MaxGcPause = std::max(record.MaxGcPause, gc_pause);
             return;
         }
 
@@ -1393,11 +1399,11 @@ void BaseEngine::ReportScriptOverrun(string_view entry, timespan execution, time
     }
 
     if (execution_overrun) {
-        logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {})", entry, execution, lock_wait, total);
+        logging::write("Script execution overrun: {} (execution: {}, lock wait: {}, total: {}{})", entry, execution, lock_wait, total, DescribeGcPause(gc_pause));
     }
 
     if (lock_wait_overrun) {
-        logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {})", entry, lock_wait, execution, total);
+        logging::write("Script lock wait overrun: {} (lock wait: {}, execution: {}, total: {}{})", entry, lock_wait, execution, total, DescribeGcPause(gc_pause));
     }
 }
 
@@ -1430,6 +1436,7 @@ void BaseEngine::FlushScriptOverrunLog()
             record.MaxExecution = {};
             record.MaxLockWait = {};
             record.MaxTotal = {};
+            record.MaxGcPause = {};
             record.Repeats = 0;
             record.ExecutionOverruns = 0;
             record.LockWaitOverruns = 0;
@@ -1445,8 +1452,8 @@ void BaseEngine::FlushScriptOverrunLog()
 
 static void WriteScriptOverrunSummary(const ScriptOverrunLogRecord& summary, int64_t window_seconds)
 {
-    logging::write("Script overrun repeats: {} (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {})", //
-        summary.Entry, summary.Repeats, window_seconds, summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal);
+    logging::write("Script overrun repeats: {} (repeats: {} in {} sec, execution overruns: {}, lock wait overruns: {}, execution: {}, lock wait: {}, total: {}{})", //
+        summary.Entry, summary.Repeats, window_seconds, summary.ExecutionOverruns, summary.LockWaitOverruns, summary.MaxExecution, summary.MaxLockWait, summary.MaxTotal, DescribeGcPause(summary.MaxGcPause));
 }
 
 auto BaseEngine::Random(int32_t min_value, int32_t max_value) const -> int32_t

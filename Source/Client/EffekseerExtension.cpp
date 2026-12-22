@@ -3640,6 +3640,9 @@ void UpdateEffekseerParticleHandle(ptr<Effekseer::Manager> manager, int32_t& han
     result = pending;
 }
 
+// One vendor chunk holds at most 16 instances and updates in microseconds, so a worker is woken only for several of them
+static constexpr size_t EFFEKSEER_MIN_CHUNKS_PER_WORKER {8};
+
 class EffekseerWorkSchedulerExecutor final : public Effekseer::CpuUpdateExecutor
 {
 public:
@@ -3652,7 +3655,7 @@ public:
     // This foreign ABI borrows the vendor's per-generation descriptors only until RunBatch has drained
     void Execute(size_t count, void* context, Job job) override
     {
-        _scheduler->RunBatch("particles-effekseer-cpu", count, 1, [&](size_t index) { (void)job(context, index, std::this_thread::get_id() != _owner); });
+        _scheduler->RunBatch("particles-effekseer-cpu", count, EFFEKSEER_MIN_CHUNKS_PER_WORKER, [&](size_t index) { (void)job(context, index, std::this_thread::get_id() != _owner); });
     }
 
 private:

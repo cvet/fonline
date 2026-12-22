@@ -33,6 +33,16 @@ public:
     virtual void ClenupCache() { }
 };
 
+// What a sprite load would meet right now: Unavailable reads the file on the spot, Busy is worth asking again later,
+// Pending is still being prepared by a worker, and Ready publishes the result or rethrows the failure of the worker
+enum class SpritePreparation : uint8_t
+{
+    Unavailable,
+    Busy,
+    Pending,
+    Ready,
+};
+
 class ResourceManager final
 {
 public:
@@ -58,7 +68,12 @@ public:
     auto CreateQuadSprite(AtlasType atlas_type, isize32 size, const_span<ucolor> pixels) -> shared_ptr<AtlasSprite>;
     [[nodiscard]] auto CanPrepareSpriteResources() const -> bool;
     [[nodiscard]] auto GetResourcePreparationDiagnostics() const -> ResourcePreparation::Diagnostics;
-    auto PrefetchSpriteResource(hstring path, AtlasType atlas_type, bool as_quad = false) -> bool;
+    // Asks workers to read and decode the sprite ahead of its load; repeat the call to follow the progress
+    auto PrepareSprite(hstring path, AtlasType atlas_type, bool as_quad = false) -> SpritePreparation;
+    // Completes a pending preparation before its load; false means that a worker still runs it at the deadline
+    auto FinishSpritePreparation(hstring path, AtlasType atlas_type, nanotime deadline, bool as_quad = false) -> bool;
+    // Gives up a preparation nobody waits for any more, so that its storage goes to the next one
+    void CancelSpritePreparation(hstring path, AtlasType atlas_type, bool as_quad = false);
     auto ConsumePreparedSpriteResource(hstring path, AtlasType atlas_type, bool as_quad, const function<void(SpriteResourceData&&)>& publish) -> bool;
     void DrainPreparedSpriteResources();
     void DiscardPreparedSpriteResources();
@@ -68,11 +83,16 @@ public:
     void LoadDefaultSprites(const RenderSettings& settings);
     void ForgetFailedSprite(string_view path);
     void InvalidateSpriteResource(string_view path);
+    // Reindexing replaces what workers read from, so it goes through here rather than straight to the file system
+    auto ReindexResources() -> bool;
     void RetryFailedSpriteLoads();
     void CleanupSpriteCache();
+    // Frees the sprites nobody holds and keeps the preparations, which CleanupSpriteCache gives up as well
+    void TrimSpriteCache();
     void UnsubscribeEvents() noexcept;
 
 private:
+    [[nodiscard]] auto MakePreparationKey(hstring path, AtlasType atlas_type, bool as_quad) const -> ResourcePreparation::Key;
     void UpdateFactories();
 
     ptr<FileSystem> _resources;

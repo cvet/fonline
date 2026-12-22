@@ -35,8 +35,6 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr int32_t LIGHT_INTENSITY_MAX = 100;
-static constexpr int32_t LIGHT_CAPACITY_MAX = 100;
 static constexpr int32_t LIGHT_RAW_INTENSITY_MAX = 10000;
 static constexpr int32_t LIGHT_HEX_COLOR_MAX = 200;
 static constexpr int32_t LIGHT_COLOR_CHANNEL_MAX = 255;

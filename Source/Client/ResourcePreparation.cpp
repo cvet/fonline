@@ -35,6 +35,9 @@
 
 FO_BEGIN_NAMESPACE
 
+// Direction and frame records decode to more bytes than they take in the file, so small sprites get this much on top
+static constexpr size_t DECODED_METADATA_RESERVATION {64 * 1024};
+
 ResourcePreparation::ResourcePreparation(ptr<WorkScheduler> scheduler) :
     ResourcePreparation(scheduler, Limits {}, ReadSpriteResource)
 {
@@ -65,14 +68,6 @@ auto ResourcePreparation::GetDiagnostics() const -> Diagnostics
 {
     ValidateOwner();
     return {_jobs.size(), _reservedBytes, _submitted, _consumed};
-}
-
-auto ResourcePreparation::HasAvailableRequestSlot() -> bool
-{
-    ValidateOwner();
-
-    ReapCancelled();
-    return !_stopped && _jobs.size() < _limits.Requests;
 }
 
 auto ResourcePreparation::FindRequest(const Key& key) const -> uint64_t
@@ -107,12 +102,8 @@ auto ResourcePreparation::Poll(uint64_t ticket) const -> Completion
             return Completion::Pending;
         }
 
-        if (job->AcquisitionError || (job->Task && _scheduler->PollBackground(job->Task).Exception)) {
+        if (_scheduler->PollBackground(job->Task).Exception) {
             return Completion::Failed;
-        }
-
-        if (job->Missing) {
-            return Completion::Missing;
         }
 
         return job->BudgetDeclined ? Completion::BudgetDeclined : Completion::Ready;
@@ -121,41 +112,12 @@ auto ResourcePreparation::Poll(uint64_t ticket) const -> Completion
     return Completion::Stale;
 }
 
-auto ResourcePreparation::EstimateReservation(const Key& key, const_span<uint8_t> bytes, size_t capacity) const -> optional<pair<size_t, size_t>>
+auto ResourcePreparation::Request(Key key, FileHeader source) -> RequestResult
 {
-    if (key.Path.size() > _limits.PathBytes || bytes.size() > _limits.EncodedBytes) {
-        return std::nullopt;
-    }
+    FO_TRACE_ZONE(Threading);
 
-    auto decoded = EstimateSpriteResourceStorage(bytes, _limits.DecodedBytes);
-
-    if (!decoded) {
-        return std::nullopt;
-    }
-
-    size_t reservation = sizeof(shared_ptr_storage_block<Job>) + sizeof(shared_ptr_storage_block<Decoder>);
-    reservation += sizeof(shared_ptr_storage_block<WorkScheduler::BackgroundTask>) + sizeof(shared_ptr_storage_block<WorkScheduler::BackgroundGroup>);
-    reservation += WorkScheduler::EstimateBackgroundStorage() + _jobs.capacity() * sizeof(shared_ptr<Job>);
-    auto add = [&](size_t size) {
-        if (reservation > _limits.Bytes || size > _limits.Bytes - reservation) {
-            return false;
-        }
-
-        reservation += size;
-        return true;
-    };
-
-    // Shared scheduler/lane tables are charged in every slot, conservatively including the first admission
-    if (!add(key.Path.capacity()) || !add(1) || !add(capacity) || !add(*decoded) || reservation > _limits.Bytes - _reservedBytes) {
-        return std::nullopt;
-    }
-
-    return pair {reservation, *decoded};
-}
-
-auto ResourcePreparation::Request(Key key, const_span<uint8_t> bytes) -> RequestResult
-{
     ValidateOwner();
+    FO_VERIFY_AND_THROW(source && source.GetDataSource()->CanReadConcurrently(), "Resource preparation needs a file that workers may open", key.Path);
     ReapCancelled();
 
     if (_stopped) {
@@ -170,94 +132,58 @@ auto ResourcePreparation::Request(Key key, const_span<uint8_t> bytes) -> Request
         return {Admission::Coalesced, ticket};
     }
 
-    if (_jobs.size() == _limits.Requests) {
-        return {.Status = Admission::Full};
-    }
+    size_t encoded = source.GetSize();
 
-    if (!EstimateReservation(key, bytes, bytes.size())) {
+    // The decoded bound is the one of EstimateSpriteResourceStorage for a file nobody has opened yet
+    if (key.Path.size() > _limits.PathBytes || encoded > _limits.EncodedBytes || encoded > _limits.DecodedBytes / 2) {
         return {.Status = Admission::BudgetDeclined};
     }
 
-    Input input;
-    input.Identity = std::move(key);
-    input.Bytes.resize(bytes.size());
-    std::copy(bytes.begin(), bytes.end(), input.Bytes.begin());
-    return Request(std::move(input));
-}
+    size_t decoded = encoded * 2 + std::min(DECODED_METADATA_RESERVATION, _limits.DecodedBytes - encoded * 2);
 
-auto ResourcePreparation::Request(Input input) -> RequestResult
-{
-    FO_TRACE_ZONE(Threading);
+    // Shared scheduler/lane tables are charged in every slot, conservatively including the first admission
+    size_t reservation = sizeof(shared_ptr_storage_block<Job>) + sizeof(shared_ptr_storage_block<Decoder>);
+    reservation += sizeof(shared_ptr_storage_block<WorkScheduler::BackgroundTask>) + sizeof(shared_ptr_storage_block<WorkScheduler::BackgroundGroup>);
+    reservation += WorkScheduler::EstimateBackgroundStorage() + _jobs.capacity() * sizeof(shared_ptr<Job>);
+    reservation += (key.Path.capacity() + 1) * 2 + encoded + decoded;
 
-    ValidateOwner();
-    ReapCancelled();
-
-    if (_stopped) {
-        return {.Status = Admission::Stopped};
-    }
-
-    if (input.Identity.Generation <= _cancelledThroughGeneration) {
-        return {.Status = Admission::Stale};
-    }
-
-    if (uint64_t ticket = FindRequest(input.Identity); ticket != 0) {
-        return {Admission::Coalesced, ticket};
-    }
-
-    if (_jobs.size() == _limits.Requests) {
-        return {.Status = Admission::Full};
-    }
-
-    auto estimate = EstimateReservation(input.Identity, input.Bytes, input.Bytes.capacity());
-
-    if (!estimate) {
+    if (reservation > _limits.Bytes) {
         return {.Status = Admission::BudgetDeclined};
+    }
+
+    TrimFinished();
+
+    if (_jobs.size() == _limits.Requests || reservation > _limits.Bytes - _reservedBytes) {
+        return {.Status = Admission::Full};
     }
 
     FO_VERIFY_AND_THROW(_nextTicket != std::numeric_limits<uint64_t>::max(), "Resource preparation ticket sequence exhausted");
     auto job = safe_alloc::make_shared<Job>();
-    job->Identity = std::move(input.Identity);
-    job->Bytes = std::move(input.Bytes);
-    job->Missing = input.Missing;
-    job->AcquisitionError = std::move(input.AcquisitionError);
+    job->Identity = std::move(key);
+    job->Source = std::move(source);
     job->Ticket = ++_nextTicket;
-    job->Reservation = estimate->first;
+    job->EncodedReservation = encoded;
+    job->DecodedReservation = decoded;
+    job->Reservation = reservation;
 
-    if (!job->Missing && !job->AcquisitionError) {
-        for (auto& previous : _jobs) {
-            if (!previous->Cancelled.load(std::memory_order_acquire) && previous->Identity.Generation == job->Identity.Generation && previous->Identity.Epoch == job->Identity.Epoch && previous->Group) {
-                job->Group = previous->Group;
-                break;
-            }
+    for (auto& previous : _jobs) {
+        if (!previous->Cancelled.load(std::memory_order_acquire) && previous->Identity.Generation == job->Identity.Generation && previous->Identity.Epoch == job->Identity.Epoch) {
+            job->Group = previous->Group;
+            break;
         }
+    }
 
-        if (!job->Group) {
-            job->Group = _scheduler->CreateBackgroundGroup();
-        }
+    if (!job->Group) {
+        job->Group = _scheduler->CreateBackgroundGroup();
+    }
 
-        auto decoder = _decoder;
-        size_t decoded_reservation = estimate->second;
-        auto work = [job, decoder, decoded_reservation]() mutable {
-            if (job->Cancelled.load(std::memory_order_acquire)) {
-                return;
-            }
+    auto work = [job, decoder = _decoder]() mutable { RunJob(*job, *decoder); };
+    static_assert(sizeof(work) <= FUNCTION_INLINE_TARGET_SIZE);
+    static_assert(std::is_nothrow_move_constructible_v<decltype(work)>);
+    job->Task = _scheduler->TrySubmitBackground(job->Group, std::move(work));
 
-            auto data = (*decoder)(job->Bytes);
-
-            if (MeasureSpriteResourceStorage(data, decoded_reservation)) {
-                job->Data.emplace(std::move(data));
-            }
-            else {
-                job->BudgetDeclined = true;
-            }
-        };
-        static_assert(sizeof(work) <= FUNCTION_INLINE_TARGET_SIZE);
-        static_assert(std::is_nothrow_move_constructible_v<decltype(work)>);
-        job->Task = _scheduler->TrySubmitBackground(job->Group, std::move(work));
-
-        if (!job->Task) {
-            return {.Status = Admission::Full};
-        }
+    if (!job->Task) {
+        return {.Status = Admission::Full};
     }
 
     _jobs.emplace_back(job);
@@ -266,21 +192,72 @@ auto ResourcePreparation::Request(Input input) -> RequestResult
     return {Admission::Accepted, job->Ticket};
 }
 
+void ResourcePreparation::RunJob(Job& job, const Decoder& decoder)
+{
+    FO_TRACE_ZONE(Threading);
+
+    if (job.Cancelled.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    auto file = File::Load(job.Source);
+    auto bytes = file.GetDataSpan();
+
+    // A file that outgrew its header or decodes past the reservation is left to the owner's direct read
+    if (bytes.size() > job.EncodedReservation || !EstimateSpriteResourceStorage(bytes, job.DecodedReservation)) {
+        job.BudgetDeclined = true;
+        return;
+    }
+
+    auto data = decoder(bytes);
+
+    if (auto decoded = MeasureSpriteResourceStorage(data, job.DecodedReservation)) {
+        job.Data.emplace(std::move(data));
+        job.DecodedBytes = *decoded;
+    }
+    else {
+        job.BudgetDeclined = true;
+    }
+}
+
+auto ResourcePreparation::Finish(uint64_t ticket, nanotime deadline) -> bool
+{
+    FO_TRACE_ZONE(Threading);
+
+    ValidateOwner();
+    auto it = std::find_if(_jobs.begin(), _jobs.end(), [ticket](const auto& job) { return job->Ticket == ticket; });
+
+    if (it == _jobs.end() || (*it)->Cancelled.load(std::memory_order_acquire)) {
+        return true;
+    }
+
+    return _scheduler->FinishBackground((*it)->Task, deadline);
+}
+
 auto ResourcePreparation::Consume(uint64_t ticket, const function<void(SpriteResourceData&&)>& publish) -> bool
 {
     FO_TRACE_ZONE(Threading);
 
     ValidateOwner();
+    auto it = std::find_if(_jobs.begin(), _jobs.end(), [ticket](const auto& job) { return job->Ticket == ticket; });
+
+    if (it == _jobs.end() || (*it)->Publishing) {
+        return false;
+    }
+
+    auto job = *it;
+
+    if (!job->Cancelled.load(std::memory_order_acquire)) {
+        (void)_scheduler->FinishBackground(job->Task); // a wait without a deadline always ends with a terminal task
+    }
+
     Completion completion = Poll(ticket);
 
-    if (completion == Completion::Pending || completion == Completion::Cancelled || completion == Completion::Stale || completion == Completion::BudgetDeclined) {
+    if (completion == Completion::Cancelled || completion == Completion::BudgetDeclined) {
         Release(ticket);
         return false;
     }
 
-    auto it = std::find_if(_jobs.begin(), _jobs.end(), [ticket](const auto& job) { return job->Ticket == ticket; });
-    FO_STRONG_ASSERT(it != _jobs.end(), "Completed preparation record is absent");
-    auto job = *it;
     job->Publishing = true;
     auto release = scope_exit([&]() noexcept {
         job->Publishing = false;
@@ -288,15 +265,11 @@ auto ResourcePreparation::Consume(uint64_t ticket, const function<void(SpriteRes
     });
 
     if (completion == Completion::Failed) {
-        auto error = job->AcquisitionError ? job->AcquisitionError : _scheduler->PollBackground(job->Task).Exception;
-        std::rethrow_exception(error);
+        std::rethrow_exception(_scheduler->PollBackground(job->Task).Exception);
     }
 
-    if (completion == Completion::Ready) {
-        FO_STRONG_ASSERT(job->Data.has_value(), "Prepared resource has no decoded data");
-        publish(std::move(*job->Data));
-    }
-
+    FO_STRONG_ASSERT(completion == Completion::Ready && job->Data.has_value(), "Prepared resource has no decoded data");
+    publish(std::move(*job->Data));
     _consumed++;
     return true;
 }
@@ -308,9 +281,7 @@ void ResourcePreparation::Drain()
     ValidateOwner();
 
     for (auto& job : _jobs) {
-        if (job->Group) {
-            _scheduler->DrainBackground(job->Group);
-        }
+        _scheduler->DrainBackground(job->Group);
     }
 
     ReapCancelled();
@@ -338,10 +309,7 @@ void ResourcePreparation::CancelGeneration(uint64_t generation)
     for (auto& job : _jobs) {
         if (job->Identity.Generation <= generation) {
             job->Cancelled.store(true, std::memory_order_release);
-
-            if (job->Group) {
-                _scheduler->CancelBackground(job->Group);
-            }
+            _scheduler->CancelBackground(job->Group);
         }
     }
 
@@ -354,10 +322,7 @@ void ResourcePreparation::CancelAll()
 
     for (auto& job : _jobs) {
         job->Cancelled.store(true, std::memory_order_release);
-
-        if (job->Group) {
-            _scheduler->CancelBackground(job->Group);
-        }
+        _scheduler->CancelBackground(job->Group);
     }
 
     ReapCancelled();
@@ -381,12 +346,27 @@ auto ResourcePreparation::IsFinished(const Job& job) const -> bool
         return false;
     }
 
-    if (!job.Task) {
-        return true;
-    }
-
     auto status = _scheduler->PollBackground(job.Task).Status;
     return status == WorkScheduler::BackgroundStatus::Completed || status == WorkScheduler::BackgroundStatus::Cancelled;
+}
+
+// A finished job has closed its file and knows the real size of its data, so the rest of its charge goes to new requests
+void ResourcePreparation::TrimFinished()
+{
+    for (auto& job : _jobs) {
+        size_t excess = job->EncodedReservation + job->DecodedReservation;
+
+        if (excess == 0 || !IsFinished(*job)) {
+            continue;
+        }
+
+        FO_STRONG_ASSERT(job->DecodedBytes <= excess && job->Reservation >= excess && _reservedBytes >= excess, "Resource preparation trim exceeds its charge");
+        excess -= job->DecodedBytes;
+        job->Reservation -= excess;
+        _reservedBytes -= excess;
+        job->EncodedReservation = 0;
+        job->DecodedReservation = 0;
+    }
 }
 
 void ResourcePreparation::ReapCancelled()

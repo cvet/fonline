@@ -25,9 +25,8 @@ permalink: /Docs/en/explanation/runtime/client-multithreading.html
 What is implemented today:
 
 - [WorkScheduler](../../../../Source/Client/WorkScheduler.h): bounded CPU batches and owning background tasks over each `ClientEngine`'s persistent workers.
-- [ResourcePreparation](../../../../Source/Client/ResourcePreparation.h): owned CPU decoding with owner-only acquisition/publication and bounded static-map lookahead.
+- [ResourcePreparation](../../../../Source/Client/ResourcePreparation.h): sprite files opened, unpacked and decoded on workers, with admission, publication and fallback on the owner. Static-map loading and native extensions ask for sprites ahead of their use.
 - [SpriteManager](../../../../Source/Client/SpriteManager.cpp): two-phase frame updates with declared CPU-only work.
-- [PreparedSpriteGeometry](../../../../Source/Client/PreparedSpriteGeometry.cpp): atlas, region, glyph and map vertex/index kernels.
 - [FontManager](../../../../Source/Client/FontManager.cpp): pure measurement and draw-layout preparation with owner-only cache publication.
 - [MapView](../../../../Source/Client/MapView.cpp) and [FogShape](../../../../Source/Client/FogOfWar.cpp): dirty light-source and fog-sector calculations over passive obstacle snapshots.
 - [ModelInstance](../../../../Source/Client/ModelInstance.cpp): prepare / evaluate / finalize poses; evaluation is one worker stage.
@@ -62,7 +61,7 @@ Batch rules:
 - **The owner never publishes anything while a batch is running.** `RunBatch` is synchronous: it returns only
   after every item has completed, so there is no window in which a worker and the owner both touch the frame.
 
-A foreground batch cannot outlive its stage. Owning background resource tasks can remain outstanding outside `RunBatch`; they use the same workers but separate pending/failure accounting. Foreground batches take priority at worker acquisition, and the owner can finish their chunks while workers are busy decoding. Cancel removes queued captures outside the scheduler lock, active work retains ownership until exit, and drain establishes quiescence. Only the constructing owner manages groups and consumption; workers cannot submit or drain nested work. No additional pool or dispatcher is created.
+A foreground batch cannot outlive its stage. Owning background resource tasks can remain outstanding outside `RunBatch`; they use the same workers but separate pending/failure accounting. Foreground batches take priority at worker acquisition, and the owner can finish their chunks while workers are busy decoding. `FinishBackground` makes one task terminal: the owner runs a queued one itself and waits for a running one. With a deadline it stops waiting there and returns false while a worker still runs the task. Cancel removes queued captures outside the scheduler lock, active work retains ownership until exit, and drain establishes quiescence. Only the constructing owner manages groups and consumption; workers cannot submit or drain nested work. No additional pool or dispatcher is created.
 
 ## The scheduler
 
@@ -83,6 +82,8 @@ Each eligible stage decides here. `ShouldRunParallel` is false for serial mode, 
 
 - **Chunks are coarse.** At most one per participating thread, never smaller than the caller's
   `min_items_per_chunk`. Scheduling cost scales with threads, not with items.
+- **Only the needed workers wake.** A batch of one chunk is an ordinary loop on the owner and is not counted in
+  `Diagnostics`. A larger batch wakes one worker per chunk beyond the owner's, and only the last participant signals the owner.
 - **The owner participates.** With busy or slow-to-wake workers it can run the whole batch itself, so a chunk is
   never left unclaimed and a saturated machine degrades to serial rather than stalling.
 - **A batch is closed before the next opens.** Workers copy the batch descriptor under the mutex and are counted
@@ -92,8 +93,8 @@ Each eligible stage decides here. `ShouldRunParallel` is false for serial mode, 
   remaining chunks stop early, and the exception is rethrown from `RunBatch` at the owner's own consumption
   point. A failed item is never silently rerun on the main thread. `catch (...)` in a worker is a defect handler:
   it raises `FO_UNKNOWN_EXCEPTION()` and the process exits, per [ExceptionSafety.md](../../contributing/coding-contracts/exception-safety.md) §2.1.
-- **Nesting is refused.** A batch submitted from inside a batch throws instead of deadlocking against a pool it
-  is itself occupying.
+- **Nesting is refused.** With workers, a batch submitted from inside a batch throws instead of deadlocking against
+  a pool it is itself occupying. The size of either batch does not matter: one chunk refuses in the same way.
 
 ## Text-layout batches
 
@@ -109,7 +110,7 @@ Warm caches submit no jobs. The preliminary minimum is 32 distinct misses with a
 
 `FogShape` separates its passive `CalculationInput` from the owner `Input` containing the direct trace callback. A dirty shape of radius at least 32 uses six hex or four square sectors through `FogGeometry`. Traced sectors receive a bounded immutable shoot-block mask; untraced shapes and overlays ignoring shoot blocks need no mask. `LineTracer` returns the blocked cell itself, including map-edge termination, matching `TraceBullet`'s block result rather than its previous-cell result. Sector results contain positions, colors and offset kinds. The owner concatenates sectors in perimeter order, preserving the center after every two edges, then binds stable draw/base offset borrows and runs transitions. Clean, disabled, small and zero-worker shapes create no snapshot or jobs.
 
-The thresholds are provisional and share `ClientEngine::WorkSched`'s existing worker budget; neither stage adds a pool or a public setting. Failed worker batches join before rethrowing and publish no pending results. Source dirty flags and fog rebuild requests remain set for a later retry; already published geometry stays valid. A direct light failure retains its recorded marks as a cleanable applied source. Native tests use frozen legacy hex mask/color/fan fixtures, hand-derived center and blocked-cell colors, actual dirty consumers, direct/zero/small paths and failure/recovery checks. These do not establish GPU equivalence, square-build qualification, platform qualification or frame-time speedup.
+The light thresholds rest on a measurement with `Release` flags: calculated directly, one source takes 46 us at distance 5, 162 us at distance 10 and 522 us at distance 20, and its obstacle snapshot 3, 9 and 33 us. Two sources therefore outweigh waking a worker, which costs 15-20 us. The fog threshold is still provisional. Both stages share `ClientEngine::WorkSched`'s existing worker budget; neither stage adds a pool or a public setting. Failed worker batches join before rethrowing and publish no pending results. Source dirty flags and fog rebuild requests remain set for a later retry; already published geometry stays valid. A direct light failure retains its recorded marks as a cleanable applied source. Native tests use frozen legacy hex mask/color/fan fixtures, hand-derived center and blocked-cell colors, actual dirty consumers, direct/zero/small paths and failure/recovery checks. These do not establish GPU equivalence, square-build qualification, platform qualification or frame-time speedup.
 
 Native consumers must rebuild: `FogShape::Input` now derives from `CalculationInput`, and `Prepare` accepts the optional scheduler and owner obstacle reader. Script declarations, serialized resources, saves, networking and Managed ABI 9 are unchanged by these internal interfaces.
 
@@ -223,8 +224,14 @@ original owner path. A resource replacement creates a new runtime and admission
 decision; respawn reuses its immutable effect. The existing nonzero look-angle
 restriction still applies to [model attachments](../../how-to/content/particle-format.md#runtime-contract).
 
-Both stages require at least two useful items before creating descriptors; this
-threshold is provisional, not a measured crossover. False and zero-worker modes
+Both stages require at least two useful items before creating descriptors. A
+chunk then has to be worth waking a worker: `ChooseParticleChunkSize` gives it
+SPARK systems with about 1000 live particles in total, and Effekseer gives it at
+least eight vendor chunks of up to 16 instances. A batch that fits one chunk runs
+on the owner. The numbers come from a loaded 14-core Windows machine with
+`Release` flags: a simple SPARK system takes 2.5 us with 100 particles and 11 us
+with 500, while a batch of two nearly empty chunks costs the owner about 16 us.
+False and zero-worker modes
 call the existing kernels without a new per-frame queue or snapshot. Persistent
 costs still exist: an admitted SPARK runtime retains a private context even in
 serial mode, and runtimes retain passive diagnostics and eligibility state.
@@ -277,19 +284,17 @@ visual acceptance of an embedding project's current assets.
 
 ## Sprite and glyph geometry
 
-`SpriteManager` snapshots atlas rectangles, colors, the selected `SpriteSheet` frame and map transforms on the application thread. It reserves disjoint vertex/index ranges and records `DipData` in draw order. Commands retain offsets rather than buffer spans while the vectors can grow. Immutable mesh topology is held until completion; subsequent frame selection or sprite destruction cannot change a queued mesh.
+Sprites, sprite regions, meshes and glyphs write their vertices straight into the draw buffer on the application thread, in both modes. `AtlasSprite::FillData`, `AtlasSprite::FillRegionData` and `FontManager::DrawText` own that path, and `SpriteManager::DrawSprites` applies depth, rotation, flattening and egg flags to the vertices it just received.
 
-`AtlasSprite::PrepareGeometry` accepts only the exact built-in atlas type. A subclass that changes `FillData` must explicitly override preparation and may use the protected `PrepareAtlasGeometry` helper; otherwise its owner callback runs after the geometry completion barrier. `ModelSprite` opts in and resolves its crop colors against the lighting width on the application thread, sharing the same read-only calculation with `FillData`. Workers never access a `ModelInstance`.
+A worker stage for this work was built, measured and removed. A stage has to describe each item before a worker can take it, and here the description costs as much as the work. Per element in a `Release` build, on the application thread:
 
-`WritePreparedSpriteGeometry` writes only its provided spans. The same kernel handles quads, cropped mesh coordinates and color gradients, clipped-region quads and glyphs. Map rotation, projected flattening, standing depth and both transparency-egg flags run after the base geometry, using values captured by the owner. Draw-time glyph iteration, font selection, entity access and effect/texture selection remain on the application thread. Prepared layout can parse UTF-8 and inline colors in CPU workers before the owner consumes the cache.
+| Element | Direct write | Capture for a worker |
+|---|---|---|
+| Quad | 46-47 ns | 62-66 ns |
+| Glyph | 26-27 ns | 44-45 ns |
+| Mesh of up to 8 triangles | 119-124 ns | 66-73 ns, and the workers then spend 132-137 ns |
 
-`FlushBatch` drains geometry before upload, preserving render-target, scissor and effect ordering. `Flush` also completes pending commands when their vertex count is zero, so malformed mesh indices cannot bypass validation. Wireframe buffer reads and unsupported external `Sprite::FillData` implementations also require completion first. `AbortScene` drops descriptors without drawing them. If a kernel throws, `RunBatch` joins all participating workers before rethrowing; the geometry drain discards pending commands, draw records and buffer counts, so no incomplete batch is uploaded or replayed.
-
-Map egg overrides preserve the existing callback contract: when neither egg applies, the transform leaves an external sprite's per-vertex flags intact. When either egg applies, it replaces both slots. Built-in quad and mesh vertices initialize both slots before the transform.
-
-With no workers, draw calls execute the kernel directly without queues or retained mesh owners. With workers, `Render.ParallelSpriteGeometryMinCount` chooses parallel execution at drain (clamped to at least two commands); smaller queues execute on the owner. Its initial value, 128 commands, is provisional and requires workload measurements. The scheduler minimum chunk size is half that threshold, at least one command. Multithreading remains disabled by default.
-
-`SpriteGeometryBatch` is the owner Tracy zone for nonempty geometry drains. Its `WorkScheduler::RunBatch` is named `SpriteGeometry`; existing scheduler batch metadata and join/wait/chunk zones remain unchanged. There is no zone per quad or glyph. `Test_PreparedSpriteGeometry.cpp` exercises real sprite/font submission, hand-derived geometry, worker/direct equality, frame/mesh lifetime, output bounds and failure recovery. These tests do not establish a frame-time speedup or a renderer/backend visual qualification.
+Only meshes left the owner any time to gain, and they are a minority of the sprites on a map. Do not reintroduce a queue for per-vertex work without a measurement of the capture alone. `Test_SpriteDrawing.cpp` pins the written positions, texture coordinates, colors, depth and egg flags.
 
 ## What stays on the owner, and why
 
@@ -300,7 +305,7 @@ With no workers, draw calls execute the kernel directly without queues or retain
 | Light/fog publication | Map fields, source ownership, visibility/global counters, offset borrows and fog transitions remain owner-only; workers calculate passive marks and geometry. |
 | Particle ownership | Loading, transforms, prewarm, unsupported simulation, shared-manager lifecycle, child generation and drawing stay on the owner; only the audited kernels above use workers. |
 | Network | Stream decompression is stateful and ordered, and packet handlers mutate client entities. A transport offload needs an ordered byte handoff, not a parallel loop. |
-| Resource acquisition/publication | The owner reads bytes and publishes factories, caches, atlas and GPU state. `ResourcePreparation` workers only decode owned bytes. `PrefetchSpriteResource` skips a sprite whose metadata declares sprite geometry, because that sprite decodes only its requested direction on the owner; see [limits and lifetime](../../how-to/content/image-format.md#bounded-cpu-resource-preparation). |
+| Resource admission/publication | The owner finds the file, admits the request and publishes factories, caches, atlas and GPU state. A `ResourcePreparation` worker opens, unpacks and decodes the admitted file. `ResourceManager::PrepareSprite` declines a sprite whose metadata declares sprite geometry, because that sprite decodes only its requested direction on the owner; see [limits and lifetime](../../how-to/content/image-format.md#bounded-cpu-resource-preparation). |
 | Scripts, renderer, GPU objects | Single-owner by design. Concurrent C# callbacks and a render thread are outside this feature. The frame path no longer reads the GPU back synchronously — a model's hit mask arrives through a non-blocking readback ([FrontendAndRendering.md](../rendering/index.md#reading-a-texture-back)) — so a future render thread would not be stalled by picking. |
 
 SDL documents event polling and GL context selection as main-thread operations, so the portable renderer stays
@@ -345,7 +350,8 @@ RunBatch text `items=N;chunks=N;workers=N;minItemsPerChunk=N` describes planned 
 `batch=<name>;completedItems=N` counts successful callback returns, including partial chunks before an exception;
 late participants may report zero. Complete batches require containment, matching names and completed totals
 equal to planned items. Positive completedItems on a worker proves execution; zone entry does not.
-Name snapshots live through join. Only `Threading` builds create metadata, after the zero-worker direct return.
+Name snapshots live through join. Only `Threading` builds create metadata. With zero workers and for a batch of one
+chunk the owner runs the items directly, and such a call has no `RunBatch` zone at all.
 Participant durations overlap; their sum is not the owner's critical path.
 
 The `Engine` category also provides `ClientFrameCallbacks` (scheduled callbacks and time events),
@@ -360,7 +366,7 @@ workload with no extra buffered frame and no material regression on small scenes
 serial remainder — `T ≈ T_serial + T_parallel / P + T_prepare + T_join` — so a large speedup of one kernel does
 not imply a comparable frame-time gain, especially when the GPU or the scripts dominate.
 
-Structural gates are stricter than the timing ones, and they hold today: no geometry queue or retained mesh owner on the direct path, no
+Structural gates are stricter than the timing ones, and they hold today: no queue or scratch storage on the direct path, no
 worker access to owner-only state, bounded pending work, and no task left at teardown.
 
 ## Tests

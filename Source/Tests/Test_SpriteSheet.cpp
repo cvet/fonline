@@ -337,7 +337,7 @@ TEST_CASE("CritterFramesCacheCachesProjectOwnedDirectionalSequences", "[sprite]"
     SpriteSheetFixture fixture {shared_frame, prepared ? 1 : 0, prepared};
 
     if (prepared) {
-        REQUIRE(fixture.GetAssets().PrefetchSpriteResource(fixture.GetHashes().to_hashed_string("Sheet.fofrm"), AtlasType::MapSprites));
+        REQUIRE(fixture.GetAssets().PrepareSprite(fixture.GetHashes().to_hashed_string("Sheet.fofrm"), AtlasType::MapSprites) == SpritePreparation::Pending);
         fixture.GetAssets().DrainPreparedSpriteResources();
     }
 
@@ -789,7 +789,7 @@ TEST_CASE("ResourcePreparationPublishesIndependentSheetsAndPreservesFactoryOverr
     SpriteSheetFixture fixture {true, 1, true};
     REQUIRE(fixture.GetAssets().CanPrepareSpriteResources());
     hstring path = fixture.GetHashes().to_hashed_string("Sheet.fofrm");
-    REQUIRE(fixture.GetAssets().PrefetchSpriteResource(path, AtlasType::MapSprites));
+    REQUIRE(fixture.GetAssets().PrepareSprite(path, AtlasType::MapSprites) == SpritePreparation::Pending);
     fixture.GetAssets().DrainPreparedSpriteResources();
     auto first = fixture.GetAssets().LoadSprite(path, AtlasType::MapSprites).dyn_cast<SpriteSheet>();
     auto second = fixture.GetAssets().LoadSprite(path, AtlasType::MapSprites).dyn_cast<SpriteSheet>();
@@ -807,11 +807,11 @@ TEST_CASE("ResourcePreparationPublishesIndependentSheetsAndPreservesFactoryOverr
     CHECK_FALSE(second->IsPlaying());
     CHECK(second->GetPhase() == 0.0f);
     CHECK(fixture.GetAssets().GetResourcePreparationDiagnostics().Consumed == 1);
-    CHECK_FALSE(fixture.GetAssets().PrefetchSpriteResource(path, AtlasType::MapSprites));
+    CHECK(fixture.GetAssets().PrepareSprite(path, AtlasType::MapSprites) == SpritePreparation::Ready);
 
     SpriteSheetFixture custom {false, 1};
     hstring custom_path {custom.GetHashes().to_hashed_string("Sheet.fofrm")};
-    CHECK_FALSE(custom.GetAssets().PrefetchSpriteResource(custom_path, AtlasType::MapSprites));
+    CHECK(custom.GetAssets().PrepareSprite(custom_path, AtlasType::MapSprites) == SpritePreparation::Unavailable);
     REQUIRE(custom.GetAssets().LoadSprite(custom_path, AtlasType::MapSprites));
     CHECK(custom.GetFactory()->LoadCount == 1);
     CHECK(custom.GetAssets().GetResourcePreparationDiagnostics().Submitted == 0);
@@ -829,7 +829,7 @@ TEST_CASE("ResourcePreparationQuadKeepsDistinctValidationAndRevocation", "[resou
     mesh_source->AddFile("Mesh.png", BakerTests::MakeMinimalBakedSprite(1, 1, SpriteMeshKind::Mesh, mesh));
     fixture.GetResources().AddCustomSource(std::move(mesh_source));
     hstring mesh_path = fixture.GetHashes().to_hashed_string("Mesh.png");
-    REQUIRE(fixture.GetAssets().PrefetchSpriteResource(mesh_path, AtlasType::IfaceSprites, true));
+    REQUIRE(fixture.GetAssets().PrepareSprite(mesh_path, AtlasType::IfaceSprites, true) == SpritePreparation::Pending);
     fixture.GetAssets().DrainPreparedSpriteResources();
     auto image = fixture.GetAssets().LoadSpriteAsQuad(mesh_path, AtlasType::IfaceSprites);
     REQUIRE(image);
@@ -846,12 +846,12 @@ TEST_CASE("ResourcePreparationQuadKeepsDistinctValidationAndRevocation", "[resou
     }
 
     hstring sheet = fixture.GetHashes().to_hashed_string("Sheet.fofrm");
-    REQUIRE(fixture.GetAssets().PrefetchSpriteResource(sheet, AtlasType::IfaceSprites, true));
+    REQUIRE(fixture.GetAssets().PrepareSprite(sheet, AtlasType::IfaceSprites, true) == SpritePreparation::Pending);
     fixture.GetAssets().DrainPreparedSpriteResources();
     CHECK_THROWS_WITH(fixture.GetAssets().LoadSpriteAsQuad(sheet, AtlasType::IfaceSprites), Catch::Matchers::ContainsSubstring("Image resource must contain exactly one direction"));
 
     hstring quad = fixture.GetHashes().to_hashed_string("Quad.png");
-    REQUIRE(fixture.GetAssets().PrefetchSpriteResource(quad, AtlasType::IfaceSprites, true));
+    REQUIRE(fixture.GetAssets().PrepareSprite(quad, AtlasType::IfaceSprites, true) == SpritePreparation::Pending);
     fixture.GetAssets().DrainPreparedSpriteResources();
     fixture.GetAssets().InvalidateSpriteResource("Quad.png");
     auto replacement = safe_alloc::make_unique<BakerTests::MemoryDataSource>("Replacement");

@@ -182,7 +182,8 @@ TEST_CASE("ClientPoseBatchCost", "[.]")
     }
 
     WorkScheduler::Diagnostics diagnostics = scheduler.GetDiagnostics();
-    uint64_t expected_batches = workers != 0 ? numeric_cast<uint64_t>(warmup + samples * iterations) : 0;
+    // One pose makes one chunk, which the owner runs without a batch
+    uint64_t expected_batches = workers != 0 && pose_count > 1 ? numeric_cast<uint64_t>(warmup + samples * iterations) : 0;
     REQUIRE(diagnostics.ParallelBatches == expected_batches);
     REQUIRE(diagnostics.ParallelItems == expected_batches * numeric_cast<uint64_t>(pose_count));
     bool samples_written = fs::write_file("samples.csv", csv);

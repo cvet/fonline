@@ -613,7 +613,7 @@ runtime invoke and skips transports that need compiled code.
   performance captures.
 - [Native, AngelScript, and Managed C# Debugging](../../troubleshooting/debugging.md) for backend-specific diagnosis.
 
-`Test_WorkScheduler.cpp` covers client worker selection, synchronous batches, failure propagation, and sprite phase order. `Test_PreparedSpriteGeometry.cpp` covers prepared sprite, region, glyph and map geometry on workers against the direct path, including drain and failure boundaries; `Test_SpriteGeometry.cpp` is the separate suite of baked sprite geometry. `Test_ModelAnimationPoseProcedural.cpp` covers bit-identical parallel poses; `ModelPosePhasesMatchTheSinglePassPose` in `Test_ClientEngine.cpp` uses the shared backend-neutral model fixtures. See [client multithreading](../../explanation/runtime/client-multithreading.md).
+`Test_WorkScheduler.cpp` covers client worker selection, synchronous batches, failure propagation, and sprite phase order. `Test_SpriteDrawing.cpp` covers the vertices that sprites, regions, meshes, glyphs and map draws write into the draw buffer; `Test_SpriteGeometry.cpp` is the separate suite of baked sprite geometry. `Test_ModelAnimationPoseProcedural.cpp` covers bit-identical parallel poses; `ModelPosePhasesMatchTheSinglePassPose` in `Test_ClientEngine.cpp` uses the shared backend-neutral model fixtures. See [client multithreading](../../explanation/runtime/client-multithreading.md).
 
 `Test_ClientPoseBatchCost.cpp` adds an opt-in baked-rig experiment; see its [input and evidence contract](../../../../Source/Tests/README.md#opt-in-pose-batch-cost).
 

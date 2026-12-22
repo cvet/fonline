@@ -6,9 +6,6 @@ The canonical generated reference moved to locale-specific paths.
 
 [English](../../en/reference/font-format/rendering.md) | [Russian](../../ru/reference/font-format/rendering.md)
 
-<a id="entry-font-format-rendering-cpu-geometry-06507ead44"></a>
-- [`entry-font-format-rendering-cpu-geometry-06507ead44`](../../en/reference/font-format/rendering.md#entry-font-format-rendering-cpu-geometry-06507ead44)
-
 <a id="entry-font-format-rendering-one-pixel-cell-border-3d6f173267"></a>
 - [`entry-font-format-rendering-one-pixel-cell-border-3d6f173267`](../../en/reference/font-format/rendering.md#entry-font-format-rendering-one-pixel-cell-border-3d6f173267)
 

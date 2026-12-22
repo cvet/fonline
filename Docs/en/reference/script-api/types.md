@@ -1598,14 +1598,14 @@ Symbol ID: <code>script.enum.TransparentEggSlot</code><br>
 Runtime: server, client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: -<br>
-Source: [Source/Client/SpriteManager.h:33](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L33)
+Source: [Source/Client/SpriteManager.h:32](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L32)
 
 Selects one of the two simultaneous transparency-egg masks supported by sprite rendering
 
 | Value | Declared | Numeric | Symbol ID | Contract | Source | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>Primary</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-transparenteggslot-primary-7b4e6a047a"></a><code>script.enum-value.TransparentEggSlot.Primary</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:36](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L36) | First transparency-egg mask evaluated for map sprites |
-| <code>Secondary</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-transparenteggslot-secondary-2be87e7211"></a><code>script.enum-value.TransparentEggSlot.Secondary</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:37](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L37) | Second independent transparency-egg mask evaluated for map sprites |
+| <code>Primary</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-transparenteggslot-primary-7b4e6a047a"></a><code>script.enum-value.TransparentEggSlot.Primary</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:35](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L35) | First transparency-egg mask evaluated for map sprites |
+| <code>Secondary</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-transparenteggslot-secondary-2be87e7211"></a><code>script.enum-value.TransparentEggSlot.Secondary</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:36](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L36) | Second independent transparency-egg mask evaluated for map sprites |
 
 <a id="symbol-script-enum-transparenteggtarget-980d792f08"></a>
 ### <code>TransparentEggTarget</code>
@@ -1615,14 +1615,14 @@ Symbol ID: <code>script.enum.TransparentEggTarget</code><br>
 Runtime: server, client, mapper<br>
 Contract: <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Flags: -<br>
-Source: [Source/Client/SpriteManager.h:41](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L41)
+Source: [Source/Client/SpriteManager.h:40](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L40)
 
 Which of the sprites standing in front of an egg&#x27;s hex the egg cuts
 
 | Value | Declared | Numeric | Symbol ID | Contract | Source | Description |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>AnyOccluder</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-transparenteggtarget-anyoccluder-e8664b68e6"></a><code>script.enum-value.TransparentEggTarget.AnyOccluder</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:44](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L44) | Cut every sprite whose egg appearance places it before the egg |
-| <code>Structure</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-transparenteggtarget-structure-fa4786d402"></a><code>script.enum-value.TransparentEggTarget.Structure</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:45](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L45) | Cut walls and roofs only, leaving foreground props drawn |
+| <code>AnyOccluder</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-transparenteggtarget-anyoccluder-e8664b68e6"></a><code>script.enum-value.TransparentEggTarget.AnyOccluder</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:43](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L43) | Cut every sprite whose egg appearance places it before the egg |
+| <code>Structure</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-transparenteggtarget-structure-fa4786d402"></a><code>script.enum-value.TransparentEggTarget.Structure</code> | <code>experimental</code> (scope)<br>since <code>2022.1.0.wip</code><br>contract source: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/SpriteManager.h:44](https://github.com/cvet/fonline/blob/master/Source/Client/SpriteManager.h#L44) | Cut walls and roofs only, leaving foreground props drawn |
 
 <a id="symbol-script-enum-triggerpolicytype-0def98cf5a"></a>
 ### <code>TriggerPolicyType</code>

@@ -577,6 +577,7 @@ namespace BakerTests
 
         [[nodiscard]] auto IsDiskDir() const -> bool override { return false; }
         [[nodiscard]] auto GetPackName() const -> string_view override { return _packName; }
+        [[nodiscard]] auto CanReadConcurrently() const -> bool override { return true; }
 
         [[nodiscard]] auto IsFileExists(string_view path) const -> bool override { return _entries.contains(string(path)); }
 

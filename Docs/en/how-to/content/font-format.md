@@ -412,4 +412,4 @@ backend behavior, and asset rights.
 
 ## Glyph geometry ownership
 
-Font selection, layout-cache publication and font-atlas access stay on the application thread; pure layout can run in the synchronous batch described above. `FontManager::DrawText` submits value-only glyph quads to the same prepared sprite geometry kernel (`PreparedSpriteGeometry`) as atlas sprites, preserving glyph order, UV borders, colors and the current effect/texture batching. With `Client.Multithreading` enabled, large geometry queues can execute on CPU workers and complete before upload. Without workers, glyphs are written directly. See [client multithreading](../../explanation/runtime/client-multithreading.md#sprite-and-glyph-geometry); renderer access remains exclusive to the application thread.
+Font selection, layout-cache publication, font-atlas access and glyph vertices stay on the application thread; pure layout can run in the synchronous batch described above. See [client multithreading](../../explanation/runtime/client-multithreading.md#sprite-and-glyph-geometry).

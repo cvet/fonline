@@ -1979,6 +1979,7 @@ auto ModelInstance::TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> 
 
     vector<ParticleUpdateJob> jobs {};
     jobs.reserve(count);
+    size_t particle_count {};
     auto retire_on_failure {scope_fail([this, begin, end]() noexcept {
         for (size_t index = begin; index < end; index++) {
             _modelParticles[index].Particle->GetRuntimeSystem()->RetireCpuUpdate();
@@ -1996,6 +1997,7 @@ auto ModelInstance::TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> 
         timespan particle_elapsed {attachment.Initialized ? elapsed : timespan::zero};
         (void)attachment.Particle->PrepareCpuUpdate(particle_elapsed);
         jobs.emplace_back(ParticleUpdateJob {&attachment, particle_elapsed, {}});
+        particle_count += attachment.Particle->GetRuntimeSystem()->EstimateCpuUpdateParticles();
     }
 
     if (jobs.empty()) {
@@ -2003,7 +2005,7 @@ auto ModelInstance::TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> 
     }
 
     std::thread::id owner_thread {std::this_thread::get_id()};
-    _modelMngr->_workScheduler->RunBatch("ModelParticleCpuUpdate", jobs.size(), 1, [&jobs, owner_thread](size_t index) {
+    _modelMngr->_workScheduler->RunBatch("ModelParticleCpuUpdate", jobs.size(), ChooseParticleChunkSize(jobs.size(), particle_count), [&jobs, owner_thread](size_t index) {
         auto& job {jobs[index]};
         job.Attachment->Particle->GetRuntimeSystem()->UpdateCpu(job.Elapsed.to_sec<float32_t>(), std::this_thread::get_id() != owner_thread, job.Result);
     });

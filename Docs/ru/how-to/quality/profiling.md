@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/quality/profiling.html
 ---
 
 # Профилирование
-<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"d0338430c0f33a7c4ad82a75dd2da7b2233cdb624880967bacf2b7b813479bf8"} -->
+<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"9e0d259cd0ce38fec21ceda33dd0b6044a737b1b626662e371427ff5c1b6dc4a"} -->
 > Документация движка о переиспользуемой интеграции Tracy, границах захвата
 > и сопоставимых измерениях производительности. Рабочие сцены, оркестрация
 > процессов и критерии приемки конкретной игры принадлежат игровому проекту.
@@ -376,6 +376,11 @@ GameScripts.Audio.OnLoop
 зарегистрированные игровые assemblies; generated wrappers и frames runtime
 library намеренно отсутствуют. Поэтому inlined method может потреблять время
 без собственной именованной зоны.
+
+Зона `ManagedGcPause` охватывает время от запроса на остановку managed-потоков до их продолжения.
+Она лежит на потоке, который выполняет сборку, поэтому пауза может объяснить и разрыв на других
+потоках скриптов. Вне захвата то же измерение видно как `gc pause` в
+[строках превышений](../../explanation/scripting-runtime/index.md#путь-angelscript-runtime).
 
 Выбирайте режим capture по вопросу. `Profiling_OnDemand` начинает запись после
 startup и обычно не содержит ни работы `OnStart*`, ни большей части first-use

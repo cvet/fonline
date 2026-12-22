@@ -5,7 +5,7 @@ locale: ru
 document_id: font-format-guide
 permalink: /Docs/ru/how-to/content/font-format.html
 ---
-<!-- docs-translation: {"document_id":"font-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/font-format.md","source_sha256":"315ccc35904759385cf22d70c6db391c722b19dc2832cb3a5e92845db3ce80d4"} -->
+<!-- docs-translation: {"document_id":"font-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/font-format.md","source_sha256":"2e172b61b2fa71b9431263a3f22e83094a4b46eb637ad2fa22d9f9103af3552c"} -->
 # Форматы шрифтов и компоновка текста
 
 FOnline рисует текст только TrueType-лицами. Клиент растеризует лица во время
@@ -427,4 +427,4 @@ cmake --build <build-dir> --config RelWithDebInfo --target RunUnitTests
 
 ## Владение геометрией глифов
 
-Выбор шрифта, публикация кеша компоновки и доступ к атласу остаются на потоке приложения; чистая компоновка может выполняться в описанном выше синхронном пакете. `FontManager::DrawText` передаёт quad глифов значениями тому же kernel подготовленной геометрии спрайтов (`PreparedSpriteGeometry`), что используется спрайтами атласа, сохраняя порядок глифов, границы UV, цвета и действующее объединение по effect/texture. При включённом `Client.Multithreading` крупные очереди геометрии могут исполняться CPU workers и завершаются до upload. Без workers глифы записываются напрямую. См. [многопоточность клиента](../../explanation/runtime/client-multithreading.md#геометрия-спрайтов-и-глифов); доступ к renderer по-прежнему принадлежит только потоку приложения.
+Выбор шрифта, публикация кеша компоновки, доступ к атласу и запись вершин глифов остаются на потоке приложения; чистая компоновка может выполняться в описанном выше синхронном пакете. См. [многопоточность клиента](../../explanation/runtime/client-multithreading.md#геометрия-спрайтов-и-глифов).

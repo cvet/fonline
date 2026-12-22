@@ -125,39 +125,43 @@ auto ResourceManager::GetResourcePreparationDiagnostics() const -> ResourcePrepa
     return _resourcePreparation ? _resourcePreparation->GetDiagnostics() : ResourcePreparation::Diagnostics {};
 }
 
-auto ResourceManager::PrefetchSpriteResource(hstring path, AtlasType atlas_type, bool as_quad) -> bool
+auto ResourceManager::PrepareSprite(hstring path, AtlasType atlas_type, bool as_quad) -> SpritePreparation
 {
     FO_TRACE_ZONE(Render);
 
-    if (!CanPrepareSpriteResources() || !path || path.as_str().size() > ResourcePreparation::Limits {}.PathBytes) {
-        return false;
+    if (!CanPrepareSpriteResources() || !path) {
+        return SpritePreparation::Unavailable;
     }
 
-    if (!as_quad && (_copyableSpriteCache.count({path, atlas_type, -1}) != 0 || _nonFoundSprites.count(path) != 0)) {
-        return false;
+    if (!as_quad && _copyableSpriteCache.count({path, atlas_type, -1}) != 0) {
+        return SpritePreparation::Ready;
+    }
+
+    if (!as_quad && _nonFoundSprites.count(path) != 0) {
+        return SpritePreparation::Unavailable;
     }
 
     // A sprite with geometry decodes only its requested direction on the owner thread, so a whole-file preparation would never be consumed
     if (!as_quad && _metadata && _metadata->GetSpriteGeometry(path)) {
-        return false;
+        return SpritePreparation::Unavailable;
     }
 
     if (as_quad) {
         if (!GetSpriteFactory(typeid(DefaultSpriteFactory))) {
-            return false;
+            return SpritePreparation::Unavailable;
         }
     }
     else {
         auto factory = _spriteFactoryMap.find(strex(path).get_file_extension());
 
         if (factory == _spriteFactoryMap.end()) {
-            return false;
+            return SpritePreparation::Unavailable;
         }
 
         const auto& sprite_factory = *factory->second;
 
         if (typeid(sprite_factory) != typeid(DefaultSpriteFactory)) {
-            return false;
+            return SpritePreparation::Unavailable;
         }
     }
 
@@ -165,62 +169,59 @@ auto ResourceManager::PrefetchSpriteResource(hstring path, AtlasType atlas_type,
         _resourcePreparation = safe_alloc::make_unique<ResourcePreparation>(_workScheduler, ResourcePreparation::Limits {}, std::move(_resourceDecoder));
     }
 
-    ResourcePreparation::Key key {string(path.as_str()), as_quad ? ResourcePreparation::Kind::Quad : ResourcePreparation::Kind::Sprite, static_cast<uint32_t>(atlas_type), _resourceGeneration, _resourceEpoch};
+    ResourcePreparation::Key key {MakePreparationKey(path, atlas_type, as_quad)};
 
-    if (_resourcePreparation->FindRequest(key) != 0) {
+    if (uint64_t ticket = _resourcePreparation->FindRequest(key); ticket != 0) {
+        switch (_resourcePreparation->Poll(ticket)) {
+        case ResourcePreparation::Completion::Pending:
+            return SpritePreparation::Pending;
+        case ResourcePreparation::Completion::BudgetDeclined:
+            // The request stays until the load takes it, otherwise every repeated call would read the file again
+            return SpritePreparation::Unavailable;
+        default:
+            return SpritePreparation::Ready;
+        }
+    }
+
+    auto header = _resources->ReadFileHeader(path.as_str());
+
+    if (!header || !header.GetDataSource()->CanReadConcurrently()) {
+        return SpritePreparation::Unavailable;
+    }
+
+    auto result = _resourcePreparation->Request(std::move(key), std::move(header));
+
+    if (result.Status == ResourcePreparation::Admission::Accepted) {
+        return SpritePreparation::Pending;
+    }
+
+    return result.Status == ResourcePreparation::Admission::Full ? SpritePreparation::Busy : SpritePreparation::Unavailable;
+}
+
+auto ResourceManager::FinishSpritePreparation(hstring path, AtlasType atlas_type, nanotime deadline, bool as_quad) -> bool
+{
+    if (!_resourcePreparation) {
         return true;
     }
 
-    if (!_resourcePreparation->HasAvailableRequestSlot()) {
-        return false;
+    uint64_t ticket = _resourcePreparation->FindRequest(MakePreparationKey(path, atlas_type, as_quad));
+    return ticket == 0 || _resourcePreparation->Finish(ticket, deadline);
+}
+
+void ResourceManager::CancelSpritePreparation(hstring path, AtlasType atlas_type, bool as_quad)
+{
+    if (!_resourcePreparation) {
+        return;
     }
 
-    File file;
-    std::exception_ptr error;
-
-    try {
-        auto header = _resources->ReadFileHeader(path.as_str());
-
-        if (header) {
-            ResourcePreparation::Limits limits {};
-            size_t advertised_size = header.GetSize();
-
-            if (advertised_size > limits.EncodedBytes) {
-                return false;
-            }
-
-            size_t reserved = _resourcePreparation->GetDiagnostics().ReservedBytes;
-
-            // Admission reserves at least three encoded payloads; division avoids overflowing the advertised size
-            if (reserved > limits.Bytes || advertised_size > (limits.Bytes - reserved) / 3) {
-                return false;
-            }
-        }
-
-        file = _resources->ReadFile(path);
+    if (uint64_t ticket = _resourcePreparation->FindRequest(MakePreparationKey(path, atlas_type, as_quad)); ticket != 0) {
+        _resourcePreparation->Release(ticket);
     }
-    catch (const std::exception& ex) {
-        ignore_unused(ex);
-        error = std::current_exception();
-    }
-    catch (...) {
-        FO_UNKNOWN_EXCEPTION();
-    }
+}
 
-    ResourcePreparation::RequestResult result;
-
-    if (file && !error) {
-        result = _resourcePreparation->Request(std::move(key), file.GetDataSpan());
-    }
-    else {
-        ResourcePreparation::Input input;
-        input.Identity = std::move(key);
-        input.Missing = !error;
-        input.AcquisitionError = std::move(error);
-        result = _resourcePreparation->Request(std::move(input));
-    }
-
-    return result.Status == ResourcePreparation::Admission::Accepted || result.Status == ResourcePreparation::Admission::Coalesced;
+auto ResourceManager::MakePreparationKey(hstring path, AtlasType atlas_type, bool as_quad) const -> ResourcePreparation::Key
+{
+    return {string(path.as_str()), as_quad ? ResourcePreparation::Kind::Quad : ResourcePreparation::Kind::Sprite, static_cast<uint32_t>(atlas_type), _resourceGeneration, _resourceEpoch};
 }
 
 auto ResourceManager::ConsumePreparedSpriteResource(hstring path, AtlasType atlas_type, bool as_quad, const function<void(SpriteResourceData&&)>& publish) -> bool
@@ -229,7 +230,7 @@ auto ResourceManager::ConsumePreparedSpriteResource(hstring path, AtlasType atla
         return false;
     }
 
-    ResourcePreparation::Key key {string(path.as_str()), as_quad ? ResourcePreparation::Kind::Quad : ResourcePreparation::Kind::Sprite, static_cast<uint32_t>(atlas_type), _resourceGeneration, _resourceEpoch};
+    ResourcePreparation::Key key {MakePreparationKey(path, atlas_type, as_quad)};
     uint64_t ticket = _resourcePreparation->FindRequest(key);
     return ticket != 0 && _resourcePreparation->Consume(ticket, publish);
 }
@@ -381,6 +382,14 @@ void ResourceManager::InvalidateSpriteResource(string_view path)
     }
 }
 
+auto ResourceManager::ReindexResources() -> bool
+{
+    DiscardPreparedSpriteResources();
+    DrainPreparedSpriteResources();
+
+    return _resources->ReindexDataSources();
+}
+
 void ResourceManager::RetryFailedSpriteLoads()
 {
     for (auto& sprite_factory : _spriteFactories) {
@@ -390,9 +399,13 @@ void ResourceManager::RetryFailedSpriteLoads()
 
 void ResourceManager::CleanupSpriteCache()
 {
-    FO_TRACE_ZONE(Render);
-
     DiscardPreparedSpriteResources();
+    TrimSpriteCache();
+}
+
+void ResourceManager::TrimSpriteCache()
+{
+    FO_TRACE_ZONE(Render);
 
     for (size_t i = 0; i != _spriteFactories.size(); ++i) {
         _spriteFactories[i]->ClenupCache();

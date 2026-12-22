@@ -1053,10 +1053,6 @@ When changing frontend or rendering behavior, verify:
 
 The application thread retains rendering under [client multithreading](../runtime/client-multithreading.md); CPU pose batches own no GPU objects or command recording.
 
-### CPU geometry batches
-
-Atlas sprites, region quads and glyphs share pure `WritePreparedSpriteGeometry`. The application thread captures immutable inputs, reserves offsets and preserves draw order. Worker geometry completes before upload, wireframe or external-sprite buffer access; target/scissor transitions keep existing flushes. Serial clients call the kernel directly. Rotation, flattening, standing depth and both egg flags are captured values, never worker reads of map entities. [client multithreading](../runtime/client-multithreading.md#sprite-and-glyph-geometry) owns lifetime, exceptions, thresholds and measurement limits.
-
 ## Parallel map preparation
 
 Light/fog workers produce only passive CPU results. `MapView` publishes source marks/ordered fans after its light barrier; `FogShape` binds draw/base offsets after sector completion, retaining transition state on the owner. Target selection, primitive assembly, upload and compositing keep application-thread order. [Client multithreading](../runtime/client-multithreading.md#light-and-fog-batches) owns direct bypass, immutable obstacles, failure/retry and provisional thresholds. Native equality is separate from visible backend/GPU validation.
