@@ -10750,6 +10750,10 @@
           "source_sha256": "ab2b12288bf1f7676f37a14f3cd866bcd19c880461436d0958baa3f3bc7822e5",
           "translation": "Если true, после запуска скриптов один раз проверяется каждый доступный runtime transport native-to-managed с отдельной строкой INTEROP-TRANSPORT на каждую проверку; это квалифицирует клиент, где test suite не запускается, например браузер или устройство."
         },
+        "/symbols/@id=setting.common.ManagedScript.InterpreterOnly/description": {
+          "source_sha256": "53b937d406cc085c21c6a0628c9c900c12cfa2a7e3cf1f763e17bc310e165875",
+          "translation": "Если true, управляемые скрипты выполняются интерпретатором Mono, хотя на платформе есть JIT: так на desktop измеряется цель, где доступен только интерпретатор, например Web; режим для всего процесса задаёт первый script backend."
+        },
         "/symbols/@id=setting.common.ManagedScript.MsBuild/description": {
           "source_sha256": "b58d126e674f2f05d81720694ba4a8eb61369ab01e915594ca5286c7ce24eb51",
           "translation": "Команда managed msbuild."

@@ -707,7 +707,7 @@ static auto CollectAssemblyResources(const FileSystem& resources, string_view ta
 static void AppendExistingAssemblyPath(vector<string>& paths, const std::filesystem::path& dir);
 static auto BuildAssemblySearchPath(const std::filesystem::path& lib_dir) -> string;
 static void SetEnvironmentVariableDefault(const char* name, const char* value);
-static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir);
+static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir, bool interpreter_only);
 static void AddManagedAssemblyCacheByte(uint64_t& hash, uint8_t byte) noexcept;
 static auto MakeManagedAssemblyCacheKey(const vector<ManagedAssemblyResource>& assembly_resources) noexcept -> string;
 static auto IsSameManagedAssemblyCacheFile(const std::filesystem::path& disk_path, const_span<uint8_t> assembly_data) -> bool;
@@ -8036,7 +8036,7 @@ static auto ManagedMemCalloc(size_t num, size_t size) noexcept -> void*
     return safe_alloc::calloc_raw(num, size).get();
 }
 
-static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir)
+static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir, bool interpreter_only)
 {
     FO_TRACE_ZONE(Script);
 
@@ -8103,6 +8103,8 @@ static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir)
     }
 
 #if FO_WEB
+    ignore_unused(interpreter_only);
+
     // WebAssembly has no JIT, so IL runs through the interpreter, and both halves are needed before the
     // domain exists; both interpreter initialization halves must precede domain creation on WebAssembly
     mono_jit_set_aot_mode(MONO_AOT_MODE_INTERP_ONLY);
@@ -8118,6 +8120,11 @@ static void ConfigureManagedRuntime(const std::filesystem::path& runtime_dir)
     mono_marshal_ilgen_init();
     mono_method_builder_ilgen_init();
     mono_sgen_mono_ilgen_init();
+#else
+    // Mono initializes the interpreter itself here; the JIT stays available for the wrappers around native calls
+    if (interpreter_only) {
+        mono_jit_set_aot_mode(MONO_AOT_MODE_INTERP_ONLY);
+    }
 #endif
 }
 
@@ -8865,7 +8872,11 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
                 // applications retain the side-by-side fallback
                 FO_VERIFY_AND_THROW(runtime_dir.has_value(), "Managed runtime directory not found", fs::path_to_string(std::filesystem::current_path()), platform::get_exe_path().value_or(""));
 
-                ConfigureManagedRuntime(*runtime_dir);
+                // The baker's backend has no settings and always takes the platform's own execution mode
+                nptr<GlobalSettings> settings {GetBackendSettings(this)};
+                bool interpreter_only {settings && settings->ManagedScript.InterpreterOnly};
+
+                ConfigureManagedRuntime(*runtime_dir, interpreter_only);
 
 #if FO_WINDOWS
                 // Catch2 owns the top-level SEH filter while a unit-test session is active

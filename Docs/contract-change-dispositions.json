@@ -22416,6 +22416,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.243-dev, Fixed and Migration.",
       "compatibility": "The migration version advances from 0 0 99 to 0 0 100 because the AddCritter packet layout changed. Old and new endpoints cannot be mixed. CritterAttachments, script signatures and persisted records keep their formats.",
       "owner": "networking"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.281691b941d5cd47",
+      "baseline_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "current_contract_sha256": "1a2e134aa0a8132efb93ec6e1e420a4465aae07dcaf1a16c21485d53f0a59b21",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     }
   ]
 }

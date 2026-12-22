@@ -7,10 +7,14 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"42e25fec8cad0e3f3ed357f30275bcc30e89bd3136b94132355772867b6d3f34"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a8383783b3f5253e7ecc8cf35806e378982bf734bc689abd1078d7971f3e9fc8"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+### Добавлено
+
+- `ManagedScript.InterpreterOnly` выполняет управляемые скрипты интерпретатором Mono на desktop: цену, которую платит цель без JIT, например Web, можно снять native-инструментами. По умолчанию выключено; Web-клиент настройка не меняет, он интерпретирует всегда. См. [Диагностика и debugging](../how-to/scripting/managed-csharp.md#диагностика-и-debugging).
 
 ## Current - 2026-12-22
 
