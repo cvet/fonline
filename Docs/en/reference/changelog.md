@@ -16,6 +16,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- `MapManager::Transfer` to another map or off the map announces travelling riders as detached only after their master has left the view. Riders used to be announced first, so every viewer dismounted them from a master that was still standing on the hex, and the rider was drawn on foot while the scene faded out.
+- `CritterHexView` keeps a rider in the seat of a master that is fading out of the map, unless the rider moves.
+
+### Added
+
+- `Critter::DetachFromCritter(publish)` can leave the announcement to its caller. `RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached` checks the order on the rider's client and on an observer.
+
+### Migration
+
+- No project migration is required. A transfer inside one map keeps its order. No script signature, save, network or package format changed.
+
+## 2026.1.250-dev - 2026-12-22
+
+### Fixed
+
 - Managed scripts of a 32-bit process accept native objects above 2 GB. A generated wrapper converted the 64-bit handle slot with a checked cast to the signed `IntPtr`, so an entity or a native reference allocated in the upper half of a large-address-aware x86 process failed with `OverflowException` in event adapters, script callbacks, method arguments and return values. Generated code now goes through `Native.ReadHandleSlot` and `Native.MakeHandleSlot`, which keep the address bits unsigned. The packed frame layout is the same on every pointer width.
 
 ### Migration
