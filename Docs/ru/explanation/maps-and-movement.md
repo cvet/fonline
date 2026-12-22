@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"118778fb78a3e5c2a6fcbdc3060222eed3c625c9c31f5be8510cd431ad67b7b8"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"713484353297fb83e8743222935cff597b2d614520427dfa535dfe415ac0e16f"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 [Формат карт](../how-to/content/map-format.md) отвечает за разделы `.fomap`, идентичность/владение размещениями, round trip Mapper, зависящий от стороны baking и runtime-материализацию.
@@ -50,7 +50,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 
 `GeometryHelper::GetHexPos`, `MapView::GetHexMapPos` и `Offset` каждого `Field` возвращают **верхний левый** origin с шагами `MAP_HEX_WIDTH` / `MAP_HEX_LINE_HEIGHT`. `HexView::AddSprite` размещает critter/item в origin `+ {MAP_HEX_WIDTH/2, MAP_HEX_HEIGHT/2}`; `MapView::GetHexScreenPos` возвращает этот визуальный центр (ступни critter).
 
-При совмещении center offset с `GetHexMapPos` учитывайте этот сдвиг на половину hex. `GetHexAtScreen` вычитает его перед `GetHexPosCoord`, выбирая ближайший визуальный центр и возвращая center offset в допустимом диапазоне без clamping. `UpdateTransparentEgg` и critter-вариант `SetTransparentEgg` прибавляют/вычитают тот же сдвиг. `GetHexScreenPos(hex) + offset` проецирует позицию напрямую без дополнительной поправки.
+При совмещении center offset с `GetHexMapPos` учитывайте этот сдвиг на половину hex. `GetHexAtScreen` вычитает его перед `GetHexPosCoord`, выбирая ближайший визуальный центр и возвращая center offset в допустимом диапазоне без clamping. `UpdateTransparentEgg` и critter-вариант `SetTransparentEgg` прибавляют/вычитают тот же сдвиг. `GetHexScreenPos(hex) + offset` проецирует позицию напрямую без дополнительной поправки. `MapView::InstantScrollTo` и `MapView::ScrollToHex` ставят этот визуальный центр в середину вида, причём вторая прибавляет переданный center offset.
 
 ## Режимы геометрии
 

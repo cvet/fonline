@@ -1,5 +1,26 @@
 # Documentation Verification Report
 
+## 2026-12-22 - Integrate client workers with master 247
+
+Merge the unpublished client worker commit `3af61502c4` with published master
+`5469504a5f1f513cad441760cbfeba78654034b1` (`2026.1.247-dev`), whose single
+incoming commit moves map scrolling and zooming to eased steps and splits the unit
+test runner into shards. `RunTestExecutable.cmake` keeps master's shards together
+with the branch's check that every run ends with a Catch2 summary of success. The
+branch's `Current` changelog entry stays on top, master's entry becomes
+`2026.1.247-dev` with its body unchanged, the next version is `2026.1.248-dev` and
+the native inventory has 2673 symbols. `MapView::Process` is reviewed in the
+exception-safety baseline after the merge.
+
+Description translations are 5618/5618 current. Documentation preparation and
+validation pass with 484 Markdown entries. The contract comparison against master
+passes 21 changes across 17 domains with 3 exact dispositions and none missing.
+The exception-safety audit covers 8658 functions with 0 errors and 13 warnings.
+The Windows `LF_UnitTests` run in eight shards on a machine loaded by other builds
+covers 1350 test cases with 4 skips. Three of them missed a wall-clock limit there
+(the database panic watchdog, the UDP ping timeout and the scroll distance of long
+frames) and pass on a repeated run.
+
 ## 2026-12-22 - Direct sprite geometry and worker-side resource reads
 
 Audit the work on top of the integration `ece9f4dc603c9f946350b8df3710f9bd283cb843`.

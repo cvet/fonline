@@ -228,7 +228,6 @@ public:
     void SetScreenSize(isize32 size);
     auto ScreenToMapPos(ipos32 screen_pos) const -> ipos32;
     auto MapToScreenPos(ipos32 map_pos) const -> ipos32;
-    auto GetCenterRawHex() const -> ipos32;
     auto ConvertToScreenRawHex(ipos32 center_raw_hex) const -> ipos32;
     auto GetHexMapPos(mpos hex) const -> ipos32;
     auto GetMapDepthOriginY() const -> int32_t;
@@ -337,8 +336,8 @@ private:
         bool Valid {};
     };
 
-    void ProcessScroll(timespan elapsed);
-    void ProcessZoom(timespan elapsed);
+    void ProcessScroll(timespan step_dt, int32_t steps);
+    void ProcessZoom(timespan step_dt, int32_t steps);
     void RefreshMinZoom();
 
     auto AddCritterInternal(ptr<CritterHexView> cr) -> ptr<CritterHexView>;
@@ -369,6 +368,7 @@ private:
     void HideHex(const ViewField& vf);
 
     auto GetViewSize() const -> isize32;
+    auto GetScrollToHexCenter(mpos hex, ipos32 hex_offset) const -> fpos32;
     auto CalculateMapRenderTargetSize() const noexcept -> isize32;
     void InitView();
 

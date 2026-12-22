@@ -23808,6 +23808,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-22, Added and Migration.",
       "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 100 is unchanged. Engine binaries, generated metadata and baked resources update together.",
       "owner": "client-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.0f096c1d33aab03f",
+      "baseline_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "current_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows from 2661 to 2662 symbols with the client and mapper method Game.DrawMountedCritter3d, which draws a mount and its rider in one preview. SymbolCount and InventorySha256 are updated for owner review; the existing symbols keep their identities.",
+      "migration": "Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing calls to Game.DrawCritter3d need no change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.246-dev, Added and Migration.",
+      "compatibility": "The addition enters the generated compatibility version, so clients, servers and resources must come from one build. Script signatures, network messages, saved data and package formats keep their meaning.",
+      "owner": "runtime-rendering"
     }
   ]
 }
