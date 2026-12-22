@@ -381,6 +381,7 @@ class ManagedDataAccessor;
 struct ManagedNativeValue;
 struct ManagedEventSubscription;
 struct ManagedAbiEventRuntime;
+struct ManagedCallTexts;
 struct ManagedAssemblyResource;
 struct ManagedWrapperClassEntry;
 struct ManagedDynamicFieldAccessors;
@@ -567,6 +568,7 @@ static auto NativeAddPropertySetterWithProperty(void* backend_ptr, MonoString* o
 static auto NativeAddPropertyDeferredSetter(void* backend_ptr, MonoString* owner_type, MonoString* property_name, MonoObject* setter) noexcept -> MonoString*;
 static auto NativeCallMethodBoxed(void* backend_ptr, int32_t method_id, void* entity_ptr, MonoArray* args, MonoString** error) noexcept -> MonoObject*;
 static auto NativeCallMethodIndexed(void* backend_ptr, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size) noexcept -> MonoString*;
+static auto NativeCallMethodTexts(void* backend_ptr, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size, ManagedCallTexts* texts) noexcept -> MonoString*;
 static auto NativeBindAbi(void* backend_ptr, uint64_t hash, int32_t method_count, int32_t event_count, int32_t setting_count, int32_t inner_count) noexcept -> MonoString*;
 static auto NativeInvokeScriptFuncStatus(void* backend_ptr, MonoString* func_name, MonoArray* args, MonoString** error) noexcept -> int32_t;
 static auto NativeRegisterGlobalScriptFunc(void* backend_ptr, MonoString* full_name, MonoString* attr_name, MonoArray* param_type_names, MonoString* ret_type_name, MonoObject* handler) noexcept -> MonoString*;
@@ -1031,12 +1033,20 @@ struct ManagedEventSubscription
     ManagedGcHandleOwner Handler {};
 };
 
+// Mirrors FOnline.NativeCallTexts, which holds the strings of a call on the managed stack beside its frame
+struct ManagedCallTexts
+{
+    array<MonoString*, MANAGED_ABI_MAX_TEXT_ARGS> Args {};
+    MonoString* Result {};
+};
+
 struct ManagedAbiMethodRuntime
 {
     nptr<const MethodDesc> Method {};
     string Owner {};
     bool IsRefType {};
     bool UsesScalarFrame {};
+    bool UsesTexts {};
     vector<ManagedAbiSlot> Args {};
     ManagedAbiSlot Ret {};
     uint16_t FrameSize {};
@@ -1336,8 +1346,7 @@ static auto GetTargetName(EngineSideKind side) -> string_view
 
 static auto GetBackendSettings(ptr<ManagedScriptBackend> backend) -> nptr<GlobalSettings>
 {
-    nptr<EngineMetadata> meta {backend->GetMetadata()};
-    nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+    nptr<BaseEngine> engine {backend->GetEngine()};
 
     if (engine) {
         return engine->Settings;
@@ -1376,6 +1385,12 @@ static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend,
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback)
 {
     FO_TRACE_ZONE(Script);
+
+    // In a browser every clock read leaves the module, so a disabled report spares both of them
+    if (engine->Settings->ManagedScript.OverrunReportTime == 0) {
+        (void)engine->RunScriptContext(callback);
+        return;
+    }
 
     time_meter run_time {};
     timespan lock_wait_duration {engine->RunScriptContext(callback)};
@@ -2142,7 +2157,7 @@ static auto NativeRunScriptContinuation(void* backend_ptr, MonoObject* continuat
 {
     try {
         auto backend {ResolveBoundBackend(backend_ptr)};
-        auto engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+        auto engine {backend->GetEngine()};
         FO_VERIFY_AND_THROW(engine, "Managed continuation requires an engine context");
         FO_VERIFY_AND_THROW(continuation != nullptr, "Managed continuation is null");
 
@@ -2938,7 +2953,7 @@ static auto NativeProbeCallbackTransport(void* backend_ptr, MonoObject* handler,
             plan.Layout = BuildManagedAbiCallbackLayout(plan.Ret, plan.Args);
             FO_VERIFY_AND_THROW(plan.Layout.Supported && plan.Layout.FrameSize == frame.size(), "Managed probe layout does not match its frame");
             plan.Adapter = adapter;
-            plan.Engine = meta.dyn_cast<BaseEngine>();
+            plan.Engine = backend->GetEngine();
 
             uint32_t handler_handle {NewManagedGcHandle(handler, false)};
             FO_VERIFY_AND_THROW(handler_handle != 0, "Can't root Managed probe handler");
@@ -2961,8 +2976,7 @@ static auto NativeProbeCallbackTransport(void* backend_ptr, MonoObject* handler,
         }
         else if (callback_mode >= ManagedProbeCallbackMode::SyncContextOnly && callback_mode <= ManagedProbeCallbackMode::OverrunReportOnly) {
             // One piece of the dispatch scaffolding alone, with no managed call inside
-            nptr<EngineMetadata> meta {backend->GetMetadata()};
-            nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+            nptr<BaseEngine> engine {backend->GetEngine()};
             FO_VERIFY_AND_THROW(engine, "Managed probe requires an engine context");
             MonoDomain* domain {GetDomainOrThrow(backend->GetDomain())};
             function<MonoObject*()> get_entry {[handler] { return handler; }};
@@ -3721,10 +3735,11 @@ static auto NativeFireEventIndexed(void* backend_ptr, int32_t event_id, void* en
         size_t call_args_count {entry.Args.size() + first_event_arg};
         FO_VERIFY_AND_THROW(call_args_count <= MAX_CALL_ARGS, "Managed event argument count exceeds bridge limit", entry.Owner, entry.Name, call_args_count);
 
-        array<void*, MAX_CALL_ARGS> args_data {};
+        small_vector<ptr<void>, MAX_CALL_ARGS> args_ptrs {};
+        args_ptrs.reserve(call_args_count);
 
         if (!entry.IsGlobal) {
-            args_data[0] = make_ptr(&self_entity).void_cast();
+            args_ptrs.emplace_back(make_ptr(&self_entity).void_cast());
         }
 
         ManagedAbiNativeFrame native_frame {BuildManagedAbiNativeFrame({static_cast<uint8_t*>(frame), entry.FrameSize}, entry.Args)};
@@ -3735,14 +3750,7 @@ static auto NativeFireEventIndexed(void* backend_ptr, int32_t event_id, void* en
 
             // A handle slot holds the pointer itself, so the slot is the Entity* / ref pointer storage the call reads
             ValidateManagedFrameHandle(slot, entry.Event->Args[i], arg_data.reinterpret_as<const uint8_t>().get(), entry.Owner, entry.Name);
-            args_data[i + first_event_arg] = arg_data.get();
-        }
-
-        small_vector<ptr<void>, MAX_CALL_ARGS> args_ptrs {};
-        args_ptrs.reserve(call_args_count);
-
-        for (size_t arg_idx {0}; arg_idx < call_args_count; arg_idx++) {
-            args_ptrs.emplace_back(args_data[arg_idx]);
+            args_ptrs.emplace_back(arg_data);
         }
 
         FuncCallData call {.Accessor = &MANAGED_DATA_ACCESSOR};
@@ -3788,6 +3796,12 @@ static auto NativeGetPropertyImpl(void* backend_ptr, void* entity_ptr, int32_t p
     }
 
     PropertyRawData prop_data {GetPropertyRawData(entity, prop)};
+
+    // The generated accessor creates an empty collection itself, which spares a call back into managed code
+    if ((prop->IsArray() || prop->IsDict()) && prop_data.GetSize() == 0) {
+        return nullptr;
+    }
+
     return BoxPropertyValue(backend, prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 }
 
@@ -3944,7 +3958,7 @@ static void NativeSetPropertyGetterImpl(void* backend_ptr, MonoString* owner_typ
     }
 
     prop->SetGetter([backend, getter_handle, prop, owner_type_name, adapt](nptr<Entity> entity, ptr<const Property>) -> PropertyRawData FO_DEFERRED {
-        nptr<BaseEngine> engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+        nptr<BaseEngine> engine {backend->GetEngine()};
         FO_VERIFY_AND_THROW(engine, "Managed property getter requires an engine context");
 
         PropertyRawData prop_data {};
@@ -4016,7 +4030,7 @@ static void NativeAddPropertySetterImpl(void* backend_ptr, MonoString* owner_typ
     }
 
     prop->AddSetter([backend, setter_handle, prop, owner_type_name, adapt](nptr<Entity> entity, ptr<const Property>, PropertyRawData& prop_data) FO_DEFERRED {
-        nptr<BaseEngine> engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+        nptr<BaseEngine> engine {backend->GetEngine()};
         FO_VERIFY_AND_THROW(engine, "Managed property setter requires an engine context");
 
         RunManagedScriptEntry(
@@ -4087,7 +4101,7 @@ static auto NativeRegisterPropertyMigrator(void* backend_ptr, MonoString* owner_
         release_on_error.release();
 
         prop->SetMigrator([backend, prop = prop.as_ptr(), registrar = registrar.as_ptr(), handle](const AnyData::Value& value, const AnyData::Document& document) -> optional<AnyData::Value> FO_DEFERRED {
-            auto engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+            auto engine {backend->GetEngine()};
             FO_VERIFY_AND_THROW(engine, "Property migration requires an engine context");
 
             optional<AnyData::Value> migrated {};
@@ -4144,7 +4158,7 @@ static auto NativeRegisterProtoMigrator(void* backend_ptr, MonoString* owner_typ
         release_on_error.release();
 
         meta->BindProtoMigrator(owner_type_id, source, [backend, registrar = registrar.as_ptr(), handle](hstring value, const AnyData::Document& document) -> optional<hstring> FO_DEFERRED {
-            auto engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+            auto engine {backend->GetEngine()};
             FO_VERIFY_AND_THROW(engine, "Prototype migration requires an engine context");
 
             optional<hstring> migrated {};
@@ -4280,7 +4294,7 @@ static void NativeAddPropertySetterWithPropertyImpl(void* backend_ptr, MonoStrin
     release_setter_handle_on_error.release();
 
     prop->AddSetter([backend, setter_handle, prop, owner_type_name](nptr<Entity> entity, ptr<const Property>, PropertyRawData& prop_data) FO_DEFERRED {
-        nptr<BaseEngine> engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+        nptr<BaseEngine> engine {backend->GetEngine()};
         FO_VERIFY_AND_THROW(engine, "Managed property setter requires an engine context");
 
         RunManagedScriptEntry(
@@ -4340,7 +4354,7 @@ static void NativeAddPropertyDeferredSetterImpl(void* backend_ptr, MonoString* o
     // Reaction-only post-set callback: the managed delegate receives just the entity and runs after the value is
     // written
     prop->AddPostSetter([backend, setter_handle, prop, owner_type_name](nptr<Entity> entity, ptr<const Property>) FO_DEFERRED {
-        nptr<BaseEngine> engine {backend->GetMetadata().dyn_cast<BaseEngine>()};
+        nptr<BaseEngine> engine {backend->GetEngine()};
         FO_VERIFY_AND_THROW(engine, "Managed deferred property setter requires an engine context");
 
         RunManagedScriptEntry(
@@ -4589,61 +4603,94 @@ static auto NativeCallMethodBoxed(void* backend_ptr, int32_t method_id, void* en
     }
 }
 
+// Dispatches a call whose fixed values arrive in a packed frame; strings, when the signature has any, come in `texts`
+static void CallMethodThroughFrame(ptr<ManagedScriptBackend> backend, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size, nptr<ManagedCallTexts> texts)
+{
+    const ManagedAbiMethodRuntime& entry {ResolveAbiMethod(backend, method_id, true)};
+    FO_VERIFY_AND_THROW(entry.UsesScalarFrame, "Managed method does not use a scalar frame", entry.Owner, method_id);
+    FO_VERIFY_AND_THROW(entry.UsesTexts == !!texts, "Managed method text storage does not match its signature", entry.Owner, method_id);
+    FO_VERIFY_AND_THROW(frame != nullptr, "Managed scalar method frame is null", entry.Owner, method_id);
+    FO_VERIFY_AND_THROW(frame_size == numeric_cast<int32_t>(entry.FrameSize), "Managed scalar method frame size mismatch", entry.Owner, method_id, frame_size, entry.FrameSize);
+
+    nptr<const MethodDesc> method {entry.Method};
+    FO_VERIFY_AND_THROW(method, "Managed ABI method pointer is null", entry.Owner, method_id);
+
+    bool is_ref_type_method {entry.IsRefType};
+    bool is_ref_type_factory {is_ref_type_method && method->Name == "__Factory"};
+    auto entity {!is_ref_type_method ? nptr<Entity> {ResolveCoveredEntity(backend, entity_ptr)} : nptr<Entity> {}};
+    Entity* self_entity {entity.get_no_const()};
+    void* self_ref {entity_ptr};
+    size_t call_args_count {method->Args.size() + (is_ref_type_factory ? size_t {0} : size_t {1})};
+    FO_VERIFY_AND_THROW(call_args_count <= MAX_CALL_ARGS, "Managed method argument count exceeds bridge limit", entry.Owner, method->Name);
+    small_vector<ptr<void>, MAX_CALL_ARGS> args_ptrs {};
+    args_ptrs.reserve(call_args_count);
+
+    if (is_ref_type_method && !is_ref_type_factory && self_ref == nullptr) {
+        throw ScriptSystemException("Managed ref type target is null", entry.Owner, method->Name);
+    }
+
+    if (!is_ref_type_factory) {
+        args_ptrs.emplace_back(is_ref_type_method ? make_ptr(&self_ref).void_cast() : make_ptr(&self_entity).void_cast());
+    }
+
+    ManagedAbiNativeFrame native_frame {BuildManagedAbiNativeFrame({static_cast<uint8_t*>(frame), entry.FrameSize}, entry.Args, entry.Ret)};
+    small_vector<string, MANAGED_ABI_MAX_TEXT_ARGS + 1> native_texts {};
+    size_t text_index {0};
+
+    if (texts) {
+        native_texts.resize(MANAGED_ABI_MAX_TEXT_ARGS + 1);
+    }
+
+    for (size_t i {0}; i < method->Args.size(); i++) {
+        if (entry.Args[i].Kind == ManagedAbiValueKind::Text) {
+            native_texts[text_index] = ToStringAndFree(texts->Args[text_index]);
+            args_ptrs.emplace_back(&native_texts[text_index]);
+            text_index++;
+            continue;
+        }
+
+        ptr<void> arg_data {GetManagedAbiNativeFrameArg(native_frame, i)};
+
+        // A handle slot holds the pointer itself, so the slot is the Entity* / ref pointer storage the call reads
+        ValidateManagedFrameHandle(entry.Args[i], method->Args[i], arg_data.reinterpret_as<const uint8_t>().get(), entry.Owner, method->Name);
+        args_ptrs.emplace_back(arg_data);
+    }
+
+    FuncCallData call {.Accessor = &MANAGED_DATA_ACCESSOR};
+    call.ArgsData = const_span<ptr<void>> {args_ptrs.data(), args_ptrs.size()};
+
+    if (entry.Ret.Kind == ManagedAbiValueKind::Text) {
+        call.RetData = &native_texts.back();
+    }
+    else if (IsTypeDefined(method->Ret)) {
+        call.RetData = GetManagedAbiNativeFrameResult(native_frame);
+    }
+
+    method->Call(call);
+    CopyBackManagedAbiNativeFrame(native_frame);
+
+    if (entry.Ret.Kind == ManagedAbiValueKind::Text) {
+        const string& text {native_texts.back()};
+        texts->Result = mono_string_new_len(GetDomainOrThrow(backend->GetDomain()), text.data(), numeric_cast<uint32_t>(text.size()));
+    }
+}
+
 static auto NativeCallMethodIndexed(void* backend_ptr, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size) noexcept -> MonoString*
 {
     try {
-        auto backend {ResolveBoundBackend(backend_ptr)};
-        const ManagedAbiMethodRuntime& entry {ResolveAbiMethod(backend, method_id, true)};
-        FO_VERIFY_AND_THROW(entry.UsesScalarFrame, "Managed method does not use a scalar frame", entry.Owner, method_id);
-        FO_VERIFY_AND_THROW(frame != nullptr, "Managed scalar method frame is null", entry.Owner, method_id);
-        FO_VERIFY_AND_THROW(frame_size == numeric_cast<int32_t>(entry.FrameSize), "Managed scalar method frame size mismatch", entry.Owner, method_id, frame_size, entry.FrameSize);
+        CallMethodThroughFrame(ResolveBoundBackend(backend_ptr), method_id, entity_ptr, frame, frame_size, nullptr);
+        return nullptr;
+    }
+    catch (const std::exception& ex) {
+        return MakeManagedNativeError(ex);
+    }
+}
 
-        nptr<const MethodDesc> method {entry.Method};
-        FO_VERIFY_AND_THROW(method, "Managed ABI method pointer is null", entry.Owner, method_id);
-
-        bool is_ref_type_method {entry.IsRefType};
-        bool is_ref_type_factory {is_ref_type_method && method->Name == "__Factory"};
-        auto entity {!is_ref_type_method ? nptr<Entity> {ResolveCoveredEntity(backend, entity_ptr)} : nptr<Entity> {}};
-        Entity* self_entity {entity.get_no_const()};
-        void* self_ref {entity_ptr};
-        size_t first_method_arg {is_ref_type_factory ? size_t {0} : size_t {1}};
-        array<void*, MAX_CALL_ARGS> args_data {};
-
-        if (!is_ref_type_factory) {
-            args_data[0] = is_ref_type_method ? &self_ref : make_ptr(&self_entity).void_cast();
-        }
-
-        if (is_ref_type_method && !is_ref_type_factory && self_ref == nullptr) {
-            throw ScriptSystemException("Managed ref type target is null", entry.Owner, method->Name);
-        }
-
-        FO_VERIFY_AND_THROW(method->Args.size() + first_method_arg <= MAX_CALL_ARGS, "Managed method argument count exceeds bridge limit", entry.Owner, method->Name);
-        ManagedAbiNativeFrame native_frame {BuildManagedAbiNativeFrame({static_cast<uint8_t*>(frame), entry.FrameSize}, entry.Args, entry.Ret)};
-
-        for (size_t i {0}; i < method->Args.size(); i++) {
-            ptr<void> arg_data {GetManagedAbiNativeFrameArg(native_frame, i)};
-
-            // A handle slot holds the pointer itself, so the slot is the Entity* / ref pointer storage the call reads
-            ValidateManagedFrameHandle(entry.Args[i], method->Args[i], arg_data.reinterpret_as<const uint8_t>().get(), entry.Owner, method->Name);
-            args_data[i + first_method_arg] = arg_data.get();
-        }
-
-        small_vector<ptr<void>, MAX_CALL_ARGS> args_ptrs {};
-        args_ptrs.reserve(method->Args.size() + first_method_arg);
-
-        for (size_t arg_idx {0}; arg_idx < method->Args.size() + first_method_arg; arg_idx++) {
-            args_ptrs.emplace_back(args_data[arg_idx]);
-        }
-
-        FuncCallData call {.Accessor = &MANAGED_DATA_ACCESSOR};
-        call.ArgsData = const_span<ptr<void>> {args_ptrs.data(), args_ptrs.size()};
-
-        if (IsTypeDefined(method->Ret)) {
-            call.RetData = GetManagedAbiNativeFrameResult(native_frame);
-        }
-
-        method->Call(call);
-        CopyBackManagedAbiNativeFrame(native_frame);
+static auto NativeCallMethodTexts(void* backend_ptr, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size, ManagedCallTexts* texts) noexcept -> MonoString*
+{
+    try {
+        FO_VERIFY_AND_THROW(texts != nullptr, "Managed method text storage is null", method_id);
+        CallMethodThroughFrame(ResolveBoundBackend(backend_ptr), method_id, entity_ptr, frame, frame_size, texts);
         return nullptr;
     }
     catch (const std::exception& ex) {
@@ -4979,7 +5026,7 @@ static void NativeRegisterRemoteCallHandlerImpl(void* backend_ptr, MonoString* n
         throw ScriptSystemException("Null Managed remote call handler", name);
     }
 
-    nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+    nptr<BaseEngine> engine {backend->GetEngine()};
 
     if (!engine) {
         return;
@@ -5188,7 +5235,7 @@ static void NativeSendRemoteCallImpl(void* backend_ptr, MonoObject* caller, Mono
 
     string name {ToStringAndFree(name_str)};
 
-    nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+    nptr<BaseEngine> engine {backend->GetEngine()};
 
     if (!engine) {
         throw ScriptSystemException("Managed remote call send without a game engine", name);
@@ -5233,7 +5280,7 @@ static void NativeLoopbackRemoteCallImpl(void* backend_ptr, MonoObject* caller, 
 
     string name {ToStringAndFree(name_str)};
 
-    nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+    nptr<BaseEngine> engine {backend->GetEngine()};
 
     if (!engine) {
         throw ScriptSystemException("Managed remote call loopback without a game engine", name);
@@ -5318,6 +5365,7 @@ static void RegisterInternalCalls()
     AddInternalCall("FOnline.Native::BindAbiInternal", NativeBindAbi);
     AddInternalCall("FOnline.Native::CallMethodBoxedInternal", NativeCallMethodBoxed);
     AddInternalCall("FOnline.Native::CallMethodIndexedInternal", NativeCallMethodIndexed);
+    AddInternalCall("FOnline.Native::CallMethodTextsInternal", NativeCallMethodTexts);
     AddInternalCall("FOnline.Native::InvokeScriptFuncStatusInternal", NativeInvokeScriptFuncStatus);
     AddInternalCall("FOnline.Native::GetProtoEntityInternal", NativeGetProtoEntity);
     AddInternalCall("FOnline.Native::CheckProtoEntityInternal", NativeCheckProtoEntity);
@@ -5457,7 +5505,7 @@ static auto MakeManagedCallbackPlan(ptr<ManagedScriptBackend> backend, const Com
     plan->Ret = ret;
     plan->Args = std::move(args);
     plan->Layout = BuildManagedAbiCallbackLayout(plan->Ret, plan->Args);
-    plan->Engine = backend->GetMetadata().dyn_cast<BaseEngine>();
+    plan->Engine = backend->GetEngine();
 
     MonoMethod* invoke {mono_get_delegate_invoke(mono_object_get_class(handler))};
     FO_VERIFY_AND_THROW(invoke != nullptr, "Managed callback delegate has no Invoke method");
@@ -5940,8 +5988,7 @@ static void WriteBackManagedEventArg(ptr<ManagedScriptBackend> backend, const Co
 
 static auto DispatchManagedEvent(shared_ptr<ManagedEventSubscription> subscription, FuncCallData& call) -> Entity::EventResult
 {
-    nptr<EngineMetadata> meta {subscription->Backend->GetMetadata()};
-    nptr<BaseEngine> engine {meta.dyn_cast<BaseEngine>()};
+    nptr<BaseEngine> engine {subscription->Backend->GetEngine()};
     FO_VERIFY_AND_THROW(engine, "Managed event dispatch requires an engine context");
 
     Entity::EventResult result {Entity::EventResult::ContinueChain};
@@ -8474,14 +8521,36 @@ static auto ToStringAndFree(MonoString* text) -> string
         return {};
     }
 
-    char* text_utf8 {mono_string_to_utf8(text)};
+    const_span<mono_unichar2> chars {mono_string_chars(text), static_cast<size_t>(mono_string_length(text))};
+    bool needs_runtime {std::ranges::any_of(chars, [](mono_unichar2 ch) { return ch == 0 || (ch >= 0xD800 && ch <= 0xDFFF); })};
 
-    if (text_utf8 == nullptr) {
-        return {};
+    // Surrogates and embedded zeros keep the runtime's rules; any other text is spared its temporary buffer
+    if (needs_runtime) {
+        char* text_utf8 {mono_string_to_utf8(text)};
+
+        if (text_utf8 == nullptr) {
+            return {};
+        }
+
+        string result {text_utf8};
+        mono_free(text_utf8);
+        return result;
     }
 
-    string result {text_utf8};
-    mono_free(text_utf8);
+    string result {};
+    result.reserve(chars.size());
+
+    for (mono_unichar2 ch : chars) {
+        if (ch < 0x80) {
+            result.push_back(static_cast<char>(ch));
+        }
+        else {
+            char encoded[4] {};
+            size_t encoded_size {utf8::encode(ch, encoded)};
+            result.append(encoded, encoded_size);
+        }
+    }
+
     return result;
 }
 
@@ -8885,6 +8954,9 @@ void ManagedScriptBackend::RegisterMetadata(ptr<EngineMetadata> meta)
     // The embedding engine is both metadata and script system, so take the script system here to register managed
     // global funcs into the cross-backend func map
     _scriptSys = meta.dyn_cast<ScriptSystem>();
+    // Every global call and script entry asks for these two, and a cast across the engine's bases is slow
+    _engine = meta.dyn_cast<BaseEngine>();
+    _globalEntity = meta.dyn_cast<Entity>();
     BuildAbiTables();
 }
 
@@ -8908,6 +8980,7 @@ void ManagedScriptBackend::BuildAbiTables()
         runtime.Owner = entry.Owner;
         runtime.IsRefType = entry.IsRefType;
         runtime.UsesScalarFrame = entry.UsesScalarFrame;
+        runtime.UsesTexts = entry.UsesTexts;
         runtime.Args = entry.Args;
         runtime.Ret = entry.Ret;
         runtime.FrameSize = entry.FrameSize;
@@ -8990,11 +9063,6 @@ void ManagedScriptBackend::AcquireEntityReference(ptr<const Entity> entity) noex
 void ManagedScriptBackend::ReleaseEntityReference(ptr<const Entity> entity) noexcept
 {
     _entityRefs.Release(entity);
-}
-
-auto ManagedScriptBackend::GetGlobalEntity() const noexcept -> nptr<Entity>
-{
-    return GetMetadata().dyn_cast<Entity>();
 }
 
 void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_view assembly_cache_dir, string_view bake_output_dir)

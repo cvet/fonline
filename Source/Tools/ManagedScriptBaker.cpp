@@ -593,6 +593,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                     }
 
                     out << "\n";
+                    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
                     out << CS_INDENT << "public static bool operator ==(" << struct_name << " left, " << struct_name << " right)\n";
                     out << CS_INDENT << "{\n";
                     out << CS_INDENT << "    return " << eq_expr << ";\n";
@@ -3575,11 +3576,13 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    return _entityPtrValue.GetHashCode();\n";
     out << CS_INDENT << "}\n\n";
-    out << CS_INDENT << "// Scripts compare entities on every step, so both operators compare the pointers in place\n";
+    out << CS_INDENT << "// Scripts compare entities on every step, so both operators compare the pointers in place and are inlined\n";
+    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
     out << CS_INDENT << "public static bool operator ==(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    return object.ReferenceEquals(left, right) || (left is not null && right is not null && left._entityPtrValue == right._entityPtrValue);\n";
     out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
     out << CS_INDENT << "public static bool operator !=(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    return !object.ReferenceEquals(left, right) && (left is null || right is null || left._entityPtrValue != right._entityPtrValue);\n";
@@ -3822,11 +3825,23 @@ static void AppendIndexedMethodCall(ostringstream& out, string_view indent, cons
     vector<string> arg_names {MakeCsArgumentNames(args)};
     out << indent << "global::FOnline.ScalarCallFrame __frame = default;\n";
 
+    if (method.UsesTexts) {
+        out << indent << "global::FOnline.NativeCallTexts __texts = default;\n";
+    }
+
+    size_t text_index {0};
+
     for (size_t i {0}; i < args.size(); i++) {
+        if (method.Args[i].Kind == ManagedAbiValueKind::Text) {
+            out << indent << "__texts.Arg" << text_index << " = " << arg_names[i] << ";\n";
+            text_index++;
+            continue;
+        }
+
         out << indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << method.Args[i].Offset << "], " << MakeCsFrameValueExpression(method.Args[i], args[i].Type, arg_names[i]) << ");\n";
     }
 
-    out << indent << "global::FOnline.Native.CallMethodIndexed(" << method.Id << ", " << entity_ptr << ", ref __frame[0], " << method.FrameSize << ");\n";
+    out << indent << "global::FOnline.Native." << (method.UsesTexts ? "CallMethodTexts(" : "CallMethodIndexed(") << method.Id << ", " << entity_ptr << ", ref __frame[0], " << method.FrameSize << (method.UsesTexts ? ", ref __texts" : "") << ");\n";
 
     if (keep_receiver) {
         out << indent << "global::System.GC.KeepAlive(this);\n";
@@ -3847,7 +3862,10 @@ static void AppendIndexedMethodCall(ostringstream& out, string_view indent, cons
         out << indent << arg_names[i] << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << MakeCsTypeName(args[i].Type) << ">(ref __frame[" << method.Args[i].Offset << "]);\n";
     }
 
-    if (method.Ret.Kind == ManagedAbiValueKind::Handle) {
+    if (method.Ret.Kind == ManagedAbiValueKind::Text) {
+        out << indent << "return __texts.Result;\n";
+    }
+    else if (method.Ret.Kind == ManagedAbiValueKind::Handle) {
         // The wrapper takes a reference of its own, so a reference the export handed over is given back after it
         string_view wrap {method.Ret.Nullable ? "WrapEntity" : "WrapEntityNotNull"};
         out << indent << "global::System.IntPtr __handle = (global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref __frame[" << method.ResultOffset << "]);\n";
@@ -4011,6 +4029,9 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
     }
     else if (use_array_bridge) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyList<" << MakeCsTypeName(base_type) << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
+    }
+    else if (prop->IsArray() || prop->IsDict()) {
+        out << CS_INDENT << "        " << result_prefix << "(" << type_name << "?)global::FOnline.Native.GetPropertyCollection(" << entity_ptr << ", " << prop->GetRegIndex() << ") ?? new " << type_name << "();\n";
     }
     else {
         out << CS_INDENT << "        " << result_prefix << "(" << decl_type << ")global::FOnline.Native.GetProperty(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
@@ -4458,8 +4479,16 @@ static void AppendMethodProperties(ostringstream& out, const vector<MethodDesc>&
             if (setter_abi->UsesScalarFrame) {
                 FO_VERIFY_AND_THROW(!setter_abi->Args.empty(), "Managed scalar setter has no argument slot", owner_type_name, setter->Name);
                 out << body_indent << "global::FOnline.ScalarCallFrame __frame = default;\n";
-                out << body_indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << setter_abi->Args[0].Offset << "], " << MakeCsFrameValueExpression(setter_abi->Args[0], setter->Args.front().Type, "value") << ");\n";
-                out << body_indent << "global::FOnline.Native.CallMethodIndexed(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ");\n";
+
+                if (setter_abi->UsesTexts) {
+                    out << body_indent << "global::FOnline.NativeCallTexts __texts = default;\n";
+                    out << body_indent << "__texts.Arg0 = value;\n";
+                    out << body_indent << "global::FOnline.Native.CallMethodTexts(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ", ref __texts);\n";
+                }
+                else {
+                    out << body_indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << setter_abi->Args[0].Offset << "], " << MakeCsFrameValueExpression(setter_abi->Args[0], setter->Args.front().Type, "value") << ");\n";
+                    out << body_indent << "global::FOnline.Native.CallMethodIndexed(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ");\n";
+                }
 
                 if (!is_static) {
                     out << body_indent << "global::System.GC.KeepAlive(this);\n";

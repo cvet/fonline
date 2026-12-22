@@ -467,6 +467,22 @@ public static class ManagedRuntimeProbe
     [CallableFromNative]
     internal static string EchoString(string value) => value;
 
+    // Engine methods with strings beside their packed frame: a string argument with a by-ref number, a string result
+    [CallableFromNative]
+    internal static string ProbeTextCalls(string text)
+    {
+        string result = "";
+
+        while (text.Length != 0) {
+            int length = 0;
+            uint symbol = Game.DecodeUtf8(text, ref length);
+            result += Game.EncodeUtf8(symbol) + ":" + length + " ";
+            text = text.Substring(symbol > 0xFFFF ? 2 : 1);
+        }
+
+        return result;
+    }
+
     [CallableFromNative]
     internal static hstring EchoHash(hstring value) => value;
 

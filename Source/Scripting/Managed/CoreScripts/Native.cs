@@ -30,6 +30,15 @@ internal struct ScalarCallFrame
     private byte Element0;
 }
 
+// Strings of an indexed engine call: tracked references, which the packed frame beside them cannot carry
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeCallTexts
+{
+    public string? Arg0;
+    public string? Arg1;
+    public string Result;
+}
+
 [System.Runtime.CompilerServices.InlineArray(256)]
 internal struct InnerEntityFillFrame
 {
@@ -1541,10 +1550,17 @@ internal static partial class Native
     // The property travels as its registrar index, never as a pair of names
     internal static object GetProperty(IntPtr entityPtr, int propIndex)
     {
+        return GetPropertyCollection(entityPtr, propIndex)!;
+    }
+
+    // Null stands for an empty list or dictionary: the generated accessor creates it, because creating one on the
+    // engine side costs a call back into scripts and most collection properties are empty
+    internal static object? GetPropertyCollection(IntPtr entityPtr, int propIndex)
+    {
         string? error;
         object? value = GetPropertyInternal(BoundBackend, entityPtr, propIndex, out error);
         ThrowNativeError(error);
-        return value!;
+        return value;
     }
 
     [MethodImpl(MethodImplOptions.InternalCall)]
@@ -1616,6 +1632,19 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.InternalCall)]
     private static extern string? CallMethodIndexedInternal(IntPtr backend, int methodId, IntPtr entityPtr,
                                                             ref byte frame, int frameSize);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void CallMethodTexts(int methodId, IntPtr entityPtr, ref byte frame, int frameSize,
+                                         ref NativeCallTexts texts)
+    {
+        ThrowNativeError(
+            CallMethodTextsInternal(BoundBackend, methodId, entityPtr, ref frame, frameSize, ref texts));
+    }
+
+    // Six arguments are the most the interpreter passes to an internal call without a slower generic thunk
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern string? CallMethodTextsInternal(IntPtr backend, int methodId, IntPtr entityPtr,
+                                                          ref byte frame, int frameSize, ref NativeCallTexts texts);
 
     // Mono inlines no method that makes a call unless told to, so the check is inlined and the throw is kept out
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -1228,13 +1228,16 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("global::FOnline.Native.SetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<ucolor>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries") != string::npos);
-    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            Dictionary<hstring, List<hstring>> result = (Dictionary<hstring, List<hstring>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            Dictionary<hstring, List<hstring>> result = (Dictionary<hstring, List<hstring>>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetProperty(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups") != string::npos);
-    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            Dictionary<int, List<string>> result = (Dictionary<int, List<string>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            Dictionary<int, List<string>> result = (Dictionary<int, List<string>>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
+    // An empty collection comes back as null and is created by the accessor
+    CHECK(server_entities.find(") ?? new Dictionary<int, List<string>>();") != string::npos);
+    CHECK(server_entities.find(") ?? new List<any>();") != string::npos);
     // `any` is a type of its own on the script surface, not the string the engine stores it as
     CHECK(server_entities.find("public any ManagedAnyValue\n    {\n        get\n        {\n            any result = (any)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
-    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            List<any> result = (List<any>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            List<any> result = (List<any>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public any GetAsAny<TProp>(TProp prop) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public void SetAsAny<TProp>(TProp prop, any value) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public string ManagedAnyValue") == string::npos);
@@ -1306,11 +1309,13 @@ TEST_CASE("ManagedScriptBaker")
 
     CHECK(server_entities.find("return (uint)__result;") != string::npos);
     CHECK(server_entities.find("public static uint DecodeUtf8(string text, ref int length)") != string::npos);
-    CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            text,\n            length,\n        };") != string::npos);
-    CHECK(server_entities.find("object[] __result = (object[])global::FOnline.Native.CallMethodBoxed(") != string::npos);
+    // A string travels beside the frame, so a call with one boxes nothing
+    CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            text,\n            length,\n        };") == string::npos);
+    CHECK(server_entities.find("__texts.Arg0 = text;\n") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.CallMethodTexts(") != string::npos);
+    CHECK(server_entities.find("return __texts.Result;\n") != string::npos);
     CHECK(server_entities.find("\"DecodeUtf8\"") == string::npos);
-    CHECK(server_entities.find("length = (int)__result[1];") != string::npos);
-    CHECK(server_entities.find("return (uint)__result[0];") != string::npos);
+    CHECK(server_entities.find("length = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<int>(ref __frame[") != string::npos);
     CHECK(server_entities.find("public static void GetHexInterval(mpos fromHex, mpos toHex, ref ipos hexOffset)") != string::npos);
     CHECK(server_entities.find("Unsafe.WriteUnaligned(ref __frame[") != string::npos);
     CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            fromHex,\n            toHex,\n            hexOffset,\n        };") == string::npos);

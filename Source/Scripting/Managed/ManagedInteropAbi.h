@@ -16,6 +16,8 @@ constexpr int32_t MANAGED_ABI_SCALAR_FRAME_CAPACITY {256};
 constexpr size_t MANAGED_ABI_PROPERTY_ADAPTER_STORAGE {32};
 // An entity or native ref-type handle travels as a zero-extended 64-bit slot on every pointer width
 constexpr uint16_t MANAGED_ABI_HANDLE_SLOT_SIZE {8};
+// A string is a tracked reference, so it travels beside the frame and its slot takes no frame bytes
+constexpr size_t MANAGED_ABI_MAX_TEXT_ARGS {2};
 
 enum class ManagedAbiValueKind : uint8_t
 {
@@ -35,6 +37,7 @@ enum class ManagedAbiValueKind : uint8_t
     Struct,
     HashedString,
     Handle,
+    Text,
 };
 
 struct ManagedAbiSlot
@@ -54,10 +57,11 @@ struct ManagedAbiNativeFrame
     ManagedAbiSlot Ret {};
     array<size_t, MAX_CALL_ARGS> ArgOffsets {};
     size_t ResultOffset {};
+    // Only the slots of the call are written, and clearing the whole storage would cost more than the call itself
     union
     {
-        array<uint8_t, MANAGED_ABI_SCALAR_FRAME_CAPACITY + (MAX_CALL_ARGS + 1) * alignof(std::max_align_t)> Storage {};
-        std::max_align_t StorageAlignment;
+        array<uint8_t, MANAGED_ABI_SCALAR_FRAME_CAPACITY + (MAX_CALL_ARGS + 1) * alignof(std::max_align_t)> Storage;
+        std::max_align_t StorageAlignment {};
     };
 };
 
@@ -71,6 +75,7 @@ struct ManagedAbiMethodEntry
     bool IsFactory {};
     bool PassOwnership {};
     bool UsesScalarFrame {};
+    bool UsesTexts {};
     vector<ManagedAbiSlot> Args {};
     ManagedAbiSlot Ret {};
     uint16_t FrameSize {};
@@ -136,6 +141,7 @@ auto ManagedAbiSlotSize(const BaseTypeDesc& type) noexcept -> uint16_t;
 auto ManagedAbiKindFromBaseType(const BaseTypeDesc& type) noexcept -> ManagedAbiValueKind;
 auto ManagedAbiKindFromTypeName(string_view type_name) noexcept -> ManagedAbiValueKind;
 auto IsManagedAbiDynamicRefType(const BaseTypeDesc& type) noexcept -> bool;
+auto IsManagedAbiTextType(const ComplexTypeDesc& type) noexcept -> bool;
 auto IsManagedAbiHandleType(const ComplexTypeDesc& type, bool wrapped) noexcept -> bool;
 auto CollectManagedAbiWrapperClasses(const EngineMetadata& meta) -> vector<string>;
 auto MakeManagedAbiCallbackKey(const ComplexTypeDesc& ret, const_span<ComplexTypeDesc> args) -> string;

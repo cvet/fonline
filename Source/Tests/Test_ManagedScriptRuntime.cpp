@@ -238,6 +238,14 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     string text {"UTF-8 \xD0\x9C\xD0\xB8\xD1\x80"};
     REQUIRE(echo_string.Call(text));
     CHECK(echo_string.GetResult() == text);
+    string surrogate_text {"\xE2\x82\xAC \xF0\x9F\x98\x80"};
+    REQUIRE(echo_string.Call(surrogate_text));
+    CHECK(echo_string.GetResult() == surrogate_text);
+
+    auto text_calls {server->FindFunc<string, string>(name("ProbeTextCalls"))};
+    REQUIRE(text_calls);
+    REQUIRE(text_calls.Call(string {"A\xD0\x9C\xE2\x82\xAC\xF0\x9F\x98\x80"}));
+    CHECK(text_calls.GetResult() == "A:1 \xD0\x9C:2 \xE2\x82\xAC:3 \xF0\x9F\x98\x80:4 ");
 
     auto echo_hash {server->FindFunc<hstring, hstring>(name("EchoHash"))};
     REQUIRE(echo_hash);
