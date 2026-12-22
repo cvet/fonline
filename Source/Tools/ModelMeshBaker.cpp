@@ -291,8 +291,7 @@ static void BakeReducedIndices(ModelMeshGeometryData& mesh, const vector<uint32_
 
     for (size_t level {0}; level < mesh.ReducedIndices.size(); level++) {
         size_t target {indices.size() / 3 * percentages[level] / 100 * 3};
-        size_t count {meshopt_simplifyWithAttributes(reduced.data(), indices.data(), indices.size(), &mesh.Vertices.front().Position.x, mesh.Vertices.size(), sizeof(ModelMeshVertexData),
-            &mesh.Vertices.front().Normal.x, sizeof(ModelMeshVertexData), weights.data(), weights.size(), nullptr, target, errors[level], meshopt_SimplifyLockBorder | meshopt_SimplifyRegularizeLight, nullptr)};
+        size_t count {meshopt_simplifyWithAttributes(reduced.data(), indices.data(), indices.size(), &mesh.Vertices.front().Position.x, mesh.Vertices.size(), sizeof(ModelMeshVertexData), &mesh.Vertices.front().Normal.x, sizeof(ModelMeshVertexData), weights.data(), weights.size(), nullptr, target, errors[level], meshopt_SimplifyLockBorder | meshopt_SimplifyRegularizeLight, nullptr)};
 
         if (count != 0 && count < previous_count) {
             meshopt_optimizeVertexCache(reduced.data(), reduced.data(), count, mesh.Vertices.size());

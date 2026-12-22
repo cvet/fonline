@@ -2775,15 +2775,19 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
 {
     // Only the built-in shader on a single uncut mesh has a closed set of per-instance inputs
     const auto& effects {_modelMngr->_effectMngr->Effects};
-    if (_spriteQuality < 2 || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || _clipBelowGround || _allMeshes.size() != 1 || _actualCombinedMeshesCount != 1 ||
-        _combinedMeshes[0]->DrawEffect || effects.SkinnedModel != effects.SkinnedModelDefault || !effects.SkinnedModel || effects.SkinnedModel->IsNeedModelAnimBuf()) {
+
+    if (_spriteQuality < 2 || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || //
+        _clipBelowGround || _allMeshes.size() != 1 || _actualCombinedMeshesCount != 1 || _combinedMeshes[0]->DrawEffect || //
+        effects.SkinnedModel != effects.SkinnedModelDefault || !effects.SkinnedModel || effects.SkinnedModel->IsNeedModelAnimBuf()) {
         pose.Model = nullptr;
         return false;
     }
 
     bool disabled {_shadowDisabled || _modelInfo->_shadowDisabled};
     const auto& textures {_combinedMeshes[0]->Textures};
-    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && pose.ShadowDisabled == disabled && pose.Projection == _frameProj && pose.Ground == _groundPos &&
+
+    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && //
+        pose.ShadowDisabled == disabled && pose.Projection == _frameProj && pose.Ground == _groundPos && //
         pose.Light == _modelMngr->_lightColor && std::ranges::equal(pose.Textures, textures) && pose.World == _worldMatrices) {
         return true;
     }

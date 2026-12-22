@@ -388,8 +388,7 @@ TEST_CASE("ModelMeshGenerationSharesOnlyExactPoseBindingsWithinDrawLimits", "[mo
     GraphProbeRender render {&client->SprMngr.GetRender()};
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
-    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client,
-        [](string_view) -> pair<nptr<RenderTexture>, frect32> { return {}; }, [] { return false; }};
+    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, [](string_view) -> pair<nptr<RenderTexture>, frect32> { return {}; }, [] { return false; }};
     auto model {manager.CreateModel("Models/RuntimeInstance.fo3d")};
     REQUIRE(model);
     array<int32_t, MODEL_LAYERS_COUNT> layers {};
@@ -437,8 +436,7 @@ TEST_CASE("ModelMeshGenerationKeepsAnIntactAttachmentBackCulledAcrossSevers", "[
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto page {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client,
-        [&page](string_view) -> pair<nptr<RenderTexture>, frect32> { return {page.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }};
+    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, [&page](string_view) -> pair<nptr<RenderTexture>, frect32> { return {page.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }};
     auto model {manager.CreateModel("Models/RuntimeInstance.fo3d")};
     REQUIRE(model);
 
