@@ -23488,26 +23488,38 @@
     {
       "domain": "api",
       "change_id": "api-change.model-scope.7146cd6d2063543d",
-      "baseline_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
-      "current_contract_sha256": "9756c3ccfb8a3c98a2841ca43389902ae98c9698c8e5ac222d9cbfdb8f31c7ec",
+      "baseline_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "current_contract_sha256": "e89ae070c893c53b899179819bd06ca02f913559508a2559618adb1c516afe95",
       "classification": "breaking",
-      "rationale": "The revision-pinned native-codegen inventory grows from the published 2661 to 2662 symbols with a new InventorySha256. Relative to the published 2026.1.242-dev the merge keeps the preserved local Critter.ReleaseExplicitPersistence and the local Game.SetUserConfig descriptions; the comparator classifies every inventory change as breaking.",
-      "migration": "Apply the published 2026.1.237-dev through 2026.1.242-dev records, then the Current 2026-12-21 / 2026.1.243-dev Migration notes: regenerate native glue and both script backends, rebuild native roles and rebake resources together.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.243-dev, Migration, and the published 2026.1.237-dev through 2026.1.242-dev records.",
-      "compatibility": "Existing property indices, ABI and persisted data keep their meaning apart from the changes recorded by the published records. The runtime migration marker is 0.0.100, above the local and published 0.0.99.",
+      "rationale": "The revision-pinned native-codegen inventory grows from the published 2661 to 2662 symbols with a new InventorySha256. Relative to the published 2026.1.243-dev the merge keeps the preserved local Critter.ReleaseExplicitPersistence and the local Game.SetUserConfig descriptions; the comparator classifies every inventory change as breaking.",
+      "migration": "Apply the published 2026.1.237-dev through 2026.1.243-dev records, then the Current 2026-12-21 / 2026.1.244-dev Migration notes: regenerate native glue and both script backends, rebuild native roles and rebake resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.244-dev, Migration, and the published 2026.1.237-dev through 2026.1.243-dev records.",
+      "compatibility": "Existing property indices, ABI and persisted data keep their meaning apart from the changes recorded by the published records. The runtime migration marker is 0.0.101, above the published 0.0.100.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1f3cbdb15f8f1ab9",
+      "baseline_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
+      "current_contract_sha256": "e89ae070c893c53b899179819bd06ca02f913559508a2559618adb1c516afe95",
+      "classification": "breaking",
+      "rationale": "The central MigrationRule Version marker advances from 100 to 101: the published 2026.1.238-dev moved to 99 and the published 2026.1.243-dev to 100, values the preserved local history had already used for different builds, so the merged build takes a value neither side has used.",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.244-dev, Migration: rebuild server and clients, regenerate bindings and rebake resources together. The AddCritter layout is the published 2026.1.243-dev layout.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.244-dev, Migration, and the published 2026.1.237-dev through 2026.1.243-dev records.",
+      "compatibility": "Marker 0.0.101 is new; do not mix its binaries or bakes with either 0.0.100 build. Managed ABI is unchanged by this integration.",
       "owner": "engine-runtime-and-scripting"
     },
     {
       "domain": "api",
       "change_id": "api-change.modified.ef58592aa56e5e75",
       "baseline_contract_sha256": "e612f5e75b99782b3315cdb6c7b1a52639302f5b82f3f081a541b9f19b519568",
-      "current_contract_sha256": "9756c3ccfb8a3c98a2841ca43389902ae98c9698c8e5ac222d9cbfdb8f31c7ec",
+      "current_contract_sha256": "a1bc41e7b2b14e08e14ef6b75572a141eac13cc6b52bf078beffb84f07bad4d4",
       "classification": "breaking",
-      "rationale": "The central MigrationRule Version marker advances from 99 to 100: the published 2026.1.238-dev moved to 99, the value the preserved local history already used, so the merged build takes a value neither side has used for a different build.",
-      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.243-dev, Migration: rebuild server and clients, regenerate bindings and rebake resources together.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-21 / 2026.1.243-dev, Migration, and the published 2026.1.237-dev through 2026.1.242-dev records.",
-      "compatibility": "Marker 0.0.100 is new; do not mix its binaries or bakes with either 0.0.99 build. Managed ABI is unchanged by this integration.",
-      "owner": "engine-runtime-and-scripting"
+      "rationale": "An already attached critter entering view needs the master ID before the client observes the attached flag. No subsequent attachment update is guaranteed.",
+      "migration": "Rebuild client and server together. External AddCritter decoders must read an ident_t after the attached flag and before the attached ID count, including zero for an unattached critter.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.243-dev, Fixed and Migration.",
+      "compatibility": "The migration version advances from 0 0 99 to 0 0 100 because the AddCritter packet layout changed. Old and new endpoints cannot be mixed. CritterAttachments, script signatures and persisted records keep their formats.",
+      "owner": "networking"
     }
   ]
 }

@@ -14,7 +14,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
-Merge the preserved local engine history with the upstream 2026.1.242-dev update.
+Merge the preserved local engine history with the upstream 2026.1.243-dev update.
 
 ### Added
 
@@ -73,7 +73,21 @@ Merge the preserved local engine history with the upstream 2026.1.242-dev update
 - `ApplyAppSettingsOverrides` keeps the local preservation of the local configuration from a previous cache location and applies the published saved-language fallback after the saved configuration. `ItemHexView::RefreshAnim` keeps the local staged sprite swap with the published direction, speed and weight. Database panic delivery keeps the local claim-then-deliver split and logs at the published error level. `ClientEngine::HandleOutboundRemoteCall` keeps the local framing through `ClientConnection::QueueRemoteCall` and gains the published owner-audience check. Local tests follow the published `SQLite` provider name and the remote-call metadata layout without the `Limits` trailer. No stored data beyond the published records changes.
 - From the local base of this integration (the local `2026.1.233-dev`, distinct from the published `2026.1.233-dev` record), apply the published 2026.1.233-dev record: regenerate both script backends and rebuild the server before using `Critter.LeaveOffMapGroup()`. The combined runtime marker stays `0.0.99`, above the published `0.0.98`, and no stored data changes.
 - From the local base of this integration (the local `2026.1.234-dev`, distinct from the published `2026.1.234-dev` record), apply the published 2026.1.234-dev through 2026.1.236-dev records and the published Unreleased notes in order. The optional Native scripting backend stays disabled unless a project enables `FO_NATIVE_SCRIPTING`, but every main config that initializes all Engine settings adds the `NativeScript.*` settings, and the removed visibility engine hooks move into `ServerEngine::Hooks` as those notes require. The combined runtime marker stays `0.0.99`, above the published `0.0.98`; rebuild every native role, regenerate both script backends and rebake matching assemblies and resources together.
-- From the local base of this integration (the local `2026.1.237-dev`, distinct from the published `2026.1.237-dev` record), apply the published 2026.1.237-dev through 2026.1.242-dev records in order. `Render.ModelDirectDraw` is removed, so delete it from every configuration before loading; regenerate both script backends, rebuild every native role and rebake matching assemblies and resources together. The published 2026.1.238-dev also advanced its runtime marker to `0.0.99`, the value the preserved local history already used, so the combined marker advances to `0.0.100` and neither build reuses the other's value; no stored data changes.
+- From the local base of this integration (the local `2026.1.237-dev`, distinct from the published `2026.1.237-dev` record), apply the published 2026.1.237-dev through 2026.1.243-dev records in order. `Render.ModelDirectDraw` is removed, so delete it from every configuration before loading; regenerate both script backends, rebuild every native role and rebake matching assemblies and resources together. The published 2026.1.238-dev advanced its runtime marker to `0.0.99` and the published 2026.1.243-dev to `0.0.100`, values the preserved local history had already used, so the combined marker advances to `0.0.101` and neither build reuses the other's value; no stored data changes. The published 2026.1.243-dev `AddCritter` layout (attached flag, master ID, attached-ID list) is the layout the local history already sent, so the merged server and client keep it unchanged.
+
+## 2026.1.243-dev - 2026-12-21
+
+### Fixed
+
+- Riders already attached when they enter view now retain their master ID. A passenger joining a vehicle can see the driver even if the driver never changes seats.
+- When combining meshes, the renderer starts another draw buffer if the new vertices would exceed the index range. Large models with mounted characters keep their geometry.
+- `BuildTools/docs_metadata.py` now recognizes remote calls declared in native `.cppm` and `.ixx` modules and documents their `Bind_<Name>`, `Send_<Name>` and client-target `SendToObservers_<Name>` methods.
+
+### Migration
+
+- Rebuild and deploy client and server together. The compatibility marker in `Source/Common/Common.h` advances from `0 0 99` to `0 0 100`. In `NetMessage::AddCritter`, `Player::SendCritter` now writes the master's `ident_t` between the attached flag and the child count. Update any external decoders of that message to read this field even when the flag is false. The identifier is zero for an unattached critter. The old layout cannot decode the new packet. `CritterAttachments` keeps its layout. The client sets `AttachMaster` before `IsAttached` for both messages.
+- No script, saved-data or model conversion is needed. The mesh split only affects runtime batching.
+- Regenerate project remote-call catalogs with `BuildTools/docs_metadata.py --write` using server and client metadata from the same bake. For `native-cpp` records, both handler attribute fields are empty strings.
 
 ## 2026.1.242-dev - 2026-12-21
 

@@ -1250,8 +1250,9 @@ void ClientEngine::Net_OnAddCritter()
         attached_critters[i] = _conn.InBuf->Read<ident_t>();
     }
 
-    cr->SetIsAttached(is_attached);
+    // Attachment callbacks need the master even when the rider was already attached on arrival
     cr->SetAttachMaster(attach_master);
+    cr->SetIsAttached(is_attached);
     cr->SetAttachedCritters(std::move(attached_critters));
 
     if (_curMap) {
@@ -1810,8 +1811,8 @@ void ClientEngine::Net_OnCritterAttachments()
             return;
         }
 
-        cr->SetIsAttached(is_attached);
         cr->SetAttachMaster(attach_master);
+        cr->SetIsAttached(is_attached);
         cr->SetAttachedCritters(std::move(attached_critters));
     }
 }

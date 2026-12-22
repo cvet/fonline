@@ -2169,6 +2169,18 @@ auto ModelInstance::CreateCombinedMesh() -> unique_ptr<CombinedMesh>
     });
 }
 
+static constexpr size_t MAX_MODEL_VERTEX_INDEX {numeric_cast<size_t>(std::numeric_limits<vindex_t>::max())};
+
+// Both the base offset and the last rebased index must fit the draw buffer's index type
+static constexpr auto FitsCombinedMeshIndices(size_t base, size_t count) -> bool
+{
+    return base <= MAX_MODEL_VERTEX_INDEX && (count == 0 || count - 1 <= MAX_MODEL_VERTEX_INDEX - base);
+}
+
+static_assert(FitsCombinedMeshIndices(MAX_MODEL_VERTEX_INDEX, 1));
+static_assert(!FitsCombinedMeshIndices(MAX_MODEL_VERTEX_INDEX, 2));
+static_assert(!FitsCombinedMeshIndices(2, MAX_MODEL_VERTEX_INDEX));
+
 void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model)
 {
     // Skip disabled meshes
@@ -2208,7 +2220,8 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
 
     // Try to encapsulate mesh instance to current combined mesh
     for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
-        if (CanBatchCombinedMesh(_combinedMeshes[i], mesh_instance)) {
+        // Cuts can change the vertex count. Test the actual geometry before appending any indices
+        if (FitsCombinedMeshIndices(_combinedMeshes[i]->MeshBuf->Vertices3D.size(), source_vertices->size()) && CanBatchCombinedMesh(_combinedMeshes[i], mesh_instance)) {
             BatchCombinedMesh(_combinedMeshes[i], owner, mesh_instance, *source_vertices, *source_indices, two_sided);
             return;
         }
