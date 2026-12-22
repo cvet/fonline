@@ -434,7 +434,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2662)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2661)
         trigger_policy = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.property.Item.TriggerPolicy"
@@ -449,7 +449,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2661, "internal": 1},
+            {"experimental": 2660, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

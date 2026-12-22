@@ -247,7 +247,10 @@ The `validate.yml` workflow runs these as a `unit-tests-sanitizers` matrix job.
 ASan/MSan/UBSan/TSan are blocking legs. Every minute each leg prints a `[heartbeat]` line with
 the runner's memory and disk use and the newest line of the unit-test log. A hosted runner that
 dies under memory or disk pressure reports only `The runner has received a shutdown signal` and
-discards the file log, so these lines show the last resource state and how far the tests got. The `unit-tests-san-memory` validator prepares
+discards the file log, so these lines show the last resource state and how far the tests got, with the
+largest process and its resident memory. The single unit-test process grows close to the hosted
+runner's whole memory under TSan, so that leg sets `memory_limit_mb` in `TSAN_OPTIONS`: past the
+limit the runtime flushes its shadow memory instead of letting the runner die; no check is dropped. The `unit-tests-san-memory` validator prepares
 `Workspace/msan-libcxx` by building LLVM's `libc++`, `libc++abi`, and `libunwind`
 with MSan instrumentation, then configures `San_Memory` with `FO_MSAN_LIBCXX_ROOT`.
 The runtime build applies a narrow libunwind ignorelist so C++ exception and

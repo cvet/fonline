@@ -7,12 +7,28 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1d59efd8a31f14e6f9eda6d79427fc8e615e4014d69858693913d3084dc85771"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"23345786c3aaade7b26d2d7401882f5b295e13b0fedc64d08963b37dcaef48cc"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-21
+## Current - 2026-12-22
+
+### Изменено
+
+- CI: ветка thread sanitizer в `validate.yml` задаёт `memory_limit_mb=10240` в `TSAN_OPTIONS`. Heartbeat показал, что единственный процесс unit-тестов разрастается с 1.7 до 15.4 ГБ из 15.7 ГБ hosted runner-а, после чего runner терялся; за пределом TSan теперь сбрасывает теневую память. Каждый heartbeat санитайзеров также называет самый крупный процесс и его резидентную память.
+
+### Исправлено
+
+- Базовая линия exception-safety заново принимает пять функций нативного скриптинга, тела которых теперь вызывают `IsNativeScriptFieldRefType`; их уровни не изменились, поэтому `native_safety_audit.py exception-safety --require-classified` и тест базовой линии снова проходят.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` перебирает тестовые порты, пока один не начнёт слушать, как остальные сокетные тесты, а не падает, если первый порт уже занят (`Address already in use` в CI-прогоне с широкими координатами).
+- `BuildTools/tests/test_docs_api.py` ожидает 2661 явный контрактный символ (2660 экспериментальных) после удаления `setting.common.Render.ModelDirectDraw`, `test_docs_description_translations.py` по той же причине ожидает 5588 описаний, а базовая линия exception-safety заново принимает `NativeScriptHost::FindScriptFunc`, в тело которой добавлен поиск без типа результата; её уровень остаётся Basic.
+
+### Миграция
+
+- Изменены только CI и базовая линия аудита; проектам миграция не нужна.
+
+## 2026.1.243-dev - 2026-12-21
 
 ### Исправлено
 

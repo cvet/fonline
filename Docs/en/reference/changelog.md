@@ -12,7 +12,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-21
+## Current - 2026-12-22
+
+### Changed
+
+- CI: the thread-sanitizer leg of `validate.yml` sets `memory_limit_mb=10240` in `TSAN_OPTIONS`. Its heartbeat showed the single unit-test process growing from 1.7 to 15.4 GB of the hosted runner's 15.7 GB before the runner was lost; past the limit TSan now flushes its shadow memory instead. Every sanitizer heartbeat also names the largest process and its resident memory.
+
+### Fixed
+
+- The exception-safety baseline re-accepts the five native scripting functions whose bodies now call `IsNativeScriptFieldRefType`; their levels are unchanged, so `native_safety_audit.py exception-safety --require-classified` and its baseline test pass again.
+- `NetworkServerAsioShutdownDisconnectsAcceptedConnections` walks test ports until one listens, like the other socket tests, instead of failing when its first port is already held (`Address already in use` on a wide-coordinates CI run).
+- `BuildTools/tests/test_docs_api.py` expects 2661 explicit contract symbols (2660 experimental) after `setting.common.Render.ModelDirectDraw` was removed, and `test_docs_description_translations.py` expects 5588 description entries for the same reason, and the exception-safety baseline re-accepts `NativeScriptHost::FindScriptFunc`, whose body gained the no-result lookup; its level stays Basic.
+
+### Migration
+
+- CI and audit-baseline changes only; projects need no migration.
+
+## 2026.1.243-dev - 2026-12-21
 
 ### Fixed
 
