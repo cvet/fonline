@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"e56bed84e640f94d2a4c5625395ee1e4b359998a097bca0ab385d21f3bdfaf54"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"1015bdea78931393affcd646f6c84dc4a82994fed5a2d56978fbd4595295009c"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -677,6 +677,10 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 `Null_DrawBuffer` и `Null_Effect`. Backend нужен tests/headless flows без GPU,
 но всё равно проверяет dimensions, buffer counts, render-target state и доступ
 к texture regions, поэтому ловит многие нарушения API.
+
+Очистка render target ничего не стоит, пока пиксели не нужны: texture запоминает
+цвет очистки и заполняет память только перед частичным обновлением. Сторона
+страницы атласа ограничена 4096 пикселями.
 
 Начало scissor может иметь отрицательные координаты, а сама область — выходить
 за пределы render target, как на GPU backend. Это поддерживает частично скрытые
