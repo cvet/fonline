@@ -16,14 +16,6 @@ FO_BEGIN_NAMESPACE
 static void CenterMapperViewOnHex(ptr<MapView> map, mpos hex)
 {
     map->InstantScrollTo(hex);
-
-    constexpr ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
-    ipos32 hex_screen_pos {map->MapToScreenPos(map->GetHexMapPos(hex) + hex_center)};
-    isize32 screen_size {map->GetScreenSize()};
-    ipos32 screen_center {screen_size.width / 2, screen_size.height / 2};
-    fpos32 correction {fpos32(hex_screen_pos - screen_center) / std::max(map->GetSpritesZoom(), 0.001f)};
-
-    map->InstantScroll(correction);
     map->RebuildMap();
 }
 

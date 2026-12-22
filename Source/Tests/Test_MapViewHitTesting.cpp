@@ -342,6 +342,119 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
     }
 }
 
+TEST_CASE("MapViewCameraMovesByWholeSteps")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    BakerTests::OverrideSetting(settings.View.MapZoomEnabled, true);
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    auto camera_position {[&map]() { return fpos32(GeometryHelper::GetHexPos(map->GetScreenRawHex())) + map->GetScrollOffset(); }};
+    map->InstantScrollTo(mpos {8, 8});
+    fpos32 centered_position {camera_position()};
+
+    SECTION("InstantScrollIgnoresTheRestOfThePreviousOne")
+    {
+        map->InstantScroll({13.0f, 7.0f});
+        REQUIRE(camera_position() != centered_position);
+        map->InstantScrollTo(mpos {8, 8});
+        CHECK(camera_position() == centered_position);
+    }
+
+    SECTION("InstantScrollKeepsTheExtraOffset")
+    {
+        map->SetExtraScrollOffset({13.0f, 7.0f});
+        fpos32 shifted_position {camera_position()};
+        map->InstantScrollTo(mpos {8, 8});
+        CHECK(camera_position() == shifted_position);
+        map->SetExtraScrollOffset({});
+        CHECK(camera_position() == centered_position);
+    }
+
+    SECTION("EveryScrollCentersOnTheHexVisualCenter")
+    {
+        constexpr mpos focus {10, 9};
+        constexpr ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+
+        for (isize32 screen_size : {isize32 {320, 200}, isize32 {333, 211}, isize32 {346, 218}, isize32 {350, 206}}) {
+            for (float32_t zoom : {1.0f, 1.5f}) {
+                CAPTURE(screen_size.width, screen_size.height, zoom);
+                map->SetScreenSize(screen_size);
+                map->ChangeZoom(zoom, {0.5f, 0.5f});
+                map->InstantZoom(zoom, {0.5f, 0.5f});
+                map->InstantScrollTo(mpos {8, 8});
+                ipos32 screen_center {screen_size.width / 2, screen_size.height / 2};
+                auto distance_to_center {[&](ipos32 hex_offset) {
+                    ipos32 screen_pos {map->MapToScreenPos(map->GetHexMapPos(focus) + hex_center + hex_offset)};
+                    return std::max(std::abs(screen_pos.x - screen_center.x), std::abs(screen_pos.y - screen_center.y));
+                }};
+                mpos center_hex {};
+
+                map->InstantScrollTo(focus);
+                CHECK(distance_to_center({}) <= 2);
+                REQUIRE(map->GetHexAtScreen(screen_center, center_hex, nullptr));
+                CHECK(center_hex == focus);
+
+                map->InstantScrollTo(mpos {8, 8});
+                map->ScrollToHex(focus, ipos16 {9, -5}, 10000, true);
+
+                for (int32_t frame {0}; frame < 100 && map->IsAutoScrolling(); frame++) {
+                    coarse_sleep(std::chrono::milliseconds {10});
+                    client->GameTime.FrameAdvance(false);
+                    map->Process();
+                }
+
+                CHECK_FALSE(map->IsAutoScrolling());
+                CHECK(distance_to_center({9, -5}) <= 2);
+            }
+        }
+    }
+
+    SECTION("InstantScrollEndsTheAutomaticOne")
+    {
+        map->ScrollToHex(mpos {12, 12}, {}, 20, true);
+        REQUIRE(map->IsAutoScrolling());
+        map->InstantScrollTo(mpos {8, 8});
+        CHECK_FALSE(map->IsAutoScrolling());
+    }
+
+    SECTION("LongFrameTakesEveryStepItCovers")
+    {
+        auto process_long_frame {[&]() {
+            client->GameTime.FrameAdvance(false);
+            coarse_sleep(std::chrono::milliseconds {110});
+            client->GameTime.FrameAdvance(false);
+            map->Process();
+        }};
+
+        // A frame takes at most ten 10 ms steps, and this one covers more of them on any machine
+        map->SetManualScrollSpeed(1000);
+        map->SetManualScroll(ScrollDirection::Right);
+        process_long_frame();
+        CHECK(std::abs(camera_position().x - centered_position.x - 100.0f) < 0.1f);
+        map->SetManualScroll(ScrollDirection::None);
+
+        // Easing covers a tenth of the rest at every step, so ten steps leave 0.9 to the tenth power of the way
+        constexpr float32_t eased_share {0.6513f};
+        map->InstantScrollTo(mpos {8, 8});
+        map->ApplyScrollOffset({200, 0}, 100, true);
+        process_long_frame();
+        CHECK(map->IsAutoScrolling());
+        CHECK(std::abs(camera_position().x - centered_position.x - 200.0f * eased_share) < 0.1f);
+
+        map->ChangeZoom(2.0f, {0.5f, 0.5f});
+        process_long_frame();
+        CHECK(std::abs(map->GetSpritesZoom() - 1.0f - eased_share) < 0.001f);
+    }
+}
+
 TEST_CASE("MapViewItemHitTestingHonoursTheHorizontalClip")
 {
     GlobalSettings settings {false};

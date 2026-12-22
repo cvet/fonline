@@ -13,32 +13,65 @@ set(test_user_data "${test_log_dir}/UserData")
 file(MAKE_DIRECTORY "${test_user_data}")
 set(ENV{XDG_DATA_HOME} "${test_user_data}")
 
-execute_process(
-    COMMAND "${TEST_EXECUTABLE}"
-    WORKING_DIRECTORY "${TEST_WORKING_DIRECTORY}"
-    RESULT_VARIABLE test_result
-    OUTPUT_FILE "${TEST_LOG}"
-    ERROR_FILE "${TEST_LOG}")
+# FO_TEST_SHARD_COUNT splits the run into that many Catch2 shards, each in a process of its own, so a sanitizer
+# runtime whose memory only grows over the process lifetime starts fresh for every shard; every test still runs
+set(test_shard_count 1)
 
-file(READ "${TEST_LOG}" test_output)
+if(DEFINED ENV{FO_TEST_SHARD_COUNT} AND NOT "$ENV{FO_TEST_SHARD_COUNT}" STREQUAL "")
+    set(test_shard_count "$ENV{FO_TEST_SHARD_COUNT}")
 
-if(NOT "${test_result}" STREQUAL "0")
-    message("${test_output}")
-    message(FATAL_ERROR "Test executable failed with exit code ${test_result}. Full output: ${TEST_LOG}")
+    if(NOT test_shard_count MATCHES "^[1-9][0-9]*$")
+        message(FATAL_ERROR "FO_TEST_SHARD_COUNT must be a positive integer, got '${test_shard_count}'")
+    endif()
 endif()
 
-string(REGEX MATCH "All tests passed \\([^\r\n]*\\)" test_summary "${test_output}")
+function(run_test_process shard_index shard_log)
+    set(test_args)
 
-if("${test_summary}" STREQUAL "")
-    string(REGEX MATCH "test cases:[ ]+[0-9]+ \\|[ ]+[0-9]+ passed \\|[ ]+[0-9]+ skipped" test_summary "${test_output}")
+    if(test_shard_count GREATER 1)
+        set(test_args --shard-count ${test_shard_count} --shard-index ${shard_index})
+    endif()
+
+    execute_process(
+        COMMAND "${TEST_EXECUTABLE}" ${test_args}
+        WORKING_DIRECTORY "${TEST_WORKING_DIRECTORY}"
+        RESULT_VARIABLE test_result
+        OUTPUT_FILE "${shard_log}"
+        ERROR_FILE "${shard_log}")
+
+    file(READ "${shard_log}" test_output)
+
+    if(NOT "${test_result}" STREQUAL "0")
+        message("${test_output}")
+        message(FATAL_ERROR "Test executable failed with exit code ${test_result}. Full output: ${shard_log}")
+    endif()
+
+    string(REGEX MATCH "All tests passed \\([^\r\n]*\\)" test_summary "${test_output}")
+
+    if("${test_summary}" STREQUAL "")
+        string(REGEX MATCH "test cases:[ ]+[0-9]+ \\|[ ]+[0-9]+ passed \\|[ ]+[0-9]+ skipped" test_summary "${test_output}")
+    endif()
+
+    if("${test_summary}" STREQUAL "")
+        message(FATAL_ERROR "Test executable exited successfully without a Catch2 summary. Full output: ${shard_log}")
+    endif()
+
+    message(STATUS "${test_summary}")
+    message(STATUS "Full test output: ${shard_log}")
+endfunction()
+
+if(test_shard_count EQUAL 1)
+    run_test_process(0 "${TEST_LOG}")
+else()
+    get_filename_component(test_log_name "${TEST_LOG}" NAME_WLE)
+    get_filename_component(test_log_ext "${TEST_LOG}" LAST_EXT)
+    math(EXPR last_shard_index "${test_shard_count} - 1")
+
+    foreach(shard_index RANGE ${last_shard_index})
+        message(STATUS "Test shard ${shard_index} of ${test_shard_count}")
+        run_test_process(${shard_index} "${test_log_dir}/${test_log_name}-shard${shard_index}${test_log_ext}")
+    endforeach()
 endif()
-
-if("${test_summary}" STREQUAL "")
-    message(FATAL_ERROR "Test executable exited successfully without a Catch2 summary. Full output: ${TEST_LOG}")
-endif()
-
-message(STATUS "${test_summary}")
-message(STATUS "Full test output: ${TEST_LOG}")
 
 if(NOT DEFINED TEST_ISOLATED_TIMEOUT_SECONDS)
     set(TEST_ISOLATED_TIMEOUT_SECONDS 45)
