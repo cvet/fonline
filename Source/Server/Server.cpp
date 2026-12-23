@@ -55,6 +55,7 @@ private:
 
 static constexpr timespan JOB_STATS_SAMPLE_INTERVAL {std::chrono::seconds {1}};
 static constexpr timespan JOB_STATS_ROLLING_WINDOW {std::chrono::minutes {1}};
+static constexpr timespan PLAYER_LOCK_WAIT_REPORT_TIME {std::chrono::milliseconds {200}};
 
 // An off-thread caller that Locks to pause the main worker still mutates engine state on its own thread, and
 // the engine-wide invariant requires an active SyncContext there
@@ -1060,8 +1061,7 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    auto ctx {RequireCurrentSyncContext()};
-    ctx->SyncEntity(not_logged_in_player);
+    SyncPlayerInput(not_logged_in_player);
 
     if (not_logged_in_player->IsDestroyed()) {
         return std::nullopt;
@@ -1116,8 +1116,7 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    auto ctx {RequireCurrentSyncContext()};
-    ctx->SyncEntity(player);
+    SyncPlayerInput(player);
 
     if (player->IsDestroyed()) {
         return std::nullopt;
@@ -2277,6 +2276,8 @@ void ServerEngine::DrawGui()
             info_row("Worker pool threads", has_worker_pool ? strex("{}", worker_pool_diagnostics.ThreadCount).str() : string("n/a"));
             info_row("Worker pool completed jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.CompletedJobs).str() : string("n/a"));
             info_row("Worker pool scheduled jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.ScheduledJobs).str() : string("n/a"));
+            info_row("Worker pool overdue jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.OverdueJobs).str() : string("n/a"));
+            info_row("Worker pool longest overdue", has_worker_pool ? strex("{}", worker_pool_diagnostics.LongestOverdue).str() : string("n/a"));
             info_row("Worker pool running jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.RunningJobs).str() : string("n/a"));
             info_row("Worker pool pending reruns", has_worker_pool ? strex("{}", worker_pool_diagnostics.PendingReruns).str() : string("n/a"));
             info_row("Worker pool queued keys", has_worker_pool ? strex("{}", worker_pool_diagnostics.QueuedKeys).str() : string("n/a"));
@@ -2614,6 +2615,15 @@ auto ServerEngine::GetHealthInfo() const -> string
     buf += strex("Jobs per second: {}\n", _stats.JobsPerSecond);
     buf += strex("Jobs per minute: {}\n", _stats.JobsPerMinute);
     buf += strex("Total jobs: {}\n", _stats.JobsTotal);
+
+    if (_workerPool) {
+        WorkerPool::Diagnostics worker_pool_diagnostics {_workerPool->GetDiagnostics()};
+        buf += strex("Worker pool threads: {}\n", worker_pool_diagnostics.ThreadCount);
+        buf += strex("Worker pool running jobs: {}\n", worker_pool_diagnostics.RunningJobs);
+        buf += strex("Worker pool overdue jobs: {}\n", worker_pool_diagnostics.OverdueJobs);
+        buf += strex("Worker pool longest overdue: {}\n", worker_pool_diagnostics.LongestOverdue);
+    }
+
     buf += strex("Rejected connections: {}\n", _stats.RejectedConnections);
     buf += strex("Rejected by rate: {}\n", _stats.RejectedByRate);
     buf += strex("CPU load: {}\n", _stats.CpuUsageAvailable ? strex("system {:.1f}%, process {:.1f}%", numeric_cast<float64_t>(_stats.CpuSystemLoad), numeric_cast<float64_t>(_stats.CpuProcessLoad)).str() : string("n/a"));
@@ -2793,6 +2803,21 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
 
     OnPlayerConnected(not_logged_in_player);
     return not_logged_in_player;
+}
+
+void ServerEngine::SyncPlayerInput(ptr<Player> player)
+{
+    auto ctx {RequireCurrentSyncContext()};
+    timespan previous_lock_wait {ctx->GetLockWaitDuration()};
+
+    ctx->SyncEntity(player);
+
+    timespan lock_wait {ctx->GetLockWaitDuration() - previous_lock_wait};
+
+    if (lock_wait >= PLAYER_LOCK_WAIT_REPORT_TIME && !player->IsDestroyed()) {
+        auto connection {player->GetConnection()};
+        logging::write(logging::type::warning, "Player job lock wait: peer={}:{}, player={}, wait_ms={}", connection->GetHost(), connection->GetPort(), player->GetId(), lock_wait.milliseconds());
+    }
 }
 
 void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection)

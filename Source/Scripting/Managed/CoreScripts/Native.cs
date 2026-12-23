@@ -154,6 +154,21 @@ internal static partial class Native
         }
     }
 
+    // A frame carries a native pointer as a zero-extended 64-bit value on every pointer width. A 32-bit process
+    // may use addresses above 2 GB, which a checked conversion to the signed IntPtr rejects, so both directions
+    // go through the unsigned pointer
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static IntPtr ReadHandleSlot(ref byte slot)
+    {
+        return unchecked((nint)(nuint)Unsafe.ReadUnaligned<ulong>(ref slot));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static long MakeHandleSlot(IntPtr handle)
+    {
+        return unchecked((long)(ulong)(nuint)handle);
+    }
+
     // The generated non-nullable members prove the pointer before they wrap it -- a property that reads a
     // component the entity has, an element of a list built from live pointers. A null here would mean the
     // native side broke that contract, so it is an invariant failure rather than a value to hand back
@@ -610,7 +625,7 @@ internal static partial class Native
         }
 
         try {
-            return method.MethodHandle.Value.ToInt64();
+            return MakeHandleSlot(method.MethodHandle.Value);
         }
         catch (InvalidOperationException) {
             return 0;

@@ -196,7 +196,7 @@ public:
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data);
+    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
     void SetValueAsInt(ptr<const Property> prop, int32_t value);
     void SetValueAsInt(int32_t prop_index, int32_t value);
     void SetValueAsAny(ptr<const Property> prop, const any_t& value);

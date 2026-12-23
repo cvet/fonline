@@ -170,7 +170,9 @@ in versioned docs; sanitize evidence.
   not reorder the aggregate or hide a later implementation behind an early declaration.
   Consumers outside Essentials include `Common.h`. STL includes belong only in
   `BasicCore.h`. Check `BuildTools/tests/test_essentials_layering.py`.
-- **Helpers/macros:** static file-local functions, no unnamed namespaces. Put a
+- **Helpers/macros:** in a module of free functions, static file-local functions, no
+  unnamed namespaces. Helpers of a class are its nonpublic methods, static without
+  object state, unless their types must stay out of the header. Put a
   module-prefixed public free surface in its namespace. No redundant function `extern`;
   preserve variable declarations/`extern "C"`. Owned macros use `#if FO_*` values.
   `ignore_unused` takes objects; ignored calls use `(void)Call()`.

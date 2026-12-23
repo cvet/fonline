@@ -465,6 +465,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469"></a>
 - [`symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469)
 
+<a id="symbol-script-method-client-game-getframeratecap-8cf0ecf383"></a>
+- [`symbol-script-method-client-game-getframeratecap-8cf0ecf383`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getframeratecap-8cf0ecf383)
+
 <a id="symbol-script-method-client-game-getgamepadstate-961259ee36"></a>
 - [`symbol-script-method-client-game-getgamepadstate-961259ee36`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getgamepadstate-961259ee36)
 
@@ -683,6 +686,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7"></a>
 - [`symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7)
+
+<a id="symbol-script-method-client-game-setframeratecap-fcfa79d179"></a>
+- [`symbol-script-method-client-game-setframeratecap-fcfa79d179`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setframeratecap-fcfa79d179)
 
 <a id="symbol-script-method-client-game-setmousegrab-89071f0e10"></a>
 - [`symbol-script-method-client-game-setmousegrab-89071f0e10`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousegrab-89071f0e10)

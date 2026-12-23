@@ -78,6 +78,7 @@ public:
     typedef typename transport_con_type::ptr transport_con_ptr;
 
     /// Type of a pointer to the ASIO io_context being used
+    // (FOnline Patch) Asio has no io_service, strand.wrap() and io_service.post() anymore; every use below is ported
     typedef lib::asio::io_context * io_context_ptr;
     /// Type of a shared pointer to the acceptor being used
     typedef lib::shared_ptr<lib::asio::ip::tcp::acceptor> acceptor_ptr;
@@ -86,6 +87,7 @@ public:
     /// Type of timer handle
     typedef lib::shared_ptr<lib::asio::steady_timer> timer_ptr;
     /// Type of a shared pointer to an io_context work object
+    // (FOnline Patch) Replaces io_service::work
     typedef lib::shared_ptr<lib::asio::executor_work_guard<lib::asio::io_context::executor_type>> work_ptr;
 
     /// Type of socket pre-bind handler
@@ -95,6 +97,7 @@ public:
     explicit endpoint()
       : m_io_context(NULL)
       , m_external_io_context(false)
+      // (FOnline Patch) Asio has no socket_base::max_connections anymore
       , m_listen_backlog(SOMAXCONN)
       , m_reuse_addr(false)
       , m_state(UNINITIALIZED)
@@ -135,6 +138,7 @@ public:
       , m_io_context(src.m_io_context)
       , m_external_io_context(src.m_external_io_context)
       , m_acceptor(src.m_acceptor)
+      // (FOnline Patch) Asio has no socket_base::max_connections anymore
       , m_listen_backlog(SOMAXCONN)
       , m_reuse_addr(src.m_reuse_addr)
       , m_elog(src.m_elog)
@@ -558,6 +562,7 @@ public:
     {
         using lib::asio::ip::tcp;
         tcp::resolver r(*m_io_context);
+        // (FOnline Patch) Asio has no resolver query and iterator anymore
         tcp::resolver::results_type results = r.resolve(host, context, ec);
         if (ec) {
             m_elog->write(log::elevel::library,
@@ -669,6 +674,7 @@ public:
     }
 
     /// wraps the restart method of the internal io_context object
+    // (FOnline Patch) Renamed from reset() after the Asio method it wraps
     void restart() {
         m_io_context->restart();
     }

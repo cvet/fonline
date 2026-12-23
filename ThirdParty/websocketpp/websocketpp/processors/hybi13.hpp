@@ -943,6 +943,7 @@ protected:
         }
 
         // Check for >32bit frames on 32 bit systems
+        // (FOnline Patch) Constant condition, which warning-free builds must not evaluate at run time
         if _WEBSOCKETPP_CONSTEXPR_TOKEN_ (sizeof(size_t) == 4) {
             if (payload_size >> 32) {
                 return make_error_code(error::requires_64bit);

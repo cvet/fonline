@@ -220,7 +220,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1029
+        "line": 1034
       }
     },
     {
@@ -240,7 +240,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1030
+        "line": 1035
       }
     },
     {
@@ -260,7 +260,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1031
+        "line": 1036
       }
     },
     {
@@ -279,7 +279,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1032
+        "line": 1037
       }
     }
   ],
@@ -3516,5 +3516,5 @@
       "Map": 12
     }
   },
-  "contract_digest": "eb1d4d06f49b8f3d3df7cc487264430a43c91d3ee7e3b59138bca1898694cfd2"
+  "contract_digest": "f8391ad83e668f52f1f081cbb46d5472edcbd59c73f2aabbdf62f36436501a01"
 }

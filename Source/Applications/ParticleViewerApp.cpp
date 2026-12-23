@@ -69,7 +69,7 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void ParticleViewerEntry([[maybe_unused]] void* data)
+static void ParticleViewerEntry()
 {
     FO_TRACE_ZONE(App);
 
@@ -143,29 +143,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        ParticleViewerEntry(nullptr);
-        GetApp()->SetMainLoopCallback(ParticleViewerEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(ParticleViewerEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            ParticleViewerEntry(nullptr);
+        if (!GetApp()->RunMainLoop(ParticleViewerEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            ParticleViewerEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Engine) {
             if (Data->Viewer) {

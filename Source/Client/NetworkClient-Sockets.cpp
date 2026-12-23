@@ -336,41 +336,33 @@ auto NetworkClientConnection_Sockets::ReceiveDataImpl(vector<uint8_t>& buf) -> s
 
     FO_VERIFY_AND_THROW(_sock.is_valid(), "Socket is not valid");
 
-    int32_t len {_sock.receive(buf)};
+    bool has_data {};
 
-    if (len < 0) {
-        throw NetworkClientException("Socket error while receive from server", net_sockets::last_error_text());
-    }
+    return CollectStream(buf, [&](span<uint8_t> tail) -> size_t {
+        // A browser hands over one WebSocket message per read, so a partly filled buffer does not mean an empty queue.
+        // The poll also keeps a blocking proxy socket from waiting for data that has not arrived
+        if (has_data && !_sock.can_read({})) {
+            return 0;
+        }
 
-    if (len == 0) {
-        throw NetworkClientException("Socket is closed");
-    }
+        int32_t len {_sock.receive(tail)};
 
-    auto whole_len {numeric_cast<size_t>(len)};
+        if (len > 0) {
+            has_data = true;
+            return numeric_cast<size_t>(len);
+        }
 
-    // Drain whatever else is currently buffered in the kernel before yielding to the upper layer
-    while (whole_len == buf.size()) {
-        buf.resize(buf.size() * 2);
-
-        auto tail {make_span(buf.data() + whole_len, buf.size() - whole_len)};
-        len = _sock.receive(tail);
+        // The data that came before a closure or an error goes up first, and the next pass meets the same state
+        if (has_data) {
+            return 0;
+        }
 
         if (len < 0) {
-            if (net_sockets::last_recv_was_would_block()) {
-                break;
-            }
-
-            throw NetworkClientException("Socket error (2) while receive from server", net_sockets::last_error_text());
+            throw NetworkClientException("Socket error while receive from server", net_sockets::last_error_text());
         }
 
-        if (len == 0) {
-            throw NetworkClientException("Socket is closed (2)");
-        }
-
-        whole_len += numeric_cast<size_t>(len);
-    }
-
-    return whole_len;
+        throw NetworkClientException("Socket is closed");
+    });
 }
 
 void NetworkClientConnection_Sockets::DisconnectImpl() noexcept

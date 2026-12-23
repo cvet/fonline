@@ -38,11 +38,6 @@ internal class Entity
     }
 }
 
-internal static class WrapperCaches
-{
-    internal static void Clear() { }
-}
-
 internal static class Native
 {
     internal static bool CollectDuringDescription;
@@ -80,6 +75,13 @@ internal static class Native
     }
 }
 
+// The probe does not load the native interop, so the client's wrapper slots are reduced to the root they form
+internal static class WrapperCaches
+{
+    internal static readonly Entity?[] Slots = new Entity?[1];
+    internal static void Clear() { Array.Clear(Slots); }
+}
+
 internal static class Program
 {
     private static readonly ManualResetEventSlim FinalizerStarted = new();
@@ -105,6 +107,9 @@ internal static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SeedUnrooted() { _ = new Entity(); }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SeedCached() { WrapperCaches.Slots[0] = new Entity(); }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SeedBlocker() { _ = new BlockingFinalizer(); }
@@ -139,6 +144,10 @@ internal static class Program
         }
 
         Seed();
+
+        if (args[0] == "cached") {
+            SeedCached();
+        }
 
         if (args[0] == "stopped-release") {
             // A release already in flight holds the stop until it returns
@@ -287,7 +296,7 @@ def shutdown_probe(tmp_path_factory):
 
 
 @pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only",
-                                 "stopped-release", "rooted"])
+                                 "stopped-release", "rooted", "cached"])
 def test_managed_shutdown(shutdown_probe, kind):
     dotnet, assembly = shutdown_probe
     # Tier-zero JIT keeps dead locals alive and hides an absent KeepAlive during the diagnostic lookup

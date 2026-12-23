@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"ea33d40548b0c0edd750ccec5d51a2454656ce6f9bd576ac8dbf92389f2c994a"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"96229a966b4d375478ecc670c8c26e6b8843335e699f1c5e2a19d85fa3aa14f9"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -201,7 +201,7 @@ Runtime нацелен на `#canvas` и создаёт WebGL2 context. Он с�
 
 ### Main loop, audio и input
 
-`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop_arg(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
+`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
 
 Явный выход из игры завершается на следующем browser frame. Web client вызывает `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`), а затем отменяет Emscripten main loop через `WebRelated::StopMainLoop()`. У Web-клиента нет этапа после цикла: result reporting и `ApplicationShutdownHook()` из `RunClientRuntime()` на этом пути не выполняются. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
 

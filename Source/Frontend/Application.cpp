@@ -344,7 +344,8 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Render {make_ptr(this)},
     Input {make_ptr(this)},
     Audio {make_ptr(this)},
-    _ctx {safe_alloc::make_unique<Context>()}
+    _ctx {safe_alloc::make_unique<Context>()},
+    _frameBalancer {!FO_IOS && !FO_WEB && !FO_ANDROID && !Settings.Render.VSync, Settings.Render.Sleep, Settings.Render.FixedFPS}
 {
     FO_TRACE_ZONE(App);
 
@@ -774,14 +775,25 @@ void Application::LoadImGuiEffect(const FileSystem& resources)
     }
 }
 
-#if FO_IOS
-void Application::SetMainLoopCallback(void (*callback)(void*))
+auto Application::GetChildWindow(size_t index) noexcept -> nptr<AppWindow>
 {
-    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
-    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
-    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, callback, nullptr);
+    if (index < _childWindows.size()) {
+        return _childWindows[index];
+    }
+
+    return nullptr;
 }
-#endif
+
+auto Application::FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
+{
+    for (unique_ptr<AppWindow>& child : _childWindows) {
+        if (window == child.get()) {
+            return child;
+        }
+    }
+
+    return nullptr;
+}
 
 auto Application::CreateChildWindow(isize32 size, string_view title) -> ptr<AppWindow>
 {
@@ -2380,6 +2392,52 @@ void Application::EndFrame()
 
 #if FO_TRACE_ENABLED
     FrameMark;
+#endif
+}
+
+auto Application::GetFrameRateCap() const -> int32_t
+{
+    if (_frameBalancer.IsEnabled()) {
+        return _frameBalancer.GetFixedFps();
+    }
+    if (_ctx->ActiveRendererType == RenderType::Null || !MainWindow._windowHandle) {
+        return 0;
+    }
+
+    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
+    SDL_DisplayID display_id {SDL_GetDisplayForWindow(sdl_window.get())};
+    auto display_mode {(display_id != 0 ? SDL_GetCurrentDisplayMode(display_id) : nullptr)};
+    return display_mode ? iround<int32_t>(display_mode->refresh_rate) : 0;
+}
+
+auto Application::RunMainLoop(void (*frame)()) -> bool
+{
+#if FO_IOS
+    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
+
+    frame();
+
+    _mainLoopFrame = frame;
+    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, [](void* userdata) FO_DEFERRED { cast_from_void<Application*>(userdata)->_mainLoopFrame(); }, this);
+
+    return false;
+
+#elif FO_WEB
+    WebRelated::InitializePersistentData();
+    WebRelated::StartMainLoop(frame);
+
+    return false;
+
+#else
+    while (!IsQuitRequested()) {
+        _frameBalancer.StartLoop();
+        frame();
+        _frameBalancer.EndLoop();
+    }
+
+    return true;
 #endif
 }
 

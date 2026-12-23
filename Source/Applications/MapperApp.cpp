@@ -29,7 +29,7 @@ static auto GetMapper() -> ptr<MapperEngine>
     return Data->Mapper;
 }
 
-static void MapperEntry([[maybe_unused]] void* data)
+static void MapperEntry()
 {
     FO_TRACE_ZONE(App);
 
@@ -83,29 +83,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        MapperEntry(nullptr);
-        GetApp()->SetMainLoopCallback(MapperEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(MapperEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            MapperEntry(nullptr);
+        if (!GetApp()->RunMainLoop(MapperEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            MapperEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Mapper) {
             auto mapper {GetMapper()};

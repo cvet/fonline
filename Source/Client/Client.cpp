@@ -2139,7 +2139,8 @@ void ClientEngine::Net_OnProperty()
             _sendIgnoreProperty = nullptr;
         })};
 
-        entity->SetValueFromData(prop, prop_data);
+        // The message is read whole and the server owns the value, so a failed callback is not a fault of the connection
+        entity->SetValueFromData(prop, prop_data, true);
     }
 }
 

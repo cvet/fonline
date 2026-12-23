@@ -177,6 +177,7 @@ enum value {
     proxy_invalid,
 
     /// Invalid host or context
+    // (FOnline Patch) Renamed from invalid_host_service together with io_service
     invalid_host_context
 };
 

@@ -169,7 +169,7 @@ namespace FOnline
     public class Entity
     {
         internal IntPtr EntityPtr => IntPtr.Zero;
-        internal bool IsWrapperOf(IntPtr entityPtr) => false;
+        internal bool IsWrapperOf(IntPtr entityPtr) => entityPtr == IntPtr.Zero;
     }
     public readonly struct timespan { public timespan(long value) { } public timespan(long value, int place) { } }
     public static partial class Game

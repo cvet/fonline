@@ -23853,21 +23853,21 @@
       "classification": "breaking",
       "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
       "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.259-dev, Added.",
       "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.c81cd3333703993d",
+      "change_id": "api-change.model-scope.32dbe46dd7785045",
       "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
-      "current_contract_sha256": "da30d4914d448f31ff14b8f22ec44f8a2f25e35552027c14c88636b5d7b2bf4e",
+      "current_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
       "classification": "breaking",
-      "rationale": "Against the master inventory of 2665 symbols, the native-codegen inventory has 2676: the four Client.Multithreading worker settings, Render.ParallelSpriteUpdateMinCount, the client Game.PrepareTextLayouts and Game.CanPrepareTextLayoutsInParallel methods, and TextLayoutResult with its Width, Height and Lines fields. Every master symbol keeps its ID, signature and stability label; SymbolCount and InventorySha256 are updated for owner review.",
-      "migration": "Regenerate native API models and enabled script bindings, rebuild every role and rebake matching metadata. Main configs that list every Engine setting add the five worker and threshold settings. Client.Multithreading stays false by default. See Docs/en/explanation/runtime/client-multithreading.md.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-23, Added and Migration.",
-      "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 101 stays as in master. Engine binaries, generated metadata and baked resources update together.",
-      "owner": "client-runtime"
+      "rationale": "The native-codegen inventory gains the additive client script methods Game.GetFrameRateCap and Game.SetFrameRateCap, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the methods are new and an application that does not call them keeps its configured frame rate cap.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.249-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     },
     {
       "domain": "model-format",
@@ -23880,6 +23880,18 @@
       "release_note": "No release note: the change corrects an explanation and alters no behavior.",
       "compatibility": "Documentation-only rationale; bakers, model descriptions and runtime behavior are unchanged.",
       "owner": "model-format"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.ea07828df13934c9",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "615a4c0517fe7dec6a460938587a78dfb089c73a7f706aa8c69200107c4296e0",
+      "classification": "breaking",
+      "rationale": "Against the master inventory of 2667 symbols, the native-codegen inventory has 2678: the four Client.Multithreading worker settings, Render.ParallelSpriteUpdateMinCount, the client Game.PrepareTextLayouts and Game.CanPrepareTextLayoutsInParallel methods, and TextLayoutResult with its Width, Height and Lines fields. Every master symbol keeps its ID, signature and stability label; SymbolCount and InventorySha256 are updated for owner review.",
+      "migration": "Regenerate native API models and enabled script bindings, rebuild every role and rebake matching metadata. Main configs that list every Engine setting add the five worker and threshold settings. Client.Multithreading stays false by default. See Docs/en/explanation/runtime/client-multithreading.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-23, Added and Migration.",
+      "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 101 stays as in master. Engine binaries, generated metadata and baked resources update together.",
+      "owner": "client-runtime"
     }
   ]
 }

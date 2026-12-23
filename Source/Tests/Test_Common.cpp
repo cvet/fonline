@@ -430,6 +430,7 @@ TEST_CASE("CommonFrameBalancer")
     {
         FrameBalancer balancer {false, 100, 0};
 
+        CHECK_FALSE(balancer.IsEnabled());
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
@@ -437,6 +438,7 @@ TEST_CASE("CommonFrameBalancer")
     {
         FrameBalancer balancer {true, 0, 0};
 
+        CHECK(balancer.IsEnabled());
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
@@ -486,6 +488,54 @@ TEST_CASE("CommonFrameBalancer")
         FrameBalancer balancer {true, 200, 1000};
 
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {100}});
+    }
+
+    SECTION("FixedFpsAppliesToTheNextLoop")
+    {
+        auto measure_loops {[](FrameBalancer& balancer) {
+            nanotime start {nanotime::now()};
+
+            for (int32_t i {0}; i < 3; i++) {
+                balancer.StartLoop();
+                balancer.EndLoop();
+            }
+
+            return nanotime::now() - start;
+        }};
+
+        // The loop starts unpaced, so the cap has to work even when nothing else enables the balancer
+        FrameBalancer balancer {true, -1, 0};
+
+        balancer.SetFixedFps(200);
+        CHECK(measure_loops(balancer) >= timespan {std::chrono::milliseconds {10}});
+
+        balancer.SetFixedFps(0);
+        CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {5}});
+    }
+
+    SECTION("ChangedFixedFpsDropsTheTimeDebt")
+    {
+        FrameBalancer balancer {true, -1, 1000};
+
+        balancer.StartLoop();
+        std::this_thread::sleep_for(std::chrono::milliseconds {100});
+        balancer.EndLoop();
+
+        balancer.SetFixedFps(20);
+        nanotime start {nanotime::now()};
+        balancer.StartLoop();
+        balancer.EndLoop();
+
+        CHECK(nanotime::now() - start >= timespan {std::chrono::milliseconds {40}});
+    }
+
+    SECTION("DisabledBalancerIgnoresTheCap")
+    {
+        FrameBalancer balancer {false, -1, 0};
+
+        balancer.SetFixedFps(10);
+
+        CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 }
 

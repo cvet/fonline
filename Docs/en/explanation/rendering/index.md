@@ -261,7 +261,9 @@ Stubs let tests and non-graphical flows exercise engine logic without a GPU, win
 
 ### Frame pacing
 
-Desktop client, Mapper and viewer loops use `FrameBalancer` (`Source/Common/Common.h`). `Render.VSync = true` disables pacing because presentation waits for display. Otherwise positive `Render.FixedFPS` caps via `precise_sleep` regardless of `Render.Sleep`; overruns shorten later waits with at most one second of debt. `Render.Sleep` applies only with `FixedFPS = 0`: zero yields, positive uses `coarse_sleep`, `-1` leaves it unpaced. `Source/Tests/Test_Common.cpp` covers these branches.
+`Application::RunMainLoop(frame)` runs the desktop client, Mapper and viewers until a quit is requested. It paces them with the `FrameBalancer` (`Source/Common/Common.h`) that the application owns. On iOS and Web the platform calls the frame, so the same call returns `false` at once and the application leaves `main` without teardown. `Render.VSync = true` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FixedFPS` caps the loop with `precise_sleep` regardless of `Render.Sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. `Render.Sleep` applies only when `FixedFPS = 0`: zero yields, a positive value uses `coarse_sleep`, and `-1` leaves the loop unpaced. `Source/Tests/Test_Common.cpp` exercises the branches.
+
+`Render.FixedFPS` is only the startup value of the cap. `Game.SetFrameRateCap(fps)` changes it in the balancer through `Application::SetFrameRateCap`, and the current frame already ends with the new cap; zero removes the cap and falls back to `Render.Sleep`. Changing the cap drops the time debt of the previous one. The display paces the frames in Web, Android and iOS builds, and elsewhere while `Render.VSync` is on. There the balancer stays off, `SetFrameRateCap` has no effect, and `GetFrameRateCap` returns the refresh rate of the display instead of the configured number. Browsers do not report that rate, so in Web builds the result is zero. A headless application has no display and always follows its own cap.
 
 ## Rendering abstraction
 

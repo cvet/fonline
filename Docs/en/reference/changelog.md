@@ -12,6 +12,34 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-23
+
+### Added
+
+- Optional client CPU workers. `Client.Multithreading` (default `False`) gives each `ClientEngine` a `WorkScheduler` whose worker count the engine derives from the machine at startup, bounded by `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` and `Client.MultithreadingHeadroomMinCores`. Eligible per-frame CPU work runs on the workers: model pose evaluation, dirty light and fog calculations, SPARK and Effekseer CPU particle updates, the geometry of map sprites, text layout, and reading and decoding of sprite resources. Entities, scripts, input, rendering, resource publication and draw order stay on the application thread, and a build that cannot start threads (Web) stays serial.
+- `Render.ParallelSpriteUpdateMinCount` sets the smallest per-frame batch of sprite updates that the workers take.
+- `Game.PrepareTextLayouts(texts, size, format, colors)` lays out a list of texts with one format in one batch and returns a `TextLayoutResult` per text; `Game.CanPrepareTextLayoutsInParallel()` reports whether that batch can use the workers.
+- `ResourceManager::PrepareSprite` asks the client workers for a sprite ahead of its load, `FinishSpritePreparation` completes the request within a deadline, and `CancelSpritePreparation` revokes it. Static-map loading uses it in every step, and native extensions can load their images the same way. `DataSource::CanReadConcurrently()` names the sources whose files workers may open.
+- A script overrun line of a Managed entry names the time the Mono collector kept the script threads stopped (`gc pause`), and profiling captures show each pause as a `ManagedGcPause` zone.
+- [Optional Client Multithreading](../explanation/runtime/client-multithreading.md) describes the execution contract, the eligible stages and the worker selection.
+
+### Changed
+
+- `ResourceManager` takes an optional `WorkScheduler` and resource decoder after the engine metadata, and `SpriteManager` takes a `WorkScheduler` borrow that may be null. A sprite with sprite geometry still decodes only its requested direction on the application thread; whole-file worker preparation applies to the other sprites.
+- A FreeType face serializes its glyph, metric and kerning queries, and the client rasterizes missing letters on the application thread before a layout batch, so worker layout only reads fonts.
+- The Baker waits for its asynchronous resource and prototype bakes before it releases their owners (`BakingTaskGuard`). The Managed baker runs the SDK compiler with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0`, independently of the embedded runtime's invariant mode.
+- `test_process_termination.py` checks the ordinary exit through the iOS branch: Android ends through `quick_exit`.
+
+### Migration
+
+- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 101`, because the client-only settings and methods change no network message, stored property or resource format.
+- `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
+- Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
+- With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
+- A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
+
+## 2026.1.259-dev - 2026-12-23
+
 ### Added
 
 - `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
@@ -30,10 +58,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
 - The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
 - The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
+- The agent instructions in `AGENTS.md` name the signatures they forbid: `Co-Authored-By` trailers and tool attribution such as "Generated with ..." stay out of commit messages, pull request descriptions and tags, whatever the tool or harness adds by default.
 
 ### Fixed
 
 - C# scripts can read and write a property of type `any[]`. Its elements were treated as plain strings, so a read failed and a write stored damaged text.
+- The process termination test compiles again. It checks the ordinary exit through the Android branch, because the Web client no longer exits through the C library.
+- The formatter marker of `WebExitImpl` stands apart from the comment above it. Together they made a three-line comment, which the native comment check rejects.
+- UndefinedBehaviorSanitizer builds leave out the two tests that take every descriptor from the process. The sanitizer opens a pipe to check a pointer, so it ended the whole test run there.
+- MemorySanitizer builds leave out the test that renews the certificate of a running listener. LibreSSL takes random bytes from libc and hashes in assembler, so the sanitizer reported its buffers as uninitialized.
+- The oversized request test in `test_agent_protocol.py` sends the shortest rejected line. A longer one left unread bytes in the socket, so the close could break the send, and the test failed now and then on a loaded machine.
 
 ### Migration
 
@@ -41,30 +75,129 @@ Rebuild matching native components and rebake every managed role with ABI genera
 
 Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
 
-## Current - 2026-12-23
+## 2026.1.258-dev - 2026-12-23
 
-### Added
+### Fixed
 
-- Optional client CPU workers. `Client.Multithreading` (default `False`) gives each `ClientEngine` a `WorkScheduler` whose worker count the engine derives from the machine at startup, bounded by `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` and `Client.MultithreadingHeadroomMinCores`. Eligible per-frame CPU work runs on the workers: model pose evaluation, dirty light and fog calculations, SPARK and Effekseer CPU particle updates, the geometry of map sprites, text layout, and reading and decoding of sprite resources. Entities, scripts, input, rendering, resource publication and draw order stay on the application thread, and a build that cannot start threads (Web) stays serial.
-- `Render.ParallelSpriteUpdateMinCount` sets the smallest per-frame batch of sprite updates that the workers take.
-- `Game.PrepareTextLayouts(texts, size, format, colors)` lays out a list of texts with one format in one batch and returns a `TextLayoutResult` per text; `Game.CanPrepareTextLayoutsInParallel()` reports whether that batch can use the workers.
-- `ResourceManager::PrepareSprite` asks the client workers for a sprite ahead of its load, `FinishSpritePreparation` completes the request within a deadline, and `CancelSpritePreparation` revokes it. Static-map loading uses it in every step, and native extensions can load their images the same way. `DataSource::CanReadConcurrently()` names the sources whose files workers may open.
-- A script overrun line of a Managed entry names the time the Mono collector kept the script threads stopped (`gc pause`), and profiling captures show each pause as a `ManagedGcPause` zone.
-- [Optional Client Multithreading](../explanation/runtime/client-multithreading.md) describes the execution contract, the eligible stages and the worker selection.
-
-### Changed
-
-- `ResourceManager` takes an optional `WorkScheduler` and resource decoder after the engine metadata, and `SpriteManager` takes a `WorkScheduler` borrow that may be null. A sprite with sprite geometry still decodes only its requested direction on the application thread; whole-file worker preparation applies to the other sprites.
-- A FreeType face serializes its glyph, metric and kerning queries, and the client rasterizes missing letters on the application thread before a layout batch, so worker layout only reads fonts.
-- The Baker waits for its asynchronous resource and prototype bakes before it releases their owners (`BakingTaskGuard`). The Managed baker runs the SDK compiler with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0`, independently of the embedded runtime's invariant mode.
+- The managed callback, dynamic assembly and stack trace tests build again: their `Entity` stand-in has the wrapper members that `Native.cs` calls.
+- The source formatter leaves the JavaScript of `WebExitImpl` alone. It used to split `===` there, which would have broken the Web build after a format run.
+- The contract change ledger explains the API inventory change made by `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)`.
 
 ### Migration
 
-- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 101`, because the client-only settings and methods change no network message, stored property or resource format.
-- `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
-- Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
-- With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
-- A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
+- No project migration is required. Only tests, a formatter marker and contract records change.
+
+## 2026.1.257-dev - 2026-12-23
+
+### Changed
+
+- The WebSocket listener accepts only the RFC 6455 handshake (`Sec-WebSocket-Version: 13`) and answers any other version with `426 Upgrade Required`. An HTTP request body is refused with `413` before it is read. See [Output pacing and listener recovery](../explanation/authority-and-networking/index.md#output-pacing-and-listener-recovery).
+- The vendored websocketpp lists its local changes in `FONLINE_PRUNED_FILES.md` and marks them in the sources. Its version stays 0.8.2: the `0.9.0` section of its changelog described the local Asio port, not an upstream release.
+
+### Fixed
+
+- A WebSocket client that stops reading no longer makes the server take, seal and queue everything prepared for it, and its pings no longer queue a reply each. The next batch is taken after the previous one is written, as on TCP.
+- Concurrent dispatches of one WebSocket connection can no longer reorder its sealed data.
+- A certificate or key that fails to load no longer stops the secure WebSocket listener until a restart: new connections keep the last pair that loaded, and a renewed pair is picked up without a restart.
+- An accept error, such as running out of descriptors, no longer stops the TCP listener until a restart. The WebSocket listener waits 500 ms before the next attempt instead of retrying in a busy loop.
+
+### Migration
+
+No project change is needed: the Engine clients and current browsers already send version 13. Rebuild the server. A custom WebSocket client that speaks an older draft must move to RFC 6455.
+
+## 2026.1.256-dev - 2026-12-23
+
+### Changed
+
+- `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
+- `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
+- The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.
+- `Game.GetFrameRateCap()` returns the refresh rate of the display where the display paces the frames: in iOS, Android and Web builds, and elsewhere while `Render.VSync` is on. It used to return the configured number, which had no effect there. Browsers do not report the rate, so Web builds return zero.
+
+### Removed
+
+- `Application::SetMainLoopCallback`. `RunMainLoop` registers the iOS animation callback itself.
+
+### Migration
+
+- An application with its own main loop calls `GetApp()->RunMainLoop(frame)` instead of keeping a `FrameBalancer` or calling `SetMainLoopCallback`, and returns from `main` when the call returns `false`. The frame function takes no parameters there and in `WebRelated::StartMainLoop`, which no longer accepts a data pointer. A project that saves the result of `Game.GetFrameRateCap()` as the choice of the player saves it only where the cap can be changed: in desktop builds without `Render.VSync`. Other projects need no migration. No script signature, save, network or package format changed.
+
+## 2026.1.254-dev - 2026-12-23
+
+### Added
+
+- The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.
+
+### Migration
+
+- No project migration is required. A reader of the health file must skip lines it does not know. No script signature, save, network or package format changed.
+
+## 2026.1.253-dev - 2026-12-23
+
+### Fixed
+
+- The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.
+
+### Added
+
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `report_callback_errors` flag, `false` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both values.
+
+### Migration
+
+- No project migration is required. Script assignments still receive the exception of their own callbacks. No script signature, save, network or package format changed.
+
+## 2026.1.252-dev - 2026-12-23
+
+### Fixed
+
+- The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
+- Data that arrived together with a closure or a socket error is delivered before the connection reports it.
+
+### Migration
+
+- No project migration is required. No script signature, save, network or package format changed.
+
+## 2026.1.251-dev - 2026-12-22
+
+### Fixed
+
+- `MapManager::Transfer` to another map or off the map announces travelling riders as detached only after their master has left the view. Riders used to be announced first, so every viewer dismounted them from a master that was still standing on the hex, and the rider was drawn on foot while the scene faded out.
+- `CritterHexView` keeps a rider in the seat of a master that is fading out of the map, unless the rider moves.
+
+### Added
+
+- `Critter::DetachFromCritter(publish)` can leave the announcement to its caller. `RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached` checks the order on the rider's client and on an observer.
+
+### Migration
+
+- No project migration is required. A transfer inside one map keeps its order. No script signature, save, network or package format changed.
+
+## 2026.1.250-dev - 2026-12-22
+
+### Fixed
+
+- Managed scripts of a 32-bit process accept native objects above 2 GB. A generated wrapper converted the 64-bit handle slot with a checked cast to the signed `IntPtr`, so an entity or a native reference allocated in the upper half of a large-address-aware x86 process failed with `OverflowException` in event adapters, script callbacks, method arguments and return values. Generated code now goes through `Native.ReadHandleSlot` and `Native.MakeHandleSlot`, which keep the address bits unsigned. The packed frame layout is the same on every pointer width.
+
+### Migration
+
+- Rebake Managed resources so that the generated API uses the new helpers. No script signature, save, network or package format changed.
+
+## 2026.1.249-dev - 2026-12-22
+
+### Added
+
+- `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
+- Script methods `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)` read and change the frame rate cap of the running desktop client or Mapper, so a project can offer the cap in its options without a restart. Zero removes the cap and a negative value is rejected. `Render.FixedFPS` stays the startup value.
+- `FrameBalancer::SetFixedFps` and `Application::GetFrameRateCap`/`SetFrameRateCap` carry the live cap in native code. A changed cap starts without the time debt of the previous one.
+
+### Changed
+
+- `WorkerPool` takes a due `Player` or `NotLoggedInPlayer` job ahead of older due world jobs, every other time. A woken player job becomes due at the moment of the wake, so in strict deadline order it waited behind every world job that was already late: on a busy server input could wait for more than a second while the workers were partly idle. The job after an overtaking one is always the oldest due job, so a flood of input cannot stop movement and time events.
+
+### Migration
+
+- No project migration is required. Jobs of one kind keep their order; code that relied on a player job running after older due jobs of another kind must synchronize through entity cover instead. No script signature, save, network or package format changed.
+- No project migration is required. An application with its own main loop passes `GetApp()->GetFrameRateCap()` to its balancer before each loop to follow the live cap. No save, network or package format changed.
 
 ## 2026.1.248-dev - 2026-12-22
 

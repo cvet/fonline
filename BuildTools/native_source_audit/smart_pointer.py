@@ -448,7 +448,6 @@ RAW_POINTER_ABI_LINE_RE = re.compile(
     r'\bClientRuntimeRunFunc\b|'
     r'\bQueryClientRuntimeExportsFunc\b|'
     r'\bRunClientRuntime(?:Abi)?\s*\(|'
-    r'\bStartMainLoop\s*\(\s*void\s*\(\*\s*entry\s*\)\s*\(\s*void\s*\*\s*\)\s*,|'
     r'\bSetCrash(?:Signal|Seh)Info\s*\(|'
     r'\bffunc\.z(?:open|read|write|tell|seek|close|error)_file\b|'
     r'\bImGui(?:Alloc|Free)\s*\(|'
@@ -465,11 +464,10 @@ RAW_POINTER_ABI_LINE_RE = re.compile(
     r'\[\]\s*\(\s*const\s+void\s*\*\s*output\s*,\s*unsigned\s+output_len\s*,\s*void\s*\*\s*user_data\s*\)'
 )
 # Raw pointers in a header leak the boundary to every includer, so only these named C ABI shapes may stay there:
-# the client runtime host/runtime entry points and the emscripten main-loop registration
+# the client runtime host/runtime entry points
 RAW_POINTER_HEADER_ABI_LINE_RE = re.compile(
     r'\bClientRuntimeRunFunc\b|'
-    r'\bQueryClientRuntimeExportsFunc\b|'
-    r'\bStartMainLoop\s*\(\s*void\s*\(\*\s*entry\s*\)\s*\(\s*void\s*\*\s*\)\s*,'
+    r'\bQueryClientRuntimeExportsFunc\b'
 )
 RAW_POINTER_LOW_LEVEL_LINE_RE = re.compile(
     r'\bmem_(?:malloc|calloc|realloc|free)\b|'
