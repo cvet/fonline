@@ -128,8 +128,9 @@ namespace
         return client_channel;
     }
 
-#if FO_LINUX
-    // Leaves the process without a single free descriptor, which makes the next accept fail as on an overloaded host
+#if FO_LINUX && !FO_UNDEFINED_SANITIZER
+    // Leaves the process without a single free descriptor, which makes the next accept fail as on an overloaded host.
+    // The undefined behavior sanitizer checks pointers through a pipe and ends the process when it cannot open one
     class DescriptorExhaustion final
     {
     public:
@@ -1059,7 +1060,7 @@ TEST_CASE("NetworkServerAsioShutdownDisconnectsAcceptedConnections")
     client.close();
 }
 
-#if FO_LINUX
+#if FO_LINUX && !FO_UNDEFINED_SANITIZER
 // A failed accept must not end the listener: the peer that waits in the backlog is served once descriptors are free again
 TEST_CASE("NetworkServerAsioResumesAcceptAfterDescriptorExhaustion")
 {
@@ -2118,6 +2119,9 @@ TEST_CASE("NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt")
     CHECK(client.ReceiveHeaders().starts_with("HTTP/1.1 413"));
 }
 
+#if !FO_MEMORY_SANITIZER
+// LibreSSL takes random bytes from libc and hashes in assembler. Neither is instrumented, so the memory sanitizer
+// reports the buffers they fill as uninitialized
 struct TestCertificate
 {
     string Certificate {};
@@ -2257,8 +2261,9 @@ TEST_CASE("NetworkServerWebSocketsKeepsListeningWhileCertificateIsUnreadable")
     ignore_unused(GetPresentedCertificateSerial(settings));
     CHECK(GetPresentedCertificateSerial(settings) == 2);
 }
+#endif
 
-#if FO_LINUX
+#if FO_LINUX && !FO_UNDEFINED_SANITIZER
 // A failed accept completes again at once while the cause lasts, so the listener must pause instead of spinning
 TEST_CASE("NetworkServerWebSocketsResumesAcceptAfterDescriptorExhaustion")
 {

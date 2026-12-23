@@ -488,7 +488,9 @@ unchanged policy.
 and `NetworkServerWebSocketsAnswersOnlyLatestPingWhileWriteIsPending` cover pacing with a peer that does not read.
 `NetworkServerWebSocketsKeepsListeningWhileCertificateIsUnreadable` replaces the certificate files of a running
 listener, and the two `...ResumesAcceptAfterDescriptorExhaustion` cases, which need Linux, take the last free
-descriptor away from the process.
+descriptor away from the process. UndefinedBehaviorSanitizer builds leave these two out: the sanitizer opens a pipe
+to check a pointer and ends the process when no descriptor is free. MemorySanitizer builds leave the certificate case
+out: LibreSSL takes random bytes from libc and hashes in assembler, and the sanitizer sees neither of them write.
 Run these tests and the unchanged `SecureChannelRunsOverWebSockets` under ThreadSanitizer and
 AddressSanitizer to check state serialization and lifetime separately.
 

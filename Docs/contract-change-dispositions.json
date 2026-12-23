@@ -22461,7 +22461,7 @@
       "classification": "breaking",
       "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
       "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.259-dev, Added.",
       "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
     },

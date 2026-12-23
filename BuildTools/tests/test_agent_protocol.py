@@ -464,7 +464,9 @@ class SampleHostTests(unittest.TestCase):
 
             self.assertEqual((raised.exception.code, raised.exception.message), (-32002, "Too many agent connections"))
 
-        oversized = fixture.raw(b"{" + b" " * agent_client.MAX_LINE_BYTES + b"}\n")[0]
+        # One byte over the limit is still read whole. A longer line leaves unread bytes, and the close then resets the
+        # connection, which can break the send or lose the answer
+        oversized = fixture.raw(b"{" + b" " * (agent_client.MAX_LINE_BYTES - 1) + b"}\n")[0]
         self.assertEqual(oversized, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request too large"}})
 
     def test_endpoint_file_describes_the_host_and_is_removed_on_stop(self) -> None:

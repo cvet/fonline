@@ -12,6 +12,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2026-12-23
+
 ### Added
 
 - `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
@@ -30,10 +32,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
 - The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
 - The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
+- The agent instructions in `AGENTS.md` name the signatures they forbid: `Co-Authored-By` trailers and tool attribution such as "Generated with ..." stay out of commit messages, pull request descriptions and tags, whatever the tool or harness adds by default.
 
 ### Fixed
 
 - C# scripts can read and write a property of type `any[]`. Its elements were treated as plain strings, so a read failed and a write stored damaged text.
+- The process termination test compiles again. It checks the ordinary exit through the Android branch, because the Web client no longer exits through the C library.
+- The formatter marker of `WebExitImpl` stands apart from the comment above it. Together they made a three-line comment, which the native comment check rejects.
+- UndefinedBehaviorSanitizer builds leave out the two tests that take every descriptor from the process. The sanitizer opens a pipe to check a pointer, so it ended the whole test run there.
+- MemorySanitizer builds leave out the test that renews the certificate of a running listener. LibreSSL takes random bytes from libc and hashes in assembler, so the sanitizer reported its buffers as uninitialized.
+- The oversized request test in `test_agent_protocol.py` sends the shortest rejected line. A longer one left unread bytes in the socket, so the close could break the send, and the test failed now and then on a loaded machine.
 
 ### Migration
 
@@ -41,7 +49,7 @@ Rebuild matching native components and rebake every managed role with ABI genera
 
 Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
 
-## Current - 2026-12-23
+## 2026.1.258-dev - 2026-12-23
 
 ### Fixed
 

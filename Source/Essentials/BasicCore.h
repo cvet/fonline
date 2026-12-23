@@ -256,6 +256,11 @@ extern "C" void __tsan_release(void* addr);
 #else
 #define FO_THREAD_SANITIZER 0
 #endif
+#if __has_feature(undefined_behavior_sanitizer)
+#define FO_UNDEFINED_SANITIZER 1
+#else
+#define FO_UNDEFINED_SANITIZER 0
+#endif
 
 // Namespace management
 #if FO_USE_NAMESPACE
