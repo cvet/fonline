@@ -1084,13 +1084,13 @@ if(FO_MANAGED_SCRIPTING)
             AppendList(FO_COMMON_SYSTEM_LIBS icucore)
         endif()
     elseif(FO_WEB)
-        # The JS flavour, not the wasm one: the engine builds with -sDISABLE_EXCEPTION_CATCHING=0 rather
-        # than -fwasm-exceptions, and the wasm flavour then wants an unwinder the link does not have.
+        # Mono's own exception archives stay out: they come from another compiler version, whose unwinder ABI this
+        # link does not have, so the managed backend supplies the two functions they carry.
         # The interpreter's SIMD tables are their own archive and must match the runtime build, which
         # enables SIMD - taking the nosimd tables leaves their entries empty for opcodes it still runs
-        AppendList(FO_COMMON_SYSTEM_LIBS mono-icall-table mono-wasm-eh-js mono-wasm-simd)
+        AppendList(FO_COMMON_SYSTEM_LIBS mono-icall-table mono-wasm-simd)
 
-        foreach(runtimeLib mono-ee-interp mono-icall-table mono-wasm-eh-js mono-wasm-simd)
+        foreach(runtimeLib mono-ee-interp mono-icall-table mono-wasm-simd)
             AppendList(FO_MANAGED_RUNTIME_ARCHIVES "${FO_MANAGED_RUNTIME_DIR}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}${runtimeLib}${CMAKE_STATIC_LIBRARY_SUFFIX}")
         endforeach()
 

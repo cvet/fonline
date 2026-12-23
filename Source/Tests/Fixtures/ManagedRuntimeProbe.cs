@@ -691,6 +691,117 @@ public static class ManagedRuntimeProbe
     [CallableFromNative]
     internal static string EchoString(string value) => value;
 
+    // Engine methods with strings beside their packed frame: a string argument with a by-ref number, a string result
+    [CallableFromNative]
+    internal static string ProbeTextCalls(string text)
+    {
+        string result = "";
+
+        while (text.Length != 0) {
+            int length = 0;
+            uint symbol = Game.DecodeUtf8(text, ref length);
+            result += Game.EncodeUtf8(symbol) + ":" + length + " ";
+            text = text.Substring(symbol > 0xFFFF ? 2 : 1);
+        }
+
+        return result;
+    }
+
+#if SERVER
+    private static T ReadCounted<T>(Func<T> read, List<long> crossings)
+    {
+        Native.GetAndResetListItemCrossings();
+        T value = read();
+        crossings.Add(Native.GetAndResetListItemCrossings());
+        return value;
+    }
+
+    // Every collection property of text or fixed-size values keeps its contents and comes back in one crossing
+    [CallableFromNative]
+    internal static string ProbePropertyCollections(Critter owner)
+    {
+        hstring first = "RuntimeFirst".hstr();
+        hstring second = "RuntimeSecond".hstr();
+
+        owner.RuntimeTexts = new List<string> { "one", "", "\u20AC \U0001F600" };
+        owner.RuntimeAnyValues = new List<any> { "text", 42, first, "" };
+        owner.RuntimeAnyGroups = new Dictionary<int, List<any>> {
+            { 7, new List<any> { "a", 1 } },
+            { -3, new List<any>() },
+            { 0, new List<any> { "last" } },
+        };
+        owner.RuntimeTextGroups = new Dictionary<hstring, List<string>> {
+            { second, new List<string> { "x", "", "z" } },
+            { first, new List<string>() },
+        };
+        owner.RuntimeHashGroups = new Dictionary<hstring, List<hstring>> {
+            { first, new List<hstring> { second, first } },
+            { second, new List<hstring>() },
+        };
+        owner.RuntimeNumbers = new Dictionary<sbyte, long> { { -1, long.MinValue }, { 5, long.MaxValue }, { 6, 0 } };
+        owner.RuntimeHashes = new Dictionary<ident, hstring> { { owner.Id, second }, { new ident(1), first } };
+        owner.RuntimeEnumGroups = new Dictionary<CritterProperty, List<any>> {
+            { CritterProperty.RuntimeTexts, new List<any> { first, 5 } },
+            { CritterProperty.RuntimeHashes, new List<any> { "end" } },
+        };
+
+        List<long> crossings = new List<long>();
+        List<string> texts = ReadCounted(() => owner.RuntimeTexts, crossings);
+        List<any> anyValues = ReadCounted(() => owner.RuntimeAnyValues, crossings);
+        Dictionary<int, List<any>> anyGroups = ReadCounted(() => owner.RuntimeAnyGroups, crossings);
+        Dictionary<hstring, List<string>> textGroups = ReadCounted(() => owner.RuntimeTextGroups, crossings);
+        Dictionary<hstring, List<hstring>> hashGroups = ReadCounted(() => owner.RuntimeHashGroups, crossings);
+        Dictionary<sbyte, long> numbers = ReadCounted(() => owner.RuntimeNumbers, crossings);
+        Dictionary<ident, hstring> hashes = ReadCounted(() => owner.RuntimeHashes, crossings);
+        Dictionary<CritterProperty, List<any>> enumGroups = ReadCounted(() => owner.RuntimeEnumGroups, crossings);
+
+        if (string.Join("|", texts) != "one||\u20AC \U0001F600") {
+            return "texts: " + string.Join("|", texts);
+        }
+        if (anyValues.Count != 4 || (string)anyValues[0] != "text" || (int)anyValues[1] != 42 ||
+            (hstring)anyValues[2] != first || !anyValues[3].IsEmpty) {
+            return "any values: " + string.Join("|", anyValues);
+        }
+        if (anyGroups.Count != 3 || string.Join("|", anyGroups[7]) != "a|1" || anyGroups[-3].Count != 0 ||
+            string.Join("|", anyGroups[0]) != "last") {
+            return "any groups";
+        }
+        if (textGroups.Count != 2 || string.Join("|", textGroups[second]) != "x||z" || textGroups[first].Count != 0) {
+            return "text groups";
+        }
+        if (hashGroups.Count != 2 || hashGroups[first].Count != 2 || hashGroups[first][0] != second ||
+            hashGroups[first][1] != first || hashGroups[second].Count != 0) {
+            return "hash groups";
+        }
+        if (numbers.Count != 3 || numbers[-1] != long.MinValue || numbers[5] != long.MaxValue || numbers[6] != 0) {
+            return "numbers";
+        }
+        if (hashes.Count != 2 || hashes[owner.Id] != second || hashes[new ident(1)] != first) {
+            return "hashes";
+        }
+        if (enumGroups.Count != 2 || (hstring)enumGroups[CritterProperty.RuntimeTexts][0] != first ||
+            (int)enumGroups[CritterProperty.RuntimeTexts][1] != 5 ||
+            string.Join("|", enumGroups[CritterProperty.RuntimeHashes]) != "end") {
+            return "enum groups";
+        }
+        if (string.Join("|", crossings) != "1|1|1|1|1|1|1|1") {
+            return "crossings: " + string.Join("|", crossings);
+        }
+
+        // A read collection is detached: changing it never reaches the property
+        anyGroups[7].Add("more");
+        texts.Clear();
+
+        if (owner.RuntimeAnyGroups[7].Count != 2 || owner.RuntimeTexts.Count != 3) {
+            return "detached";
+        }
+
+        owner.RuntimeAnyGroups = new Dictionary<int, List<any>>();
+        owner.RuntimeTexts = new List<string>();
+        return owner.RuntimeAnyGroups.Count == 0 && owner.RuntimeTexts.Count == 0 ? "ok" : "empty";
+    }
+#endif
+
     [CallableFromNative]
     internal static hstring EchoHash(hstring value) => value;
 

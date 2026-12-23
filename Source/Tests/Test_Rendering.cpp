@@ -80,6 +80,11 @@ TEST_CASE("NullRenderer")
         renderer.ClearRenderTarget(ucolor {20, 30, 40, 50});
 
         CHECK(tex->GetTextureRegion({1, 1}, {1, 1}).front() == ucolor {20, 30, 40, 50});
+
+        // A partial update after a clear leaves the clear color around the updated pixels
+        tex->UpdateTextureRegion({0, 0}, {4, 1}, row_data);
+        CHECK(tex->GetTextureRegion({2, 0}, {1, 1}).front() == row_data[2]);
+        CHECK(tex->GetTextureRegion({0, 1}, {4, 3}) == vector<ucolor>(12, ucolor {20, 30, 40, 50}));
     }
 
     SECTION("RequestedRegionMatchesTheBlockingReadAndIsHandedOverOnce")

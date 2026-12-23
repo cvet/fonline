@@ -23592,6 +23592,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, and the published 2026.1.248-dev record.",
       "compatibility": "The wire format is unchanged relative to 2026.1.248-dev; only the coordinated runtime marker differs.",
       "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.976a81d3ccee308e",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.8001cfd2f2a3ba7d",
+      "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "current_contract_sha256": "695fee6c56dfb1f7dc87e602ed1de9954a0d6dea0a592b1c897e0ce91ab46dd8",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from the published 2665 to 2666 symbols with a new InventorySha256. Relative to the published Unreleased Web optimization tip the merge keeps the preserved local Critter.ReleaseExplicitPersistence; the comparator classifies every inventory change as breaking.",
+      "migration": "Apply the published 2026.1.248-dev record and the Unreleased Migration notes, then the Current 2026-12-23 / 2026.1.249-dev Migration notes: regenerate native glue and both script backends, rebuild native roles and rebake resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, the published 2026.1.248-dev record and Unreleased.",
+      "compatibility": "Existing property indices and persisted data keep their meaning. The managed ABI generator identity is the published 10 and the runtime migration marker is 0.0.102, above the published 0.0.101.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.40a8cbd8c45b13e1",
+      "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "current_contract_sha256": "695fee6c56dfb1f7dc87e602ed1de9954a0d6dea0a592b1c897e0ce91ab46dd8",
+      "classification": "breaking",
+      "rationale": "The central MigrationRule Version marker advances from 101 to 102: the published history uses 101, a value the preserved local history had already used for different builds, so the merged build takes a value neither side has used.",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration: rebuild tools, server and clients, regenerate bindings and force a model mesh and metadata rebake together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, the published 2026.1.248-dev record and Unreleased.",
+      "compatibility": "Marker 0.0.102 is new; do not mix its binaries or bakes with either 0.0.101 build. Stored data is unchanged by this integration.",
+      "owner": "engine-runtime-and-scripting"
     }
   ]
 }

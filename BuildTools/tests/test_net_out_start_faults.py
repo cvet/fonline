@@ -41,6 +41,10 @@ private:
     int _exceptions;
 };
 enum class NetMessage { Ping };
+struct PendingDelivery {
+    void DiscardPending() noexcept { ++discarded; }
+    int discarded {};
+};
 class NetOutBuffer {
 public:
     static constexpr uint32_t NETMSG_SIGNATURE {0x011E9422};
@@ -55,6 +59,8 @@ public:
     bool _msgStarted {};
     size_t _startedBufPos {};
     size_t _bufEndPos {2};
+    PendingDelivery* _hashDelivery {};
+    PendingDelivery* _textDelivery {};
     std::vector<int> bytes {7, 8};
     int fail_at {};
     int writes {};
@@ -63,7 +69,11 @@ public:
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     int mode {std::atoi(argv[1])};
+    PendingDelivery hashes {};
+    PendingDelivery texts {};
     NetOutBuffer buffer {};
+    buffer._hashDelivery = &hashes;
+    buffer._textDelivery = &texts;
     buffer.fail_at = mode;
     try {
         buffer.StartMsg(NetMessage::Ping);
@@ -72,6 +82,7 @@ int main(int argc, char** argv) {
     catch (const std::runtime_error&) {
         if (mode == 0) return 4;
         if (buffer._msgStarted || buffer._bufEndPos != 2 || buffer.bytes[0] != 7 || buffer.bytes[1] != 8) return 5;
+        if (hashes.discarded != 1 || texts.discarded != 1) return 10;
         buffer.fail_at = 0;
         buffer.writes = 0;
         buffer.StartMsg(NetMessage::Ping);

@@ -53,6 +53,14 @@ static auto MakeRuntimeCallbackMetadata() -> vector<uint8_t>
 
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeStoredText", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeVirtualText", "Virtual"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "string[]", "RuntimeTexts", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "any[]", "RuntimeAnyValues", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32=>any[]", "RuntimeAnyGroups", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "hstring=>string[]", "RuntimeTextGroups", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "hstring=>hstring[]", "RuntimeHashGroups", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int8=>int64", "RuntimeNumbers", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "ident=>hstring", "RuntimeHashes", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "CritterProperty=>any[]", "RuntimeEnumGroups", "Mutable"});
 
     return BakerTests::MakeMetadataBlob({
         {"Setting", {{"PackagedProbe.Value", "int64"}}},
@@ -274,6 +282,14 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     string text {"UTF-8 \xD0\x9C\xD0\xB8\xD1\x80"};
     REQUIRE(echo_string.Call(text));
     CHECK(echo_string.GetResult() == text);
+    string surrogate_text {"\xE2\x82\xAC \xF0\x9F\x98\x80"};
+    REQUIRE(echo_string.Call(surrogate_text));
+    CHECK(echo_string.GetResult() == surrogate_text);
+
+    auto text_calls {server->FindFunc<string, string>(name("ProbeTextCalls"))};
+    REQUIRE(text_calls);
+    REQUIRE(text_calls.Call(string {"A\xD0\x9C\xE2\x82\xAC\xF0\x9F\x98\x80"}));
+    CHECK(text_calls.GetResult() == "A:1 \xD0\x9C:2 \xE2\x82\xAC:3 \xF0\x9F\x98\x80:4 ");
 
     auto echo_hash {server->FindFunc<hstring, hstring>(name("EchoHash"))};
     REQUIRE(echo_hash);
@@ -293,6 +309,11 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     REQUIRE(property_bridge);
     REQUIRE(property_bridge.Call(critter));
     CHECK(property_bridge.GetResult() == "set:probe|get:set:probe|1|1");
+
+    auto property_collections {server->FindFunc<string, ptr<Critter>>(name("ProbePropertyCollections"))};
+    REQUIRE(property_collections);
+    REQUIRE(property_collections.Call(critter));
+    CHECK(property_collections.GetResult() == "ok");
 
     auto critter_id {server->FindFunc<int64_t, ptr<Critter>>(name("GetCritterId"))};
     REQUIRE(critter_id);
