@@ -450,6 +450,30 @@ connection wrapper's lifetime must be disciplined:
   wrapper therefore holds the connection **weak** and locks per use. A retained strong owner could destroy
   the backend after that context is gone, causing use-after-free during shutdown.
 
+### Output pacing and listener recovery
+
+`Asio` and `WebSockets` keep at most one batch of a connection in flight. The next `SendCallback()` runs only
+after the previous batch is written, so a peer that stops reading also stops the server from taking, sealing and
+copying more data for it, and sealed chunks leave in the order they were produced. Untaken data stays in the
+output buffer of `ServerConnection`, where the output limit of the updater counts it.
+
+- **A dispatch during a write is remembered.** The WebSockets transport takes the data appended meanwhile once the
+  write completes, without waiting for another dispatch. The backend reports the completion through
+  `set_output_drained_handler()`, a local addition to the vendored websocketpp.
+- **Ping replies do not accumulate.** While a write is pending, only the latest ping waits for its reply, which
+  RFC 6455 section 5.5.3 allows. An idle connection answers at once.
+- **A failed accept does not end the listener.** Running out of descriptors, for example, fails every accept until
+  some are released. Both transports try again after 500 ms; the TCP one logs the first failure of a series and the
+  recovery.
+- **A certificate that cannot be loaded does not end the listener.** `ServerNetwork.WssCertificate` and
+  `ServerNetwork.WssPrivateKey` are read again for each connection, so a renewed pair needs no restart. When the
+  pair is missing, damaged or does not match, which happens while a renewal replaces the two files one after the
+  other, new connections use the last pair that loaded. The failure and the recovery are logged once each. A pair
+  that cannot be loaded at startup still prevents the server from starting.
+- **Only the RFC 6455 handshake is accepted.** A request with another `Sec-WebSocket-Version`, or without one, gets
+  `426 Upgrade Required` with `Sec-WebSocket-Version: 13`: `ServerNetwork.MaxBufferedInputSize` does not limit
+  messages of the oldest draft. An HTTP request body is refused with `413` before it is read.
+
 `Test_NetworkServer.cpp` covers each transport end-to-end (interthread, Asio accept-rearm and shutdown with an
 accepted TCP connection, and a real websocketpp client that sends a frame then relies on server shutdown to
 disconnect it). `NetworkServerWebSocketsQueuesCloseAcrossPeerAbortAndRetainedWrapper` also covers peer
@@ -460,6 +484,11 @@ then starts the real WebSocket server on that port; `NetworkServerWebSocketsRefu
 keeps a live listener with and without `SO_REUSEADDR` as the owner that must still refuse it. The probe
 precondition is POSIX-only because Windows never reserves the port, so on Windows the first case guards the
 unchanged policy.
+`NetworkServerWebSocketsHoldsNextBatchUntilPreviousIsWritten`, `NetworkServerWebSocketsDeliversEveryDispatchedBatchInOrder`
+and `NetworkServerWebSocketsAnswersOnlyLatestPingWhileWriteIsPending` cover pacing with a peer that does not read.
+`NetworkServerWebSocketsKeepsListeningWhileCertificateIsUnreadable` replaces the certificate files of a running
+listener, and the two `...ResumesAcceptAfterDescriptorExhaustion` cases, which need Linux, take the last free
+descriptor away from the process.
 Run these tests and the unchanged `SecureChannelRunsOverWebSockets` under ThreadSanitizer and
 AddressSanitizer to check state serialization and lifetime separately.
 

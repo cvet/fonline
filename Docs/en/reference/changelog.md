@@ -45,6 +45,24 @@ Rebuild the complete Web target. An embedding project that links its own prebuil
 
 ### Changed
 
+- The WebSocket listener accepts only the RFC 6455 handshake (`Sec-WebSocket-Version: 13`) and answers any other version with `426 Upgrade Required`. An HTTP request body is refused with `413` before it is read. See [Output pacing and listener recovery](../explanation/authority-and-networking/index.md#output-pacing-and-listener-recovery).
+- The vendored websocketpp lists its local changes in `FONLINE_PRUNED_FILES.md` and marks them in the sources. Its version stays 0.8.2: the `0.9.0` section of its changelog described the local Asio port, not an upstream release.
+
+### Fixed
+
+- A WebSocket client that stops reading no longer makes the server take, seal and queue everything prepared for it, and its pings no longer queue a reply each. The next batch is taken after the previous one is written, as on TCP.
+- Concurrent dispatches of one WebSocket connection can no longer reorder its sealed data.
+- A certificate or key that fails to load no longer stops the secure WebSocket listener until a restart: new connections keep the last pair that loaded, and a renewed pair is picked up without a restart.
+- An accept error, such as running out of descriptors, no longer stops the TCP listener until a restart. The WebSocket listener waits 500 ms before the next attempt instead of retrying in a busy loop.
+
+### Migration
+
+No project change is needed: the Engine clients and current browsers already send version 13. Rebuild the server. A custom WebSocket client that speaks an older draft must move to RFC 6455.
+
+## 2026.1.256-dev - 2026-12-23
+
+### Changed
+
 - `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
 - `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
 - The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.

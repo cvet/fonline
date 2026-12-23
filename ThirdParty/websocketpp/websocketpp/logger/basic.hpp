@@ -58,6 +58,7 @@ namespace log {
 template <typename concurrency, typename names>
 class basic {
 public:
+    // (FOnline Patch) C++20 rejects a template-id as the name of a constructor or destructor, here and below
     basic(channel_type_hint::value h =
         channel_type_hint::access)
       : m_static_channels(0xffffffff)

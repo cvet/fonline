@@ -34,7 +34,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * ufbx - [ufbx-0.23.1](https://github.com/ufbx/ufbx)
 * unordered_dense - [unordered_dense-5.3.3](https://github.com/martinus/unordered_dense)
 * vkd3d - [vkd3d-2.2](https://gitlab.winehq.org/wine/vkd3d)
-* websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp)
+* websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp), [ported locally](websocketpp/FONLINE_PRUNED_FILES.md) to the current Asio
 * zlib - [zlib-1.4](https://www.zlib.net)
 
 * android-api [23](https://developer.android.com/tools/releases/platforms)
