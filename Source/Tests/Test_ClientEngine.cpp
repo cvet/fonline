@@ -2824,7 +2824,7 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
         CHECK(control->RequiredFrameSize.width <= 512);
         CHECK(control->RequiredFrameSize.height <= 512);
 
-        model->ScheduleSprite(2, false);
+        model->ScheduleSprite(MODEL_SPRITE_LEVEL_MEDIUM, false);
         REQUIRE_FALSE(model->NeedForceDraw());
         model->AddMoveOffset(ipos32 {4, 2});
         CHECK(model->NeedForceDraw());
@@ -3711,7 +3711,7 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
     BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
     RecordingModelEffect effect {};
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
@@ -3722,7 +3722,7 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
     hstring name {client->Hashes.to_hashed_string(model_path)};
     auto preview {client->ResMngr.LoadSprite(name, AtlasType::IfaceSprites, true).dyn_cast<ModelSprite>()};
     REQUIRE(preview);
-    CHECK(preview->GetModel()->GetSpriteQuality() == 0);
+    CHECK(preview->GetModel()->GetSpriteQuality() == MODEL_SPRITE_LEVEL_DETAIL);
 
     auto sprite {client->ResMngr.LoadSprite(name, AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
     REQUIRE(sprite);
@@ -3732,7 +3732,7 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
     isize32 size {sprite->GetSize()};
     ipos32 pivot {model->GetFramePivot()};
 
-    for (int32_t level : {3, 2, 0, 1}) {
+    for (int32_t level : {MODEL_SPRITE_LEVEL_LOW, MODEL_SPRITE_LEVEL_MEDIUM, MODEL_SPRITE_LEVEL_DETAIL, MODEL_SPRITE_LEVEL_FULL}) {
         int32_t previous_quality {model->GetSpriteQuality()};
         model->ScheduleSprite(level, false);
         CHECK_FALSE(model->NeedDraw());
@@ -3776,7 +3776,7 @@ TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
@@ -3799,7 +3799,7 @@ TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
     REQUIRE(model->GetLightingSize() == wide_lighting);
     isize32 size {sprite->GetSize()};
 
-    for (int32_t level : {2, 0, 3, 1}) {
+    for (int32_t level : {MODEL_SPRITE_LEVEL_MEDIUM, MODEL_SPRITE_LEVEL_DETAIL, MODEL_SPRITE_LEVEL_LOW, MODEL_SPRITE_LEVEL_FULL}) {
         model->ScheduleSprite(level, true);
         REQUIRE_NOTHROW(sprite->Update());
         CHECK(model->GetSpriteQuality() == level);
@@ -3810,8 +3810,8 @@ TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
 
 TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
 {
-    // Neither the fixed nor the performance mode ever draws level 0, so an unreadable detail file cannot affect them
-    int32_t mode {GENERATE(0, 4)};
+    // Neither the fixed nor the performance mode ever draws the detail level, so an unreadable detail file cannot affect them
+    int32_t mode {GENERATE(MODEL_QUALITY_FIXED, MODEL_QUALITY_PERFORMANCE)};
     CAPTURE(mode);
 
     constexpr string_view mesh_path {"Models/NoDetail.fbx"};
@@ -3836,7 +3836,7 @@ TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
 
     // The fixed mode has no scheduler, so every movement step still brings a new pose
     model->AddMoveOffset(ipos32 {4, 2});
-    CHECK(model->NeedForceDraw() == (mode == 0));
+    CHECK(model->NeedForceDraw() == (mode == MODEL_QUALITY_FIXED));
 }
 
 TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
@@ -3880,7 +3880,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
     {
         // The performance mode fixes the level and target rate of every group whatever the population is.
         // Walkers on screen share both with actors, and walkers off screen with idle critters on screen
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, 4);
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_PERFORMANCE);
         // A capped step advances the game by 40 ms and a fraction, so 25 of them cover one second on a machine of any speed
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
         constexpr int32_t steps {25};
@@ -3914,17 +3914,17 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         }};
 
         vector<Actor> actors {
-            {.Name = "chosen", .Cr = add_critter(map, mpos {44, 44}), .Level = 1, .Rate = 25},
-            {.Name = "hovered", .Cr = add_critter(map, mpos {48, 44}), .Level = 1, .Rate = 25},
-            {.Name = "acting", .Cr = add_critter(map, mpos {52, 44}), .Level = 2, .Rate = 24},
-            {.Name = "walking", .Cr = add_critter(map, mpos {56, 44}), .Level = 2, .Rate = 24},
-            {.Name = "idle", .Cr = add_critter(map, mpos {44, 56}), .Level = 3, .Rate = 12},
-            {.Name = "vehicle of the chosen critter", .Cr = add_critter(map, mpos {48, 56}), .Level = 1, .Rate = 25},
-            {.Name = "vehicle of an acting rider", .Cr = add_critter(map, mpos {52, 56}), .Level = 2, .Rate = 24},
-            {.Name = "chosen off screen", .Cr = add_critter(map, mpos {90, 90}), .Level = 1, .Rate = 25},
-            {.Name = "acting off screen", .Cr = add_critter(map, mpos {10, 90}), .Level = 2, .Rate = 24},
-            {.Name = "walking off screen", .Cr = add_critter(map, mpos {90, 10}), .Level = 3, .Rate = 12},
-            {.Name = "idle off screen", .Cr = add_critter(map, mpos {10, 10}), .Level = 3, .Rate = 4},
+            {.Name = "chosen", .Cr = add_critter(map, mpos {44, 44}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "hovered", .Cr = add_critter(map, mpos {48, 44}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "acting", .Cr = add_critter(map, mpos {52, 44}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "walking", .Cr = add_critter(map, mpos {56, 44}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "idle", .Cr = add_critter(map, mpos {44, 56}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 12},
+            {.Name = "vehicle of the chosen critter", .Cr = add_critter(map, mpos {48, 56}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "vehicle of an acting rider", .Cr = add_critter(map, mpos {52, 56}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "chosen off screen", .Cr = add_critter(map, mpos {90, 90}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "acting off screen", .Cr = add_critter(map, mpos {10, 90}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "walking off screen", .Cr = add_critter(map, mpos {90, 10}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 12},
+            {.Name = "idle off screen", .Cr = add_critter(map, mpos {10, 10}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 4},
         };
 
         actors[0].Cr->SetIsChosen(true);
@@ -3975,7 +3975,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 
     SECTION("OnlyVisibleCrittersCountAndACloseViewGainsALevel")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
 
         auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
@@ -3984,7 +3984,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         proto.SetSize(msize {100, 100});
         client->MousePos = {-1000, -1000};
 
-        for (auto [zoom, expected_level] : {pair<float32_t, int32_t> {1.0f, 1}, {2.0f, 0}}) {
+        for (auto [zoom, expected_level] : {pair<float32_t, int32_t> {1.0f, MODEL_SPRITE_LEVEL_FULL}, {2.0f, MODEL_SPRITE_LEVEL_DETAIL}}) {
             INFO("zoom " << zoom);
             auto map {make_map(client, &proto)};
             auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
@@ -3996,7 +3996,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
                 visible.emplace_back(add_critter(map, mpos {numeric_cast<int16_t>(48 + i % 3 * 2), numeric_cast<int16_t>(48 + i / 3 * 2)}));
             }
 
-            // Counted together with the nine on screen, these would lower the level of everyone to 2
+            // Counted together with the nine on screen, these would lower everyone to the medium level
             for (int16_t i {0}; i < 20; i++) {
                 (void)add_critter(map, mpos {numeric_cast<int16_t>(5 + i), 90});
             }
@@ -4010,14 +4010,14 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
             for (size_t i {0}; i < visible.size(); i++) {
                 INFO("critter " << i);
                 REQUIRE(visible[i]->IsMapSpriteVisible());
-                CHECK(visible[i]->GetModel()->GetSpriteQuality() == (i == 0 ? 0 : expected_level));
+                CHECK(visible[i]->GetModel()->GetSpriteQuality() == (i == 0 ? MODEL_SPRITE_LEVEL_DETAIL : expected_level));
             }
         }
     }
 
     SECTION("OffScreenCrittersDoNotFollowTheRateOfAQuietView")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
 
         auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
@@ -4061,7 +4061,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 
     SECTION("AKnownFrameCapIsNotLoad")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
         BakerTests::OverrideSetting(settings.Render.FixedFPS, 30);
 
@@ -4072,7 +4072,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         client->MousePos = {-1000, -1000};
 
         // Vertical sync turns the loop's own pacing off, so the same slow frames mean load again
-        for (auto [vsync, expected_level] : {pair<bool, int32_t> {false, 1}, {true, 3}}) {
+        for (auto [vsync, expected_level] : {pair<bool, int32_t> {false, MODEL_SPRITE_LEVEL_FULL}, {true, MODEL_SPRITE_LEVEL_LOW}}) {
             INFO("vsync " << vsync);
             BakerTests::OverrideSetting(client->Settings->Render.VSync, vsync);
             auto map {make_map(client, &proto)};

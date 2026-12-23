@@ -166,7 +166,7 @@ static auto MakeGraphProbeRootTriangle(const GraphMeshLayout& layout) -> vector<
     ModelMeshVertexData last {mesh.Vertices.back()};
     mesh.Vertices.resize(layout.RootVertices, last);
 
-    for (size_t i {2}; i < layout.RootMatrices; ++i) {
+    for (size_t i {2}; i < layout.RootMatrices; i++) {
         mesh.SkinBoneNames.emplace_back("Root");
         mesh.SkinBoneOffsets.emplace_back(glm::translate(mat44 {1.0f}, vec3 {numeric_cast<float32_t>(i), 0.0f, 0.0f}));
     }

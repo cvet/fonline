@@ -14,9 +14,12 @@ static void ValidateModelMeshBone(const ModelMeshBoneData& bone, string_view con
 static void ValidateModelMeshGeometry(const ModelMeshGeometryData& mesh, string_view owner_bone, string_view context);
 static void WriteModelMeshBone(data_writer& writer, const ModelMeshBoneData& bone);
 static void WriteModelMeshGeometry(data_writer& writer, const ModelMeshGeometryData& mesh);
+static auto HasModelMeshReducedIndices(const ModelMeshBoneData& bone) -> bool;
+static void WriteModelMeshReducedIndices(data_writer& writer, const ModelMeshBoneData& bone);
 static auto ReadModelMeshBone(data_reader& reader, string_view context, uint32_t& joint_count) -> unique_ptr<ModelMeshBoneData>;
 static auto ReadModelMeshBoneNode(data_reader& reader, string_view context, uint32_t depth, uint32_t& joint_count) -> pair<unique_ptr<ModelMeshBoneData>, uint32_t>;
 static auto ReadModelMeshGeometry(data_reader& reader, string_view owner_bone, string_view context) -> ModelMeshGeometryData;
+static void ReadModelMeshReducedIndices(data_reader& reader, ModelMeshBoneData& bone, string_view context);
 static void VerifyModelMeshCountFitsData(const data_reader& reader, size_t count, size_t min_element_size, string_view field, string_view context, string_view owner_bone);
 
 struct ModelMeshBoneReadFrame
@@ -89,60 +92,17 @@ void ValidateModelMeshData(const ModelMeshData& data, string_view context)
     }
 }
 
-static auto HasReducedIndices(const ModelMeshBoneData& bone) -> bool
-{
-    if (bone.AttachedMesh && std::ranges::any_of(bone.AttachedMesh->ReducedIndices, [](const auto& indices) { return !indices.empty(); })) {
-        return true;
-    }
-
-    return std::ranges::any_of(bone.Children, [](const auto& child) { return HasReducedIndices(*child); });
-}
-
-static void WriteReducedIndices(data_writer& writer, const ModelMeshBoneData& bone)
-{
-    if (bone.AttachedMesh) {
-        for (const auto& indices : bone.AttachedMesh->ReducedIndices) {
-            writer.write<uint32_t>(numeric_cast<uint32_t>(indices.size()));
-            writer.write_object_vector(indices);
-        }
-    }
-
-    for (const auto& child : bone.Children) {
-        WriteReducedIndices(writer, *child);
-    }
-}
-
-static void ReadReducedIndices(data_reader& reader, ModelMeshBoneData& bone, string_view context)
-{
-    if (bone.AttachedMesh) {
-        for (auto& indices : bone.AttachedMesh->ReducedIndices) {
-            uint32_t count {reader.read<uint32_t>()};
-            if (count > bone.AttachedMesh->Indices.size() || count % 3 != 0) {
-                throw ModelMeshDataException("Invalid reduced mesh index count", context, bone.Name, count);
-            }
-
-            VerifyModelMeshCountFitsData(reader, count, sizeof(ModelMeshIndexData), "reduced indices", context, bone.Name);
-            indices.resize(count);
-            reader.read_object_array(span {indices});
-        }
-    }
-
-    for (auto& child : bone.Children) {
-        ReadReducedIndices(reader, *child, context);
-    }
-}
-
 void WriteModelMeshData(data_writer& writer, const ModelMeshData& data, string_view context)
 {
     FO_TRACE_ZONE(Baking);
 
     ValidateModelMeshData(data, context);
-    bool reduced {HasReducedIndices(*data.RootBone)};
+    bool reduced {HasModelMeshReducedIndices(*data.RootBone)};
     WriteModelMeshHeader(writer, reduced ? MODEL_MESH_REDUCED_INDICES : uint16_t {0});
     WriteModelMeshBone(writer, *data.RootBone);
 
     if (reduced) {
-        WriteReducedIndices(writer, *data.RootBone);
+        WriteModelMeshReducedIndices(writer, *data.RootBone);
     }
 }
 
@@ -159,7 +119,7 @@ auto ReadModelMeshData(data_reader& reader, string_view context) -> ModelMeshDat
         data.RootBone = ReadModelMeshBone(source_reader, context, joint_count);
 
         if ((flags & MODEL_MESH_REDUCED_INDICES) != 0) {
-            ReadReducedIndices(source_reader, *data.RootBone, context);
+            ReadModelMeshReducedIndices(source_reader, *data.RootBone, context);
         }
 
         source_reader.verify_end();
@@ -313,6 +273,29 @@ static void WriteModelMeshGeometry(data_writer& writer, const ModelMeshGeometryD
     writer.write_object_vector(mesh.SkinBoneOffsets);
 }
 
+static auto HasModelMeshReducedIndices(const ModelMeshBoneData& bone) -> bool
+{
+    if (bone.AttachedMesh && std::ranges::any_of(bone.AttachedMesh->ReducedIndices, [](const auto& indices) { return !indices.empty(); })) {
+        return true;
+    }
+
+    return std::ranges::any_of(bone.Children, [](const auto& child) { return HasModelMeshReducedIndices(*child); });
+}
+
+static void WriteModelMeshReducedIndices(data_writer& writer, const ModelMeshBoneData& bone)
+{
+    if (bone.AttachedMesh) {
+        for (const auto& indices : bone.AttachedMesh->ReducedIndices) {
+            writer.write<uint32_t>(numeric_cast<uint32_t>(indices.size()));
+            writer.write_object_vector(indices);
+        }
+    }
+
+    for (const auto& child : bone.Children) {
+        WriteModelMeshReducedIndices(writer, *child);
+    }
+}
+
 static auto ReadModelMeshBone(data_reader& reader, string_view context, uint32_t& joint_count) -> unique_ptr<ModelMeshBoneData>
 {
     FO_TRACE_ZONE(Model);
@@ -424,6 +407,27 @@ static auto ReadModelMeshGeometry(data_reader& reader, string_view owner_bone, s
     mesh.SkinBoneOffsets.resize(skin_bone_offsets_count);
     reader.read_object_array(span {mesh.SkinBoneOffsets});
     return mesh;
+}
+
+static void ReadModelMeshReducedIndices(data_reader& reader, ModelMeshBoneData& bone, string_view context)
+{
+    if (bone.AttachedMesh) {
+        for (auto& indices : bone.AttachedMesh->ReducedIndices) {
+            uint32_t count {reader.read<uint32_t>()};
+
+            if (count > bone.AttachedMesh->Indices.size() || count % 3 != 0) {
+                throw ModelMeshDataException("Invalid reduced mesh index count", context, bone.Name, count);
+            }
+
+            VerifyModelMeshCountFitsData(reader, count, sizeof(ModelMeshIndexData), "reduced indices", context, bone.Name);
+            indices.resize(count);
+            reader.read_object_array(span {indices});
+        }
+    }
+
+    for (auto& child : bone.Children) {
+        ReadModelMeshReducedIndices(reader, *child, context);
+    }
 }
 
 static void VerifyModelMeshCountFitsData(const data_reader& reader, size_t count, size_t min_element_size, string_view field, string_view context, string_view owner_bone)

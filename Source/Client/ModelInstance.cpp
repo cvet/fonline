@@ -143,7 +143,7 @@ void ModelInstance::AddMoveOffset(ipos32 offset)
 
     // The map already moves the sprite, and its scheduler refreshes the pose. Only the fixed mode, which has no
     // scheduler, and world-space particles, which must compensate for the motion, need a new image at every step
-    if (_modelMngr->_settings->Render.ModelQuality == 0 || HasParticlesInTree()) {
+    if (_modelMngr->_settings->Render.ModelQuality == MODEL_QUALITY_FIXED || HasParticlesInTree()) {
         RequestRedraw();
     }
 }
@@ -2258,13 +2258,13 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
     }
 
     // A cut has its own topology. Otherwise each level reuses the original material and binding palette
-    if (!two_sided && _spriteQuality == 0 && !mesh_data->DetailIndices.empty()) {
+    if (!two_sided && _spriteQuality == MODEL_SPRITE_LEVEL_DETAIL && !mesh_data->DetailIndices.empty()) {
         source_vertices = &mesh_data->DetailVertices;
         source_indices = &mesh_data->DetailIndices;
     }
-    else if (!two_sided && _spriteQuality >= 2) {
-        for (int32_t level {_spriteQuality}; level >= 2; level--) {
-            const auto& indices {mesh_data->ReducedIndices[numeric_cast<size_t>(level - 2)]};
+    else if (!two_sided && _spriteQuality >= MODEL_SPRITE_LEVEL_MEDIUM) {
+        for (int32_t level {_spriteQuality}; level >= MODEL_SPRITE_LEVEL_MEDIUM; level--) {
+            const auto& indices {mesh_data->ReducedIndices[numeric_cast<size_t>(level - MODEL_SPRITE_LEVEL_MEDIUM)]};
 
             if (!indices.empty()) {
                 source_indices = &indices;
@@ -2382,12 +2382,12 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
     array<size_t, MODEL_MAX_BONES> slots {};
 
     // Plan the entire append before mutation. Custom effects may depend on the original palette order
-    for (size_t i {}; i < bindings.size(); ++i) {
+    for (size_t i {0}; i < bindings.size(); i++) {
         const SkinBinding& binding {bindings[i]};
         size_t slot {first_skin_binding};
 
         if (!mesh_instance->CurEffect) {
-            for (slot = 0; slot < first_skin_binding; ++slot) {
+            for (slot = 0; slot < first_skin_binding; slot++) {
                 const SkinBinding& other {combined_mesh->SkinBindings[slot]};
 
                 if (binding.Owner == other.Owner && binding.JointIndex == other.JointIndex && memory::compare(&binding.InverseBindMatrix, &other.InverseBindMatrix, sizeof(mat44))) {
@@ -2414,7 +2414,7 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
         combined_mesh->DrawEffect = mesh_instance->CurEffect;
         std::ranges::fill(combined_mesh->SkinBindings, SkinBinding {});
 
-        for (size_t i {}; i < MODEL_MAX_TEXTURES; ++i) {
+        for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
             combined_mesh->Textures[i] = mesh_instance->CurTexures[i];
         }
     }
@@ -2432,7 +2432,7 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
         bool contiguous {next_slot - first_skin_binding == bindings.size()};
         float32_t offset {numeric_cast<float32_t>(first_skin_binding)};
 
-        for (size_t i {vertices_old_size}; i < vertices.size(); ++i) {
+        for (size_t i {vertices_old_size}; i < vertices.size(); i++) {
             auto& vertex {vertices[i]};
 
             if (contiguous) {
@@ -2443,7 +2443,7 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
                 continue;
             }
 
-            for (size_t k {}; k < MODEL_BONES_PER_VERTEX; ++k) {
+            for (size_t k {0}; k < MODEL_BONES_PER_VERTEX; k++) {
                 float32_t& index {vertex.BlendIndices[k]};
 
                 if (vertex.BlendWeights[k] != 0.0f) {
@@ -2461,7 +2461,7 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
     combined_mesh->TwoSided = two_sided;
 
     // Add bones matrices
-    for (size_t i {}; i < bindings.size(); ++i) {
+    for (size_t i {0}; i < bindings.size(); i++) {
         if (slots[i] >= first_skin_binding) {
             combined_mesh->SkinBindings[slots[i]] = bindings[i];
         }
@@ -2788,7 +2788,7 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
     // Only the built-in shader on a single uncut mesh has a closed set of per-instance inputs
     const auto& effects {_modelMngr->_effectMngr->Effects};
 
-    if (_spriteQuality < 2 || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || //
+    if (_spriteQuality < MODEL_SPRITE_LEVEL_MEDIUM || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || //
         _clipBelowGround || _allMeshes.size() != 1 || _actualCombinedMeshesCount != 1 || _combinedMeshes[0]->DrawEffect || //
         effects.SkinnedModel != effects.SkinnedModelDefault || !effects.SkinnedModel || effects.SkinnedModel->IsNeedModelAnimBuf()) {
         pose.Model = nullptr;

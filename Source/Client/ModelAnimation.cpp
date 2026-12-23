@@ -756,8 +756,10 @@ void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44&
 
     // A linked joint already has its final transform. Its unlinked descendants inherit it in this same pass
     size_t link_index {0};
+
     for (size_t joint_index {0}; joint_index < joints.size(); joint_index++) {
         mat44 world_matrix;
+
         if (link_index < links.size() && links[link_index].ChildJointIndex == joint_index) {
             world_matrix = parent_world[numeric_cast<size_t>(links[link_index].ParentJointIndex)];
             link_index++;

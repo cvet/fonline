@@ -7,42 +7,59 @@
 
 FO_BEGIN_NAMESPACE
 
+static constexpr float32_t MODEL_SPRITE_LAYOUT_GUARD {2.0f};
+
+struct ProjectedLayoutBounds
+{
+    float32_t MinX {};
+    float32_t MinY {};
+    float32_t MaxX {};
+    float32_t MaxY {};
+    bool Initialized {};
+};
+
+static auto IsFinite(const mat44& value) -> bool;
+static auto CalculateHarmonicRange(float32_t value_0, float32_t value_90, float32_t value_180) -> optional<pair<float32_t, float32_t>>;
+static void IncludeProjectedRange(ProjectedLayoutBounds& bounds, const pair<float32_t, float32_t>& x_range, const pair<float32_t, float32_t>& y_range);
+static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, float32_t shadow_margin, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool;
+static auto RoundFrameDimension(uint64_t value, bool clamp_to_max, uint64_t max_value) -> optional<int32_t>;
+
 auto UsesModelDetail(int32_t mode) noexcept -> bool
 {
-    return mode >= 1 && mode <= 3;
+    return mode == MODEL_QUALITY_AUTOMATIC || mode == MODEL_QUALITY_MAXIMUM || mode == MODEL_QUALITY_BALANCED;
 }
 
-auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, int32_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t
 {
-    if (mode == 2) {
-        return 0;
+    if (mode == MODEL_QUALITY_MAXIMUM) {
+        return MODEL_SPRITE_LEVEL_DETAIL;
     }
-    if (mode == 4) {
-        return 3;
+    if (mode == MODEL_QUALITY_PERFORMANCE) {
+        return MODEL_SPRITE_LEVEL_LOW;
     }
 
-    int32_t base {count <= 8 ? 0 : (count <= 25 ? 1 : (count <= 60 ? 2 : 3))};
+    int32_t base {count <= 8 ? MODEL_SPRITE_LEVEL_DETAIL : (count <= 25 ? MODEL_SPRITE_LEVEL_FULL : (count <= 60 ? MODEL_SPRITE_LEVEL_MEDIUM : MODEL_SPRITE_LEVEL_LOW))};
     // Ignore loading stalls and require sustained pressure before rebuilding a different mesh
     float32_t sample {std::clamp(frame_ms, 0.0f, 80.0f)};
 
-    if (mode == 3) {
-        base = std::max(base, 1);
+    if (mode == MODEL_QUALITY_BALANCED) {
+        base = std::max(base, MODEL_SPRITE_LEVEL_FULL);
     }
     else {
         // The thresholds fit a 60 FPS frame. A slower known cap stretches them, because its waiting is not load
         float32_t pace {std::max(cap_ms * 60.0f / 1000.0f, 1.0f)};
         budget.FrameMs += (sample - budget.FrameMs) * 0.08f;
 
-        if (count > 1 && budget.FrameMs > (budget.BaseLevel >= 2 ? 19.0f : 24.0f) * pace) {
-            base = std::max(base, 2);
+        if (count > 1 && budget.FrameMs > (budget.BaseLevel >= MODEL_SPRITE_LEVEL_MEDIUM ? 19.0f : 24.0f) * pace) {
+            base = std::max(base, MODEL_SPRITE_LEVEL_MEDIUM);
         }
-        if (count > 8 && budget.FrameMs > (budget.BaseLevel == 3 ? 26.0f : 33.0f) * pace) {
-            base = 3;
+        if (count > 8 && budget.FrameMs > (budget.BaseLevel == MODEL_SPRITE_LEVEL_LOW ? 26.0f : 33.0f) * pace) {
+            base = MODEL_SPRITE_LEVEL_LOW;
         }
     }
 
     // A close view shows few characters large, so a small population can afford one more level of detail
-    bool discounted {mode == 1 && close_zoom && count <= 25 && base > 0};
+    bool discounted {mode == MODEL_QUALITY_AUTOMATIC && close_zoom && count <= 25 && base > MODEL_SPRITE_LEVEL_DETAIL};
     int32_t target {discounted ? base - 1 : base};
 
     if (!budget.Initialized || target == budget.Level) {
@@ -100,23 +117,6 @@ auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int
     rotation.Offset = (first + batch) % count;
     return {first, batch};
 }
-
-static constexpr float32_t MODEL_SPRITE_LAYOUT_GUARD {2.0f};
-
-struct ProjectedLayoutBounds
-{
-    float32_t MinX {};
-    float32_t MinY {};
-    float32_t MaxX {};
-    float32_t MaxY {};
-    bool Initialized {};
-};
-
-static auto IsFinite(const mat44& value) -> bool;
-static auto CalculateHarmonicRange(float32_t value_0, float32_t value_90, float32_t value_180) -> optional<pair<float32_t, float32_t>>;
-static void IncludeProjectedRange(ProjectedLayoutBounds& bounds, const pair<float32_t, float32_t>& x_range, const pair<float32_t, float32_t>& y_range);
-static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, float32_t shadow_margin, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool;
-static auto RoundFrameDimension(uint64_t value, bool clamp_to_max, uint64_t max_value) -> optional<int32_t>;
 
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame, isize32 max_logical_frame) -> optional<isize32>
 {

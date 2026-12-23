@@ -273,36 +273,6 @@ static auto ConvertFbxHierarchy(ptr<const ufbx_node> fbx_node, string_view fname
     return bone;
 }
 
-static void BakeReducedIndices(ModelMeshGeometryData& mesh, const vector<uint32_t>& indices)
-{
-    FO_TRACE_ZONE(Baking);
-
-    // Stay on the source surface and keep open boundaries fixed where independently skinned parts meet
-    if (indices.size() < 3 * 64) {
-        return;
-    }
-
-    constexpr array<float32_t, 5> weights {0.1f, 0.1f, 0.1f, 0.4f, 0.4f};
-    constexpr array<size_t, 2> percentages {55, 25};
-    constexpr array<float32_t, 2> errors {0.015f, 0.035f};
-    static_assert(offsetof(ModelMeshVertexData, TexCoord) == offsetof(ModelMeshVertexData, Normal) + sizeof(vec3));
-    vector<uint32_t> reduced {vector<uint32_t>(indices.size())};
-    size_t previous_count {indices.size()};
-
-    for (size_t level {0}; level < mesh.ReducedIndices.size(); level++) {
-        size_t target {indices.size() / 3 * percentages[level] / 100 * 3};
-        size_t count {meshopt_simplifyWithAttributes(reduced.data(), indices.data(), indices.size(), &mesh.Vertices.front().Position.x, mesh.Vertices.size(), sizeof(ModelMeshVertexData), &mesh.Vertices.front().Normal.x, sizeof(ModelMeshVertexData), weights.data(), weights.size(), nullptr, target, errors[level], meshopt_SimplifyLockBorder | meshopt_SimplifyRegularizeLight, nullptr)};
-
-        if (count != 0 && count < previous_count) {
-            meshopt_optimizeVertexCache(reduced.data(), reduced.data(), count, mesh.Vertices.size());
-            auto& destination {mesh.ReducedIndices[level]};
-            destination.resize(count);
-            std::transform(reduced.begin(), reduced.begin() + numeric_cast<ptrdiff_t>(count), destination.begin(), [](uint32_t index) { return numeric_cast<ModelMeshIndexData>(index); });
-            previous_count = count;
-        }
-    }
-}
-
 static void OptimizeBakedMeshGeometry(vector<ModelMeshVertexData>& vertices, vector<uint32_t>& indices, string_view fname, string_view node_name)
 {
     FO_TRACE_ZONE(Baking);
@@ -338,6 +308,36 @@ static void OptimizeBakedMeshGeometry(vector<ModelMeshVertexData>& vertices, vec
 
     vertices = std::move(optimized_vertices);
     indices = std::move(optimized_indices);
+}
+
+static void BakeReducedIndices(ModelMeshGeometryData& mesh, const vector<uint32_t>& indices)
+{
+    FO_TRACE_ZONE(Baking);
+
+    // Stay on the source surface and keep open boundaries fixed where independently skinned parts meet
+    if (indices.size() < 3 * 64) {
+        return;
+    }
+
+    constexpr array<float32_t, 5> weights {0.1f, 0.1f, 0.1f, 0.4f, 0.4f};
+    constexpr array<size_t, 2> percentages {55, 25};
+    constexpr array<float32_t, 2> errors {0.015f, 0.035f};
+    static_assert(offsetof(ModelMeshVertexData, TexCoord) == offsetof(ModelMeshVertexData, Normal) + sizeof(vec3));
+    vector<uint32_t> reduced {vector<uint32_t>(indices.size())};
+    size_t previous_count {indices.size()};
+
+    for (size_t level {0}; level < mesh.ReducedIndices.size(); level++) {
+        size_t target {indices.size() / 3 * percentages[level] / 100 * 3};
+        size_t count {meshopt_simplifyWithAttributes(reduced.data(), indices.data(), indices.size(), &mesh.Vertices.front().Position.x, mesh.Vertices.size(), sizeof(ModelMeshVertexData), &mesh.Vertices.front().Normal.x, sizeof(ModelMeshVertexData), weights.data(), weights.size(), nullptr, target, errors[level], meshopt_SimplifyLockBorder | meshopt_SimplifyRegularizeLight, nullptr)};
+
+        if (count != 0 && count < previous_count) {
+            meshopt_optimizeVertexCache(reduced.data(), reduced.data(), count, mesh.Vertices.size());
+            auto& destination {mesh.ReducedIndices[level]};
+            destination.resize(count);
+            std::transform(reduced.begin(), reduced.begin() + numeric_cast<ptrdiff_t>(count), destination.begin(), [](uint32_t index) { return numeric_cast<ModelMeshIndexData>(index); });
+            previous_count = count;
+        }
+    }
 }
 
 static void ConvertFbxMeshes(ptr<ModelMeshBoneData> root_bone, ptr<ModelMeshBoneData> bone, ptr<const ufbx_node> fbx_node, string_view fname)

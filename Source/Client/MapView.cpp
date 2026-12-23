@@ -843,7 +843,7 @@ void MapView::Process()
     }
 
 #if FO_ENABLE_3D
-    if (_engine->Settings->Render.ModelQuality != 0) {
+    if (_engine->Settings->Render.ModelQuality != MODEL_QUALITY_FIXED) {
         ScheduleCritterSprites();
     }
 #endif
@@ -858,7 +858,7 @@ void MapView::ScheduleCritterSprites()
     ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
     // Focused, acting, moving, idle, then acting, moving and idle off screen
     array<vector<ptr<ModelInstance>>, 7> groups {};
-    size_t visible {0};
+    int32_t visible {};
 
     for (auto& cr : _critters) {
         auto model {cr->GetModel()};
@@ -915,17 +915,17 @@ void MapView::ScheduleCritterSprites()
     constexpr array<int32_t, 4> rates {60, 30, 20, 12};
     int32_t rate {rates[numeric_cast<size_t>(level)]};
     // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
-    int32_t active_level {std::min(level, 2)};
+    int32_t active_level {std::min(level, MODEL_SPRITE_LEVEL_MEDIUM)};
     int32_t active_rate {std::max(rate, 24)};
-    array<int32_t, 7> levels {mode == 4 ? 1 : 0, active_level, active_level, level, active_level, level, level};
+    array<int32_t, 7> levels {mode == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
     // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
     array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
     array<ModelSpriteBatch, 7> policies {};
 
-    if (level >= 2) {
+    if (level >= MODEL_SPRITE_LEVEL_MEDIUM) {
         policies[3] = ModelSpriteBatch::Background;
     }
-    if (mode == 1 && level == 3) {
+    if (mode == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
         policies[2] = ModelSpriteBatch::Moving;
         policies[5] = ModelSpriteBatch::Moving;
     }

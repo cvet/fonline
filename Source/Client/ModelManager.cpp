@@ -18,6 +18,7 @@ FO_BEGIN_NAMESPACE
 
 static auto ConvertModelMeshBone(ModelMeshBoneData&& source, hash_resolver& hashes) -> unique_ptr<ModelBone>;
 static void FixModelBoneAfterLoad(ptr<ModelBone> bone, ptr<ModelBone> root_bone);
+static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path);
 
 static_assert(std::same_as<ModelMeshIndexData, vindex_t>);
 static_assert(MODEL_MESH_BONES_PER_VERTEX == MODEL_BONES_PER_VERTEX);
@@ -44,7 +45,7 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     _textureLoader {tex_loader},
     _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(tex_loader), std::move(draw_wireframe))
 {
-    FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= 0 && settings->Render.ModelQuality <= 4, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
+    FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= MODEL_QUALITY_FIXED && settings->Render.ModelQuality <= MODEL_QUALITY_PERFORMANCE, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
     _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Render.Animation3dSmoothTime, 1)};
 
     if (_settings->Render.Animation3dFPS != 0) {
@@ -63,24 +64,6 @@ ModelManager::~ModelManager() = default;
 auto ModelManager::GetBoneHashedString(string_view name) const -> hstring
 {
     return _engineMetadata->Hashes.to_hashed_string(name);
-}
-
-static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path)
-{
-    FO_VERIFY_AND_THROW(base->Name == detail->Name && base->Children.size() == detail->Children.size() && base->AttachedMesh.has_value() == detail->AttachedMesh.has_value(), "Model detail hierarchy mismatch", path, base->Name);
-
-    if (base->AttachedMesh) {
-        auto& mesh {*base->AttachedMesh};
-        auto& high {*detail->AttachedMesh};
-        FO_VERIFY_AND_THROW(mesh.SkinBoneNames == high.SkinBoneNames && mesh.SkinBoneOffsets == high.SkinBoneOffsets && mesh.DiffuseTexture == high.DiffuseTexture, "Model detail skin or material mismatch", path, base->Name);
-
-        mesh.DetailVertices = std::move(high.Vertices);
-        mesh.DetailIndices = std::move(high.Indices);
-    }
-
-    for (size_t i {0}; i < base->Children.size(); i++) {
-        AttachModelDetail(base->Children[i], detail->Children[i], path);
-    }
 }
 
 auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
@@ -363,6 +346,24 @@ static void FixModelBoneAfterLoad(ptr<ModelBone> bone, ptr<ModelBone> root_bone)
 
     for (size_t i {0}; i != bone->Children.size(); ++i) {
         FixModelBoneAfterLoad(bone->Children[i], root_bone);
+    }
+}
+
+static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path)
+{
+    FO_VERIFY_AND_THROW(base->Name == detail->Name && base->Children.size() == detail->Children.size() && base->AttachedMesh.has_value() == detail->AttachedMesh.has_value(), "Model detail hierarchy mismatch", path, base->Name);
+
+    if (base->AttachedMesh) {
+        auto& mesh {*base->AttachedMesh};
+        auto& high {*detail->AttachedMesh};
+        FO_VERIFY_AND_THROW(mesh.SkinBoneNames == high.SkinBoneNames && mesh.SkinBoneOffsets == high.SkinBoneOffsets && mesh.DiffuseTexture == high.DiffuseTexture, "Model detail skin or material mismatch", path, base->Name);
+
+        mesh.DetailVertices = std::move(high.Vertices);
+        mesh.DetailIndices = std::move(high.Indices);
+    }
+
+    for (size_t i {0}; i < base->Children.size(); i++) {
+        AttachModelDetail(base->Children[i], detail->Children[i], path);
     }
 }
 

@@ -348,7 +348,7 @@ auto ModelSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> share
     }
 
     if (atlas_type == AtlasType::IfaceSprites && UsesModelDetail(_settings->Render.ModelQuality)) {
-        model->ScheduleSprite(0, true);
+        model->ScheduleSprite(MODEL_SPRITE_LEVEL_DETAIL, true);
         model->ApplySpriteQuality();
     }
 
@@ -547,8 +547,8 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
 
     // Render the posed model once, at the settled size, into the full logical frame before applying the tight atlas crop
     int32_t quality {model_spr->GetModel()->GetSpriteQuality()};
-    bool detailed {quality == 0 && render_frame_size.width <= max_logical_frame.width / 2 && render_frame_size.height <= max_logical_frame.height / 2};
-    int32_t samples {detailed ? 4 : (quality == 3 ? 1 : ModelInstance::FRAME_SCALE)};
+    bool detailed {quality == MODEL_SPRITE_LEVEL_DETAIL && render_frame_size.width <= max_logical_frame.width / 2 && render_frame_size.height <= max_logical_frame.height / 2};
+    int32_t samples {detailed ? 4 : (quality == MODEL_SPRITE_LEVEL_LOW ? 1 : ModelInstance::FRAME_SCALE)};
     isize32 frame_size {render_frame_size.width * samples, render_frame_size.height * samples};
     FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, samples, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
 
@@ -561,7 +561,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
         _recentTarget = nullptr;
         // The mask is drawn before the frame target is leased, and that lease keeps the mask for the blurred composite
         nptr<RenderTarget> rt_shadow_mask {};
-        float32_t shadow_blur {quality < 2 ? model_spr->GetModel()->GetShadowBlur() : 0.0f};
+        float32_t shadow_blur {quality < MODEL_SPRITE_LEVEL_MEDIUM ? model_spr->GetModel()->GetShadowBlur() : 0.0f};
 
         if (shadow_blur > 0.0f) {
             rt_shadow_mask = RenderShadowMask(model_spr->GetModel(), CalculateModelShadowMaskSize(render_frame_size, shadow_blur));

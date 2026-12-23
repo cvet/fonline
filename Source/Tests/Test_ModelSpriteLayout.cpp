@@ -14,40 +14,40 @@ FO_BEGIN_NAMESPACE
 TEST_CASE("ModelSpriteAdaptiveQuality", "[model]")
 {
     ModelSpriteBudget budget {};
-    CHECK(ResolveModelSpriteLevel(budget, 1, 2, false, 16.0f, 0.0f) == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 1, 100, false, 1000.0f, 0.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 2, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 1000.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
 
     for (int32_t i {0}; i < 30; i++) {
-        (void)ResolveModelSpriteLevel(budget, 1, 100, false, 16.0f, 0.0f);
+        (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 16.0f, 0.0f);
     }
 
-    CHECK(budget.Level == 3);
-    CHECK(ResolveModelSpriteLevel(budget, 1, 1, false, 16.0f, 0.0f) == 3);
+    CHECK(budget.Level == MODEL_SPRITE_LEVEL_LOW);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
 
     for (int32_t i {0}; i < 60; i++) {
-        (void)ResolveModelSpriteLevel(budget, 1, 1, false, 16.0f, 0.0f);
+        (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 1, false, 16.0f, 0.0f);
     }
 
-    CHECK(budget.Level == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 2, 200, false, 80.0f, 0.0f) == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 4, 1, false, 16.0f, 0.0f) == 3);
+    CHECK(budget.Level == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_MAXIMUM, 200, false, 80.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_PERFORMANCE, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
 
     ModelSpriteBudget balanced {};
-    CHECK(ResolveModelSpriteLevel(balanced, 3, 1, false, 16.0f, 0.0f) == 1);
+    CHECK(ResolveModelSpriteLevel(balanced, MODEL_QUALITY_BALANCED, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_FULL);
 
-    CHECK_FALSE(UsesModelDetail(0));
-    CHECK(UsesModelDetail(1));
-    CHECK(UsesModelDetail(2));
-    CHECK(UsesModelDetail(3));
-    CHECK_FALSE(UsesModelDetail(4));
+    CHECK_FALSE(UsesModelDetail(MODEL_QUALITY_FIXED));
+    CHECK(UsesModelDetail(MODEL_QUALITY_AUTOMATIC));
+    CHECK(UsesModelDetail(MODEL_QUALITY_MAXIMUM));
+    CHECK(UsesModelDetail(MODEL_QUALITY_BALANCED));
+    CHECK_FALSE(UsesModelDetail(MODEL_QUALITY_PERFORMANCE));
 }
 
 TEST_CASE("ModelSpriteLevelFollowsLoadAndNotTheFrameCap", "[model]")
 {
     // A frame cap adds a known wait, so the same interval is load without the cap and an idle client with it
-    auto settle {[](ModelSpriteBudget& budget, size_t count, float32_t frame_ms, float32_t cap_ms) -> int32_t {
+    auto settle {[](ModelSpriteBudget& budget, int32_t count, float32_t frame_ms, float32_t cap_ms) -> int32_t {
         for (float32_t elapsed {0.0f}; elapsed < 5000.0f; elapsed += frame_ms) {
-            (void)ResolveModelSpriteLevel(budget, 1, count, false, frame_ms, cap_ms);
+            (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, count, false, frame_ms, cap_ms);
         }
 
         return budget.Level;
@@ -58,26 +58,26 @@ TEST_CASE("ModelSpriteLevelFollowsLoadAndNotTheFrameCap", "[model]")
         float32_t frame_ms {1000.0f / fps};
 
         ModelSpriteBudget capped {};
-        CHECK(settle(capped, 2, frame_ms, frame_ms) == 0);
-        CHECK(settle(capped, 10, frame_ms, frame_ms) == 1);
+        CHECK(settle(capped, 2, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_DETAIL);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_FULL);
 
         // One hitch may lower the level for a moment, and the capped interval alone must let it recover
-        CHECK(settle(capped, 10, 80.0f, 0.0f) == 3);
-        CHECK(settle(capped, 10, frame_ms, frame_ms) == 1);
+        CHECK(settle(capped, 10, 80.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_FULL);
     }
 
     ModelSpriteBudget loaded {};
-    CHECK(settle(loaded, 10, 1000.0f / 30.0f, 0.0f) == 3);
+    CHECK(settle(loaded, 10, 1000.0f / 30.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
 
     // The client misses its own cap by far, which is load again
     ModelSpriteBudget overloaded {};
-    CHECK(settle(overloaded, 10, 78.0f, 1000.0f / 30.0f) == 3);
+    CHECK(settle(overloaded, 10, 78.0f, 1000.0f / 30.0f) == MODEL_SPRITE_LEVEL_LOW);
 }
 
 TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]")
 {
     // The population alternates every half a second. Returns how many times the level changed over the last ten seconds
-    auto alternate {[](ModelSpriteBudget& budget, int32_t mode, bool close_zoom, size_t first, size_t second) -> int32_t {
+    auto alternate {[](ModelSpriteBudget& budget, int32_t mode, bool close_zoom, int32_t first, int32_t second) -> int32_t {
         constexpr int32_t frames_per_side {31};
         constexpr int32_t sides {24};
         constexpr int32_t settling_sides {4};
@@ -99,7 +99,7 @@ TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]
 
     auto crowd {[]() -> ModelSpriteBudget {
         ModelSpriteBudget budget {};
-        CHECK(ResolveModelSpriteLevel(budget, 1, 100, false, 16.0f, 0.0f) == 3);
+        CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
         return budget;
     }};
 
@@ -108,27 +108,27 @@ TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]
         ModelSpriteBudget budget {crowd()};
         int32_t frames {0};
 
-        for (; budget.Level == 3 && frames < 200; frames++) {
-            (void)ResolveModelSpriteLevel(budget, 1, (frames / 20) % 2 == 0 ? 25 : 26, false, 16.0f, 0.0f);
+        for (; budget.Level == MODEL_SPRITE_LEVEL_LOW && frames < 200; frames++) {
+            (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, (frames / 20) % 2 == 0 ? 25 : 26, false, 16.0f, 0.0f);
         }
 
         CHECK(numeric_cast<float32_t>(frames) * 16.0f < 1000.0f);
-        CHECK(alternate(budget, 1, false, 25, 26) == 0);
-        CHECK(budget.Level == 2);
+        CHECK(alternate(budget, MODEL_QUALITY_AUTOMATIC, false, 25, 26) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_MEDIUM);
     }
 
     SECTION("TheCloseZoomDiscountIsSmoothed")
     {
         ModelSpriteBudget budget {};
-        CHECK(alternate(budget, 1, true, 25, 26) == 0);
-        CHECK(budget.Level == 2);
+        CHECK(alternate(budget, MODEL_QUALITY_AUTOMATIC, true, 25, 26) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_MEDIUM);
     }
 
     SECTION("TheBalancedModeIsSmoothed")
     {
         ModelSpriteBudget budget {};
-        CHECK(alternate(budget, 3, false, 60, 61) == 0);
-        CHECK(budget.Level == 3);
+        CHECK(alternate(budget, MODEL_QUALITY_BALANCED, false, 60, 61) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_LOW);
     }
 
     SECTION("TheCloseZoomDiscountKeepsTheLoadThreshold")
@@ -139,12 +139,12 @@ TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]
 
         for (int32_t frame {0}; frame < 1000; frame++) {
             int32_t previous {budget.Level};
-            int32_t level {ResolveModelSpriteLevel(budget, 1, 8, true, previous == 0 ? 26.0f : 21.0f, 0.0f)};
+            int32_t level {ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 8, true, previous == MODEL_SPRITE_LEVEL_DETAIL ? 26.0f : 21.0f, 0.0f)};
             changes += level != previous ? 1 : 0;
         }
 
         CHECK(changes == 1);
-        CHECK(budget.Level == 1);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_FULL);
     }
 }
 

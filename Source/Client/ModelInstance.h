@@ -274,8 +274,8 @@ private:
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};
-    int32_t _spriteQuality {1};
-    int32_t _scheduledQuality {1};
+    int32_t _spriteQuality {MODEL_SPRITE_LEVEL_FULL};
+    int32_t _scheduledQuality {MODEL_SPRITE_LEVEL_FULL};
     optional<bool> _scheduledRefresh {};
     bool _resetDrawTimeOnNextAnimationAdvance {};
     mat44 _matRot {};
