@@ -213,8 +213,7 @@
       "role": "COMMON",
       "signature": "void ClientStartupSettingsHook(GlobalSettings& settings, int32_t client_index, bool embedded)",
       "call_sites": [
-        "Source/Applications/ClientApp.cpp",
-        "Source/Applications/ClientLib.cpp",
+        "Source/Client/ClientMainLoop.cpp",
         "Source/Applications/ServerApp.cpp",
         "Source/Applications/ServerHeadlessApp.cpp"
       ],
@@ -294,5 +293,5 @@
       "SERVER": 1
     }
   },
-  "contract_digest": "eafb45d142a6f103cf64f9a1f8a82e82537263a943babf26f7fba7df49217b7f"
+  "contract_digest": "5f5cfcab69e7d4356199fae40ea1f453ad10f51246290da82b111533e145aaec"
 }

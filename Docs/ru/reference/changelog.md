@@ -7,12 +7,34 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b71d8edcf01351b00979850c37dc990861b47820e70229eac97313a4be01aeed"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b53e98dfdf4fb86de3f56024105aad32ac5dce800389c8ace007412d05cfb97"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-23
+
+### Изменено
+
+- `Application` сам начинает и завершает каждый кадр. `RunMainLoop(frame)` вызывает функцию кадра между этими шагами напрямую, без обёрток. Функция обязана быть `noexcept`, это проверяет компилятор, в том числе в `WebRelated::StartMainLoop()`. Ошибка в начале или конце кадра теперь завершает процесс и в Mapper, и в viewers; раньше они сообщали о ней и продолжали работу.
+- После запроса выхода `Application` останавливает цикл и на iOS, и в Web, а `RunMainLoop(frame, finish)` на любой платформе один раз вызывает необязательную функцию `finish`. Раньше цикл останавливал и очищал данные только Web-клиент; теперь очистку выполняет и iOS-клиент, а Mapper и viewers прекращают кадры.
+- Окно сервера и headless-сервер со встроенными клиентами тоже работают через `RunMainLoop(frame)`, поэтому их частоту задают `Render.FixedFPS`, `Render.Sleep` и `Game.SetFrameRateCap(fps)`. Раньше собственного ограничения у обоих циклов не было.
+- Web-клиент создаёт приложение в `main`, как и остальные Web-приложения, и больше не ждёт постоянные данные в отдельном стартовом кадре. Их ещё до `main` загружает `preRun` hook, который подключён к каждому Web target. См. [отладку Web](../how-to/platforms/web-debugging.md#persistent-data).
+- У встроенного клиента и загружаемой библиотеки client runtime теперь один общий кадр и одна очистка — `ClientFrame()` и `CleanupClient()` из `Source/Client/ClientMainLoop.cpp`, а не по копии у каждого. Исключение при остановке клиента больше не завершает процесс, если клиент работает из библиотеки. Сообщения об обновлении у обоих начинаются в журнале с `Client runtime:`, а не с `Client runtime embedded:` и `Client runtime DLL:`.
+
+### Удалено
+
+- Публичные `Application::BeginFrame()` и `Application::EndFrame()`. Теперь они приватные.
+- `ClientRuntimeHostResult::LoadedBuildHash`: это поле никто не читал.
+
+### Миграция
+
+- Меняется только нативный код со своим главным циклом или функцией кадра; ищите `BeginFrame(`, `EndFrame(`, `RunMainLoop(` и `StartMainLoop(`. Каждое затронутое место покажет компилятор: это вызов приватного метода или функция кадра, которая не приводится к `void (*)() noexcept`. Объявите функцию кадра `noexcept`, обработайте исключения внутри и уберите её вызовы `BeginFrame()`/`EndFrame()`. Собственный цикл становится функцией кадра для `GetApp()->RunMainLoop(frame)`. Очистка, которая нужна после выхода на iOS и в Web, переходит во второй аргумент; эта функция тоже `noexcept`.
+- Проект, которому нужны окно сервера или headless-сервер со встроенными клиентами без ограничения частоты, задаёт для них `Render.FixedFPS = 0`, `Render.VSync = False` и `Render.Sleep = -1`. Инструмент, который ищет в журнале клиента сообщения об обновлении, ищет новый префикс.
+- Страница, которая не подключает `BuildTools/web/persistent-data.js` через `SetupApplicationTarget`, сама загружает файлы браузера до `main`.
+- Пересоберите нативные targets. Сигнатуры скриптов, настройки, сохранения, сеть, ABI client runtime и формат пакетов не менялись.
+
+## 2026.1.260-dev - 2026-12-23
 
 ### Исправлено
 

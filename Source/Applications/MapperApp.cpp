@@ -7,7 +7,6 @@
 #include "Baker.h"
 #include "Mapper.h"
 #include "Settings.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP
 #include "SDL3/SDL_main.h"
@@ -29,17 +28,11 @@ static auto GetMapper() -> ptr<MapperEngine>
     return Data->Mapper;
 }
 
-static void MapperEntry()
+static void MapperEntry() noexcept
 {
     FO_TRACE_ZONE(App);
 
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
     try {
-        GetApp()->BeginFrame();
-
         if (!Data->Mapper) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
@@ -52,15 +45,8 @@ static void MapperEntry()
             }
         }
 
-        try {
-            auto mapper {GetMapper()};
-            mapper->MapperMainLoop();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-
-        GetApp()->EndFrame();
+        auto mapper {GetMapper()};
+        mapper->MapperMainLoop();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);

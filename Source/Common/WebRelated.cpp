@@ -532,7 +532,7 @@ namespace WebRelated
 #endif
     }
 
-    void StartMainLoop(void (*entry)()) noexcept
+    void StartMainLoop(void (*entry)() noexcept) noexcept
     {
 #if FO_WEB
         // Simulating an endless loop would unwind main with a JavaScript exception, and native Wasm exceptions run

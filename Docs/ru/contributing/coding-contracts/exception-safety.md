@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/exception-safety.html
 ---
 
 # Безопасность исключений и устойчивость инвариантов движка
-<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"fb810ac5aa698f9befc6775f7f38e35728ce2b9ef66931376e0b2d0bf5cbe748"} -->
+<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"095072ee930fb21dcddc086c33b1b87aa345e4d58265fd8f63cca1828b1c5c1d"} -->
 Этот документ объясняет, как движок сохраняет согласованное состояние при
 исключениях. Главное требование: исключение посреди составного изменения
 состояния (создание, регистрация, уничтожение и инвалидирование сущности,
@@ -122,7 +122,7 @@ state у `std::future`, `std::promise` и `std::packaged_task`, `std::thread`,
 Побочные эффекты обработчика, включая уничтожение и перемещение сущностей,
 сохраняются, поэтому движок повторно проверяет состояние после события.
 
-У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и продолжает следующим кадром только после `Application::EndFrame`, который требует отсутствия привязанного render target. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
+У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и возвращается обычным образом, потому что функция кадра `noexcept`. Затем `Application::RunMainLoop` завершает кадр: привязанного render target быть уже не должно, а ошибка на этом шаге завершает процесс. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
 
 Исключение, которое покинуло обработчик клиентского сообщения, закрывает соединение ещё до `MainEntry`: обработчик мог остановиться посреди сообщения. Полученные значения свойств составляют исключение. `Net_OnProperty` к этому моменту прочитал всё сообщение и применяет значение с `report_callback_errors`, поэтому о сбое callback-а сообщается, а сеанс продолжается. См. [callback-и свойств](../../explanation/entity-and-property-model/index.md).
 

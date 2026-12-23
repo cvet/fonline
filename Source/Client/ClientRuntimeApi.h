@@ -39,7 +39,6 @@ struct ClientRuntimeHostResult
     ClientRuntimeResult Result {};
     string RequestedRuntimePath {};
     string RequestedCompatibilityVersion {};
-    string LoadedBuildHash {};
 };
 
 using ClientRuntimeHostPromoteFunc = bool (*)(string_view);

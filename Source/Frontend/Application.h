@@ -692,10 +692,9 @@ public:
     auto operator=(Application&&) noexcept = delete;
     ~Application();
 
-    [[nodiscard]] auto IsQuitRequested() const -> bool;
+    [[nodiscard]] auto IsQuitRequested() const noexcept -> bool;
     [[nodiscard]] auto GetRequestedQuitSuccess() const -> bool { return _quitSuccess; }
     [[nodiscard]] auto IsHeadless() const noexcept -> bool;
-    // Where the display paces the frames, the cap is its refresh rate, or zero when the platform does not report it
     [[nodiscard]] auto GetFrameRateCap() const -> int32_t;
     [[nodiscard]] auto GetActiveWindow() noexcept -> nptr<AppWindow> { return _activeWindow; }
     [[nodiscard]] auto GetChildWindowsCount() const noexcept -> size_t { return _childWindows.size(); }
@@ -714,11 +713,9 @@ public:
     void OpenLink(string_view link);
     void LoadImGuiEffect(const FileSystem& resources);
     void SetFrameRateCap(int32_t fps) noexcept { _frameBalancer.SetFixedFps(fps); }
-    void BeginFrame();
-    void EndFrame();
-    // Runs the frames until a quit is requested. Returns false on iOS and Web, where the platform keeps calling the frame:
-    // the caller then leaves main without any teardown
-    auto RunMainLoop(void (*frame)()) -> bool;
+    // Runs the frames until a quit is requested, then calls the finish once; a failed begin or end of a frame ends the process.
+    // Returns false on iOS and Web, where the platform keeps calling the frame: the caller leaves main without any teardown
+    auto RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept = nullptr) -> bool;
     void RequestQuit(bool success = true) noexcept;
     void WaitForRequestedQuit();
 
@@ -766,6 +763,8 @@ private:
 
     struct Context;
 
+    void BeginFrame();
+    void EndFrame();
     auto CreateInternalWindow(isize32 size) -> ptr<WindowInternalHandle>;
     void EnsureVirtualRenderTexture(ptr<AppWindow> window, isize32 size);
     auto IsMainWindowActuallyFullscreen() const -> bool;
@@ -795,10 +794,17 @@ private:
     void UpdateGamepadAxis(int32_t axis, int32_t value);
     void UpdateGamepadButton(int32_t button, bool pressed);
 
+#if FO_IOS
+    static void RunIosFrame(void* userdata) noexcept;
+#elif FO_WEB
+    static void RunWebFrame() noexcept;
+#endif
+
     unique_ptr<Context> _ctx;
     FrameBalancer _frameBalancer;
-#if FO_IOS
-    void (*_mainLoopFrame)() {};
+#if FO_IOS || FO_WEB
+    void (*_mainLoopFrame)() noexcept {};
+    void (*_mainLoopFinish)() noexcept {};
 #endif
     uint64_t _time {};
     uint64_t _timeFrequency {};

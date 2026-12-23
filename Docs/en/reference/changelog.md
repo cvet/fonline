@@ -14,6 +14,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-23
 
+### Changed
+
+- `Application` begins and ends every frame itself. `RunMainLoop(frame)` calls the frame function between the two, directly and without wrappers. The function must be `noexcept`, which the compiler checks, also in `WebRelated::StartMainLoop()`. A failed begin or end of a frame now ends the process in Mapper and the viewers too; they used to report it and go on.
+- After a quit request `Application` stops the loop on iOS and Web too, and `RunMainLoop(frame, finish)` calls the optional `finish` once on every platform. Only the Web client used to stop its loop and clean up; now the iOS client cleans up as well, and Mapper and the viewers stop their frames.
+- The server window and the headless server with embedded clients run through `RunMainLoop(frame)` too, so `Render.FixedFPS`, `Render.Sleep` and `Game.SetFrameRateCap(fps)` pace them. Both loops used to run without any pacing of their own.
+- The Web client creates its application in `main`, like every other Web application, and no longer waits for the persistent data in a startup frame of its own. The `preRun` hook that every Web target links loads that data before `main`. See [Web debugging](../how-to/platforms/web-debugging.md#persistent-data).
+- The embedded client and the loadable client runtime library share one frame and one cleanup, `ClientFrame()` and `CleanupClient()` in `Source/Client/ClientMainLoop.cpp`, instead of keeping a copy each. An exception of a client that shuts down no longer ends the process of the library runtime. The update messages of both now start with `Client runtime:` in the log, instead of `Client runtime embedded:` and `Client runtime DLL:`.
+
+### Removed
+
+- Public `Application::BeginFrame()` and `Application::EndFrame()`. They are private now.
+- `ClientRuntimeHostResult::LoadedBuildHash`, which nothing read.
+
+### Migration
+
+- Only native code with its own main loop or frame function changes; look for `BeginFrame(`, `EndFrame(`, `RunMainLoop(` and `StartMainLoop(`. The compiler reports every affected use: a call of a private member, or a frame function that cannot be converted to `void (*)() noexcept`. Declare the frame function `noexcept`, handle its exceptions inside and remove its `BeginFrame()`/`EndFrame()` calls. A loop of its own becomes a frame function for `GetApp()->RunMainLoop(frame)`. Cleanup that has to follow a quit on iOS and Web goes into the second argument, which is `noexcept` too.
+- A project that relied on an unpaced server window or headless server with embedded clients sets `Render.FixedFPS = 0`, `Render.VSync = False` and `Render.Sleep = -1` for it. A tool that searches the client log for the update messages looks for the new prefix.
+- A page that does not link `BuildTools/web/persistent-data.js` through `SetupApplicationTarget` loads the browser files before `main` itself.
+- Rebuild the native targets. No script signature, setting, save, network, client runtime ABI or package format changed.
+
+## 2026.1.260-dev - 2026-12-23
+
 ### Fixed
 
 - The comment above `WebExitImpl` is one line, so the native comment check accepts it next to the formatter marker. The blank line that separated them did not reach `2026.1.259-dev`, and the check still counted three lines.

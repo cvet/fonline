@@ -2385,42 +2385,120 @@ auto Application::GetFrameRateCap() const -> int32_t
     return display_mode ? iround<int32_t>(display_mode->refresh_rate) : 0;
 }
 
-auto Application::RunMainLoop(void (*frame)()) -> bool
+auto Application::RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept) -> bool
 {
 #if FO_IOS
     auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
     FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
 
-    frame();
-
     _mainLoopFrame = frame;
-    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, [](void* userdata) FO_DEFERRED { cast_from_void<Application*>(userdata)->_mainLoopFrame(); }, this);
+    _mainLoopFinish = finish;
+    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, RunIosFrame, this);
 
     return false;
 
 #elif FO_WEB
+    _mainLoopFrame = frame;
+    _mainLoopFinish = finish;
     WebRelated::InitializePersistentData();
-    WebRelated::StartMainLoop(frame);
+    WebRelated::StartMainLoop(RunWebFrame);
 
     return false;
 
 #else
-    while (!IsQuitRequested()) {
-        _frameBalancer.StartLoop();
-        frame();
-        _frameBalancer.EndLoop();
+    try {
+        while (!IsQuitRequested()) {
+            _frameBalancer.StartLoop();
+            BeginFrame();
+            frame();
+            EndFrame();
+            _frameBalancer.EndLoop();
+        }
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
+    if (finish != nullptr) {
+        finish();
     }
 
     return true;
 #endif
 }
 
+#if FO_IOS
+void Application::RunIosFrame(void* userdata) noexcept
+{
+    try {
+        auto app {cast_from_void<Application*>(userdata)};
+
+        if (app->IsQuitRequested()) {
+            auto sdl_window {app->MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+            SDL_SetiOSAnimationCallback(sdl_window.get(), 1, nullptr, nullptr);
+
+            if (app->_mainLoopFinish != nullptr) {
+                app->_mainLoopFinish();
+            }
+
+            return;
+        }
+
+        app->BeginFrame();
+        app->_mainLoopFrame();
+        app->EndFrame();
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+}
+
+#elif FO_WEB
+void Application::RunWebFrame() noexcept
+{
+    // The page skips frames while its persistent data is being loaded or saved
+    if (!WebRelated::IsPersistentDataReady()) {
+        return;
+    }
+
+    try {
+        auto app {GetApp()};
+
+        if (app->IsQuitRequested()) {
+            WebRelated::StopMainLoop();
+
+            if (app->_mainLoopFinish != nullptr) {
+                app->_mainLoopFinish();
+            }
+
+            return;
+        }
+
+        app->BeginFrame();
+        app->_mainLoopFrame();
+        app->EndFrame();
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+}
+#endif
+
 auto Application::IsHeadless() const noexcept -> bool
 {
     return false;
 }
 
-auto Application::IsQuitRequested() const -> bool
+auto Application::IsQuitRequested() const noexcept -> bool
 {
     return _quit || IsQuitSignalReceived();
 }

@@ -3884,6 +3884,8 @@
       "sources": [
         "Source/Applications/ClientApp.cpp",
         "Source/Applications/ClientLib.cpp",
+        "Source/Client/ClientMainLoop.h",
+        "Source/Client/ClientMainLoop.cpp",
         "Source/Client/ClientRuntimeApi.h",
         "Source/Client/ClientRuntimeApi.cpp",
         "Source/Client/Updater.h",

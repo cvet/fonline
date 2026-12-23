@@ -201,9 +201,9 @@ The stock shell reports WebGL context loss and requires a reload. The Engine doe
 
 ### Main loop, audio, and input
 
-`WebRelated::StartMainLoop()` installs the frame entry through `emscripten_set_main_loop(..., 0, 0)` and returns; the application then returns from `main` without teardown, and everything a frame needs lives in the application data. Do not simulate an endless loop: Emscripten does that by throwing a JavaScript exception, and native exceptions run destructors and `noexcept` checks for it like for any other. Browser scheduling, throttling in background tabs, visibility changes, and user-gesture rules remain browser behavior. The exported runtime includes Emscripten's audio-context resume helper, but a project must still prove first-use audio activation, mute/unmute, interruption, resume, and device changes through real interaction.
+`WebRelated::StartMainLoop()` installs the frame entry through `emscripten_set_main_loop(..., 0, 0)` and returns; the application then returns from `main` without teardown, and everything a frame needs lives in the application data. The entry is `noexcept` by type. Every application, the client included, is created in `main` and starts the loop from there: the `preRun` hook described under [Persistent data](#persistent-data) has loaded the browser files by then. Do not simulate an endless loop: Emscripten does that by throwing a JavaScript exception, and native exceptions run destructors and `noexcept` checks for it like for any other. Browser scheduling, throttling in background tabs, visibility changes, and user-gesture rules remain browser behavior. The exported runtime includes Emscripten's audio-context resume helper, but a project must still prove first-use audio activation, mute/unmute, interruption, resume, and device changes through real interaction.
 
-An explicit in-game quit is finalized on the next browser frame. The Web client calls `ClientEngine::Shutdown()` (including script `Game.OnFinish` subscribers) and then cancels the Emscripten main loop through `WebRelated::StopMainLoop()`. The Web client has no post-loop stage: result reporting and `ApplicationShutdownHook()` of `RunClientRuntime()` do not run on this path. Closing or terminating the browser tab remains best-effort and must use project-owned page lifecycle hooks when persistence or telemetry requires it.
+An explicit in-game quit is finalized on the next browser frame. `Application` cancels the Emscripten main loop through `WebRelated::StopMainLoop()` and then calls the finish function of the client, which runs `ClientEngine::Shutdown()` (including script `Game.OnFinish` subscribers). The Web client has no post-loop stage: result reporting and `ApplicationShutdownHook()` of `RunEmbeddedClient()` do not run on this path. Closing or terminating the browser tab remains best-effort and must use project-owned page lifecycle hooks when persistence or telemetry requires it.
 
 Canvas copy events use the Engine clipboard. The runtime requests clipboard-read permission on the first pointer interaction when APIs exist and intercepts non-repeated `Ctrl+V`; it falls back to the Engine clipboard when navigator access fails. Clipboard APIs depend on secure contexts, permissions, focus, and user gestures, and several failures are intentionally swallowed. Test paste/copy visibly instead of treating absence of an exception as success.
 
@@ -232,8 +232,10 @@ was supplied. The working directory stays `/`; packaged resources keep their
 existing paths. Explicit roots outside the mount require project-owned storage.
 Node-based wasm tests retain their existing filesystem and arguments.
 
-The later `WebRelated::InitializePersistentData` call recognizes the initialized
-mount instead of mounting twice. Its fallback remains for nonstandard integrations.
+The later `WebRelated::InitializePersistentData` call of the main loop recognizes the
+initialized mount instead of mounting twice. Its fallback remains for nonstandard
+integrations, but it runs after the settings have been read, so such an integration
+has to load the browser files before `main` itself.
 Modified files schedule asynchronous write-back at close; node creation and
 directory changes also use Emscripten's IDBFS queue. Changes queued during an active
 synchronization schedule another pass. Hydration and explicit flush errors abort the runtime. A changed configuration resource triggers an explicit flush and the main loop waits for it before applying the resource profile.

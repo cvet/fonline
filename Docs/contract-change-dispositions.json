@@ -22476,6 +22476,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.249-dev, Added.",
       "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.modified.ec378e3d1743a57c",
+      "baseline_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "current_contract_sha256": "9f1fbdc02bb3173e2c109ba41c00d902689767596a5ef27a443446b1e7d8ebd8",
+      "classification": "breaking",
+      "rationale": "The standalone client calls ClientStartupSettingsHook from the shared Source/Client/ClientMainLoop.cpp instead of a copy in ClientApp.cpp and another in ClientLib.cpp. Only the documented call sites move; the signature, the arguments and the moment of the call stay.",
+      "migration": "Not required: a project hook keeps its declaration and definition and still receives client index 1 and embedded false right before the client is created.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.261-dev, Changed.",
+      "compatibility": "No signature, compatibility hash, script, save, network or package format changes; strict native-extension model consumers adopt the regenerated call sites.",
+      "owner": "Engine native extension and client runtime maintainers"
     }
   ]
 }

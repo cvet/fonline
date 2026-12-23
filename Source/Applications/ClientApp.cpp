@@ -4,13 +4,11 @@
 #include "Common.h"
 
 #include "Application.h"
-#include "Client.h"
+#include "ClientMainLoop.h"
 #include "ClientRuntimeApi.h"
 #include "ClientSessionMarker.h"
-#include "MetadataRegistration.h"
 #include "Settings.h"
 #include "Updater.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP && !FO_HEADLESS_APP
 #include "SDL3/SDL_main.h"
@@ -20,18 +18,11 @@ FO_USING_NAMESPACE();
 
 FO_BEGIN_NAMESPACE
 void ApplicationShutdownHook();
-void ClientStartupSettingsHook(GlobalSettings& settings, int32_t client_index, bool embedded);
 FO_END_NAMESPACE
 
 struct ClientAppData
 {
-    refcount_nptr<ClientEngine> Client {};
-    bool ResourcesSynced {};
-    bool ReloadRequested {};
-    string StagedRuntimePath {};
     string WritableRoot {};
-    optional<Updater> ResourceUpdater {};
-    vector<string> StartupArguments {};
 };
 FO_GLOBAL_DATA(ClientAppData, Data);
 
@@ -47,15 +38,7 @@ struct RequestedClientRuntime
 static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool;
 static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRuntime& requested_runtime, string_view session_marker) -> optional<ClientRuntimeHostResult>;
 static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool;
-#if FO_WEB
-static void StartEmbeddedWebClient(CommandLineArgs args);
-#else
-static auto RunEmbeddedClient(CommandLineArgs args) -> ClientRuntimeHostResult;
-static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResult;
-#endif
-static void InitClientApp(CommandLineArgs args);
-static void MainEntry();
-static void CleanupClientApp() noexcept;
+static auto RunEmbeddedClient(CommandLineArgs args) noexcept -> ClientRuntimeHostResult;
 static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, ClientRuntimeExports& exports) -> nptr<void>;
 static auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool;
 static auto ResolveRequestedClientRuntime(CommandLineArgs args) -> RequestedClientRuntime;
@@ -138,17 +121,12 @@ static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool
         return false;
     }
 
-#if FO_WEB
-    StartEmbeddedWebClient(args);
-    return true;
-#else
     auto embedded_runtime_result {RunEmbeddedClient(args)};
     auto embedded_result {RunClientRuntimeHostPass(embedded_runtime_result, PromoteStagedReloadForRestart)};
 
     FO_VERIFY_AND_THROW(embedded_result.has_value(), "Embedded client runtime pass did not return a result");
     SetClientShutdownStage(session_marker, ClientShutdownStage::ExitRequested);
     return embedded_result.value();
-#endif
 }
 
 static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRuntime& requested_runtime, string_view session_marker) -> optional<ClientRuntimeHostResult>
@@ -181,7 +159,6 @@ static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRunt
 
     ClientRuntimeHostResult runtime_result {};
     runtime_result.Result.StructSize = numeric_cast<uint32_t>(sizeof(ClientRuntimeResult));
-    runtime_result.LoadedBuildHash = loaded_build_hash;
 
     vector<char*> runtime_args {vector<char*>(args.size())};
 
@@ -232,75 +209,43 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
     return true;
 }
 
-#if FO_WEB
-static void StartEmbeddedWebClient(CommandLineArgs args)
-{
-    logging::write("Client runtime host: entering embedded client build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
-
-    // The application starts in the first frame, when the arguments of main are already gone
-    for (size_t i {0}; i < args.size(); i++) {
-        Data->StartupArguments.emplace_back(args.Get(i));
-    }
-
-    WebRelated::InitializePersistentData();
-    WebRelated::StartMainLoop(MainEntry);
-}
-
-#else
-static auto RunEmbeddedClient(CommandLineArgs args) -> ClientRuntimeHostResult
+static auto RunEmbeddedClient(CommandLineArgs args) noexcept -> ClientRuntimeHostResult
 {
     logging::write("Client runtime host: entering embedded client build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
 
     ClientRuntimeHostResult runtime_result {};
-    runtime_result.LoadedBuildHash = FO_BUILD_HASH;
-    runtime_result.Result = RunClientRuntime(args);
-    CaptureClientRuntimeResultStrings(runtime_result.Result, runtime_result.RequestedRuntimePath, runtime_result.RequestedCompatibilityVersion);
-    logging::write("Client runtime host: embedded client returned {}, success {}, requested path {}, requested compatibility {}", ClientRuntimeResultKindToString(runtime_result.Result.ResultKind), runtime_result.Result.Success ? "yes" : "no", runtime_result.RequestedRuntimePath, runtime_result.RequestedCompatibilityVersion);
-    return runtime_result;
-}
-
-static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResult
-{
-    ClientRuntimeResult runtime_result {};
-    runtime_result.StructSize = numeric_cast<uint32_t>(sizeof(ClientRuntimeResult));
-    runtime_result.ResultKind = ClientRuntimeResultKind::Shutdown;
+    runtime_result.Result.StructSize = numeric_cast<uint32_t>(sizeof(ClientRuntimeResult));
+    runtime_result.Result.ResultKind = ClientRuntimeResultKind::Shutdown;
 
     try {
-        InitClientApp(args);
+        InitApp(args, combine_enum(AppInitFlags::StandaloneClient, AppInitFlags::ShowMessageOnException, AppInitFlags::PrebakeResources, AppInitFlags::AppendLogFile));
+        logging::write("Compatibility version: {}", GetApp()->Settings.Network.CompatibilityVersion);
 
-        if (!GetApp()->RunMainLoop(MainEntry)) {
-            runtime_result.Success = true;
+        if (!GetApp()->RunMainLoop(ClientFrame, CleanupClient)) {
+            runtime_result.Result.Success = true;
             return runtime_result;
         }
 
         logging::write("Exit from game");
-        logging::write("Client runtime embedded: main loop exited");
 
-        bool quit_success {GetApp()->GetRequestedQuitSuccess()};
-        CleanupClientApp();
-
-        if (Data->ReloadRequested) {
-            logging::write("Client runtime embedded: requesting reload from {}", Data->StagedRuntimePath);
-            runtime_result.ResultKind = ClientRuntimeResultKind::ReloadRequested;
-            runtime_result.RequestedRuntimePath = Data->StagedRuntimePath.c_str();
-            runtime_result.Success = true;
+        if (const auto& reload_path {GetClientReloadPath()}) {
+            logging::write("Client runtime embedded: requesting reload from {}, resetting application", *reload_path);
+            runtime_result.RequestedRuntimePath = *reload_path;
+            runtime_result.Result.ResultKind = ClientRuntimeResultKind::ReloadRequested;
+            runtime_result.Result.Success = true;
+            ResetApp();
         }
         else {
-            logging::write("Client runtime embedded: returning shutdown, success {}", quit_success ? "yes" : "no");
-            runtime_result.Success = quit_success;
-        }
-
-        if (Data->ReloadRequested) {
-            logging::write("Client runtime embedded: resetting application before reload");
-            ResetApp();
+            runtime_result.Result.Success = GetApp()->GetRequestedQuitSuccess();
         }
     }
     catch (const std::exception& ex) {
         logging::write(logging::type::warning, "Client runtime embedded: exception {}", ex.what());
-        CleanupClientApp();
+        CleanupClient();
         exceptions::report_and_continue(ex);
 
-        runtime_result.ResultKind = ClientRuntimeResultKind::FatalError;
+        runtime_result.Result.ResultKind = ClientRuntimeResultKind::FatalError;
+        runtime_result.Result.Success = false;
     }
     catch (...) {
         FO_UNKNOWN_EXCEPTION();
@@ -308,185 +253,9 @@ static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResu
 
     logging::write("Client runtime embedded: calling application shutdown hook");
     safe_call([] { ApplicationShutdownHook(); });
-    logging::write("Client runtime embedded: finished with {}, success {}", ClientRuntimeResultKindToString(runtime_result.ResultKind), runtime_result.Success ? "yes" : "no");
+    logging::write("Client runtime host: embedded client returned {}, success {}, requested path {}", ClientRuntimeResultKindToString(runtime_result.Result.ResultKind), runtime_result.Result.Success ? "yes" : "no", runtime_result.RequestedRuntimePath);
 
     return runtime_result;
-}
-#endif
-
-static void InitClientApp(CommandLineArgs args)
-{
-    FO_TRACE_ZONE(App);
-
-    logging::write("Client runtime embedded: starting InitApp, build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
-    InitApp(args, combine_enum(AppInitFlags::StandaloneClient, AppInitFlags::ShowMessageOnException, AppInitFlags::PrebakeResources, AppInitFlags::AppendLogFile));
-    logging::write("Compatibility version: {}", GetApp()->Settings.Network.CompatibilityVersion);
-    logging::write("Client runtime: embedded client build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
-}
-
-static auto GetClient() -> ptr<ClientEngine>
-{
-    FO_VERIFY_AND_THROW(Data->Client, "Client engine is not created");
-    return Data->Client;
-}
-
-static void MainEntry()
-{
-    FO_TRACE_ZONE(App);
-
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
-#if FO_WEB
-    if (!IsAppInitialized()) {
-        vector<CommandLineArg> arguments;
-
-        for (string& argument : Data->StartupArguments) {
-            arguments.emplace_back(argument.data());
-        }
-
-        try {
-            InitClientApp(CommandLineArgs {arguments});
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_exit(ex);
-        }
-    }
-#endif
-
-    if (GetApp()->IsQuitRequested()) {
-#if FO_WEB
-        // Nothing runs after the frames on the web, so an explicit quit finishes the client here instead of
-        // leaving its shutdown work undone
-        CleanupClientApp();
-        WebRelated::StopMainLoop();
-#endif
-        return;
-    }
-
-    try {
-        try {
-            GetApp()->BeginFrame();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_exit(ex);
-        }
-
-        auto end_frame {scope_success([&]() {
-            try {
-                GetApp()->EndFrame();
-            }
-            catch (const std::exception& ex) {
-                exceptions::report_and_exit(ex);
-            }
-        })};
-
-        if (!Data->Client) {
-            try {
-                if (!Data->ResourcesSynced) {
-                    if (!GetApp()->Settings.Common.Packaged) {
-                        Data->ResourcesSynced = true;
-                        return;
-                    }
-
-                    if (!Data->ResourceUpdater) {
-                        logging::write("Client runtime embedded: creating updater");
-                        Data->ResourceUpdater.emplace(&GetApp()->Settings, &GetApp()->MainWindow);
-                    }
-
-                    if (!Data->ResourceUpdater->Process()) {
-                        return;
-                    }
-
-                    auto result {Data->ResourceUpdater->GetResult()};
-                    // The updater stages the new runtime under its own binary dir (the writable root
-                    // for an installed client, the exe dir for a portable one); reload that exact path
-                    string staged_runtime_path {Data->ResourceUpdater->GetRuntimeLivePath()};
-                    Data->ResourceUpdater.reset();
-
-                    switch (result) {
-                    case UpdaterResult::ResourcesReady:
-                        logging::write("Client runtime embedded: updater finished, resources ready");
-                        Data->ResourcesSynced = true;
-                        break;
-                    case UpdaterResult::SettingsRestartRequired:
-                        logging::write("Client runtime embedded: exiting for configuration restart");
-                        GetApp()->RequestQuit();
-                        return;
-                    case UpdaterResult::BinariesStaged:
-                        Data->StagedRuntimePath = staged_runtime_path;
-                        Data->ReloadRequested = true;
-                        logging::write("Client runtime embedded: updater staged binaries at {}", Data->StagedRuntimePath);
-                        GetApp()->RequestQuit();
-                        return;
-                    default:
-                        logging::write(logging::type::warning, "Client runtime embedded: updater failed");
-                        ShowUpdaterFailure(result);
-                        GetApp()->RequestQuit();
-                        return;
-                    }
-                }
-
-                if (!WebRelated::IsPersistentDataReady()) {
-                    return;
-                }
-
-                ClientStartupSettingsHook(GetApp()->Settings, 1, false);
-                auto settings {make_ptr(&GetApp()->Settings)};
-                Data->Client = safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), &GetApp()->MainWindow);
-#if FO_HEADLESS_APP
-                auto client {GetClient()};
-                client->Connect();
-#endif
-            }
-            catch (const std::exception& ex) {
-                exceptions::report_and_exit(ex);
-            }
-        }
-
-        try {
-            auto client {GetClient()};
-            client->MainLoop();
-        }
-        catch (const ResourcesOutdatedException&) {
-            Data->ResourcesSynced = false;
-            auto client {GetClient()};
-            client->Shutdown();
-            Data->Client.reset();
-        }
-        catch (const MetadataNotFoundException& ex) {
-            exceptions::report_and_exit(ex);
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-
-            if (GetApp()->Settings.Render.RecreateClientOnError) {
-                auto client {GetClient()};
-                client->Shutdown();
-                Data->Client.reset();
-            }
-        }
-    }
-    catch (const std::exception& ex) {
-        exceptions::report_and_exit(ex);
-    }
-}
-
-static void CleanupClientApp() noexcept
-{
-    FO_TRACE_ZONE(App);
-
-    Data->ResourceUpdater.reset();
-
-    if (Data->Client) {
-        safe_call([]() {
-            auto client {GetClient()};
-            client->Shutdown();
-        });
-
-        Data->Client.reset();
-    }
 }
 
 static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, ClientRuntimeExports& exports) -> nptr<void>
@@ -602,8 +371,7 @@ static auto ResolveRequestedClientRuntime(CommandLineArgs args) -> RequestedClie
         requested_runtime.CheckCompatibilityVersion = true;
     }
 
-    string_view force_embedded {args.GetSettingValue(SettingNames::Client_ForceEmbeddedRuntime).value_or("0")};
-    requested_runtime.ForceEmbedded = force_embedded != "0" && force_embedded != "false" && force_embedded != "False";
+    requested_runtime.ForceEmbedded = strvex(args.GetSettingValue(SettingNames::Client_ForceEmbeddedRuntime).value_or("0")).to_bool();
 
     return requested_runtime;
 }
