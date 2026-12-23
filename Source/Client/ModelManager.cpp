@@ -129,7 +129,7 @@ auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
         }
     }()};
 
-    if (_settings->Render.ModelQuality != 0 && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
+    if (UsesModelDetail(_settings->Render.ModelQuality) && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
         string path {strex("{}_Lod0.fbx", fname.substr(0, fname.size() - 4)).str()};
 
         if (_resources->IsFileExists(path)) {

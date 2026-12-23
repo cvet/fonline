@@ -1897,6 +1897,26 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
 
     constexpr float32_t blur {6.0f};
     BakerTests::OverrideSetting(settings.Render.ModelShadowBlur, blur);
+
+    // The project-wide switch reserves nothing for the shadow either, blur margin included
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
+        auto client {MakeClientEngine(settings, MakeClientTestResources(model_resources))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+        REQUIRE(factory);
+        auto model {make_model(factory)};
+
+        CHECK(model->GetShadowBlur() == 0.0f);
+        optional<ModelSpriteBounds> disabled_bounds {measure(model.as_ptr())};
+        REQUIRE(disabled_bounds);
+        CHECK_FALSE(disabled_bounds->EnvelopeId.ShadowEnabled);
+        CHECK(disabled_bounds->Rect == shadowless_bounds->Rect);
+        CHECK(disabled_bounds->RequiredFrameSize == shadowless_bounds->RequiredFrameSize);
+        CHECK(disabled_bounds->Pivot == shadowless_bounds->Pivot);
+    }
+
+    BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, true);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -1933,6 +1953,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     CHECK(blurred_shadowless_bounds->Rect == shadowless_bounds->Rect);
     CHECK(blurred_shadowless_bounds->RequiredFrameSize == shadowless_bounds->RequiredFrameSize);
     CHECK(blurred_shadowless_bounds->Pivot == shadowless_bounds->Pivot);
+    CHECK(shadowless_bounds->Rect.width < blurred_bounds->Rect.width);
     model->EnableShadow(true);
 
     // The sprite path runs the whole soft pipeline: a downscaled mask, the blurred composite and the body
@@ -3635,20 +3656,68 @@ TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
 
 TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
 {
+    // Counts the indices of each combined mesh the model effect draws, which is the only public trace of the geometry
+    class RecordingModelEffect final : public RenderEffect
+    {
+    public:
+        RecordingModelEffect() :
+            RenderEffect(EffectUsage::Model, "Effects/Test_RecordingModel.fofx", [](string_view name) -> string { return name.ends_with("-info") ? "[EffectInfo]\n" : "[Effect]\nPasses = 1\n"; })
+        {
+        }
+
+        void DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t, optional<size_t>, nptr<const RenderTexture>) override { IndexCounts.emplace_back(dbuf->IndCount); }
+
+        vector<size_t> IndexCounts {};
+    };
+
+    struct GeometryCase
+    {
+        size_t Medium {};
+        size_t Low {};
+        array<size_t, 4> Drawn {}; // Indices drawn at levels 0-3
+    };
+
+    constexpr size_t detail_indices {36};
+    constexpr size_t base_indices {24};
+    // An empty reduced stream falls back to the next finer level
+    GeometryCase geometry {GENERATE(GeometryCase {12, 6, {36, 24, 12, 6}}, GeometryCase {12, 0, {36, 24, 12, 12}}, GeometryCase {0, 0, {36, 24, 24, 24}})};
+    CAPTURE(geometry.Medium, geometry.Low);
+
+    auto make_mesh {[](size_t indices, size_t medium, size_t low) -> vector<uint8_t> {
+        auto source_blob {MakeSkinnedRuntimeModelMesh()};
+        data_reader reader {source_blob};
+        ModelMeshData data {ReadModelMeshData(reader, "Adaptive")};
+        auto& mesh {*data.RootBone->AttachedMesh};
+        REQUIRE(mesh.Indices.size() >= indices);
+        mesh.Indices.resize(indices);
+        mesh.ReducedIndices[0] = mesh.Indices;
+        mesh.ReducedIndices[0].resize(medium);
+        mesh.ReducedIndices[1] = mesh.Indices;
+        mesh.ReducedIndices[1].resize(low);
+
+        vector<uint8_t> blob {};
+        data_writer writer {blob};
+        WriteModelMeshData(writer, data, "Adaptive");
+        return blob;
+    }};
+
     constexpr string_view mesh_path {"Models/Adaptive.fbx"};
     constexpr string_view model_path {"Models/Adaptive.fo3d"};
-    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto mesh_blob {make_mesh(base_indices, geometry.Medium, geometry.Low)};
     vector<pair<string, vector<uint8_t>>> resources {};
     resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
     resources.emplace_back(string {mesh_path}, mesh_blob);
-    resources.emplace_back(string {"Models/Adaptive_Lod0.fbx"}, mesh_blob);
+    resources.emplace_back(string {"Models/Adaptive_Lod0.fbx"}, make_mesh(detail_indices, 0, 0));
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
     BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
+    RecordingModelEffect effect {};
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    client->EffectMngr.Effects.SkinnedModel = &effect;
+    client->EffectMngr.Effects.SkinnedModelDefault = &effect;
 
     hstring name {client->Hashes.to_hashed_string(model_path)};
     auto preview {client->ResMngr.LoadSprite(name, AtlasType::IfaceSprites, true).dyn_cast<ModelSprite>()};
@@ -3677,8 +3746,360 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
         REQUIRE(model->NeedForceDraw());
         REQUIRE_NOTHROW(sprite->Update());
         CHECK(model->GetSpriteQuality() == level);
+        REQUIRE_FALSE(effect.IndexCounts.empty());
+        CHECK(effect.IndexCounts.back() == geometry.Drawn[numeric_cast<size_t>(level)]);
         CHECK(sprite->GetSize() == size);
         CHECK(model->GetFramePivot() == pivot);
+    }
+}
+
+TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
+{
+    // The lighting frame grows with the clips a configuration has played. Only the drawn geometry depends on the level,
+    // so switching it while a compact clip plays must not shrink that frame and shift the light across the picture
+    constexpr string_view mesh_path {"Models/Envelope.fbx"};
+    constexpr string_view model_path {"Models/Envelope.fo3d"};
+    constexpr string_view description {"Model Envelope.fbx\nAnim 1 1 Envelope.fbx Base\nAnim 1 3 Envelope.fbx Second\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto default_info {MakeUnitTestModelAnimationInfo(model_path)};
+    string animation_info {default_info.begin(), default_info.end()};
+
+    for (auto [from, to] : {pair<string_view, string_view> {"BoundsMinX = -1 -1 -1 -1", "BoundsMinX = -1 -3 -1 -1"}, {"BoundsMaxX = 1 1 1 1", "BoundsMaxX = 1 3 1 1"}}) {
+        size_t pos {animation_info.find(from)};
+        REQUIRE(pos != string::npos);
+        animation_info.replace(pos, from.size(), to);
+    }
+
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, vector<uint8_t> {animation_info.begin(), animation_info.end()});
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+
+    auto play {[&](int32_t action) {
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(action), nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+        sprite->DrawToAtlas();
+    }};
+
+    play(1);
+    isize32 compact_lighting {model->GetLightingSize()};
+    play(3);
+    isize32 wide_lighting {model->GetLightingSize()};
+    REQUIRE(wide_lighting.width > compact_lighting.width);
+
+    play(1);
+    REQUIRE(model->GetLightingSize() == wide_lighting);
+    isize32 size {sprite->GetSize()};
+
+    for (int32_t level : {2, 0, 3, 1}) {
+        model->ScheduleSprite(level, true);
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == level);
+        CHECK(model->GetLightingSize() == wide_lighting);
+        CHECK(sprite->GetSize() == size);
+    }
+}
+
+TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
+{
+    // Neither the fixed nor the performance mode ever draws level 0, so an unreadable detail file cannot affect them
+    int32_t mode {GENERATE(0, 4)};
+    CAPTURE(mode);
+
+    constexpr string_view mesh_path {"Models/NoDetail.fbx"};
+    constexpr string_view model_path {"Models/NoDetail.fo3d"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {"Models/NoDetail_Lod0.fbx"}, vector<uint8_t> {1, 2, 3});
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, mode);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+    REQUIRE(sprite->Update());
+    REQUIRE_FALSE(model->NeedForceDraw());
+
+    // The fixed mode has no scheduler, so every movement step still brings a new pose
+    model->AddMoveOffset(ipos32 {4, 2});
+    CHECK(model->NeedForceDraw() == (mode == 0));
+}
+
+TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
+{
+    constexpr string_view mesh_path {"Models/Scheduled.fbx"};
+    constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
+    constexpr string_view description {"Model Scheduled.fbx\nSeat Limb\nAnim 1 1 Scheduled.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.View.MapZoomEnabled, true);
+
+    auto make_map {[](ptr<ClientEngine> client, ptr<const ProtoMap> proto) -> refcount_ptr<MapView> {
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, proto, isize32 {640, 480}, nullptr)};
+        map->EnableMapperMode();
+        map->InstantScrollTo(mpos {50, 50});
+        return map;
+    }};
+
+    auto add_critter {[](ptr<MapView> map, mpos hex) -> ptr<CritterHexView> { //
+        return map->AddMapperCritter(map->GetEngine()->Hashes.to_hashed_string("UnitTestModelCritter"), hex, mdir {int16_t {180}}, nullptr);
+    }};
+
+    auto walk {[](ptr<MapView> map, ptr<CritterHexView> cr) {
+        cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {1}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, map->GetEngine()->GameTime.GetFrameTime(), timespan {}, cr->GetHex(), ipos16 {}, ipos16 {}));
+        cr->RefreshView();
+    }};
+
+    // Draws every pending sprite, which applies the scheduled level
+    auto draw {[](ptr<ClientEngine> client) {
+        client->SprMngr.BeginScene();
+        client->SprMngr.EndScene();
+    }};
+
+    SECTION("EachGroupHasItsOwnLevelAndRate")
+    {
+        // The performance mode fixes the level and target rate of every group whatever the population is.
+        // Walkers on screen share both with actors, and walkers off screen with idle critters on screen
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, 4);
+        // A capped step advances the game by 40 ms and a fraction, so 25 of them cover one second on a machine of any speed
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
+        constexpr int32_t steps {25};
+
+        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        auto map {make_map(client, &proto)};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+
+        struct Actor
+        {
+            string_view Name {};
+            ptr<CritterHexView> Cr;
+            int32_t Level {};
+            int32_t Rate {};
+            int32_t Refreshes {};
+        };
+
+        auto act {[](ptr<CritterHexView> cr) { cr->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1)); }};
+
+        auto board {[&](ptr<CritterHexView> vehicle) -> ptr<CritterHexView> {
+            auto rider {add_critter(map, vehicle->GetHex())};
+            rider->SetIsAttached(true);
+            rider->SetAttachMaster(vehicle->GetId());
+            vehicle->SetAttachedCritters({rider->GetId()});
+            vehicle->MountCritter(rider, client->Hashes.to_hashed_string("Limb"));
+            REQUIRE(rider->IsMounted());
+            return rider;
+        }};
+
+        vector<Actor> actors {
+            {.Name = "chosen", .Cr = add_critter(map, mpos {44, 44}), .Level = 1, .Rate = 25},
+            {.Name = "hovered", .Cr = add_critter(map, mpos {48, 44}), .Level = 1, .Rate = 25},
+            {.Name = "acting", .Cr = add_critter(map, mpos {52, 44}), .Level = 2, .Rate = 24},
+            {.Name = "walking", .Cr = add_critter(map, mpos {56, 44}), .Level = 2, .Rate = 24},
+            {.Name = "idle", .Cr = add_critter(map, mpos {44, 56}), .Level = 3, .Rate = 12},
+            {.Name = "vehicle of the chosen critter", .Cr = add_critter(map, mpos {48, 56}), .Level = 1, .Rate = 25},
+            {.Name = "vehicle of an acting rider", .Cr = add_critter(map, mpos {52, 56}), .Level = 2, .Rate = 24},
+            {.Name = "chosen off screen", .Cr = add_critter(map, mpos {90, 90}), .Level = 1, .Rate = 25},
+            {.Name = "acting off screen", .Cr = add_critter(map, mpos {10, 90}), .Level = 2, .Rate = 24},
+            {.Name = "walking off screen", .Cr = add_critter(map, mpos {90, 10}), .Level = 3, .Rate = 12},
+            {.Name = "idle off screen", .Cr = add_critter(map, mpos {10, 10}), .Level = 3, .Rate = 4},
+        };
+
+        actors[0].Cr->SetIsChosen(true);
+        act(actors[2].Cr);
+        walk(map, actors[3].Cr);
+        board(actors[5].Cr)->SetIsChosen(true);
+        act(board(actors[6].Cr));
+        actors[7].Cr->SetIsChosen(true);
+        act(actors[8].Cr);
+        walk(map, actors[9].Cr);
+
+        // The view rectangle under the mouse is known after the first picture
+        client->GameTime.FrameAdvance(true);
+        draw(client);
+        irect32 hovered_rect {actors[1].Cr->GetMapSprite()->GetViewRect()};
+        REQUIRE(hovered_rect.width > 0);
+        client->MousePos = map->MapToScreenPos({hovered_rect.x + hovered_rect.width / 2, hovered_rect.y + hovered_rect.height / 2});
+
+        for (size_t i {0}; i < actors.size(); i++) {
+            INFO(actors[i].Name);
+            REQUIRE(actors[i].Cr->IsMapSpriteVisible() == (i < 7));
+        }
+
+        for (int32_t step {0}; step < steps; step++) {
+            coarse_sleep(std::chrono::milliseconds {42});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+
+            for (Actor& actor : actors) {
+                actor.Refreshes += actor.Cr->GetModel()->NeedDraw() ? 1 : 0;
+            }
+        }
+
+        for (Actor& actor : actors) {
+            actor.Cr->GetModel()->RequestRedraw();
+        }
+
+        draw(client);
+
+        for (const Actor& actor : actors) {
+            INFO(actor.Name);
+            CHECK(actor.Cr->GetModel()->GetSpriteQuality() == actor.Level);
+            // Actors of one group take turns, and a step runs a fraction of a millisecond long
+            CHECK(actor.Refreshes >= actor.Rate);
+            CHECK(actor.Refreshes <= actor.Rate + 1);
+        }
+    }
+
+    SECTION("OnlyVisibleCrittersCountAndACloseViewGainsALevel")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+
+        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+
+        for (auto [zoom, expected_level] : {pair<float32_t, int32_t> {1.0f, 1}, {2.0f, 0}}) {
+            INFO("zoom " << zoom);
+            auto map {make_map(client, &proto)};
+            auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+            map->InstantZoom(zoom, {0.5f, 0.5f});
+            map->InstantScrollTo(mpos {50, 50});
+            vector<ptr<CritterHexView>> visible {};
+
+            for (int16_t i {0}; i < 9; i++) {
+                visible.emplace_back(add_critter(map, mpos {numeric_cast<int16_t>(48 + i % 3 * 2), numeric_cast<int16_t>(48 + i / 3 * 2)}));
+            }
+
+            // Counted together with the nine on screen, these would lower the level of everyone to 2
+            for (int16_t i {0}; i < 20; i++) {
+                (void)add_critter(map, mpos {numeric_cast<int16_t>(5 + i), 90});
+            }
+
+            visible.front()->SetIsChosen(true);
+            coarse_sleep(std::chrono::milliseconds {12});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+            draw(client);
+
+            for (size_t i {0}; i < visible.size(); i++) {
+                INFO("critter " << i);
+                REQUIRE(visible[i]->IsMapSpriteVisible());
+                CHECK(visible[i]->GetModel()->GetSpriteQuality() == (i == 0 ? 0 : expected_level));
+            }
+        }
+    }
+
+    SECTION("OffScreenCrittersDoNotFollowTheRateOfAQuietView")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+
+        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+        auto map {make_map(client, &proto)};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        auto on_screen {add_critter(map, mpos {50, 50})};
+        auto off_screen {add_critter(map, mpos {10, 90})};
+        auto off_screen_walker {add_critter(map, mpos {90, 10})};
+        on_screen->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1));
+        off_screen->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1));
+        walk(map, off_screen_walker);
+        client->GameTime.FrameAdvance(true);
+        draw(client);
+        REQUIRE(on_screen->IsMapSpriteVisible());
+        REQUIRE_FALSE(off_screen->IsMapSpriteVisible());
+        REQUIRE_FALSE(off_screen_walker->IsMapSpriteVisible());
+        int32_t on_screen_refreshes {0};
+        int32_t off_screen_refreshes {0};
+        int32_t off_screen_walker_refreshes {0};
+
+        // The cap drops whole milliseconds only, so a hundred steps of 10 ms cover from 1 to 1.1 seconds
+        for (int32_t step {0}; step < 100; step++) {
+            coarse_sleep(std::chrono::milliseconds {12});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+            on_screen_refreshes += on_screen->GetModel()->NeedDraw() ? 1 : 0;
+            off_screen_refreshes += off_screen->GetModel()->NeedDraw() ? 1 : 0;
+            off_screen_walker_refreshes += off_screen_walker->GetModel()->NeedDraw() ? 1 : 0;
+        }
+
+        CHECK(on_screen_refreshes >= 60);
+        CHECK(off_screen_refreshes >= 24);
+        CHECK(off_screen_refreshes <= 27);
+        CHECK(off_screen_walker_refreshes >= 12);
+        CHECK(off_screen_walker_refreshes <= 14);
+    }
+
+    SECTION("AKnownFrameCapIsNotLoad")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, 1);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
+        BakerTests::OverrideSetting(settings.Render.FixedFPS, 30);
+
+        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+
+        // Vertical sync turns the loop's own pacing off, so the same slow frames mean load again
+        for (auto [vsync, expected_level] : {pair<bool, int32_t> {false, 1}, {true, 3}}) {
+            INFO("vsync " << vsync);
+            BakerTests::OverrideSetting(client->Settings->Render.VSync, vsync);
+            auto map {make_map(client, &proto)};
+            auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+            vector<ptr<CritterHexView>> visible {};
+
+            for (int16_t i {0}; i < 9; i++) {
+                visible.emplace_back(add_critter(map, mpos {numeric_cast<int16_t>(48 + i % 3 * 2), numeric_cast<int16_t>(48 + i / 3 * 2)}));
+            }
+
+            for (int32_t step {0}; step < 40; step++) {
+                coarse_sleep(std::chrono::milliseconds {42});
+                client->GameTime.FrameAdvance(true);
+                map->Process();
+            }
+
+            for (ptr<CritterHexView> cr : visible) {
+                cr->GetModel()->RequestRedraw();
+            }
+
+            draw(client);
+
+            for (ptr<CritterHexView> cr : visible) {
+                REQUIRE(cr->IsMapSpriteVisible());
+                CHECK(cr->GetModel()->GetSpriteQuality() == expected_level);
+            }
+        }
     }
 }
 #endif

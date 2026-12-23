@@ -157,6 +157,7 @@ auto ReadModelMeshData(data_reader& reader, string_view context) -> ModelMeshDat
         uint16_t flags {ReadModelMeshHeader(source_reader, context)};
         uint32_t joint_count {0};
         data.RootBone = ReadModelMeshBone(source_reader, context, joint_count);
+
         if ((flags & MODEL_MESH_REDUCED_INDICES) != 0) {
             ReadReducedIndices(source_reader, *data.RootBone, context);
         }

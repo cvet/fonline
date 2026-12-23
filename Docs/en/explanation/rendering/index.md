@@ -427,8 +427,10 @@ overhead swing tops out *higher* and is ignored, so names never rise with a swin
 inputs are baked per clip, so the result is constant for a given animation and cannot
 drift within it.
 
-The automatic logical frame uses a reusable 2x scratch render target. The model
-sprite factory reuses matching sizes in a least-recently-used cache with a soft
+The automatic logical frame is drawn into a reusable scratch render target at 1x,
+2x or 4x scale, chosen by character quality. Level 0 at 4x also leases a 2x target
+for the first of its two resolves. The model sprite factory reuses matching sizes
+in a least-recently-used cache with a soft
 budget of 8 x 1024 x 1024 colour pixels (32 MiB of RGBA storage, plus backend depth
 storage). A frame exceeding that budget occupies the cache alone. Sprite-cache
 cleanup releases every scratch target and clears the blit effect's borrowed
@@ -459,7 +461,8 @@ custom effects can reuse the previous scratch image. Frame time, model, textures
 projection, light, shadow state, quality, ground and every world matrix must
 match after posing. This leaves events and hit masks local to each actor.
 
-`Render.ModelSpriteShadows = False` omits both shadow passes. Medium and low
+`Render.ModelSpriteShadows = False` omits both shadow passes and the frame margin
+they need. Medium and low
 quality keep the projected silhouette without the blur. At higher quality
 the projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
 sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
@@ -1140,7 +1143,8 @@ absolute setup and zero-time refresh. See the [particle runtime contract](../../
 Cached model-sprite frames use the resolved logical cap: the minimum of
 `Render.ModelSpriteMaxTextureWidth` / `Height` and the current machine's
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT`, divided by `FRAME_SCALE` because the
-model renders at 2x into the physical scratch texture. Dynamic model-bone
+ordinary physical scratch texture is 2x. The 4x one serves only frames of at most
+half this cap in each dimension. Dynamic model-bone
 particle bounds above this budget are treated as unavailable: the established
 model frame remains valid and only runaway outlying geometry is clipped. This
 prevents malformed or long-lived particle motion from requesting unbounded

@@ -64,7 +64,8 @@ struct ModelMeshData
     unique_nptr<ModelMeshBoneData> RootBone {};
 };
 
-// Schema 1 wire order: header, then one recursive root bone with its optional drawable mesh
+// Schema 1 wire order: header, then one recursive root bone with its optional drawable mesh. With
+// MODEL_MESH_REDUCED_INDICES, two counted index arrays per drawable mesh follow in preorder
 void WriteModelMeshHeader(data_writer& writer, uint16_t flags = 0);
 auto ReadModelMeshHeader(data_reader& reader, string_view context) -> uint16_t;
 void ValidateModelMeshData(const ModelMeshData& data, string_view context);

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"5afc6d239b2a7091cd1463557413908b56abd9885a024bf96c3be3c405c55e2f"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"ac0ba57af4dcf56b25eba96cc5a5a29e9436a851075705e4407d500af8fa2721"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -481,7 +481,9 @@ name на standing height; при этом более широкий lying pose 
 Повышенный weapon/overhead swing игнорируется, поэтому name не поднимается во
 время удара. Оба input baked per clip, и результат не дрейфует внутри animation.
 
-Автоматический логический кадр использует переиспользуемый scratch render target 2x.
+Автоматический логический кадр рисуется в переиспользуемый scratch render target
+с масштабом 1x, 2x или 4x в зависимости от качества персонажа. На уровне 0 при 4x
+арендуется ещё один target 2x для первого из двух уменьшений.
 Фабрика спрайтов моделей хранит совпадающие размеры в LRU-кэше с мягким бюджетом
 8 x 1024 x 1024 цветовых пикселей (32 MiB RGBA плюс память глубины конкретного backend).
 Кадр, превышающий этот бюджет, занимает кэш один. Очистка sprite cache освобождает
@@ -514,7 +516,8 @@ projected shadow, live particles и full frame, принудительно вы�
 тени, уровень детализации, опора и все мировые матрицы. События и маски
 выбора остаются индивидуальными.
 
-`Render.ModelSpriteShadows = False` отключает тени. Средний и низкий уровни
+`Render.ModelSpriteShadows = False` отключает тени и поля кадра, которые для них
+нужны. Средний и низкий уровни
 сохраняют проекционную тень без размытия. На остальных уровнях
 тень остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
@@ -1285,8 +1288,9 @@ Model-bone particles (`ModelInstance::RunParticle`) идут другим пут
 Cached model-sprite frames используют вычисленный logical limit: minimum из
 `Render.ModelSpriteMaxTextureWidth` / `Height` и
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` текущей машины, делённый на
-`FRAME_SCALE`, потому что model рендерится в physical scratch texture с
-масштабом 2x. Dynamic model-bone particle bounds выше этого budget считаются
+`FRAME_SCALE`, потому что обычная physical scratch texture имеет масштаб 2x.
+Масштаб 4x получают только кадры, у которых каждая сторона не больше половины
+этого предела. Dynamic model-bone particle bounds выше этого budget считаются
 недоступными: существующий model frame остаётся валидным, а runaway outlying
 geometry обрезается. Это не позволяет malformed или long-lived particle motion
 запросить unbounded CPU/GPU allocation в headless и rendered paths.

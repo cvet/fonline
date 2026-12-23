@@ -347,7 +347,7 @@ auto ModelSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> share
         return nullptr;
     }
 
-    if (atlas_type == AtlasType::IfaceSprites && _settings->Render.ModelQuality >= 1 && _settings->Render.ModelQuality <= 3) {
+    if (atlas_type == AtlasType::IfaceSprites && UsesModelDetail(_settings->Render.ModelQuality)) {
         model->ScheduleSprite(0, true);
         model->ApplySpriteQuality();
     }
@@ -368,6 +368,7 @@ void ModelSpriteFactory::ClenupCache()
     _sprMngr->Flush();
 
     _recentTarget = nullptr;
+
     while (!_rtIntermediate.empty()) {
         ptr<RenderTarget> rt {_rtIntermediate.back()};
         _rtIntermediate.pop_back();
@@ -560,7 +561,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
         _recentTarget = nullptr;
         // The mask is drawn before the frame target is leased, and that lease keeps the mask for the blurred composite
         nptr<RenderTarget> rt_shadow_mask {};
-        float32_t shadow_blur {_settings->Render.ModelSpriteShadows && quality < 2 ? model_spr->GetModel()->GetShadowBlur() : 0.0f};
+        float32_t shadow_blur {quality < 2 ? model_spr->GetModel()->GetShadowBlur() : 0.0f};
 
         if (shadow_blur > 0.0f) {
             rt_shadow_mask = RenderShadowMask(model_spr->GetModel(), CalculateModelShadowMaskSize(render_frame_size, shadow_blur));

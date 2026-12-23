@@ -141,8 +141,9 @@ void ModelInstance::AddMoveOffset(ipos32 offset)
 
     _moveOffset += diff;
 
-    // The map already moves the sprite. Only world-space particles need a new image to compensate for that motion
-    if (HasParticlesInTree()) {
+    // The map already moves the sprite, and its scheduler refreshes the pose. Only the fixed mode, which has no
+    // scheduler, and world-space particles, which must compensate for the motion, need a new image at every step
+    if (_modelMngr->_settings->Render.ModelQuality == 0 || HasParticlesInTree()) {
         RequestRedraw();
     }
 }
@@ -1128,7 +1129,7 @@ auto ModelInstance::GetDrawSize() const -> isize32
 
 auto ModelInstance::GetShadowBlur() const noexcept -> float32_t
 {
-    if (_shadowDisabled || _modelInfo->_shadowDisabled) {
+    if (!IsSpriteShadowEnabled()) {
         return 0.0f;
     }
 
@@ -1149,7 +1150,7 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     ipos32 root_pos {_framePivot};
     mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
     vec3 ground_pos {_spriteBoundsPoseReady ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
-    bool include_shadow {!_shadowDisabled && !_modelInfo->_shadowDisabled};
+    bool include_shadow {IsSpriteShadowEnabled()};
     float32_t shadow_margin {GetModelShadowBlurMargin(GetShadowBlur())};
 
     if (include_shadow && (!std::isfinite(ground_pos.x) || !std::isfinite(ground_pos.y) || !std::isfinite(ground_pos.z))) {
@@ -1802,6 +1803,7 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
     }
 
     bool apply_links {_parent && !_linkJoints.empty()};
+
     if (_animationRuntimePose) {
         array<ModelAnimationRuntimePose::TrackInput, 2> body_tracks {};
         array<ModelAnimationRuntimePose::TrackInput, 2> movement_tracks {};
@@ -1960,6 +1962,11 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
             _animEventCallback(event.Name, event.Bone);
         }
     }
+}
+
+auto ModelInstance::IsSpriteShadowEnabled() const noexcept -> bool
+{
+    return !_shadowDisabled && !_modelInfo->_shadowDisabled && _modelMngr->_settings->Render.ModelSpriteShadows;
 }
 
 auto ModelInstance::HasParticlesInTree() const noexcept -> bool
@@ -2258,6 +2265,7 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
     else if (!two_sided && _spriteQuality >= 2) {
         for (int32_t level {_spriteQuality}; level >= 2; level--) {
             const auto& indices {mesh_data->ReducedIndices[numeric_cast<size_t>(level - 2)]};
+
             if (!indices.empty()) {
                 source_indices = &indices;
                 break;
@@ -2405,6 +2413,7 @@ auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<co
         indices = source_indices;
         combined_mesh->DrawEffect = mesh_instance->CurEffect;
         std::ranges::fill(combined_mesh->SkinBindings, SkinBinding {});
+
         for (size_t i {}; i < MODEL_MAX_TEXTURES; ++i) {
             combined_mesh->Textures[i] = mesh_instance->CurTexures[i];
         }
@@ -2574,7 +2583,7 @@ void ModelInstance::RefreshFrameLayout()
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     ModelBounds3D draw_bounds {CollectActiveAnimationBounds()};
-    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, !_shadowDisabled && !_modelInfo->_shadowDisabled, true, max_logical_frame, GetShadowBlur())};
+    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, IsSpriteShadowEnabled(), true, max_logical_frame, GetShadowBlur())};
     FO_STRONG_ASSERT(draw_layout, "Model sprite layout could not be calculated", _modelInfo->_fileName, draw_bounds.Min.x, draw_bounds.Min.y, draw_bounds.Min.z, draw_bounds.Max.x, draw_bounds.Max.y, draw_bounds.Max.z);
     isize32 layout_draw_size {draw_layout->DrawSize};
     irect32 draw_rect {draw_layout->DrawRect};
@@ -2764,8 +2773,11 @@ void ModelInstance::ScheduleSprite(int32_t quality, bool refresh) noexcept
 void ModelInstance::ApplySpriteQuality()
 {
     if (_scheduledQuality != _spriteQuality) {
+        // Baked bounds do not depend on the geometry level, so a level switch keeps the accumulated layout and crop
+        uint64_t configuration_revision {_combinedMeshGenerationRevision};
         _spriteQuality = _scheduledQuality;
         GenerateCombinedMeshes();
+        _combinedMeshGenerationRevision = configuration_revision;
     }
 
     _scheduledRefresh.reset();

@@ -23,11 +23,10 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
 - Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
-- Walking and running actors in large crowds share a refresh budget. Moving a sprite without attached particles preserves its scheduled refresh. Linked rest poses reuse a single hierarchy traversal.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
 
 ### Fixed
 
-- Combined meshes check the available vertex index range after cuts so an oversized result cannot wrap an index.
 - Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
 
 ### Migration
@@ -35,6 +34,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
 - To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
 - Initialize `Render.ModelQuality = 0` and `Render.ModelSpriteShadows = True` in the main profile for fixed rendering. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
 
 ## 2026.1.247-dev - 2026-12-22
 

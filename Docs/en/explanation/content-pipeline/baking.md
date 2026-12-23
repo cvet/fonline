@@ -1098,8 +1098,10 @@ Sprite/Ring renderer capability policy. A compiler implementation change
 requires a forced bake so all generated `.efk` files are refreshed.
 `ModelMeshBaker` builds the passive `ModelMeshData` tree and its common codec
 writes a versioned mesh-only payload. Every baked model mesh
-starts with `LFMODMSH`, schema `1`, and zero flags, followed by the recursive
-bone, bind, and drawable-mesh data. The writer does not serialize clips or a TRS
+starts with `LFMODMSH`, schema `1`, and flags `0` or `1`, followed by the recursive
+bone, bind, and drawable-mesh data. With flag `1`, two counted arrays of reduced
+indices per drawable follow the root bone in preorder, and an empty array falls
+back to the next finer level. The writer does not serialize clips or a TRS
 tail. `ModelInfoBaker` traverses the decoded DTO for metadata, while the client
 adapts it into hashed runtime hierarchy and render types; neither owns a second
 byte parser. Both require this header, consume the mesh payload exactly, and
@@ -1171,10 +1173,17 @@ the buffers and narrows indices to `vindex_t`. The library's temporary allocator
 is installed once before parallel mesh jobs and uses `SafeAllocator`, preserving
 the engine rpmalloc, backup-pool retry, and fail-fast OOM policy.
 
-These passes are lossless reorderings, so `LFMODMSH` remains schema `1`; existing
-runtime readers need no meshoptimizer dependency. Overdraw reordering is not
+These two passes reorder the base stream without loss. For a drawable of at least
+64 triangles the baker then simplifies the same indices into two extra streams.
+They aim at 55% and 25% of the triangles with error limits of `0.015` and `0.035`,
+keep open borders locked and address the unchanged vertex buffer. A stream that
+does not get smaller than the previous one stays empty. The streams are stored in
+schema `1` under flag `1`, and [map character quality](../../how-to/content/model-format.md#map-character-quality)
+describes when the client draws them.
+
+Runtime readers need no meshoptimizer dependency. Overdraw reordering is not
 enabled because the same assets target desktop and tiled mobile GPUs, where its
-benefit is workload-dependent. Quantization, mesh codecs, LODs, meshlets, and a
+benefit is workload-dependent. Quantization, mesh codecs, meshlets, and a
 packed vertex layout remain a separate measured schema-2 design rather than an
 implicit extension of this wire format.
 

@@ -14,31 +14,149 @@ FO_BEGIN_NAMESPACE
 TEST_CASE("ModelSpriteAdaptiveQuality", "[model]")
 {
     ModelSpriteBudget budget {};
-    CHECK(ResolveModelSpriteLevel(budget, 1, 2, 16.0f) == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 1, 100, 1000.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 1, 2, false, 16.0f, 0.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 1, 100, false, 1000.0f, 0.0f) == 0);
+
     for (int32_t i {0}; i < 30; i++) {
-        (void)ResolveModelSpriteLevel(budget, 1, 100, 16.0f);
+        (void)ResolveModelSpriteLevel(budget, 1, 100, false, 16.0f, 0.0f);
     }
 
     CHECK(budget.Level == 3);
-    CHECK(ResolveModelSpriteLevel(budget, 1, 1, 16.0f) == 3);
+    CHECK(ResolveModelSpriteLevel(budget, 1, 1, false, 16.0f, 0.0f) == 3);
+
     for (int32_t i {0}; i < 60; i++) {
-        (void)ResolveModelSpriteLevel(budget, 1, 1, 16.0f);
+        (void)ResolveModelSpriteLevel(budget, 1, 1, false, 16.0f, 0.0f);
     }
 
     CHECK(budget.Level == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 2, 200, 80.0f) == 0);
-    CHECK(ResolveModelSpriteLevel(budget, 3, 1, 16.0f) == 1);
-    CHECK(ResolveModelSpriteLevel(budget, 4, 1, 16.0f) == 3);
+    CHECK(ResolveModelSpriteLevel(budget, 2, 200, false, 80.0f, 0.0f) == 0);
+    CHECK(ResolveModelSpriteLevel(budget, 4, 1, false, 16.0f, 0.0f) == 3);
+
+    ModelSpriteBudget balanced {};
+    CHECK(ResolveModelSpriteLevel(balanced, 3, 1, false, 16.0f, 0.0f) == 1);
+
+    CHECK_FALSE(UsesModelDetail(0));
+    CHECK(UsesModelDetail(1));
+    CHECK(UsesModelDetail(2));
+    CHECK(UsesModelDetail(3));
+    CHECK_FALSE(UsesModelDetail(4));
+}
+
+TEST_CASE("ModelSpriteLevelFollowsLoadAndNotTheFrameCap", "[model]")
+{
+    // A frame cap adds a known wait, so the same interval is load without the cap and an idle client with it
+    auto settle {[](ModelSpriteBudget& budget, size_t count, float32_t frame_ms, float32_t cap_ms) -> int32_t {
+        for (float32_t elapsed {0.0f}; elapsed < 5000.0f; elapsed += frame_ms) {
+            (void)ResolveModelSpriteLevel(budget, 1, count, false, frame_ms, cap_ms);
+        }
+
+        return budget.Level;
+    }};
+
+    for (float32_t fps : {30.0f, 40.0f, 50.0f}) {
+        INFO("cap " << fps << " FPS");
+        float32_t frame_ms {1000.0f / fps};
+
+        ModelSpriteBudget capped {};
+        CHECK(settle(capped, 2, frame_ms, frame_ms) == 0);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == 1);
+
+        // One hitch may lower the level for a moment, and the capped interval alone must let it recover
+        CHECK(settle(capped, 10, 80.0f, 0.0f) == 3);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == 1);
+    }
+
+    ModelSpriteBudget loaded {};
+    CHECK(settle(loaded, 10, 1000.0f / 30.0f, 0.0f) == 3);
+
+    // The client misses its own cap by far, which is load again
+    ModelSpriteBudget overloaded {};
+    CHECK(settle(overloaded, 10, 78.0f, 1000.0f / 30.0f) == 3);
+}
+
+TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]")
+{
+    // The population alternates every half a second. Returns how many times the level changed over the last ten seconds
+    auto alternate {[](ModelSpriteBudget& budget, int32_t mode, bool close_zoom, size_t first, size_t second) -> int32_t {
+        constexpr int32_t frames_per_side {31};
+        constexpr int32_t sides {24};
+        constexpr int32_t settling_sides {4};
+        int32_t changes {0};
+
+        for (int32_t side {0}; side < sides; side++) {
+            for (int32_t frame {0}; frame < frames_per_side; frame++) {
+                int32_t previous {budget.Level};
+                int32_t level {ResolveModelSpriteLevel(budget, mode, side % 2 == 0 ? first : second, close_zoom, 16.0f, 0.0f)};
+
+                if (side >= settling_sides && level != previous) {
+                    changes++;
+                }
+            }
+        }
+
+        return changes;
+    }};
+
+    auto crowd {[]() -> ModelSpriteBudget {
+        ModelSpriteBudget budget {};
+        CHECK(ResolveModelSpriteLevel(budget, 1, 100, false, 16.0f, 0.0f) == 3);
+        return budget;
+    }};
+
+    SECTION("ARecoveringCrowdLeavesTheLowestLevel")
+    {
+        ModelSpriteBudget budget {crowd()};
+        int32_t frames {0};
+
+        for (; budget.Level == 3 && frames < 200; frames++) {
+            (void)ResolveModelSpriteLevel(budget, 1, (frames / 20) % 2 == 0 ? 25 : 26, false, 16.0f, 0.0f);
+        }
+
+        CHECK(numeric_cast<float32_t>(frames) * 16.0f < 1000.0f);
+        CHECK(alternate(budget, 1, false, 25, 26) == 0);
+        CHECK(budget.Level == 2);
+    }
+
+    SECTION("TheCloseZoomDiscountIsSmoothed")
+    {
+        ModelSpriteBudget budget {};
+        CHECK(alternate(budget, 1, true, 25, 26) == 0);
+        CHECK(budget.Level == 2);
+    }
+
+    SECTION("TheBalancedModeIsSmoothed")
+    {
+        ModelSpriteBudget budget {};
+        CHECK(alternate(budget, 3, false, 60, 61) == 0);
+        CHECK(budget.Level == 3);
+    }
+
+    SECTION("TheCloseZoomDiscountKeepsTheLoadThreshold")
+    {
+        // The lower level itself shortens the frame, which must not count as recovery until the ordinary threshold
+        ModelSpriteBudget budget {};
+        int32_t changes {0};
+
+        for (int32_t frame {0}; frame < 1000; frame++) {
+            int32_t previous {budget.Level};
+            int32_t level {ResolveModelSpriteLevel(budget, 1, 8, true, previous == 0 ? 26.0f : 21.0f, 0.0f)};
+            changes += level != previous ? 1 : 0;
+        }
+
+        CHECK(changes == 1);
+        CHECK(budget.Level == 1);
+    }
 }
 
 TEST_CASE("ModelSpriteRotatingBudget", "[model]")
 {
     ModelSpriteRotation rotation {};
     array<int32_t, 200> visits {};
+
     for (int32_t frame {0}; frame < 100; frame++) {
         auto [first, count] {AllocateModelSpriteUpdates(rotation, visits.size(), 12, 10.0f, ModelSpriteBatch::Background)};
         CHECK(count == 24);
+
         for (size_t i {0}; i < count; i++) {
             visits[(first + i) % visits.size()]++;
         }
@@ -56,6 +174,7 @@ TEST_CASE("ModelSpriteMovingCrowdRotatesWithoutDelayingActions", "[model]")
     ModelSpriteRotation moving {};
     ModelSpriteRotation actions {};
     array<int32_t, 199> visits {};
+
     for (size_t frame {0}; frame < 2; frame++) {
         auto [first, count] {AllocateModelSpriteUpdates(moving, visits.size(), 24, 80.0f, ModelSpriteBatch::Moving)};
         CHECK(count == 100);

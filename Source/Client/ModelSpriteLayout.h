@@ -17,6 +17,7 @@ constexpr int32_t MODEL_SPRITE_FRAME_SCALE {2};
 struct ModelSpriteBudget
 {
     int32_t Level {0};
+    int32_t BaseLevel {}; // Level before the close-zoom discount; the frame-time thresholds follow it
     float32_t FrameMs {16.0f};
     float32_t PendingMs {};
     int32_t PendingLevel {};
@@ -36,7 +37,10 @@ enum class ModelSpriteBatch : uint8_t
     Background,
 };
 
-auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, float32_t frame_ms) -> int32_t;
+// Modes whose close sprites reach level 0, the only level that draws the separate close-up geometry
+auto UsesModelDetail(int32_t mode) noexcept -> bool;
+// cap_ms is the frame interval the application itself paces to, or zero when it is unknown
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t;
 auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, ModelSpriteBatch policy) -> pair<size_t, size_t>;
 
 // Keep in sync with the default 3D_Skinned shadow pass

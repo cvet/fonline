@@ -111,9 +111,6 @@ public:
     [[nodiscard]] auto NeedForceDraw() const noexcept -> bool { return _forceDraw; }
     [[nodiscard]] auto NeedDraw() const -> bool;
     [[nodiscard]] auto GetSpriteQuality() const noexcept -> int32_t { return _spriteQuality; }
-    void ScheduleSprite(int32_t quality, bool refresh) noexcept;
-    void ApplySpriteQuality();
-    auto MatchSpritePose(ModelSpritePose& pose) const -> bool;
     [[nodiscard]] auto IsAnimationPlaying() const -> bool;
     [[nodiscard]] auto GetDrawSize() const -> isize32;
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
@@ -141,6 +138,9 @@ public:
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
     void PrepareFrameLayout();
     void RequestRedraw() noexcept;
+    void ScheduleSprite(int32_t quality, bool refresh) noexcept;
+    void ApplySpriteQuality();
+    auto MatchSpritePose(ModelSpritePose& pose) const -> bool;
     void StartMeshGeneration();
     void PrewarmParticles();
     auto PlayAnim(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<const int32_t> layers, float32_t ntime, ModelAnimFlags flags, float32_t playback_speed = 1.0f) -> bool;
@@ -228,7 +228,8 @@ private:
     auto TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool;
     void ProcessAnimation(timespan elapsed, ipos32 pos);
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
-    [[nodiscard]] auto HasParticlesInTree() const noexcept -> bool;
+    auto IsSpriteShadowEnabled() const noexcept -> bool;
+    auto HasParticlesInTree() const noexcept -> bool;
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;

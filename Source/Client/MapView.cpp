@@ -856,57 +856,78 @@ void MapView::ScheduleCritterSprites()
 
     irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
     ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
-    array<vector<ptr<ModelInstance>>, 5> groups {};
+    // Focused, acting, moving, idle, then acting, moving and idle off screen
+    array<vector<ptr<ModelInstance>>, 7> groups {};
     size_t visible {0};
 
     for (auto& cr : _critters) {
         auto model {cr->GetModel()};
+
         if (!model || cr->IsMounted()) {
             continue;
         }
 
-        if (!cr->IsMapSpriteVisible() || !_engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area)) {
-            groups[4].emplace_back(model);
-            continue;
+        bool focused {cr->GetIsChosen()};
+        bool acting {cr->IsAnimPlaying()};
+
+        // Riders are drawn and animated inside this sprite, so it serves the most demanding critter aboard
+        for (ident_t rider_id : cr->GetMountedCritters()) {
+            if (auto rider {GetCritter(rider_id)}) {
+                focused = focused || rider->GetIsChosen();
+                acting = acting || rider->IsAnimPlaying();
+            }
         }
 
-        visible++;
-        irect32 rect {cr->GetMapSprite()->GetViewRect()};
-        bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
-        if (cr->GetIsChosen() || hovered) {
+        bool on_screen {cr->IsMapSpriteVisible() && _engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area).has_value()};
+
+        if (on_screen) {
+            irect32 rect {cr->GetMapSprite()->GetViewRect()};
+            bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
+            focused = focused || hovered;
+            visible++;
+        }
+
+        if (focused) {
             groups[0].emplace_back(model);
         }
-        else if (cr->IsAnimPlaying()) {
-            groups[1].emplace_back(model);
+        else if (acting) {
+            groups[on_screen ? 1 : 4].emplace_back(model);
         }
         else if (cr->IsMoving()) {
-            groups[2].emplace_back(model);
+            groups[on_screen ? 2 : 5].emplace_back(model);
         }
         else {
-            groups[3].emplace_back(model);
+            groups[on_screen ? 3 : 6].emplace_back(model);
         }
     }
 
+    const auto& render {_engine->Settings->Render};
     float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
-    int32_t mode {_engine->Settings->Render.ModelQuality};
-    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, frame_ms)};
-    if (mode == 1 && level > 0 && visible <= 25 && GetSpritesZoom() >= 1.75f) {
-        level--;
-    }
+#if FO_WEB || FO_IOS || FO_ANDROID
+    float32_t cap_ms {};
+#else
+    // Only the desktop loop paces itself to FixedFPS, and only without vertical sync
+    float32_t cap_ms {!render.VSync && render.FixedFPS > 0 ? 1000.0f / numeric_cast<float32_t>(render.FixedFPS) : 0.0f};
+#endif
+    int32_t mode {render.ModelQuality};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
 
     constexpr array<int32_t, 4> rates {60, 30, 20, 12};
     int32_t rate {rates[numeric_cast<size_t>(level)]};
     // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
     int32_t active_level {std::min(level, 2)};
     int32_t active_rate {std::max(rate, 24)};
-    array<int32_t, 5> levels {mode == 4 ? 1 : 0, active_level, active_level, level, level};
-    array<int32_t, 5> group_rates {60, active_rate, active_rate, rate, 4};
-    array<ModelSpriteBatch, 5> policies {};
+    array<int32_t, 7> levels {mode == 4 ? 1 : 0, active_level, active_level, level, active_level, level, level};
+    // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
+    array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
+    array<ModelSpriteBatch, 7> policies {};
+
     if (level >= 2) {
         policies[3] = ModelSpriteBatch::Background;
     }
     if (mode == 1 && level == 3) {
         policies[2] = ModelSpriteBatch::Moving;
+        policies[5] = ModelSpriteBatch::Moving;
     }
 
     for (size_t group {0}; group < groups.size(); group++) {

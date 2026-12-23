@@ -417,7 +417,7 @@ Earlier descriptions are rejected; other model/image schemas are unchanged.
 
 ### Map character quality
 
-The main profile must initialize `Render.ModelQuality` and `Render.ModelSpriteShadows`. Set the latter to `False` to skip projected shadows in atlas sprites. These settings leave direct scene drawing alone.
+The main profile must initialize `Render.ModelQuality` and `Render.ModelSpriteShadows`. Set the latter to `False` to skip projected shadows in atlas sprites together with the frame space reserved for them. These settings leave direct scene drawing alone.
 
 | ModelQuality | Map sprites |
 | --- | --- |
@@ -429,18 +429,45 @@ The main profile must initialize `Render.ModelQuality` and `Render.ModelSpriteSh
 
 Automatic selection starts at 60, 30, 20 and 12 updates per second for up to 8, 25, 60 and more than 60 visible characters respectively. Updates rotate through each group with a fractional remainder. Under load the background batch can be capped, so these rates are targets. A single slow frame cannot change the geometry level. The player and hovered actors have a separate budget. Moving actors and one-shot actions get at least the medium quality target. A forced redraw bypasses the update schedule. Animation time comes from the actual interval between poses.
 
+A mount or vehicle is scheduled by the most demanding critter aboard. It joins
+the player's budget while it carries the player, and the action queue while
+a rider plays a one-shot action.
+
+Characters off screen do not count toward the visible population. The player
+keeps 60 updates per second there. Other characters move to queues of their
+own: 24 updates per second during a one-shot action, because scripts wait for
+its events and its end, 12 while moving and 4 when idle. Authored events such
+as footsteps fire with the pose that reaches them, so off screen they can be
+late by up to one such interval. In modes 1 through 4 these schedules replace `Render.Animation3dFPS` for map characters. That
+setting still paces mode 0 and models outside the map schedule, such as
+interface previews.
+
+Detail drops after 0.3 seconds of sustained demand and rises after
+0.9 seconds, in mode 3 as well. In mode 1 a zoom of 1.75 or closer gives up to
+25 visible characters one more level of detail. Mode 1 also counts frame time as
+load when it stays above limits chosen for 60 FPS. A lower `Render.FixedFPS`
+raises them in proportion while `Render.VSync` is off. Only the desktop client
+paces itself to that setting, so on the web, iOS and Android the limits stay
+where they are. Any other limiter, such as vertical synchronization, a driver
+setting or a battery saver, looks the same as a slow computer. With 2 to 25
+visible characters and unscaled limits, mode 1 lowers the detail below about
+42 FPS. Once it is at one of the two lowest levels, whatever lowered it, the
+upper two levels return only above about 53 FPS.
+
 At the busiest automatic level, ordinary movement has its own rotating budget.
 Up to 32 moving actors can all refresh in one frame. For larger groups the
 limit is 32 or half the group rounded up, whichever is greater. A stable group
-can therefore refresh in two frames when all poses are due. An actor playing
-a one-shot action uses the action queue even while moving. This cap leaves
-the action queue, player, hovered actors and fixed quality modes unchanged.
+can therefore refresh in two frames when all poses are due. Movement off screen
+has the same limit in its own queue. An actor playing a one-shot action uses
+the action queue even while moving. This cap leaves the action queue, player,
+hovered actors and fixed quality modes unchanged.
 It affects the rendered pose only. Map positions still advance every tick.
-Moving the sprite alone does not force an atlas update. A particle system
+In modes 1 through 4 moving the sprite alone does not force an atlas update.
+Mode 0 draws a new pose at every movement step. In every mode a particle system
 on the model or any of its attachments still requests an immediate redraw
 to compensate for the movement of the emitter in world space.
 
-An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
+An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Modes 1 through 3 load it automatically, modes 0 and 4 never read it. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
 When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.101 requires matching runtime tools and a fresh bake.
 

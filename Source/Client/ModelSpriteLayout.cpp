@@ -7,7 +7,12 @@
 
 FO_BEGIN_NAMESPACE
 
-auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, float32_t frame_ms) -> int32_t
+auto UsesModelDetail(int32_t mode) noexcept -> bool
+{
+    return mode >= 1 && mode <= 3;
+}
+
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t
 {
     if (mode == 2) {
         return 0;
@@ -16,37 +21,53 @@ auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, size_t cou
         return 3;
     }
 
-    int32_t target {count <= 8 ? 0 : (count <= 25 ? 1 : (count <= 60 ? 2 : 3))};
-    if (mode == 3) {
-        return std::max(1, target);
-    }
-
+    int32_t base {count <= 8 ? 0 : (count <= 25 ? 1 : (count <= 60 ? 2 : 3))};
     // Ignore loading stalls and require sustained pressure before rebuilding a different mesh
     float32_t sample {std::clamp(frame_ms, 0.0f, 80.0f)};
-    budget.FrameMs += (sample - budget.FrameMs) * 0.08f;
-    if (count > 1 && budget.FrameMs > (budget.Level >= 2 ? 19.0f : 24.0f)) {
-        target = std::max(target, 2);
+
+    if (mode == 3) {
+        base = std::max(base, 1);
     }
-    if (count > 8 && budget.FrameMs > (budget.Level == 3 ? 26.0f : 33.0f)) {
-        target = 3;
+    else {
+        // The thresholds fit a 60 FPS frame. A slower known cap stretches them, because its waiting is not load
+        float32_t pace {std::max(cap_ms * 60.0f / 1000.0f, 1.0f)};
+        budget.FrameMs += (sample - budget.FrameMs) * 0.08f;
+
+        if (count > 1 && budget.FrameMs > (budget.BaseLevel >= 2 ? 19.0f : 24.0f) * pace) {
+            base = std::max(base, 2);
+        }
+        if (count > 8 && budget.FrameMs > (budget.BaseLevel == 3 ? 26.0f : 33.0f) * pace) {
+            base = 3;
+        }
     }
+
+    // A close view shows few characters large, so a small population can afford one more level of detail
+    bool discounted {mode == 1 && close_zoom && count <= 25 && base > 0};
+    int32_t target {discounted ? base - 1 : base};
 
     if (!budget.Initialized || target == budget.Level) {
         budget.Initialized = true;
         budget.Level = target;
+        budget.BaseLevel = base;
+        budget.PendingLevel = target;
+        budget.PendingMs = 0.0f;
+        return budget.Level;
+    }
+
+    // Targets on one side of the level share a timer, or a population crossing a band edge would restart it forever
+    bool rising {target > budget.Level};
+
+    if ((budget.PendingLevel > budget.Level) != rising) {
         budget.PendingMs = 0.0f;
     }
-    else {
-        if (budget.PendingLevel != target) {
-            budget.PendingLevel = target;
-            budget.PendingMs = 0.0f;
-        }
 
-        budget.PendingMs += sample;
-        if (budget.PendingMs >= (target > budget.Level ? 300.0f : 900.0f)) {
-            budget.Level = target;
-            budget.PendingMs = 0.0f;
-        }
+    budget.PendingLevel = target;
+    budget.PendingMs += sample;
+
+    if (budget.PendingMs >= (rising ? 300.0f : 900.0f)) {
+        budget.Level = target;
+        budget.BaseLevel = base;
+        budget.PendingMs = 0.0f;
     }
 
     return budget.Level;
@@ -60,12 +81,13 @@ auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int
     }
 
     // Preserve fractional updates on fast frames. A slow frame never incurs a queue of obsolete poses
-    float64_t fraction {std::clamp(numeric_cast<float64_t>(frame_ms) * rate / 1000.0, 0.0, 1.0)};
+    float64_t fraction {std::clamp(numeric_cast<float64_t>(frame_ms) * numeric_cast<float64_t>(rate) / 1000.0, 0.0, 1.0)};
     rotation.Credit += numeric_cast<float64_t>(count) * fraction;
     size_t due {iround<size_t>(std::floor(rotation.Credit))};
     rotation.Credit -= numeric_cast<float64_t>(due);
 
     size_t limit {count};
+
     if (policy == ModelSpriteBatch::Moving) {
         limit = std::min(count, std::max(size_t {32}, (count + 1) / 2));
     }
