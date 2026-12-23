@@ -22680,6 +22680,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
       "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
       "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.0eae085ab0e6c852",
+      "baseline_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "current_contract_sha256": "ce3e2e8f253c7c70eb3b430d7183402823072471128d79e92d834b1a7103086c",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive client script method Item.CompleteFade, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the method is new and items that do not call it fade as before.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.278-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     }
   ]
 }

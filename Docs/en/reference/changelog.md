@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Added
+
+- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+
+### Migration
+
+- Rebuild the client and Mapper, regenerate the script bindings and rebake client scripts. Items that do not call the method fade as before.
+
+## 2026.1.277-dev - 2026-12-25
+
 ### Fixed
 
 - Unit test builds with Managed C# compile again with Clang. The property callback test indexed its lists with a signed slot, which `-Wconversion` rejects.

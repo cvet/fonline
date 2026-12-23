@@ -53,6 +53,7 @@ public:
     void Finish();
     void InheritAlphaFrom(ptr<const HexView> prev);
     void FadeUp();
+    void CompleteFade();
     void SetTargetAlpha(uint8_t alpha);
     void SetDefaultAlpha(uint8_t alpha);
     void RestoreAlpha();
