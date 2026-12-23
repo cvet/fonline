@@ -76,7 +76,7 @@ Rebuild the complete Web target. An embedding project that links its own prebuil
 
 ### Added
 
-- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `PropertyCallbackFaults` mode, `Propagate` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both modes.
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `report_callback_errors` flag, `false` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both values.
 
 ### Migration
 

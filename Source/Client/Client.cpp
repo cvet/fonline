@@ -2119,7 +2119,7 @@ void ClientEngine::Net_OnProperty()
         })};
 
         // The message is read whole and the server owns the value, so a failed callback is not a fault of the connection
-        entity->SetValueFromData(prop, prop_data, PropertyCallbackFaults::Report);
+        entity->SetValueFromData(prop, prop_data, true);
     }
 }
 

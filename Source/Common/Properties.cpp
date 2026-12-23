@@ -1795,10 +1795,10 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
     }
 }
 
-void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, PropertyCallbackFaults callback_faults)
+void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
-    auto run_callback {[callback_faults](auto&& callback) {
-        if (callback_faults == PropertyCallbackFaults::Propagate) {
+    auto run_callback {[report_callback_errors](auto&& callback) {
+        if (!report_callback_errors) {
             callback();
             return;
         }

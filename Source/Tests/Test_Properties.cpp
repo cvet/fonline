@@ -2472,27 +2472,27 @@ TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
     exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
     auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
 
-    auto receive {[&](int32_t value, PropertyCallbackFaults callback_faults) {
+    auto receive {[&](int32_t value, bool report_callback_errors) {
         PropertyRawData prop_data {};
         prop_data.SetAs<int32_t>(value);
-        props.SetValueFromData(prop, prop_data, callback_faults);
+        props.SetValueFromData(prop, prop_data, report_callback_errors);
     }};
 
     post_setter_fails = true;
-    CHECK_NOTHROW(receive(10, PropertyCallbackFaults::Report));
+    CHECK_NOTHROW(receive(10, true));
     CHECK(props.GetValue<int32_t>(prop) == 10);
     CHECK(setter_calls == 1);
     CHECK(post_setter_calls == 1);
     CHECK(exception_reports == 1);
 
     setter_fails = true;
-    CHECK_NOTHROW(receive(20, PropertyCallbackFaults::Report));
+    CHECK_NOTHROW(receive(20, true));
     CHECK(props.GetValue<int32_t>(prop) == 20);
     CHECK(setter_calls == 2);
     CHECK(post_setter_calls == 2);
     CHECK(exception_reports == 3);
 
-    CHECK_THROWS_AS(receive(30, PropertyCallbackFaults::Propagate), GenericException);
+    CHECK_THROWS_AS(receive(30, false), GenericException);
     CHECK(props.GetValue<int32_t>(prop) == 20);
     CHECK(setter_calls == 2);
     CHECK(post_setter_calls == 2);

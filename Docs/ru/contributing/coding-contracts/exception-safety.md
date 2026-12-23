@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/exception-safety.html
 ---
 
 # Безопасность исключений и устойчивость инвариантов движка
-<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"757216546c3da87ad07242178a4c8ed160f296dcf6b7902900318a63084a9163"} -->
+<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"fb810ac5aa698f9befc6775f7f38e35728ce2b9ef66931376e0b2d0bf5cbe748"} -->
 Этот документ объясняет, как движок сохраняет согласованное состояние при
 исключениях. Главное требование: исключение посреди составного изменения
 состояния (создание, регистрация, уничтожение и инвалидирование сущности,
@@ -124,7 +124,7 @@ state у `std::future`, `std::promise` и `std::packaged_task`, `std::thread`,
 
 У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и продолжает следующим кадром только после `Application::EndFrame`, который требует отсутствия привязанного render target. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
 
-Исключение, которое покинуло обработчик клиентского сообщения, закрывает соединение ещё до `MainEntry`: обработчик мог остановиться посреди сообщения. Полученные значения свойств составляют исключение. `Net_OnProperty` к этому моменту прочитал всё сообщение и применяет значение с `PropertyCallbackFaults::Report`, поэтому о сбое callback-а сообщается, а сеанс продолжается. См. [callback-и свойств](../../explanation/entity-and-property-model/index.md).
+Исключение, которое покинуло обработчик клиентского сообщения, закрывает соединение ещё до `MainEntry`: обработчик мог остановиться посреди сообщения. Полученные значения свойств составляют исключение. `Net_OnProperty` к этому моменту прочитал всё сообщение и применяет значение с `report_callback_errors`, поэтому о сбое callback-а сообщается, а сеанс продолжается. См. [callback-и свойств](../../explanation/entity-and-property-model/index.md).
 
 `AbortScene` является `noexcept`, поскольку выполняется при раскрутке стека. Неотказное состояние сбрасывается напрямую, а освобождение backend идёт через `safe_call`: потеря контекста отрисовки регистрируется, но не заменяет исходное исключение. Обычные операции backend могут бросать. `EndScene` остаётся обычным вызовом: его проверки должны бросать до снятия `scope_fail`, а не из более позднего callback успешного выхода.
 

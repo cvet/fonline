@@ -83,15 +83,6 @@ using PropertySetCallback = function<void(nptr<Entity>, ptr<const Property>, Pro
 using PropertyPostSetCallback = function<void(nptr<Entity>, ptr<const Property>)>;
 using PropertyMigratorCallback = function<optional<AnyData::Value>(const AnyData::Value&, const AnyData::Document&)>;
 
-// What a failed setter or post-setter does to the assignment that ran it
-enum class PropertyCallbackFaults : uint8_t
-{
-    // The exception reaches the caller, and the callbacks after the failed one do not run
-    Propagate,
-    // The exception is reported, the value is stored anyway and the remaining callbacks run
-    Report,
-};
-
 class Property final
 {
     friend class PropertyRegistrar;
@@ -369,10 +360,7 @@ public:
     void CopyRawData(ptr<const Property> prop, PropertyRawData& prop_data) const noexcept;
     void VerifyRestoredPropertyData(ptr<const Property> prop, size_t data_size) const;
     void SetRawData(ptr<const Property> prop, span<const uint8_t> raw_data) noexcept;
-
-    // Applies a value received over the network even when it equals the stored one, unlike SetValue of the script writes.
-    // Data that does not fit the property is refused with an exception in both callback fault modes
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, PropertyCallbackFaults callback_faults = PropertyCallbackFaults::Propagate);
+    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
     void SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value);
     void SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& value);
     void SetValueAsInt(int32_t property_index, int32_t value);

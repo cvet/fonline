@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"15d5a2bf8f1490679431d2415a1c91e07657f60a566ec93b6eb75e3b692a1596"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ae1e259955f6253358038752c047e4e6f6150c968df48558ac145c29543f8a37"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -76,7 +76,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Добавлено
 
-- `Properties::SetValueFromData` и `Entity::SetValueFromData` принимают режим `PropertyCallbackFaults`, по умолчанию `Propagate`. Оба режима проверяют `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` и `PropertyReceivedValueSurvivesFailedCallbacks`.
+- `Properties::SetValueFromData` и `Entity::SetValueFromData` принимают флаг `report_callback_errors`, по умолчанию `false`. Оба значения проверяют `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` и `PropertyReceivedValueSurvivesFailedCallbacks`.
 
 ### Миграция
 
