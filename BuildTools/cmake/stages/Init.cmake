@@ -634,6 +634,13 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux")
 	# A module without symbols is reported by its GNU build id, which finds the unstripped module offline
 	AddLinkOptionsList(-Wl,--build-id)
 
+	# Hardening without a measurable cost: copies into objects of a known size are checked, a large frame touches every
+	# page it crosses, and the tables of resolved functions are read-only before the first own instruction runs.
+	# FORTIFY needs an optimized build, and a distribution compiler may have defined its own level
+	SetValue(expr_FortifiedBuild $<NOT:$<OR:${expr_DebugBuild},${expr_SanitizerConfigs}>>)
+	AddCompileOptionsList($<$<NOT:${expr_SanitizerConfigs}>:-fstack-clash-protection>)
+	AddCompileOptionsList($<${expr_FortifiedBuild}:-U_FORTIFY_SOURCE> $<${expr_FortifiedBuild}:-D_FORTIFY_SOURCE=3>)
+	AddLinkOptionsList(-Wl,-z,relro,-z,now)
 
 	if(FO_BUILD_BAKER OR (FO_BUILD_CLIENT AND NOT FO_BUILD_LIBRARY) OR FO_MANAGED_SCRIPTING)
 		AddCompileOptionsList(-fPIC)

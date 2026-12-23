@@ -227,7 +227,7 @@ if(FO_BUILD_BAKER OR FO_CODE_COVERAGE)
             OUTPUT_DIR ${FO_BAKER_OUTPUT}
             OUTPUT_NAME ${FO_DEV_NAME}_BakerLib
             TESTING_APP 0
-            LINK_LIBS PRIVATE AppHeadless BakerLib
+            LINK_LIBS PRIVATE BakerLib ClientLib AppHeadless
             EXTRA_PROPERTIES
                 RUNTIME_OUTPUT_DIRECTORY ${FO_BAKER_OUTPUT}
                 CXX_VISIBILITY_PRESET hidden

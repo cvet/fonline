@@ -858,6 +858,10 @@ macro(AddSharedApplication target sourceFile)
 		# definitions so it keeps private global data and allocator state instead of interposing
 		# on the host's copies; the host/runtime C ABI never transfers ownership across modules
 		TargetLinkOptions(${target} PRIVATE -Wl,-Bsymbolic)
+
+		# A symbol the module lacks would silently bind to the host's copy, or fail in a host without one. A sanitizer
+		# module leaves the runtime undefined on purpose: it comes from the host
+		TargetLinkOptions(${target} PRIVATE $<$<NOT:${expr_SanitizerConfigs}>:-Wl,-z,defs>)
 	endif()
 
 	if(APP_SHARED_NO_PREFIX)
