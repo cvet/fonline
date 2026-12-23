@@ -11461,6 +11461,18 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
+        },
+        "/symbols/@id=setting.common.ManagedScript.InterpreterOnly/description": {
+          "source_sha256": "53b937d406cc085c21c6a0628c9c900c12cfa2a7e3cf1f763e17bc310e165875",
+          "translation": "Если true, управляемые скрипты выполняются интерпретатором Mono, хотя на платформе есть JIT: так на desktop измеряется цель, где доступен только интерпретатор, например Web; режим для всего процесса задаёт первый script backend."
+        },
+        "/symbols/@id=setting.common.Render.ModelDisableShadows/description": {
+          "source_sha256": "4b447482a0f82b65dd587af183925d628f40736fdf3d1c2db14824dba591c50d",
+          "translation": "Если true, модели не рисуют проекционные тени и не резервируют под них место в кадре; для отладки и замеров производительности"
+        },
+        "/symbols/@id=setting.common.Render.ModelQuality/description": {
+          "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
+          "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         }
       }
     },
@@ -18072,6 +18084,18 @@
         "/rules/@id=model-format.rule.particle-cpu-order/requirement": {
           "source_sha256": "7c81f3f31b6b53e46be192314d89dca55b8fbdf021a74722f9653c9911e20488",
           "translation": "Завершайте дочерние модели до прикреплённых частиц. Подготавливайте преобразования суставов на владельце, используйте delta позы, дожидайтесь разрешённой CPU-работы частиц до обновления layout, animation callbacks и рисования; сохраняйте повторную подготовку layout с нулевым delta."
+        },
+        "/rules/@id=model-format.rule.reduced-indices/name": {
+          "source_sha256": "f9152a6b8fec8f4a9b01492adf43efa75163513146c782290f3cb1293a84a7f4",
+          "translation": "Дополнительные уровни детализации меша"
+        },
+        "/rules/@id=model-format.rule.reduced-indices/rationale": {
+          "source_sha256": "0c5dd9c8588852fc7fd037156b12d9f79118e7279133ae84ca09deb414a26362",
+          "translation": "Общие атрибуты вершин сохраняют скиннинг, UV и привязки материалов при изменении числа существ на экране."
+        },
+        "/rules/@id=model-format.rule.reduced-indices/requirement": {
+          "source_sha256": "6085acf627f9a225bf5a683c60940ba8c3de79500ab82dd14b49d28620d4f0b7",
+          "translation": "В схеме 1 LFMODMSH флаг 1 добавляет в конец файла два массива индексов с длинами для каждого отрисовываемого узла в прямом порядке обхода дерева. Пустой массив оставляет более подробный уровень. Число индексов должно быть кратно трём и не превышать исходное. Индексы могут ссылаться только на исходные вершины. Флаг 0 сохраняет исходную раскладку. Для совместимости 0.0.101 нужны согласованные сборки и повторное запекание мешей."
         },
         "/rules/@id=model-format.rule.relative-paths/name": {
           "source_sha256": "9a719c6ba18e53c9bd70a34481fd79162911e915a3c4df2245f455608dad0603",

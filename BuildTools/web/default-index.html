@@ -433,6 +433,11 @@
     Module.setStatus('Downloading...');
 
     window.onerror = function (message, source, lineno, colno, error) {
+      // The client leaves its last frame with a trap after it has already reported why it stops
+      if (window.foClientExited) {
+        return true;
+      }
+
       var details = [];
 
       if (message) {

@@ -90,6 +90,7 @@ int main(int argc, char** argv) // Handled by SDL
 #elif FO_WEB
         WebRelated::InitializePersistentData();
         WebRelated::StartMainLoop(MapperEntry, nullptr);
+        return EXIT_SUCCESS;
 
 #elif FO_ANDROID
         while (!GetApp()->IsQuitRequested()) {

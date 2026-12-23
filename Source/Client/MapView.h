@@ -15,6 +15,7 @@
 #include "ItemHexView.h"
 #include "MapLightCalculation.h"
 #include "MapSprite.h"
+#include "ModelSpriteLayout.h"
 #include "PathFinding.h"
 #include "ScriptSystem.h"
 #include "SpriteManager.h"
@@ -339,6 +340,9 @@ private:
     void ProcessScroll(timespan step_dt, int32_t steps);
     void ProcessZoom(timespan step_dt, int32_t steps);
     void RefreshMinZoom();
+#if FO_ENABLE_3D
+    void ScheduleCritterSprites();
+#endif
 
     auto AddCritterInternal(ptr<CritterHexView> cr) -> ptr<CritterHexView>;
     void AddCritterToField(ptr<CritterHexView> cr);
@@ -424,6 +428,10 @@ private:
 
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
+#if FO_ENABLE_3D
+    ModelSpriteBudget _spriteBudget {};
+    array<ModelSpriteRotation, 7> _spriteRotations {};
+#endif
     vector<refcount_ptr<ItemHexView>> _items {};
     vector<ptr<ItemHexView>> _staticItems {};
     unordered_set<ident_t> _runtimeStaticItems {};

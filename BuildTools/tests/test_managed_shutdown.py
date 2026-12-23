@@ -38,6 +38,11 @@ internal class Entity
     }
 }
 
+internal static class WrapperCaches
+{
+    internal static void Clear() { }
+}
+
 internal static class Native
 {
     internal static bool CollectDuringDescription;

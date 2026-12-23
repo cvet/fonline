@@ -24,6 +24,7 @@ AngelScript.ExtraDirectCallBlockingAttributes =
 # ManagedScript
 ManagedScript.OverrunReportTime = 0
 ManagedScript.InteropProbeOnStart = False
+ManagedScript.InterpreterOnly = False
 ManagedScript.DeepTrackEntityWrappers = False
 ManagedScript.Assemblies = FOnline
 ManagedScript.ProjectName = FOnline
@@ -205,6 +206,8 @@ Render.CritterHeadTurnFactor = 0.4f
 Render.ModelProjFactor = 40.0f
 Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
+Render.ModelDisableShadows = False
+Render.ModelQuality = 0
 Render.ModelShadowBlur = 0.0f
 Render.ParallelSpriteUpdateMinCount = 4
 Render.MapMaxElevation = 4096

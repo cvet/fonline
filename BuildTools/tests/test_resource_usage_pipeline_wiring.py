@@ -107,10 +107,10 @@ def test_producer_fixture_content_tracks_angelscript_mode(tmp_path: Path, angels
     assert f"Bakers = {expected_bakers}\n" in config_text
     assert ("AngelScript" in config_text) == angelscript
 
-    font = (tmp_path / "inputs/art/Fonts/Test.fofnt").read_text(encoding="utf-8")
-    assert font == "Version 2\nImage Ignored.tga\nImage#page\nAtlas.tga*\nEnd\nImage Unreachable.tga\n"
-    assert "Fonts/Ignored.tga" in pipeline.FULL
-    assert "Fonts/Ignored.tga" not in pipeline.EXPECTED
+    assert (tmp_path / "inputs/art" / pipeline.FONT_FACE).is_file()
+    assert pipeline.FONT_FACE in pipeline.EXPECTED
+    assert "Props/Plate source.tga" in pipeline.FULL
+    assert "Props/Plate source.tga" not in pipeline.EXPECTED
 
 
 @pytest.mark.parametrize("angelscript", [False, True])

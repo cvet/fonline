@@ -60,6 +60,11 @@ public:
         vector<ucolor> result {};
         result.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height));
 
+        if (_pendingClear.has_value()) {
+            std::fill(result.begin(), result.end(), _pendingClear.value());
+            return result;
+        }
+
         for (int32_t y {0}; y < size.height; y++) {
             for (int32_t x {0}; x < size.width; x++) {
                 ipos32 src_pos {pos.x + x, pos.y + y};
@@ -89,6 +94,11 @@ public:
         size_t required_size {(numeric_cast<size_t>(size.height - 1) * numeric_cast<size_t>(pitch)) + numeric_cast<size_t>(size.width)};
         FO_VERIFY_AND_THROW(data.size() >= required_size, "Texture update source data is smaller than the required region size");
 
+        if (_pendingClear.has_value()) {
+            std::fill(_pixels.begin(), _pixels.end(), _pendingClear.value());
+            _pendingClear.reset();
+        }
+
         for (int32_t y {0}; y < size.height; y++) {
             for (int32_t x {0}; x < size.width; x++) {
                 ipos32 dst_pos {pos.x + x, pos.y + y};
@@ -98,10 +108,13 @@ public:
         }
     }
 
-    void Clear(ucolor color) { std::fill(_pixels.begin(), _pixels.end(), color); }
+    // Every frame clears its targets and hardly anything reads them back, so the color reaches the pixels only when a
+    // partial update needs them. Writing it at once cost a profiled client more than its own frame
+    void Clear(ucolor color) { _pendingClear = color; }
 
 private:
     vector<ucolor> _pixels;
+    optional<ucolor> _pendingClear {};
 };
 
 class Null_DrawBuffer final : public RenderDrawBuffer

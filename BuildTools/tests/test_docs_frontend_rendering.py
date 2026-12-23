@@ -10,7 +10,7 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ENGINE_ROOT / "BuildTools"))
 
-import docs_validate  # noqa: E402
+import markdown_links  # noqa: E402
 
 GUIDE_PATH = "Docs/en/explanation/rendering/index.md"
 RUSSIAN_PATH = "Docs/ru/explanation/rendering/index.md"
@@ -243,10 +243,9 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
         self.assertIn("## Отображение ограниченного обзора карты", russian_text)
         self.assertIn("> Legacy route.", legacy_text)
         self.assertIn("The canonical explanation moved to locale-specific paths.", legacy_text)
-        canonical_anchors = docs_validate._markdown_anchors(ENGINE_ROOT / GUIDE_PATH)
-        for heading in re.findall(r"^#{2,3} (.+)$", legacy_text, re.MULTILINE):
-            anchor = docs_validate._heading_slug(heading)
-            self.assertIn(anchor, canonical_anchors)
+        canonical_anchors = markdown_links.markdown_anchors(ENGINE_ROOT / GUIDE_PATH)
+        for heading in re.findall(r"^#{2,3} .+$", legacy_text, re.MULTILINE):
+            self.assertLessEqual(markdown_links.heading_anchors(heading), canonical_anchors)
         for anchor in re.findall(r"\]\(en/explanation/rendering/#([^)]+)\)", legacy_text):
             self.assertIn(anchor, canonical_anchors)
         self.assertIn("en/explanation/rendering/", legacy_text)

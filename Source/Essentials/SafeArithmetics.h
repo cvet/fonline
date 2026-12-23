@@ -226,23 +226,49 @@ template<typename T, typename U>
 }
 
 template<typename T, typename U>
-    requires(std::floating_point<U> && std::integral<T>)
-[[nodiscard]] constexpr auto iround(U value) -> T
+[[noreturn]] FO_NO_INLINE void throw_rounding_failure(U value)
 {
     if (!std::isfinite(value)) {
         throw OverflowException("Floating point rounding received non-finite value", typeid(U).name(), typeid(T).name(), value);
     }
 
-    // std::llround is undefined for values outside the int64 range, so reject them before rounding.
+    throw OverflowException("Floating point rounding received value out of integer range", typeid(U).name(), typeid(T).name(), value);
+}
+
+// Rounds half away from zero. Drawing calls this for every vertex, so failures are thrown out of line
+template<typename T, typename U>
+    requires(std::floating_point<U> && std::integral<T>)
+[[nodiscard]] constexpr auto iround(U value) -> T
+{
+    // The conversion below is undefined for values outside the int64 range, so reject them before rounding.
     // The upper bound is exclusive: casting int64 max to floating point rounds it up to 2^63, which is already unrepresentable
     constexpr U min_bound {static_cast<U>(std::numeric_limits<int64_t>::min())};
     constexpr U max_bound {static_cast<U>(std::numeric_limits<int64_t>::max())};
 
-    if (value < min_bound || value >= max_bound) {
-        throw OverflowException("Floating point rounding received value out of integer range", typeid(U).name(), typeid(T).name(), value);
+    // Not a number fails both comparisons
+    if (!(value >= min_bound && value < max_bound)) {
+        throw_rounding_failure<T>(value);
     }
 
-    return numeric_cast<T>(std::llround(value));
+    // The truncated value and the fraction are exact, and a value with a fraction is far from the int64 limits.
+    // std::llround gives the same result through a library call
+    int64_t rounded {static_cast<int64_t>(value)};
+    U fraction {value - static_cast<U>(rounded)};
+
+    if (fraction >= U {0.5}) {
+        rounded++;
+    }
+    else if (fraction <= U {-0.5}) {
+        rounded--;
+    }
+
+    if constexpr (sizeof(T) < sizeof(int64_t)) {
+        if (rounded >= static_cast<int64_t>(std::numeric_limits<T>::min()) && rounded <= static_cast<int64_t>(std::numeric_limits<T>::max())) {
+            return static_cast<T>(rounded);
+        }
+    }
+
+    return numeric_cast<T>(rounded);
 }
 
 // Safe arithmetics; empty non-type packs prevent explicit types from enabling implicit operand conversions

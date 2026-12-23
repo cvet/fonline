@@ -12,7 +12,36 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-22
+### Added
+
+- `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
+
+### Changed
+
+- The Web target builds and links with native WebAssembly exceptions instead of the JavaScript exception model. Native code and calls between C# and the Engine no longer pass through JavaScript trampolines, and the client module is smaller. The browser minimum becomes Chrome 95, Firefox 100 and Safari 15.4.
+- `WebRelated::StartMainLoop()` returns to its caller, and `exit_app()` stops a page with a WebAssembly trap. Neither leaves native code through a JavaScript exception anymore. See [Main loop, audio, and input](../how-to/platforms/web-debugging.md#main-loop-audio-and-input).
+- Repeated access to an entity from client scripts reuses a cached wrapper, component access no longer creates its wrapper through reflection, and entity `==` compares pointers in place. This matters most where scripts are interpreted.
+- Client and mapper scripts read a virtual property of a scalar, `hstring` or value type by calling its registered getter directly, without two crossings into native code. An exception of the getter reaches the reading script unchanged. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- A list of one concrete entity, prototype or fixed type crosses between native code and scripts as one block of pointers, and a collection returned by an Engine method is no longer copied item by item a second time.
+- An Engine method that takes up to two strings or returns one no longer boxes its other arguments, and reading an empty list or dictionary property no longer calls back into scripts to create it.
+- Reading a property that is a list of `string` or `any`, or a dictionary of fixed-size values or lists, enters scripts once instead of once per key and element. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
+- `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
+- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
+- The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
+- The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
+
+### Fixed
+
+- C# scripts can read and write a property of type `any[]`. Its elements were treated as plain strings, so a read failed and a write stored damaged text.
+
+### Migration
+
+Rebuild matching native components and rebake every managed role with ABI generator identity `10`; scripts need no changes.
+
+Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
+
+## Current - 2026-12-23
 
 ### Added
 
@@ -31,11 +60,34 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 100`, because the client-only settings and methods change no network message, stored property or resource format.
+- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 101`, because the client-only settings and methods change no network message, stored property or resource format.
 - `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
 - Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
 - With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
 - A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
+
+## 2026.1.248-dev - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
 
 ## 2026.1.247-dev - 2026-12-22
 

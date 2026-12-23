@@ -20,6 +20,23 @@
 #include <unistd.h>
 #endif
 
+#if FO_WEB
+// clang-format off
+
+// Node ends the process here; a page has no process, so its runtime only stops accepting calls and its error handler
+// is told that the trap that follows is a deliberate exit
+EM_JS(void, WebExitImpl, (int code), {
+    if (typeof process === 'object' && process.versions && process.versions.node) {
+        process.exit(code);
+    }
+
+    EXITSTATUS = code;
+    ABORT = true;
+    globalThis.foClientExited = true;
+});
+// clang-format on
+#endif
+
 FO_BEGIN_NAMESPACE
 
 static bool run_in_debugger {false};
@@ -29,7 +46,12 @@ void exit_app(bool success) noexcept
 {
     int32_t code {success ? EXIT_SUCCESS : EXIT_FAILURE};
 
-#if !FO_WEB && !FO_MAC && !FO_IOS
+#if FO_WEB
+    // The library exit leaves through a JavaScript exception, which native Wasm exceptions treat like any other: a
+    // noexcept frame on its way ends in terminate. A trap crosses every frame untouched
+    WebExitImpl(code);
+    __builtin_trap();
+#elif !FO_MAC && !FO_IOS
     std::quick_exit(code);
 #else
     std::exit(code);

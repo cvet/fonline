@@ -1232,13 +1232,16 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("global::FOnline.Native.SetPropertyValue<mpos>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetPropertyValue<ucolor>(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries") != string::npos);
-    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            Dictionary<hstring, List<hstring>> result = (Dictionary<hstring, List<hstring>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<hstring, List<hstring>> ManagedCheckpointEntries\n    {\n        get\n        {\n            Dictionary<hstring, List<hstring>> result = (Dictionary<hstring, List<hstring>>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.SetProperty(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups") != string::npos);
-    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            Dictionary<int, List<string>> result = (Dictionary<int, List<string>>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public Dictionary<int, List<string>> ManagedTextGroups\n    {\n        get\n        {\n            Dictionary<int, List<string>> result = (Dictionary<int, List<string>>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
+    // An empty collection comes back as null and is created by the accessor
+    CHECK(server_entities.find(") ?? new Dictionary<int, List<string>>();") != string::npos);
+    CHECK(server_entities.find(") ?? new List<any>();") != string::npos);
     // `any` is a type of its own on the script surface, not the string the engine stores it as
     CHECK(server_entities.find("public any ManagedAnyValue\n    {\n        get\n        {\n            any result = (any)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
-    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            List<any> result = (List<any>)global::FOnline.Native.GetProperty(_entityPtr, ") != string::npos);
+    CHECK(server_entities.find("public List<any> ManagedAnyList\n    {\n        get\n        {\n            List<any> result = (List<any>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string::npos);
     CHECK(server_entities.find("public any GetAsAny<TProp>(TProp prop) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public void SetAsAny<TProp>(TProp prop, any value) where TProp : unmanaged, System.Enum") != string::npos);
     CHECK(server_entities.find("public string ManagedAnyValue") == string::npos);
@@ -1310,11 +1313,13 @@ TEST_CASE("ManagedScriptBaker")
 
     CHECK(server_entities.find("return (uint)__result;") != string::npos);
     CHECK(server_entities.find("public static uint DecodeUtf8(string text, ref int length)") != string::npos);
-    CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            text,\n            length,\n        };") != string::npos);
-    CHECK(server_entities.find("object[] __result = (object[])global::FOnline.Native.CallMethodBoxed(") != string::npos);
+    // A string travels beside the frame, so a call with one boxes nothing
+    CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            text,\n            length,\n        };") == string::npos);
+    CHECK(server_entities.find("__texts.Arg0 = text;\n") != string::npos);
+    CHECK(server_entities.find("global::FOnline.Native.CallMethodTexts(") != string::npos);
+    CHECK(server_entities.find("return __texts.Result;\n") != string::npos);
     CHECK(server_entities.find("\"DecodeUtf8\"") == string::npos);
-    CHECK(server_entities.find("length = (int)__result[1];") != string::npos);
-    CHECK(server_entities.find("return (uint)__result[0];") != string::npos);
+    CHECK(server_entities.find("length = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<int>(ref __frame[") != string::npos);
     CHECK(server_entities.find("public static void GetHexInterval(mpos fromHex, mpos toHex, ref ipos hexOffset)") != string::npos);
     CHECK(server_entities.find("Unsafe.WriteUnaligned(ref __frame[") != string::npos);
     CHECK(server_entities.find("object?[] __args = new object?[]\n        {\n            fromHex,\n            toHex,\n            hexOffset,\n        };") == string::npos);
@@ -1327,6 +1332,7 @@ TEST_CASE("ManagedScriptBaker")
     string server_abi {ReadTextFile(script_dir / "ServerAbi.gen.cs")};
     CHECK(server_abi.find("global::FOnline.Native.RegisterWrapperFactory<Critter>(static nativePtr => new Critter(nativePtr));") != string::npos);
     CHECK(server_abi.find("global::FOnline.Native.RegisterWrapperFactory<Game>") == string::npos);
+    CHECK(server_abi.find("global::FOnline.Native.RegisterWrapperFactory<CritterManagedProbeComponent>(static nativePtr => new CritterManagedProbeComponent(nativePtr));") != string::npos);
     CHECK(server_abi.find("static partial void BindGeneratedAbi()") != string::npos);
     CHECK(server_abi.find("global::FOnline.Native.BindAbi(") != string::npos);
     CHECK(server_abi.find("internal const int GeneratorIdentity = ") != string::npos);
@@ -1501,7 +1507,7 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("return !object.ReferenceEquals(other, null) && _entityPtrValue == other._entityPtrValue;") != string::npos);
     CHECK(server_entities.find("public static bool operator ==(Entity? left, Entity? right)") != string::npos);
     CHECK(server_entities.find("return _entityPtrValue.GetHashCode();") != string::npos);
-    CHECK(server_entities.find("ident result = new ident(global::FOnline.Native.GetEntityId(_entityPtr));\n            global::System.GC.KeepAlive(this);\n            return result;") != string::npos);
+    CHECK(server_entities.find("ident result = new ident(global::FOnline.Native.GetEntityId(_boundEntityPtr));\n            global::System.GC.KeepAlive(this);\n            return result;") != string::npos);
 
     std::error_code ec {};
     (void)std::filesystem::remove(script_dir / "UnitProject.gen.csproj", ec);
@@ -1847,6 +1853,47 @@ TEST_CASE("ManagedScriptBaker emits the remote caller surface with the server cr
     CHECK(client_entities.find("public RemoteCaller ServerCall => new RemoteCaller(this);") != string::npos);
     CHECK(client_entities.find("ObserversClientCall") == string::npos);
     CHECK(client_entities.find("PlayerClientCall") == string::npos);
+}
+
+TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly outside the server")
+{
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path core_dir {temp_dir.Path() / "CoreScripts"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts"};
+    WriteTextFile(core_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(temp_dir.Path() / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDirectGetters");
+    vector<uint8_t> properties {MakeMetadataBlob({{"Property", {{"Critter", "Common", "int32", "ProbeScore", "Virtual"}, {"Critter", "Common", "int32", "ProbeStored", "Mutable", "NoSync"}, {"Critter", "Common", "bool", "ProbeGroup", "Component"}, {"Critter", "Common", "bool", "ProbeGroup.Ready", "Virtual"}}}})};
+    rig.AddBakedFile("Metadata.fometa-server", properties);
+    rig.AddBakedFile("Metadata.fometa-client", properties);
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+    ManagedScriptBaker baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("internal static global::System.Func<Critter, int>? DirectGetter_ProbeScore;") != string::npos);
+    CHECK(client_entities.find("return Critter.DirectGetter_ProbeScore(this);") != string::npos);
+    CHECK(client_entities.find("return Critter.DirectGetter_ProbeGroup_Ready(global::FOnline.Native.WrapEntityNotNull<Critter>(_entityPtr));") != string::npos);
+    CHECK(client_entities.find("case CritterProperty.ProbeGroup_Ready:\n            Critter.DirectGetter_ProbeGroup_Ready = getter as global::System.Func<Critter, bool>;") != string::npos);
+    CHECK(client_entities.find("DirectGetter_ProbeStored") == string::npos);
+
+    // The native read of a server property takes its lock and checks the cover, so nothing may go around it
+    string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
+    CHECK(server_entities.find("public int ProbeScore") != string::npos);
+    CHECK(server_entities.find("DirectGetter_") == string::npos);
 }
 
 TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources changes")

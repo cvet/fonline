@@ -23820,6 +23820,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.246-dev, Added and Migration.",
       "compatibility": "The addition enters the generated compatibility version, so clients, servers and resources must come from one build. Script signatures, network messages, saved data and package formats keep their meaning.",
       "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.ee25280c4e21eff4",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "The reviewed native inventory adds Render.ModelQuality to select fixed or adaptive character detail and Render.ModelDisableShadows to turn off projected model shadows for debugging.",
+      "migration": "Initialize both settings in the main profile. Use 0 for fixed quality and False for shadows to keep the previous rendering. See Docs/en/how-to/content/model-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The native-codegen inventory and generated metadata change. Regenerate project bindings, rebuild tools and runtime roles together and rebake profiles.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1f3cbdb15f8f1ab9",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "Advance the runtime compatibility marker from 0.0.100 to 0.0.101. Meshes with simplified topology carry two optional index streams under flag 1 of LFMODMSH schema 1.",
+      "migration": "Rebuild the client, server and tools at the same revision. Force a new bake of meshes and metadata. Replace the client resources and runtime binaries together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The new reader accepts the original flag 0 layout. Old readers reject flag 1. Save files and network message layouts are unchanged relative to 2026.1.247-dev.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.976a81d3ccee308e",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.c81cd3333703993d",
+      "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "current_contract_sha256": "da30d4914d448f31ff14b8f22ec44f8a2f25e35552027c14c88636b5d7b2bf4e",
+      "classification": "breaking",
+      "rationale": "Against the master inventory of 2665 symbols, the native-codegen inventory has 2676: the four Client.Multithreading worker settings, Render.ParallelSpriteUpdateMinCount, the client Game.PrepareTextLayouts and Game.CanPrepareTextLayoutsInParallel methods, and TextLayoutResult with its Width, Height and Lines fields. Every master symbol keeps its ID, signature and stability label; SymbolCount and InventorySha256 are updated for owner review.",
+      "migration": "Regenerate native API models and enabled script bindings, rebuild every role and rebake matching metadata. Main configs that list every Engine setting add the five worker and threshold settings. Client.Multithreading stays false by default. See Docs/en/explanation/runtime/client-multithreading.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-23, Added and Migration.",
+      "compatibility": "The additions are experimental and change no persisted data or network message; marker 0 0 101 stays as in master. Engine binaries, generated metadata and baked resources update together.",
+      "owner": "client-runtime"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.8be2d135f377165c",
+      "baseline_contract_sha256": "b763c5fa828f035170538665183a95adb3c9d22a53eb6efbe243c4674c0a0dd3",
+      "current_contract_sha256": "11d2cb46ffa92967935c2592645f8f840632fe2de8f496ad100277518847ea7a",
+      "classification": "breaking",
+      "rationale": "The rationale now matches the runtime: a Parent texture resolves to the parent's current static MeshTexture at the requested slot and has no per-instance phase, and a Parent effect resolves to the parent's current effect. The requirement and accepted descriptions are unchanged.",
+      "migration": "No authored model changes. Regenerate the model-format reference pages.",
+      "release_note": "No release note: the change corrects an explanation and alters no behavior.",
+      "compatibility": "Documentation-only rationale; bakers, model descriptions and runtime behavior are unchanged.",
+      "owner": "model-format"
     }
   ]
 }

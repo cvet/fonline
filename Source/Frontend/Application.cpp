@@ -358,8 +358,9 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "dummy");
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 
-        AppRender::MAX_ATLAS_WIDTH = 2048;
-        AppRender::MAX_ATLAS_HEIGHT = 2048;
+        // The limit an ordinary device has: under a smaller one content that needs a larger texture fails on every frame
+        AppRender::MAX_ATLAS_WIDTH = 4096;
+        AppRender::MAX_ATLAS_HEIGHT = 4096;
     }
 
     if constexpr (FO_ANDROID) {

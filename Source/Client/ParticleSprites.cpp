@@ -210,7 +210,7 @@ auto ParticleSpriteFactory::LoadTexture(hstring path) -> pair<nptr<RenderTexture
 
     if (auto it {_loadedParticleTextures.find(path)}; it == _loadedParticleTextures.end()) {
         // Particle UVs address the complete source bitmap; this callback cannot carry a cropped frame's SourceOffset
-        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, AtlasType::MeshTextures)};
+        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, AtlasType::ParticleTextures)};
 
         if (atlas_spr) {
             _loadedParticleTextures[path] = atlas_spr;

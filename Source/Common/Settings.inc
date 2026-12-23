@@ -36,6 +36,7 @@ SETTING_GROUP_END(AngelScript);
 SETTING_GROUP(ManagedScript, virtual BaseSettings)
 SETTING(int32_t, ManagedScript, OverrunReportTime); // Time in milliseconds to report managed script execution or entity-lock wait overrun, 0 to disable
 SETTING(bool, ManagedScript, InteropProbeOnStart, false); // If true, every native-to-managed transport the runtime can use is checked once scripts start, one INTEROP-TRANSPORT log line per check; qualifies a client no test suite runs on, such as a browser or a device
+SETTING(bool, ManagedScript, InterpreterOnly, false); // If true, managed scripts run through the Mono interpreter although the platform has a JIT, so an interpreter-only target such as Web can be measured on a desktop; the first script backend of the process decides for all of them
 SETTING(bool, ManagedScript, DeepTrackEntityWrappers, false); // If true, every managed entity wrapper is also tracked weakly so shutdown can name the wrappers that still hold a native entity reference; costs a dictionary write per wrapper, while the live wrapper count shutdown reports is always kept
 SETTING(vector<string>, ManagedScript, Assemblies, "FOnline"); // Managed script assemblies to build
 SETTING(string, ManagedScript, ProjectName, "FOnline"); // Managed project base name
@@ -241,6 +242,8 @@ SETTING(float32_t, Render, CritterHeadTurnFactor, 0.4f); // Critter head turn fa
 SETTING(float32_t, Render, ModelProjFactor, 40.0f); // Screen px per 3D world unit (1 unit = 1 hex = 1 m); scales 3D models and in-scene particles
 SETTING(int32_t, Render, ModelSpriteMaxTextureWidth, 2048); // Max GPU scratch-texture width a 3D model sprite may allocate; larger envelopes clamp and draw cropped
 SETTING(int32_t, Render, ModelSpriteMaxTextureHeight, 2048); // Max GPU scratch-texture height a 3D model sprite may allocate; larger envelopes clamp and draw cropped
+SETTING(bool, Render, ModelDisableShadows, false); // If true, models draw no projected shadows and reserve no frame space for them, for debugging and performance measurements
+SETTING(int32_t, Render, ModelQuality, 0); // Map character quality: 0 fixed, 1 automatic, 2 maximum, 3 balanced, 4 performance
 SETTING(float32_t, Render, ModelShadowBlur, 0.0f); // Blur radius of the projected 3D model shadow in logical sprite pixels; 0 keeps the hard-edged shadow
 SETTING(int32_t, Render, ParallelSpriteUpdateMinCount, 4); // Minimum number of sprites with prepared CPU work in a frame before Client.Multithreading spreads that work; below it the batch costs more than it saves
 SETTING(int32_t, Render, MapMaxElevation, 4096); // Max abs sprite elevation (px) used to size the scene depth range of a map view; smaller = more depth-buffer precision (less z-fighting), but sprites beyond it would be depth-clipped

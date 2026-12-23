@@ -1118,7 +1118,7 @@
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
-            "_shadowDisabled || _modelInfo->_shadowDisabled"
+            "!_shadowDisabled && !_modelInfo->_shadowDisabled"
           ]
         }
       ]
@@ -1723,6 +1723,33 @@
       ]
     },
     {
+      "id": "model-format.rule.reduced-indices",
+      "name": "Optional simplified mesh topology",
+      "stability": "experimental",
+      "requirement": "LFMODMSH schema 1 flag 1 appends two counted index arrays per drawable node in preorder. Zero length selects a finer level. A count must be divisible by three, no larger than the original and address only original vertices. Flag 0 retains the original layout. Runtime compatibility 0.0.101 requires matching builds and a new mesh bake.",
+      "rationale": "Shared vertex attributes preserve authored skinning, UVs and material bindings across changes in crowd density.",
+      "source": [
+        {
+          "path": "Source/Common/ModelMeshData.h",
+          "anchors": [
+            "MODEL_MESH_REDUCED_INDICES {1};"
+          ]
+        },
+        {
+          "path": "Source/Tools/ModelMeshBaker.cpp",
+          "anchors": [
+            "meshopt_simplifyWithAttributes"
+          ]
+        },
+        {
+          "path": "Source/Common/Common.h",
+          "anchors": [
+            "MigrationRule Version 0 0 101"
+          ]
+        }
+      ]
+    },
+    {
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
@@ -1793,7 +1820,7 @@
     "parser_token_count": 64,
     "asset_count": 6,
     "limit_count": 4,
-    "rule_count": 18,
+    "rule_count": 19,
     "removed_legacy_count": 7,
     "tokens_by_category": {
       "animation": 12,
@@ -1810,5 +1837,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "6c66a5766c3a86d67ee1e642baba8bb3a61b5242979ba4239f18b6bb9c72148f"
+  "contract_digest": "e3a9e803a1a4dbbdc365552f2614d184a96ee194a562338426a9ee9eaa9f397d"
 }

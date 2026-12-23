@@ -317,11 +317,22 @@ View bounds start from the baked project-selected preview. Live weighted poses n
 
 `SelectModelViewBounds` follows animation **downwards**: if the active clip's baked box tops out below idle under the same base transform/projection, it selects that whole box. Projected comparison handles imports with `RotX = +/-90`, where source Z points screen-up. Corpses/prone bodies would otherwise keep standing-height names; their greater width also requires more than replacing the top. Higher raised-weapon/swing bounds are intentionally ignored, so names never rise with swings. Both inputs are baked per clip, making the result constant within an animation.
 
-Logical frames reuse a 2x scratch target. The factory caches matching sizes by LRU under a soft 8 x 1024 x 1024 colour-pixel budget (32 MiB RGBA plus backend depth); oversized frames occupy it alone. Cleanup releases all scratch targets, clearing the blit texture borrow before its owner; live atlas allocations/shared model materials survive. This bounds retained intermediate colour pixels, not total renderer memory or target count. Framing unions baked active-animation bounds with per-animation AABBs of selected direct non-particle child links with active parent clips. Missing matching clips or nested child rigs use aggregate link envelopes. Eight selected corners span the facing sweep; an affine inverse keeps the exact homogeneous row for division-free orthographic projection. Frames cover layer/equipment geometry without reserving rigid attachments' all-animation travel or traversing weighted vertices every frame. Only emitting particles extend them; dormant effects reserve nothing and expand boundedly on emission.
+Logical frames reuse a scratch target at 1x, 2x or 4x scale, chosen by character quality; level 0 at 4x also leases a 2x target for the first of its two resolves. The factory caches matching sizes by LRU under a soft 8 x 1024 x 1024 colour-pixel budget (32 MiB RGBA plus backend depth); oversized frames occupy it alone. Cleanup releases all scratch targets, clearing the blit texture borrow before its owner; live atlas allocations/shared model materials survive. This bounds retained intermediate colour pixels, not total renderer memory or target count. Framing unions baked active-animation bounds with per-animation AABBs of selected direct non-particle child links with active parent clips. Missing matching clips or nested child rigs use aggregate link envelopes. Eight selected corners span the facing sweep; an affine inverse keeps the exact homogeneous row for division-free orthographic projection. Frames cover layer/equipment geometry without reserving rigid attachments' all-animation travel or traversing weighted vertices every frame. Only emitting particles extend them; dormant effects reserve nothing and expand boundedly on emission.
 
 Internal `ModelSpriteBounds::Rect` contains baked geometry, projected shadow, live particles and effect-forced full frames. This dynamic renderer envelope sizes the frame and atlas crop.
 
-The projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
+[Character quality](../../how-to/content/model-format.md#map-character-quality)
+sets the rasterization scale independently of the logical frame and the atlas crop.
+Maximum detail uses a 4× target when it fits, then two bilinear half-size copies.
+High and medium use 2× and low uses 1×. Interface model previews use maximum
+detail in modes 1 through 3. Only a simple uncut mesh without attachments or
+custom effects can reuse the previous scratch image. Frame time, model, textures,
+projection, light, shadow state, quality, ground and every world matrix must
+match after posing. This leaves events and hit masks local to each actor.
+
+`Render.ModelDisableShadows = True` omits both shadow passes and the frame margin
+they need. Medium and low quality keep the projected silhouette without the blur. At higher quality
+the projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
 sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
 sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
 then draws the mask into the scratch frame through the engine-internal `ModelShadow_Blur` effect,
@@ -364,8 +375,18 @@ into the atlas is one batch of nine quads built by `MakeAtlasPlaceCopies`: the s
 then its edge texels replicated into the border. A border left to an earlier occupant
 of the place shows through a magnified sprite as a fringe or a line.
 
-Mesh-texture pages start at 1024 x 2048 and grow for padded images within backend
-limits; a 1024-wide model texture needs 1026 pixels including its border.
+Model textures share `AtlasType::MeshTextures` pages of 4096 × 4096, so the parts of
+one character and even different models can draw from one page. Particle textures use
+their own `AtlasType::ParticleTextures` pages of 1024 × 2048, including the textures of
+particles attached to a model. The backend texture limit caps both sizes. A device limited
+to 2048 spreads model textures over several pages, which adds draw calls and keeps the
+picture. Within that limit a page starts larger when a padded image needs it: a 1024-wide
+particle texture takes 1026 pixels including its border.
+
+`ModelSpriteFactory` loads a texture through `LoadSpriteAsQuad` with the first model that
+uses it and keeps the sprite handle, so later models reuse the same placement. See the
+[model material guide](../../how-to/content/model-format.md) for the other conditions that
+affect batching.
 
 Font sheets, model materials, particle maps and Spine attachments consume rectangles rather than drawable polygons. Authored glyph/normalized UVs address the whole bitmap; consumers receive only atlas rectangles, no `SourceOffset`. They use `ResourceManager::LoadSpriteAsQuad`, reconstructing the logical canvas from baked mesh metadata before upload. Ordinary `AtlasSprite` loading would shift authored UVs through mesh padding/cropping. Runtime-generated model/particle sprites already have rectangular allocations and need no reconstruction.
 
@@ -398,6 +419,8 @@ Non-headless, non-Web builds enable Vulkan/SDL_GPU by default; `FO_DISABLE_VULKA
 
 Use it for tests, headless flows and GPU-free validation. Dimension, buffer-count, render-target-state and texture-region checks still catch API misuse.
 
+A render-target clear costs no work until the pixels matter: the texture keeps the clear color and fills its memory only before a partial update. Atlas pages are limited to 4096 pixels per side.
+
 Scissors allow negative origins and extension beyond targets, like GPU backends, for partially offscreen GUI. Width/height cannot be negative; texture read/write regions remain in-bounds. `NullRenderer` scissor sections cover both contracts.
 
 ### OpenGL renderer
@@ -413,6 +436,8 @@ Important behaviors:
 - compiles/loads vertex and fragment shader content through the effect loader;
 - reports render-target textures as vertically flipped (`IsRenderTargetFlipped() == true`);
 - **Uniform blocks go through one shared bump-allocated UBO** (ES 3.0 / GL 3.1 compatible): per draw, every shader-required block — zero-initialized when the engine did not fill it, since a skipped block would keep a binding into storage orphaned by `Present()` — is packed contiguously, uploaded with one `glBufferSubData`, and bound per pass with `glBindBufferRange` (replacing up to ~8 tiny per-draw `glBufferData` re-specifications of per-effect UBOs);
+- **The Web build gives every draw a small uniform buffer of its own** from a pool that `Present()` rewinds. A browser may copy a uniform buffer whole for each draw that follows its update (Chrome on Windows does), so a shared megabyte buffer makes the GPU process limit the frame rate;
+- **The Web build queries GL errors once in 60 presents**, or on every one with `Render.RenderDebug`. `getError` stalls the page until the browser has executed the frame, and GL keeps an error until it is read, so the client still stops on it, at most 60 frames later;
 - **`SetRenderTarget` elides redundant re-selects** of the applied target (bind, viewport, aspect-fit and ortho recompute are skipped); the cache is invalidated on resize and cached-texture destruction, and mid-frame texture creation restores the *current* target's framebuffer, not unconditionally the base one.
 
 Inspect OpenGL for WebAssembly/WebGL behavior; pair changes with [Web Build, Packaging, and Browser Debugging](../../how-to/platforms/web-debugging.md) validation.
@@ -639,7 +664,7 @@ Model-attached particle runtimes get no provider: a model and its particles draw
 
 ## Per-draw face culling
 
-Culling belongs to the draw: callers set `RenderEffect::CullMode` (`CullModeType`: `None`/`Back`/`Front`, zero-initialized `None`). `RenderEffect::CanBatch` separates differing modes. 3D models use `Back`, or `None` with culling disabled; per-emitter formats such as Effekseer (`Front`, `Back`, `Double`) map their modes per draw.
+Culling belongs to the draw: callers set `RenderEffect::CullMode` (`CullModeType`: `None`/`Back`/`Front`, zero-initialized `None`). `RenderEffect::CanBatch` separates differing modes. Model assembly keeps intact meshes (`Back`) and meshes opened by cuts (`None`) in separate batches; per-emitter formats such as Effekseer (`Front`, `Back`, `Double`) map their modes per draw.
 
 Prebuilt rasterizers need each drawable mode, enabled by `CullVariants = True` in `[Effect]`: `Rendering-Direct3D.cpp` creates `ID3D11RasterizerState` per mode, `Rendering-Vulkan.cpp` a pipeline per `(pass, primitive, blend, depth slot, cull mode)`, `Rendering-SDLGpu.cpp` includes mode in its lazy cache key, and `Rendering-OpenGL.cpp` calls `glCullFace`. Central `RenderEffect::ResolveCullMode()` throws for unbuilt modes instead of dropping Vulkan draws or choosing different Direct3D state. Every backend uses counter-clockwise front faces.
 
@@ -744,7 +769,8 @@ absolute setup and zero-time refresh. See the [particle runtime contract](../../
 Cached model-sprite frames use the resolved logical cap: the minimum of
 `Render.ModelSpriteMaxTextureWidth` / `Height` and the current machine's
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT`, divided by `FRAME_SCALE` because the
-model renders at 2x into the physical scratch texture. Dynamic model-bone
+ordinary physical scratch texture is 2x. The 4x one serves only frames of at most
+half this cap in each dimension. Dynamic model-bone
 particle bounds above this budget are treated as unavailable: the established
 model frame remains valid and only runaway outlying geometry is clipped. This
 prevents malformed or long-lived particle motion from requesting unbounded
