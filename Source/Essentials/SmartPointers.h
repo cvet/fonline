@@ -759,8 +759,8 @@ public:
     [[nodiscard]] FO_FORCE_INLINE auto as_intptr() const noexcept -> intptr_t { return reinterpret_cast<intptr_t>(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto as_ptr() noexcept FO_LIFETIME_BOUND -> ptr<T> { return ptr<T>(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto as_ptr() const noexcept FO_LIFETIME_BOUND -> ptr<const T> { return ptr<const T>(_ptr); }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept -> nptr<T> { return nptr<T>(_ptr); }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept -> nptr<const T> { return nptr<const T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept FO_LIFETIME_BOUND -> nptr<T> { return nptr<T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept FO_LIFETIME_BOUND -> nptr<const T> { return nptr<const T>(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto void_cast() const noexcept -> void* { return details::make_void_ptr(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto operator[](size_t index) noexcept -> T& { return _ptr[index]; }
     [[nodiscard]] FO_FORCE_INLINE auto operator[](size_t index) const noexcept -> const T& { return _ptr[index]; }
@@ -907,8 +907,8 @@ public:
         FO_BASIC_STRONG_ASSERT(_ptr != nullptr);
         return ptr<const T>(_ptr);
     }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept -> nptr<T> { return nptr<T>(_ptr); }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept -> nptr<const T> { return nptr<const T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept FO_LIFETIME_BOUND -> nptr<T> { return nptr<T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept FO_LIFETIME_BOUND -> nptr<const T> { return nptr<const T>(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto void_cast() const noexcept -> void* { return details::make_void_ptr(_ptr); }
     [[nodiscard]] FO_FORCE_INLINE auto operator[](size_t index) noexcept -> T& { return _ptr[index]; }
     [[nodiscard]] FO_FORCE_INLINE auto operator[](size_t index) const noexcept -> const T& { return _ptr[index]; }
@@ -2084,8 +2084,8 @@ public:
         FO_BASIC_STRONG_ASSERT(_ptr != nullptr);
         return ptr<const T>(_ptr);
     }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept -> nptr<T> { return nptr<T>(_ptr); }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept -> nptr<const T> { return nptr<const T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept FO_LIFETIME_BOUND -> nptr<T> { return nptr<T>(_ptr); }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept FO_LIFETIME_BOUND -> nptr<const T> { return nptr<const T>(_ptr); }
     template<typename U>
     [[nodiscard]] FO_FORCE_INLINE auto reinterpret_as() noexcept
     {
@@ -2196,8 +2196,8 @@ public:
     [[nodiscard]] FO_FORCE_INLINE auto get_no_const() const noexcept -> T* { return _owner.get(); }
     [[nodiscard]] FO_FORCE_INLINE auto as_ptr() noexcept FO_LIFETIME_BOUND -> ptr<T> { return _owner; }
     [[nodiscard]] FO_FORCE_INLINE auto as_ptr() const noexcept FO_LIFETIME_BOUND -> ptr<const T> { return _owner; }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept -> nptr<T> { return _owner; }
-    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept -> nptr<const T> { return _owner; }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() noexcept FO_LIFETIME_BOUND -> nptr<T> { return _owner; }
+    [[nodiscard]] FO_FORCE_INLINE auto as_nptr() const noexcept FO_LIFETIME_BOUND -> nptr<const T> { return _owner; }
     template<typename U>
     [[nodiscard]] FO_FORCE_INLINE auto reinterpret_as() noexcept
     {

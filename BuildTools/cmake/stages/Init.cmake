@@ -432,6 +432,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	if(FO_HAVE_THREAD_SAFETY_POINTER_WARNING)
 		AppendList(FO_CLANG_SOURCE_WARNINGS -Wthread-safety-pointer)
 	endif()
+
+	# Clang 23 follows a borrow through brace initialization, which -Wdangling does not. The other groups of this analysis
+	# report correct code, such as a vector parameter that is used after its resize
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT CMAKE_CXX_COMPILER_VERSION VERSION_LESS 23)
+		AppendList(FO_CLANG_SOURCE_WARNINGS -Wlifetime-safety-permissive)
+	endif()
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	# GCC derives -Wmaybe-uninitialized from the optimized code, where an inlined std::sort over a variant looks like a read
 	# of the inactive alternative. The same question is decided by -Wconditional-uninitialized in Clang builds
