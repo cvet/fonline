@@ -1294,7 +1294,9 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             cr->SendAndBroadcast_Attachments();
         }
     }};
-    auto announce_on_exit {scope_exit([&announce_riders]() noexcept { safe_call(announce_riders); })};
+    auto announce_on_exit {scope_exit([&announce_riders]() noexcept { //
+        safe_call(announce_riders);
+    })};
 
     if (prev_map_ref == map) {
         // Between one map

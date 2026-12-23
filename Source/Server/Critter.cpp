@@ -549,16 +549,14 @@ void Critter::DetachFromCritter(bool publish)
     SetIsAttached(false);
     SetAttachMaster({});
 
-    if (!publish) {
-        return;
-    }
-
-    // A destroying endpoint is removed normally and cannot publish attachment snapshots
-    if (!IsDestroying()) {
-        SendAndBroadcast_Attachments();
-    }
-    if (!cr->IsDestroying()) {
-        cr->SendAndBroadcast_Attachments();
+    if (publish) {
+        // A destroying endpoint is removed normally and cannot publish attachment snapshots
+        if (!IsDestroying()) {
+            SendAndBroadcast_Attachments();
+        }
+        if (!cr->IsDestroying()) {
+            cr->SendAndBroadcast_Attachments();
+        }
     }
 }
 
