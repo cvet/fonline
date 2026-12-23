@@ -697,6 +697,16 @@
       "category": "quality",
       "description": "Generate the code-coverage configuration; this mode cannot be combined with application or unit-test build modes.",
       "affects_baking": false
+    },
+    {
+      "name": "FO_FUZZING",
+      "cache_type": "BOOL",
+      "value_kind": "boolean",
+      "required": false,
+      "default": "OFF",
+      "category": "quality",
+      "description": "Generate the libFuzzer application that feeds mutated input to parsers of external data; requires Clang on a non-Windows host.",
+      "affects_baking": false
     }
   ],
   "stages": [

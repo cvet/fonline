@@ -22,6 +22,7 @@
   },
   "ImplementationOnly": {
     "Source/Applications/TestingApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
+    "Source/Applications/FuzzingApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ServerServiceApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ServerHeadlessApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",
     "Source/Applications/ServerDaemonApp.cpp": "Application or library entry point; uses the owning runtime module interfaces.",

@@ -108,6 +108,7 @@ FLAG_NAMES = [
 	'FO_BUILD_BAKER',
 	'FO_UNIT_TESTS',
 	'FO_CODE_COVERAGE',
+	'FO_FUZZING',
 ]
 
 COMMON_VALIDATION_TARGET_NAMES = ('client', 'server', 'mapper', 'ascompiler', 'baker')
@@ -121,6 +122,7 @@ SINGLE_FLAG_BUILD_TARGETS = {
 	'baker': 'FO_BUILD_BAKER',
 	'unit-tests': 'FO_UNIT_TESTS',
 	'code-coverage': 'FO_CODE_COVERAGE',
+	'fuzzing': 'FO_FUZZING',
 }
 
 SINGLE_CLIENT_VALIDATION_PLATFORMS = {
@@ -176,6 +178,7 @@ VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	'unit-tests-san-thread': make_validation_target('linux', 'unit-tests', 'San_Thread', run_target_name='RunUnitTests'),
 	'win64-unit-tests-san-address': make_validation_target('win64', 'unit-tests', 'San_Address', run_target_name='RunUnitTests'),
 	'code-coverage': make_validation_target('linux', 'code-coverage', 'Debug', compiler_name='gcc', run_target_name='RunCodeCoverage'),
+	'fuzzing': make_validation_target('linux', 'fuzzing', 'San_Address_Undefined', run_target_name='RunFuzzing'),
 	'native-scripting-server': make_validation_target('linux', 'server', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'native-scripting-client': make_validation_target('linux', 'client', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'managed-mac-client': make_validation_target('mac', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),

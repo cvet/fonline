@@ -115,6 +115,17 @@ function(EnableSourceWarnings target)
 	target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${warnings}>")
 endfunction()
 
+# UBSan checks outside -fsanitize=undefined. Division by zero is defined for IEEE floats, and vendored code relies on it,
+# but in own code it is a missed case; local-bounds covers the pointer arithmetic that the array check does not follow.
+# The fuzzer grows its inputs by the coverage of the same code
+function(EnableSourceSanitizers target)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+		target_compile_options(${target} PRIVATE
+			$<$<CONFIG:San_Undefined,San_Address_Undefined>:-fsanitize=float-divide-by-zero$<COMMA>local-bounds>
+			$<$<BOOL:${FO_FUZZING}>:-fsanitize=fuzzer-no-link>)
+	endif()
+endfunction()
+
 macro(AddCompileOptionsCCXX)
 	foreach(option ${ARGV})
 		add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:${option}>)
@@ -675,6 +686,7 @@ macro(AddCoreStaticLibrary target sourceList)
 	AddLibrary(${target} STATIC EXCLUDE_FROM_ALL ${${sourceList}})
 	SetupUnityBuild(${target})
 	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	if(CORE_LIB_APPEND_TO_GROUP STREQUAL "FO_CORE_LIBS_GROUP")
 		set(CMAKE_FOLDER "${_fo_prev_folder}")
 		SetTargetProperty(${target} FOLDER "CoreLibs")
@@ -699,6 +711,7 @@ macro(SetupApplicationTarget target)
 	StatusMessage("+ ${target}")
 	SetupUnityBuild(${target})
 	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	AppendList(FO_APPLICATIONS_GROUP "${target}")
 	SetTargetProperty(${target} FOLDER "Applications")
 

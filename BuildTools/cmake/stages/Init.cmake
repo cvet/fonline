@@ -93,7 +93,8 @@ DeclareBoolOptions(
 	FO_BUILD_ASCOMPILER "Build AngelScript compiler" OFF
 	FO_BUILD_BAKER "Build Baker binaries" OFF
 	FO_UNIT_TESTS "Build only binaries for Unit Testing" OFF
-	FO_CODE_COVERAGE "Build only binaries for Code Coverage reports" OFF)
+	FO_CODE_COVERAGE "Build only binaries for Code Coverage reports" OFF
+	FO_FUZZING "Build the fuzzing application for parsers of external data" OFF)
 
 ValidateProjectOptionNames()
 
@@ -278,6 +279,15 @@ AddCompileDefinitionsList(
 	$<$<NOT:${expr_DebugBuild}>:NDEBUG>
 	$<$<NOT:${expr_DebugBuild}>:FO_DEBUG=0>
 	FO_LOCK_ORDER_CHECK=$<IF:${expr_LockOrderCheck},1,0>)
+
+# Standard library preconditions: an index past the end or back() of an empty container stops a test build instead of
+# reading garbage. Each library ignores the macros of the others, and none of them changes the ABI
+SetValue(expr_StandardLibraryChecks $<OR:${expr_DebugBuild},${expr_SanitizerConfigs},$<BOOL:${FO_CODE_COVERAGE}>>)
+
+AddCompileDefinitionsList(
+	$<${expr_StandardLibraryChecks}:_GLIBCXX_ASSERTIONS>
+	$<${expr_StandardLibraryChecks}:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE>
+	$<${expr_StandardLibraryChecks}:_MSVC_STL_HARDENING=1>)
 
 # AngelScript's hand-written native calling-convention trampolines (as_callfunc_x64_gcc.cpp, ...) are
 # incompatible with sanitizer and coverage instrumentation: AddressSanitizer and GCC coverage cannot unwind
@@ -501,7 +511,8 @@ EnableCoreLibraryIfAny(
 	FO_BUILD_ASCOMPILER
 	FO_BUILD_BAKER
 	FO_UNIT_TESTS
-	FO_CODE_COVERAGE)
+	FO_CODE_COVERAGE
+	FO_FUZZING)
 EnableCoreLibraryIfAny(
 	FO_BUILD_CLIENT_LIB
 	FO_BUILD_CLIENT

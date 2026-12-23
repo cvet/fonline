@@ -270,6 +270,33 @@ if(TARGET ${FO_DEV_NAME}_BakerLib)
     endforeach()
 endif()
 
+if(FO_FUZZING)
+    SetValue(fuzzingTarget ${FO_DEV_NAME}_Fuzzing)
+
+    AddExecutableApplication(
+        ${fuzzingTarget}
+        "${FO_ENGINE_ROOT}/Source/Applications/FuzzingApp.cpp"
+        OUTPUT_DIR ${FO_TESTS_OUTPUT}
+        WORKING_DIRECTORY ${FO_TESTS_OUTPUT}
+        OUTPUT_NAME ${fuzzingTarget}
+        TESTING_APP 1
+        LINK_LIBS CommonLib
+        DEPENDS ${FO_GEN_DEPENDENCIES})
+
+    # The library brings its own main
+    TargetLinkOptions(${fuzzingTarget} PRIVATE -fsanitize=fuzzer)
+
+    AddCommandTarget(RunFuzzing
+        COMMAND_ARGS COMMAND
+            ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/run_fuzzing.py"
+            --binary "$<TARGET_FILE:${fuzzingTarget}>"
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/Fuzzing"
+        DEPENDS ${fuzzingTarget}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Run fuzzing")
+endif()
+
 if(FO_UNIT_TESTS OR FO_CODE_COVERAGE)
     SetValue(FO_CODE_COVERAGE_BACKEND "")
 
