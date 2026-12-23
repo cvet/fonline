@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"f0c628ebbc04f313d10ee8439af217e312f30e399101384348bf2c867c803036"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"482c5925cb94aab123a75fa37ab079888804f90e594abae165028bfc18969ad6"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -205,6 +205,8 @@ hash, который это соединение получило или раз�
 - `SendData()`;
 - `ReceiveData()`;
 - `Disconnect()`.
+
+Один вызов `ReceiveData()` забирает всё, что есть у транспорта. Сокетный транспорт читает, пока сокет не опустеет или проход не наберёт 1 МиБ: браузер отдаёт по одному сообщению WebSocket за чтение, и остановка на неполном буфере привязала бы скорость приёма к частоте кадров. Байты, пришедшие до закрытия или ошибки, возвращаются первыми, а о сбое сообщает следующий вызов.
 
 Фабрики выбирают реализацию транспорта:
 

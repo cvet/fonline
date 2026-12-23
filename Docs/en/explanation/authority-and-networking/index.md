@@ -203,6 +203,8 @@ The public surface is transport-neutral:
 - `ReceiveData()`;
 - `Disconnect()`.
 
+One `ReceiveData()` call takes everything the transport holds. The socket transport reads until the socket is empty or a pass has collected 1 MiB: a browser yields one WebSocket message per read, so stopping at a partly filled buffer would tie the receive rate to the frame rate. Bytes that arrived before a closure or an error are returned first, and the next call reports the failure.
+
 Factory methods choose transport implementation:
 
 - `CreateInterthreadConnection()`

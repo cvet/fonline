@@ -12,7 +12,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-22
+## Current - 2026-12-23
+
+### Fixed
+
+- The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
+- Data that arrived together with a closure or a socket error is delivered before the connection reports it.
+
+### Migration
+
+- No project migration is required. No script signature, save, network or package format changed.
+
+## 2026.1.251-dev - 2026-12-22
 
 ### Fixed
 
