@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.
+
+### Added
+
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `PropertyCallbackFaults` mode, `Propagate` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both modes.
+
+### Migration
+
+- No project migration is required. Script assignments still receive the exception of their own callbacks. No script signature, save, network or package format changed.
+
+## 2026.1.252-dev - 2026-12-23
+
+### Fixed
+
 - The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
 - Data that arrived together with a closure or a socket error is delivered before the connection reports it.
 

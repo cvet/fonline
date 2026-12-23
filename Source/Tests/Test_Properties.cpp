@@ -2437,6 +2437,68 @@ TEST_CASE("PropertiesCustomAccessors")
     CHECK(post_setter_calls == 2);
 }
 
+TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ClientSide, &hashes, &resolver};
+
+    auto prop {registrar.RegisterProperty({"Common", "int32", "Value", "Mutable", "Persistent", "PublicSync"})};
+
+    Properties props {&registrar};
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    bool setter_fails {};
+    bool post_setter_fails {};
+    int32_t setter_calls {};
+    int32_t post_setter_calls {};
+
+    // A later registration runs first, so the failing callbacks stand before the counting ones
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { setter_calls++; });
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) {
+        if (setter_fails) {
+            throw GenericException("Setter failed");
+        }
+    });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { post_setter_calls++; });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        if (post_setter_fails) {
+            throw GenericException("Post setter failed");
+        }
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    auto receive {[&](int32_t value, PropertyCallbackFaults callback_faults) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(value);
+        props.SetValueFromData(prop, prop_data, callback_faults);
+    }};
+
+    post_setter_fails = true;
+    CHECK_NOTHROW(receive(10, PropertyCallbackFaults::Report));
+    CHECK(props.GetValue<int32_t>(prop) == 10);
+    CHECK(setter_calls == 1);
+    CHECK(post_setter_calls == 1);
+    CHECK(exception_reports == 1);
+
+    setter_fails = true;
+    CHECK_NOTHROW(receive(20, PropertyCallbackFaults::Report));
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+
+    CHECK_THROWS_AS(receive(30, PropertyCallbackFaults::Propagate), GenericException);
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+}
+
 TEST_CASE("PropertyRawDataStorageModes")
 {
     SECTION("SmallAllocAndSetAsUseOwnedStorage")

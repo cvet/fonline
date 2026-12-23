@@ -2051,6 +2051,80 @@ TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails", "[network][property]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto writer_settings {MakeClientTestSettings(port)};
+    auto reader_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto writer {TestClientServerIntegration::MakeClientEngine(writer_settings)};
+    auto reader {TestClientServerIntegration::MakeClientEngine(reader_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { reader->Shutdown(); });
+        safe_call([&] { writer->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(writer, reader, server, 1));
+    REQUIRE(LogInSharedMapSession(reader, writer, server, 2));
+
+    ident_t writer_id {writer->GetChosen()->GetId()};
+    auto find_mark {[](ptr<ClientEngine> client) { return client->GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME)->FindProperty("UnitTestClientMark"); }};
+    auto writer_mark {find_mark(writer)};
+    auto reader_mark {find_mark(reader)};
+    REQUIRE(writer_mark);
+    REQUIRE(reader_mark);
+    REQUIRE(PumpClientsUntil(writer, reader, [&]() { return static_cast<bool>(FindMapCritter(reader, writer_id)); }));
+
+    int32_t failed_callbacks {};
+    int32_t next_callbacks {};
+    reader_mark->AddPostSetter([&next_callbacks](nptr<Entity>, ptr<const Property>) { next_callbacks++; });
+    reader_mark->AddPostSetter([&failed_callbacks](nptr<Entity>, ptr<const Property>) {
+        failed_callbacks++;
+        throw GenericException("Property callback failed");
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    // The second value proves that the connection still carries messages after the first failure
+    for (int32_t value : {7, 8}) {
+        writer->GetChosen()->SetValueAsInt(writer_mark, value);
+
+        REQUIRE(PumpClientsUntil(writer, reader, [&]() {
+            auto view {FindMapCritter(reader, writer_id)};
+            return view && view->GetValueAsInt(reader_mark) == value;
+        }));
+    }
+
+    CHECK(failed_callbacks == 2);
+    CHECK(next_callbacks == 2);
+    CHECK(exception_reports.load() == 2);
+    CHECK(reader->IsConnected());
+    CHECK(reader->GetChosen());
+
+    writer->Disconnect();
+    reader->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "[network][map][attachments]")
 {
     uint16_t port {IntegrationTestPort.fetch_add(1)};

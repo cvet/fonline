@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"581ba89f280da94b6c4a46af2b93f4da0290ddde74eab085ca38a2ee4d0e9e21"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2aef1643d9a5316862ef032f823436714062800e6da91ad062d2bb518c33bc35"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-23
+
+### Исправлено
+
+- Клиент остаётся на связи, если setter или post-setter полученного от сервера свойства выбросил исключение. Об исключении сообщается, полученное значение сохраняется, остальные callback-и выполняются. Раньше соединение закрывалось, и один сбойный обработчик скрипта обрывал сеанс.
+
+### Добавлено
+
+- `Properties::SetValueFromData` и `Entity::SetValueFromData` принимают режим `PropertyCallbackFaults`, по умолчанию `Propagate`. Оба режима проверяют `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` и `PropertyReceivedValueSurvivesFailedCallbacks`.
+
+### Миграция
+
+- Миграция проекта не требуется. Присваивание в скрипте по-прежнему получает исключение своих callback-ов. Сигнатуры скриптов, сохранения, сетевой протокол и формат пакетов не менялись.
+
+## 2026.1.252-dev - 2026-12-23
 
 ### Исправлено
 

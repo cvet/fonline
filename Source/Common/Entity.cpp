@@ -294,11 +294,11 @@ void Entity::RestoreData(const vector<vector<uint8_t>>& props_data)
     _props.RestoreData(props_data);
 }
 
-void Entity::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data)
+void Entity::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, PropertyCallbackFaults callback_faults)
 {
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Object is already destroyed");
 
-    _props.SetValueFromData(prop, prop_data);
+    _props.SetValueFromData(prop, prop_data, callback_faults);
 }
 
 auto Entity::GetValueAsInt(ptr<const Property> prop) const -> int32_t
