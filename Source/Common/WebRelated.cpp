@@ -532,13 +532,12 @@ namespace WebRelated
 #endif
     }
 
-    void StartMainLoop(void (*entry)(void*), void* data) noexcept
+    void StartMainLoop(void (*entry)()) noexcept
     {
 #if FO_WEB
-        emscripten_set_main_loop_arg(entry, data, 0, 1);
+        emscripten_set_main_loop(entry, 0, 1);
 #else
         ignore_unused(entry);
-        ignore_unused(data);
 #endif
     }
 

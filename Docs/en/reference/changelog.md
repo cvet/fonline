@@ -14,6 +14,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-23
 
+### Changed
+
+- `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
+- `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
+- The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.
+- `Game.GetFrameRateCap()` returns the refresh rate of the display where the display paces the frames: in iOS, Android and Web builds, and elsewhere while `Render.VSync` is on. It used to return the configured number, which had no effect there. Browsers do not report the rate, so Web builds return zero.
+
+### Removed
+
+- `Application::SetMainLoopCallback`. `RunMainLoop` registers the iOS animation callback itself.
+
+### Migration
+
+- An application with its own main loop calls `GetApp()->RunMainLoop(frame)` instead of keeping a `FrameBalancer` or calling `SetMainLoopCallback`, and returns from `main` when the call returns `false`. The frame function takes no parameters there and in `WebRelated::StartMainLoop`, which no longer accepts a data pointer. A project that saves the result of `Game.GetFrameRateCap()` as the choice of the player saves it only where the cap can be changed: in desktop builds without `Render.VSync`. Other projects need no migration. No script signature, save, network or package format changed.
+
+## 2026.1.254-dev - 2026-12-23
+
 ### Added
 
 - The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.

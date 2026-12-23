@@ -386,6 +386,7 @@ TEST_CASE("CommonFrameBalancer")
     {
         FrameBalancer balancer {false, 100, 0};
 
+        CHECK_FALSE(balancer.IsEnabled());
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
@@ -393,6 +394,7 @@ TEST_CASE("CommonFrameBalancer")
     {
         FrameBalancer balancer {true, 0, 0};
 
+        CHECK(balancer.IsEnabled());
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 

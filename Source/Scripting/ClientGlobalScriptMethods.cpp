@@ -517,7 +517,7 @@ FO_SCRIPT_API void Client_Game_SetAlwaysOnTop(ptr<ClientEngine> client, bool ena
     client->SprMngr.SetAlwaysOnTop(enable);
 }
 
-// Returns the live frame rate cap of the application loop in frames per second, or zero when the loop runs uncapped
+// Returns the frame rate cap in frames per second or zero without one; where the display paces the frames (iOS, Android, Web, VSync) the cap is its refresh rate, or zero when the platform does not report it
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetFrameRateCap(ptr<ClientEngine> client)
 {
@@ -526,7 +526,7 @@ FO_SCRIPT_API int32_t Client_Game_GetFrameRateCap(ptr<ClientEngine> client)
     return GetApp()->GetFrameRateCap();
 }
 
-// Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap
+// Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap, and where the display paces the frames the call has no effect
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetFrameRateCap(ptr<ClientEngine> client, int32_t fps)
 {

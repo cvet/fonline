@@ -927,7 +927,10 @@ public:
     FrameBalancer() = default;
     FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps);
 
-    // Takes a new cap between loops; a changed cap starts without the time debt of the previous one
+    [[nodiscard]] auto IsEnabled() const noexcept -> bool { return _enabled; }
+    [[nodiscard]] auto GetFixedFps() const noexcept -> int32_t { return _fixedFps; }
+
+    // The running loop already ends with the new cap; a changed cap starts without the time debt of the previous one
     void SetFixedFps(int32_t fixed_fps) noexcept;
     void StartLoop();
     void EndLoop();

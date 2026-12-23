@@ -34,7 +34,7 @@ FO_GLOBAL_DATA(ClientAppData, Data);
 
 static void RunClientRuntime(CommandLineArgs args, nptr<ClientRuntimeResult> runtime_result, string& session_marker) noexcept;
 static void ReportPreviousUncleanSession(string_view marker_path) noexcept;
-static void MainEntry(void* data);
+static void MainEntry();
 static void CleanupClientApp() noexcept;
 
 static void RunClientRuntimeAbi(int32_t argc, char** argv, ClientRuntimeResult* runtime_result) noexcept
@@ -140,14 +140,8 @@ static void RunClientRuntime(CommandLineArgs args, nptr<ClientRuntimeResult> run
         ReportPreviousUncleanSession(session_marker);
         BeginClientSession(session_marker);
 
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.SetFixedFps(GetApp()->GetFrameRateCap());
-            balancer.StartLoop();
-            MainEntry(nullptr);
-            balancer.EndLoop();
-        }
+        bool loop_finished {GetApp()->RunMainLoop(MainEntry)};
+        FO_VERIFY_AND_THROW(loop_finished, "Client runtime DLL runs only where the application owns its main loop");
 
         logging::write("Client runtime DLL: main loop exited");
         SetClientShutdownStage(session_marker, ClientShutdownStage::MainLoopExited);
@@ -210,7 +204,7 @@ static auto GetClient() -> ptr<ClientEngine>
     return Data->Client;
 }
 
-static void MainEntry([[maybe_unused]] void* data)
+static void MainEntry()
 {
     FO_TRACE_ZONE(App);
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"09c2800ffc65a232974f5ae3ec3d20a43e57ed53ea74624ee3b9f800b2da9b9c"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"0b01c812d65b03df46fbdc6d4a82107eccffddbbeca8db5e50361c0a53643fae"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -354,9 +354,9 @@ stub behavior.
 
 ### Ограничение частоты кадров
 
-Циклы desktop-клиента, Mapper и viewers используют `FrameBalancer` (`Source/Common/Common.h`). При `Render.VSync = true` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FixedFPS` ограничивает частоту через `precise_sleep` независимо от `Render.Sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. `Render.Sleep` применяется только при `FixedFPS = 0`: ноль уступает поток, положительное значение использует `coarse_sleep`, `-1` оставляет цикл без ограничения. Ветви проверены в `Source/Tests/Test_Common.cpp`.
+`Application::RunMainLoop(frame)` ведёт цикл desktop-клиента, Mapper и viewers, пока не запрошен выход. Частоту задаёт `FrameBalancer` (`Source/Common/Common.h`), которым владеет приложение. На iOS и Web кадр вызывает платформа, поэтому тот же вызов сразу возвращает `false`, а приложение выходит из `main` без завершающей очистки. При `Render.VSync = true` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FixedFPS` ограничивает частоту через `precise_sleep` независимо от `Render.Sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. `Render.Sleep` применяется только при `FixedFPS = 0`: ноль уступает поток, положительное значение использует `coarse_sleep`, `-1` оставляет цикл без ограничения. Ветви проверены в `Source/Tests/Test_Common.cpp`.
 
-`Render.FixedFPS` — только стартовое значение предела. Действующее хранит `Application`, а циклы desktop-клиента и Mapper передают его балансировщику перед каждым проходом, поэтому `Game.SetFrameRateCap(fps)` действует со следующего кадра; ноль снимает предел и возвращает поведение `Render.Sleep`. При смене предела накопленный долг времени сбрасывается. Предел не действует при включённом `Render.VSync`, а также в сборках Web, Android и iOS, где частоту цикла задаёт платформа. Viewers читают `Render.FixedFPS` один раз.
+`Render.FixedFPS` — только стартовое значение предела. `Game.SetFrameRateCap(fps)` меняет его прямо в балансировщике через `Application::SetFrameRateCap`, и уже текущий кадр завершается с новым пределом; ноль снимает предел и возвращает поведение `Render.Sleep`. При смене предела накопленный долг времени сбрасывается. В сборках Web, Android и iOS, а на остальных платформах при включённом `Render.VSync` частоту кадров задаёт дисплей. Балансировщик там выключен, `SetFrameRateCap` ничего не меняет, а `GetFrameRateCap` возвращает частоту обновления дисплея вместо заданного числа. Браузеры эту частоту не сообщают, поэтому в сборке Web результат — ноль. У приложения без окна дисплея нет, и оно всегда держит собственный предел.
 
 ## Абстракция рендеринга
 

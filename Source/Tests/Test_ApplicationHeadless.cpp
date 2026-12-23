@@ -155,6 +155,41 @@ TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][Ap
     CHECK_FALSE(app->GetRequestedQuitSuccess());
 }
 
+TEST_CASE("ApplicationMainLoopFollowsTheFrameRateCap")
+{
+    ptr<Application> app {GetApp()};
+    int32_t cap_before {app->GetFrameRateCap()};
+    auto restore_cap {scope_exit([app, cap_before]() mutable noexcept { app->SetFrameRateCap(cap_before); })};
+
+    app->SetFrameRateCap(1);
+    CHECK(app->GetFrameRateCap() == 1);
+
+    static int32_t frames {};
+    frames = 0;
+    nanotime start {nanotime::now()};
+
+    // An exception leaves the loop, because a requested quit would end the whole test process
+    auto probe_frame {[]() {
+        frames++;
+
+        if (frames == 1) {
+            GetApp()->SetFrameRateCap(20);
+        }
+        if (frames == 5) {
+            throw std::runtime_error("Main loop probe is over");
+        }
+    }};
+
+    CHECK_THROWS_AS(app->RunMainLoop(probe_frame), std::runtime_error);
+
+    // Four waits of 50 ms; the old cap would hold even the first frame for a second
+    timespan duration {nanotime::now() - start};
+    CHECK(frames == 5);
+    CHECK(app->GetFrameRateCap() == 20);
+    CHECK(duration >= timespan {std::chrono::milliseconds {150}});
+    CHECK(duration < timespan {std::chrono::seconds {1}});
+}
+
 TEST_CASE("ApplicationChildWindowLifecycle")
 {
     ptr<Application> app {GetApp()};

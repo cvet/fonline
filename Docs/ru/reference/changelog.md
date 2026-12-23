@@ -7,12 +7,29 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1dd9e64334fcf92986daf976df73ea187d0f20fe99f500db29a00f50e636930a"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"53d54cf5b12bc401e9bcfa5b5e1fa23a15b62af319385099eec4d1f403f2a8fa"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-23
+
+### Изменено
+
+- `Application` владеет `FrameBalancer` и на всех платформах ведёт главный цикл клиента, Mapper и viewers через `Application::RunMainLoop(frame)`. `SetFrameRateCap` меняет предел прямо в балансировщике, поэтому цикл больше не запрашивает его каждый кадр, а кадр, в котором предел сменился, уже завершается с новым значением.
+- `RunMainLoop` возвращает `false` на iOS и Web, где кадр дальше вызывает сама платформа. Приложения при этом выходят из `main` без завершающей очистки. Раньше на iOS они завершались сразу после первого кадра.
+- Веб-клиент по-прежнему запускается через `WebRelated::StartMainLoop`: приложение он создаёт уже в кадре, когда загружены постоянные данные.
+- `Game.GetFrameRateCap()` возвращает частоту обновления дисплея там, где частоту кадров задаёт он: в сборках iOS, Android и Web, а на остальных платформах при включённом `Render.VSync`. Раньше метод возвращал заданное число, которое там ни на что не влияло. Браузеры частоту не сообщают, поэтому в сборке Web результат — ноль.
+
+### Удалено
+
+- `Application::SetMainLoopCallback`. Callback анимации iOS регистрирует сам `RunMainLoop`.
+
+### Миграция
+
+- Приложение со своим главным циклом вызывает `GetApp()->RunMainLoop(frame)`, а не держит собственный `FrameBalancer` и не зовёт `SetMainLoopCallback`, и выходит из `main`, если вызов вернул `false`. Функция кадра не принимает параметров ни здесь, ни в `WebRelated::StartMainLoop`, который больше не получает указатель на данные. Проект, который сохраняет результат `Game.GetFrameRateCap()` как выбор игрока, сохраняет его только там, где предел можно менять: в desktop-сборках без `Render.VSync`. Остальным проектам миграция не нужна. Сигнатуры скриптов, сохранения, сеть и формат пакетов не менялись.
+
+## 2026.1.254-dev - 2026-12-23
 
 ### Добавлено
 

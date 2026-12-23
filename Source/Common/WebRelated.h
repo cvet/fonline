@@ -22,7 +22,7 @@ namespace WebRelated
     void InitializePersistentData();
     void FlushPersistentData();
     auto IsPersistentDataReady() noexcept -> bool;
-    void StartMainLoop(void (*entry)(void*), void* data) noexcept;
+    void StartMainLoop(void (*entry)()) noexcept;
     void StopMainLoop() noexcept;
     void SetWebSocketScheme(bool secure) noexcept;
     auto GetUserAgent() -> string;

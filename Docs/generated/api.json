@@ -1410,7 +1410,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1052
+        "line": 1055
       },
       "contract": {
         "explicit": true,
@@ -1446,7 +1446,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1055
+        "line": 1058
       },
       "contract": {
         "explicit": true,
@@ -1482,7 +1482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1054
+        "line": 1057
       },
       "contract": {
         "explicit": true,
@@ -1518,7 +1518,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1050
+        "line": 1053
       },
       "contract": {
         "explicit": true,
@@ -1554,7 +1554,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1053
+        "line": 1056
       },
       "contract": {
         "explicit": true,
@@ -1590,7 +1590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1051
+        "line": 1054
       },
       "contract": {
         "explicit": true,
@@ -1626,7 +1626,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 976
+        "line": 979
       },
       "contract": {
         "explicit": true,
@@ -1662,7 +1662,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 988
+        "line": 991
       },
       "contract": {
         "explicit": true,
@@ -1698,7 +1698,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 983
+        "line": 986
       },
       "contract": {
         "explicit": true,
@@ -1734,7 +1734,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 984
+        "line": 987
       },
       "contract": {
         "explicit": true,
@@ -1770,7 +1770,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 985
+        "line": 988
       },
       "contract": {
         "explicit": true,
@@ -1806,7 +1806,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 989
+        "line": 992
       },
       "contract": {
         "explicit": true,
@@ -1842,7 +1842,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 986
+        "line": 989
       },
       "contract": {
         "explicit": true,
@@ -1878,7 +1878,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 987
+        "line": 990
       },
       "contract": {
         "explicit": true,
@@ -1914,7 +1914,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 997
+        "line": 1000
       },
       "contract": {
         "explicit": true,
@@ -1950,7 +1950,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 998
+        "line": 1001
       },
       "contract": {
         "explicit": true,
@@ -1986,7 +1986,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 996
+        "line": 999
       },
       "contract": {
         "explicit": true,
@@ -2022,7 +2022,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1022
+        "line": 1025
       },
       "contract": {
         "explicit": true,
@@ -2058,7 +2058,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1024
+        "line": 1027
       },
       "contract": {
         "explicit": true,
@@ -2094,7 +2094,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1023
+        "line": 1026
       },
       "contract": {
         "explicit": true,
@@ -2130,7 +2130,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 961
+        "line": 964
       },
       "contract": {
         "explicit": true,
@@ -2166,7 +2166,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 962
+        "line": 965
       },
       "contract": {
         "explicit": true,
@@ -3387,7 +3387,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1005
+        "line": 1008
       },
       "contract": {
         "explicit": true,
@@ -3423,7 +3423,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1007
+        "line": 1010
       },
       "contract": {
         "explicit": true,
@@ -3459,7 +3459,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1006
+        "line": 1009
       },
       "contract": {
         "explicit": true,
@@ -3495,7 +3495,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 969
+        "line": 972
       },
       "contract": {
         "explicit": true,
@@ -3531,7 +3531,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1015
+        "line": 1018
       },
       "contract": {
         "explicit": true,
@@ -3567,7 +3567,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1014
+        "line": 1017
       },
       "contract": {
         "explicit": true,
@@ -18141,7 +18141,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1032
+        "line": 1035
       },
       "contract": {
         "explicit": true,
@@ -18177,7 +18177,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1033
+        "line": 1036
       },
       "contract": {
         "explicit": true,
@@ -18213,7 +18213,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1031
+        "line": 1034
       },
       "contract": {
         "explicit": true,
@@ -18249,7 +18249,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1034
+        "line": 1037
       },
       "contract": {
         "explicit": true,
@@ -24147,7 +24147,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1092
+        "line": 1095
       },
       "contract": {
         "explicit": true,
@@ -24183,7 +24183,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1088
+        "line": 1091
       },
       "contract": {
         "explicit": true,
@@ -24219,7 +24219,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1091
+        "line": 1094
       },
       "contract": {
         "explicit": true,
@@ -24255,7 +24255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1085
+        "line": 1088
       },
       "contract": {
         "explicit": true,
@@ -24291,7 +24291,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1084
+        "line": 1087
       },
       "contract": {
         "explicit": true,
@@ -24327,7 +24327,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1090
+        "line": 1093
       },
       "contract": {
         "explicit": true,
@@ -24363,7 +24363,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1086
+        "line": 1089
       },
       "contract": {
         "explicit": true,
@@ -24399,7 +24399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1089
+        "line": 1092
       },
       "contract": {
         "explicit": true,
@@ -24435,7 +24435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1087
+        "line": 1090
       },
       "contract": {
         "explicit": true,
@@ -26088,7 +26088,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1064
+        "line": 1067
       },
       "contract": {
         "explicit": true,
@@ -26124,7 +26124,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1062
+        "line": 1065
       },
       "contract": {
         "explicit": true,
@@ -26160,7 +26160,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1063
+        "line": 1066
       },
       "contract": {
         "explicit": true,
@@ -26625,7 +26625,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1076
+        "line": 1079
       },
       "contract": {
         "explicit": true,
@@ -26661,7 +26661,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1073
+        "line": 1076
       },
       "contract": {
         "explicit": true,
@@ -26697,7 +26697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1072
+        "line": 1075
       },
       "contract": {
         "explicit": true,
@@ -26733,7 +26733,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1074
+        "line": 1077
       },
       "contract": {
         "explicit": true,
@@ -26769,7 +26769,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1075
+        "line": 1078
       },
       "contract": {
         "explicit": true,
@@ -26949,7 +26949,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1043
+        "line": 1046
       },
       "contract": {
         "explicit": true,
@@ -26985,7 +26985,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1041
+        "line": 1044
       },
       "contract": {
         "explicit": true,
@@ -27021,7 +27021,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1042
+        "line": 1045
       },
       "contract": {
         "explicit": true,
@@ -27057,7 +27057,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1047
+        "line": 1050
       },
       "contract": {
         "explicit": true,
@@ -27091,7 +27091,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 973
+        "line": 976
       },
       "contract": {
         "explicit": true,
@@ -27125,7 +27125,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 980
+        "line": 983
       },
       "contract": {
         "explicit": true,
@@ -27159,7 +27159,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 993
+        "line": 996
       },
       "contract": {
         "explicit": true,
@@ -27193,7 +27193,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1019
+        "line": 1022
       },
       "contract": {
         "explicit": true,
@@ -27227,7 +27227,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 958
+        "line": 961
       },
       "contract": {
         "explicit": true,
@@ -27292,7 +27292,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1002
+        "line": 1005
       },
       "contract": {
         "explicit": true,
@@ -27326,7 +27326,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 966
+        "line": 969
       },
       "contract": {
         "explicit": true,
@@ -27360,7 +27360,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1011
+        "line": 1014
       },
       "contract": {
         "explicit": true,
@@ -28578,7 +28578,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1028
+        "line": 1031
       },
       "contract": {
         "explicit": true,
@@ -28708,7 +28708,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1081
+        "line": 1084
       },
       "contract": {
         "explicit": true,
@@ -28841,7 +28841,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1059
+        "line": 1062
       },
       "contract": {
         "explicit": true,
@@ -28940,7 +28940,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1069
+        "line": 1072
       },
       "contract": {
         "explicit": true,
@@ -29042,7 +29042,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
-        "line": 1038
+        "line": 1041
       },
       "contract": {
         "explicit": true,
@@ -42266,7 +42266,7 @@
       ],
       "receiver": "Game",
       "signature": "int32 Game.GetFrameRateCap()",
-      "description": "Returns the live frame rate cap of the application loop in frames per second, or zero when the loop runs uncapped",
+      "description": "Returns the frame rate cap in frames per second or zero without one; where the display paces the frames (iOS, Android, Web, VSync) the cap is its refresh rate, or zero when the platform does not report it",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -46006,7 +46006,7 @@
       ],
       "receiver": "Game",
       "signature": "void Game.SetFrameRateCap(int32 fps)",
-      "description": "Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap",
+      "description": "Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap, and where the display paces the frames the call has no effect",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
