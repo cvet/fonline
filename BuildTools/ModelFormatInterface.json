@@ -1101,7 +1101,7 @@
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
-            "_shadowDisabled || _modelInfo->_shadowDisabled"
+            "!_shadowDisabled && !_modelInfo->_shadowDisabled"
           ]
         }
       ]
