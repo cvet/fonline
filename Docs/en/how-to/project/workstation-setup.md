@@ -133,6 +133,7 @@ Prepared parts record a marker file named `<part>-version.txt` in the workspace.
 | Host | Feature | Prepares |
 | --- | --- | --- |
 | Linux | `common-packages`, `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages`, `msi-packages` | Debian or Ubuntu packages through `apt-get`; `common-packages` is installed first whenever any package group is selected |
+| Linux | `newest-clang-packages` | The newest Clang release from `apt.llvm.org` for the `linux-newest-clang` validator; no build of shipped binaries uses it, so `all-packages` leaves it out |
 | Linux | `all-packages` | `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages` and `msi-packages` |
 | Linux | `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` | Workspace parts: host tools tree, Emscripten, Android SDK and NDK, the .NET runtime source, the `xwin` MSVC SDK, the MemorySanitizer libc++ |
 | Linux | `all` | The workspace parts `toolset`, `emscripten`, `android-sdk`, `android-ndk`, `dotnet` and `xwin`; package groups and `msan-libcxx` are not included |

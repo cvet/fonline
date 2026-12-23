@@ -227,6 +227,13 @@ CI keeps the ordinary `unit-tests` job independent of CMake Unity compilation. T
 
 The `wide-coords` job repeats the `unit-tests` validator with `FO_MAP_WIDE_COORDS=ON`, so the native, AngelScript and test code also builds and passes with 32-bit map coordinates. It runs for `all` and can be selected manually with `job: wide-coords`. Tests that depend on the coordinate width branch on `mcoord_t` instead of assuming 16-bit values.
 
+The `newest-clang` job builds every application and the unit tests in `Release` with the newest Clang release that `apt.llvm.org` publishes, and then runs the tests. Shipped Linux binaries keep the Clang of the other jobs; this job shows early which diagnostics and which behavior the next compiler update brings, and it is the only Linux job that knows `-Wthread-safety-pointer` and the [lifetime analysis](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). `CLANG_MAJOR` and `NEWEST_CLANG_MAJOR` in `BuildTools/buildtools.py` select the two compilers. It runs for `all` and can be selected manually with `job: newest-clang`. To repeat it on an Ubuntu host, install the compiler and run the validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
+
 The `examples` job runs the runnable examples end to end instead of checking them only statically. On `ubuntu-24.04` and `windows-2025` it links each example to the checkout as the example README describes and runs `Examples/MinimalMultiplayer/validate.py` and `Examples/MechanicsSandbox/validate.py`: the host preset configure, the server, client and baker build, a forced bake and the example smoke scenarios through the gameplay test runner. The Linux legs install Ninja for the `linux` preset and build with two parallel jobs, like the other GitHub-hosted Linux builds. A failed leg uploads the smoke reports (`Workspace/*smoke*`, `Build/*/*smoke*`) as an artifact. It runs for `all` and can be selected manually with `job: examples`.
 
 Keep test-only helper names distinct across translation units and qualify calls to shared fixture namespaces when Unity lookup could admit another owner. Give file-owned test macros distinct names too; do not remove test sources or change assertions to make a Unity batch compile.

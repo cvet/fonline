@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"16d1d7454220c284cff9be7d197710d6a82bcbdb4980aceb8f1f3b449e1fce4f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"81b15411617bf8b75628e86a08ad734e644baa891b0a768948616d3f30930703"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -19,7 +19,9 @@ permalink: /Docs/ru/reference/changelog.html
 - `FO_FUZZING` создаёт `<dev-name>_Fuzzing` — приложение libFuzzer для парсеров внешних данных: кадров сетевых сообщений и типизированного чтения, пакетов UDP, защищённого канала, файлов конфигурации и текстовой формы значений свойств. Цель `RunFuzzing` и `BuildTools/run_fuzzing.py` запускают все цели и сохраняют corpus; `validate.sh fuzzing` и job `fuzzing` в `validate.yml` делают это под AddressSanitizer и UBSan. Опции нужен Clang на хосте, отличном от Windows.
 - `native_safety_audit.py lock-annotations` отвергает mutex, не названный ни одним атрибутом `FO_TSA_*`, и любой mutex или lock из `std::` за пределами Essentials и SDK нативных скриптов.
 - Сборки `Debug*` и сборки с санитайзерами, кроме `San_Thread`, проверяют порядок блокировок `fo::` во время выполнения (`FO_LOCK_ORDER_CHECK`). Первое получение, которое замыкает цикл, останавливает процесс и выводит стек обратного получения; так же останавливает процесс повторная блокировка нерекурсивного mutex.
-- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` и `FO_LIFETIME_POINTER`. Атрибуты времени жизни стоят на умных указателях, `string` и `strex`, поэтому Clang отвергает указатель или view, взятые у временного владельца.
+- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` и `FO_LIFETIME_POINTER`. Атрибуты времени жизни стоят на указателях `unique_*`, на `string` и `strex`. Любой поддерживаемый Clang отвергает присвоенный или возвращённый view, который переживает владельца; Clang 23 отвергает и view, взятый у временного объекта при инициализации скобками (`-Wlifetime-safety-permissive`).
+- Job `newest-clang` в CI и validator `linux-newest-clang` собирают все приложения и юнит-тесты с помощью Clang 23 и запускают тесты. Этот компилятор устанавливает `prepare-workspace.sh newest-clang-packages`. Поставляемые бинарники Linux по-прежнему собирает Clang 20.
+- `full-unit-tests` — цель сборки в `buildtools.py`: все приложения из `full` вместе с юнит-тестами.
 - `AddSystemIncludeDirectories` добавляет каталоги заголовков сторонних библиотек; о предупреждениях в них компилятор не сообщает.
 
 ### Изменено
@@ -43,7 +45,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 - Исходники проекта, добавленные через `AddEngineSources`, теперь не собираются при предупреждении. Исправьте предупреждения; чаще всего это неявные сужения типов, для которых нужен `numeric_cast`. Заголовки сторонних библиотек подключайте через `AddSystemIncludeDirectories`, а не через `AddIncludeDirectories`.
 - Модули нативных скриптов получают в GCC и Clang новый уровень предупреждений, и предупреждение останавливает запекание, как уже было в MSVC.
-- Clang может сообщить о view или указателе, который переживает временный умный указатель или строку. Сохраните владельца в переменной.
+- Clang может сообщить о view или указателе, который переживает временный умный указатель или строку, а Clang 23 находит больше таких мест. Сохраните владельца в переменной или возьмите `strvex`, если нужен view на исходный текст.
 - Сборка `Debug` или сборка с санитайзером может остановиться на порядке блокировок, который production терпит. Выберите один порядок и объявите его через `FO_TSA_ACQUIRED_BEFORE`.
 - Передайте новому аудиту нативные каталоги проекта: `native_safety_audit.py lock-annotations --scope <dir>`. Замените mutex из `std::` на `fo::` и аннотируйте защищаемое ими состояние.
 - Сигнатуры скриптов и форматы сохранений, сети и пакетов не изменились.

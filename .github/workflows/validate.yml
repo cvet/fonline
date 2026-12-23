@@ -22,6 +22,7 @@ on:
           - unity
           - wide-coords
           - fuzzing
+          - newest-clang
           - examples
           - managed-apple
 
@@ -187,6 +188,7 @@ jobs:
         BuildTools/tests/test_linux_portable.py
         BuildTools/tests/test_linux_portable_packaging.py
         BuildTools/tests/test_native_unit_validation.py
+        BuildTools/tests/test_newest_clang.py
         BuildTools/tests/test_process_identity.py
         BuildTools/tests/test_process_termination.py
         BuildTools/tests/test_run_fuzzing.py
@@ -629,6 +631,18 @@ jobs:
           Workspace/validate-fuzzing/Fuzzing/*.log
         if-no-files-found: ignore
         retention-days: 30
+  # Shipped binaries keep the Clang that the other jobs use. This job shows early what the next compiler update brings
+  newest-clang:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'newest-clang'}}
+    name: Build and test with the newest Clang
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+    - run: BuildTools/validate.sh linux-newest-clang
   code-coverage:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage

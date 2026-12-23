@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"cda65d417b781f8086dce982bbf20a5a5d096a80c74c83b85db3a418bad71b16"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"858446839501b90eb17ee3dcebea65581e8a0f294c71978ce87481928b9360d1"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -408,12 +408,15 @@ workspace:
 - `android-packages`
 - `windows-cross-packages`
 - `msi-packages`
+- `newest-clang-packages`
 - `all-packages`
 
 Workspace features `web`, `android-arm64` и `windows-cross` не
 устанавливают apt packages. На чистом host сначала передайте соответствующий
 feature `*-packages`. `all-packages` устанавливает все группы выше, включая
-`php-cli` и `msi-packages` с toolset MSI installer `wixl`. Поскольку apt
+`php-cli` и `msi-packages` с toolset MSI installer `wixl`, кроме
+`newest-clang-packages`: этот компилятор нужен только validator
+`linux-newest-clang`. Поскольку apt
 существует только на host-provisioning path, ни одна часть `prepare-workspace`
 не устанавливает системные пакеты, а параллельные CI jobs не конкурируют за apt
 lock.

@@ -19,7 +19,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `FO_FUZZING` generates `<dev-name>_Fuzzing`, a libFuzzer application for the parsers of external data: network message framing and typed reads, UDP packets, the secure channel, configuration files and the text form of property values. The `RunFuzzing` target and `BuildTools/run_fuzzing.py` run every target and keep the corpus; `validate.sh fuzzing` and the `fuzzing` job of `validate.yml` do it under AddressSanitizer and UBSan. The option needs Clang on a non-Windows host.
 - `native_safety_audit.py lock-annotations` rejects a mutex that no `FO_TSA_*` attribute names and every `std::` mutex or lock outside Essentials and the native script SDK.
 - `Debug*` and sanitizer builds, except `San_Thread`, check the order of `fo::` locks at run time (`FO_LOCK_ORDER_CHECK`). The first acquisition that closes a cycle stops the process with the stack of the opposite acquisition, and so does a repeated lock of a non-recursive mutex.
-- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` and `FO_LIFETIME_POINTER`. The lifetime attributes mark the smart pointers, `string` and `strex`, so Clang rejects a borrowed pointer or view of a temporary owner.
+- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` and `FO_LIFETIME_POINTER`. The lifetime attributes mark the `unique_*` pointers, `string` and `strex`. Every supported Clang rejects an assigned or returned view that outlives its owner; Clang 23 also rejects one that brace initialization takes from a temporary (`-Wlifetime-safety-permissive`).
+- The `newest-clang` CI job and the `linux-newest-clang` validator build every application and the unit tests with Clang 23 and run the tests. `prepare-workspace.sh newest-clang-packages` installs that compiler. Shipped Linux binaries keep Clang 20.
+- `full-unit-tests` is a build target of `buildtools.py`: every application of `full` together with the unit tests.
 - `AddSystemIncludeDirectories` adds the include directories of vendored libraries, whose warnings are not reported.
 
 ### Changed
@@ -43,7 +45,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Project sources added through `AddEngineSources` now fail to build on a warning. Fix the warnings; most of them are implicit narrowings, which take `numeric_cast`. Add the headers of vendored libraries with `AddSystemIncludeDirectories` instead of `AddIncludeDirectories`.
 - Native script modules get the new warning level on GCC and Clang, and a warning fails the bake, as it already did on MSVC.
-- Clang may report a view or pointer that outlives a temporary smart pointer or string. Keep the owner in a variable.
+- Clang may report a view or pointer that outlives a temporary smart pointer or string, and Clang 23 reports more of them. Keep the owner in a variable, or use `strvex` for a view into the source text.
 - A `Debug` or sanitizer build may stop on a lock order that production tolerates. Choose one order and declare it with `FO_TSA_ACQUIRED_BEFORE`.
 - Pass the project native directories to the new audit: `native_safety_audit.py lock-annotations --scope <dir>`. Replace `std::` mutexes with the `fo::` ones and annotate the state they guard.
 - No script signature, save, network or package format changed.

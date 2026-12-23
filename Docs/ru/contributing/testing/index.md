@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"d8db9a88eafb2e79181f845675871f6517ff54f53a2880c730e91c8a548307ce"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"a0223de6fc20481397daab948de9813f2fa7f1c78d17d9f398f65770d1830f5a"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -328,6 +328,13 @@ platform resolution, передачу configure, проверки generator cach
 Обычная job `unit-tests` в CI остаётся независимой от CMake Unity-сборки. Отдельная job `unity` в `validate.yml` задаёт `FO_UNITY_BUILD=ON` и `FO_UNITY_BUILD_BATCH_SIZE=32`, запускает `BuildTools/tests/test_unity_build.py`, а затем повторяет тот же validator `unit-tests` с пакетами first-party исходников. Она выполняется при `all` и доступна вручную через `job: unity`; bundled third-party targets не объединяются.
 
 Job `wide-coords` повторяет validator `unit-tests` с `FO_MAP_WIDE_COORDS=ON`, чтобы нативный код, AngelScript и тесты собирались и проходили и с 32-битными координатами карты. Она выполняется при `all` и доступна вручную через `job: wide-coords`. Тесты, зависящие от ширины координат, ветвятся по `mcoord_t`, а не предполагают 16-битные значения.
+
+Job `newest-clang` собирает все приложения и юнит-тесты в `Release` самым новым выпуском Clang, который публикует `apt.llvm.org`, и запускает тесты. Поставляемые бинарники Linux по-прежнему собирает Clang остальных job; эта job заранее показывает, какие диагностики и какое поведение принесёт следующее обновление компилятора, и среди job для Linux только она знает `-Wthread-safety-pointer` и [анализ времени жизни](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). Оба компилятора выбирают `CLANG_MAJOR` и `NEWEST_CLANG_MAJOR` в `BuildTools/buildtools.py`. Она выполняется при `all` и доступна вручную через `job: newest-clang`. Чтобы повторить её на хосте с Ubuntu, установите компилятор и запустите validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
 
 Job `examples` запускает исполняемые примеры целиком, а не только проверяет их статически. На `ubuntu-24.04` и `windows-2025` она связывает каждый пример с рабочей копией, как описано в README примера, и запускает `Examples/MinimalMultiplayer/validate.py` и `Examples/MechanicsSandbox/validate.py`: конфигурацию по preset хоста, сборку сервера, клиента и baker, принудительное запекание и smoke-сценарии примера через gameplay test runner. Варианты для Linux устанавливают Ninja для preset `linux` и собирают в два параллельных задания, как и остальные сборки Linux на GitHub-hosted runner. Упавший вариант выгружает отчёты smoke (`Workspace/*smoke*`, `Build/*/*smoke*`) как артефакт. Она выполняется при `all` и доступна вручную через `job: examples`.
 

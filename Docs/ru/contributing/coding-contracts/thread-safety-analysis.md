@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/thread-safety-analysis.html
 ---
 
 # Анализ потокобезопасности
-<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"de76ca59dae4dd221addbf22c76fe94a1ab50ef3c11f5909d759ff8b19176cd1"} -->
+<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"2008a290b8ff3dcfba3e26fbf42268eadc612843bcec85922e385947e70db930"} -->
 Движок аннотирует обычные mutex с помощью
 [Clang Thread Safety Analysis](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
 (TSA), чтобы неправильная работа с блокировками, например обращение к
@@ -32,7 +32,8 @@ Clang. Анализ статический и не имеет runtime-стоим
   `-Wthread-safety` вместе с группами `beta`, `reference-return` и, если
   компилятор её знает, `pointer`. Группа beta проверяет объявленный порядок
   блокировок, две другие отвергают защищённые данные, которые покидают
-  блокировку через возвращённую ссылку или аргумент-указатель. MSVC и GCC TSA не
+  блокировку через возвращённую ссылку или аргумент-указатель. Clang 20 группу
+  `pointer` не знает, в CI её проверяет [job `newest-clang`](../testing/). MSVC и GCC TSA не
   реализуют, поэтому авторитетным gate является **сборка Clang**.
 - `python BuildTools/native_safety_audit.py lock-annotations` закрывает пробел
   самого анализа: он ничего не говорит о mutex, который не упомянут ни в одной

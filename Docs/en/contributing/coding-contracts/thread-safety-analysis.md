@@ -25,7 +25,8 @@ still holding a lock — is a **compile-time error** on every Clang toolchain. I
 - Enabled in `BuildTools/cmake/stages/Init.cmake` for every Clang compiler id (native `clang`, `clang-cl`, AppleClang,
   Emscripten, Android NDK) as part of the warnings of own targets, all of which are errors: `-Wthread-safety` with the
   `beta`, `reference-return` and, where the compiler knows it, `pointer` groups. The beta group checks the declared lock
-  order, the other two reject guarded data that leaves its lock through a returned reference or a pointer argument. MSVC
+  order, the other two reject guarded data that leaves its lock through a returned reference or a pointer argument.
+  Clang 20 does not know the `pointer` group, so in CI the [`newest-clang` job](../testing/) checks it. MSVC
   and GCC do not implement TSA, so the analysis never runs there — the **Clang build is the authoritative gate**.
 - `python BuildTools/native_safety_audit.py lock-annotations` closes the gap that the analysis leaves open: it says nothing
   about a mutex that no annotation mentions. The audit rejects such a mutex and every `std::` mutex or lock outside
