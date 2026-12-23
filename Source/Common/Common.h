@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2665 InventorySha256=0bf455e734bbb41a946ec6f05796c795f42e19612b36ebabb5ca6cd86b44c2f2
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2667 InventorySha256=8fb4d33bf1c6f6a59ccf56ae5f3546d241d9017ba176f12d6fa48e4ebefec08c
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 101
@@ -927,6 +927,11 @@ public:
     FrameBalancer() = default;
     FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps);
 
+    [[nodiscard]] auto IsEnabled() const noexcept -> bool { return _enabled; }
+    [[nodiscard]] auto GetFixedFps() const noexcept -> int32_t { return _fixedFps; }
+
+    // The running loop already ends with the new cap; a changed cap starts without the time debt of the previous one
+    void SetFixedFps(int32_t fixed_fps) noexcept;
     void StartLoop();
     void EndLoop();
 

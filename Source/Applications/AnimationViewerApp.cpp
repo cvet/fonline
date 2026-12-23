@@ -69,7 +69,7 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void AnimationViewerEntry([[maybe_unused]] void* data)
+static void AnimationViewerEntry()
 {
     FO_TRACE_ZONE(App);
 
@@ -143,29 +143,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        AnimationViewerEntry(nullptr);
-        GetApp()->SetMainLoopCallback(AnimationViewerEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(AnimationViewerEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            AnimationViewerEntry(nullptr);
+        if (!GetApp()->RunMainLoop(AnimationViewerEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            AnimationViewerEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Engine) {
             if (Data->Viewer) {

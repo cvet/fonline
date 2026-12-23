@@ -54,7 +54,7 @@ static auto RunEmbeddedClient(CommandLineArgs args) -> ClientRuntimeHostResult;
 static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResult;
 #endif
 static void InitClientApp(CommandLineArgs args);
-static void MainEntry(void* data);
+static void MainEntry();
 static void CleanupClientApp() noexcept;
 static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, ClientRuntimeExports& exports) -> nptr<void>;
 static auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool;
@@ -76,8 +76,8 @@ int main(int argc, char** argv) // Handled by SDL
 #endif
     bool run_result {RunEmbeddedOrLoadedClient(args)};
 
-#if FO_WEB
-    // The started client lives on in the frames the browser calls after main returns
+#if FO_IOS || FO_WEB
+    // The started client lives on in the frames the platform calls after main returns
     if (run_result) {
         return EXIT_SUCCESS;
     }
@@ -243,7 +243,7 @@ static void StartEmbeddedWebClient(CommandLineArgs args)
     }
 
     WebRelated::InitializePersistentData();
-    WebRelated::StartMainLoop(MainEntry, nullptr);
+    WebRelated::StartMainLoop(MainEntry);
 }
 
 #else
@@ -268,24 +268,10 @@ static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResu
     try {
         InitClientApp(args);
 
-#if FO_IOS
-        MainEntry(nullptr);
-        GetApp()->SetMainLoopCallback(MainEntry);
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            MainEntry(nullptr);
+        if (!GetApp()->RunMainLoop(MainEntry)) {
+            runtime_result.Success = true;
+            return runtime_result;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            MainEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         logging::write("Exit from game");
         logging::write("Client runtime embedded: main loop exited");
@@ -344,7 +330,7 @@ static auto GetClient() -> ptr<ClientEngine>
     return Data->Client;
 }
 
-static void MainEntry([[maybe_unused]] void* data)
+static void MainEntry()
 {
     FO_TRACE_ZONE(App);
 

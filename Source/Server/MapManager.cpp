@@ -1267,9 +1267,36 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
     auto attached_critters {copy_hold_ref(cr->GetAttachedCritters())};
 
+    // Riders that travel along are announced as detached only after their master has left the view, so a client
+    // tells a departing seat from a dismount
+    bool leaves_map {prev_map_ref != map};
+
     for (ptr<Critter> attached_cr : attached_critters) {
-        attached_cr->DetachFromCritter();
+        attached_cr->DetachFromCritter(!leaves_map);
     }
+
+    bool riders_announced {!leaves_map || attached_critters.size() == 0};
+    auto announce_riders {[&riders_announced, &attached_critters, &cr, prev_map_id]() {
+        if (std::exchange(riders_announced, true)) {
+            return;
+        }
+
+        for (ptr<Critter> rider : attached_critters) {
+            if (!rider->IsDestroying() && !rider->IsDestroyed()) {
+                rider->SendAndBroadcast_Attachments();
+            }
+        }
+
+        // An interrupted transfer leaves the master where it was, and its viewers still count the riders
+        bool master_stayed {cr->GetMapId() == prev_map_id && (prev_map_id || cr->GetRawOffMapGroup())};
+
+        if (master_stayed && !cr->IsDestroying() && !cr->IsDestroyed()) {
+            cr->SendAndBroadcast_Attachments();
+        }
+    }};
+    auto announce_on_exit {scope_exit([&announce_riders]() noexcept { //
+        safe_call(announce_riders);
+    })};
 
     if (prev_map_ref == map) {
         // Between one map
@@ -1351,6 +1378,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         }
 
         DetachCritterFromMap(cr, prev_map_ref);
+        announce_riders();
         AttachCritterToMap(cr, map, start_hex, dir, std::move(off_map_group));
 
         if (cr->IsDestroyed()) {

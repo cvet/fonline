@@ -131,6 +131,8 @@ The check parses PE imports and rejects the curated Windows 8+ exports, absent l
 
 On 64-bit Windows, this permits an x86 user address space of up to 4 GB rather than 2 GB. On 32-bit Windows 7 the default remains 2 GB; the flag adds no physical RAM. `check_windows7_imports.py --require-large-address-aware` checks the finished EXE's PE flag alongside import compatibility and does not impose that flag on DLLs. Neither gate proves representative map loading, sustained memory behavior or acceptance on an actual Windows 7 host.
 
+With this flag a native address may have its top bit set. Code that crosses the Managed boundary must keep it unsigned; see [handle slots](../../contributing/coding-contracts/nullability.md#runtime-enforcement).
+
 ## Unity builds
 
 Unity compilation is opt-in. Configure the embedding project with `-DFO_UNITY_BUILD=ON` to combine first-party core-library and application sources with CMake's `UNITY_BUILD` in `BATCH` mode. The default `FO_UNITY_BUILD=OFF` preserves independent translation units; there is no global `CMAKE_UNITY_BUILD` override and bundled third-party targets are excluded.

@@ -1117,7 +1117,7 @@
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
-            "_shadowDisabled || _modelInfo->_shadowDisabled"
+            "!_shadowDisabled && !_modelInfo->_shadowDisabled"
           ]
         }
       ]
@@ -1812,5 +1812,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "72a721f4a9453983f3ea9ac55298be8340fea039385fe58dd1a2e2935e87b534"
+  "contract_digest": "07ba30084f289918090541cfbcb7c19276edbc396e11f23246af67ccc8806a41"
 }

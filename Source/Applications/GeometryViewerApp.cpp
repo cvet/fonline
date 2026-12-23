@@ -69,7 +69,7 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void GeometryViewerEntry([[maybe_unused]] void* data)
+static void GeometryViewerEntry()
 {
     FO_TRACE_ZONE(App);
 
@@ -143,29 +143,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        GeometryViewerEntry(nullptr);
-        GetApp()->SetMainLoopCallback(GeometryViewerEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(GeometryViewerEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            GeometryViewerEntry(nullptr);
+        if (!GetApp()->RunMainLoop(GeometryViewerEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            GeometryViewerEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Engine) {
             if (Data->Viewer) {

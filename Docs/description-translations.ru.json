@@ -5018,6 +5018,10 @@
           "source_sha256": "c34c57c8cc26087ba9e1feea0a485c80cf2270f31822756e6662cb5fcee36ddf",
           "translation": "Возвращает положительные границы рисования и просмотра ранее загруженного экземпляра 3D-существа, false при их недоступности и выбрасывает исключение без поддержки 3D."
         },
+        "/symbols/@id=script.method.client.Game.GetFrameRateCap/description": {
+          "source_sha256": "23811136afce136beab8b4cf711b4f163156f48e82ffe9d8e538adca640c81cc",
+          "translation": "Возвращает предел частоты кадров в кадрах в секунду или ноль, если предела нет; там, где кадры задаёт дисплей (iOS, Android, Web, VSync), предел — его частота обновления или ноль, если платформа её не сообщает."
+        },
         "/symbols/@id=script.method.client.Game.GetGamepadState/description": {
           "source_sha256": "e10955a907f45456fffb79a8a990933849d30ee872b528e45726d991b7140589",
           "translation": "Возвращает снимок состояния геймпада из активного backend ввода."
@@ -5305,6 +5309,10 @@
         "/symbols/@id=script.method.client.Game.SetForcedMousePos/description": {
           "source_sha256": "4c13e945168fdcb67194b2ae92bda924009a9a1bc968b3b024942f243f092b04",
           "translation": "Принудительно задаёт логическую позицию мыши клиента после каждого опроса ввода, не перемещая нативный курсор."
+        },
+        "/symbols/@id=script.method.client.Game.SetFrameRateCap/description": {
+          "source_sha256": "c740a79ad03f4b082726bb20b24ca6e2f83d9e45b594227d41a21fb062b7d5bb",
+          "translation": "Меняет действующий предел частоты кадров главного цикла приложения, не трогая стартовые настройки; ноль снимает предел, а там, где кадры задаёт дисплей, вызов ничего не меняет."
         },
         "/symbols/@id=script.method.client.Game.SetMouseGrab/description": {
           "source_sha256": "5f98d3a13e5019df589b032ced04e6cb3a50c8dcac4102b07be3c296caae4b33",

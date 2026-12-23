@@ -94,7 +94,7 @@ public:
     void AttachPlayer(ptr<Player> player);
     void DetachPlayer();
     void AttachToCritter(ptr<Critter> cr);
-    void DetachFromCritter();
+    void DetachFromCritter(bool publish = true);
     void MoveAttachedCritters();
     void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);

@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/exception-safety.html
 ---
 
 # Безопасность исключений и устойчивость инвариантов движка
-<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"4a827d42032e8dbf4e0e8bb375f527e10a9c51cd5ad766a51a05f20ac9daeac6"} -->
+<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"fb810ac5aa698f9befc6775f7f38e35728ce2b9ef66931376e0b2d0bf5cbe748"} -->
 Этот документ объясняет, как движок сохраняет согласованное состояние при
 исключениях. Главное требование: исключение посреди составного изменения
 состояния (создание, регистрация, уничтожение и инвалидирование сущности,
@@ -124,6 +124,8 @@ state у `std::future`, `std::promise` и `std::packaged_task`, `std::thread`,
 
 У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и продолжает следующим кадром только после `Application::EndFrame`, который требует отсутствия привязанного render target. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
 
+Исключение, которое покинуло обработчик клиентского сообщения, закрывает соединение ещё до `MainEntry`: обработчик мог остановиться посреди сообщения. Полученные значения свойств составляют исключение. `Net_OnProperty` к этому моменту прочитал всё сообщение и применяет значение с `report_callback_errors`, поэтому о сбое callback-а сообщается, а сеанс продолжается. См. [callback-и свойств](../../explanation/entity-and-property-model/index.md).
+
 `AbortScene` является `noexcept`, поскольку выполняется при раскрутке стека. Неотказное состояние сбрасывается напрямую, а освобождение backend идёт через `safe_call`: потеря контекста отрисовки регистрируется, но не заменяет исходное исключение. Обычные операции backend могут бросать. `EndScene` остаётся обычным вызовом: его проверки должны бросать до снятия `scope_fail`, а не из более позднего callback успешного выхода.
 
 ### Нельзя бросать значения вне `std::exception`
@@ -190,7 +192,7 @@ catch (...) {
 `DestroyLocation`, а также `EntityManager::DestroyInnerEntities` и внутренний
 цикл `DestroyCustomEntity`.
 
-Отсоединение сначала снимает связь на обоих концах, затем публикует состояния. `Critter::DetachFromCritter` уведомляет каждый конец только вне фазы уничтожения; `SendAndBroadcast_Attachments` сохраняет guard `NOT_DESTROYING`. Живой peer получает состояние без связи, а уничтожаемый конец удаляется обычным путём удаления сущности. `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` проверяет оба направления уничтожения, обычное отсоединение, native-отчёты и пакет attachments игроку, управляющему оставшимся существом.
+Отсоединение сначала снимает связь на обоих концах, затем публикует состояния. `Critter::DetachFromCritter` уведомляет каждый конец только вне фазы уничтожения; вызывающий код, передавший `publish = false`, обязан отправить это уведомление на любом пути выхода, как `MapManager::Transfer` делает через scope guard; `SendAndBroadcast_Attachments` сохраняет guard `NOT_DESTROYING`. Живой peer получает состояние без связи, а уничтожаемый конец удаляется обычным путём удаления сущности. `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` проверяет оба направления уничтожения, обычное отсоединение, native-отчёты и пакет attachments игроку, управляющему оставшимся существом.
 
 Клиентская финализация также очищает attachment IDs представления. Это кеш идентификаторов, а не владение существами; удаляемое представление не обязано получать последний attachment snapshot. `CritterView::OnDestroySelf` освобождает этот кеш вместе с владением инвентарём, а проверки destructor остаются включёнными. `ClientCritterFinalizationDropsAttachmentIds` закрепляет очистку без уничтожения оставшегося peer и без native-отчёта об исключении.
 

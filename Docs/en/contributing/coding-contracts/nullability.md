@@ -190,6 +190,11 @@ generated wrapper performs the required null check at the call boundary. Do not
 encode optional references as zero-valued fixed data or relax a metadata
 declaration to work around binding failures.
 
+A frame carries a handle slot as a zero-extended 64-bit address. Generated code
+reads and writes it only through `Native.ReadHandleSlot` and
+`Native.MakeHandleSlot`: a 32-bit process may own addresses above 2 GB, and a
+checked conversion to the signed `IntPtr` rejects them.
+
 ### Script-side: `asBC_RefCpyChk` on handle assignments
 
 The AngelScript compiler emits a new `asBC_RefCpyChk` bytecode (defined in [../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h](../../../../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h), handler in [../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp)) whenever the destination of a handle write is **non-nullable** (`T` without `?`) and the destination is **user-declared** (not a compiler-generated temporary). It is a drop-in REFCPY variant that raises a *Null assignment to non-nullable handle* exception when the source handle is null. Emission sites are `PerformAssignment` and `CompileInitializationWithAssignment` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp); `T?` declarations fall back to the original `asBC_REFCPY` and accept null silently.

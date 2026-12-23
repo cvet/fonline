@@ -41,7 +41,101 @@ Rebuild matching native components and rebake every managed role with ABI genera
 
 Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
 
-## Current - 2026-12-22
+## Current - 2026-12-23
+
+### Changed
+
+- `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
+- `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
+- The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.
+- `Game.GetFrameRateCap()` returns the refresh rate of the display where the display paces the frames: in iOS, Android and Web builds, and elsewhere while `Render.VSync` is on. It used to return the configured number, which had no effect there. Browsers do not report the rate, so Web builds return zero.
+
+### Removed
+
+- `Application::SetMainLoopCallback`. `RunMainLoop` registers the iOS animation callback itself.
+
+### Migration
+
+- An application with its own main loop calls `GetApp()->RunMainLoop(frame)` instead of keeping a `FrameBalancer` or calling `SetMainLoopCallback`, and returns from `main` when the call returns `false`. The frame function takes no parameters there and in `WebRelated::StartMainLoop`, which no longer accepts a data pointer. A project that saves the result of `Game.GetFrameRateCap()` as the choice of the player saves it only where the cap can be changed: in desktop builds without `Render.VSync`. Other projects need no migration. No script signature, save, network or package format changed.
+
+## 2026.1.254-dev - 2026-12-23
+
+### Added
+
+- The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.
+
+### Migration
+
+- No project migration is required. A reader of the health file must skip lines it does not know. No script signature, save, network or package format changed.
+
+## 2026.1.253-dev - 2026-12-23
+
+### Fixed
+
+- The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.
+
+### Added
+
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `report_callback_errors` flag, `false` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both values.
+
+### Migration
+
+- No project migration is required. Script assignments still receive the exception of their own callbacks. No script signature, save, network or package format changed.
+
+## 2026.1.252-dev - 2026-12-23
+
+### Fixed
+
+- The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
+- Data that arrived together with a closure or a socket error is delivered before the connection reports it.
+
+### Migration
+
+- No project migration is required. No script signature, save, network or package format changed.
+
+## 2026.1.251-dev - 2026-12-22
+
+### Fixed
+
+- `MapManager::Transfer` to another map or off the map announces travelling riders as detached only after their master has left the view. Riders used to be announced first, so every viewer dismounted them from a master that was still standing on the hex, and the rider was drawn on foot while the scene faded out.
+- `CritterHexView` keeps a rider in the seat of a master that is fading out of the map, unless the rider moves.
+
+### Added
+
+- `Critter::DetachFromCritter(publish)` can leave the announcement to its caller. `RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached` checks the order on the rider's client and on an observer.
+
+### Migration
+
+- No project migration is required. A transfer inside one map keeps its order. No script signature, save, network or package format changed.
+
+## 2026.1.250-dev - 2026-12-22
+
+### Fixed
+
+- Managed scripts of a 32-bit process accept native objects above 2 GB. A generated wrapper converted the 64-bit handle slot with a checked cast to the signed `IntPtr`, so an entity or a native reference allocated in the upper half of a large-address-aware x86 process failed with `OverflowException` in event adapters, script callbacks, method arguments and return values. Generated code now goes through `Native.ReadHandleSlot` and `Native.MakeHandleSlot`, which keep the address bits unsigned. The packed frame layout is the same on every pointer width.
+
+### Migration
+
+- Rebake Managed resources so that the generated API uses the new helpers. No script signature, save, network or package format changed.
+
+## 2026.1.249-dev - 2026-12-22
+
+### Added
+
+- `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
+- Script methods `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)` read and change the frame rate cap of the running desktop client or Mapper, so a project can offer the cap in its options without a restart. Zero removes the cap and a negative value is rejected. `Render.FixedFPS` stays the startup value.
+- `FrameBalancer::SetFixedFps` and `Application::GetFrameRateCap`/`SetFrameRateCap` carry the live cap in native code. A changed cap starts without the time debt of the previous one.
+
+### Changed
+
+- `WorkerPool` takes a due `Player` or `NotLoggedInPlayer` job ahead of older due world jobs, every other time. A woken player job becomes due at the moment of the wake, so in strict deadline order it waited behind every world job that was already late: on a busy server input could wait for more than a second while the workers were partly idle. The job after an overtaking one is always the oldest due job, so a flood of input cannot stop movement and time events.
+
+### Migration
+
+- No project migration is required. Jobs of one kind keep their order; code that relied on a player job running after older due jobs of another kind must synchronize through entity cover instead. No script signature, save, network or package format changed.
+- No project migration is required. An application with its own main loop passes `GetApp()->GetFrameRateCap()` to its balancer before each loop to follow the live cap. No save, network or package format changed.
+
+## 2026.1.248-dev - 2026-12-22
 
 ### Added
 

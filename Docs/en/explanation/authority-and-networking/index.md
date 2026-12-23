@@ -203,6 +203,8 @@ The public surface is transport-neutral:
 - `ReceiveData()`;
 - `Disconnect()`.
 
+One `ReceiveData()` call takes everything the transport holds. The socket transport reads until the socket is empty or a pass has collected 1 MiB: a browser yields one WebSocket message per read, so stopping at a partly filled buffer would tie the receive rate to the frame rate. Bytes that arrived before a closure or an error are returned first, and the next call reports the failure.
+
 Factory methods choose transport implementation:
 
 - `CreateInterthreadConnection()`
@@ -619,6 +621,8 @@ exercises server-initiated swaps and predicted echoes over the real connection.
 ## Off-map attachment delivery
 
 `AddCritter` and `CritterAttachments` both carry the attached flag, the master ID and the full list of attached IDs, in that order. The client sets `AttachMaster` before `IsAttached` so attachment callbacks can resolve the master when an already attached rider enters view. The master may enter view later. Map transfer temporarily detaches riders, sends initial world data and restores the links. The restored master's snapshot must then reach the receiving clients.
+
+When the transfer leaves the current map, `MapManager::Transfer` detaches the riders silently, removes the master from the view and only then announces the riders. A client therefore sees the master finishing before `IsAttached` drops and can tell a departing seat from a dismount: `CritterHexView` keeps the rider mounted on a fading master. If the transfer is interrupted after the detach, the announcement still goes out on exit, together with the master's own snapshot when it stayed in place. A transfer inside one map announces the detach at once.
 
 Local-map recipients follow critter visibility and spectators. Off the map, `Critter.SendAndBroadcast_Attachments` sends to the source's current `OffMapGroup`. Its own player receives one copy; the group path pins player handles and excludes that player and duplicates. The membership shared lock stays held through enqueue, ordering these snapshots before a member's removal and next map load.
 

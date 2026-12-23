@@ -186,7 +186,7 @@ class WebDebuggingDocumentationTests(unittest.TestCase):
             "FS.syncfs(false, function(err)",
             "abort('Unable to load persistent client data: ' + err)",
             "abort('Unable to save persistent client data: ' + err)",
-            "emscripten_set_main_loop_arg(entry, data, 0, 0)",
+            "emscripten_set_main_loop(entry, 0, 0)",
             'SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0")',
         ):
             self.assertIn(contract, web)
