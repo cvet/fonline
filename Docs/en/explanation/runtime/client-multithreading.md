@@ -38,10 +38,14 @@ Expect a few percent of a frame, not a multiple: scripts and GPU recording stay 
 
 | Scene | Frame time | Serial frame |
 |---|---|---|
-| Crowd | -5.5 % ± 1.2 | 4.3 ms |
-| Few moving characters | +0.8 % ± 1.3 | 2.8 ms |
+| Crowd | -5.1 % ± 1.5 | 4.4 ms |
+| Combat | -2.8 % ± 2.0 | 3.8 ms |
+| Full-screen interface | -2.5 % ± 2.7 | 4.6 ms |
+| Few moving characters | +1.0 % ± 1.7 | 2.8 ms |
 
-The larger effect is on stalls. Scrolling an unloaded world map made the longest frame 86 ms on average in serial mode and 39 ms in parallel mode, and the parallel client was better in all six pairs. These numbers qualify that project, revision and machine only; tests establish pose and geometry equality and the serial bypass. See [Measuring it](#measuring-it).
+Two identical modes compared the same way differed by up to 2 %, so only the crowd is clearly outside the error of the method. Two workers already give most of the gain, twelve are not better than eight, and a client pinned to two or four cores was not slower in parallel mode.
+
+The larger effect is on stalls. Scrolling an unloaded world map made the longest frame 92 ms on average in serial mode and 31 ms in parallel mode, and the parallel client was better in all six pairs. These numbers qualify that project, revision and machine only; tests establish pose and geometry equality and the serial bypass. See [Measuring it](#measuring-it).
 
 ## The execution contract
 
