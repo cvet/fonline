@@ -79,7 +79,7 @@ public final class Probe {
     result = subprocess.run(command, check=True, capture_output=True, text=True, encoding="utf-8")
     arguments = result.stdout.splitlines()
 
-    # ApplicationInit.cpp rejects this option in packaged builds, whose selected config is already embedded.
+    # ApplicationInit.cpp rejects this option in packaged builds, whose selected config is already embedded
     assert "--ApplySubConfig" not in arguments
     assert len(arguments) % 2 == 0
     expected = {

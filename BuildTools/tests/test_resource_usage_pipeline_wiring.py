@@ -132,7 +132,7 @@ def validation_profile_project(root: Path, role_arguments: list[str]) -> Path:
     assert source.count("project(FOnlineTest)") == 1
     source = source.replace("project(FOnlineTest)", "project(FOnlineTest LANGUAGES NONE)")
 
-    # Execute the real Init.cmake and SetOption; only unrelated compiler/library stages are inert.
+    # Execute the real Init.cmake and SetOption; only unrelated compiler/library stages are inert
     init = root / "Engine/BuildTools/Init.cmake"
     init.parent.mkdir(parents=True)
     init.write_text(
