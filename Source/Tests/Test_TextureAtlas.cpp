@@ -5,6 +5,8 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "Application.h"
+#include "Test_BakerHelpers.h"
 #include "TextureAtlas.h"
 
 FO_BEGIN_NAMESPACE
@@ -69,6 +71,43 @@ TEST_CASE("AtlasPlaceCopiesTileThePlaceAndItsPadding")
     CHECK(one_to_one[8].To == irect32 {9, 7, 1, 1});
 
     CHECK_THROWS(MakeAtlasPlaceCopies({1, 1}, {0, 6}, {}));
+}
+
+TEST_CASE("TextureAtlasManagerKeepsMeshAndParticleTexturesOnSeparatePages")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+
+    RenderTargetManager targets {GetApp()->MainWindow.GetRender(), [] { }};
+    TextureAtlasManager manager {&settings, &targets};
+    isize32 mesh_page_size {std::min(AppRender::MAX_ATLAS_WIDTH, 4096), std::min(AppRender::MAX_ATLAS_HEIGHT, 4096)};
+
+    // A quarter of the mesh page with its padding, so four of them fill the page exactly
+    isize32 quarter {mesh_page_size.width / 2 - ATLAS_SPRITES_PADDING * 2, mesh_page_size.height / 2 - ATLAS_SPRITES_PADDING * 2};
+    auto [mesh_page, mesh_slot, mesh_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+    ignore_unused(mesh_slot, mesh_pos);
+    CHECK(mesh_page->GetSize() == mesh_page_size);
+
+    // Particles leave the free space of the mesh page to other models
+    auto [particle_page, particle_slot, particle_pos] {manager.FindAtlasPlace(AtlasType::ParticleTextures, {256, 256})};
+    ignore_unused(particle_slot, particle_pos);
+    CHECK(particle_page != mesh_page);
+    CHECK(particle_page->GetSize() == isize32 {1024, 2048});
+
+    vector<unique_del_ptr<TextureAtlasLayout::Allocation>> slots {};
+
+    for (int32_t i {0}; i < 3; i++) {
+        auto [page, slot, pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+        ignore_unused(pos);
+        CHECK(page == mesh_page);
+        slots.emplace_back(std::move(slot));
+    }
+
+    auto [next_page, next_slot, next_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
+    ignore_unused(next_slot, next_pos);
+    CHECK(next_page != mesh_page);
+    CHECK(next_page->GetSize() == mesh_page_size);
 }
 
 TEST_CASE("TextureAtlasLayoutPacksOverlappingMaximalFreeRectangles")

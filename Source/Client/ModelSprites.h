@@ -19,6 +19,7 @@ class EngineMetadata;
 class ModelInstance;
 class ModelManager;
 class ModelSpriteFactory;
+struct ModelSpritePose;
 
 class ModelSpriteHitMask final
 {
@@ -125,7 +126,7 @@ private:
     void ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt);
     auto RenderShadowMask(ptr<ModelInstance> model, isize32 mask_size) -> ptr<RenderTarget>;
     void DrawBlurredShadow(ptr<const RenderTexture> mask, float32_t blur);
-    auto LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>;
+    auto LoadTexture(hstring path, AtlasType atlas_type) -> pair<nptr<RenderTexture>, frect32>;
     void DrawModelToAtlas(ptr<ModelSprite> model_spr);
 
     ptr<SpriteManager> _sprMngr;
@@ -134,7 +135,10 @@ private:
     ptr<EffectManager> _effectMngr;
     unique_ptr<ModelManager> _modelMngr;
     unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedMeshTextures {};
+    unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedParticleTextures {};
     vector<ptr<RenderTarget>> _rtIntermediate {};
+    unique_ptr<ModelSpritePose> _recentPose;
+    nptr<RenderTarget> _recentTarget {};
 };
 
 FO_END_NAMESPACE

@@ -14,6 +14,19 @@ FO_BEGIN_NAMESPACE
 
 constexpr int32_t MODEL_SPRITE_FRAME_SCALE {2};
 
+// Values of the Render.ModelQuality setting
+constexpr int32_t MODEL_QUALITY_FIXED {0};
+constexpr int32_t MODEL_QUALITY_AUTOMATIC {1};
+constexpr int32_t MODEL_QUALITY_MAXIMUM {2};
+constexpr int32_t MODEL_QUALITY_BALANCED {3};
+constexpr int32_t MODEL_QUALITY_PERFORMANCE {4};
+
+// Sprite levels from finest to coarsest: the close-up mesh, the ordinary mesh and its two reduced index streams
+constexpr int32_t MODEL_SPRITE_LEVEL_DETAIL {0};
+constexpr int32_t MODEL_SPRITE_LEVEL_FULL {1};
+constexpr int32_t MODEL_SPRITE_LEVEL_MEDIUM {2};
+constexpr int32_t MODEL_SPRITE_LEVEL_LOW {3};
+
 // Keep in sync with the default 3D_Skinned shadow pass
 constexpr float32_t SHADOW_CAMERA_ANGLE_COS {0.9010770213221f};
 constexpr float32_t SHADOW_CAMERA_ANGLE_SIN {0.4336590845875f};
@@ -34,6 +47,29 @@ constexpr int32_t MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION {AppRender::MIN_ATLAS
 constexpr int32_t MODEL_SPRITE_FRAME_ALIGNMENT {16};
 static_assert(MODEL_SPRITE_FRAME_ALIGNMENT % MODEL_SPRITE_FRAME_SCALE == 0, "Frame alignment must keep frames aligned to the frame scale");
 static_assert(MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION % MODEL_SPRITE_FRAME_ALIGNMENT == 0, "Portable logical frame cap must stay on the frame grid");
+
+struct ModelSpriteBudget
+{
+    int32_t Level {};
+    int32_t BaseLevel {}; // Level before the close-zoom discount; the frame-time thresholds follow it
+    float32_t FrameMs {16.0f};
+    float32_t PendingMs {};
+    int32_t PendingLevel {};
+    bool Initialized {};
+};
+
+struct ModelSpriteRotation
+{
+    size_t Offset {};
+    float64_t Credit {};
+};
+
+enum class ModelSpriteBatch : uint8_t
+{
+    Full,
+    Moving,
+    Background,
+};
 
 struct ModelSpriteLayout
 {
@@ -74,6 +110,12 @@ struct ModelShadowBlurKernel
     array<float32_t, 2> PairOffsets {}; // Mask texels from the centre to the fetch reading each pair
     array<float32_t, 3> Weights {}; // Centre, near pair and far pair; the centre plus both sides of each pair sum to one
 };
+
+// Modes whose close sprites reach the detail level, the only one that draws the separate close-up geometry
+auto UsesModelDetail(int32_t mode) noexcept -> bool;
+// cap_ms is the frame interval the application itself paces to, or zero when it is unknown
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, int32_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t;
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, ModelSpriteBatch policy) -> pair<size_t, size_t>;
 
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame = false, isize32 max_logical_frame = {}) -> optional<isize32>;
 auto CalculateModelSpriteFramePlacement(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, ipos32 current_pivot, float32_t guard_padding, isize32 minimum_size) -> optional<ModelSpriteFramePlacement>;

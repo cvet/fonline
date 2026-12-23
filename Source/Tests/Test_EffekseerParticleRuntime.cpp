@@ -3562,7 +3562,8 @@ TEST_CASE("NestedModelParticleUsesRootAtlasProjection", "[model-child-pose-parti
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
     auto model {manager.CreateModel(parent_path)};
     REQUIRE(model);
     ptr<ModelInstance> model_view {model};
@@ -3639,7 +3640,8 @@ TEST_CASE("LinkedChildNozzleFollowsParentJoint", "[model-child-pose-particles]")
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
     auto model {manager.CreateModel(parent_path)};
     REQUIRE(model);
     ptr<ModelInstance> model_view {model};
@@ -3709,7 +3711,8 @@ TEST_CASE("ModelPrewarmPlacesWorldParticlesAtTheirAttachmentBone", "[model-child
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     array<int32_t, MODEL_LAYERS_COUNT> layers {};
     layers[3] = 1;
@@ -3787,7 +3790,8 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     REQUIRE(effects.Effects.SkinnedModel->IsNeedModelAnimBuf());
 
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     hstring parent_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleMeshPath)};
     hstring child_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleChildMeshPath)};
@@ -4042,7 +4046,8 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     REQUIRE(effects.Effects.SkinnedModel->IsNeedModelAnimBuf());
 
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     hstring parent_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleMeshPath)};
     hstring child_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleChildMeshPath)};
