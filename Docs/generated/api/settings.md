@@ -638,6 +638,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-managedscript-interopprobeonstart-c624d75079"></a>
 - [`symbol-setting-common-managedscript-interopprobeonstart-c624d75079`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-interopprobeonstart-c624d75079)
 
+<a id="symbol-setting-common-managedscript-interpreteronly-29324b4307"></a>
+- [`symbol-setting-common-managedscript-interpreteronly-29324b4307`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-interpreteronly-29324b4307)
+
 <a id="symbol-setting-common-managedscript-msbuild-3f0ba2d551"></a>
 - [`symbol-setting-common-managedscript-msbuild-3f0ba2d551`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-msbuild-3f0ba2d551)
 

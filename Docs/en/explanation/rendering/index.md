@@ -661,6 +661,8 @@ Direct3D, and platform flags are selected by the platform branch in
 
 Use it for tests, headless flows, and validation that should not require a GPU. It still validates dimensions, buffer counts, render-target state, and texture region access, so it is useful for catching many API misuse errors.
 
+A render-target clear costs no work until the pixels matter: the texture keeps the clear color and fills its memory only before a partial update. Atlas pages are limited to 4096 pixels per side.
+
 Scissor origins may be negative, and a scissor may extend beyond the render target, as on the GPU backends. This supports partially offscreen GUI panels. Negative widths and heights remain invalid; texture read/write regions still require in-bounds coordinates. The `NullRenderer` scissor sections cover both contracts.
 
 ### OpenGL renderer
@@ -681,6 +683,12 @@ Important behaviors:
   the per-frame orphan in `Present()` — is packed into a contiguous region, uploaded with a
   single `glBufferSubData`, and bound per pass with `glBindBufferRange` (replaces up to ~8 tiny
   per-draw `glBufferData` re-specifications of per-effect UBOs);
+- **the Web build gives every draw a small uniform buffer of its own** from a pool that `Present()`
+  rewinds. A browser may copy a uniform buffer whole for each draw that follows its update (Chrome on
+  Windows does), so a shared megabyte buffer makes the GPU process the limit of the frame rate;
+- **the Web build queries GL errors once in 60 presents**, or on every one with `Render.RenderDebug`.
+  `getError` stalls the page until the browser has executed the frame, and GL keeps an error until it
+  is read, so the client still stops on it, at most 60 frames later;
 - **`SetRenderTarget` elides redundant re-selects** of the already-applied target (bind, viewport,
   aspect-fit and ortho recompute are skipped); the cache is invalidated on resize and on
   destruction of the cached texture, and mid-frame texture creation restores the *current*

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"72aa9655eaa2cad6c51b858a6a7562a0524afa9ec59bf0eef49ef9dabcf649fa"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"755fa3189fcb2e5e45fef0f2c9929ff4a47cb253a92c45e898eccbfdf0f0a9dd"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -705,6 +705,10 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 но всё равно проверяет dimensions, buffer counts, render-target state и доступ
 к texture regions, поэтому ловит многие нарушения API.
 
+Очистка render target ничего не стоит, пока пиксели не нужны: texture запоминает
+цвет очистки и заполняет память только перед частичным обновлением. Сторона
+страницы атласа ограничена 4096 пикселями.
+
 Начало scissor может иметь отрицательные координаты, а сама область — выходить
 за пределы render target, как на GPU backend. Это поддерживает частично скрытые
 за краем экрана панели GUI. Отрицательные ширина и высота остаются ошибкой;
@@ -722,6 +726,8 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 - загружает vertex/fragment shader через effect loader;
 - сообщает `IsRenderTargetFlipped() == true`;
 - укладывает требуемые shader uniform blocks в один bump-allocated UBO, zero-initializes отсутствующие blocks, делает один `glBufferSubData` и связывает ranges через `glBindBufferRange`;
+- в Web даёт каждому draw собственный маленький uniform buffer из пула, который `Present()` начинает заново. Браузер может копировать uniform buffer целиком для каждого draw после его обновления (так делает Chrome на Windows), и с общим буфером в мегабайты частоту кадров ограничивает GPU process;
+- в Web проверяет ошибки GL раз в 60 вызовов `Present()`, а с `Render.RenderDebug` — на каждом. `getError` останавливает страницу, пока браузер не выполнит кадр, а GL хранит ошибку до чтения, поэтому клиент по-прежнему останавливается на ней, самое большее на 60 кадров позже;
 - пропускает redundant `SetRenderTarget` для уже применённого target; cache invalidates при resize/destruction, а texture creation восстанавливает текущий framebuffer.
 
 OpenGL — основной путь WebAssembly/WebGL; изменения проверяются по

@@ -22452,6 +22452,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
       "compatibility": "The new reader accepts the original flag 0 layout. Old readers reject flag 1. Save files and network message layouts are unchanged relative to 2026.1.247-dev.",
       "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.976a81d3ccee308e",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     }
   ]
 }

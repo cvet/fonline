@@ -11,16 +11,17 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
     private static readonly object SchedulerGate = new object();
     private static readonly Queue<ScriptSynchronizationContext> ReadyContexts =
         new Queue<ScriptSynchronizationContext>();
-    private static readonly HashSet<ScriptSynchronizationContext> SynchronousContexts =
-        new HashSet<ScriptSynchronizationContext>();
-    private static bool Closed;
+    // Contexts of synchronous entries still running, linked through themselves: an entry adds and removes one every time
+    private static ScriptSynchronizationContext? FirstSynchronous;
+    private static int SynchronousCount;
+    private static volatile bool Closed;
 
     internal static long PendingWorkCount
     {
         get {
             lock (SchedulerGate)
             {
-                return Closed ? 0 : ReadyContexts.Count + SynchronousContexts.Count;
+                return Closed ? 0 : ReadyContexts.Count + SynchronousCount;
             }
         }
     }
@@ -30,6 +31,8 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
 
     private readonly SynchronizationContext? Previous;
     private readonly ScriptSynchronizationContext? SynchronousOwner;
+    private ScriptSynchronizationContext? PreviousSynchronous;
+    private ScriptSynchronizationContext? NextSynchronous;
     private bool Synchronous;
 
     private ScriptSynchronizationContext(bool synchronous)
@@ -37,14 +40,18 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
         Previous = Current;
         Synchronous = synchronous;
 
-        lock (SchedulerGate)
-        {
+        if (synchronous) {
+            lock (SchedulerGate)
+            {
+                ObjectDisposedException.ThrowIf(Closed, typeof(ScriptSynchronizationContext));
+                LinkSynchronous();
+            }
+        }
+        else {
             ObjectDisposedException.ThrowIf(Closed, typeof(ScriptSynchronizationContext));
 
-            if (synchronous) {
-                SynchronousContexts.Add(this);
-            }
-            else if (Previous is ScriptSynchronizationContext parent) {
+            // An owner only ever stops being synchronous, and every use of it checks that again under the gate
+            if (Previous is ScriptSynchronizationContext parent) {
                 SynchronousOwner = parent.GetSynchronousOwner();
             }
         }
@@ -108,7 +115,7 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
         if (Synchronous) {
             lock (SchedulerGate)
             {
-                SynchronousContexts.Remove(this);
+                UnlinkSynchronous();
                 Synchronous = false;
 
                 if (!Closed) {
@@ -197,12 +204,45 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
 
             ReadyContexts.Clear();
 
-            foreach (ScriptSynchronizationContext context in SynchronousContexts) {
+            for (ScriptSynchronizationContext? context = FirstSynchronous; context != null;
+                 context = context.NextSynchronous) {
                 context.Continuations?.Clear();
             }
 
             Monitor.PulseAll(SchedulerGate);
         }
+    }
+
+    // Callers hold SchedulerGate
+    private void LinkSynchronous()
+    {
+        NextSynchronous = FirstSynchronous;
+
+        if (FirstSynchronous != null) {
+            FirstSynchronous.PreviousSynchronous = this;
+        }
+
+        FirstSynchronous = this;
+        SynchronousCount++;
+    }
+
+    // Callers hold SchedulerGate
+    private void UnlinkSynchronous()
+    {
+        if (PreviousSynchronous != null) {
+            PreviousSynchronous.NextSynchronous = NextSynchronous;
+        }
+        else {
+            FirstSynchronous = NextSynchronous;
+        }
+
+        if (NextSynchronous != null) {
+            NextSynchronous.PreviousSynchronous = PreviousSynchronous;
+        }
+
+        PreviousSynchronous = null;
+        NextSynchronous = null;
+        SynchronousCount--;
     }
 
     // Callers hold SchedulerGate

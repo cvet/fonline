@@ -24,6 +24,7 @@ AngelScript.ExtraDirectCallBlockingAttributes =
 # ManagedScript
 ManagedScript.OverrunReportTime = 0
 ManagedScript.InteropProbeOnStart = False
+ManagedScript.InterpreterOnly = False
 ManagedScript.DeepTrackEntityWrappers = False
 ManagedScript.Assemblies = FOnline
 ManagedScript.ProjectName = FOnline
