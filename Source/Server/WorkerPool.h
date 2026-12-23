@@ -93,6 +93,9 @@ private:
         Job Body {};
     };
 
+    static auto IsInputJob(WorkerJobType type) noexcept -> bool;
+    static auto GetJobDeadline(nanotime now, timespan delay) -> nanotime;
+
     bool IsAnyJobReadyNow() const noexcept FO_TSA_REQUIRES(_mutex);
     bool IsBarrierIdle() const noexcept FO_TSA_REQUIRES(_mutex);
     nanotime GetSchedulingTime() const noexcept FO_TSA_REQUIRES(_mutex);

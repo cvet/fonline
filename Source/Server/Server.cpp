@@ -63,21 +63,6 @@ thread_local optional<SyncContext> ExternalLockSyncCtx {};
 thread_local nptr<ServerEngine> ExternalLockOwner {};
 thread_local bool ExternalLockQuiescenceCallback {};
 
-// The input waits here before any script starts, so script overrun reports never show this delay
-static void SyncPlayerInput(ptr<SyncContext> ctx, ptr<Player> player)
-{
-    timespan previous_lock_wait {ctx->GetLockWaitDuration()};
-
-    ctx->SyncEntity(player);
-
-    timespan lock_wait {ctx->GetLockWaitDuration() - previous_lock_wait};
-
-    if (lock_wait >= PLAYER_LOCK_WAIT_REPORT_TIME && !player->IsDestroyed()) {
-        auto connection {player->GetConnection()};
-        logging::write(logging::type::warning, "Player job lock wait: peer={}:{}, player={}, wait_ms={}", connection->GetHost(), connection->GetPort(), player->GetId(), lock_wait.milliseconds());
-    }
-}
-
 auto GetServerResources(GlobalSettings& settings) -> FileSystem
 {
     FileSystem resources {};
@@ -1076,7 +1061,7 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    SyncPlayerInput(RequireCurrentSyncContext(), not_logged_in_player);
+    SyncPlayerInput(not_logged_in_player);
 
     if (not_logged_in_player->IsDestroyed()) {
         return std::nullopt;
@@ -1131,7 +1116,7 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    SyncPlayerInput(RequireCurrentSyncContext(), player);
+    SyncPlayerInput(player);
 
     if (player->IsDestroyed()) {
         return std::nullopt;
@@ -2818,6 +2803,21 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
 
     OnPlayerConnected(not_logged_in_player);
     return not_logged_in_player;
+}
+
+void ServerEngine::SyncPlayerInput(ptr<Player> player)
+{
+    auto ctx {RequireCurrentSyncContext()};
+    timespan previous_lock_wait {ctx->GetLockWaitDuration()};
+
+    ctx->SyncEntity(player);
+
+    timespan lock_wait {ctx->GetLockWaitDuration() - previous_lock_wait};
+
+    if (lock_wait >= PLAYER_LOCK_WAIT_REPORT_TIME && !player->IsDestroyed()) {
+        auto connection {player->GetConnection()};
+        logging::write(logging::type::warning, "Player job lock wait: peer={}:{}, player={}, wait_ms={}", connection->GetHost(), connection->GetPort(), player->GetId(), lock_wait.milliseconds());
+    }
 }
 
 void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection)

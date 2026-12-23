@@ -7,9 +7,6 @@
 
 FO_BEGIN_NAMESPACE
 
-static auto WorkerJobDeadline(nanotime now, timespan delay) -> nanotime;
-static auto IsInputJob(WorkerJobType type) noexcept -> bool;
-
 WorkerPool::WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused) :
     _name {name},
     _shutdownFlag {shutdown_flag},
@@ -75,7 +72,7 @@ void WorkerPool::Submit(timespan delay, Job job)
         }
 
         nanotime scheduling_time {GetSchedulingTime()};
-        auto fire_time {WorkerJobDeadline(std::move(scheduling_time), delay)};
+        auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
         EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job));
     }
 
@@ -105,13 +102,13 @@ void WorkerPool::Submit(JobKey key, timespan delay, Job job)
 
         if (_runningKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
-            auto fire_time {WorkerJobDeadline(std::move(scheduling_time), delay)};
+            auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
             _pendingRerun[key] = ScheduledJob {std::move(fire_time), key, std::move(job)};
             _cancelOnFinish.erase(key);
         }
         else if (!_queuedKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
-            auto fire_time {WorkerJobDeadline(std::move(scheduling_time), delay)};
+            auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
             EnqueueJob(std::move(fire_time), key, std::move(job));
             _queuedKeys.insert(key);
             needs_notify = true;
@@ -379,13 +376,13 @@ void WorkerPool::ReleaseHeldJobTypes()
     for (size_t i {0}; i < _jobs.size(); i++) {
         const auto& job {_jobs[i]};
         timespan delay {IsJobHeld(job.Key) ? held_for : timespan::zero};
-        nanotime fire_time {WorkerJobDeadline(job.FireTime, std::move(delay))};
+        nanotime fire_time {GetJobDeadline(job.FireTime, std::move(delay))};
         order.push_back({i, std::move(fire_time)});
     }
 
     for (const auto& [key, job] : _pendingRerun) {
         if (IsJobHeld(key)) {
-            (void)WorkerJobDeadline(job.FireTime, held_for);
+            (void)GetJobDeadline(job.FireTime, held_for);
         }
     }
 
@@ -500,6 +497,23 @@ void WorkerPool::EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept
     }
 
     _jobs.emplace_back(std::move(entry));
+}
+
+auto WorkerPool::IsInputJob(WorkerJobType type) noexcept -> bool
+{
+    return type == WorkerJobType::Player || type == WorkerJobType::NotLoggedInPlayer;
+}
+
+auto WorkerPool::GetJobDeadline(nanotime now, timespan delay) -> nanotime
+{
+    int64_t value {now.nanoseconds()};
+    int64_t offset {delay.nanoseconds()};
+
+    if ((offset > 0 && value > std::numeric_limits<int64_t>::max() - offset) || (offset < 0 && value < std::numeric_limits<int64_t>::min() - offset)) {
+        throw EntitySyncException("Worker job deadline is outside the clock range", now, delay);
+    }
+
+    return now + delay;
 }
 
 auto WorkerPool::IsAnyJobReadyNow() const noexcept -> bool
@@ -671,7 +685,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                     timespan reschedule_delay {wake_requested ? timespan::zero : next_delay.value()};
                     try {
                         nanotime scheduling_time {GetJobSchedulingTime(job.Key)};
-                        auto fire_time {WorkerJobDeadline(std::move(scheduling_time), reschedule_delay)};
+                        auto fire_time {GetJobDeadline(std::move(scheduling_time), reschedule_delay)};
                         EnqueueJob(std::move(fire_time), job.Key, std::move(job.Body));
                         body_rescheduled = true;
                         _queuedKeys.insert(job.Key);
@@ -685,7 +699,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
             else if (next_delay.has_value()) {
                 try {
                     nanotime scheduling_time {GetSchedulingTime()};
-                    auto fire_time {WorkerJobDeadline(std::move(scheduling_time), next_delay.value())};
+                    auto fire_time {GetJobDeadline(std::move(scheduling_time), next_delay.value())};
                     EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job.Body));
                     body_rescheduled = true;
                     need_wake = true;
@@ -735,23 +749,6 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
 
         _idleSignal.notify_all();
     }
-}
-
-static auto IsInputJob(WorkerJobType type) noexcept -> bool
-{
-    return type == WorkerJobType::Player || type == WorkerJobType::NotLoggedInPlayer;
-}
-
-static auto WorkerJobDeadline(nanotime now, timespan delay) -> nanotime
-{
-    int64_t value {now.nanoseconds()};
-    int64_t offset {delay.nanoseconds()};
-
-    if ((offset > 0 && value > std::numeric_limits<int64_t>::max() - offset) || (offset < 0 && value < std::numeric_limits<int64_t>::min() - offset)) {
-        throw EntitySyncException("Worker job deadline is outside the clock range", now, delay);
-    }
-
-    return now + delay;
 }
 
 FO_END_NAMESPACE
