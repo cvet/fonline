@@ -17,11 +17,12 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Added
 
 - Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
-- `Render.ModelAtlasTextures` lets a project load a list of model textures together when the model sprite factory starts. The first mesh texture page then defaults to 2048 × 2048. An empty list keeps the existing on-demand allocation.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
 
 ### Changed
 
 - Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
 - Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
 - Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
 
@@ -31,9 +32,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Projects that bake configuration profiles must add `Render.ModelAtlasTextures =` to the main `.fomain` to keep on-demand loading. Without the key, the config baker reports `Uninitialized server setting Render.ModelAtlasTextures` and `Uninitialized client setting Render.ModelAtlasTextures` and stops. A previous baker logs `Unknown setting` for the new key and omits it from client profiles.
-- To preload textures, list unique, nonempty resource paths in `Render.ModelAtlasTextures` and include the images in the client resources. A missing image, an empty or repeated entry, or a list that needs a second page stops factory initialization.
-- Initialize `Render.ModelQuality = 0` and `Render.ModelSpriteShadows = True` in the main profile for fixed rendering. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
 - With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
 
 ## 2026.1.247-dev - 2026-12-22

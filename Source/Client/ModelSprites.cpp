@@ -308,26 +308,11 @@ ModelSpriteFactory::ModelSpriteFactory(ptr<SpriteManager> spr_mngr, ptr<Resource
     _effectMngr {effect_mngr},
     _modelMngr {safe_alloc::make_unique<ModelManager>(
         settings, res_mngr->GetResources(), engine_metadata, effect_mngr, &spr_mngr->GetRender(), game_time, anim_name_resolver, //
-        [this, engine_metadata](string_view path) mutable FO_DEFERRED { return LoadTexture(engine_metadata->Hashes.to_hashed_string(path)); }, //
+        [this, engine_metadata](string_view path) mutable FO_DEFERRED { return LoadTexture(engine_metadata->Hashes.to_hashed_string(path), AtlasType::MeshTextures); }, //
+        [this, engine_metadata](string_view path) mutable FO_DEFERRED { return LoadTexture(engine_metadata->Hashes.to_hashed_string(path), AtlasType::ParticleTextures); }, //
         [spr_mngr]() mutable FO_DEFERRED { return spr_mngr->IsDrawWireframe(); })},
     _recentPose {safe_alloc::make_unique<ModelSpritePose>()}
 {
-    // Keep the ordinary sprite handles alive so subsequent model loads reuse the same placements
-    nptr<RenderTexture> page {};
-
-    for (const string& path : settings->Render.ModelAtlasTextures) {
-        FO_VERIFY_AND_THROW(!path.empty(), "Empty model atlas texture path");
-        hstring name {engine_metadata->Hashes.to_hashed_string(path)};
-        FO_VERIFY_AND_THROW(!_loadedMeshTextures.contains(name), "Duplicate model atlas texture", path);
-
-        auto sprite {_resMngr->LoadSpriteAsQuad(name, AtlasType::MeshTextures)};
-        FO_VERIFY_AND_THROW(sprite, "Missing model atlas texture", path);
-        auto texture {sprite->GetAtlas()->GetTexture()};
-        FO_VERIFY_AND_THROW(!page || page == texture, "Model atlas textures do not fit on one page", path);
-
-        page = texture;
-        _loadedMeshTextures.emplace(name, std::move(sprite));
-    }
 }
 
 ModelSpriteFactory::~ModelSpriteFactory() = default;
@@ -472,24 +457,25 @@ void ModelSpriteFactory::DrawBlurredShadow(ptr<const RenderTexture> mask, float3
     _sprMngr->DrawTexture(mask, false, nullptr, nullptr, effect);
 }
 
-auto ModelSpriteFactory::LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>
+auto ModelSpriteFactory::LoadTexture(hstring path, AtlasType atlas_type) -> pair<nptr<RenderTexture>, frect32>
 {
     FO_TRACE_ZONE(Model);
 
+    auto& loaded_textures {atlas_type == AtlasType::ParticleTextures ? _loadedParticleTextures : _loadedMeshTextures};
     auto result {pair<nptr<RenderTexture>, frect32>()};
 
-    if (auto it {_loadedMeshTextures.find(path)}; it == _loadedMeshTextures.end()) {
+    if (auto it {loaded_textures.find(path)}; it == loaded_textures.end()) {
         // Model UVs address the complete source bitmap; this callback cannot carry a cropped frame's SourceOffset
-        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, AtlasType::MeshTextures)};
+        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, atlas_type)};
 
         if (atlas_spr) {
-            _loadedMeshTextures[path] = atlas_spr;
+            loaded_textures[path] = atlas_spr;
             result = {atlas_spr->GetAtlas()->GetTexture(), atlas_spr->GetAtlasRect()};
         }
         else {
             break_into_debugger();
             logging::write(logging::type::warning, "Texture '{}' not found", path);
-            _loadedMeshTextures[path] = nullptr;
+            loaded_textures[path] = nullptr;
         }
     }
     else if (auto& atlas_spr {it->second}) {
@@ -577,7 +563,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
             DrawBlurredShadow(rt_shadow_mask->GetTexture(), shadow_blur);
         }
 
-        model_spr->GetModel()->DrawSpriteFrame(rt_shadow_mask || !_settings->Render.ModelSpriteShadows ? ModelSpritePasses::Body : ModelSpritePasses::All);
+        model_spr->GetModel()->DrawSpriteFrame(rt_shadow_mask ? ModelSpritePasses::Body : ModelSpritePasses::All);
         _sprMngr->GetRtMngr().PopRenderTarget();
         pop_model_rt_on_fail.release();
 

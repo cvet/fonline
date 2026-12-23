@@ -1966,7 +1966,7 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
 
 auto ModelInstance::IsSpriteShadowEnabled() const noexcept -> bool
 {
-    return !_shadowDisabled && !_modelInfo->_shadowDisabled && _modelMngr->_settings->Render.ModelSpriteShadows;
+    return !_shadowDisabled && !_modelInfo->_shadowDisabled && !_modelMngr->_settings->Render.ModelDisableShadows;
 }
 
 auto ModelInstance::HasParticlesInTree() const noexcept -> bool
@@ -2795,7 +2795,7 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
         return false;
     }
 
-    bool disabled {_shadowDisabled || _modelInfo->_shadowDisabled};
+    bool disabled {!IsSpriteShadowEnabled()};
     const auto& textures {_combinedMeshes[0]->Textures};
 
     if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && //
@@ -2853,7 +2853,7 @@ void ModelInstance::DrawSpriteFrame(ModelSpritePasses passes)
     // Draw the pose established by the preceding PoseSpriteFrame into the currently bound sprite render target
     if (_actualCombinedMeshesCount != 0) {
         for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
-            DrawCombinedMesh(_combinedMeshes[i], _shadowDisabled || _modelInfo->_shadowDisabled, passes);
+            DrawCombinedMesh(_combinedMeshes[i], !IsSpriteShadowEnabled(), passes);
         }
     }
 

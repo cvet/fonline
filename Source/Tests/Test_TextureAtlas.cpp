@@ -73,41 +73,41 @@ TEST_CASE("AtlasPlaceCopiesTileThePlaceAndItsPadding")
     CHECK_THROWS(MakeAtlasPlaceCopies({1, 1}, {0, 6}, {}));
 }
 
-TEST_CASE("TextureAtlasManagerWidensOnlyTheFirstConfiguredMeshPage")
+TEST_CASE("TextureAtlasManagerKeepsMeshAndParticleTexturesOnSeparatePages")
 {
     GlobalSettings settings {false};
     settings.SetupDefaultSettings();
     settings.ApplyAutoSettings({});
-    REQUIRE(settings.Render.ModelAtlasTextures.empty());
-
-    bool configured {GENERATE(false, true)};
-
-    if (configured) {
-        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, vector<string> {"Models/Body.png"});
-    }
 
     RenderTargetManager targets {GetApp()->MainWindow.GetRender(), [] { }};
     TextureAtlasManager manager {&settings, &targets};
-    auto [other, other_slot, other_pos] {manager.FindAtlasPlace(AtlasType::OneImage, {8, 8})};
-    ignore_unused(other_slot, other_pos);
-    CHECK(other->GetSize() == isize32 {10, 10});
+    isize32 mesh_page_size {std::min(AppRender::MAX_ATLAS_WIDTH, 4096), std::min(AppRender::MAX_ATLAS_HEIGHT, 4096)};
 
-    // Two padded half-pages fill the wider mesh page exactly. A live unrelated page must not consume its reservation
-    constexpr isize32 strip {1022, 2046};
-    auto [first, first_slot, first_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, strip)};
-    auto [second, second_slot, second_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, strip)};
-    CHECK(first->GetSize() == isize32 {configured ? 2048 : 1024, 2048});
-    CHECK(first_slot->GetSize() == isize32 {1024, 2048});
-    CHECK(second_slot->GetSize() == first_slot->GetSize());
-    CHECK(first_pos == ipos32 {1, 1});
-    CHECK(second_pos == ipos32 {configured ? 1025 : 1, 1});
-    CHECK((first == second) == configured);
+    // A quarter of the mesh page with its padding, so four of them fill the page exactly
+    isize32 quarter {mesh_page_size.width / 2 - ATLAS_SPRITES_PADDING * 2, mesh_page_size.height / 2 - ATLAS_SPRITES_PADDING * 2};
+    auto [mesh_page, mesh_slot, mesh_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+    ignore_unused(mesh_slot, mesh_pos);
+    CHECK(mesh_page->GetSize() == mesh_page_size);
 
-    auto [next, next_slot, next_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, {256, 256})};
+    // Particles leave the free space of the mesh page to other models
+    auto [particle_page, particle_slot, particle_pos] {manager.FindAtlasPlace(AtlasType::ParticleTextures, {256, 256})};
+    ignore_unused(particle_slot, particle_pos);
+    CHECK(particle_page != mesh_page);
+    CHECK(particle_page->GetSize() == isize32 {1024, 2048});
+
+    vector<unique_del_ptr<TextureAtlasLayout::Allocation>> slots {};
+
+    for (int32_t i {0}; i < 3; i++) {
+        auto [page, slot, pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+        ignore_unused(pos);
+        CHECK(page == mesh_page);
+        slots.emplace_back(std::move(slot));
+    }
+
+    auto [next_page, next_slot, next_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
     ignore_unused(next_slot, next_pos);
-    CHECK(next != first);
-    CHECK(next != second);
-    CHECK(next->GetSize() == isize32 {1024, 2048});
+    CHECK(next_page != mesh_page);
+    CHECK(next_page->GetSize() == mesh_page_size);
 }
 
 TEST_CASE("TextureAtlasLayoutPacksOverlappingMaximalFreeRectangles")

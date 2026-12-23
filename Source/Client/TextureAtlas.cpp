@@ -490,13 +490,15 @@ auto TextureAtlasManager::CreateAtlas(AtlasType atlas_type, isize32 request_size
         result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, 2048);
         result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, 8192);
         break;
-    case AtlasType::MeshTextures: {
-        bool first_page {!_settings->Render.ModelAtlasTextures.empty() && std::ranges::none_of(_allAtlases, [](const auto& atlas) { return atlas->GetType() == AtlasType::MeshTextures; })};
-        int32_t page_width {first_page ? 2048 : 1024};
-        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(page_width, request_size.width));
+    case AtlasType::MeshTextures:
+        // Parts of one character draw together only from one page
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(4096, request_size.width));
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(4096, request_size.height));
+        break;
+    case AtlasType::ParticleTextures:
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(1024, request_size.width));
         result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(2048, request_size.height));
         break;
-    }
     case AtlasType::OneImage:
         result_size = request_size;
         break;
@@ -628,6 +630,9 @@ void TextureAtlasManager::DumpAtlases(string_view writable_root) const
             break;
         case AtlasType::MeshTextures:
             atlas_type_name = "MeshTextures";
+            break;
+        case AtlasType::ParticleTextures:
+            atlas_type_name = "ParticleTextures";
             break;
         }
 

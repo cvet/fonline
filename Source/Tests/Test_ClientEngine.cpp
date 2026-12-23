@@ -1248,7 +1248,7 @@ TEST_CASE("ParticleSpriteInitialSimulationUsesSceneSpace", "[particles][effeksee
 #endif
 
 #if (FO_ENABLE_3D)
-TEST_CASE("ClientEngineReusesConfiguredModelAtlasTexturesAndLoadsOthersOnDemand")
+TEST_CASE("ClientEngineLoadsModelTexturesOntoTheMeshPage")
 {
     constexpr string_view model_path {"Models/Atlas.fo3d"};
     constexpr string_view mesh_path {"Models/Atlas.fbx"};
@@ -1260,22 +1260,6 @@ TEST_CASE("ClientEngineReusesConfiguredModelAtlasTexturesAndLoadsOthersOnDemand"
     resources.emplace_back("ModelAnimationInfo.foinfo", MakeUnitTestModelAnimationInfo(model_path));
 
     auto settings {MakeClientTestSettings()};
-    REQUIRE(settings.Render.ModelAtlasTextures.empty());
-    bool configured {GENERATE(false, true)};
-
-    if (configured) {
-        vector<string> paths {};
-        auto small {BakerTests::MakeMinimalBakedSprite(256, 256)};
-
-        for (int32_t i {0}; i < 39; i++) {
-            paths.emplace_back(strex("Models/Part{}.png", i).str());
-            resources.emplace_back(paths.back(), small);
-        }
-
-        paths.emplace_back("Models/Large.png");
-        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, std::move(paths));
-    }
-
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -1283,64 +1267,25 @@ TEST_CASE("ClientEngineReusesConfiguredModelAtlasTexturesAndLoadsOthersOnDemand"
     auto [atlas, probe, pos] {client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
     ignore_unused(pos);
     REQUIRE(probe->GetSize() == isize32 {3, 3});
-    REQUIRE(atlas->GetSize() == isize32 {configured ? 2048 : 1024, 2048});
     constexpr size_t probe_area {3 * 3};
     constexpr size_t large_area {514 * 514};
-    constexpr size_t configured_area {39 * 258 * 258 + large_area};
-    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + (configured ? configured_area : 0));
+    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area);
 
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
     REQUIRE(factory);
-    auto model {factory->GetModelMngr()->CreateModel(model_path)};
-    REQUIRE(model);
-    model->StartMeshGeneration();
 
-    auto texture {model->GetMeshTexture(0, 0)};
-    REQUIRE(texture);
-    CHECK(texture->MainTex == atlas->GetTexture());
-    CHECK(is_float_equal(texture->AtlasOffsetData.width, configured ? 0.25f : 0.5f));
-    CHECK(is_float_equal(texture->AtlasOffsetData.height, 0.25f));
-    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + (configured ? configured_area : large_area));
-}
+    // The second model reuses the placement of the first one
+    for (int32_t i {0}; i < 2; i++) {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        REQUIRE(model);
+        model->StartMeshGeneration();
 
-TEST_CASE("ClientEngineRejectsInvalidModelAtlasTexturesAtStartup")
-{
-    auto settings {MakeClientTestSettings()};
-    vector<pair<string, vector<uint8_t>>> resources {};
-    auto initialize {[&](vector<string> paths) {
-        BakerTests::OverrideSetting(settings.Render.ModelAtlasTextures, std::move(paths));
-        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
-        client->Shutdown();
-    }};
-
-    SECTION("EmptyPath")
-    {
-        REQUIRE_THROWS_MATCHES(initialize({""}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Empty model atlas texture path")));
-    }
-
-    SECTION("MissingResource")
-    {
-        REQUIRE_THROWS_MATCHES(initialize({"Models/Absent.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Missing model atlas texture")));
-    }
-
-    SECTION("DuplicatePath")
-    {
-        resources.emplace_back("Models/Body.png", BakerTests::MakeMinimalBakedSprite());
-        REQUIRE_THROWS_MATCHES(initialize({"Models/Body.png", "Models/Body.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Duplicate model atlas texture")));
-    }
-
-    SECTION("ImageMustHaveOneFrame")
-    {
-        resources.emplace_back("Models/Cycle.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 1, 1, 200));
-        REQUIRE_THROWS_MATCHES(initialize({"Models/Cycle.fofrm"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Image resource must contain exactly one frame")));
-    }
-
-    SECTION("PaddingForcesASecondPage")
-    {
-        // The first padded strip spans the whole width. Their padded heights add up to 2049 pixels
-        resources.emplace_back("Models/Wide.png", BakerTests::MakeMinimalBakedSprite(2046, 1));
-        resources.emplace_back("Models/Tall.png", BakerTests::MakeMinimalBakedSprite(1, 2044));
-        REQUIRE_THROWS_MATCHES(initialize({"Models/Wide.png", "Models/Tall.png"}), VerificationException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("Model atlas textures do not fit on one page")));
+        auto texture {model->GetMeshTexture(0, 0)};
+        REQUIRE(texture);
+        CHECK(texture->MainTex == atlas->GetTexture());
+        CHECK(is_float_equal(texture->AtlasOffsetData.width, 512.0f / numeric_cast<float32_t>(atlas->GetSize().width)));
+        CHECK(is_float_equal(texture->AtlasOffsetData.height, 512.0f / numeric_cast<float32_t>(atlas->GetSize().height)));
+        CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + large_area);
     }
 }
 
@@ -1900,7 +1845,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
 
     // The project-wide switch reserves nothing for the shadow either, blur margin included
     {
-        BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
+        BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
         auto client {MakeClientEngine(settings, MakeClientTestResources(model_resources))};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -1916,7 +1861,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
         CHECK(disabled_bounds->Pivot == shadowless_bounds->Pivot);
     }
 
-    BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, true);
+    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, false);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -3712,7 +3657,7 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
 
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
-    BakerTests::OverrideSetting(settings.Render.ModelSpriteShadows, false);
+    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
     RecordingModelEffect effect {};
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};

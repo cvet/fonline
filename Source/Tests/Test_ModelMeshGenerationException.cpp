@@ -388,7 +388,8 @@ TEST_CASE("ModelMeshGenerationSharesOnlyExactPoseBindingsWithinDrawLimits", "[mo
     GraphProbeRender render {&client->SprMngr.GetRender()};
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
-    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, [](string_view) -> pair<nptr<RenderTexture>, frect32> { return {}; }, [] { return false; }};
+    auto load_texture {[](string_view) -> pair<nptr<RenderTexture>, frect32> { return {}; }};
+    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel("Models/RuntimeInstance.fo3d")};
     REQUIRE(model);
     array<int32_t, MODEL_LAYERS_COUNT> layers {};
@@ -436,7 +437,8 @@ TEST_CASE("ModelMeshGenerationKeepsAnIntactAttachmentBackCulledAcrossSevers", "[
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto page {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, [&page](string_view) -> pair<nptr<RenderTexture>, frect32> { return {page.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }, [] { return false; }};
+    auto load_texture {[&page](string_view) -> pair<nptr<RenderTexture>, frect32> { return {page.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}}; }};
+    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel("Models/RuntimeInstance.fo3d")};
     REQUIRE(model);
 
@@ -501,22 +503,21 @@ TEST_CASE("ModelMeshGenerationFailureDiscardsPartialDrawsAndAllowsRetry", "[mode
     bool resource_available {false};
     int32_t texture_requests {0};
     string requested_path {};
-    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client,
-        [&](string_view path) -> pair<nptr<RenderTexture>, frect32> {
-            if (path == "Models/Body.png") {
-                return {texture.as_nptr(), frect32 {0.0f, 0.0f, 0.5f, 0.5f}};
-            }
+    auto load_texture {[&](string_view path) -> pair<nptr<RenderTexture>, frect32> {
+        if (path == "Models/Body.png") {
+            return {texture.as_nptr(), frect32 {0.0f, 0.0f, 0.5f, 0.5f}};
+        }
 
-            texture_requests++;
-            requested_path = string {path};
+        texture_requests++;
+        requested_path = string {path};
 
-            if (!resource_available) {
-                return {};
-            }
+        if (!resource_available) {
+            return {};
+        }
 
-            return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}};
-        },
-        [] { return false; }};
+        return {texture.as_nptr(), frect32 {0.0f, 0.0f, 1.0f, 1.0f}};
+    }};
+    ModelManager manager {&settings, &client->Resources, client, &effects, &render, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel(model_path)};
     REQUIRE(model);
     array<int32_t, MODEL_LAYERS_COUNT> layers {};

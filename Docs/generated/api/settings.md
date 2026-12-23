@@ -878,8 +878,8 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-mapmaxelevation-0032b0ef25"></a>
 - [`symbol-setting-common-render-mapmaxelevation-0032b0ef25`](../../en/reference/script-api/settings.md#symbol-setting-common-render-mapmaxelevation-0032b0ef25)
 
-<a id="symbol-setting-common-render-modelatlastextures-d71cc03690"></a>
-- [`symbol-setting-common-render-modelatlastextures-d71cc03690`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelatlastextures-d71cc03690)
+<a id="symbol-setting-common-render-modeldisableshadows-6f37de32cd"></a>
+- [`symbol-setting-common-render-modeldisableshadows-6f37de32cd`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modeldisableshadows-6f37de32cd)
 
 <a id="symbol-setting-common-render-modellayerproperties-c35dab9210"></a>
 - [`symbol-setting-common-render-modellayerproperties-c35dab9210`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modellayerproperties-c35dab9210)
@@ -898,9 +898,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18"></a>
 - [`symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18)
-
-<a id="symbol-setting-common-render-modelspriteshadows-ec7b8dbb47"></a>
-- [`symbol-setting-common-render-modelspriteshadows-ec7b8dbb47`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspriteshadows-ec7b8dbb47)
 
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)

@@ -417,7 +417,7 @@ Earlier descriptions are rejected; other model/image schemas are unchanged.
 
 ### Map character quality
 
-The main profile must initialize `Render.ModelQuality` and `Render.ModelSpriteShadows`. Set the latter to `False` to skip projected shadows in atlas sprites together with the frame space reserved for them. These settings leave direct scene drawing alone.
+The main profile must initialize `Render.ModelQuality` and `Render.ModelDisableShadows`. Keep the latter at `False` in ordinary profiles. For debugging and performance measurements set it to `True` to skip projected shadows in atlas sprites together with the frame space reserved for them. These settings leave direct scene drawing alone.
 
 | ModelQuality | Map sprites |
 | --- | --- |
@@ -479,20 +479,9 @@ Effect Effects/SkinnedArmor.fofx
 
 Effect paths are global baked-resource paths loaded for model usage. `Parent` and `Parent_<mesh>` copy the parent's current effect using the same attached-child rules as textures.
 
-Projects that use the config baker must initialize `Render.ModelAtlasTextures`
-in the main `.fomain`. Set `Render.ModelAtlasTextures =` to keep on-demand
-loading. The baker omits this empty list from the output profiles.
-
-To keep frequently combined textures on the same atlas page, set
-`Render.ModelAtlasTextures = Models/Body.png` followed by
-`Render.ModelAtlasTextures += Models/Coat.png` in the same section. This is
-equivalent to listing the two paths on one line separated by a space. Use
-the actual baked resource paths and include both images in the client
-package. The model sprite factory loads them in list order before
-other mesh textures. Empty or duplicate entries, missing images and placement
-on more than one page prevent initialization. Allow for a one-pixel border on
-each side. See [atlas geometry](../../explanation/rendering/index.md)
-for page sizes and allocation.
+Model textures load on demand onto shared 4096 × 4096 atlas pages. Each one takes its
+own size plus a one-pixel border on each side. See
+[atlas geometry](../../explanation/rendering/index.md) for page sizes and allocation.
 
 Meshes can share a draw only when the effect, face culling mode and set of
 occupied texture slots match. In each occupied slot the textures must use

@@ -461,9 +461,8 @@ custom effects can reuse the previous scratch image. Frame time, model, textures
 projection, light, shadow state, quality, ground and every world matrix must
 match after posing. This leaves events and hit masks local to each actor.
 
-`Render.ModelSpriteShadows = False` omits both shadow passes and the frame margin
-they need. Medium and low
-quality keep the projected silhouette without the blur. At higher quality
+`Render.ModelDisableShadows = True` omits both shadow passes and the frame margin
+they need. Medium and low quality keep the projected silhouette without the blur. At higher quality
 the projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
 sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
 sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
@@ -583,19 +582,18 @@ into the atlas is one batch of nine quads built by `MakeAtlasPlaceCopies`: the s
 then its edge texels replicated into the border. A border left to an earlier occupant
 of the place shows through a magnified sprite as a fringe or a line.
 
-Mesh texture pages normally start at 1024 × 2048. A nonempty
-`Render.ModelAtlasTextures` list raises the starting width of the first
-`AtlasType::MeshTextures` page to 2048. Subsequent pages still start at
-1024 × 2048. Pages can grow to fit a padded image within backend limits.
-A 1024-wide texture needs 1026 pixels including its border.
+Model textures share `AtlasType::MeshTextures` pages of 4096 × 4096, so the parts of
+one character and even different models can draw from one page. Particle textures use
+their own `AtlasType::ParticleTextures` pages of 1024 × 2048, including the textures of
+particles attached to a model. The backend texture limit caps both sizes. A device limited
+to 2048 spreads model textures over several pages, which adds draw calls and keeps the
+picture. Within that limit a page starts larger when a padded image needs it: a 1024-wide
+particle texture takes 1026 pixels including its border.
 
-`ModelSpriteFactory` loads the listed resources in order through
-`LoadSpriteAsQuad` and keeps their sprite handles in the ordinary mesh texture
-cache. Later requests reuse the same placements. Other textures can still
-occupy free rectangles on that page. Factory initialization fails if a path
-is empty, repeated or unavailable, or if the textures land on different pages.
-An empty list preserves on-demand loading. See the [model material guide](../../how-to/content/model-format.md)
-for configuration and the other conditions that affect batching.
+`ModelSpriteFactory` loads a texture through `LoadSpriteAsQuad` with the first model that
+uses it and keeps the sprite handle, so later models reuse the same placement. See the
+[model material guide](../../how-to/content/model-format.md) for the other conditions that
+affect batching.
 
 Font sheets, model material textures, particle texture maps, and Spine
 attachment textures are rectangular image consumers, not drawable polygon
