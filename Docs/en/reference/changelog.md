@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-23
 
+### Added
+
+- The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.
+
+### Migration
+
+- No project migration is required. A reader of the health file must skip lines it does not know. No script signature, save, network or package format changed.
+
+## 2026.1.253-dev - 2026-12-23
+
 ### Fixed
 
 - The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.

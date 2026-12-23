@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2aef1643d9a5316862ef032f823436714062800e6da91ad062d2bb518c33bc35"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1dd9e64334fcf92986daf976df73ea187d0f20fe99f500db29a00f50e636930a"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-23
+
+### Добавлено
+
+- Сервер пишет `Player job lock wait`, когда ввод игрока ждёт блокировку своего игрока 200 мс или дольше, а файл здоровья показывает потоки пула, выполняемые и просроченные задания и самое долгое опоздание. По ним спор за блокировку отличают от нехватки рабочих потоков.
+
+### Миграция
+
+- Миграция проекта не требуется. Программа, которая читает файл здоровья, должна пропускать незнакомые строки. Сигнатуры скриптов, сохранения, сеть и формат пакетов не менялись.
+
+## 2026.1.253-dev - 2026-12-23
 
 ### Исправлено
 

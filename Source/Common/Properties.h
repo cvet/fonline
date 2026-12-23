@@ -370,8 +370,7 @@ public:
     void VerifyRestoredPropertyData(ptr<const Property> prop, size_t data_size) const;
     void SetRawData(ptr<const Property> prop, span<const uint8_t> raw_data) noexcept;
 
-    // Applies a value received over the network even when it equals the stored one; script writes go through
-    // SetValue instead, which ignores an unchanged value so no setter, persistence or client sync runs for it.
+    // Applies a value received over the network even when it equals the stored one, unlike SetValue of the script writes.
     // Data that does not fit the property is refused with an exception in both callback fault modes
     void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, PropertyCallbackFaults callback_faults = PropertyCallbackFaults::Propagate);
     void SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value);

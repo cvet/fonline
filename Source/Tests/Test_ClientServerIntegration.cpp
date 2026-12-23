@@ -2125,6 +2125,95 @@ TEST_CASE("ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails", "[network
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ServerReportsPlayerInputWaitingForALock", "[network][server][locks]")
+{
+    struct Probe
+    {
+        std::atomic_int Reports {};
+        std::atomic_bool LoggedIn {};
+    };
+
+    auto probe {safe_alloc::make_shared<Probe>()};
+    logging::set_callback("player-lock-wait", [probe](logging::type, string_view message, nptr<const stack_trace::catched_data>) mutable {
+        if (message.find("Player job lock wait:") != string_view::npos) {
+            probe->Reports.fetch_add(1);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("player-lock-wait", {}); })};
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { client->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestLogin"),
+            [&server, probe](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                server->LoginPlayerToTempSession(player);
+                probe->LoggedIn.store(true);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server, 1));
+    client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
+
+    auto pump_until {[&client](auto&& condition) {
+        for (int32_t i {0}; i < 2000 && !condition(); i++) {
+            client->MainLoop();
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+
+        return condition();
+    }};
+
+    REQUIRE(pump_until([&]() { return probe->LoggedIn.load(); }));
+    auto players {server->EntityMngr.GetPlayers()};
+    REQUIRE(players.size() == 1);
+
+    // A short hold is ordinary contention and stays out of the log
+    for (int32_t hold_ms : {50, 500}) {
+        CHECK(probe->Reports.load() == 0);
+
+        ScopedSyncContext holder {};
+        holder.Sync(players.front());
+
+        auto player_lock {players.front()->GetEntityLock()};
+        REQUIRE(player_lock);
+        REQUIRE(pump_until([&]() { return player_lock->WaiterCount() != 0; }));
+
+        std::this_thread::sleep_for(std::chrono::milliseconds {hold_ms});
+    }
+
+    REQUIRE(pump_until([&]() { return probe->Reports.load() != 0; }));
+    CHECK(probe->Reports.load() == 1);
+    CHECK(client->IsConnected());
+
+    client->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "[network][map][attachments]")
 {
     uint16_t port {IntegrationTestPort.fetch_add(1)};
