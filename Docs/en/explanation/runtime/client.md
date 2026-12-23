@@ -290,6 +290,16 @@ Only direct raw-model instances remain outside Ozz and build parent-ordered
 world matrices through the validation helpers owned by
 `ModelAnimation`.
 
+Use `Game.DrawMountedCritter3d(...)` to preview a model with a rider. Supply the
+same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
+then a seat declared by the base model, a rider model, its state, action and
+layers. The rider follows the seat and its IK targets. Both models share one
+rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
+includes the seated rider above the idle silhouette of the base model.
+World nameplates retain their usual anchor. Repeated calls reuse the
+rider until the model or seat changes. A plain draw on the same instance
+clears the rider. An empty model name for the rider or a missing seat is an error.
+
 The client script pair `Game.DrawCritter3d(...)` and
 `Game.GetDrawCritter3dBounds(...)` supports reusable GUI layout around a model
 sprite. After drawing an instance, the bounds query returns two rectangles
@@ -303,10 +313,11 @@ without duplicating 3D projection rules or depending on the current atlas crop.
 The former custom pose evaluator and shared mutable matrix-output table have
 been removed. Baked model meshes now begin with the mandatory `LFMODMSH`
 schema-1 header and contain only the recursive hierarchy/bind/drawable mesh
-payload. The client consumes it exactly and rejects headerless, mismatched,
-truncated, or trailing data; no serialized TRS tail and no legacy mesh fallback
-remain. Runtime clip identity, duration, joint presence, and sampling come
-exclusively from the baked Ozz rig.
+payload, with an optional tail of reduced index streams under flag `1`. The
+client consumes it exactly and rejects headerless, mismatched, truncated, or
+trailing data; no serialized TRS tail and no legacy mesh fallback remain.
+Runtime clip identity, duration, joint presence, and sampling come exclusively
+from the baked Ozz rig.
 
 The nested LF archive hash detects accidental corruption but is not an
 authentication mechanism. Ozz deserialization assumes the baked resource pack
@@ -504,10 +515,11 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
   to the root model's idle-only view; otherwise a turn animation temporarily
   moves the name and flying-text anchor for equipped critters.
 
-  The model is rendered into a reusable 2x scratch target for the automatic
-  frame. Per-animation prediction is united with the baked AABBs of selected
-  geometry links; runtime projects envelope corners instead of skinning
-  combined-mesh vertices for sizing. If live particle bounds require a larger scratch frame,
+  The model is rendered into a reusable scratch target for the automatic frame,
+  at 1x, 2x or 4x scale by character quality. Per-animation prediction is united
+  with the baked AABBs of selected geometry links; runtime projects envelope corners
+  instead of skinning combined-mesh vertices for sizing. If live particle bounds
+  require a larger scratch frame,
   the factory merges the current and required placements as signed root-relative
   intervals before expanding and rerendering. This absorbs adjacent pixel-rounded
   pivot alternation and allows a tight frame to sit wholly on one side of the

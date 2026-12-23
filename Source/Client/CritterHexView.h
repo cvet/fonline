@@ -51,6 +51,7 @@ public:
     [[nodiscard]] auto IsMounted() const noexcept -> bool { return !!_mountMaster; }
     [[nodiscard]] auto GetMountMaster() const noexcept -> ident_t { return _mountMaster; }
     [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
+    [[nodiscard]] auto GetMountedCritters() const noexcept -> const_span<ident_t> { return _mountedCritters; }
 #endif
     [[nodiscard]] auto GetNameTextPos(ipos32& pos) const -> bool;
 

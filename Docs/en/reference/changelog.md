@@ -27,10 +27,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Reading a property that is a list of `string` or `any`, or a dictionary of fixed-size values or lists, enters scripts once instead of once per key and element. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
 - An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
 - `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
-- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, the browser build reads its clock without 64-bit conversions, and a model recomputes the joints of an animation track only when the track changes its animation. Vector map drawing and animated critters take less processor time in the browser.
+- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
 - The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
 - The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
-- An immediate camera jump to a hex lands where a smooth scroll to that hex ends and replaces an unfinished one. The view used to keep the part of a hex left by the earlier scroll and could stop up to two hexes away.
 
 ### Fixed
 
@@ -43,6 +42,63 @@ Rebuild matching native components and rebake every managed role with ABI genera
 Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
 
 ## Current - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
+
+## 2026.1.247-dev - 2026-12-22
+
+### Changed
+
+- `BuildTools/cmake/RunTestExecutable.cmake` reads a positive `FO_TEST_SHARD_COUNT` environment variable and runs that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with a `<target>-<config>-shard<index>.log`; every shard must exit with 0 and print a Catch2 summary. Without the variable the runner behaves as before.
+- CI: the thread-sanitizer leg of `validate.yml` runs the unit tests in four such shards and drops `memory_limit_mb` from `TSAN_OPTIONS`. With the limit set to 10 GB the single unit-test process still grew to 14.9 GB of the hosted runner's 15.7 GB, so the limit did not bound it and the runner was lost again; each shard now starts a fresh process, and no test is dropped.
+- The client map takes every whole `Hex.ScrollFixedDt` step a frame covers, up to ten, instead of one step per frame. Below 100 FPS manual scrolling, automatic scrolling and zoom used to run slower than their configured speeds: at 60 FPS they reached 60% of them, at 25 FPS a quarter. Steps of automatic scrolling and zoom compound, so one long frame eases exactly as far as the same time split into short ones. A non-positive `Hex.ScrollFixedDt` is now an error.
+
+### Fixed
+
+- `Map.MoveScreenToHex` puts the visual center of the hex in the middle of the view at every speed, window size and zoom. The view origin used to be rounded to a whole hex and the half-hex bias was missing, so the view stopped up to two hexes away, at a distance that depended on the window size.
+- Zero-speed `Map.MoveScreenToHex` (`MapView::InstantScrollTo`) no longer keeps the previous offset inside a hex, and an unfinished automatic scroll no longer moves the view after the jump. An extra scroll offset, such as a screen shake, is still preserved for its owner to remove.
+- `MapView::ScrollToHex` adds the critter `HexOffset` instead of subtracting it, so the view stops at the critter rather than on the opposite side of its hex. The unused `MapView::GetCenterRawHex` is removed.
+- Two new comments in `MapView.cpp` and `Rendering-OpenGL.cpp` drop the final period of their concluding sentence, so `check_native_source_layout.py --comments` and its baseline test pass again.
+
+### Migration
+
+- A project that wants sharded unit-test runs sets `FO_TEST_SHARD_COUNT` in the environment of the `RunUnitTests` build.
+- Scroll and zoom speeds tuned on a client that runs below 100 FPS now feel faster, because the configured values apply in full. Lower `Hex.ScrollSpeed`, `Hex.ZoomSpeed` or the speeds passed from scripts if the old pace was intended. No script signature, save, network or package format changed.
+
+## 2026.1.246-dev - 2026-12-22
+
+### Added
+
+- `Game.DrawMountedCritter3d` draws a model and a rider on a named seat in a single preview. Each has its own animation and equipment layers. Drawing the same instance with `Game.DrawCritter3d` removes the rider.
+
+### Fixed
+
+- A long pause could make an endless Effekseer emitter draw thousands of missed births together and exceed its sprite budget. After a gap longer than the one-second prewarm interval, these emitters now advance by one prewarm interval in frame steps.
+
+### Migration
+
+- Regenerate the script bindings and rebuild the client, mapper and particle tools. Existing effects, attachments, seeds, saved data and network messages need no conversion. Finite effects still advance by the full frame duration. The elapsed time exposed by the particle facade still includes the whole pause.
+
+## 2026.1.245-dev - 2026-12-22
 
 ### Fixed
 

@@ -8,6 +8,7 @@
 #include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
+#include "ModelInstance.h"
 #include "ResourceDefaults.h"
 #include "SpriteGeometry.h"
 
@@ -829,16 +830,116 @@ void MapView::Process()
     // Scroll and zoom
     {
         timespan fixed_dt {timespan(std::chrono::milliseconds(_engine->Settings->Hex.ScrollFixedDt))};
-        _scrollDtAccum += _engine->GameTime.GetFrameDeltaTime();
+        FO_VERIFY_AND_THROW(fixed_dt > timespan::zero, "Map scroll step is not positive", fixed_dt);
+        _scrollDtAccum = std::min(_scrollDtAccum + _engine->GameTime.GetFrameDeltaTime(), timespan(fixed_dt.value() * 10));
 
+        // A frame longer than one step takes every whole step it covers, so the camera speed does not depend on the frame rate
         if (_scrollDtAccum >= fixed_dt) {
-            _scrollDtAccum = std::min(_scrollDtAccum, timespan(fixed_dt.value() * 10));
-            _scrollDtAccum -= fixed_dt;
-            ProcessZoom(fixed_dt);
-            ProcessScroll(fixed_dt);
+            int32_t steps {numeric_cast<int32_t>(_scrollDtAccum.value() / fixed_dt.value())};
+            _scrollDtAccum -= timespan(fixed_dt.value() * steps);
+            ProcessZoom(fixed_dt, steps);
+            ProcessScroll(fixed_dt, steps);
+        }
+    }
+
+#if FO_ENABLE_3D
+    if (_engine->Settings->Render.ModelQuality != MODEL_QUALITY_FIXED) {
+        ScheduleCritterSprites();
+    }
+#endif
+}
+
+#if FO_ENABLE_3D
+void MapView::ScheduleCritterSprites()
+{
+    FO_TRACE_ZONE(Model);
+
+    irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
+    ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
+    // Focused, acting, moving, idle, then acting, moving and idle off screen
+    array<vector<ptr<ModelInstance>>, 7> groups {};
+    int32_t visible {};
+
+    for (auto& cr : _critters) {
+        auto model {cr->GetModel()};
+
+        if (!model || cr->IsMounted()) {
+            continue;
+        }
+
+        bool focused {cr->GetIsChosen()};
+        bool acting {cr->IsAnimPlaying()};
+
+        // Riders are drawn and animated inside this sprite, so it serves the most demanding critter aboard
+        for (ident_t rider_id : cr->GetMountedCritters()) {
+            if (auto rider {GetCritter(rider_id)}) {
+                focused = focused || rider->GetIsChosen();
+                acting = acting || rider->IsAnimPlaying();
+            }
+        }
+
+        bool on_screen {cr->IsMapSpriteVisible() && _engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area).has_value()};
+
+        if (on_screen) {
+            irect32 rect {cr->GetMapSprite()->GetViewRect()};
+            bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
+            focused = focused || hovered;
+            visible++;
+        }
+
+        if (focused) {
+            groups[0].emplace_back(model);
+        }
+        else if (acting) {
+            groups[on_screen ? 1 : 4].emplace_back(model);
+        }
+        else if (cr->IsMoving()) {
+            groups[on_screen ? 2 : 5].emplace_back(model);
+        }
+        else {
+            groups[on_screen ? 3 : 6].emplace_back(model);
+        }
+    }
+
+    const auto& render {_engine->Settings->Render};
+    float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
+#if FO_WEB || FO_IOS || FO_ANDROID
+    float32_t cap_ms {};
+#else
+    // Only the desktop loop paces itself to FixedFPS, and only without vertical sync
+    float32_t cap_ms {!render.VSync && render.FixedFPS > 0 ? 1000.0f / numeric_cast<float32_t>(render.FixedFPS) : 0.0f};
+#endif
+    int32_t mode {render.ModelQuality};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
+
+    constexpr array<int32_t, 4> rates {60, 30, 20, 12};
+    int32_t rate {rates[numeric_cast<size_t>(level)]};
+    // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
+    int32_t active_level {std::min(level, MODEL_SPRITE_LEVEL_MEDIUM)};
+    int32_t active_rate {std::max(rate, 24)};
+    array<int32_t, 7> levels {mode == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
+    // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
+    array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
+    array<ModelSpriteBatch, 7> policies {};
+
+    if (level >= MODEL_SPRITE_LEVEL_MEDIUM) {
+        policies[3] = ModelSpriteBatch::Background;
+    }
+    if (mode == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
+        policies[2] = ModelSpriteBatch::Moving;
+        policies[5] = ModelSpriteBatch::Moving;
+    }
+
+    for (size_t group {0}; group < groups.size(); group++) {
+        auto& models {groups[group]};
+        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, policies[group])};
+
+        for (size_t i {0}; i < models.size(); i++) {
+            models[(first + i) % models.size()]->ScheduleSprite(levels[group], i < count);
         }
     }
 }
+#endif
 
 auto MapView::GetViewSize() const -> isize32
 {
@@ -2774,11 +2875,15 @@ auto MapView::GetScreenRawHex() const -> ipos32
     return _screenRawHex;
 }
 
-auto MapView::GetCenterRawHex() const -> ipos32
+auto MapView::GetScrollToHexCenter(mpos hex, ipos32 hex_offset) const -> fpos32
 {
-    ipos32 lt_pos {GeometryHelper::GetHexPos(_screenRawHex)};
-    ipos32 center_offset {ipos32(iround<int32_t>(_viewSize.width) / 2, iround<int32_t>(_viewSize.height) / 2)};
-    return GeometryHelper::GetHexPosCoord(lt_pos + center_offset);
+    // Critters and items stand on the hex visual center, half a hex away from its draw origin
+    constexpr ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+    ipos32 center_offset {iround<int32_t>(_viewSize.width) / 2, iround<int32_t>(_viewSize.height) / 2};
+    ipos32 view_pos {GeometryHelper::GetHexPos(hex) + hex_center + hex_offset - center_offset};
+
+    // The extra offset is not a part of the camera position and stays for its owner to remove
+    return fpos32(view_pos - GeometryHelper::GetHexPos(_screenRawHex)) - _scrollOffset + _extraScrollOffset;
 }
 
 auto MapView::ConvertToScreenRawHex(ipos32 center_raw_hex) const -> ipos32
@@ -3065,7 +3170,7 @@ void MapView::DrawSpritesWithFog(const irect32& draw_area)
         }
     }};
 
-    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites.
+    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites
     _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
 
@@ -3409,7 +3514,14 @@ void MapView::DrawViewAreaMask(const irect32& draw_area)
     _engine->SprMngr.DrawPoints(points, RenderPrimitiveType::TriangleStrip, &draw_area, effect);
 }
 
-void MapView::ProcessScroll(timespan elapsed)
+// Each step covers a share of the way that is still left, so several steps in one frame compound instead of adding up
+static auto GetEasedShare(int32_t speed, timespan step_dt, int32_t steps) -> float32_t
+{
+    float32_t step_share {std::clamp(numeric_cast<float32_t>(speed) / 10.0f * step_dt.to_sec<float32_t>(), 0.0f, 1.0f)};
+    return 1.0f - std::pow(1.0f - step_share, numeric_cast<float32_t>(steps));
+}
+
+void MapView::ProcessScroll(timespan step_dt, int32_t steps)
 {
     bool is_manual_scrolling {IsManualScrolling()};
 
@@ -3420,9 +3532,9 @@ void MapView::ProcessScroll(timespan elapsed)
     fpos32 scroll {};
 
     if (_autoScrollActive) {
-        float32_t scroll_step {numeric_cast<float32_t>(_autoScrollSpeed) / 10.0f * elapsed.to_sec<float32_t>()};
-        scroll.x = lerp(0.0f, _autoScrollOffset.x, scroll_step);
-        scroll.y = lerp(0.0f, _autoScrollOffset.y, scroll_step);
+        float32_t scroll_share {GetEasedShare(_autoScrollSpeed, step_dt, steps)};
+        scroll.x = lerp(0.0f, _autoScrollOffset.x, scroll_share);
+        scroll.y = lerp(0.0f, _autoScrollOffset.y, scroll_share);
 
         _autoScrollOffset -= scroll;
 
@@ -3455,7 +3567,7 @@ void MapView::ProcessScroll(timespan elapsed)
         }
 
         float32_t zoom {GetSpritesZoom()};
-        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * elapsed.to_sec<float32_t>()};
+        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * step_dt.to_sec<float32_t>() * numeric_cast<float32_t>(steps)};
         scroll.x *= scroll_step;
         scroll.y *= scroll_step;
     }
@@ -3473,7 +3585,7 @@ void MapView::ChangeZoom(float32_t new_zoom, fpos32 anchor)
     SetSpritesZoomTarget(new_zoom);
 }
 
-void MapView::ProcessZoom(timespan elapsed)
+void MapView::ProcessZoom(timespan step_dt, int32_t steps)
 {
     if (!_engine->Settings->View.MapZoomEnabled) {
         return;
@@ -3499,10 +3611,9 @@ void MapView::ProcessZoom(timespan elapsed)
     }
 
     if (init_zoom >= min_zoom && init_zoom <= max_zoom) {
-        int32_t zoom_speed {_engine->Settings->Hex.ZoomSpeed};
         constexpr float32_t zoom_stop_bias {0.001f};
 
-        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, elapsed.to_sec<float32_t>() * numeric_cast<float32_t>(zoom_speed) / 10.0f)};
+        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, GetEasedShare(_engine->Settings->Hex.ZoomSpeed, step_dt, steps))};
 
         if (std::abs(new_zoom - clamped_target_zoom) < zoom_stop_bias) {
             new_zoom = clamped_target_zoom;
@@ -3645,9 +3756,8 @@ void MapView::InstantScroll(fpos32 scroll)
 
 void MapView::ScrollToHex(mpos hex, ipos16 hex_offset, int32_t speed, bool can_stop)
 {
-    ipos32 hex_pos {GeometryHelper::GetHexOffset(GetCenterRawHex(), ipos32(hex))};
     _autoScrollActive = false;
-    ApplyScrollOffset(hex_pos - ipos32(hex_offset) - GetScrollOffset().round<int32_t>(), speed, can_stop);
+    ApplyScrollOffset(GetScrollToHexCenter(hex, ipos32(hex_offset)).round<int32_t>(), speed, can_stop);
 }
 
 void MapView::ApplyScrollOffset(ipos32 offset, int32_t speed, bool can_stop)
@@ -4473,10 +4583,8 @@ void MapView::InstantScrollTo(mpos center_hex)
 {
     FO_VERIFY_AND_THROW(!_viewField.empty(), "Client map view-field is empty while scrolling to a center hex", GetId(), center_hex, _mapSize, _wVisible, _hVisible);
 
-    // The jump replaces an unfinished smooth scroll and lands exactly where a smooth one to this hex ends
-    ipos32 offset_to_new_pos {GeometryHelper::GetHexOffset(GetCenterRawHex(), ipos32(center_hex))};
     _autoScrollActive = false;
-    InstantScroll(fpos32(offset_to_new_pos) - _scrollOffset);
+    InstantScroll(GetScrollToHexCenter(center_hex, {}));
 }
 
 void MapView::RebuildMap()

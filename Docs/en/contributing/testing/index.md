@@ -204,7 +204,7 @@ scoped to artifacts the test can prove it owns.
 
 Tests that provoke asynchronous exception reporting must capture the expected report and await it before restoring global callbacks or changing log sinks. `NetworkServerAsioRearmsAcceptAfterCallbackException` verifies both accept rearming and its nonfatal report: the detached reporter can outlive listener shutdown.
 
-With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path.
+With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path. A positive `FO_TEST_SHARD_COUNT` environment variable splits the run into that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with its own `<ProjectDevName>_UnitTests-<config>-shard<index>.log`; every shard must pass and print a summary, so a runtime whose memory only grows over the process lifetime starts fresh for each shard without dropping a test.
 
 For broad validation scenarios, the BuildTools validators can run selected scenarios:
 
@@ -248,9 +248,10 @@ ASan/MSan/UBSan/TSan are blocking legs. Every minute each leg prints a `[heartbe
 the runner's memory and disk use and the newest line of the unit-test log. A hosted runner that
 dies under memory or disk pressure reports only `The runner has received a shutdown signal` and
 discards the file log, so these lines show the last resource state and how far the tests got, with the
-largest process and its resident memory. The single unit-test process grows close to the hosted
-runner's whole memory under TSan, so that leg sets `memory_limit_mb` in `TSAN_OPTIONS`: past the
-limit the runtime flushes its shadow memory instead of letting the runner die; no check is dropped. The `unit-tests-san-memory` validator prepares
+largest process and its resident memory. Under TSan a single unit-test process grows past the hosted
+runner's whole memory, and `memory_limit_mb` in `TSAN_OPTIONS` does not bound it, so that leg sets
+`FO_TEST_SHARD_COUNT=4`: the run is split into Catch2 shards that each start a fresh process, and no
+check is dropped. The `unit-tests-san-memory` validator prepares
 `Workspace/msan-libcxx` by building LLVM's `libc++`, `libc++abi`, and `libunwind`
 with MSan instrumentation, then configures `San_Memory` with `FO_MSAN_LIBCXX_ROOT`.
 The runtime build applies a narrow libunwind ignorelist so C++ exception and

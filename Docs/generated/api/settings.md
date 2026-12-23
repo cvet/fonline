@@ -881,11 +881,17 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-mapmaxelevation-0032b0ef25"></a>
 - [`symbol-setting-common-render-mapmaxelevation-0032b0ef25`](../../en/reference/script-api/settings.md#symbol-setting-common-render-mapmaxelevation-0032b0ef25)
 
+<a id="symbol-setting-common-render-modeldisableshadows-6f37de32cd"></a>
+- [`symbol-setting-common-render-modeldisableshadows-6f37de32cd`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modeldisableshadows-6f37de32cd)
+
 <a id="symbol-setting-common-render-modellayerproperties-c35dab9210"></a>
 - [`symbol-setting-common-render-modellayerproperties-c35dab9210`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modellayerproperties-c35dab9210)
 
 <a id="symbol-setting-common-render-modelprojfactor-09f40882dc"></a>
 - [`symbol-setting-common-render-modelprojfactor-09f40882dc`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelprojfactor-09f40882dc)
+
+<a id="symbol-setting-common-render-modelquality-d1e258f071"></a>
+- [`symbol-setting-common-render-modelquality-d1e258f071`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelquality-d1e258f071)
 
 <a id="symbol-setting-common-render-modelshadowblur-dd576c0cf0"></a>
 - [`symbol-setting-common-render-modelshadowblur-dd576c0cf0`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelshadowblur-dd576c0cf0)

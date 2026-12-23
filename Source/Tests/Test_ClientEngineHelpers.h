@@ -1955,7 +1955,10 @@ BoundsMaxZ = 1 1 1 1
                                            animation.Joints.emplace_back(std::move(limb_joint));
                                        }
 
+                                       // Baked bounds belong to a clip, so a description that needs two envelopes binds the second name
                                        if (path == mesh_path) {
+                                           asset.Animations.emplace_back(animation);
+                                           animation.Name = "Second";
                                            asset.Animations.emplace_back(std::move(animation));
                                        }
 

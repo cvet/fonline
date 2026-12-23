@@ -4866,6 +4866,10 @@
           "source_sha256": "a2b2ab184fdc44647dd58154cf2b0994a8cee2a6aae4fc5b0d41648ff669dd72",
           "translation": "Рисует кешированный экземпляр 3D-существа, используя слои и необязательные значения позиции x, y, вращений, масштаба, скорости, нормализованного времени и границ отсечения; без поддержки 3D выбрасывает исключение."
         },
+        "/symbols/@id=script.method.client.Game.DrawMountedCritter3d/description": {
+          "source_sha256": "63413eaf378f3acc49d84f00a85063895c6ccc5adc6be606305b5a728d700a05",
+          "translation": "Рисует трёхмерную модель с седоком на указанном месте. Седок принимает собственную позу. Размещение и расчёт границ совпадают с DrawCritter3d."
+        },
         "/symbols/@id=script.method.client.Game.DrawPrimitive/description": {
           "source_sha256": "22c504aa02e04180717d503825f6e337b165544ffab105660d7ad23f1c657d70",
           "translation": "Во время RenderIface рисует точки примитива, декодированные из полных троек x, y и упакованного цвета; пустые данные игнорируются, а неполные значения в конце отбрасываются."
@@ -7514,6 +7518,10 @@
           "source_sha256": "e202e3c1f74890405d8bd48a9dbd80751b8a28b283a1caea92018cce9182809a",
           "translation": "Возвращает, видит ли существо этого существа; для себя — true"
         },
+        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
+          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
+          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
+        },
         "/symbols/@id=script.method.server.Critter.MakeControllable/description": {
           "source_sha256": "5481a3e2f42b378c12209bfa1c5b08340aae4bc7e2b120d8b4e24a84d008a40c",
           "translation": "Помечает или снимает пометку управляемости существа игроком, отвязывая игрока при отключении"
@@ -7593,10 +7601,6 @@
         "/symbols/@id=script.method.server.Critter.TransferToMap%23dc3840f5d203dd4b/description": {
           "source_sha256": "de72385516e35cf6449c3401e8b030bd069d0d876777f59f239a836650000565",
           "translation": "Переносит существо с заданным направлением точно на указанный гекс или с поиском места в радиусе двух; для другой карты нужна покрытая location этой карты"
-        },
-        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
-          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
-          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
         },
         "/symbols/@id=script.method.server.Critter.TransferToOffMapGroup/description": {
           "source_sha256": "70da1da22db5b307d78298360316166f2732633fc50e97c9d7ba12d32b37516b",
@@ -10598,13 +10602,13 @@
           "source_sha256": "f6c416bd17d29f1a813c4eae79e270cccb6d9f9030937919e9fc15f3cb63f4fb",
           "translation": "Каталог клиентских runtime binaries по платформам, раздаваемых updater"
         },
-        "/symbols/@id=setting.common.Common.ResourcesPath/description": {
-          "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
-          "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
-        },
         "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
           "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
           "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
+        },
+        "/symbols/@id=setting.common.Common.ResourcesPath/description": {
+          "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
+          "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
         },
         "/symbols/@id=setting.common.Common.SecretSettingTokens/description": {
           "source_sha256": "ca17dee98cb802f600af5284a3246be7593fd24b68225b87aba3097859a3f4d9",
@@ -11046,6 +11050,10 @@
           "source_sha256": "a31591f03abd2219b7ebf275cbd8e54bbbeafa5f5c2930cc85edb13d02e7fe58",
           "translation": "Максимальное абсолютное возвышение спрайта в пикселях для размера диапазона глубины сцены вида карты; меньшее значение повышает точность depth buffer и уменьшает z-fighting, но спрайты за пределами диапазона будут отсечены по глубине"
         },
+        "/symbols/@id=setting.common.Render.ModelDisableShadows/description": {
+          "source_sha256": "4b447482a0f82b65dd587af183925d628f40736fdf3d1c2db14824dba591c50d",
+          "translation": "Если true, модели не рисуют проекционные тени и не резервируют под них место в кадре; для отладки и замеров производительности"
+        },
         "/symbols/@id=setting.common.Render.ModelLayerProperties/description": {
           "source_sha256": "302d5b6ca22125573a8adc656ab97f76881744f2682191134c2fac3bbc04e371",
           "translation": "Свойства существа, передаваемые слоям модели, в виде пар \"<PropertyName>=<LayerIndex>\"; инструменты используют их для экипировки прототипа так же, как игра"
@@ -11053,6 +11061,10 @@
         "/symbols/@id=setting.common.Render.ModelProjFactor/description": {
           "source_sha256": "f9100beea6b6c023062cff5911a1cb657bad994c0bed840984519014002d7a3b",
           "translation": "Число экранных пикселей на единицу 3D-мира (1 единица = 1 гекс = 1 м); масштабирует 3D-модели и частицы в сцене"
+        },
+        "/symbols/@id=setting.common.Render.ModelQuality/description": {
+          "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
+          "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         },
         "/symbols/@id=setting.common.Render.ModelShadowBlur/description": {
           "source_sha256": "80ca6191f4e7f44774f9a5eb0d8fcb2dd550e8cbf8337610e819b5548cffe89d",
@@ -15975,32 +15987,6 @@
           "source_sha256": "527089e6b41fff1e8e13b6eec67f6fc178b792c38357b0b89a9f94c18b207a60",
           "translation": "Основанный на исходниках контракт импорта изображений FOnline, композиции FOFRM, полигональных sprite meshes, baked container, client sprites, atlas, cache и валидации."
         },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
-          "preserve_source": true,
-          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
-          "translation": "DirAngle"
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
-          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
-          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
-          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
-          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
-          "preserve_source": true,
-          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
-          "translation": "GeometryBox"
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
-          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
-          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
-          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
-          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
-        },
         "/descriptor_fields/@id=image-format.field.canvas-offset/name": {
           "source_sha256": "458a5bcbf8551b104ac71550119141fd8934df0c4a7bb530fa9b037819231115",
           "translation": "Параметр CanvasOffset"
@@ -16060,6 +16046,19 @@
         "/descriptor_fields/@id=image-format.field.crop/requirement": {
           "source_sha256": "4b09bcdd141945ece94a3523326484635d1c835c089afd3fce4419e66384c860",
           "translation": "Обрезать каждый входной кадр до grid: неотрицательное начало, положительный размер, область целиком внутри исходника."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
+          "preserve_source": true,
+          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
+          "translation": "DirAngle"
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
+          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
+          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
+          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
+          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
         },
         "/descriptor_fields/@id=image-format.field.direction-section/name": {
           "preserve_source": true,
@@ -16281,6 +16280,19 @@
         "/descriptor_fields/@id=image-format.field.frame-sizes/requirement": {
           "source_sha256": "51510c50e92a3f2e2d8a1d69b8bcb3f23dd7954523add7fd0ced75533d471d4b",
           "translation": "FrameSizes задаёт локальную AnyData-пару целых W H в1..65535 на исходную ссылку до разворачивания. Размер применяется каждому дочернему кадру и заменяет корневой Size; список не наследуется. Пустые/неверные значения, число пар и отсутствие ссылок запрещены. Source считается одной ссылкой, включая именованные переопределения."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
+          "preserve_source": true,
+          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
+          "translation": "GeometryBox"
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
+          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
+          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
+          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
+          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
         },
         "/descriptor_fields/@id=image-format.field.grid/name": {
           "source_sha256": "0d7d12ac624c66e687f98a68ce621c8a44531d5da1db7d0005aa215e2f1d964f",
@@ -17980,6 +17992,18 @@
         "/rules/@id=model-format.rule.parent-materials/requirement": {
           "source_sha256": "20713077c8007f8f2213797475b0f73aac322c798da64063a880d789b70af959",
           "translation": "Используйте Parent или Parent_<mesh> только в attached child; parent mesh должен уже предоставлять нужный texture slot/effect."
+        },
+        "/rules/@id=model-format.rule.reduced-indices/name": {
+          "source_sha256": "f9152a6b8fec8f4a9b01492adf43efa75163513146c782290f3cb1293a84a7f4",
+          "translation": "Дополнительные уровни детализации меша"
+        },
+        "/rules/@id=model-format.rule.reduced-indices/rationale": {
+          "source_sha256": "0c5dd9c8588852fc7fd037156b12d9f79118e7279133ae84ca09deb414a26362",
+          "translation": "Общие атрибуты вершин сохраняют скиннинг, UV и привязки материалов при изменении числа существ на экране."
+        },
+        "/rules/@id=model-format.rule.reduced-indices/requirement": {
+          "source_sha256": "6085acf627f9a225bf5a683c60940ba8c3de79500ab82dd14b49d28620d4f0b7",
+          "translation": "В схеме 1 LFMODMSH флаг 1 добавляет в конец файла два массива индексов с длинами для каждого отрисовываемого узла в прямом порядке обхода дерева. Пустой массив оставляет более подробный уровень. Число индексов должно быть кратно трём и не превышать исходное. Индексы могут ссылаться только на исходные вершины. Флаг 0 сохраняет исходную раскладку. Для совместимости 0.0.101 нужны согласованные сборки и повторное запекание мешей."
         },
         "/rules/@id=model-format.rule.relative-paths/name": {
           "source_sha256": "9a719c6ba18e53c9bd70a34481fd79162911e915a3c4df2245f455608dad0603",

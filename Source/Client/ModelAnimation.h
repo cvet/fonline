@@ -45,8 +45,6 @@ public:
         int32_t ClipIndex {-1};
         bool Reversed {};
         bool Looping {true};
-        // Moves with every change of the bones IsTrackBoneEnabled reports; zero is never used
-        uint64_t BonesRevision {};
     };
 
     explicit ModelAnimationController(int32_t track_count);
@@ -116,7 +114,6 @@ private:
         int32_t AnimationIndex {-1};
         optional<unordered_set<hstring>> AllowedBones {};
         unordered_set<hstring> SuppressedBones {};
-        uint64_t BonesRevision {1};
         vector<Event> Events {};
     };
 
@@ -295,7 +292,7 @@ void ValidateModelAnimationRuntimeBaseJoints(const ModelAnimationRuntimeRig& rig
 auto ResolveModelAnimationRuntimeCanonicalJoints(const ModelAnimationRuntimeRig& rig, const_span<ModelAnimationRuntimeJoint> hierarchy_joints, string_view context) -> vector<uint32_t>;
 auto BuildModelPoseJointNameIndex(const_span<hstring> runtime_names, string_view context) -> unordered_map<hstring, uint32_t>;
 auto ResolveModelPoseJointLinks(const unordered_map<hstring, uint32_t>& parent_joint_indexes, const_span<hstring> child_runtime_names) -> vector<ModelPoseJointLink>;
-void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44& root_matrix, span<mat44> world_matrices);
+void BuildModelRestWorldMatrices(const_span<ModelPoseJoint> joints, const mat44& root_matrix, span<mat44> world_matrices, const_span<ModelPoseJointLink> links = {}, const_span<mat44> parent_world = {});
 
 FO_END_NAMESPACE
 
