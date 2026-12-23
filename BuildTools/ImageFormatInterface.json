@@ -1489,7 +1489,7 @@
         {
           "path": "Source/Essentials/StringUtils.h",
           "anchors": [
-            "get_file_extension() noexcept -> strex&; // Extension without dot and lowered"
+            "get_file_extension() noexcept FO_LIFETIME_BOUND -> strex&; // Extension without dot and lowered"
           ]
         }
       ]

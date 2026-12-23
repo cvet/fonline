@@ -240,11 +240,11 @@ public:
     [[nodiscard]] constexpr auto back() noexcept -> CharT& { return mutable_data()[_size - 1]; }
     [[nodiscard]] constexpr auto back() const noexcept -> const CharT& { return data()[_size - 1]; }
 
-    [[nodiscard]] constexpr auto data() noexcept -> CharT* { return mutable_data(); }
-    [[nodiscard]] constexpr auto data() const noexcept -> const CharT* { return is_inlined() ? _data.inlined : _data.heap; }
-    [[nodiscard]] constexpr auto c_str() const noexcept -> const CharT* { return data(); }
+    [[nodiscard]] constexpr auto data() noexcept FO_LIFETIME_BOUND -> CharT* { return mutable_data(); }
+    [[nodiscard]] constexpr auto data() const noexcept FO_LIFETIME_BOUND -> const CharT* { return is_inlined() ? _data.inlined : _data.heap; }
+    [[nodiscard]] constexpr auto c_str() const noexcept FO_LIFETIME_BOUND -> const CharT* { return data(); }
 
-    [[nodiscard]] constexpr operator view_type() const noexcept { return view_type(data(), _size); }
+    [[nodiscard]] constexpr operator view_type() const noexcept FO_LIFETIME_BOUND { return view_type(data(), _size); }
 
     [[nodiscard]] constexpr auto begin() noexcept -> iterator { return mutable_data(); }
     [[nodiscard]] constexpr auto begin() const noexcept -> const_iterator { return data(); }
