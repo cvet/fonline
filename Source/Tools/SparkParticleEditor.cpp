@@ -636,7 +636,7 @@ auto SparkParticleEditor::SaveChanges() -> bool
     do { \
         int32_t val {numeric_cast<int32_t>(obj->get())}; \
         _changed |= ImGui::InputInt(label, &val); \
-        obj->set(val); \
+        obj->set(numeric_cast<size_t>(std::max(val, 1))); \
     } while (0)
 #define DRAW_SPK_INT_INT(label1, label2, get1, get2, set) \
     do { \

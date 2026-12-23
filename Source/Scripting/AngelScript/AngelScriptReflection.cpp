@@ -223,7 +223,7 @@ auto ScriptType::GetMethodsCount() const -> int32_t
 
 auto ScriptType::GetMethodDeclaration(int32_t index, bool include_object_name, bool include_namespace, bool include_param_names) const -> string
 {
-    if (index >= numeric_cast<int32_t>(_typeInfo->GetMethodCount())) {
+    if (index < 0 || index >= numeric_cast<int32_t>(_typeInfo->GetMethodCount())) {
         return "";
     }
 

@@ -1681,8 +1681,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
         if (_needModelTex[pass]) {
             for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
                 if (_posModelTex[pass][i] != -1) {
-                    _ctx->D3DDeviceContext->PSSetShaderResources(_posModelTex[pass][i], 0, &null_res);
-                    _ctx->D3DDeviceContext->PSSetSamplers(_posModelTex[pass][i], 1, &null_sampler);
+                    UINT slot {numeric_cast<UINT>(_posModelTex[pass][i])};
+                    _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, &null_res);
+                    _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, &null_sampler);
                 }
             }
         }

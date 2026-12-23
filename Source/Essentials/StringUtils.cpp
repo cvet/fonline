@@ -732,7 +732,19 @@ static auto convert_to_number(string_view sv, T& value) noexcept -> bool
             // Try read as float
             if (base == 10) {
                 if (float64_t fvalue {}; convert_to_number(sv, fvalue)) {
-                    value = static_cast<T>(std::clamp(fvalue, static_cast<float64_t>(std::numeric_limits<T>::min()), static_cast<float64_t>(std::numeric_limits<T>::max())));
+                    // The maximum of a 64-bit type rounds up in float64, so the first value past the range bounds the cast
+                    constexpr float64_t lowest_value {static_cast<float64_t>(std::numeric_limits<T>::min())};
+                    constexpr float64_t past_highest_value {-lowest_value};
+
+                    if (fvalue <= lowest_value) {
+                        value = std::numeric_limits<T>::min();
+                    }
+                    else if (fvalue >= past_highest_value) {
+                        value = std::numeric_limits<T>::max();
+                    }
+                    else {
+                        value = static_cast<T>(fvalue);
+                    }
 
                     return true;
                 }
