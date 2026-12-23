@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-23
 
+### Fixed
+
+- The comment above `WebExitImpl` is one line, so the native comment check accepts it next to the formatter marker. The blank line that separated them did not reach `2026.1.259-dev`, and the check still counted three lines.
+
+### Migration
+
+- No project migration is required. Only a comment changes.
+
+## 2026.1.259-dev - 2026-12-23
+
 ### Added
 
 - `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).

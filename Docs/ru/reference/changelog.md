@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"0830932884ef985187dfc8c95b06110492bbf43ca5801c760ccf3fa2d924fbf1"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"b71d8edcf01351b00979850c37dc990861b47820e70229eac97313a4be01aeed"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-23
+
+### Исправлено
+
+- Комментарий над `WebExitImpl` занимает одну строку, поэтому проверка комментариев в native-коде принимает его рядом с пометкой для форматирования. Пустая строка между ними не попала в `2026.1.259-dev`, и проверка по-прежнему насчитывала три строки.
+
+### Миграция
+
+- Менять проект не нужно: изменился только комментарий.
+
+## 2026.1.259-dev - 2026-12-23
 
 ### Добавлено
 
