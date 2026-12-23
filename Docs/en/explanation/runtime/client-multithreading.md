@@ -156,8 +156,8 @@ phases, and `PoseSpriteFrame` is the three called in a row:
 | Phase | Thread | What it does |
 |---|---|---|
 | `PrepareSpriteFramePose` | owner | Root transformation, body rotation, timeline advance (which can re-resolve a movement animation and reach the client's animation-init callback), track inputs and joint masks read out of the controllers, procedural rotations, ground position pushed down the hierarchy. Recursive. |
-| `EvaluateFramePose` | worker | `ModelAnimationRuntimePose::Evaluate` per node, the world-matrix snapshot, the linked-joint overrides, and each child's parent matrix. Recursive. Reads only this hierarchy's own buffers plus the immutable rig. |
-| `FinalizeFramePose` | owner | Children first, then attached particle setup and update, the configuration layout refresh, and the animation callbacks. Recursive. |
+| `EvaluateFramePose` | worker | `ModelAnimationRuntimePose::Evaluate` per node, the world-matrix snapshot, the linked-joint overrides, and each child's parent matrix, recursively; then the configuration layout refresh of the root. Reads only this hierarchy's own buffers and settled tracks plus the immutable rig and baked bounds. |
+| `FinalizeFramePose` | owner | Children first, then attached particle setup and update, and the animation callbacks. Recursive. |
 
 A whole hierarchy is one item: each child reads its parent's newly posed joint. Per-node jobs would require per-depth barriers with little gain in shallow hierarchies.
 
@@ -167,9 +167,16 @@ clips are shared and immutable. The ozz allocator is installed before any pose i
 `safe_alloc`, which is thread-safe.
 
 The frame-sizing loop in `ModelSpriteFactory::DrawModelToAtlas` consumes the prepared pose as its first pass and
-finishes it there; the re-poses that converge the frame size stay serial, since they are rare after warmup and
-run inside the GPU-owning stage anyway. A sprite carrying a prepared pose keeps the frame that pose was built
-against — settling the frame again would move the root under an already evaluated skeleton.
+finishes it there; the re-poses that converge the frame size stay serial and run inside the GPU-owning stage. A
+sprite carrying a prepared pose keeps the frame that pose was built against — settling the frame again would move
+the root under an already evaluated skeleton.
+
+A re-pose costs the whole hierarchy a second time on the application thread, so `SettleModelFrame` avoids the
+common one. Every layout refresh — a new animation, a movement change, a rotation — drops the frame back to its
+tight box, which the facing sweep and the shadow always outgrow. Settling therefore grows a freshly reset frame
+from `ModelInstance::PredictSpriteBounds` before anything is posed. The prediction covers the meshes; live
+particles still sit where the previous pose left them, so an effect that outgrows the frame converges through the
+loop as before.
 
 GUI previews and `Prewarm` keep the single-pass path: their poses happen on demand, inside drawing, where no
 batch boundary exists.

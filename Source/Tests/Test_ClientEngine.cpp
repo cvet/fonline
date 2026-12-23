@@ -3236,6 +3236,53 @@ TEST_CASE("ModelManagerInstantiatesABakedModel")
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("ModelSpriteSettlesItsFrameBeforePosing")
+{
+    constexpr string_view MESH_PATH {"Models/FramePrediction.fbx"};
+    constexpr string_view MODEL_PATH {"Models/FramePrediction.fo3d"};
+
+    vector<uint8_t> mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(MODEL_PATH));
+    model_resources.emplace_back(string {MESH_PATH}, mesh_blob);
+    model_resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    shared_ptr<Sprite> sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(MODEL_PATH), AtlasType::MapSprites, true)};
+    auto model_spr {sprite.dyn_cast<ModelSprite>()};
+    REQUIRE(static_cast<bool>(model_spr));
+    ptr<ModelInstance> model {model_spr->GetModel()};
+    REQUIRE(model_spr->Update());
+    isize32 settled_size {model->GetDrawSize()};
+    ipos32 settled_pivot {model->GetFramePivot()};
+
+    // Every layout refresh drops the frame back to its tight box
+    model->EnableShadow(false);
+    model->EnableShadow(true);
+    REQUIRE((model->GetDrawSize() != settled_size || model->GetFramePivot() != settled_pivot));
+
+    // The update draws the pose prepared here, so a frame that still grew after it would be posed twice
+    REQUIRE(model_spr->PrepareUpdate());
+    CHECK(model->GetDrawSize() == settled_size);
+    CHECK(model->GetFramePivot() == settled_pivot);
+
+    optional<ModelSpriteBounds> predicted {model->PredictSpriteBounds()};
+    model_spr->RunPreparedUpdate();
+    REQUIRE(model_spr->Update());
+    CHECK(model->GetDrawSize() == settled_size);
+    CHECK(model->GetFramePivot() == settled_pivot);
+
+    optional<ModelSpriteBounds> posed {model->GetSpriteBounds()};
+    REQUIRE(predicted);
+    REQUIRE(posed);
+    CHECK(predicted->RequiredFrameSize == posed->RequiredFrameSize);
+    CHECK(predicted->Pivot == posed->Pivot);
+    CHECK_FALSE(model->TakeFrameLayoutReset());
+}
+
 TEST_CASE("ModelSpritePreparesItsHitMaskDuringRenderUpdate")
 {
     constexpr string_view MESH_PATH {"Models/InitialHitMask.fbx"};

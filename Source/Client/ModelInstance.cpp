@@ -1166,6 +1166,19 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
 {
     FO_TRACE_ZONE(Model);
 
+    return CalculateSpriteBounds(_spriteBoundsPoseReady, true);
+}
+
+auto ModelInstance::PredictSpriteBounds() const -> optional<ModelSpriteBounds>
+{
+    FO_TRACE_ZONE(Model);
+
+    // Live particles still sit where the previous pose left them, so only the pose itself can account for them
+    return CalculateSpriteBounds(false, false);
+}
+
+auto ModelInstance::CalculateSpriteBounds(bool posed, bool live_particles) const -> optional<ModelSpriteBounds>
+{
     if (_frameSize.width <= 0 || _frameSize.height <= 0 || _frameSize.width % FRAME_SCALE != 0 || _frameSize.height % FRAME_SCALE != 0) {
         return std::nullopt;
     }
@@ -1174,8 +1187,8 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     int32_t frame_width {_frameSize.width / FRAME_SCALE};
     int32_t frame_height {_frameSize.height / FRAME_SCALE};
     ipos32 root_pos {_framePivot};
-    mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
-    vec3 ground_pos {_spriteBoundsPoseReady ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
+    mat44 root_transformation {posed ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
+    vec3 ground_pos {posed ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
     bool include_shadow {!_shadowDisabled && !_modelInfo->_shadowDisabled};
     float32_t shadow_margin {GetModelShadowBlurMargin(GetShadowBlur())};
 
@@ -1357,13 +1370,13 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
         }
     }};
 
-    if (_spriteBoundsPoseReady) {
+    if (posed) {
         for (size_t mesh_index {0}; mesh_index < _actualCombinedMeshesCount; mesh_index++) {
             force_full_frame = force_full_frame || _combinedMeshes[mesh_index]->DrawEffect;
         }
     }
 
-    ModelBounds3D baked_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D baked_bounds {CollectActiveAnimationBounds(posed)};
 
     for (uint32_t corner_index {0}; corner_index < 8; corner_index++) {
         vec3 root_pos_3d {
@@ -1430,7 +1443,7 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
         return true;
     }};
 
-    if (!include_particle_bounds(this, include_particle_bounds) || !has_projected_point) {
+    if ((live_particles && !include_particle_bounds(this, include_particle_bounds)) || !has_projected_point) {
         return std::nullopt;
     }
 
@@ -2052,10 +2065,6 @@ void ModelInstance::FinalizeAnimationPose()
         }
     }
 
-    if (!_parent) {
-        RefreshConfigurationLayout();
-    }
-
     // Authored clip events. While the movement layer plays, a leg event comes from it, as the legs follow its pose
     if (_animEventCallback) {
         bool movement_layer {_poseMoveEventAnim != -1};
@@ -2598,7 +2607,7 @@ void ModelInstance::RefreshFrameLayout()
     mat44 post_direction_transform {_matTransBase * _matRot};
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
-    ModelBounds3D draw_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D draw_bounds {CollectActiveAnimationBounds(_spriteBoundsPoseReady)};
     optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, !_shadowDisabled && !_modelInfo->_shadowDisabled, true, max_logical_frame, GetShadowBlur())};
     FO_STRONG_ASSERT(draw_layout, "Model sprite layout could not be calculated", _modelInfo->_fileName, draw_bounds.Min.x, draw_bounds.Min.y, draw_bounds.Min.z, draw_bounds.Max.x, draw_bounds.Max.y, draw_bounds.Max.z);
     isize32 layout_draw_size {draw_layout->DrawSize};
@@ -2630,6 +2639,12 @@ void ModelInstance::RefreshFrameLayout()
     _lightingDrawSize = lighting_draw_size;
     _framePivot = frame_pivot;
     _frameLayoutDirty = false;
+    _frameLayoutReset = true;
+}
+
+auto ModelInstance::TakeFrameLayoutReset() noexcept -> bool
+{
+    return std::exchange(_frameLayoutReset, false);
 }
 
 void ModelInstance::RefreshConfigurationLayout()
@@ -2640,7 +2655,7 @@ void ModelInstance::RefreshConfigurationLayout()
         return;
     }
 
-    ModelBounds3D current_model_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D current_model_bounds {CollectActiveAnimationBounds(false)};
 
     // The drawing frame must cover everything the configuration rasterizes, attachments included, and must not shrink
     // mid-animation - the frame-sizing pass would then chase a moving target - so it grows until the meshes change
@@ -2827,6 +2842,9 @@ void ModelInstance::PrepareFramePose(bool advance_animation)
 void ModelInstance::EvaluateFramePose()
 {
     EvaluateAnimationPose();
+
+    // Reads the settled tracks, the seats posed above and immutable baked bounds, so it stays on the same worker
+    RefreshConfigurationLayout();
 }
 
 void ModelInstance::FinalizeFramePose()
@@ -3115,7 +3133,7 @@ void ModelInstance::CollectAttachPoints(ptr<const ModelInstance> projector, int3
     }
 }
 
-auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
+auto ModelInstance::CollectActiveAnimationBounds(bool posed) const -> ModelBounds3D
 {
     optional<ModelBounds3D> active_bounds {};
     small_vector<int32_t, 4> active_clips {};
@@ -3150,7 +3168,7 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
 
     optional<mat44> root_inverse {};
 
-    if (_spriteBoundsPoseReady) {
+    if (posed) {
         mat44 inverse {glm::inverse(_parentMatrix)};
         ptr<const float32_t> values {glm::value_ptr(inverse)};
         bool finite {true};
@@ -3220,7 +3238,7 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
     // A mounted model has no baked link box: it brings the box of its own playing clips and links
     for (const auto& child : _children) {
         if (child->_mounted) {
-            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
+            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(child->_spriteBoundsPoseReady), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
             FO_STRONG_ASSERT(mounted_included, "Mounted model bounds are invalid", _modelInfo->_fileName, child->_modelInfo->_fileName);
         }
     }

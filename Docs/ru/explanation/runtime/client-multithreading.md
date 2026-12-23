@@ -5,7 +5,7 @@ locale: ru
 document_id: client-multithreading
 permalink: /Docs/ru/explanation/runtime/client-multithreading.html
 ---
-<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"dd7a55ccea608ca81fb1902bfcd0dc9d922599b797c26b489684fe863ae69b40"} -->
+<!-- docs-translation: {"document_id":"client-multithreading","locale":"ru","source_path":"Docs/en/explanation/runtime/client-multithreading.md","source_sha256":"b16ff77d6e9ea1009759c811f3fb88378b78a34a12968bceba36c423a9c2dfe9"} -->
 
 # Необязательная многопоточность клиента
 
@@ -131,14 +131,16 @@ else {
 | Фаза | Поток | Работа |
 |---|---|---|
 | `PrepareSpriteFramePose` | Владелец | Преобразование корня, поворот тела, timeline с возможным animation-init, входы tracks и joint masks контроллеров, процедурные повороты, положение земли по иерархии. Рекурсивно. |
-| `EvaluateFramePose` | Worker | `ModelAnimationRuntimePose::Evaluate` каждого узла, world matrices, overrides связанных joints и parent matrix дочерних узлов. Читает собственные буферы и неизменный rig. Рекурсивно. |
-| `FinalizeFramePose` | Владелец | Сначала дети, затем настройка и обновление прикреплённых частиц, обновление configuration layout и animation callbacks. Рекурсивно. |
+| `EvaluateFramePose` | Worker | `ModelAnimationRuntimePose::Evaluate` каждого узла, world matrices, overrides связанных joints и parent matrix дочерних узлов, рекурсивно; затем обновление configuration layout корня. Читает собственные буферы, готовые tracks, неизменный rig и запечённые bounds. |
+| `FinalizeFramePose` | Владелец | Сначала дети, затем настройка и обновление прикреплённых частиц и animation callbacks. Рекурсивно. |
 
 Вся иерархия — один элемент пакета: ребёнок читает только что вычисленный joint родителя. Разделение по узлам потребовало бы барьер на каждом уровне при небольшой глубине иерархий.
 
 Ozz пишет в буферы конкретной pose: sampling contexts, track locals, joint weights и model matrices. Skeleton и clips общие и неизменные. Ozz allocator устанавливается до создания поз и передаёт выделения thread-safe `safe_alloc`.
 
-Первый проход подбора размера кадра в `ModelSpriteFactory::DrawModelToAtlas` потребляет и завершает подготовленную позу. Дополнительные позы для сходимости размера остаются последовательными внутри GPU-стадии и редки после прогрева. Подготовленная поза сохраняет исходный кадр: повторная предварительная подгонка сдвинула бы корень уже вычисленного skeleton. GUI previews и `Prewarm` используют однопроходный путь: они вычисляют позу по требованию во время рисования, без границы пакета.
+Первый проход подбора размера кадра в `ModelSpriteFactory::DrawModelToAtlas` потребляет и завершает подготовленную позу. Дополнительные позы для сходимости размера остаются последовательными внутри GPU-стадии. Подготовленная поза сохраняет исходный кадр: повторная предварительная подгонка сдвинула бы корень уже вычисленного skeleton. GUI previews и `Prewarm` используют однопроходный путь: они вычисляют позу по требованию во время рисования, без границы пакета.
+
+Повторная поза заставляет поток приложения вычислить всю иерархию ещё раз, поэтому `SettleModelFrame` устраняет самую частую её причину. Каждое обновление layout — новая анимация, смена движения, поворот — возвращает кадр к тесной рамке, которой никогда не хватает на обзор всех направлений и тень. Поэтому только что сброшенный кадр увеличивается по `ModelInstance::PredictSpriteBounds` ещё до вычисления позы. Предсказание учитывает сетки. Живые частицы до позы стоят на прежних местах, и эффект, который не помещается в кадр, по-прежнему сходится в цикле подбора.
 
 ## CPU-обновление частиц
 

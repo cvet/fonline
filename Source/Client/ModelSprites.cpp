@@ -509,6 +509,22 @@ auto ModelSpriteFactory::LoadTexture(hstring path) -> pair<nptr<RenderTexture>, 
     return result;
 }
 
+static auto GrowModelFrame(ptr<const ModelInstance> model, isize32 frame_size, const ModelSpriteBounds& bounds, isize32 max_logical_frame) -> optional<ModelSpriteFramePlacement>
+{
+    ModelSpriteFramePlacement current_placement {.Size = frame_size, .Pivot = model->GetFramePivot()};
+    ModelSpriteFramePlacement required_placement {.Size = bounds.RequiredFrameSize, .Pivot = bounds.Pivot};
+    optional<ModelSpriteFramePlacement> settled_placement {MergeModelSpriteFramePlacements(current_placement, required_placement)};
+    FO_VERIFY_AND_THROW(settled_placement, "Model sprite frame placements could not be merged", current_placement.Size, current_placement.Pivot, required_placement.Size, required_placement.Pivot);
+    *settled_placement = ClampModelSpriteFramePlacement(*settled_placement, max_logical_frame);
+
+    // A full-frame particle crop may already have enough pixels but still need its root moved inside that frame
+    if (settled_placement->Size == current_placement.Size && settled_placement->Pivot == current_placement.Pivot) {
+        return std::nullopt;
+    }
+
+    return settled_placement;
+}
+
 auto ModelSpriteFactory::SettleModelFrame(ptr<ModelSprite> model_spr) -> isize32
 {
     FO_TRACE_ZONE(Model);
@@ -520,9 +536,22 @@ auto ModelSpriteFactory::SettleModelFrame(ptr<ModelSprite> model_spr) -> isize32
     isize32 render_frame_size {model_spr->_requestedFrameSize.value_or(model_spr->GetModel()->GetDrawSize())};
     ModelSpriteFramePlacement start_placement {ClampModelSpriteFramePlacement({.Size = render_frame_size, .Pivot = model_spr->GetModel()->GetFramePivot()}, max_logical_frame)};
     render_frame_size = start_placement.Size;
+    bool frame_reset {model_spr->GetModel()->TakeFrameLayoutReset()};
 
     if (model_spr->GetModel()->GetDrawSize() != render_frame_size) {
         model_spr->GetModel()->SetupFrame(render_frame_size, start_placement.Pivot);
+        frame_reset = true;
+    }
+
+    // A reset frame is a tight box that the facing sweep and the shadow outgrow, and growing it after the pose
+    // costs a second pose of the whole hierarchy
+    if (frame_reset) {
+        if (optional<ModelSpriteBounds> predicted_bounds {model_spr->GetModel()->PredictSpriteBounds()}) {
+            if (optional<ModelSpriteFramePlacement> grown_placement {GrowModelFrame(model_spr->GetModel(), render_frame_size, *predicted_bounds, max_logical_frame)}) {
+                model_spr->GetModel()->SetupFrame(grown_placement->Size, grown_placement->Pivot);
+                render_frame_size = grown_placement->Size;
+            }
+        }
     }
 
     return render_frame_size;
@@ -558,20 +587,10 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
         bounds = model_spr->_model->GetSpriteBounds();
 
         if (bounds) {
-            ModelSpriteFramePlacement current_placement {
-                .Size = render_frame_size,
-                .Pivot = model_spr->GetModel()->GetFramePivot(),
-            };
-            ModelSpriteFramePlacement required_placement {.Size = bounds->RequiredFrameSize, .Pivot = bounds->Pivot};
-            optional<ModelSpriteFramePlacement> settled_placement {MergeModelSpriteFramePlacements(current_placement, required_placement)};
-            FO_VERIFY_AND_THROW(settled_placement, "Model sprite frame placements could not be merged", current_placement.Size, current_placement.Pivot, required_placement.Size, required_placement.Pivot);
-            *settled_placement = ClampModelSpriteFramePlacement(*settled_placement, max_logical_frame);
-
-            // A full-frame particle crop may already have enough pixels but still need its root moved inside that frame
-            if (settled_placement->Size != current_placement.Size || settled_placement->Pivot != current_placement.Pivot) {
-                FO_VERIFY_AND_THROW(size_pass + 1 < 3, "Model sprite frame did not converge after expansion", current_placement.Size, current_placement.Pivot, required_placement.Size, required_placement.Pivot, settled_placement->Size, settled_placement->Pivot);
-                model_spr->_model->SetupFrame(settled_placement->Size, settled_placement->Pivot);
-                render_frame_size = settled_placement->Size;
+            if (optional<ModelSpriteFramePlacement> grown_placement {GrowModelFrame(model_spr->GetModel(), render_frame_size, *bounds, max_logical_frame)}) {
+                FO_VERIFY_AND_THROW(size_pass + 1 < 3, "Model sprite frame did not converge after expansion", render_frame_size, model_spr->GetModel()->GetFramePivot(), bounds->RequiredFrameSize, bounds->Pivot, grown_placement->Size, grown_placement->Pivot);
+                model_spr->_model->SetupFrame(grown_placement->Size, grown_placement->Pivot);
+                render_frame_size = grown_placement->Size;
                 continue;
             }
         }

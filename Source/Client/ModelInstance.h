@@ -102,6 +102,7 @@ public:
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
     [[nodiscard]] auto GetShadowBlur() const noexcept -> float32_t;
     [[nodiscard]] auto GetSpriteBounds() const -> optional<ModelSpriteBounds>;
+    [[nodiscard]] auto PredictSpriteBounds() const -> optional<ModelSpriteBounds>;
     [[nodiscard]] auto GetDrawRect() const noexcept -> irect32 { return _drawRect; }
     [[nodiscard]] auto GetFramePivot() const noexcept -> ipos32 { return _framePivot; }
     [[nodiscard]] auto GetViewRect() const -> irect32;
@@ -124,6 +125,7 @@ public:
 
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
     void PrepareFrameLayout();
+    auto TakeFrameLayoutReset() noexcept -> bool;
     void RequestRedraw() noexcept;
     void StartMeshGeneration();
     void PrewarmParticles();
@@ -191,7 +193,8 @@ private:
     auto ProjectWorldToSpritePos(vec3 world_pos) const -> optional<ipos32>;
     auto ProjectWorldAxesToSprite(const mat44& world) const -> optional<ModelAxisTips>;
     void CollectAttachPoints(ptr<const ModelInstance> projector, int32_t parent_index, vector<ModelAttachPoint>& points) const;
-    auto CollectActiveAnimationBounds() const -> ModelBounds3D;
+    auto CalculateSpriteBounds(bool posed, bool live_particles) const -> optional<ModelSpriteBounds>;
+    auto CollectActiveAnimationBounds(bool posed) const -> ModelBounds3D;
     auto UnprojectPoint(vec3 win_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto GetSpeed() const -> float32_t;
     auto GetMovementSpeed() const -> float32_t;
@@ -321,6 +324,7 @@ private:
     vec3 _moveOffset {};
     bool _forceDraw {};
     bool _frameLayoutDirty {};
+    bool _frameLayoutReset {};
     bool _spriteBoundsPoseReady {};
 
     // Derived animations
