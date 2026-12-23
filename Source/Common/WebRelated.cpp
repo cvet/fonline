@@ -535,7 +535,9 @@ namespace WebRelated
     void StartMainLoop(void (*entry)()) noexcept
     {
 #if FO_WEB
-        emscripten_set_main_loop(entry, 0, 1);
+        // Simulating an endless loop would unwind main with a JavaScript exception, and native Wasm exceptions run
+        // destructors and noexcept checks for it
+        emscripten_set_main_loop(entry, 0, 0);
 #else
         ignore_unused(entry);
 #endif

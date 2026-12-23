@@ -30,6 +30,15 @@ internal struct ScalarCallFrame
     private byte Element0;
 }
 
+// Strings of an indexed engine call: tracked references, which the packed frame beside them cannot carry
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeCallTexts
+{
+    public string? Arg0;
+    public string? Arg1;
+    public string Result;
+}
+
 [System.Runtime.CompilerServices.InlineArray(256)]
 internal struct InnerEntityFillFrame
 {
@@ -44,6 +53,53 @@ internal static class WrapperFactory<T>
 {
     internal static Func<IntPtr, T>? Create;
 }
+
+#if !SERVER
+// Wrappers of the entities a frame keeps coming back to. A client script reads the same few entities hundreds of times a
+// frame, and every fresh wrapper costs two native calls, a registration and a finalizer. A slot holds its wrapper
+// strongly, so the native reference behind it keeps the pointer from being reused while the slot names it; the next
+// entity that hashes there replaces it. The server keeps a wrapper per access: its workers would share the slots
+internal static class WrapperCache<T>
+    where T : Entity
+{
+    internal static readonly T?[] Slots = WrapperCaches.Register(new T?[WrapperCaches.SlotCount]);
+}
+
+internal static class WrapperCaches
+{
+    // A power of two: the slot index is masked out of the pointer
+    internal const int SlotCount = 256;
+    private static readonly List<Array> AllSlots = new List<Array>();
+
+    internal static T?[] Register<T>(T?[] slots)
+        where T : Entity
+    {
+        lock (AllSlots)
+        {
+            AllSlots.Add(slots);
+        }
+
+        return slots;
+    }
+
+    // Entities are heap objects, so the low bits of a pointer carry no information
+    internal static int SlotOf(IntPtr entityPtr)
+    {
+        return unchecked((int)(entityPtr >> 4) ^ (int)(entityPtr >> 12)) & (SlotCount - 1);
+    }
+
+    // The slots are roots, so the wrappers they hold are released before teardown counts what is still alive
+    internal static void Clear()
+    {
+        lock (AllSlots)
+        {
+            foreach (Array slots in AllSlots) {
+                Array.Clear(slots);
+            }
+        }
+    }
+}
+#endif
 
 internal static partial class Native
 {
@@ -151,6 +207,26 @@ internal static partial class Native
             return null;
         }
 
+#if SERVER
+        return CreateEntityWrapper<T>(entityPtr);
+#else
+        T?[] slots = WrapperCache<T>.Slots;
+        int slot = WrapperCaches.SlotOf(entityPtr);
+        T? cached = slots[slot];
+
+        if (cached != null && cached.IsWrapperOf(entityPtr)) {
+            return cached;
+        }
+
+        T created = CreateEntityWrapper<T>(entityPtr);
+        slots[slot] = created;
+        return created;
+#endif
+    }
+
+    private static T CreateEntityWrapper<T>(IntPtr entityPtr)
+        where T : Entity
+    {
         if (CountWrappers) {
             Interlocked.Increment(ref WrappersCreated);
         }
@@ -767,6 +843,87 @@ internal static partial class Native
         ((IList)list).Add(value);
     }
 
+    private static readonly ConcurrentDictionary<Type, Func<IntPtr, int, object>> EntityListFactories =
+        new ConcurrentDictionary<Type, Func<IntPtr, int, object>>();
+
+    // A list of entities crosses the boundary as one block of pointers in either direction, so its length does not
+    // multiply the calls between the engine and scripts
+    [CallableByEngine]
+    internal static object CreateEntityList(Type elementType, IntPtr entities, int count)
+    {
+        return EntityListFactories.GetOrAdd(elementType, MakeEntityListFactory)(entities, count);
+    }
+
+    private static Func<IntPtr, int, object> MakeEntityListFactory(Type elementType)
+    {
+        MethodInfo? create =
+            typeof(Native).GetMethod(nameof(WrapEntityList), BindingFlags.Static | BindingFlags.NonPublic);
+        Invariant.Verify(create != null, "The entity list factory method must exist");
+        return create.MakeGenericMethod(elementType).CreateDelegate<Func<IntPtr, int, object>>();
+    }
+
+    private static object WrapEntityList<T>(IntPtr entities, int count)
+        where T : Entity
+    {
+        List<T?> list = new List<T?>(count);
+
+        foreach (IntPtr entity in EntityPointers(entities, count)) {
+            list.Add(WrapEntity<T>(entity));
+        }
+
+        return list;
+    }
+
+    [CallableByEngine]
+    internal static void ReadEntityList(object list, IntPtr entities, int count)
+    {
+        IList items = (IList)list;
+        Invariant.Verify(items.Count == count, "Entity list must keep its size while the engine reads it");
+        Span<IntPtr> pointers = EntityPointers(entities, count);
+
+        for (int i = 0; i < count; i++) {
+            pointers[i] = items[i] is Entity entity ? entity.EntityPtr : IntPtr.Zero;
+        }
+    }
+
+    private static Span<IntPtr> EntityPointers(IntPtr entities, int count)
+    {
+        return EngineBlock<IntPtr>(entities, count);
+    }
+
+    // Memory the engine owns for the time of the call
+    private static Span<T> EngineBlock<T>(IntPtr block, int count)
+    {
+        Invariant.Verify(!RuntimeHelpers.IsReferenceOrContainsReferences<T>(),
+                         "A block of engine memory holds no managed references");
+        return MemoryMarshal.CreateSpan(ref Unsafe.AddByteOffset(ref Unsafe.NullRef<T>(), block), count);
+    }
+
+    // The struct any is one text reference, so an array of strings reads as a block of any values as well
+    private static ReadOnlySpan<T> TextBlock<T>(string[] texts)
+    {
+        Invariant.Verify(typeof(T) == typeof(string) || typeof(T) == typeof(any),
+                         "Only strings and any values travel as text");
+        return MemoryMarshal.CreateReadOnlySpan(
+            ref Unsafe.As<string, T>(ref MemoryMarshal.GetArrayDataReference(texts)),
+            texts.Length);
+    }
+
+    private static List<T> ListFromBlock<T>(ReadOnlySpan<T> items)
+    {
+        List<T> list = new List<T>(items.Length);
+        CollectionsMarshal.SetCount(list, items.Length);
+        items.CopyTo(CollectionsMarshal.AsSpan(list));
+        return list;
+    }
+
+    [CallableByEngine]
+    internal static object CreateTextList(Type elementType, string[] texts)
+    {
+        return elementType == typeof(any) ? ListFromBlock(TextBlock<any>(texts))
+                                          : ListFromBlock(TextBlock<string>(texts));
+    }
+
     // A list of plain numbers crosses the boundary as one byte block; null and false send the engine back to the
     // element-wise helpers above, which box every value
     [CallableByEngine]
@@ -844,6 +1001,68 @@ internal static partial class Native
         return DictionaryOfListFactories.GetOrAdd(
             (keyType, elementType),
             static types => MakeDictionaryFactory(types.Item1, typeof(List<>).MakeGenericType(types.Item2)))();
+    }
+
+    private delegate object DictionaryReader(IntPtr keys, IntPtr listSizes, IntPtr elements, string[]? texts,
+                                             int count);
+
+    private static readonly ConcurrentDictionary<(Type, Type), DictionaryReader> DictionaryReaders =
+        new ConcurrentDictionary<(Type, Type), DictionaryReader>();
+
+    // A dictionary of fixed-size or text values crosses in one call, whatever its size. List sizes are absent when
+    // the values are not lists, and the elements of all lists follow each other in one block
+    [CallableByEngine]
+    internal static object CreateDictionaryFromBlocks(Type keyType, Type elementType, IntPtr keys, IntPtr listSizes,
+                                                      IntPtr elements, string[]? texts, int count)
+    {
+        return DictionaryReaders.GetOrAdd(
+            (keyType, elementType),
+            static types => MakeDictionaryReader(types.Item1, types.Item2))(keys, listSizes, elements, texts, count);
+    }
+
+    private static DictionaryReader MakeDictionaryReader(Type keyType, Type elementType)
+    {
+        MethodInfo? read =
+            typeof(Native).GetMethod(nameof(ReadDictionary), BindingFlags.Static | BindingFlags.NonPublic);
+        Invariant.Verify(read != null, "The dictionary reader method must exist");
+        return read.MakeGenericMethod(keyType, elementType).CreateDelegate<DictionaryReader>();
+    }
+
+    private static object ReadDictionary<TKey, TElement>(IntPtr keys, IntPtr listSizes, IntPtr elements,
+                                                         string[]? texts, int count)
+        where TKey : notnull
+    {
+        ReadOnlySpan<TKey> keyBlock = EngineBlock<TKey>(keys, count);
+
+        if (listSizes == IntPtr.Zero) {
+            ReadOnlySpan<TElement> values = EngineBlock<TElement>(elements, count);
+            Dictionary<TKey, TElement> dictionary = new Dictionary<TKey, TElement>(count);
+
+            for (int i = 0; i < count; i++) {
+                dictionary.Add(keyBlock[i], values[i]);
+            }
+
+            return dictionary;
+        }
+
+        ReadOnlySpan<int> sizes = EngineBlock<int>(listSizes, count);
+        int total = 0;
+
+        for (int i = 0; i < count; i++) {
+            total += sizes[i];
+        }
+
+        ReadOnlySpan<TElement> items =
+            texts != null ? TextBlock<TElement>(texts) : EngineBlock<TElement>(elements, total);
+        Dictionary<TKey, List<TElement>> lists = new Dictionary<TKey, List<TElement>>(count);
+        int offset = 0;
+
+        for (int i = 0; i < count; i++) {
+            lists.Add(keyBlock[i], ListFromBlock(items.Slice(offset, sizes[i])));
+            offset += sizes[i];
+        }
+
+        return lists;
     }
 
     private static Func<object> MakeDictionaryFactory(Type keyType, Type valueType)
@@ -1441,10 +1660,17 @@ internal static partial class Native
     // The property travels as its registrar index, never as a pair of names
     internal static object GetProperty(IntPtr entityPtr, int propIndex)
     {
+        return GetPropertyCollection(entityPtr, propIndex)!;
+    }
+
+    // Null stands for an empty list or dictionary: the generated accessor creates it, because creating one on the
+    // engine side costs a call back into scripts and most collection properties are empty
+    internal static object? GetPropertyCollection(IntPtr entityPtr, int propIndex)
+    {
         string? error;
         object? value = GetPropertyInternal(BoundBackend, entityPtr, propIndex, out error);
         ThrowNativeError(error);
-        return value!;
+        return value;
     }
 
     [MethodImpl(MethodImplOptions.InternalCall)]
@@ -1516,6 +1742,18 @@ internal static partial class Native
     [MethodImpl(MethodImplOptions.InternalCall)]
     private static extern string? CallMethodIndexedInternal(IntPtr backend, int methodId, IntPtr entityPtr,
                                                             ref byte frame, int frameSize);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void CallMethodTexts(int methodId, IntPtr entityPtr, ref byte frame, int frameSize,
+                                         ref NativeCallTexts texts)
+    {
+        ThrowNativeError(CallMethodTextsInternal(BoundBackend, methodId, entityPtr, ref frame, frameSize, ref texts));
+    }
+
+    // Six arguments are the most the interpreter passes to an internal call without a slower generic thunk
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    private static extern string? CallMethodTextsInternal(IntPtr backend, int methodId, IntPtr entityPtr,
+                                                          ref byte frame, int frameSize, ref NativeCallTexts texts);
 
     // Mono inlines no method that makes a call unless told to, so the check is inlined and the throw is kept out
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

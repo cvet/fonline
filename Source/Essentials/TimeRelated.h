@@ -176,7 +176,7 @@ public:
     [[nodiscard]] constexpr auto duration_value() const noexcept -> timespan { return resolution(_value); }
     [[nodiscard]] auto desc(bool local) const -> time_desc_t { return make_time_desc(value() - now().value(), local); }
 
-    [[nodiscard]] static auto now() noexcept -> nanotime { return nanotime(steady_time_point::clock::now()); }
+    [[nodiscard]] static auto now() noexcept -> nanotime;
 
     static const nanotime zero;
 

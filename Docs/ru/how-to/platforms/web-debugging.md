@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"b35b57852ff3b8dd36a5671817c83d24981ed8d7e022135576b142a772bb347b"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"96229a966b4d375478ecc670c8c26e6b8843335e699f1c5e2a19d85fa3aa14f9"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -97,10 +97,10 @@ python3 Engine/BuildTools/buildtools.py build web client RelWithDebInfo
 - target tuple `Web-wasm`, browser OS, wasm architecture и executable suffix `.js`;
 - stack 16 MiB, initial memory 256 MiB, maximum 4 GiB, разрешённый growth и LZ4 для ресурсов;
 - минимальный и максимальный WebGL версии 2, режим OpenGL ES, отсутствие Vulkan, SDL_GPU и linked SDL library (`-sUSE_SDL=0`);
-- отсутствие собственной минимальной версии браузера: результат требует браузеры, которые SDK называет минимальными (Chrome 93, Firefox 92 и Safari 15.4 для Emscripten `7.0.1`), а проект, обещающий другие браузеры, владеет этой настройкой;
+- отсутствие собственной минимальной версии браузера: результат требует браузеры, которые SDK называет минимальными для включённых при линковке возможностей, а проект, обещающий другие браузеры, владеет этой настройкой. Для Emscripten `7.0.1` с нативными исключениями это Chrome 95, Firefox 100 и Safari 15.4;
 - принудительный filesystem и поддержку IDBFS, отключённый dynamic execution, строгие JavaScript checks и строгие правила undefined symbols/unimplemented syscalls для shipping client;
 - экспорт `_main`, `_malloc`, `_free` и runtime methods, необходимых штатному shell и resource loader;
-- перехват WebAssembly exceptions и abort-on-wasm-exception behavior.
+- нативные исключения WebAssembly (`-fwasm-exceptions`) при каждой компиляции и линковке. `try` в C++ ничего не стоит, пока исключение не брошено, а JavaScript-модель исключений проводит каждый вызов, который может бросить, через переходник на JavaScript. Библиотеку, собранную с JavaScript-моделью, прилинковать нельзя.
 
 Только wasm unit-test target ослабляет проверки undefined symbols и unimplemented syscalls, потому что linked server/database code ссылается на недоступные POSIX operations, которые исполняемые тесты не вызывают. Никогда не переносите это исключение в shipping client.
 
@@ -201,9 +201,9 @@ Runtime нацелен на `#canvas` и создаёт WebGL2 context. Он с�
 
 ### Main loop, audio и input
 
-Web main loop устанавливается через `emscripten_set_main_loop(..., 0, 1)`. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
+`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
 
-Явный выход из игры завершается на следующем browser frame. Web client вызывает `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`), а затем отменяет Emscripten main loop через `WebRelated::StopMainLoop()`. Поскольку `emscripten_set_main_loop(..., simulate_infinite_loop=1)` не возвращает управление, на этом пути `RunClientRuntime()` не доходит до обычной post-loop cleanup, result reporting и `ApplicationShutdownHook()`. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
+Явный выход из игры завершается на следующем browser frame. Web client вызывает `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`), а затем отменяет Emscripten main loop через `WebRelated::StopMainLoop()`. У Web-клиента нет этапа после цикла: result reporting и `ApplicationShutdownHook()` из `RunClientRuntime()` на этом пути не выполняются. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
 
 Canvas copy events используют Engine clipboard. Runtime запрашивает clipboard-read permission при первом pointer interaction, если API доступно, и перехватывает неповторный `Ctrl+V`; при ошибке navigator access используется Engine clipboard. Clipboard API зависят от secure contexts, permissions, focus и user gestures, а несколько ошибок намеренно подавляются. Проверяйте paste/copy визуально, а не считайте отсутствие exception успехом.
 
@@ -242,6 +242,8 @@ summary; native-thread case отсутствует в single-threaded browser.
 Автоматическая обратная синхронизация не является синхронным подтверждением надёжной записи. Закрытие страницы до завершения поставленной в очередь операции всё ещё может потерять последние изменения. Проект должен определить, какие данные там находятся, поведение quota/eviction, private/incognito mode, schema/version migration, recovery после corruption, удаление пользовательских данных и multi-tab conflict policy. Проверяйте cold reload и browser restart на точном production origin; storage привязан к origin. См. [контракт IDBFS Emscripten](https://emscripten.org/docs/api_reference/Filesystem-API.html#idbfs).
 
 ### Логи и fatal errors
+
+`exit_app()` завершает запуск в Node с кодом выхода. На странице он помечает runtime завершённым, поэтому новые вызовы в модуль не входят, и останавливает текущий кадр ловушкой WebAssembly; штатная оболочка узнаёт её по `window.foClientExited` и оставляет ошибку, которую клиент уже показал. `exit` библиотеки C++ в Web не используется, потому что он выходит JavaScript-исключением.
 
 File logging и asynchronous file-log writing отключены на Web. Основные reusable evidence — browser console и встроенная panel штатного shell. Собирайте console entries, JavaScript errors, unhandled rejections, page crashes, network traces, server logs и точные revisions артефактов. Скопированная error panel полезна, но не заменяет предшествующую console/network timeline.
 

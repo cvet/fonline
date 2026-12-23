@@ -47,8 +47,12 @@ struct RequestedClientRuntime
 static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool;
 static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRuntime& requested_runtime, string_view session_marker) -> optional<ClientRuntimeHostResult>;
 static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool;
+#if FO_WEB
+static void StartEmbeddedWebClient(CommandLineArgs args);
+#else
 static auto RunEmbeddedClient(CommandLineArgs args) -> ClientRuntimeHostResult;
 static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResult;
+#endif
 static void InitClientApp(CommandLineArgs args);
 static void MainEntry();
 static void CleanupClientApp() noexcept;
@@ -72,8 +76,8 @@ int main(int argc, char** argv) // Handled by SDL
 #endif
     bool run_result {RunEmbeddedOrLoadedClient(args)};
 
-#if FO_IOS
-    // The started client lives on in the frames the system calls after main returns
+#if FO_IOS || FO_WEB
+    // The started client lives on in the frames the platform calls after main returns
     if (run_result) {
         return EXIT_SUCCESS;
     }
@@ -134,12 +138,17 @@ static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool
         return false;
     }
 
+#if FO_WEB
+    StartEmbeddedWebClient(args);
+    return true;
+#else
     auto embedded_runtime_result {RunEmbeddedClient(args)};
     auto embedded_result {RunClientRuntimeHostPass(embedded_runtime_result, PromoteStagedReloadForRestart)};
 
     FO_VERIFY_AND_THROW(embedded_result.has_value(), "Embedded client runtime pass did not return a result");
     SetClientShutdownStage(session_marker, ClientShutdownStage::ExitRequested);
     return embedded_result.value();
+#endif
 }
 
 static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRuntime& requested_runtime, string_view session_marker) -> optional<ClientRuntimeHostResult>
@@ -223,6 +232,21 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
     return true;
 }
 
+#if FO_WEB
+static void StartEmbeddedWebClient(CommandLineArgs args)
+{
+    logging::write("Client runtime host: entering embedded client build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
+
+    // The application starts in the first frame, when the arguments of main are already gone
+    for (size_t i {0}; i < args.size(); i++) {
+        Data->StartupArguments.emplace_back(args.Get(i));
+    }
+
+    WebRelated::InitializePersistentData();
+    WebRelated::StartMainLoop(MainEntry);
+}
+
+#else
 static auto RunEmbeddedClient(CommandLineArgs args) -> ClientRuntimeHostResult
 {
     logging::write("Client runtime host: entering embedded client build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
@@ -242,22 +266,12 @@ static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResu
     runtime_result.ResultKind = ClientRuntimeResultKind::Shutdown;
 
     try {
-#if FO_WEB
-        for (size_t i {0}; i < args.size(); i++) {
-            Data->StartupArguments.emplace_back(args.Get(i));
-        }
-
-        // The settings live in the persistent data, so a later frame creates the application
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(MainEntry);
-#else
         InitClientApp(args);
 
         if (!GetApp()->RunMainLoop(MainEntry)) {
             runtime_result.Success = true;
             return runtime_result;
         }
-#endif
 
         logging::write("Exit from game");
         logging::write("Client runtime embedded: main loop exited");
@@ -298,6 +312,7 @@ static auto RunClientRuntime(CommandLineArgs args) noexcept -> ClientRuntimeResu
 
     return runtime_result;
 }
+#endif
 
 static void InitClientApp(CommandLineArgs args)
 {
@@ -342,8 +357,8 @@ static void MainEntry()
 
     if (GetApp()->IsQuitRequested()) {
 #if FO_WEB
-        // The simulated infinite loop never returns to RunClientRuntime, so an explicit quit finishes
-        // the client here instead of leaving its shutdown work undone
+        // Nothing runs after the frames on the web, so an explicit quit finishes the client here instead of
+        // leaving its shutdown work undone
         CleanupClientApp();
         WebRelated::StopMainLoop();
 #endif

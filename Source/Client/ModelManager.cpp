@@ -18,6 +18,7 @@ FO_BEGIN_NAMESPACE
 
 static auto ConvertModelMeshBone(ModelMeshBoneData&& source, hash_resolver& hashes) -> unique_ptr<ModelBone>;
 static void FixModelBoneAfterLoad(ptr<ModelBone> bone, ptr<ModelBone> root_bone);
+static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path);
 
 static_assert(std::same_as<ModelMeshIndexData, vindex_t>);
 static_assert(MODEL_MESH_BONES_PER_VERTEX == MODEL_BONES_PER_VERTEX);
@@ -33,7 +34,7 @@ static_assert(offsetof(ModelMeshVertexData, BlendWeights) == offsetof(Vertex3D, 
 static_assert(offsetof(ModelMeshVertexData, BlendIndices) == offsetof(Vertex3D, BlendIndices));
 static_assert(offsetof(ModelMeshVertexData, Color) == offsetof(Vertex3D, Color));
 
-ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, ParticleWireframeQuery draw_wireframe) :
+ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe) :
     _settings {settings},
     _resources {resources},
     _engineMetadata {engine_metadata},
@@ -41,9 +42,10 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     _render {render},
     _gameTime {game_time},
     _animNameResolver {anim_name_resolver},
-    _textureLoader {tex_loader},
-    _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(tex_loader), std::move(draw_wireframe))
+    _textureLoader {std::move(tex_loader)},
+    _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(particle_tex_loader), std::move(draw_wireframe))
 {
+    FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= MODEL_QUALITY_FIXED && settings->Render.ModelQuality <= MODEL_QUALITY_PERFORMANCE, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
     _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Render.Animation3dSmoothTime, 1)};
 
     if (_settings->Render.Animation3dFPS != 0) {
@@ -109,6 +111,19 @@ auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
             throw DataReadingException("Invalid baked model mesh", fname, ex.what());
         }
     }()};
+
+    if (UsesModelDetail(_settings->Render.ModelQuality) && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
+        string path {strex("{}_Lod0.fbx", fname.substr(0, fname.size() - 4)).str()};
+
+        if (_resources->IsFileExists(path)) {
+            auto detail_file {_resources->ReadFile(path)};
+            FO_VERIFY_AND_THROW(detail_file, "3D model detail could not be read", path);
+            data_reader detail_reader {detail_file.GetDataSpan()};
+            ModelMeshData detail_data {ReadModelMeshData(detail_reader, path)};
+            auto detail {ConvertModelMeshBone(std::move(*detail_data.RootBone), _engineMetadata->Hashes)};
+            AttachModelDetail(root_bone, detail, path);
+        }
+    }
 
     // Add to collection
     root_bone->Name = name_hashed;
@@ -277,6 +292,7 @@ static auto ConvertModelMeshGeometry(ModelMeshGeometryData&& source, hash_resolv
     }
 
     mesh.Indices = std::move(source.Indices);
+    mesh.ReducedIndices = std::move(source.ReducedIndices);
     mesh.DiffuseTexture = std::move(source.DiffuseTexture);
     mesh.SkinBones.resize(source.SkinBoneNames.size());
     mesh.SkinBoneNames.reserve(source.SkinBoneNames.size());
@@ -330,6 +346,24 @@ static void FixModelBoneAfterLoad(ptr<ModelBone> bone, ptr<ModelBone> root_bone)
 
     for (size_t i {0}; i != bone->Children.size(); ++i) {
         FixModelBoneAfterLoad(bone->Children[i], root_bone);
+    }
+}
+
+static void AttachModelDetail(ptr<ModelBone> base, ptr<ModelBone> detail, string_view path)
+{
+    FO_VERIFY_AND_THROW(base->Name == detail->Name && base->Children.size() == detail->Children.size() && base->AttachedMesh.has_value() == detail->AttachedMesh.has_value(), "Model detail hierarchy mismatch", path, base->Name);
+
+    if (base->AttachedMesh) {
+        auto& mesh {*base->AttachedMesh};
+        auto& high {*detail->AttachedMesh};
+        FO_VERIFY_AND_THROW(mesh.SkinBoneNames == high.SkinBoneNames && mesh.SkinBoneOffsets == high.SkinBoneOffsets && mesh.DiffuseTexture == high.DiffuseTexture, "Model detail skin or material mismatch", path, base->Name);
+
+        mesh.DetailVertices = std::move(high.Vertices);
+        mesh.DetailIndices = std::move(high.Indices);
+    }
+
+    for (size_t i {0}; i < base->Children.size(); i++) {
+        AttachModelDetail(base->Children[i], detail->Children[i], path);
     }
 }
 

@@ -1698,6 +1698,33 @@
       ]
     },
     {
+      "id": "model-format.rule.reduced-indices",
+      "name": "Optional simplified mesh topology",
+      "stability": "experimental",
+      "requirement": "LFMODMSH schema 1 flag 1 appends two counted index arrays per drawable node in preorder. Zero length selects a finer level. A count must be divisible by three, no larger than the original and address only original vertices. Flag 0 retains the original layout. Runtime compatibility 0.0.101 requires matching builds and a new mesh bake.",
+      "rationale": "Shared vertex attributes preserve authored skinning, UVs and material bindings across changes in crowd density.",
+      "source": [
+        {
+          "path": "Source/Common/ModelMeshData.h",
+          "anchors": [
+            "MODEL_MESH_REDUCED_INDICES {1};"
+          ]
+        },
+        {
+          "path": "Source/Tools/ModelMeshBaker.cpp",
+          "anchors": [
+            "meshopt_simplifyWithAttributes"
+          ]
+        },
+        {
+          "path": "Source/Common/Common.h",
+          "anchors": [
+            "MigrationRule Version 0 0 101"
+          ]
+        }
+      ]
+    },
+    {
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
@@ -1768,7 +1795,7 @@
     "parser_token_count": 64,
     "asset_count": 6,
     "limit_count": 4,
-    "rule_count": 17,
+    "rule_count": 18,
     "removed_legacy_count": 7,
     "tokens_by_category": {
       "animation": 12,
@@ -1785,5 +1812,5 @@
       "experimental": 36
     }
   },
-  "contract_digest": "5b2fa3254900c1674d4e1b64cadacd4eb5fc1726c2c19c2ff63d3abd9406925e"
+  "contract_digest": "72a721f4a9453983f3ea9ac55298be8340fea039385fe58dd1a2e2935e87b534"
 }
