@@ -26,7 +26,7 @@ What is implemented today:
 
 - [WorkScheduler](../../../../Source/Client/WorkScheduler.h): bounded CPU batches and owning background tasks over each `ClientEngine`'s persistent workers.
 - [ResourcePreparation](../../../../Source/Client/ResourcePreparation.h): sprite files opened, unpacked and decoded on workers, with admission, publication and fallback on the owner. Static-map loading and native extensions ask for sprites ahead of their use.
-- [SpriteManager](../../../../Source/Client/SpriteManager.cpp): two-phase frame updates with declared CPU-only work.
+- [SpriteManager](../../../../Source/Client/SpriteManager.cpp): two-phase frame updates with declared CPU-only work, and [map sprite geometry built in runs](#runs-of-map-sprites).
 - [FontManager](../../../../Source/Client/FontManager.cpp): pure measurement and draw-layout preparation with owner-only cache publication.
 - [MapView](../../../../Source/Client/MapView.cpp) and [FogShape](../../../../Source/Client/FogOfWar.cpp): dirty light-source and fog-sector calculations over passive obstacle snapshots.
 - [ModelInstance](../../../../Source/Client/ModelInstance.cpp): prepare / evaluate / finalize poses; evaluation is one worker stage.
@@ -34,7 +34,14 @@ What is implemented today:
 
 The option does not provide a render thread, GPU recording off the application thread, concurrent scripts or threaded Web. Their prerequisites and proposed order follow below.
 
-No frame-time speedup is claimed. Tests establish pose equality and serial bypass; earlier embedding-project player-path checks do not qualify later revisions or platforms. See [Measuring it](#measuring-it).
+Expect a few percent of a frame, not a multiple: scripts and GPU recording stay on the application thread and take most of it. One embedding project (`Release`, Windows, Direct3D, a 14-core desktop) alternated a serial and a parallel mode inside one client. Mean difference of the whole frame with its 95 % interval:
+
+| Scene | Frame time | Serial frame |
+|---|---|---|
+| Crowd | -5.5 % ± 1.2 | 4.3 ms |
+| Few moving characters | +0.8 % ± 1.3 | 2.8 ms |
+
+The larger effect is on stalls. Scrolling an unloaded world map made the longest frame 86 ms on average in serial mode and 39 ms in parallel mode, and the parallel client was better in all six pairs. These numbers qualify that project, revision and machine only; tests establish pose and geometry equality and the serial bypass. See [Measuring it](#measuring-it).
 
 ## The execution contract
 
@@ -84,6 +91,10 @@ Each eligible stage decides here. `ShouldRunParallel` is false for serial mode, 
   `min_items_per_chunk`. Scheduling cost scales with threads, not with items.
 - **Only the needed workers wake.** A batch of one chunk is an ordinary loop on the owner and is not counted in
   `Diagnostics`. A larger batch wakes one worker per chunk beyond the owner's, and only the last participant signals the owner.
+- **A batch ends quickly.** A worker that wakes after the last chunk was taken does not join, so the owner never waits
+  for a thread that has nothing to run. The owner then spins for at most 30 us before it parks: the last chunks usually
+  end within that time, and parking adds a wake-up on top of them. On a 14-core desktop with `Release` flags the two
+  rules take a batch of six 30 us chunks from 93 to 77 us, and one of nine 60 us chunks from 148 to 123 us.
 - **The owner participates.** With busy or slow-to-wake workers it can run the whole batch itself, so a chunk is
   never left unclaimed and a saturated machine degrades to serial rather than stalling.
 - **A batch is closed before the next opens.** Workers copy the batch descriptor under the mutex and are counted
@@ -291,9 +302,21 @@ visual acceptance of an embedding project's current assets.
 
 ## Sprite and glyph geometry
 
-Sprites, sprite regions, meshes and glyphs write their vertices straight into the draw buffer on the application thread, in both modes. `AtlasSprite::FillData`, `AtlasSprite::FillRegionData` and `FontManager::DrawText` own that path, and `SpriteManager::DrawSprites` applies depth, rotation, flattening and egg flags to the vertices it just received.
+Sprites, sprite regions, meshes and glyphs write their vertices straight into a draw buffer. `AtlasSprite::FillData`, `AtlasSprite::FillRegionData` and `FontManager::DrawText` own that path, and `SpriteManager::AppendMapSprite` applies depth, rotation, flattening and egg flags to the vertices it just received. Interface sprites and text always do this on the application thread.
 
-A worker stage for this work was built, measured and removed. A stage has to describe each item before a worker can take it, and here the description costs as much as the work. Per element in a `Release` build, on the application thread:
+### Runs of map sprites
+
+`SpriteManager::DrawSprites` splits the sorted range of a map list into runs of 128 sprites. From three runs on a parallel client gives each run to a batch item, `MapSpriteGeometry`: the worker walks its own part of the list and writes vertices, draw calls and deferred direct draws into the buffers of that run. The owner then appends the runs in list order, so the draw buffer receives the same vertices in the same order as in the single pass. The lists do not change while the batch runs, because the owner waits inside `DrawSprites`.
+
+- `Sprite::FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` may therefore be called from a worker, and from two workers at once when a list holds the same sprite twice. They must write only into the buffer they receive; a sprite kind that poses itself while drawing guards that state with its own lock.
+- A run stops at the flush limit of the draw buffer, so a run of large meshes stays addressable by the index type. The owner draws the rest of that run itself.
+- The wireframe overlay reads the shared buffer back after every sprite and keeps the single pass.
+
+Walking the list and reading the sprites is most of the cost, and it needs no description of each sprite on the owner. That is the difference from the stage below, which must not come back.
+
+### Why sprites are not captured one by one
+
+A worker stage that received sprites, regions and glyphs one by one was built, measured and removed. Such a stage has to describe each item before a worker can take it, and here the description costs as much as the work. Per element in a `Release` build, on the application thread:
 
 | Element | Direct write | Capture for a worker |
 |---|---|---|
@@ -301,7 +324,7 @@ A worker stage for this work was built, measured and removed. A stage has to des
 | Glyph | 26-27 ns | 44-45 ns |
 | Mesh of up to 8 triangles | 119-124 ns | 66-73 ns, and the workers then spend 132-137 ns |
 
-Only meshes left the owner any time to gain, and they are a minority of the sprites on a map. Do not reintroduce a queue for per-vertex work without a measurement of the capture alone. `Test_SpriteDrawing.cpp` pins the written positions, texture coordinates, colors, depth and egg flags.
+Only meshes left the owner any time to gain, and they are a minority of the sprites on a map. Do not reintroduce a queue for per-vertex work without a measurement of the capture alone. `Test_SpriteDrawing.cpp` pins the written positions, texture coordinates, colors, depth and egg flags, and compares the runs with the single pass byte for byte.
 
 ## What stays on the owner, and why
 

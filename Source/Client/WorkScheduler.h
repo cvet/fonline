@@ -182,6 +182,7 @@ private:
     };
 
     void RunClaimedChunks(const Batch& batch) noexcept;
+    void SpinWhileParticipantsRun() const noexcept;
     void WorkerEntry(int32_t worker_index) noexcept;
     void RunBackgroundWork(BackgroundWork work) noexcept;
     static void RetireCancelledWork(vector<BackgroundWork> work) noexcept;
@@ -195,14 +196,15 @@ private:
     uint64_t _nextBackgroundGroupId {};
     uint64_t _nextBackgroundTaskId {};
 
-    // The batch is published under the mutex and copied by every worker the notify wakes; only the chunk cursor is
-    // an atomic. It is closed once every participant left, so a late worker cannot claim into the batch after it
+    // The batch is published under the mutex and copied by every worker that joins it; it is closed once every
+    // participant left, so a late worker cannot claim into the batch after it
     mutable mutex _mutex {};
     std::condition_variable_any _workSignal {};
     mutable std::condition_variable_any _doneSignal {};
     Batch _batch FO_TSA_GUARDED_BY(_mutex) {};
     uint64_t _batchGeneration FO_TSA_GUARDED_BY(_mutex) {};
-    int32_t _activeParticipants FO_TSA_GUARDED_BY(_mutex) {};
+    // Changes only under the mutex; the owner also reads it without the lock while it spins at the end of a batch
+    std::atomic<int32_t> _activeParticipants {};
     bool _batchActive FO_TSA_GUARDED_BY(_mutex) {};
     bool _finish FO_TSA_GUARDED_BY(_mutex) {};
     unique_nptr<BackgroundState> _background FO_TSA_GUARDED_BY(_mutex) {};

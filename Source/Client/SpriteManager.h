@@ -125,6 +125,24 @@ struct DirectDrawSprite
     float32_t Depth {};
 };
 
+// The inputs every sprite of one map list draw shares
+struct MapSpriteDrawContext
+{
+    irect32 DrawArea {};
+    int32_t DepthOriginY {};
+    bool UseEgg {};
+    ucolor Color {};
+};
+
+// The geometry of one consecutive run of a map list, built apart so a worker can own it and appended in list order
+struct MapSpriteSpan
+{
+    unique_ptr<RenderDrawBuffer> DrawBuf;
+    vector<DipData> DipQueue {};
+    vector<DirectDrawSprite> DirectDrawSprites {};
+    size_t ReachedIndex {};
+};
+
 class SpriteManager final
 {
     friend class FontManager;
@@ -229,6 +247,10 @@ private:
     void UpdateSprites();
     auto TryUpdateParticleCpuSpan(size_t begin) -> size_t;
     void PrepareSpriteCpuUpdates();
+    auto AppendMapSprite(ptr<const MapSprite> mspr, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, ptr<RenderDrawBuffer> dbuf, vector<DipData>& dip_queue, vector<DirectDrawSprite>& direct_draw_sprites) const -> size_t;
+    void AppendMapSprites(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect);
+    void AppendMapSpritesInSpans(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, size_t span_count);
+    void AppendMapSpriteSpan(const MapSpriteSpan& span);
     void FlushBatch();
     void RefreshScissor();
     void EnableScissor();
@@ -261,6 +283,7 @@ private:
 
     vector<DipData> _dipQueue {};
     vector<DirectDrawSprite> _directDrawSprites {};
+    vector<MapSpriteSpan> _mapSpriteSpans {};
     vector<Vertex2D> _spriteWireframeVertices {};
     unique_ptr<RenderDrawBuffer> _spritesDrawBuf;
     unique_ptr<RenderDrawBuffer> _primitiveDrawBuf;

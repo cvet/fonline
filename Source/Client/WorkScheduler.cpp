@@ -35,6 +35,8 @@
 
 FO_BEGIN_NAMESPACE
 
+static constexpr timespan JOIN_SPIN_TIME {std::chrono::microseconds {30}};
+
 auto WorkScheduler::ReadWorkerCountInputs() -> WorkerCountInputs
 {
     return WorkerCountInputs {
@@ -376,12 +378,14 @@ void WorkScheduler::RunBatch(string_view batch_name, size_t item_count, size_t m
     {
         FO_TRACE_ZONE_NAMED(Threading, "ClientWorkBatchJoin");
 
+        SpinWhileParticipantsRun();
+
         unique_lock locker {_mutex};
 
         {
             FO_TRACE_ZONE_NAMED(Threading, "ClientWorkBatchWait");
 
-            while (_activeParticipants != 0) {
+            while (_activeParticipants.load(std::memory_order_acquire) != 0) {
                 _doneSignal.wait(locker);
             }
         }
@@ -470,6 +474,16 @@ void WorkScheduler::RunClaimedChunks(const Batch& batch) noexcept
 #endif
 }
 
+// The last chunks usually end within microseconds of the owner's own, while parking it adds a wake-up of tens
+void WorkScheduler::SpinWhileParticipantsRun() const noexcept
+{
+    nanotime deadline = nanotime::now() + JOIN_SPIN_TIME;
+
+    while (_activeParticipants.load(std::memory_order_acquire) != 0 && nanotime::now() < deadline) {
+        // Reading the clock paces the loop
+    }
+}
+
 void WorkScheduler::WorkerEntry(int32_t worker_index) noexcept
 {
     set_this_thread_name(strex("{}-{}", _name, worker_index));
@@ -493,8 +507,14 @@ void WorkScheduler::WorkerEntry(int32_t worker_index) noexcept
 
             if (_batchActive && _batchGeneration != last_generation) {
                 last_generation = _batchGeneration;
+
+                // Every chunk is taken already, so joining would only make the owner wait for this thread to leave
+                if (_nextChunk.load(std::memory_order_acquire) >= _batch.ChunkCount) {
+                    continue;
+                }
+
                 batch = _batch;
-                _activeParticipants++;
+                _activeParticipants.fetch_add(1, std::memory_order_relaxed);
             }
             else {
                 background_work.emplace(std::move(_background->Queued.front()));
@@ -516,8 +536,7 @@ void WorkScheduler::WorkerEntry(int32_t worker_index) noexcept
         {
             scoped_lock locker {_mutex};
 
-            _activeParticipants--;
-            last_participant = _activeParticipants == 0;
+            last_participant = _activeParticipants.fetch_sub(1, std::memory_order_acq_rel) == 1;
         }
 
         if (last_participant) {

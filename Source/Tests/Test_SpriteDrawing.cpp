@@ -317,6 +317,138 @@ TEST_CASE("MapDrawAppliesAlphaRotationDepthAndTwoEggs")
     });
 }
 
+// Keeps the scene positions it was drawn at, so the order of the deferred pass can be compared
+class DirectDrawRecordingSprite final : public Sprite
+{
+public:
+    DirectDrawRecordingSprite(ptr<SpriteManager> spr_mngr, ptr<vector<pair<fpos32, float32_t>>> draws) :
+        Sprite(spr_mngr, isize32 {4, 4}, ipos32 {}),
+        _draws {draws}
+    {
+    }
+
+    [[nodiscard]] auto IsDirectDraw() const -> bool override { return true; }
+
+    auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
+    {
+        ignore_unused(dbuf, pos, colors);
+        return 0;
+    }
+
+    void DrawInScene(fpos32 scene_pos, float32_t depth) const override { _draws->emplace_back(scene_pos, depth); }
+
+private:
+    mutable ptr<vector<pair<fpos32, float32_t>>> _draws;
+};
+
+// The drawn triangles without the batch boundaries, which may differ between the two modes
+static auto FlattenRecordedDraws(const RecordingQuadEffect& effect) -> vector<Vertex2D>
+{
+    vector<Vertex2D> vertices;
+
+    for (const auto& draw : effect.Draws) {
+        REQUIRE(draw.IndicesToDraw.has_value());
+
+        for (size_t index = draw.StartIndex; index < draw.StartIndex + *draw.IndicesToDraw; index++) {
+            vertices.emplace_back(draw.Vertices[draw.Indices[index]]);
+        }
+    }
+
+    return vertices;
+}
+
+TEST_CASE("MapDrawInSpansMatchesTheSinglePass")
+{
+    // Large meshes fill a span buffer before its run of sprites ends, and the owner has to draw the rest itself
+    size_t mesh_vertices = GENERATE(size_t {3}, size_t {300});
+    INFO("mesh_vertices=" << mesh_vertices);
+
+    struct DrawResult
+    {
+        vector<Vertex2D> FirstEffect {};
+        vector<Vertex2D> SecondEffect {};
+        vector<pair<fpos32, float32_t>> DirectDraws {};
+        uint64_t ParallelItems {};
+        bool Parallel {};
+    };
+
+    auto draw = [mesh_vertices](bool multithreading) -> DrawResult {
+        auto settings = MakeClientTestSettings();
+        BakerTests::OverrideSetting(settings.Client.Multithreading, multithreading);
+        auto client = MakeClientEngine(settings);
+        auto shutdown = scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); });
+        DrawResult result {};
+        RecordingQuadEffect first_effect;
+        RecordingQuadEffect second_effect;
+
+        auto [quad_atlas, quad_allocation, quad_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {4, 8});
+        auto [mesh_atlas, mesh_allocation, mesh_pos] = client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::OneImage, {6, 6});
+        ignore_unused(quad_pos, mesh_pos);
+        SpriteMeshData mesh {{6, 6}, {}, {}, {}};
+
+        for (size_t i = 0; i < mesh_vertices; i++) {
+            mesh.Vertices.emplace_back(numeric_cast<int32_t>(i % 7), numeric_cast<int32_t>(i / 7 % 7));
+            mesh.Indices.emplace_back(numeric_cast<uint16_t>(i));
+        }
+
+        auto quad = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {4, 8}, ipos32 {}, quad_atlas, std::move(quad_allocation), frect32 {0.25f, 0.5f, 0.5f, 0.25f}, vector<bool> {});
+        auto meshed = safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {6, 6}, ipos32 {}, mesh_atlas, std::move(mesh_allocation), frect32 {0.125f, 0.25f, 0.5f, 0.5f}, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)});
+        auto direct = safe_alloc::make_shared<DirectDrawRecordingSprite>(&client->SprMngr, &result.DirectDraws);
+        meshed->SetDrawEffect(&second_effect);
+        auto clear_effect = scope_exit([&meshed]() noexcept { meshed->SetDrawEffect(nullptr); });
+
+        constexpr size_t SPRITE_COUNT = 1500;
+        MapSpriteList sprites;
+        ipos32 screen_offset {40, 60};
+        vector<uint8_t> alphas(SPRITE_COUNT);
+
+        for (size_t i = 0; i < SPRITE_COUNT; i++) {
+            alphas[i] = numeric_cast<uint8_t>(i % 256);
+            nptr<const Sprite> sprite = i % 11 == 0 ? nptr<const Sprite> {direct.get()} : i % 3 == 0 ? nptr<const Sprite> {meshed.get()} : nptr<const Sprite> {quad.get()};
+            mpos hex {numeric_cast<mcoord_t>(i % 40), numeric_cast<mcoord_t>(i / 40)};
+            ipos32 hex_offset {numeric_cast<int32_t>(i % 90), numeric_cast<int32_t>(i % 70)};
+            auto map_sprite = sprites.AddSprite(i % 5 == 0 ? DrawOrderType::GroundItem : DrawOrderType::Item, hex, hex_offset, &screen_offset, sprite, nullptr, nullptr, nullptr, &alphas[i], nullptr, nullptr, 0);
+            map_sprite->SetHidden(i % 17 == 0);
+            map_sprite->SetElevation(numeric_cast<int16_t>(i % 9));
+            map_sprite->SetAngle(numeric_cast<int16_t>(i % 4 * 30));
+            map_sprite->SetEggAppearence(i % 2 == 0 ? EggAppearenceType::Always : EggAppearenceType::None);
+        }
+
+        client->SprMngr.SetEgg(TransparentEggSlot::Primary, {0, 0}, {40, 60}, {20, 30}, TransparentEggTarget::AnyOccluder);
+
+        // The second draw reuses the span buffers of the first one
+        for (int32_t pass = 0; pass < 2; pass++) {
+            client->SprMngr.DrawSprites(sprites, {0, 0, 110, 120}, 7, true, DrawOrderType::GroundItem, DrawOrderType::Item, ucolor {26, 52, 78, 255}, &first_effect);
+        }
+
+        result.FirstEffect = FlattenRecordedDraws(first_effect);
+        result.SecondEffect = FlattenRecordedDraws(second_effect);
+        result.ParallelItems = client->WorkSched.GetDiagnostics().ParallelItems;
+        result.Parallel = client->WorkSched.IsParallel();
+        return result;
+    };
+
+    DrawResult serial = draw(false);
+    CHECK(serial.ParallelItems == 0);
+    REQUIRE(serial.FirstEffect.size() > 1000);
+    REQUIRE(serial.SecondEffect.size() > 1000);
+    REQUIRE(serial.DirectDraws.size() > 100);
+
+    DrawResult parallel = draw(true);
+
+    if (!parallel.Parallel) {
+        SKIP("This host leaves no core for a client worker, so the client stays serial with multithreading on");
+    }
+
+    // Fifteen hundred sprites make twelve spans of up to 128, twice
+    CHECK(parallel.ParallelItems == 24);
+
+    auto same_vertices = [](const vector<Vertex2D>& left, const vector<Vertex2D>& right) -> bool { return left.size() == right.size() && std::memcmp(left.data(), right.data(), left.size() * sizeof(Vertex2D)) == 0; };
+    CHECK(same_vertices(parallel.FirstEffect, serial.FirstEffect));
+    CHECK(same_vertices(parallel.SecondEffect, serial.SecondEffect));
+    CHECK(parallel.DirectDraws == serial.DirectDraws);
+}
+
 TEST_CASE("SpriteDrawsSplitAtEffectScissorAndRenderTargetBoundaries")
 {
     CheckMinimalClientDiagnostics([&] {

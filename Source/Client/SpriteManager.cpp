@@ -14,6 +14,24 @@ static constexpr ucolor SPRITE_MESH_WIREFRAME_COLOR {255, 0, 255, 255};
 static constexpr float32_t MAP_LAYER_DEPTH_BIAS_PIXEL_BUDGET {0.5f};
 static constexpr size_t MAP_LAYER_DEPTH_BIAS_STEPS {static_cast<size_t>(DrawOrderType::Last) + 1};
 static constexpr float32_t MAP_LAYER_DEPTH_BIAS {MAP_LAYER_DEPTH_BIAS_PIXEL_BUDGET / numeric_cast<float32_t>(MAP_LAYER_DEPTH_BIAS_STEPS)};
+static constexpr size_t MAP_SPRITES_PER_SPAN {128};
+static constexpr size_t MAP_SPRITE_SPANS_MIN_COUNT {3};
+
+// A draw buffer that never reaches the renderer: its content is copied into the shared one
+class MapSpriteSpanBuffer final : public RenderDrawBuffer
+{
+public:
+    MapSpriteSpanBuffer() :
+        RenderDrawBuffer(false)
+    {
+    }
+
+    void Upload(EffectUsage usage, optional<size_t> custom_vertices_size, optional<size_t> custom_indices_size) override
+    {
+        ignore_unused(usage, custom_vertices_size, custom_indices_size);
+        FO_UNREACHABLE_PLACE();
+    }
+};
 
 // Shared rotation and map-projected flattening around the bitmap rectangle center
 struct MapSpriteTransform
@@ -1071,227 +1089,18 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
     mspr_list.SortIfNeeded();
 
     const auto [range_begin, range_end] {mspr_list.GetDrawOrderRange(draw_oder_from, draw_oder_to)};
-    const_span<unique_ptr<MapSprite>> sprites {mspr_list.GetActiveSprites()};
-    bool apply_brightness {_settings->Render.Brightness != 0};
-
-    auto get_map_sprite_depth {[depth_origin_y](const MapSprite* mspr) -> float32_t {
-        float32_t elevation {numeric_cast<float32_t>(mspr->GetElevation())};
-        return GeometryHelper::GetHexMapDepth(ipos32(mspr->GetHex()), mspr->GetMapRootOffset(), elevation, depth_origin_y) + mspr->GetDepthOffset();
-    }};
-    auto is_standing_sprite {[](DrawOrderType draw_order) -> bool { //
-        return draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd && !MapSpriteList::IsGroundBandDrawOrder(draw_order);
-    }};
+    const_span<unique_ptr<MapSprite>> sprites {mspr_list.GetActiveSprites().subspan(range_begin, range_end - range_begin)};
+    MapSpriteDrawContext context {.DrawArea = draw_area, .DepthOriginY = depth_origin_y, .UseEgg = use_egg, .Color = color};
+    size_t span_count {(sprites.size() + MAP_SPRITES_PER_SPAN - 1) / MAP_SPRITES_PER_SPAN};
 
     _directDrawSprites.clear();
 
-    for (uint32_t i {range_begin}; i < range_end; i++) {
-        const auto& mspr {sprites[i]};
-        auto visible_rect {GetMapSpriteDrawRect(mspr, draw_area)};
-
-        if (!visible_rect) {
-            continue;
-        }
-
-        nptr<const uint8_t> alpha {mspr->GetAlpha()};
-
-        if (alpha && *alpha == 0) {
-            continue;
-        }
-
-        auto spr {mspr->GetSprite()};
-        FO_VERIFY_AND_THROW(spr, "Missing required sprite");
-        irect32 mspr_rect {*visible_rect};
-        optional<pair<int32_t, int32_t>> clip_x {mspr->GetClipMapX()};
-        optional<pair<int32_t, int32_t>> clip_y {mspr->GetClipMapY()};
-        nptr<const AtlasSprite> clip_atlas {};
-
-        if (clip_x || clip_y) {
-            clip_atlas = AtlasSprite::FindRegionDrawable(spr);
-        }
-
-        // Parts of a picture that cannot be cut would repeat it, so only the part at the origin draws it whole
-        if ((clip_x || clip_y) && !clip_atlas && (!mspr->IsClipXOrigin() || !mspr->IsClipYOrigin())) {
-            continue;
-        }
-
-        if (spr->IsDirectDraw()) {
-            // Only a tiny ground separation, because inheriting the direct-draw draw-order bias would pull
-            // particles in front of critters and scenery
-            float32_t direct_layer_bias {MAP_LAYER_DEPTH_BIAS};
-            float32_t depth {get_map_sprite_depth(mspr.get()) + direct_layer_bias};
-            // scene_pos == GetDrawRootPos() - draw_area == mspr_rect.pos + sprite root offset (already computed
-            // by GetDrawRect above), so reuse mspr_rect instead of calling GetDrawRootPos a second time
-            ipos32 root_offset {mspr->GetSpriteRootOffset()};
-            fpos32 scene_pos {numeric_cast<float32_t>(mspr_rect.x + root_offset.x), numeric_cast<float32_t>(mspr_rect.y + root_offset.y)};
-            _directDrawSprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth});
-            continue;
-        }
-
-        // Base color
-        ucolor spr_color {mspr->GetColor()};
-        ucolor color_r {};
-        ucolor color_l {};
-
-        if (spr_color != ucolor::clear) {
-            color_r = color_l = ucolor(spr_color, 255);
-        }
-        else {
-            color_r = color_l = color;
-        }
-
-        // Light
-        auto light {mspr->GetLight()};
-
-        if (light) {
-            auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
-                auto l2 {l};
-
-                if (l2_opt) {
-                    l2 = l2_opt;
-                }
-
-                c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
-                c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
-                c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
-            }};
-
-            mix_light(color_r, light, mspr->GetLightRight());
-            mix_light(color_l, light, mspr->GetLightLeft());
-        }
-
-        // Alpha
-        if (alpha) {
-            color_r.comp.a = *alpha;
-            color_l.comp.a = *alpha;
-        }
-
-        // Fix color
-        if (apply_brightness) {
-            color_r = ApplyColorBrightness(color_r);
-            color_l = ApplyColorBrightness(color_l);
-        }
-
-        DrawOrderType draw_order {mspr->GetDrawOrder()};
-
-        // Choose effect: explicit override, then the sprite resource effect, then the owner's role effect
-        auto effect {mspr->GetDrawEffectOverride()};
-
-        if (!effect) {
-            auto role_effect {mspr->GetDrawEffect()};
-            effect = spr->GetDrawEffectOr(role_effect ? role_effect.as_ptr() : default_effect);
-        }
-
-        // Fill buffer
-        float32_t xf {numeric_cast<float32_t>(mspr_rect.x)};
-        float32_t yf {numeric_cast<float32_t>(mspr_rect.y)};
-        float32_t wf {numeric_cast<float32_t>(spr->GetSize().width)};
-        float32_t hf {numeric_cast<float32_t>(spr->GetSize().height)};
-        size_t start_vpos {_spritesDrawBuf->VertCount};
-        size_t start_ipos {_spritesDrawBuf->IndCount};
-        size_t ind_count {0};
-        nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
-
-        if (clip_atlas) {
-            int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
-            int64_t rect_right {rect_left + numeric_cast<int64_t>(mspr_rect.width)};
-            int64_t rect_top {numeric_cast<int64_t>(mspr_rect.y)};
-            int64_t rect_bottom {rect_top + numeric_cast<int64_t>(mspr_rect.height)};
-            int64_t edge_left {rect_left};
-            int64_t edge_right {rect_right};
-            int64_t edge_top {rect_top};
-            int64_t edge_bottom {rect_bottom};
-
-            if (clip_x) {
-                edge_left = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->first) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
-                edge_right = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->second) - numeric_cast<int64_t>(draw_area.x), rect_left, rect_right);
-            }
-            if (clip_y) {
-                edge_top = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->first) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
-                edge_bottom = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->second) - numeric_cast<int64_t>(draw_area.y), rect_top, rect_bottom);
-            }
-
-            if (edge_right > edge_left && edge_bottom > edge_top) {
-                float32_t region_left {numeric_cast<float32_t>(edge_left)};
-                float32_t region_right {numeric_cast<float32_t>(edge_right)};
-                float32_t region_top {numeric_cast<float32_t>(edge_top)};
-                float32_t region_bottom {numeric_cast<float32_t>(edge_bottom)};
-                fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
-                fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
-
-                // An item footprint strip is lit by its own hex; body strips and ground bands keep one hex and take
-                // their share of the light of the whole picture
-                tuple<ucolor, ucolor> region_colors {color_l, color_r};
-
-                if (!clip_x || mspr->IsBodyStrip()) {
-                    region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
-                }
-
-                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors);
-            }
-
-            batch_texture = clip_atlas->GetBatchTexture();
-        }
-        else {
-            ind_count = spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r});
-        }
-
-        auto& vbuf {_spritesDrawBuf->Vertices};
-        bool standing_sprite {is_standing_sprite(draw_order)};
-        float32_t pos_z {get_map_sprite_depth(mspr.get())};
-
-        for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
-            vbuf[j].PosZ = pos_z;
-        }
-
-        // Rotation and map-projected flattening
-        MapSpriteTransform transform {MakeMapSpriteTransform(mspr->GetAngle(), mspr->GetMapProjected(), xf + wf * 0.5f, yf + hf * 0.5f, _settings->Geometry.MapCameraAngle)};
-
-        if (transform.Enabled) {
-            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
-                ApplyMapSpriteTransform(vbuf[j].PosX, vbuf[j].PosY, transform);
-            }
-        }
-
-        if (standing_sprite) {
-            float32_t scene_pos_y {numeric_cast<float32_t>(mspr_rect.y + mspr->GetSpriteRootOffset().y - mspr->GetRootOffset().y)};
-            float32_t angle_rad {GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT};
-            float32_t sin_a {std::sin(angle_rad)};
-            float32_t cos_a {std::cos(angle_rad)};
-            float32_t tan_a {sin_a / cos_a};
-
-            // A vertex's map row lies its screen offset from the root's, so only that offset scales the depth slope
-            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
-                vbuf[j].PosZ = pos_z - (vbuf[j].PosY - scene_pos_y) * tan_a;
-            }
-        }
-
-        // Setup eggs
-        bool use_first_egg {use_egg && CheckEggAppearence(TransparentEggSlot::Primary, mspr)};
-        bool use_second_egg {use_egg && CheckEggAppearence(TransparentEggSlot::Secondary, mspr)};
-
-        if (use_first_egg || use_second_egg) {
-            for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
-                vbuf[j].EggFlags[0] = use_first_egg ? EGG_ENABLED_FLAG : 0.0f;
-                vbuf[j].EggFlags[1] = use_second_egg ? EGG_ENABLED_FLAG : 0.0f;
-            }
-        }
-
-        if (ind_count != 0) {
-            if (_drawWireframe) {
-                QueueSpriteWireframe(start_ipos, ind_count);
-            }
-
-            if (_dipQueue.empty() || _dipQueue.back().MainTexture != batch_texture || _dipQueue.back().SourceEffect != effect) {
-                _dipQueue.emplace_back(DipData {.MainTexture = batch_texture, .SourceEffect = effect, .IndicesCount = ind_count});
-            }
-            else {
-                _dipQueue.back().IndicesCount += ind_count;
-            }
-
-            if (_spritesDrawBuf->VertCount >= _flushVertCount) {
-                Flush();
-            }
-        }
+    // The wireframe overlay reads the shared draw buffer back sprite by sprite, so it keeps the single pass
+    if (_workScheduler && !_drawWireframe && _workScheduler->ShouldRunParallel(span_count, MAP_SPRITE_SPANS_MIN_COUNT)) {
+        AppendMapSpritesInSpans(sprites, context, default_effect, span_count);
+    }
+    else {
+        AppendMapSprites(sprites, context, default_effect);
     }
 
     Flush();
@@ -1305,6 +1114,304 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
     }
 
     _directDrawSprites.clear();
+}
+
+void SpriteManager::AppendMapSprites(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect)
+{
+    for (const auto& mspr : sprites) {
+        size_t ind_count {AppendMapSprite(mspr, context, default_effect, _spritesDrawBuf, _dipQueue, _directDrawSprites)};
+
+        if (ind_count != 0) {
+            if (_drawWireframe) {
+                QueueSpriteWireframe(_spritesDrawBuf->IndCount - ind_count, ind_count);
+            }
+
+            if (_spritesDrawBuf->VertCount >= _flushVertCount) {
+                Flush();
+            }
+        }
+    }
+}
+
+void SpriteManager::AppendMapSpritesInSpans(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, size_t span_count)
+{
+    while (_mapSpriteSpans.size() < span_count) {
+        _mapSpriteSpans.emplace_back(MapSpriteSpan {.DrawBuf = safe_alloc::make_unique<MapSpriteSpanBuffer>()});
+    }
+
+    // Walking the list is most of the cost, so a worker walks its own run instead of receiving captured sprites
+    _workScheduler->RunBatch("MapSpriteGeometry", span_count, 1, [this, &sprites, &context, &default_effect](size_t span_index) {
+        auto& span {_mapSpriteSpans[span_index]};
+        span.DrawBuf->VertCount = 0;
+        span.DrawBuf->IndCount = 0;
+        span.DipQueue.clear();
+        span.DirectDrawSprites.clear();
+
+        size_t index {span_index * MAP_SPRITES_PER_SPAN};
+        size_t end {std::min(index + MAP_SPRITES_PER_SPAN, sprites.size())};
+
+        // A run of large meshes stops at the flush limit, which keeps it addressable by the index type
+        for (; index < end && span.DrawBuf->VertCount < _flushVertCount; index++) {
+            AppendMapSprite(sprites[index], context, default_effect, span.DrawBuf, span.DipQueue, span.DirectDrawSprites);
+        }
+
+        span.ReachedIndex = index;
+    });
+
+    for (size_t span_index {0}; span_index < span_count; span_index++) {
+        const auto& span {_mapSpriteSpans[span_index]};
+        size_t end {std::min((span_index + 1) * MAP_SPRITES_PER_SPAN, sprites.size())};
+
+        AppendMapSpriteSpan(span);
+        AppendMapSprites(sprites.subspan(span.ReachedIndex, end - span.ReachedIndex), context, default_effect);
+    }
+}
+
+void SpriteManager::AppendMapSpriteSpan(const MapSpriteSpan& span)
+{
+    _directDrawSprites.insert(_directDrawSprites.end(), span.DirectDrawSprites.begin(), span.DirectDrawSprites.end());
+
+    size_t vert_count {span.DrawBuf->VertCount};
+    size_t ind_count {span.DrawBuf->IndCount};
+
+    if (ind_count == 0) {
+        return;
+    }
+
+    _spritesDrawBuf->CheckAllocBuf(vert_count, ind_count);
+
+    vindex_t base_vertex {numeric_cast<vindex_t>(_spritesDrawBuf->VertCount)};
+    auto span_vertices {span.DrawBuf->Vertices.begin()};
+    auto span_indices {span.DrawBuf->Indices.begin()};
+    auto target_indices {_spritesDrawBuf->Indices.begin() + numeric_cast<ptrdiff_t>(_spritesDrawBuf->IndCount)};
+
+    std::copy_n(span_vertices, vert_count, _spritesDrawBuf->Vertices.begin() + numeric_cast<ptrdiff_t>(_spritesDrawBuf->VertCount));
+    std::transform(span_indices, span_indices + numeric_cast<ptrdiff_t>(ind_count), target_indices, [base_vertex](vindex_t index) noexcept -> vindex_t { return static_cast<vindex_t>(index + base_vertex); });
+
+    _spritesDrawBuf->VertCount += vert_count;
+    _spritesDrawBuf->IndCount += ind_count;
+
+    for (const auto& dip : span.DipQueue) {
+        if (_dipQueue.empty() || _dipQueue.back().MainTexture != dip.MainTexture || _dipQueue.back().SourceEffect != dip.SourceEffect) {
+            _dipQueue.emplace_back(dip);
+        }
+        else {
+            _dipQueue.back().IndicesCount += dip.IndicesCount;
+        }
+    }
+
+    if (_spritesDrawBuf->VertCount >= _flushVertCount) {
+        Flush();
+    }
+}
+
+// Reads the sprite and writes only into the given destinations, so a worker may call it for the run it owns
+auto SpriteManager::AppendMapSprite(ptr<const MapSprite> mspr, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, ptr<RenderDrawBuffer> dbuf, vector<DipData>& dip_queue, vector<DirectDrawSprite>& direct_draw_sprites) const -> size_t
+{
+    auto visible_rect {GetMapSpriteDrawRect(mspr, context.DrawArea)};
+
+    if (!visible_rect) {
+        return 0;
+    }
+
+    auto get_map_sprite_depth {[&mspr, &context]() -> float32_t {
+        float32_t elevation {numeric_cast<float32_t>(mspr->GetElevation())};
+        return GeometryHelper::GetHexMapDepth(ipos32(mspr->GetHex()), mspr->GetMapRootOffset(), elevation, context.DepthOriginY) + mspr->GetDepthOffset();
+    }};
+
+    nptr<const uint8_t> alpha {mspr->GetAlpha()};
+
+    if (alpha && *alpha == 0) {
+        return 0;
+    }
+
+    auto spr {mspr->GetSprite()};
+    FO_VERIFY_AND_THROW(spr, "Missing required sprite");
+    irect32 mspr_rect {*visible_rect};
+    optional<pair<int32_t, int32_t>> clip_x {mspr->GetClipMapX()};
+    optional<pair<int32_t, int32_t>> clip_y {mspr->GetClipMapY()};
+    nptr<const AtlasSprite> clip_atlas {};
+
+    if (clip_x || clip_y) {
+        clip_atlas = AtlasSprite::FindRegionDrawable(spr);
+    }
+
+    // Parts of a picture that cannot be cut would repeat it, so only the part at the origin draws it whole
+    if ((clip_x || clip_y) && !clip_atlas && (!mspr->IsClipXOrigin() || !mspr->IsClipYOrigin())) {
+        return 0;
+    }
+
+    if (spr->IsDirectDraw()) {
+        // Only a tiny ground separation, because inheriting the direct-draw draw-order bias would pull
+        // particles in front of critters and scenery
+        float32_t direct_layer_bias {MAP_LAYER_DEPTH_BIAS};
+        float32_t depth {get_map_sprite_depth() + direct_layer_bias};
+        // scene_pos == GetDrawRootPos() - draw_area == mspr_rect.pos + sprite root offset (already computed
+        // by GetDrawRect above), so reuse mspr_rect instead of calling GetDrawRootPos a second time
+        ipos32 root_offset {mspr->GetSpriteRootOffset()};
+        fpos32 scene_pos {numeric_cast<float32_t>(mspr_rect.x + root_offset.x), numeric_cast<float32_t>(mspr_rect.y + root_offset.y)};
+        direct_draw_sprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth});
+        return 0;
+    }
+
+    // Base color
+    ucolor spr_color {mspr->GetColor()};
+    ucolor color_r {};
+    ucolor color_l {};
+
+    if (spr_color != ucolor::clear) {
+        color_r = color_l = ucolor(spr_color, 255);
+    }
+    else {
+        color_r = color_l = context.Color;
+    }
+
+    // Light
+    auto light {mspr->GetLight()};
+
+    if (light) {
+        auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
+            auto l2 {l};
+
+            if (l2_opt) {
+                l2 = l2_opt;
+            }
+
+            c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
+            c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
+            c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
+        }};
+
+        mix_light(color_r, light, mspr->GetLightRight());
+        mix_light(color_l, light, mspr->GetLightLeft());
+    }
+
+    // Alpha
+    if (alpha) {
+        color_r.comp.a = *alpha;
+        color_l.comp.a = *alpha;
+    }
+
+    // Fix color
+    if (_settings->Render.Brightness != 0) {
+        color_r = ApplyColorBrightness(color_r);
+        color_l = ApplyColorBrightness(color_l);
+    }
+
+    DrawOrderType draw_order {mspr->GetDrawOrder()};
+
+    // Choose effect: explicit override, then the sprite resource effect, then the owner's role effect
+    auto effect {mspr->GetDrawEffectOverride()};
+
+    if (!effect) {
+        auto role_effect {mspr->GetDrawEffect()};
+        effect = spr->GetDrawEffectOr(role_effect ? role_effect.as_ptr() : default_effect);
+    }
+
+    // Fill buffer
+    float32_t xf {numeric_cast<float32_t>(mspr_rect.x)};
+    float32_t yf {numeric_cast<float32_t>(mspr_rect.y)};
+    float32_t wf {numeric_cast<float32_t>(spr->GetSize().width)};
+    float32_t hf {numeric_cast<float32_t>(spr->GetSize().height)};
+    size_t start_vpos {dbuf->VertCount};
+    size_t ind_count {0};
+    nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
+
+    if (clip_atlas) {
+        int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
+        int64_t rect_right {rect_left + numeric_cast<int64_t>(mspr_rect.width)};
+        int64_t rect_top {numeric_cast<int64_t>(mspr_rect.y)};
+        int64_t rect_bottom {rect_top + numeric_cast<int64_t>(mspr_rect.height)};
+        int64_t edge_left {rect_left};
+        int64_t edge_right {rect_right};
+        int64_t edge_top {rect_top};
+        int64_t edge_bottom {rect_bottom};
+
+        if (clip_x) {
+            edge_left = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->first) - numeric_cast<int64_t>(context.DrawArea.x), rect_left, rect_right);
+            edge_right = std::clamp<int64_t>(numeric_cast<int64_t>(clip_x->second) - numeric_cast<int64_t>(context.DrawArea.x), rect_left, rect_right);
+        }
+        if (clip_y) {
+            edge_top = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->first) - numeric_cast<int64_t>(context.DrawArea.y), rect_top, rect_bottom);
+            edge_bottom = std::clamp<int64_t>(numeric_cast<int64_t>(clip_y->second) - numeric_cast<int64_t>(context.DrawArea.y), rect_top, rect_bottom);
+        }
+
+        if (edge_right > edge_left && edge_bottom > edge_top) {
+            float32_t region_left {numeric_cast<float32_t>(edge_left)};
+            float32_t region_right {numeric_cast<float32_t>(edge_right)};
+            float32_t region_top {numeric_cast<float32_t>(edge_top)};
+            float32_t region_bottom {numeric_cast<float32_t>(edge_bottom)};
+            fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
+            fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
+
+            // An item footprint strip is lit by its own hex; body strips and ground bands keep one hex and take
+            // their share of the light of the whole picture
+            tuple<ucolor, ucolor> region_colors {color_l, color_r};
+
+            if (!clip_x || mspr->IsBodyStrip()) {
+                region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
+            }
+
+            ind_count = clip_atlas->FillRegionData(dbuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors);
+        }
+
+        batch_texture = clip_atlas->GetBatchTexture();
+    }
+    else {
+        ind_count = spr->FillData(dbuf, {xf, yf, wf, hf}, {color_l, color_r});
+    }
+
+    auto& vbuf {dbuf->Vertices};
+    bool standing_sprite {draw_order >= DrawOrderType::NormalBegin && draw_order <= DrawOrderType::NormalEnd && !MapSpriteList::IsGroundBandDrawOrder(draw_order)};
+    float32_t pos_z {get_map_sprite_depth()};
+
+    for (size_t j {start_vpos}; j < dbuf->VertCount; j++) {
+        vbuf[j].PosZ = pos_z;
+    }
+
+    // Rotation and map-projected flattening
+    MapSpriteTransform transform {MakeMapSpriteTransform(mspr->GetAngle(), mspr->GetMapProjected(), xf + wf * 0.5f, yf + hf * 0.5f, _settings->Geometry.MapCameraAngle)};
+
+    if (transform.Enabled) {
+        for (size_t j {start_vpos}; j < dbuf->VertCount; j++) {
+            ApplyMapSpriteTransform(vbuf[j].PosX, vbuf[j].PosY, transform);
+        }
+    }
+
+    if (standing_sprite) {
+        float32_t scene_pos_y {numeric_cast<float32_t>(mspr_rect.y + mspr->GetSpriteRootOffset().y - mspr->GetRootOffset().y)};
+        float32_t angle_rad {GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT};
+        float32_t sin_a {std::sin(angle_rad)};
+        float32_t cos_a {std::cos(angle_rad)};
+        float32_t tan_a {sin_a / cos_a};
+
+        // A vertex's map row lies its screen offset from the root's, so only that offset scales the depth slope
+        for (size_t j {start_vpos}; j < dbuf->VertCount; j++) {
+            vbuf[j].PosZ = pos_z - (vbuf[j].PosY - scene_pos_y) * tan_a;
+        }
+    }
+
+    // Setup eggs
+    bool use_first_egg {context.UseEgg && CheckEggAppearence(TransparentEggSlot::Primary, mspr)};
+    bool use_second_egg {context.UseEgg && CheckEggAppearence(TransparentEggSlot::Secondary, mspr)};
+
+    if (use_first_egg || use_second_egg) {
+        for (size_t j {start_vpos}; j < dbuf->VertCount; j++) {
+            vbuf[j].EggFlags[0] = use_first_egg ? EGG_ENABLED_FLAG : 0.0f;
+            vbuf[j].EggFlags[1] = use_second_egg ? EGG_ENABLED_FLAG : 0.0f;
+        }
+    }
+
+    if (ind_count != 0) {
+        if (dip_queue.empty() || dip_queue.back().MainTexture != batch_texture || dip_queue.back().SourceEffect != effect) {
+            dip_queue.emplace_back(DipData {.MainTexture = batch_texture, .SourceEffect = effect, .IndicesCount = ind_count});
+        }
+        else {
+            dip_queue.back().IndicesCount += ind_count;
+        }
+    }
+
+    return ind_count;
 }
 
 auto SpriteManager::SpriteHitTest(ptr<const Sprite> spr, ipos32 pos) const -> bool
