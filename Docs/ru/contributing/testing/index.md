@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"a0223de6fc20481397daab948de9813f2fa7f1c78d17d9f398f65770d1830f5a"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"59238241a429e053ce1ede2c34933b0dce537935a00a7d291eeb8349fe8946ff"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -303,8 +303,8 @@ cases не превращаются в ошибки MSBuild. При ненуле
 captured output перед остановкой, поэтому CI log называет failing test/assertion даже
 после удаления runner workspace и file log; при успехе он печатает строку сводки
 и путь к log. Положительная переменная окружения `FO_TEST_SHARD_COUNT` делит
-прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`), каждый в
-отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
+прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`) с одним общим
+seed перемешивания (`--rng-seed`), каждый в отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
 Каждый шард обязан пройти и напечатать сводку, поэтому runtime, чья память только
 растёт за время жизни процесса, начинает каждый шард заново, и ни один тест не
 выпадает.

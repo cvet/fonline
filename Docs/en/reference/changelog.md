@@ -38,6 +38,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `NetInBuffer::Read<bool>` rejects a byte other than 0 and 1. Such a byte from a peer used to produce an invalid `bool`.
 - `type.getMethodDeclaration` in AngelScript returns an empty string for a negative index instead of dereferencing null.
 - The particle editor keeps the capacity of a SPARK group at 1 or more; a negative number used to become a huge unsigned capacity.
+- A run split with `FO_TEST_SHARD_COUNT` executes every unit test. Catch2 shuffles the tests with a new seed in each process, so the shards overlapped: the four shards of the ThreadSanitizer job left out about a third of the tests. All shards now get one `--rng-seed`.
 - The Direct3D renderer unbinds the extra model textures after a draw. The call passed a view count of 0, so they stayed bound.
 - The Linux baker library contains `RenderDrawBuffer::CheckAllocBuf`. The symbol was missing, so the library called the copy in the host executable, and a host without one would crash on that call. Runtime modules now link with `-z defs`, which rejects a missing symbol.
 

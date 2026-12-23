@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"81b15411617bf8b75628e86a08ad734e644baa891b0a768948616d3f30930703"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"cf20bacf17443dfbc17ca071682a7789fb413f763d84ce27de3e7a0cfd989141"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -38,6 +38,7 @@ permalink: /Docs/ru/reference/changelog.html
 - `NetInBuffer::Read<bool>` отвергает байт, отличный от 0 и 1. Раньше такой байт от другой стороны давал недопустимый `bool`.
 - `type.getMethodDeclaration` в AngelScript для отрицательного индекса возвращает пустую строку, а не разыменовывает null.
 - Редактор частиц держит ёмкость группы SPARK не меньше 1; раньше отрицательное число превращалось в огромную беззнаковую ёмкость.
+- Прогон, разделённый через `FO_TEST_SHARD_COUNT`, выполняет каждый unit-тест. Catch2 перемешивает тесты с новым seed в каждом процессе, поэтому шарды пересекались: четыре шарда job с ThreadSanitizer пропускали около трети тестов. Теперь все шарды получают один `--rng-seed`.
 - Рендер Direct3D отвязывает дополнительные текстуры модели после отрисовки. Раньше вызов передавал нулевое число представлений, и текстуры оставались привязанными.
 - Библиотека бейкера для Linux содержит `RenderDrawBuffer::CheckAllocBuf`. Раньше символа в ней не было, поэтому библиотека вызывала копию из исполняемого файла host, а host без такой копии упал бы на этом вызове. Runtime-модули теперь линкуются с `-z defs`, и отсутствующий символ останавливает линковку.
 
