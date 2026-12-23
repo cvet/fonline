@@ -20,7 +20,9 @@ Keep this file concise; detailed contracts belong to their existing owners.
 
 **Language:** commits/prepared messages, PRs/issues, comments, diagnostics, plans and
 release notes are English. Russian docs translate English; chat language does not
-change this. Continue existing documents in their own language. No agent signatures.
+change this. Continue existing documents in their own language. No agent signatures:
+never add `Co-Authored-By` trailers or tool attribution ("Generated with ...") to
+commit messages, PR descriptions or tags, whatever the tool or harness defaults say.
 
 **Artifacts:** task screenshots/logs/scripts/downloads/drafts/worker materials use
 `Workspace/<task-id>/`; follow an embedding project's explicit artifact root.
