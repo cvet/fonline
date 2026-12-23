@@ -20,7 +20,10 @@ static void MixHash(uint64_t& hash, uint64_t value) noexcept;
 auto BuildManagedAbiNativeFrame(span<uint8_t> frame, const_span<ManagedAbiSlot> args, ManagedAbiSlot ret) -> ManagedAbiNativeFrame
 {
     FO_VERIFY_AND_THROW(args.size() <= MAX_CALL_ARGS, "Managed frame argument count exceeds bridge limit", args.size());
-    ManagedAbiNativeFrame native_frame {.PackedFrame = frame, .Args = args, .Ret = ret};
+    ManagedAbiNativeFrame native_frame {};
+    native_frame.PackedFrame = frame;
+    native_frame.Args = args;
+    native_frame.Ret = ret;
     size_t offset {0};
     auto copy_slot {[&](const ManagedAbiSlot& slot) {
         size_t aligned_offset {(offset + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t)};

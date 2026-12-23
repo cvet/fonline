@@ -382,6 +382,7 @@ extern "C"
     // its timer, video and GL backends, but the engine never reaches those paths
     void emscripten_sleep(unsigned int ms)
     {
+        FO_NAMESPACE ignore_unused(ms);
         FO_UNREACHABLE_PLACE();
     }
 

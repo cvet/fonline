@@ -2941,7 +2941,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
     REQUIRE(sprite);
 
     for (int32_t index {0}; index < sprite->GetFramesCount(); index++) {
-        sprite->SetFrame(index, sprite->GetSprite(index)->MakeCopy(), ipos32 {40 + index, -17}, sprite->GetSpriteMotion()[index]);
+        sprite->SetFrame(index, sprite->GetSprite(index)->MakeCopy(), ipos32 {40 + index, -17}, sprite->GetSpriteMotion()[numeric_cast<size_t>(index)]);
     }
 
     uint32_t spr_id {mapper->AnimAdd(sprite)};
@@ -4052,7 +4052,7 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
         REQUIRE(mapper->ActiveItemProtos);
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == proto_id) {
                 mapper->SetActiveProtoIndex(i);
                 mapper->SetCurMode(MapperEngine::CUR_MODE_PLACE_OBJECT);
                 return;
@@ -6130,7 +6130,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         int32_t proto_index {-1};
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == geometry_a) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == geometry_a) {
                 proto_index = i;
             }
         }
@@ -6165,7 +6165,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == tile_a) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == tile_a) {
                 mapper->SetActiveProtoIndex(i);
             }
         }
@@ -6219,7 +6219,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
             hstring proto_id {mapper->Hashes.to_hashed_string(proto_name)};
 
             for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-                if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == proto_id) {
                     mapper->SetActiveProtoIndex(i);
                     return true;
                 }

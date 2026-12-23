@@ -379,7 +379,7 @@ static auto LookupCachedTypeInfo(ptr<AngelScript::asIScriptEngine> as_engine, st
 {
     string type_key {type};
     auto cache {GetTypeInfoCache(as_engine)};
-    std::scoped_lock lock {cache->Locker};
+    scoped_lock lock {cache->Locker};
 
     if (auto it {cache->Map.find(type_key)}; it != cache->Map.end()) {
         return it->second;
@@ -396,7 +396,7 @@ static auto LookupCachedTypeInfo(ptr<AngelScript::asIScriptEngine> as_engine, st
 static auto LookupCachedTypeInfoForProperty(ptr<AngelScript::asIScriptEngine> as_engine, ptr<const Property> prop) -> ptr<AngelScript::asITypeInfo>
 {
     auto cache {GetTypeInfoCache(as_engine)};
-    std::scoped_lock lock {cache->Locker};
+    scoped_lock lock {cache->Locker};
 
     if (auto it {cache->ByProperty.find(prop)}; it != cache->ByProperty.end()) {
         return it->second;
@@ -1882,13 +1882,11 @@ void ReturnGenericScriptArray(ptr<AngelScript::asIScriptGeneric> gen, refcount_p
 
 void SetScriptObjectFromHandleSlot(ptr<AngelScript::asIScriptContext> ctx, ptr<void> slot)
 {
-    int32_t as_result {0};
     FO_AS_VERIFY(ctx->SetObject(NativeDataProvider::ReadHandleSlot(slot).get()));
 }
 
 void SetScriptArgObjectFromHandleSlot(ptr<AngelScript::asIScriptContext> ctx, uint32_t arg_index, ptr<void> slot)
 {
-    int32_t as_result {0};
     FO_AS_VERIFY(ctx->SetArgObject(arg_index, NativeDataProvider::ReadHandleSlot(slot).get()));
 }
 

@@ -630,7 +630,7 @@ static void Time_ConstructWithPlace(T* self, int64_t value, int32_t place)
     }
     else {
         constexpr array<int64_t, 4> scales {1, 1000, 1000000, 1000000000};
-        value = checked_mul(value, scales[place]);
+        value = checked_mul(value, scales[numeric_cast<size_t>(place)]);
     }
 
     new (self) T {value};
@@ -911,7 +911,6 @@ static void DynamicRefType_SetProperty(AngelScript::asIScriptGeneric* gen)
 
 static void RegisterDynamicRefTypeProperties(ptr<AngelScript::asIScriptEngine> as_engine, const BaseTypeDesc& type)
 {
-    int32_t as_result {0};
     const char* name {type.Name.c_str()};
     const auto& ref_type {*type.RefType};
 
@@ -950,7 +949,6 @@ void RegisterAngelScriptTypes(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
 
-    int32_t as_result {0};
     auto backend {GetScriptBackend(as_engine)};
     nptr<const EngineMetadata> meta {backend->GetMetadata()};
     FO_VERIFY_AND_THROW(meta, "Missing engine metadata");

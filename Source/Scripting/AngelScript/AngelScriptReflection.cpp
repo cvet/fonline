@@ -190,7 +190,7 @@ auto ScriptType::GetInterfaceCount() const -> int32_t
 auto ScriptType::GetInterface(int32_t index) const -> refcount_nptr<ScriptType>
 {
     if (index >= 0 && index < numeric_cast<int32_t>(_typeInfo->GetInterfaceCount())) {
-        nptr<AngelScript::asITypeInfo> type_info {_typeInfo->GetInterface(index)};
+        nptr<AngelScript::asITypeInfo> type_info {_typeInfo->GetInterface(numeric_cast<AngelScript::asUINT>(index))};
         FO_VERIFY_AND_THROW(type_info, "Missing interface type info");
         return safe_alloc::make_refcounted<ScriptType>(type_info);
     }
@@ -227,7 +227,7 @@ auto ScriptType::GetMethodDeclaration(int32_t index, bool include_object_name, b
         return "";
     }
 
-    return _typeInfo->GetMethodByIndex(index)->GetDeclaration(include_object_name, include_namespace, include_param_names);
+    return _typeInfo->GetMethodByIndex(numeric_cast<AngelScript::asUINT>(index))->GetDeclaration(include_object_name, include_namespace, include_param_names);
 }
 
 auto ScriptType::GetPropertiesCount() const -> int32_t
@@ -241,7 +241,7 @@ auto ScriptType::GetPropertyDeclaration(int32_t index, bool include_namespace) c
         return "";
     }
 
-    return _typeInfo->GetPropertyDeclaration(index, include_namespace);
+    return _typeInfo->GetPropertyDeclaration(numeric_cast<AngelScript::asUINT>(index), include_namespace);
 }
 
 auto ScriptType::GetEnumLength() const -> int32_t
@@ -268,7 +268,7 @@ auto ScriptType::GetEnumNames() const -> refcount_ptr<ScriptArray>
 
     if (enum_type) {
         for (int32_t i {0}; i < numeric_cast<int32_t>(enum_type->enumValues.GetLength()); i++) {
-            string name {enum_type->enumValues[i]->name.AddressOf()};
+            string name {enum_type->enumValues[numeric_cast<AngelScript::asUINT>(i)]->name.AddressOf()};
             result->InsertLast(make_nptr(&name).void_cast());
         }
     }
@@ -289,7 +289,7 @@ auto ScriptType::GetEnumValues() const -> refcount_ptr<ScriptArray>
 
     if (enum_type) {
         for (int32_t i {0}; i < numeric_cast<int32_t>(enum_type->enumValues.GetLength()); i++) {
-            result->InsertLast(make_nptr(&enum_type->enumValues[i]->value).void_cast());
+            result->InsertLast(make_nptr(&enum_type->enumValues[numeric_cast<AngelScript::asUINT>(i)]->value).void_cast());
         }
     }
 
@@ -437,7 +437,7 @@ static auto CreateAngelScriptLoadedModules() -> refcount_ptr<ScriptArray>
     auto modules {ScriptArray::Create(array_type)};
 
     for (int32_t i {0}; i < numeric_cast<int32_t>(engine->GetModuleCount()); i++) {
-        nptr<AngelScript::asIScriptModule> module {engine->GetModuleByIndex(i)};
+        nptr<AngelScript::asIScriptModule> module {engine->GetModuleByIndex(numeric_cast<AngelScript::asUINT>(i))};
         FO_VERIFY_AND_THROW(module, "Missing script module at index");
         string name {module->GetName()};
         modules->InsertLast(make_nptr(&name).void_cast());
@@ -604,7 +604,6 @@ static void RegisterTypeMethod(ptr<AngelScript::asIScriptEngine> engine, string_
 {
     string declaration_str {string(declaration)};
 
-    int32_t as_result {0};
     FO_AS_VERIFY(engine->RegisterObjectMethod("type", declaration_str.c_str(), func_pointer, FO_SCRIPT_METHOD_CONV));
     FO_AS_VERIFY(engine->RegisterObjectMethod("typeof<T>", declaration_str.c_str(), func_pointer, FO_SCRIPT_METHOD_CONV));
 }
@@ -613,7 +612,6 @@ static void RegisterTypeFuncThisMethod(ptr<AngelScript::asIScriptEngine> engine,
 {
     string declaration_str {string(declaration)};
 
-    int32_t as_result {0};
     FO_AS_VERIFY(engine->RegisterObjectMethod("type", declaration_str.c_str(), func_pointer, FO_SCRIPT_FUNC_THIS_CONV));
     FO_AS_VERIFY(engine->RegisterObjectMethod("typeof<T>", declaration_str.c_str(), func_pointer, FO_SCRIPT_FUNC_THIS_CONV));
 }
@@ -657,7 +655,6 @@ void RegisterAngelScriptReflection(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
 
-    int32_t as_result {0};
     FO_AS_VERIFY(as_engine->SetDefaultNamespace("reflection"));
     auto restore_ns {scope_fail([&as_engine]() noexcept { (void)as_engine->SetDefaultNamespace(""); })};
 

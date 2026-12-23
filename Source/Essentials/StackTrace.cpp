@@ -133,12 +133,18 @@ static auto read_pe_build_id(uintptr_t module_base) noexcept -> std::string;
 #elif HAS_NATIVE_TRACE && FO_LINUX
 static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept -> int32_t;
 #endif
+#if HAS_NATIVE_TRACE
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t;
+#endif
 static auto make_native_address_key(stack_trace::native_frame_address addr) noexcept -> uintptr_t;
 static auto is_low_native_address(stack_trace::native_frame_address addr) noexcept -> bool;
+#if HAS_NATIVE_TRACE
 static auto is_unresolved_native_name(std::string_view s) noexcept -> bool;
+#endif
 static auto is_constructor_name(std::string_view name) noexcept -> bool;
+#if HAS_NATIVE_TRACE
 static void trim_in_place(std::string& s) noexcept;
+#endif
 static auto get_stack_trace_state() noexcept -> stack_trace_state&;
 
 // Kept out of line so that its own frame is the one the capture skips
@@ -1201,6 +1207,7 @@ static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept 
 }
 #endif
 
+#if HAS_NATIVE_TRACE
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t
 {
     if (is_unresolved_native_name(name)) {
@@ -1209,6 +1216,7 @@ static auto make_native_function_key(stack_trace::native_frame_address addr, std
 
     return static_cast<uintptr_t>(std::hash<std::string_view> {}(name));
 }
+#endif
 
 static auto make_native_address_key(stack_trace::native_frame_address addr) noexcept -> uintptr_t
 {
@@ -1222,10 +1230,12 @@ static auto is_low_native_address(stack_trace::native_frame_address addr) noexce
     return addr < 0x10000U;
 }
 
+#if HAS_NATIVE_TRACE
 static auto is_unresolved_native_name(std::string_view s) noexcept -> bool
 {
     return s.empty() || s == "??" || s == "???" || s == "??:0";
 }
+#endif
 
 // Reads a demangled name as scope::Type::Type, with template arguments and the parameter list after either part
 static auto is_constructor_name(std::string_view name) noexcept -> bool
@@ -1270,6 +1280,7 @@ static auto is_constructor_name(std::string_view name) noexcept -> bool
     return !member.empty() && member == scope;
 }
 
+#if HAS_NATIVE_TRACE
 static void trim_in_place(std::string& s) noexcept
 {
     size_t first {s.find_first_not_of(" \t\r\n")};
@@ -1283,6 +1294,7 @@ static void trim_in_place(std::string& s) noexcept
     s.erase(last + 1);
     s.erase(0, first);
 }
+#endif
 
 static auto get_stack_trace_state() noexcept -> stack_trace_state&
 {

@@ -46,8 +46,6 @@ namespace AngelScriptDocumentMigrations
     {
         FO_TRACE_ZONE(Script);
 
-        int32_t as_result {0};
-
         // No factory or handles: a document reference cannot escape its synchronous invocation
         FO_AS_VERIFY(as_engine->RegisterObjectType("DatabaseDocument", 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOHANDLE));
         FO_AS_VERIFY(as_engine->RegisterObjectMethod("DatabaseDocument", "string get_EntityType() const property", FO_SCRIPT_METHOD(ScriptDatabaseDocument, GetEntityType), FO_SCRIPT_METHOD_CONV));
@@ -243,7 +241,6 @@ namespace AngelScriptDocumentMigrations
         else if ((output_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0) {
             auto type_info {_asEngine->GetTypeInfoById(output_type_id)};
             auto source {(type_info->GetFlags() & AngelScript::asOBJ_REF) != 0 ? NativeDataProvider::ReadHandleSlot(address).as_ptr() : address};
-            int32_t as_result {0};
             FO_AS_VERIFY(as_engine->AssignScriptObject(output.get(), source.get(), type_info));
         }
         else {
@@ -296,7 +293,6 @@ namespace AngelScriptDocumentMigrations
 
         int32_t type_id {0};
         AngelScript::asDWORD flags {0};
-        int32_t as_result {0};
         FO_AS_VERIFY(selected->GetParam(0, &type_id, &flags));
         string value_declaration {value_type};
         int32_t expected_type_id {module->GetEngine()->GetTypeIdByDecl(value_declaration.c_str())};
@@ -319,7 +315,6 @@ namespace AngelScriptDocumentMigrations
         uint64_t generation {manager->GetContextGeneration(context)};
         auto return_context {scope_exit([&]() noexcept { manager->ReturnContext(context, generation); })};
 
-        int32_t as_result {0};
         FO_AS_VERIFY(context->SetArgAddress(0, value.get()));
         FO_AS_VERIFY(context->SetArgObject(1, &document));
         bool completed {manager->RunContext(context, false)};

@@ -402,7 +402,7 @@ FO_SCRIPT_API vector<ptr<MapView>> Mapper_Game_GetLoadedMaps(ptr<MapperEngine> m
     auto cur_map {mapper->GetCurMap()};
 
     for (int32_t i {0}, j {numeric_cast<int32_t>(mapper->LoadedMaps.size())}; i < j; i++) {
-        if (cur_map && mapper->LoadedMaps[i] == cur_map) {
+        if (cur_map && mapper->LoadedMaps[numeric_cast<size_t>(i)] == cur_map) {
             index = i;
         }
     }

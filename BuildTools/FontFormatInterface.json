@@ -237,7 +237,7 @@
       "stability": "experimental",
       "requirement": "Treat a repeated binding of the same slot as replacement; all cached layouts are discarded before the rebuilt font is used.",
       "rationale": "StoreFont replaces the optional table entry and clears the format cache.",
-      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["void FontManager::StoreFont", "_allFonts[index].emplace", "_formatCache.clear()"]}]
+      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["void FontManager::StoreFont", "_allFonts[numeric_cast<size_t>(index)].emplace", "_formatCache.clear()"]}]
     },
     {
       "id": "font-format.binding.truetype-faces",
@@ -347,7 +347,7 @@
       "stability": "experimental",
       "requirement": "With finite width, default layout wraps at the latest space or tab and inserts a line break before an overlong token when no break point exists.",
       "rationale": "Layout mutates its cached text copy to establish line boundaries without changing the caller's source string.",
-      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["curx + x_advance > r.x + r.width", "str[j] = '\\n'", "str.insert"]}]
+      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["curx + x_advance > r.x + r.width", "str[numeric_cast<size_t>(j)] = '\\n'", "str.insert"]}]
     },
     {
       "id": "font-format.layout.no-wrap-and-truncate",
@@ -363,7 +363,7 @@
       "stability": "experimental",
       "requirement": "CenterX and AlignRight position each line independently inside the supplied rectangle; do not combine contradictory alignment flags.",
       "rationale": "The initial and every post-newline X coordinate are recalculated from that line's measured width.",
-      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["FontFlag::CenterX", "FontFlag::AlignRight", "fi.LineWidth[curstr]"]}]
+      "source": [{"path": "Source/Client/FontManager.cpp", "anchors": ["FontFlag::CenterX", "FontFlag::AlignRight", "fi.LineWidth[numeric_cast<size_t>(curstr)]"]}]
     },
     {
       "id": "font-format.layout.vertical-alignment",

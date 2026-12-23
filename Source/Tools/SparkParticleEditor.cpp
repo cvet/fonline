@@ -1714,7 +1714,7 @@ void SparkParticleEditor::Impl::DrawSparkArray(const char* label, bool opened, c
         }
 
         if (delIndex != -1) {
-            del(delIndex);
+            del(numeric_cast<size_t>(delIndex));
         }
 
         if (_addingMode) {

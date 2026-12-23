@@ -64,8 +64,8 @@ public:
     [[nodiscard]] auto IsInside(mpos hex) const -> bool { return hex.x >= _left && hex.y >= _top && hex.x - _left < _width && hex.y - _top < _height; }
     [[nodiscard]] auto FindCell(mpos hex) const -> nptr<const PathSearchCell>;
     [[nodiscard]] auto GetCellIndex(mpos hex) -> int32_t;
-    [[nodiscard]] auto GetCell(int32_t index) -> PathSearchCell& { return _cells[index]; }
-    [[nodiscard]] auto GetCell(mpos hex) -> PathSearchCell& { return _cells[GetCellIndex(hex)]; }
+    [[nodiscard]] auto GetCell(int32_t index) -> PathSearchCell& { return _cells[numeric_cast<size_t>(index)]; }
+    [[nodiscard]] auto GetCell(mpos hex) -> PathSearchCell& { return _cells[numeric_cast<size_t>(GetCellIndex(hex))]; }
 
 private:
     auto GetBlockSlot(mpos hex) const -> size_t { return numeric_cast<size_t>(((hex.y - _top) >> SEARCH_BLOCK_SHIFT) * _blocksPerRow + ((hex.x - _left) >> SEARCH_BLOCK_SHIFT)); }
@@ -353,7 +353,7 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
 
                 if (failed) {
                     FO_VERIFY_AND_THROW(i > 0, "I must be positive", i);
-                    GeometryHelper::MoveHexByDir(trace_hex2, raw_steps[i].reverse(), map_size);
+                    GeometryHelper::MoveHexByDir(trace_hex2, raw_steps[numeric_cast<size_t>(i)].reverse(), map_size);
                     continue;
                 }
 
@@ -1070,7 +1070,7 @@ auto PathSearchGrid::FindCell(mpos hex) const -> nptr<const PathSearchCell>
         return nullptr;
     }
 
-    return &_cells[GetCellSlot(block, hex)];
+    return &_cells[numeric_cast<size_t>(GetCellSlot(block, hex))];
 }
 
 auto PathSearchGrid::GetCellIndex(mpos hex) -> int32_t

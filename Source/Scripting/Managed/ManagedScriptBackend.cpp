@@ -717,6 +717,9 @@ static auto CollectBakeOutputAssemblyPaths(string_view bake_output_dir, string_v
 // Low-level Mono/string primitives
 static auto GetDomainOrThrow(void* domain) -> MonoDomain*;
 static auto MakeManagedPathArray(MonoDomain* domain, const vector<std::filesystem::path>& paths) -> MonoArray*;
+template<typename T>
+static auto GetManagedArrayElement(MonoArray* array, size_t index) -> T;
+static void SetManagedArrayReference(MonoArray* array, size_t index, MonoObject* value);
 static auto ToStringAndFree(MonoString* text) -> string;
 static auto NewManagedGcHandle(MonoObject* obj, mono_bool pinned) -> uint32_t;
 static void CountMetadataLookup() noexcept;
@@ -1529,13 +1532,13 @@ static auto DescribeManagedException(ptr<const ManagedScriptBackend> backend, Mo
     auto parts {reinterpret_cast<MonoArray*>(result.GetObject())};
     FO_VERIFY_AND_THROW(mono_array_length(parts) == 3, "Managed exception description must hold summary, native error and frames", mono_array_length(parts));
 
-    description.Summary = ToStringAndFree(reinterpret_cast<MonoString*>(mono_array_get(parts, MonoObject*, 0)));
+    description.Summary = ToStringAndFree(reinterpret_cast<MonoString*>(GetManagedArrayElement<MonoObject*>(parts, 0)));
 
     if (entry) {
-        description.NativeException = entry->FindCrossedNativeException(reinterpret_cast<MonoString*>(mono_array_get(parts, MonoObject*, 1)));
+        description.NativeException = entry->FindCrossedNativeException(reinterpret_cast<MonoString*>(GetManagedArrayElement<MonoObject*>(parts, 1)));
     }
 
-    description.Frames = ReadManagedExceptionFrames(reinterpret_cast<MonoArray*>(mono_array_get(parts, MonoObject*, 2)));
+    description.Frames = ReadManagedExceptionFrames(reinterpret_cast<MonoArray*>(GetManagedArrayElement<MonoObject*>(parts, 2)));
     return description;
 }
 
@@ -1548,8 +1551,8 @@ static auto ReadManagedExceptionFrames(MonoArray* frames) -> vector<pair<ptr<Mon
     result.reserve(values_count / 2);
 
     for (size_t i {0}; i < values_count; i += 2) {
-        int64_t method_handle {mono_array_get(frames, int64_t, i)};
-        int64_t il_offset {mono_array_get(frames, int64_t, i + 1)};
+        int64_t method_handle {GetManagedArrayElement<int64_t>(frames, i)};
+        int64_t il_offset {GetManagedArrayElement<int64_t>(frames, i + 1)};
         FO_VERIFY_AND_THROW(method_handle != 0, "Managed exception frame has no method handle", i);
         result.emplace_back(std::bit_cast<MonoMethod*>(numeric_cast<uintptr_t>(method_handle)), numeric_cast<int32_t>(il_offset));
     }
@@ -3582,7 +3585,7 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
             throw ScriptSystemException("Managed event argument type is not supported yet", entry.Owner, entry.Name, arg_desc.Name);
         }
 
-        MonoObject* arg {mono_array_get(get_args(), MonoObject*, i)};
+        MonoObject* arg {GetManagedArrayElement<MonoObject*>(get_args(), i)};
         args_data[i + first_event_arg] = ConvertManagedObjectToNative(backend, arg_desc.Type, arg, native_args[i]);
     }
 
@@ -3622,7 +3625,7 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
         }
 
         MonoObject* arg {BoxNativeCallValue(backend, arg_desc.Type, args_data[i + first_event_arg], call.Accessor.get())};
-        mono_array_setref(get_args(), i, arg);
+        SetManagedArrayReference(get_args(), i, arg);
     }
 
     return static_cast<int32_t>(result);
@@ -3919,7 +3922,7 @@ static void NativeSetPropertyGetterImpl(void* backend_ptr, MonoString* owner_typ
                 auto get_args_array {[args_array_handle]() -> MonoArray* { return reinterpret_cast<MonoArray*>(mono_gchandle_get_target(args_array_handle)); }};
 
                 MonoObject* entity_obj {CreateEntityObject(backend, owner_type_name, entity)};
-                mono_array_setref(get_args_array(), 0, entity_obj);
+                SetManagedArrayReference(get_args_array(), 0, entity_obj);
 
                 ManagedObjectRoot result {};
                 result.SetObject(InvokeManagedCallbackHandler(backend, mono_gchandle_get_target(getter_handle), get_args_array()));
@@ -3992,13 +3995,13 @@ static void NativeAddPropertySetterImpl(void* backend_ptr, MonoString* owner_typ
                 auto get_args_array {[args_array_handle]() -> MonoArray* { return reinterpret_cast<MonoArray*>(mono_gchandle_get_target(args_array_handle)); }};
 
                 MonoObject* entity_obj {CreateEntityObject(backend, owner_type_name, entity)};
-                mono_array_setref(get_args_array(), 0, entity_obj);
+                SetManagedArrayReference(get_args_array(), 0, entity_obj);
                 MonoObject* value_obj {BoxPropertyValue(backend, prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()})};
-                mono_array_setref(get_args_array(), 1, value_obj);
+                SetManagedArrayReference(get_args_array(), 1, value_obj);
 
                 (void)InvokeManagedCallbackHandler(backend, mono_gchandle_get_target(setter_handle), get_args_array());
 
-                MonoObject* modified_value {mono_array_get(get_args_array(), MonoObject*, 1)};
+                MonoObject* modified_value {GetManagedArrayElement<MonoObject*>(get_args_array(), 1)};
                 prop_data = ConvertManagedObjectToPropertyData(backend, prop, modified_value);
             });
     });
@@ -4243,15 +4246,15 @@ static void NativeAddPropertySetterWithPropertyImpl(void* backend_ptr, MonoStrin
                 auto get_args_array {[args_array_handle]() -> MonoArray* { return reinterpret_cast<MonoArray*>(mono_gchandle_get_target(args_array_handle)); }};
 
                 MonoObject* entity_obj {CreateEntityObject(backend, owner_type_name, entity)};
-                mono_array_setref(get_args_array(), 0, entity_obj);
+                SetManagedArrayReference(get_args_array(), 0, entity_obj);
                 MonoObject* property_obj {CreatePropertyEnumObject(backend, owner_type_name, prop)};
-                mono_array_setref(get_args_array(), 1, property_obj);
+                SetManagedArrayReference(get_args_array(), 1, property_obj);
                 MonoObject* value_obj {BoxPropertyValue(backend, prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()})};
-                mono_array_setref(get_args_array(), 2, value_obj);
+                SetManagedArrayReference(get_args_array(), 2, value_obj);
 
                 (void)InvokeManagedCallbackHandler(backend, mono_gchandle_get_target(setter_handle), get_args_array());
 
-                MonoObject* modified_value {mono_array_get(get_args_array(), MonoObject*, 2)};
+                MonoObject* modified_value {GetManagedArrayElement<MonoObject*>(get_args_array(), 2)};
                 prop_data = ConvertManagedObjectToPropertyData(backend, prop, modified_value);
             });
     });
@@ -4303,7 +4306,7 @@ static void NativeAddPropertyDeferredSetterImpl(void* backend_ptr, MonoString* o
                 auto get_args_array {[args_array_handle]() -> MonoArray* { return reinterpret_cast<MonoArray*>(mono_gchandle_get_target(args_array_handle)); }};
 
                 MonoObject* entity_obj {CreateEntityObject(backend, owner_type_name, entity)};
-                mono_array_setref(get_args_array(), 0, entity_obj);
+                SetManagedArrayReference(get_args_array(), 0, entity_obj);
 
                 (void)InvokeManagedCallbackHandler(backend, mono_gchandle_get_target(setter_handle), get_args_array());
             });
@@ -4371,7 +4374,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
     }
 
     for (size_t i {0}; i < args_count; i++) {
-        MonoObject* arg {mono_array_get(get_args(), MonoObject*, i)};
+        MonoObject* arg {GetManagedArrayElement<MonoObject*>(get_args(), i)};
         args_data[i + first_method_arg] = ConvertManagedObjectToNative(backend, method->Args[i].Type, arg, native_args[i]);
     }
 
@@ -4479,7 +4482,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
 
         if (IsTypeDefined(method->Ret)) {
             MonoObject* ret {BoxNativeMethodReturnValue(backend, *method, is_ref_type_factory, ret_data, call.Accessor.get())};
-            mono_array_setref(get_result(), result_index, ret);
+            SetManagedArrayReference(get_result(), result_index, ret);
             result_index++;
         }
 
@@ -4489,7 +4492,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
             }
 
             MonoObject* arg {BoxNativeCallValue(backend, method->Args[i].Type, args_data[i + first_method_arg], call.Accessor.get())};
-            mono_array_setref(get_result(), result_index, arg);
+            SetManagedArrayReference(get_result(), result_index, arg);
             result_index++;
         }
 
@@ -4654,7 +4657,7 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
 
         try {
             for (size_t i {0}; i < call_args_count; i++) {
-                MonoObject* arg {mono_array_get(get_args(), MonoObject*, i)};
+                MonoObject* arg {GetManagedArrayElement<MonoObject*>(get_args(), i)};
 
                 if (!CanConvertManagedObjectToNative(backend, func_desc->Args[i].Type, arg)) {
                     converted = false;
@@ -4781,7 +4784,7 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
                 ret = BoxNativeCallValue(backend, func_desc->Ret, ret_data, call.Accessor.get());
             }
 
-            mono_array_setref(get_args(), args_count - 1, ret);
+            SetManagedArrayReference(get_args(), args_count - 1, ret);
         }
 
         for (size_t i {0}; i < call_args_count; i++) {
@@ -4790,7 +4793,7 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
             }
 
             MonoObject* arg {BoxNativeCallValue(backend, func_desc->Args[i].Type, args_data[i], call.Accessor.get())};
-            mono_array_setref(get_args(), i, arg);
+            SetManagedArrayReference(get_args(), i, arg);
         }
 
         return INVOKE_STATUS_COMPLETED;
@@ -4829,7 +4832,7 @@ static void NativeRegisterGlobalScriptFuncImpl(void* backend_ptr, MonoString* fu
     size_t param_count {param_type_names != nullptr ? mono_array_length(param_type_names) : 0};
 
     for (size_t i {0}; i < param_count; i++) {
-        MonoString* param_mono_str {mono_array_get(param_type_names, MonoString*, i)};
+        MonoString* param_mono_str {GetManagedArrayElement<MonoString*>(param_type_names, i)};
         auto arg_type {MakeManagedGlobalSimpleType(meta, ToStringAndFree(param_mono_str))};
 
         if (!IsTypeDefined(arg_type)) {
@@ -5546,7 +5549,7 @@ static void DispatchManagedCallbackBoxed(ptr<ManagedScriptBackend> backend, uint
 
     for (size_t i {0}; i < args.size(); i++) {
         MonoObject* arg {BoxNativeCallValue(backend, args[i], ptr<void>(call.ArgsData[i]).get(), call.Accessor.get())};
-        mono_array_setref(get_args_array(), i, arg);
+        SetManagedArrayReference(get_args_array(), i, arg);
     }
 
     if (call.Completion && plan.IsAsync && !IsTypeDefined(ret)) {
@@ -5579,7 +5582,7 @@ static void DispatchManagedCallbackBoxed(ptr<ManagedScriptBackend> backend, uint
 
     for (size_t i {0}; i < args.size(); i++) {
         if (args[i].IsMutable) {
-            CopyManagedCallbackByRefArg(backend, args[i], mono_array_get(get_args_array(), MonoObject*, i), ptr<void>(call.ArgsData[i]));
+            CopyManagedCallbackByRefArg(backend, args[i], GetManagedArrayElement<MonoObject*>(get_args_array(), i), ptr<void>(call.ArgsData[i]));
         }
     }
 
@@ -5971,7 +5974,7 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
 
     for (size_t i {0}; i < subscription->Args.size(); i++) {
         MonoObject* arg {BoxNativeCallValue(subscription->Backend, subscription->Args[i], ptr<void>(call.ArgsData[i]).get(), call.Accessor.get())};
-        mono_array_setref(get_args_array(), i, arg);
+        SetManagedArrayReference(get_args_array(), i, arg);
     }
 
     mono_bool has_result {subscription->HasExplicitResult ? 1 : 0};
@@ -5981,7 +5984,7 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
 
     for (size_t i {0}; i < subscription->Args.size(); i++) {
         if (subscription->Args[i].IsMutable) {
-            MonoObject* mutated {mono_array_get(get_args_array(), MonoObject*, i)};
+            MonoObject* mutated {GetManagedArrayElement<MonoObject*>(get_args_array(), i)};
             WriteBackManagedEventArg(subscription->Backend, subscription->Args[i], mutated, call.ArgsData[i], call.Accessor);
         }
     }
@@ -6025,7 +6028,7 @@ static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, co
 
     for (size_t i {0}; i < call_args.size(); i++) {
         const auto& arg {call_args[i]};
-        MonoObject* arg_obj {mono_array_get(args_array, MonoObject*, i)};
+        MonoObject* arg_obj {GetManagedArrayElement<MonoObject*>(args_array, i)};
 
         if (arg.Type.BaseType.IsRefType && !IsDynamicManagedRefType(arg.Type.BaseType)) {
             throw ScriptSystemException("Managed remote call supports only dynamic ref-type args", string(name), arg.Type.BaseType.Name);
@@ -8282,10 +8285,24 @@ static auto MakeManagedPathArray(MonoDomain* domain, const vector<std::filesyste
             throw ScriptSystemException("Can't create Managed assembly path string", path);
         }
 
-        mono_array_setref(result, i, managed_path);
+        SetManagedArrayReference(result, i, reinterpret_cast<MonoObject*>(managed_path));
     }
 
     return result;
+}
+
+// Mono aligns array storage for its element type; the embedding API only exposes it as char*
+template<typename T>
+static auto GetManagedArrayElement(MonoArray* array, size_t index) -> T
+{
+    void* slot {mono_array_addr_with_size(array, numeric_cast<int32_t>(sizeof(T)), index)};
+    return *static_cast<const T*>(slot);
+}
+
+static void SetManagedArrayReference(MonoArray* array, size_t index, MonoObject* value)
+{
+    void* slot {mono_array_addr_with_size(array, numeric_cast<int32_t>(sizeof(MonoObject*)), index)};
+    mono_gc_wbarrier_set_arrayref(array, slot, value);
 }
 
 static auto NewManagedGcHandle(MonoObject* obj, mono_bool pinned) -> uint32_t
@@ -8436,7 +8453,7 @@ auto ManagedScriptBackend::CreateLoadScope(const std::filesystem::path& host_ass
     entry_assemblies.reserve(entry_assembly_paths.size());
 
     for (size_t i {0}; i < entry_assembly_paths.size(); i++) {
-        MonoReflectionAssembly* reflection_assembly {mono_array_get(entry_assembly_objects, MonoReflectionAssembly*, i)};
+        MonoReflectionAssembly* reflection_assembly {GetManagedArrayElement<MonoReflectionAssembly*>(entry_assembly_objects, i)};
         MonoAssembly* assembly {reflection_assembly != nullptr ? mono_reflection_assembly_get_assembly(reflection_assembly) : nullptr};
 
         if (assembly == nullptr) {

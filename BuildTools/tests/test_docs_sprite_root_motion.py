@@ -89,8 +89,8 @@ class SpriteRootMotionDocumentationTests(unittest.TestCase):
         self.assertIn("reference_offset.x) + frame.Offset.x - direction.Frames[numeric_cast<size_t>(index)].Offset.x", sprites)
         self.assertIn("reference_offset.y) + frame.Offset.y - direction.Frames[numeric_cast<size_t>(index)].Offset.y", sprites)
         self.assertIn("dir_anim->SetFrame(numeric_cast<int32_t>(j), dir_anim->GetSprite(index)->MakeCopy(), offset, frame.NextOffset);", sprites)
-        self.assertIn("_sprMotion[index] = motion;", sprites)
-        self.assertIn("_sprOffset[index] = offset;", sprites)
+        self.assertIn("_sprMotion[numeric_cast<size_t>(index)] = motion;", sprites)
+        self.assertIn("_sprOffset[numeric_cast<size_t>(index)] = offset;", sprites)
         self.assertIn("Do not clamp HexOffset: prediction can leave current_hex a full step behind", movement)
         self.assertIn("progress.HexOffset = ipos16", movement)
         frame_selection = critter.split("void CritterHexView::UpdateAnimFrame(", 1)[1].split("\nvoid CritterHexView::RefreshView(", 1)[0]

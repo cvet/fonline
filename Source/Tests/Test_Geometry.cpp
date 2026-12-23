@@ -250,7 +250,7 @@ TEST_CASE("GetHexPos and GetHexPosCoord")
     {
         // Pixels millions away from the origin resolve to the same cell, relative to its centre, as the same pixels
         // around a cell near the origin; an even column shift keeps the hex lattice aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
@@ -743,7 +743,7 @@ TEST_CASE("GetHexMapDepth")
     {
         // The depth of a hex relative to its view's top row is the same anywhere on the map, so far views keep the
         // sub-unit layer bias that absolute depths of millions would round away; an even shift keeps hex columns aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {

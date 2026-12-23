@@ -350,16 +350,27 @@ static void KeepLargestMissedSpriteFrames(vector<SpriteMeshBakingFrameReport>& f
     }
 }
 
+static auto GetRejectedCandidateSavings(const SpriteMeshBakingFrameReport& frame) -> uint64_t
+{
+    if (!frame.BestRejectedCandidate.has_value()) {
+        return 0;
+    }
+
+    uint64_t source_double_area {frame.SourceFramePixels * 2};
+    uint64_t candidate_double_area {frame.BestRejectedCandidate->SubmittedGeometryDoubleArea};
+    return source_double_area > candidate_double_area ? source_double_area - candidate_double_area : 0;
+}
+
 static void KeepLargestRejectedSpriteFrames(vector<SpriteMeshBakingFrameReport>& frames, const SpriteMeshBakingFrameReport& frame)
 {
-    if (!frame.BestRejectedCandidate.has_value() || frame.SourceFramePixels * 2 <= frame.BestRejectedCandidate->SubmittedGeometryDoubleArea) {
+    if (GetRejectedCandidateSavings(frame) == 0) {
         return;
     }
 
     frames.emplace_back(frame);
     std::ranges::sort(frames, [](const SpriteMeshBakingFrameReport& left, const SpriteMeshBakingFrameReport& right) {
-        uint64_t left_savings {left.SourceFramePixels * 2 - left.BestRejectedCandidate->SubmittedGeometryDoubleArea};
-        uint64_t right_savings {right.SourceFramePixels * 2 - right.BestRejectedCandidate->SubmittedGeometryDoubleArea};
+        uint64_t left_savings {GetRejectedCandidateSavings(left)};
+        uint64_t right_savings {GetRejectedCandidateSavings(right)};
         return left_savings != right_savings ? left_savings > right_savings : IsBakingReportSpriteFrameIdentityLess(left, right);
     });
 

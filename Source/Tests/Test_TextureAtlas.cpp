@@ -206,7 +206,7 @@ TEST_CASE("TextureAtlasLayoutNeverOverlapsLiveAllocations")
 
             for (int32_t y {pos.y}; y < pos.y + size.height; y++) {
                 for (int32_t x {pos.x}; x < pos.x + size.width; x++) {
-                    size_t index {numeric_cast<size_t>(y) * layout.GetSize().width + x};
+                    size_t index {numeric_cast<size_t>(y) * numeric_cast<size_t>(layout.GetSize().width) + numeric_cast<size_t>(x)};
                     CHECK(occupancy[index] == 0);
                     occupancy[index] = 1;
                 }
@@ -267,7 +267,7 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDrawsMeshGeometry")
 {
     isize32 atlas_size {6, 6};
     ucolor background {0, 0, 0, 255};
-    vector<ucolor> pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     TextureAtlasLayout layout {atlas_size};
     auto allocation {layout.Allocate(atlas_size)};
     REQUIRE(allocation);
@@ -279,7 +279,7 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDrawsMeshGeometry")
 
     layout.DrawDumpOverlay(pixels);
 
-    auto pixel {[&pixels, atlas_size](int32_t x, int32_t y) -> ucolor { return pixels[numeric_cast<size_t>(y) * atlas_size.width + x]; }};
+    auto pixel {[&pixels, atlas_size](int32_t x, int32_t y) -> ucolor { return pixels[numeric_cast<size_t>(y) * numeric_cast<size_t>(atlas_size.width) + numeric_cast<size_t>(x)]; }};
     CHECK(pixel(1, 1) == ucolor {0, 255, 255, 255});
     CHECK(pixel(5, 1) == ucolor {0, 255, 255, 255});
     CHECK(pixel(1, 5) == ucolor {0, 255, 255, 255});
@@ -296,20 +296,20 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDistinguishesQuadAndEmptyGeometry")
     TextureAtlasLayout quad_layout {atlas_size};
     auto quad {quad_layout.Allocate(atlas_size)};
     REQUIRE(quad);
-    vector<ucolor> quad_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> quad_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     quad_layout.DrawDumpOverlay(quad_pixels);
-    CHECK(quad_pixels[1 * atlas_size.width + 3] == ucolor {255, 255, 0, 255});
-    CHECK(quad_pixels[3 * atlas_size.width + 3] == background);
+    CHECK(quad_pixels[numeric_cast<size_t>(1 * atlas_size.width + 3)] == ucolor {255, 255, 0, 255});
+    CHECK(quad_pixels[numeric_cast<size_t>(3 * atlas_size.width + 3)] == background);
 
     TextureAtlasLayout empty_layout {atlas_size};
     auto empty {empty_layout.Allocate(atlas_size)};
     REQUIRE(empty);
     SpriteMeshData empty_mesh {};
     empty->SetSpriteMesh(&empty_mesh);
-    vector<ucolor> empty_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> empty_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     empty_layout.DrawDumpOverlay(empty_pixels);
-    CHECK(empty_pixels[3 * atlas_size.width + 3] == ucolor {255, 0, 0, 255});
-    CHECK(empty_pixels[1 * atlas_size.width + 3] == background);
+    CHECK(empty_pixels[numeric_cast<size_t>(3 * atlas_size.width + 3)] == ucolor {255, 0, 0, 255});
+    CHECK(empty_pixels[numeric_cast<size_t>(1 * atlas_size.width + 3)] == background);
 }
 
 // Representative runtime sprite corpus, shared by the always-on packing efficiency gate and the hidden benchmark

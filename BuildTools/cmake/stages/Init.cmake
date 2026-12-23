@@ -370,17 +370,53 @@ endif()
 # excuses in BuildTools/cmake/helpers/Build.cmake (DisableLibWarnings: -fno-sanitize=function,alignment for SQLite /
 # AngelScript bytecode packing / C-callback idioms) — those are genuine upstream design, not our code
 
-# Clang Thread Safety Analysis (https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
-# Enforced as a hard error on every Clang toolchain (native clang, clang-cl, AppleClang, Emscripten, Android NDK).
-# FO_TSA_* annotation macros are no-ops on MSVC/GCC, and third-party code is silenced via DisableLibWarnings, so the
-# analysis is confined to first-party engine + SourceExt code. clang-cl uses the cl-style driver, so the GNU-style
-# warning flags are routed through the clang front end with /clang:
+# Warnings of own targets, applied by EnableSourceWarnings. Every one of them is an error: a diagnostic either stops the
+# build or is not enabled. Vendored targets and headers never see these flags (see AddSystemIncludeDirectories)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+	# clang-cl reads -Wall as cl's /Wall, which is -Weverything; its /W4 is the GNU -Wall -Wextra
 	if(MSVC)
-		AddCompileOptionsList(/clang:-Wthread-safety /clang:-Werror=thread-safety)
+		SetValue(FO_CLANG_SOURCE_WARNINGS /W4)
 	else()
-		AddCompileOptionsList(-Wthread-safety -Werror=thread-safety)
+		SetValue(FO_CLANG_SOURCE_WARNINGS -Wall -Wextra)
 	endif()
+
+	# Thread Safety Analysis checks the FO_TSA_* annotations, which are no-ops on MSVC and GCC
+	AppendList(FO_CLANG_SOURCE_WARNINGS
+		-Werror
+		-Wconversion
+		-Wshadow
+		-Wassign-enum
+		-Wcast-align
+		-Wcast-qual
+		-Wcomma
+		-Wconditional-uninitialized
+		-Wimplicit-fallthrough
+		-Winconsistent-missing-destructor-override
+		-Wloop-analysis
+		-Wnon-virtual-dtor
+		-Wnull-dereference
+		-Wold-style-cast
+		-Woverloaded-virtual
+		-Wshift-sign-overflow
+		-Wstring-conversion
+		-Wundef
+		-Wthread-safety)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	# GCC derives -Wmaybe-uninitialized from the optimized code, where an inlined std::sort over a variant looks like a read
+	# of the inactive alternative. The same question is decided by -Wconditional-uninitialized in Clang builds
+	SetValue(FO_GCC_SOURCE_WARNINGS
+		-Werror
+		-Wall
+		-Wextra
+		-Wno-maybe-uninitialized
+		-Wconversion
+		-Wshadow
+		-Wimplicit-fallthrough
+		-Wnon-virtual-dtor
+		-Woverloaded-virtual
+		-Wundef)
+elseif(MSVC)
+	SetValue(FO_MSVC_SOURCE_WARNINGS /W4 /WX)
 endif()
 
 # Engine feature/backend toggles. These stay -D compiler defines because they gate whole files and headers
@@ -499,7 +535,6 @@ if(WIN32)
 		$<${expr_DebugBuild}:/GS>
 		$<$<OR:${expr_DebugBuild},$<CONFIG:RelWithDebInfo>>:/JMC>
 		$<$<NOT:${expr_DebugBuild}>:/sdl->
-		/W4
 		/EHsc
 		/utf-8
 		/volatile:iso
@@ -566,6 +601,7 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux")
 
 	# A module without symbols is reported by its GNU build id, which finds the unstripped module offline
 	AddLinkOptionsList(-Wl,--build-id)
+
 
 	if(FO_BUILD_BAKER OR (FO_BUILD_CLIENT AND NOT FO_BUILD_LIBRARY) OR FO_MANAGED_SCRIPTING)
 		AddCompileOptionsList(-fPIC)

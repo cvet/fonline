@@ -2783,7 +2783,7 @@ TEST_CASE("PropertiesOverlayDataStaysAlignedThroughRepack")
     auto is_aligned {[](const uint8_t* data, size_t alignment) -> bool { return reinterpret_cast<uintptr_t>(data) % alignment == 0; }};
 
     // Growing and shrinking string payloads force tail growth, garbage buildup and repacks
-    for (size_t str_size : {100, 300, 50, 1000, 10, 500}) {
+    for (size_t str_size : std::to_array<size_t>({100, 300, 50, 1000, 10, 500})) {
         derived.SetValue<string>(name_prop, string(str_size, 'x'));
 
         CHECK(derived.GetValue<string>(name_prop) == string(str_size, 'x'));
@@ -4159,7 +4159,7 @@ TEST_CASE("PropertiesComplexDataInteriorAlignment")
         CHECK(raw_data[16] == 2);
         CHECK(*reinterpret_cast<const int64_t*>(raw_data.data() + 24) == -0x2222222222222222);
 
-        for (size_t pad_pos : {1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23}) {
+        for (size_t pad_pos : std::to_array<size_t>({1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23})) {
             CHECK(raw_data[pad_pos] == 0);
         }
     }
@@ -4329,7 +4329,7 @@ TEST_CASE("PropertiesOverlayRepackHandlesUnevenComplexSizes")
 
     // The string-array entry size (18, 41, ... bytes) is not a multiple of its 4-byte alignment,
     // so repacks must insert aligned gaps for the entries that follow it in the pack order
-    for (size_t str_size : {1, 25, 2, 100, 3, 50}) {
+    for (size_t str_size : std::to_array<size_t>({1, 25, 2, 100, 3, 50})) {
         derived.SetValue(str_arr_prop, vector<string> {string(str_size, 'x'), "bc"});
 
         CHECK(derived.GetValue<vector<string>>(str_arr_prop) == vector<string> {string(str_size, 'x'), "bc"});

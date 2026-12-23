@@ -48,8 +48,8 @@ static void AngelScriptMessage(const AngelScript::asSMessageInfo* msg, void* par
     FO_VERIFY_AND_THROW(as_engine, "AngelScript engine callback parameter is null");
     auto backend {GetScriptBackend(as_engine)};
     auto lnt {cast_from_void<const Preprocessor::LineNumberTranslator*>(as_engine->GetUserData(AS_PREPROCESSOR_LNT_USER_DATA))};
-    string_view orig_file {static_cast<string_view>(Preprocessor::ResolveOriginalFile(message->row, lnt.get()))};
-    uint32_t orig_line {Preprocessor::ResolveOriginalLine(message->row, lnt.get())};
+    string_view orig_file {static_cast<string_view>(Preprocessor::ResolveOriginalFile(numeric_cast<uint32_t>(message->row), lnt.get()))};
+    uint32_t orig_line {Preprocessor::ResolveOriginalLine(numeric_cast<uint32_t>(message->row), lnt.get())};
     string orig_file_name {strex(string_view {orig_file.data(), orig_file.size()}).extract_file_name().str()};
     nptr<const char> message_chars {message->message};
     string_view message_text {message_chars ? string_view {message_chars.get()} : string_view {"<no message>"}};
@@ -167,7 +167,6 @@ void AngelScriptBackend::RegisterMetadata(ptr<EngineMetadata> meta)
     _entityMngr = meta.dyn_cast<EntityManagerApi>();
     _asEngine = as_engine;
 
-    int32_t as_result {};
     FO_AS_VERIFY(as_engine->SetMessageCallback(asFUNCTION(AngelScriptMessage), make_nptr(as_engine.get()).void_cast(), AngelScript::asCALL_CDECL));
 
     FO_AS_VERIFY(as_engine->SetEngineProperty(AngelScript::asEP_ALLOW_UNSAFE_REFERENCES, true));
@@ -376,11 +375,11 @@ void AngelScriptBackend::LoadBinaryScripts(const FileSystem& resources)
             auto opcode {static_cast<AngelScript::asEBCInstr>(static_cast<uint8_t>(bc[pos]))};
             int32_t instr_size {AngelScript::asBCTypeSize[AngelScript::asBCInfo[opcode].type]};
 
-            if (instr_size == 0 || pos + instr_size > bc_length) {
+            if (instr_size == 0 || pos + numeric_cast<AngelScript::asUINT>(instr_size) > bc_length) {
                 throw ScriptException("Bytecode validation failed - invalid instruction boundary", func->GetName(), pos, opcode, instr_size, bc_length);
             }
 
-            pos += instr_size;
+            pos += numeric_cast<AngelScript::asUINT>(instr_size);
         }
 
         if (pos != bc_length) {

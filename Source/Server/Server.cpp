@@ -178,7 +178,7 @@ auto ServerEngine::GetCustomEntity(hstring type_name, ident_t id) -> refcount_np
 
     auto custom_entity_holder {std::move(custom_entity).take_not_null()};
     refcount_ptr<Entity> entity {std::move(custom_entity_holder)};
-    return std::move(entity);
+    return entity;
 }
 
 auto ServerEngine::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
@@ -4921,9 +4921,9 @@ void ServerEngine::Process_Property(ptr<Player> player)
     refcount_nptr<Item> target_item {};
     refcount_nptr<Map> target_map {};
     refcount_nptr<Location> target_location {};
-    auto get_property {[](nptr<const PropertyRegistrar> registrar, uint16_t property_index_) -> nptr<const Property> {
-        FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
-        return registrar->GetPropertyByIndex(numeric_cast<int32_t>(property_index_));
+    auto get_property {[](nptr<const PropertyRegistrar> registrar_, uint16_t property_index_) -> nptr<const Property> {
+        FO_VERIFY_AND_THROW(registrar_, "Missing property registrar");
+        return registrar_->GetPropertyByIndex(numeric_cast<int32_t>(property_index_));
     }};
 
     switch (type) {

@@ -856,6 +856,13 @@
       "description": "Add project-relative include directories when Native scripting is enabled."
     },
     {
+      "name": "AddSystemIncludeDirectories",
+      "kind": "macro",
+      "signature": "AddSystemIncludeDirectories(<directory> [...])",
+      "source": "BuildTools/cmake/helpers/Build.cmake",
+      "description": "Add include directories of vendored libraries for every later target. Warnings inside their headers are not reported, while a warning in an own source is a build error."
+    },
+    {
       "name": "AddBakingTarget",
       "kind": "function",
       "signature": "AddBakingTarget(<target> [SUB_CONFIG <name>] [FORCE] [COMMENT <text>])",

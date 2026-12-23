@@ -360,6 +360,7 @@ void Application::FlushPendingTouchTap()
 #if FO_IOS
 void Application::SetMainLoopCallback(void (*callback)(void*))
 {
+    ignore_unused(callback);
 }
 #endif
 

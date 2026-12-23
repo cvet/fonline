@@ -258,7 +258,6 @@ void DebuggerEndpointServer::Impl::SetupContext(ptr<AngelScript::asIScriptContex
     FO_VERIFY_AND_THROW(ctx_ext, "Missing extended script execution context");
 
     if (reason == AngelScriptContextSetupReason::Create) {
-        int32_t as_result {0};
         FO_AS_VERIFY(ctx->SetLineCallback(asFUNCTION(AngelScriptLine), make_nptr(this).void_cast(), AngelScript::asCALL_CDECL));
         ctx_ext->StepState = safe_alloc::make_shared<DebuggerStepState>();
     }
