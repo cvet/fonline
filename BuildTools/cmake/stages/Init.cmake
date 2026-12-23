@@ -268,13 +268,16 @@ SetValue(expr_PrefixConfig $<NOT:$<CONFIG:Release,RelWithDebInfo,MinSizeRel,Rele
 SetValue(expr_TracyEnabled $<CONFIG:Profiling_Total,Profiling_OnDemand,Debug_Profiling_Total,Debug_Profiling_OnDemand>)
 SetValue(expr_TracyOnDemand $<CONFIG:Profiling_OnDemand,Debug_Profiling_OnDemand>)
 SetValue(expr_RpmallocEnabled $<NOT:${expr_SanitizerConfigs}>)
+# ThreadSanitizer is left out: the lock shared by all lock-order trackers orders the threads and would hide real races
+SetValue(expr_LockOrderCheck $<AND:$<OR:${expr_DebugBuild},${expr_SanitizerConfigs}>,$<NOT:$<CONFIG:San_Thread>>>)
 
 AddCompileDefinitionsList(
 	$<${expr_DebugBuild}:DEBUG>
 	$<${expr_DebugBuild}:_DEBUG>
 	$<${expr_DebugBuild}:FO_DEBUG=1>
 	$<$<NOT:${expr_DebugBuild}>:NDEBUG>
-	$<$<NOT:${expr_DebugBuild}>:FO_DEBUG=0>)
+	$<$<NOT:${expr_DebugBuild}>:FO_DEBUG=0>
+	FO_LOCK_ORDER_CHECK=$<IF:${expr_LockOrderCheck},1,0>)
 
 # AngelScript's hand-written native calling-convention trampolines (as_callfunc_x64_gcc.cpp, ...) are
 # incompatible with sanitizer and coverage instrumentation: AddressSanitizer and GCC coverage cannot unwind
@@ -400,7 +403,25 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 		-Wshift-sign-overflow
 		-Wstring-conversion
 		-Wundef
-		-Wthread-safety)
+		-Wthread-safety
+		-Wthread-safety-beta
+		-Wthread-safety-reference-return)
+
+	# Clang 20 does not know this group. The probe only compiles, so it needs no linkable or signed executable, and a
+	# project without the C++ language has nothing to probe
+	get_property(enabledLanguages GLOBAL PROPERTY ENABLED_LANGUAGES)
+
+	if("CXX" IN_LIST enabledLanguages)
+		include(CheckCXXCompilerFlag)
+		SetValue(previousTryCompileTargetType "${CMAKE_TRY_COMPILE_TARGET_TYPE}")
+		SetValue(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+		check_cxx_compiler_flag(-Wthread-safety-pointer FO_HAVE_THREAD_SAFETY_POINTER_WARNING)
+		SetValue(CMAKE_TRY_COMPILE_TARGET_TYPE "${previousTryCompileTargetType}")
+	endif()
+
+	if(FO_HAVE_THREAD_SAFETY_POINTER_WARNING)
+		AppendList(FO_CLANG_SOURCE_WARNINGS -Wthread-safety-pointer)
+	endif()
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	# GCC derives -Wmaybe-uninitialized from the optimized code, where an inlined std::sort over a variant looks like a read
 	# of the inactive alternative. The same question is decided by -Wconditional-uninitialized in Clang builds

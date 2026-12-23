@@ -54,7 +54,7 @@ public:
     [[nodiscard]] auto IsAreaView() const noexcept -> bool;
 
     void SetName(string_view name);
-    void SetControlledCritter(nptr<Critter> cr);
+    void SetControlledCritter(nptr<Critter> cr) FO_TSA_EXCLUDES(_controlledCrLinkLocker);
     void DetachCritter();
     void SwapConnection(ptr<Player> other) noexcept;
     void SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept;

@@ -110,14 +110,6 @@ enum class ManagedProbeCallbackMode : int32_t
     DispatchInContext = 9,
 };
 
-// The root domain becomes visible before Mono finishes initializing its core classes. Serialize the
-// check-and-initialize sequence so another engine cannot attach to a partially initialized runtime
-static mutex ManagedRuntimeInitLocker {};
-
-// Embedded Mono can overlap normal execution across load contexts, but concurrent context loading corrupts its
-// loader state. Serialize only assembly loading; managed engines still run in parallel
-static mutex ManagedAssemblyLoadLocker {};
-
 // Diagnostic counts of the calling thread; the interop probe switches them on for its own thread only, so every
 // other thread pays one thread-local flag test at the few sites that count. They describe a thread, not an engine
 struct ManagedInteropThreadCounters
@@ -8380,12 +8372,15 @@ static void ThrowIfManagedException(ptr<const ManagedScriptBackend> backend, Mon
 
 // ManagedScriptBackend member functions
 
+mutex ManagedScriptBackend::_runtimeInitLocker {};
+mutex ManagedScriptBackend::_assemblyLoadLocker {};
+
 auto ManagedScriptBackend::CreateLoadScope(const std::filesystem::path& host_assembly_path, const vector<std::filesystem::path>& assembly_paths, const vector<std::filesystem::path>& entry_assembly_paths) -> vector<nptr<void>>
 {
     FO_TRACE_ZONE(Script);
 
     FO_VERIFY_AND_THROW(_loadScopeGcHandle == 0, "Managed load scope is already created");
-    scoped_lock load_locker {ManagedAssemblyLoadLocker};
+    scoped_lock load_locker {_assemblyLoadLocker};
 
     // Mono opens assemblies through the C runtime, which stops at the Win32 path limit without the extended form
     MonoDomain* domain {GetDomainOrThrow(_domain.get())};
@@ -8871,7 +8866,7 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
         MonoDomain* domain {nullptr};
 
         {
-            scoped_lock runtime_init_locker {ManagedRuntimeInitLocker};
+            scoped_lock runtime_init_locker {_runtimeInitLocker};
 
             domain = mono_get_root_domain();
 
@@ -9068,7 +9063,7 @@ auto ManagedScriptBackend::LoadDynamicAssembly(ptr<void> image, nptr<void> symbo
     const_span<uint8_t> image_data {mono_array_addr(image_array.get(), uint8_t, 0), mono_array_length(image_array.get())};
     string assembly_name {ReadManagedAssemblyIdentity(image_data).Name};
 
-    scoped_lock load_locker {ManagedAssemblyLoadLocker};
+    scoped_lock load_locker {_assemblyLoadLocker};
 
     FO_VERIFY_AND_THROW(_loadScopeGcHandle != 0, "Managed load scope is not created");
     nptr<MonoImage> host_image {_managedHostImage.reinterpret_as<MonoImage>()};

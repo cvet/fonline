@@ -791,8 +791,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         int32_t worker_threads {Settings->Server.SingleThreadedLogic ? 1 : Settings->Server.WorkerThreads};
         _workerPool.emplace("ServerPool", worker_threads, &_shutdownInProgress, /*start_paused*/ true);
 
-        // The starter owns the pause before publication. It must not wait on _quiescenceLocker:
-        // Shutdown holds that mutex while joining the starter after a failed initialization
+        AssertStarterSimulationControl();
         FrameAdvance(false);
         GameTime.SetSynchronizedTime(GetSynchronizedTime());
         SuspendSimulationWork();
@@ -916,10 +915,13 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return SyncPointJob(); }));
     _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return FrameTimeJob(); }));
 
+    AssertStarterSimulationControl();
     _startupSimulationPause = false;
+
     if (!_manualSimulationPause && _simulationHolds.empty()) {
         RestoreSimulationWork();
     }
+
     _workerPool->Resume();
 
 #if FO_HAVE_AGENT_SERVER
@@ -1960,7 +1962,7 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
     bool drained_context {ExternalLockOwner == this && !ExternalLockQuiescenceCallback && std::this_thread::get_id() != _mainWorker.get_thread_id()};
     FO_VERIFY_AND_THROW(startup_context || !GetCurrentSyncContext() || drained_context, "Simulation control requires an outside, startup or drained external-lock context");
 
-    auto hold_simulation {[&]() -> bool {
+    auto hold_simulation {[&]() FO_TSA_REQUIRES(_quiescenceLocker) {
         FO_VERIFY_AND_THROW(_started || startup_context, "Simulation hold during startup requires the starter thread");
         FO_VERIFY_AND_THROW(!reason.empty(), "Simulation hold requires a reason");
         FO_VERIFY_AND_THROW(_workerPool && !_shutdownInProgress, "Simulation hold requires an initialized server");
@@ -1971,7 +1973,8 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
             return false;
         }
 
-        auto remove_on_error {scope_fail([this, hold]() noexcept { _simulationHolds.erase(hold); })};
+        // The guard runs before the caller releases _quiescenceLocker, but the analysis does not follow it there
+        auto remove_on_error {scope_fail([this, hold]() FO_TSA_NO_ANALYSIS noexcept { _simulationHolds.erase(hold); })};
 
         if (!_simulationPaused) {
             SuspendSimulationWork();
@@ -1982,6 +1985,7 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
     }};
 
     if (startup_context) {
+        AssertStarterSimulationControl();
         return hold_simulation();
     }
 
@@ -1996,7 +2000,7 @@ auto ServerEngine::ReleaseSimulationHold(string_view reason) -> bool
     bool drained_context {ExternalLockOwner == this && !ExternalLockQuiescenceCallback && std::this_thread::get_id() != _mainWorker.get_thread_id()};
     FO_VERIFY_AND_THROW(startup_context || !GetCurrentSyncContext() || drained_context, "Simulation control requires an outside, startup or drained external-lock context");
 
-    auto release_hold {[&]() -> bool {
+    auto release_hold {[&]() FO_TSA_REQUIRES(_quiescenceLocker) {
         FO_VERIFY_AND_THROW(_started || startup_context, "Simulation hold release during startup requires the starter thread");
         FO_VERIFY_AND_THROW(_workerPool && !_shutdownInProgress, "Simulation hold release requires an initialized server");
 
@@ -2015,11 +2019,17 @@ auto ServerEngine::ReleaseSimulationHold(string_view reason) -> bool
     }};
 
     if (startup_context) {
+        AssertStarterSimulationControl();
         return release_hold();
     }
 
     ServerQuiescenceGuard guard {_quiescenceLocker, drained_context};
     return release_hold();
+}
+
+void ServerEngine::AssertStarterSimulationControl() const
+{
+    FO_VERIFY_AND_THROW(!_started && std::this_thread::get_id() == _starter.get_thread_id(), "Simulation control without its lock belongs to the starter thread");
 }
 
 void ServerEngine::SuspendSimulationWork()

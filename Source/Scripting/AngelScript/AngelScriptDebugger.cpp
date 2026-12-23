@@ -128,7 +128,7 @@ private:
     mutable mutex _breakpointsLocker {};
     unordered_map<string, unordered_set<uint32_t>> _lineBreakpoints FO_TSA_GUARDED_BY(_breakpointsLocker) {};
     tcp_server _tcpServer {};
-    tcp_socket _activeClientSock {};
+    tcp_socket _activeClientSock FO_TSA_GUARDED_BY(_clientIoLocker) {};
     udp_socket _discoverySocket {};
 };
 

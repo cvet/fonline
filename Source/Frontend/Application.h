@@ -734,7 +734,7 @@ public:
     void BeginFrame();
     void EndFrame();
     void RequestQuit(bool success = true) noexcept;
-    void WaitForRequestedQuit();
+    void WaitForRequestedQuit() FO_TSA_EXCLUDES(_quitLocker);
 
 #if FO_IOS
     void SetMainLoopCallback(void (*callback)(void*));

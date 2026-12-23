@@ -28,6 +28,12 @@ enum class WindowLayoutMode : uint8_t
 
 constexpr int32_t TAB_BAR_HEIGHT_PX {32};
 
+struct ServerAppLogBuffer
+{
+    mutex Locker {};
+    list<pair<vector<string>, stack_trace::catched_data>> Messages FO_TSA_GUARDED_BY(Locker) {};
+};
+
 #if !FO_TESTING_APP
 int main(int argc, char** argv) // Handled by SDL
 #else
@@ -39,8 +45,7 @@ int main(int argc, char** argv) // Handled by SDL
 #endif
 
     // Clearing log callbacks on the error path can replay a pending message summary
-    list<pair<vector<string>, stack_trace::catched_data>> log_buffer {};
-    mutex log_buffer_locker {};
+    ServerAppLogBuffer log_buffer {};
     int32_t exception_count {0};
 
     try {
@@ -64,14 +69,14 @@ int main(int argc, char** argv) // Handled by SDL
         bool os_size_saved {false};
         isize32 os_size_before_first_child {};
 
-        logging::set_callback("ServerApp", [&log_buffer, &log_buffer_locker, &exception_count](logging::type type, string_view str, nptr<const stack_trace::catched_data> st) FO_DEFERRED {
-            scoped_lock locker {log_buffer_locker};
+        logging::set_callback("ServerApp", [&log_buffer, &exception_count](logging::type type, string_view str, nptr<const stack_trace::catched_data> st) FO_DEFERRED {
+            scoped_lock locker {log_buffer.Locker};
 
             auto lines {strex(str).split('\n')};
-            log_buffer.emplace_back(std::move(lines), st ? *st : stack_trace::catched_data {std::nullopt, stack_trace::get()});
+            log_buffer.Messages.emplace_back(std::move(lines), st ? *st : stack_trace::catched_data {std::nullopt, stack_trace::get()});
 
-            if (log_buffer.size() > numeric_cast<size_t>(GetApp()->Settings.Server.MaxServerLogLines)) {
-                log_buffer.pop_front();
+            if (log_buffer.Messages.size() > numeric_cast<size_t>(GetApp()->Settings.Server.MaxServerLogLines)) {
+                log_buffer.Messages.pop_front();
             }
 
             if (type == logging::type::error) {
@@ -445,9 +450,9 @@ int main(int argc, char** argv) // Handled by SDL
                                 string log_lines {};
 
                                 {
-                                    scoped_lock locker {log_buffer_locker};
+                                    scoped_lock locker {log_buffer.Locker};
 
-                                    for (const auto& lines : log_buffer | std::views::keys) {
+                                    for (const auto& lines : log_buffer.Messages | std::views::keys) {
                                         for (const auto& line : lines) {
                                             log_lines += line + '\n';
                                         }
@@ -502,9 +507,9 @@ int main(int argc, char** argv) // Handled by SDL
                             float32_t log_height {std::max(150.0f, ImGui::GetContentRegionAvail().y)};
 
                             if (ImGui::BeginChild("##LogChild", ImVec2(0.0f, log_height), ImGuiChildFlags_Borders, ImGuiWindowFlags_AlwaysVerticalScrollbar | ImGuiWindowFlags_AlwaysHorizontalScrollbar)) {
-                                scoped_lock locker {log_buffer_locker};
+                                scoped_lock locker {log_buffer.Locker};
 
-                                for (const auto& [lines, st] : log_buffer) {
+                                for (const auto& [lines, st] : log_buffer.Messages) {
                                     if (ImGui::TreeNodeEx(lines.front().c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) {
                                         for (size_t i {1}; i < lines.size(); i++) {
                                             ImGuiTextUnformatted(lines[i]);

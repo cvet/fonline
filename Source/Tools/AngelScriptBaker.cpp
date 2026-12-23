@@ -11,6 +11,12 @@
 
 FO_BEGIN_NAMESPACE
 
+struct ReportedMessages
+{
+    mutex Locker {};
+    unordered_set<string> Messages FO_TSA_GUARDED_BY(Locker) {};
+};
+
 AngelScriptBaker::AngelScriptBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
@@ -61,17 +67,16 @@ void AngelScriptBaker::BakeFiles(const FileCollection& files, string_view target
     async_launch_mode script_compile_mode {GetAsyncMode()};
 #endif
     vector<std::future<void>> file_bakings {};
-    mutex messages_locker {};
-    unordered_set<string> messages {};
+    ReportedMessages reported {};
 
     auto message_callback {[&](string_view message) {
-        scoped_lock lock {messages_locker};
+        scoped_lock lock {reported.Locker};
 
-        if (messages.contains(message)) {
+        if (reported.Messages.contains(message)) {
             return;
         }
 
-        messages.emplace(message);
+        reported.Messages.emplace(message);
         logging::write(message);
     }};
 

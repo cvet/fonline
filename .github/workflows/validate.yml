@@ -82,6 +82,7 @@ jobs:
         BuildTools/tests/test_native_source_audit_smart_pointer.py
         BuildTools/tests/test_native_source_audit_clang.py
         BuildTools/tests/test_native_safety_audit_sync_scope.py
+        BuildTools/tests/test_native_safety_audit_lock_annotations.py
         BuildTools/tests/test_native_safety_audit_exception_safety.py
         BuildTools/tests/test_check_script_bindings.py
         BuildTools/tests/test_check_angelscript_hygiene.py
@@ -267,6 +268,7 @@ jobs:
     - run: python3 BuildTools/native_source_audit.py allocator
     - run: python3 BuildTools/native_source_audit.py smart-pointer
     - run: python3 BuildTools/native_safety_audit.py sync-scope
+    - run: python3 BuildTools/native_safety_audit.py lock-annotations
     - run: python3 BuildTools/native_safety_audit.py exception-safety --require-classified
     - run: python3 BuildTools/check_script_bindings.py --scope Source --scope Examples --scripts Examples
     - run: python3 BuildTools/check_angelscript_hygiene.py --scripts Examples
