@@ -20,7 +20,7 @@ This reference describes the reusable Engine-owned `.fo3d` language and the mode
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own model catalogs, layer meanings, animation enums, visual policy, and concrete assets. |
 | Source manifest | [BuildTools/ModelFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/ModelFormatInterface.json) |
-| Contract digest | <code>5b2fa3254900c1674d4e1b64cadacd4eb5fc1726c2c19c2ff63d3abd9406925e</code> |
+| Contract digest | <code>e6c39e17ed7b19c662083db0ca8bf35fb084a748fa01383b5ad9a8c623cb349d</code> |
 | Source extension | <code>.fo3d</code> |
 | Mesh inputs | <code>.fbx</code>, <code>.obj</code> |
 | Runtime side | <code>client</code> |
@@ -29,7 +29,7 @@ This reference describes the reusable Engine-owned `.fo3d` language and the mode
 | --- | --- | --- |
 | [Tokens](tokens.md) | 37 groups / 64 spellings | Every accepted current parser token. |
 | [Assets](assets.md) | 6 | Mesh, description, texture, effect, and particle inputs. |
-| [Validation](validation.md) | 17 | Authoring, baking, runtime, and legacy rules. |
+| [Validation](validation.md) | 18 | Authoring, baking, runtime, and legacy rules. |
 
 ## Boundary
 

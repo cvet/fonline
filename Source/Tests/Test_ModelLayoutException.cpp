@@ -69,12 +69,11 @@ TEST_CASE("ModelSetupFrameProjectionFailurePreservesCommittedLayout")
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
     LayoutFaultProbeRender renderer {&client->SprMngr.GetRender()};
-    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client,
-        [](string_view path) {
-            ignore_unused(path);
-            return pair<nptr<RenderTexture>, frect32> {};
-        },
-        [] { return false; }};
+    auto load_texture {[](string_view path) {
+        ignore_unused(path);
+        return pair<nptr<RenderTexture>, frect32> {};
+    }};
+    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel(model_path)};
     auto control {manager.CreateModel(model_path)};
     REQUIRE(model);
@@ -171,12 +170,11 @@ TEST_CASE("ModelScaleRefreshFailureRequiresOrdinaryPrepareRetry")
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
     LayoutFaultProbeRender renderer {&client->SprMngr.GetRender()};
-    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client,
-        [](string_view path) {
-            ignore_unused(path);
-            return pair<nptr<RenderTexture>, frect32> {};
-        },
-        [] { return false; }};
+    auto load_texture {[](string_view path) {
+        ignore_unused(path);
+        return pair<nptr<RenderTexture>, frect32> {};
+    }};
+    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel(model_path)};
     auto control {manager.CreateModel(model_path)};
     REQUIRE(model);
@@ -268,12 +266,11 @@ TEST_CASE("ModelSetupFrameSupportsRepeatedSizesAndSignedPivots")
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
     LayoutFaultProbeRender renderer {&client->SprMngr.GetRender()};
-    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client,
-        [](string_view path) {
-            ignore_unused(path);
-            return pair<nptr<RenderTexture>, frect32> {};
-        },
-        [] { return false; }};
+    auto load_texture {[](string_view path) {
+        ignore_unused(path);
+        return pair<nptr<RenderTexture>, frect32> {};
+    }};
+    ModelManager manager {&settings, &client->Resources, client, &client->EffectMngr, &renderer, &client->GameTime, client, load_texture, load_texture, [] { return false; }};
     auto model {manager.CreateModel(model_path)};
     auto control {manager.CreateModel(model_path)};
     REQUIRE(model);

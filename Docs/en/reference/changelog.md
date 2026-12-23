@@ -12,9 +12,9 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-22
+## Current - 2026-12-23
 
-Merge the preserved local engine history with the upstream 2026.1.247-dev update.
+Merge the preserved local engine history with the upstream 2026.1.248-dev update.
 
 ### Added
 
@@ -51,6 +51,8 @@ Merge the preserved local engine history with the upstream 2026.1.247-dev update
 
 - Preserve synchronous changes to a critter's own persistent properties during `Game.OnCritterUnload` in its existing record. The permission ends when the covered callback returns; later teardown and ordinary destruction do not save or recreate the record. See [critter unload persistence](../how-to/scripting/lifecycle-and-concurrency.md#persistence-during-critter-unload).
 
+- The bounded-view scroll test drives the camera at 100 px per second, so the steps a loaded machine catches up on no longer carry it to the edge of the scroll area, where the wider screen clamps the view and failed the test.
+
 ### Migration
 
 - Prototype text inheritance now follows the language fallback chain. Rebake resources; a child that defines a key only in a base language now shows its own text in every language falling back through it, including a bare later language that falls back to the first one, until it defines that language itself. Author the child's own translation or overlay where the parent's wording was intended, as a `$Text` field or as a bound raw entry. `fo_formats.prototype_text_entries` and `bake_prototype_text_packs` apply the rule with the `languages` they already take; `fo_formats.resolve_prototypes` keeps its published signature. No stored data, script API or setting changes.
@@ -77,6 +79,30 @@ Merge the preserved local engine history with the upstream 2026.1.247-dev update
 - From the local base of this integration (the local `2026.1.244-dev`, distinct from the published `2026.1.244-dev` record), apply the published 2026.1.244-dev and 2026.1.245-dev records in order: rebuild the client renderer and rebake effects. No contract, stored data or runtime marker changes; the combined marker stays `0.0.101`.
 - From the local base of this integration (the local `2026.1.246-dev`, distinct from the published `2026.1.246-dev` record), apply the published 2026.1.246-dev record: regenerate both script backends and rebuild the client, mapper and particle tools. No stored data or runtime marker changes; the combined marker stays `0.0.101`.
 - From the local base of this integration (the local `2026.1.247-dev`, distinct from the published `2026.1.247-dev` record), apply the published 2026.1.247-dev record: rebuild the client and mapper, and review scroll and zoom speeds tuned below 100 FPS. `RunUnitTests` runs the isolated database recovery tests after the main suite whether or not `FO_TEST_SHARD_COUNT` splits it. No stored data or runtime marker changes; the combined marker stays `0.0.101`.
+- From the local base of this integration (the local `2026.1.248-dev`, distinct from the published `2026.1.248-dev` record), apply the published 2026.1.248-dev record: initialize `Render.ModelQuality` and `Render.ModelDisableShadows` in the main profile, regenerate both script backends, rebuild tools, server and clients, and force a model mesh and metadata rebake. The published record advanced its runtime marker to `0.0.101`, a value the preserved local history had already used, so the combined marker advances to `0.0.102` and neither build reuses the other's value; no stored data changes. `ModelInstance` keeps the local shared animation-init callback and its 64-bit request revision beside the published quality levels.
+
+## 2026.1.248-dev - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
 
 ## 2026.1.247-dev - 2026-12-22
 

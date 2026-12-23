@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"094144728ae8ca3b111d867b996ad844ad0afa447c88da55055b3056114367f8"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"3985be372b112f845be28c73e86be81d78a5185a57296e43bcccffa9feb6ce8d"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -483,7 +483,9 @@ name на standing height; при этом более широкий lying pose 
 Повышенный weapon/overhead swing игнорируется, поэтому name не поднимается во
 время удара. Оба input baked per clip, и результат не дрейфует внутри animation.
 
-Автоматический логический кадр использует переиспользуемый scratch render target 2x.
+Автоматический логический кадр рисуется в переиспользуемый scratch render target
+с масштабом 1x, 2x или 4x в зависимости от качества персонажа. На уровне 0 при 4x
+арендуется ещё один target 2x для первого из двух уменьшений.
 Фабрика спрайтов моделей хранит совпадающие размеры в LRU-кэше с мягким бюджетом
 8 x 1024 x 1024 цветовых пикселей (32 MiB RGBA плюс память глубины конкретного backend).
 Кадр, превышающий этот бюджет, занимает кэш один. Очистка sprite cache освобождает
@@ -505,7 +507,21 @@ Dynamic draw envelope задаётся `ModelSpriteBounds::Rect`: baked geometry
 projected shadow, live particles и full frame, принудительно выбранный effect.
 Это внутренний renderer contract, который определяет frame и atlas crop.
 
-Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+[Качество персонажей](../../how-to/content/model-format.md#качество-персонажей-на-карте)
+задаёт масштаб растеризации независимо от логического кадра и области атласа.
+На максимуме движок использует буфер 4×, если он помещается, и дважды
+уменьшает изображение вдвое с билинейной фильтрацией. На высоком и среднем
+уровнях используется 2×, на низком 1×. В режимах 1–3 модели интерфейса
+получают максимальное качество. Для одиночного меша без разрезов, вложений
+и особых эффектов можно повторно использовать последний буфер. После расчёта
+позы должны совпасть время кадра, модель, текстуры, проекция, свет, параметры
+тени, уровень детализации, опора и все мировые матрицы. События и маски
+выбора остаются индивидуальными.
+
+`Render.ModelDisableShadows = True` отключает тени и поля кадра, которые для них
+нужны. Средний и низкий уровни
+сохраняют проекционную тень без размытия. На остальных уровнях
+тень остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
 тень стоит одного дополнительного переключения target. Factory model sprite рисует
 только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
@@ -617,8 +633,19 @@ sprite pixels и UV не меняются.
 спрайт, затем его краевые тексели, повторённые в рамку. Рамка, оставленная прежним
 occupant этого места, на увеличенном спрайте видна как кайма или линия.
 
-Страницы текстур моделей начинают с 1024 x 2048 и растут под изображение с рамкой
-в пределах backend. Текстуре шириной 1024 нужны 1026 пикселей с учётом рамки.
+Текстуры моделей лежат на общих страницах `AtlasType::MeshTextures` размером
+4096 × 4096, поэтому части одного персонажа и даже разные модели могут рисоваться
+с одной страницы. Текстуры частиц, в том числе прикреплённых к модели, занимают
+отдельные страницы `AtlasType::ParticleTextures` размером 1024 × 2048. Оба размера
+ограничены пределом графического API. На устройстве с пределом 2048 текстуры моделей
+расходятся по нескольким страницам: вызовов отрисовки становится больше, картинка
+не меняется. В этих пределах страница создаётся крупнее, если изображение с рамкой
+не помещается: текстуре частиц шириной 1024 пикселя с учётом рамки нужны 1026 пикселей.
+
+`ModelSpriteFactory` загружает текстуру через `LoadSpriteAsQuad` вместе с первой
+моделью, которая её использует, и хранит ссылку на спрайт, поэтому следующие модели
+берут уже занятое место. Остальные условия объединения мешей описаны
+в [руководстве по материалам моделей](../../how-to/content/model-format.md).
 
 Font sheets, model material textures, particle maps и Spine attachment textures
 — rectangular consumers: authored glyph/normalized UV адресуют весь source
@@ -1078,10 +1105,13 @@ Model-attached runtime не получает provider. Модель и её ча
 
 ## Face culling отдельного draw
 
-Culling — свойство **draw**, не effect usage. Caller задаёт
-`RenderEffect::CullMode`: `None`, `Back`, `Front`; default `None`.
-`RenderEffect::CanBatch` сравнивает mode. 3D models задают `Back` либо `None`,
-particle runtime переводит culling emitter node (`Front`, `Back`, `Double`).
+Вызывающий код задаёт `RenderEffect::CullMode` для каждого вызова отрисовки.
+Тип `CullModeType` допускает `None` (по умолчанию), `Back` и `Front`.
+`RenderEffect::CanBatch` сравнивает режимы и объединяет только вызовы с одинаковым
+отсечением. При сборке модели целые меши (`Back`) и вскрытые разрезом (`None`)
+тоже попадают в разные группы. Если система частиц хранит режим отсечения для
+каждого узла эмиттера, при отрисовке узла применяется его режим.
+Effekseer поддерживает `Front`, `Back` и `Double`.
 
 Backends с baked rasterizer state создают варианты только при
 `CullVariants = True`: Direct3D — rasterizer object per mode, Vulkan — pipeline
@@ -1259,8 +1289,9 @@ Model-bone particles (`ModelInstance::RunParticle`) идут другим пут
 Cached model-sprite frames используют вычисленный logical limit: minimum из
 `Render.ModelSpriteMaxTextureWidth` / `Height` и
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` текущей машины, делённый на
-`FRAME_SCALE`, потому что model рендерится в physical scratch texture с
-масштабом 2x. Dynamic model-bone particle bounds выше этого budget считаются
+`FRAME_SCALE`, потому что обычная physical scratch texture имеет масштаб 2x.
+Масштаб 4x получают только кадры, у которых каждая сторона не больше половины
+этого предела. Dynamic model-bone particle bounds выше этого budget считаются
 недоступными: существующий model frame остаётся валидным, а runaway outlying
 geometry обрезается. Это не позволяет malformed или long-lived particle motion
 запросить unbounded CPU/GPU allocation в headless и rendered paths.

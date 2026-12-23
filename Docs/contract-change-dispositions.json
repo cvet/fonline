@@ -23532,6 +23532,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.246-dev, Added and Migration.",
       "compatibility": "The addition enters the generated compatibility version, so clients, servers and resources must come from one build. Script signatures, network messages, saved data and package formats keep their meaning.",
       "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.ee25280c4e21eff4",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "The reviewed native inventory adds Render.ModelQuality to select fixed or adaptive character detail and Render.ModelDisableShadows to turn off projected model shadows for debugging.",
+      "migration": "Initialize both settings in the main profile. Use 0 for fixed quality and False for shadows to keep the previous rendering. See Docs/en/how-to/content/model-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The native-codegen inventory and generated metadata change. Regenerate project bindings, rebuild tools and runtime roles together and rebake profiles.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1f3cbdb15f8f1ab9",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "Advance the runtime compatibility marker from 0.0.100 to 0.0.101. Meshes with simplified topology carry two optional index streams under flag 1 of LFMODMSH schema 1.",
+      "migration": "Rebuild the client, server and tools at the same revision. Force a new bake of meshes and metadata. Replace the client resources and runtime binaries together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The new reader accepts the original flag 0 layout. Old readers reject flag 1. Save files and network message layouts are unchanged relative to 2026.1.247-dev.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.c819da131cd036cb",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "ad0e0e5f5a88c1d6babf3762010986738ecaf6cca5d90b7d36b81099db261ad5",
+      "classification": "breaking",
+      "rationale": "The revision-pinned native-codegen inventory grows from the published 2664 to 2665 symbols with a new InventorySha256. Relative to the published 2026.1.248-dev the merge keeps the preserved local Critter.ReleaseExplicitPersistence; the comparator classifies every inventory change as breaking.",
+      "migration": "Apply the published 2026.1.248-dev record, then the Current 2026-12-23 / 2026.1.249-dev Migration notes: regenerate native glue and both script backends, rebuild native roles and rebake resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, and the published 2026.1.248-dev record.",
+      "compatibility": "Existing property indices, ABI and persisted data keep their meaning apart from the changes recorded by the published records. The runtime migration marker is 0.0.102, above the published 0.0.101.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.40a8cbd8c45b13e1",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "ad0e0e5f5a88c1d6babf3762010986738ecaf6cca5d90b7d36b81099db261ad5",
+      "classification": "breaking",
+      "rationale": "The central MigrationRule Version marker advances from 101 to 102: the published 2026.1.248-dev moved to 101, a value the preserved local history had already used for different builds, so the merged build takes a value neither side has used.",
+      "migration": "Follow Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration: rebuild tools, server and clients, regenerate bindings and force a model mesh and metadata rebake together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, and the published 2026.1.248-dev record.",
+      "compatibility": "Marker 0.0.102 is new; do not mix its binaries or bakes with either 0.0.101 build. Managed ABI and stored data are unchanged by this integration.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.129164efabc1c6b2",
+      "baseline_contract_sha256": "b763c5fa828f035170538665183a95adb3c9d22a53eb6efbe243c4674c0a0dd3",
+      "current_contract_sha256": "2a3df5212e4f7a459e01e60f3e08a75e6af07f1bc1e8e0226636ec964965f975",
+      "classification": "breaking",
+      "rationale": "The reduced-index rule names the runtime compatibility value of the merged build, 0.0.102 instead of the published 0.0.101. The byte layout, limits and flag 1 of LFMODMSH schema 1 are the published ones.",
+      "migration": "Follow the published 2026.1.248-dev record and the Current 2026-12-23 / 2026.1.249-dev Migration notes: rebuild client, server and tools at one revision and force a new bake of model meshes.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current 2026-12-23 / 2026.1.249-dev, Migration, and the published 2026.1.248-dev record.",
+      "compatibility": "The wire format is unchanged relative to 2026.1.248-dev; only the coordinated runtime marker differs.",
+      "owner": "rendering"
     }
   ]
 }

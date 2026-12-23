@@ -8,6 +8,7 @@
 #include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
+#include "ModelInstance.h"
 #include "ResourceDefaults.h"
 #include "SpriteGeometry.h"
 
@@ -840,7 +841,105 @@ void MapView::Process()
             ProcessScroll(fixed_dt, steps);
         }
     }
+
+#if FO_ENABLE_3D
+    if (_engine->Settings->Render.ModelQuality != MODEL_QUALITY_FIXED) {
+        ScheduleCritterSprites();
+    }
+#endif
 }
+
+#if FO_ENABLE_3D
+void MapView::ScheduleCritterSprites()
+{
+    FO_TRACE_ZONE(Model);
+
+    irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
+    ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
+    // Focused, acting, moving, idle, then acting, moving and idle off screen
+    array<vector<ptr<ModelInstance>>, 7> groups {};
+    int32_t visible {};
+
+    for (auto& cr : _critters) {
+        auto model {cr->GetModel()};
+
+        if (!model || cr->IsMounted()) {
+            continue;
+        }
+
+        bool focused {cr->GetIsChosen()};
+        bool acting {cr->IsAnimPlaying()};
+
+        // Riders are drawn and animated inside this sprite, so it serves the most demanding critter aboard
+        for (ident_t rider_id : cr->GetMountedCritters()) {
+            if (auto rider {GetCritter(rider_id)}) {
+                focused = focused || rider->GetIsChosen();
+                acting = acting || rider->IsAnimPlaying();
+            }
+        }
+
+        bool on_screen {cr->IsMapSpriteVisible() && _engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area).has_value()};
+
+        if (on_screen) {
+            irect32 rect {cr->GetMapSprite()->GetViewRect()};
+            bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
+            focused = focused || hovered;
+            visible++;
+        }
+
+        if (focused) {
+            groups[0].emplace_back(model);
+        }
+        else if (acting) {
+            groups[on_screen ? 1 : 4].emplace_back(model);
+        }
+        else if (cr->IsMoving()) {
+            groups[on_screen ? 2 : 5].emplace_back(model);
+        }
+        else {
+            groups[on_screen ? 3 : 6].emplace_back(model);
+        }
+    }
+
+    const auto& render {_engine->Settings->Render};
+    float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
+#if FO_WEB || FO_IOS || FO_ANDROID
+    float32_t cap_ms {};
+#else
+    // Only the desktop loop paces itself to FixedFPS, and only without vertical sync
+    float32_t cap_ms {!render.VSync && render.FixedFPS > 0 ? 1000.0f / numeric_cast<float32_t>(render.FixedFPS) : 0.0f};
+#endif
+    int32_t mode {render.ModelQuality};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
+
+    constexpr array<int32_t, 4> rates {60, 30, 20, 12};
+    int32_t rate {rates[numeric_cast<size_t>(level)]};
+    // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
+    int32_t active_level {std::min(level, MODEL_SPRITE_LEVEL_MEDIUM)};
+    int32_t active_rate {std::max(rate, 24)};
+    array<int32_t, 7> levels {mode == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
+    // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
+    array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
+    array<ModelSpriteBatch, 7> policies {};
+
+    if (level >= MODEL_SPRITE_LEVEL_MEDIUM) {
+        policies[3] = ModelSpriteBatch::Background;
+    }
+    if (mode == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
+        policies[2] = ModelSpriteBatch::Moving;
+        policies[5] = ModelSpriteBatch::Moving;
+    }
+
+    for (size_t group {0}; group < groups.size(); group++) {
+        auto& models {groups[group]};
+        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, policies[group])};
+
+        for (size_t i {0}; i < models.size(); i++) {
+            models[(first + i) % models.size()]->ScheduleSprite(levels[group], i < count);
+        }
+    }
+}
+#endif
 
 auto MapView::GetViewSize() const -> isize32
 {
