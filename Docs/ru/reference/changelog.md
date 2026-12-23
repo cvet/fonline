@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e98bcee3d735d0df2f848f71d68b038fc51356384db465a315947fe22cc55036"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"f1b71ac81c2b0f3d7ff1a21c1326b7039a9dbe4d84c98f0784811e01bae93ee0"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -42,6 +42,18 @@ permalink: /Docs/ru/reference/changelog.html
 Пересоберите Web целиком. Проект, который линкует свою готовую Web-библиотеку, должен собрать её с `-fwasm-exceptions`: библиотеку для JavaScript-модели линковка отклонит. Web-приложение, вызывающее `WebRelated::StartMainLoop()`, должно сразу после этого выйти из `main`, а собственная оболочка страницы — игнорировать необработанную ошибку, которая приходит после установки `window.foClientExited`.
 
 ## Current - 2026-12-23
+
+### Исправлено
+
+- Тесты управляемых callbacks, динамических сборок и трассировок стека снова собираются: в их заглушке `Entity` есть члены обёртки, которые вызывает `Native.cs`.
+- Форматирование исходников не трогает JavaScript в `WebExitImpl`. Раньше оно разрывало там `===`, и после форматирования Web-сборка перестала бы работать.
+- В реестре изменений контрактов объяснено изменение перечня API из-за `Game.GetFrameRateCap()` и `Game.SetFrameRateCap(fps)`.
+
+### Миграция
+
+- Менять проект не нужно: изменились только тесты, пометка для форматирования и записи о контрактах.
+
+## 2026.1.257-dev - 2026-12-23
 
 ### Изменено
 

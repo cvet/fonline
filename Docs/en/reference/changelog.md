@@ -43,6 +43,18 @@ Rebuild the complete Web target. An embedding project that links its own prebuil
 
 ## Current - 2026-12-23
 
+### Fixed
+
+- The managed callback, dynamic assembly and stack trace tests build again: their `Entity` stand-in has the wrapper members that `Native.cs` calls.
+- The source formatter leaves the JavaScript of `WebExitImpl` alone. It used to split `===` there, which would have broken the Web build after a format run.
+- The contract change ledger explains the API inventory change made by `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)`.
+
+### Migration
+
+- No project migration is required. Only tests, a formatter marker and contract records change.
+
+## 2026.1.257-dev - 2026-12-23
+
 ### Changed
 
 - The WebSocket listener accepts only the RFC 6455 handshake (`Sec-WebSocket-Version: 13`) and answers any other version with `426 Upgrade Required`. An HTTP request body is refused with `413` before it is read. See [Output pacing and listener recovery](../explanation/authority-and-networking/index.md#output-pacing-and-listener-recovery).

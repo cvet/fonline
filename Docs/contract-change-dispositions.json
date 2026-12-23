@@ -22464,6 +22464,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added.",
       "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.32dbe46dd7785045",
+      "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "current_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive client script methods Game.GetFrameRateCap and Game.SetFrameRateCap, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the methods are new and an application that does not call them keeps its configured frame rate cap.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.249-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     }
   ]
 }
