@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"88a2e14de7da4413e9071b8293ecc64cc10ba006ab87515d98812d759384b2f4"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"f9aa71035addbaf3c548433d28a3dd50d8a0dbf75e4cf14a4741fa88b779345b"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript и ошибок compile/load/callback Managed C#. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -119,6 +119,8 @@ Engine отвечает за:
 - Linux и macOS используют `AddNativeOptimizationFlags`, добавляющий `-g` при том же условии;
 - Linux и macOS добавляют `-rdynamic`, который экспортирует символы executable динамическому линковщику;
 - Linux линкуется с `--build-id`, поэтому module без символов всё равно опознаётся по своему GNU build id;
+- Linux компилируется с `-fstack-clash-protection`, а в оптимизированных конфигурациях ещё и с `_FORTIFY_SOURCE=3`; конфигурации с санитайзерами не используют ни того, ни другого. Копирование, которое вышло бы за границу объекта известного размера, останавливает процесс с сообщением `*** buffer overflow detected ***` и `SIGABRT`; смотрите кадр, который вызвал функцию `__*_chk`;
+- Linux линкуется с `-z relro -z now`. Загрузчик находит адреса всех функций при старте, поэтому отсутствующий символ библиотеки останавливает процесс до `main` или приводит к ошибке `dlopen`, а не к сбою при первом вызове;
 - MSVC `Debug` и `RelWithDebInfo` также получают `/JMC`;
 - доступный только для MSVC `Release_Debugging` наследуется от `RelWithDebInfo` и добавляет `/dynamicdeopt` и `/DYNAMICDEOPT`.
 

@@ -20,7 +20,7 @@ This reference describes the Engine-owned TrueType text pipeline: face binding, 
 | Stability | <code>experimental</code> |
 | Support policy | TrueType faces are the only runtime text format and client layout behavior is supported but still experimental; embedding projects own font choice, glyph coverage, typography, GUI slots, and visual acceptance. |
 | Source manifest | [BuildTools/FontFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/FontFormatInterface.json) |
-| Contract digest | <code>ef8ae9025b637b13a1fb9c6177d65a84e544c09f2c0a3a06c215f01aa39ed4b3</code> |
+| Contract digest | <code>902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3</code> |
 | Runtime faces | <code>.ttf</code> |
 | Default font | <code>Fonts/FOnline-Regular.ttf</code>, <code>10</code> px, <code>Embedded</code> |
 | Embedded data capacity default | <code>400000</code> |

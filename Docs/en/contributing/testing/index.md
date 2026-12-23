@@ -17,6 +17,7 @@ Use this page when choosing native validation for an engine change or when addin
 ## Source paths inspected
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md`
 - all current `Source/Tests/Test_*.cpp` files
 - `BuildTools/cmake/stages/EngineSources.cmake`
@@ -24,6 +25,7 @@ Use this page when choosing native validation for an engine change or when addin
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh`
 - `BuildTools/validate.cmd`
 
@@ -310,6 +312,48 @@ masked. Notable cases:
 - Owning containers free their contents transitively: e.g. `EntityTypeDesc::PropRegistrar` is a
   `unique_ptr` so every `PropertyRegistrar` (and the `Property` objects it holds) is freed when
   `EngineMetadata`'s type maps are destroyed.
+
+### Checks that only test builds carry
+
+`BuildTools/cmake/stages/Init.cmake` and `EnableSourceSanitizers` in `BuildTools/cmake/helpers/Build.cmake` add run-time checks to the configurations that run tests. Production configurations do not carry them.
+
+| Check | Configurations | What it stops |
+|---|---|---|
+| Standard library preconditions: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, every `San_*`, `FO_CODE_COVERAGE` | An index past the end of a `vector`, `span` or `string_view`, `front()` or `back()` of an empty container, an empty `optional` |
+| Lock order, `FO_LOCK_ORDER_CHECK` | `Debug*`, every `San_*` except `San_Thread` | Two mutexes taken in opposite orders and a repeated lock of one mutex, even when the threads do not collide ([Thread Safety Analysis](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` and `local-bounds` | `San_Undefined`, `San_Address_Undefined`, Engine and project sources only | A float division by zero and an out-of-range access to an array whose size the compiler knows |
+
+The macros of the standard libraries do not change the ABI, so a checked application can load a library built without them.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` feeds mutated input to the parsers that read data from outside the process: a client, a server, a file. The `FO_FUZZING` option generates it. The option needs Clang on a non-Windows host, because the application links libFuzzer.
+
+| Target | Input reaches |
+|---|---|
+| `NetBuffer` | `NetInBuffer` message framing and typed reads |
+| `UdpPacket` | The UDP packet parser |
+| `SecureChannel` | The handshake and the encrypted frames of the secure channel |
+| `ConfigFile` | The configuration file parser |
+| `AnyData` | The text form of property values |
+
+A target accepts an input or rejects it with an Engine exception. Any other exception, a sanitizer report or a hang is a finding. The routine run uses `San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+The command builds the `RunFuzzing` target, which calls `BuildTools/run_fuzzing.py`. The script runs all targets in parallel, 60 seconds each, and keeps its files under `Fuzzing/` in the build directory: `Corpus/<target>/` holds the inputs that opened new code paths, `Artifacts/` holds the inputs that broke a target, with the target name as the file prefix, and `<target>.log` holds the output. The `fuzzing` job in `validate.yml` restores the corpus of the previous run from the cache, so the coverage grows from run to run, and uploads the artifacts of a failed run.
+
+To reproduce a finding, pass the saved input to the fuzzing application, which the build puts into the tests output directory:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+After the fix, add the input to the unit test of the parser. The corpus is a cache and does not replace a regression test.
+
+To add a target, write a function that takes `const_span<uint8_t>` in `FuzzingApp.cpp` and add it to the target table there; `run_fuzzing.py` reads the list from the application.
 
 ## Code coverage
 

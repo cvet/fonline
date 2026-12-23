@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/exception-safety.html
 ---
 
 # Безопасность исключений и устойчивость инвариантов движка
-<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"4a827d42032e8dbf4e0e8bb375f527e10a9c51cd5ad766a51a05f20ac9daeac6"} -->
+<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"066cabaf429cd659d2cf675817a504afeeb72e03372c902d028c69d3cf8ad23f"} -->
 Этот документ объясняет, как движок сохраняет согласованное состояние при
 исключениях. Главное требование: исключение посреди составного изменения
 состояния (создание, регистрация, уничтожение и инвалидирование сущности,
@@ -237,8 +237,8 @@ catch (...) {
 `FO_STRONG_ASSERT(!IsDestroyed())`; `NOT_DESTROYING` делает бросающий
 `FO_VERIFY_AND_THROW(!IsDestroying())`; `NONE` не добавляет требований.
 В `noexcept`-теле `NOT_DESTROYING` недопустим: inline `throw` вызывает C4297
-на MSVC `/W4`. Нулевая терпимость к предупреждениям делает это дефектом даже
-без `/WX`; review остается основной проверкой.
+на MSVC, а `/W4 /WX` превращает его в ошибку сборки; review остается основной
+проверкой.
 
 Политика строгости: mutation-метод по умолчанию получает максимальные
 `LOCKED, NOT_DESTROYED, NOT_DESTROYING`, а read/query-метод получает
@@ -386,7 +386,7 @@ codegen-входов `*.template.cpp`, можно присвоить урове�
 исключение, а `--require-classified`, который использует CI движка, превращает
 это сообщение в ошибку;
 команды и порядок работы с baseline описывает
-[Аудит покрытия сущностей и безопасности исключений в игровом проекте](../../how-to/project/native-safety-audits.md).
+[Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте](../../how-to/project/native-safety-audits.md).
 Когда изменение меняет гарантию тела, уровень и причина выводятся заново, а
 строка baseline обновляется в том же изменении. Нативный код проекта следует тем
 же правилам в собственном baseline проекта.
@@ -417,7 +417,7 @@ C/OS ABI callback-ов и документированных небросающ�
 
 Для обоснованного `noexcept` учитывайте три опасности:
 
-1. Достижимый inline throw вызывает MSVC C4297; используйте небросающий вариант
+1. Достижимый inline throw вызывает MSVC C4297 и ломает сборку; используйте небросающий вариант
    verify или уберите спецификатор.
 2. AngelScript registration отвергает указатель на `noexcept`-функцию как
    `asWRONG_CALLING_CONV`; binding-слой не должен получать такой тип.

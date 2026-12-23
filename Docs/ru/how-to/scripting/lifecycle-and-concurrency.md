@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"6ee615ed7fa4f7b58f8c090e5b4ab609a24d09662f0168d4484a7b1102bbb366"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"78dcdbda75b00b4f07a6620a6fc68a6f6cc3a199aadab4842999ce7499d119a9"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -387,7 +387,7 @@ logic worker. Контракт общий для backends, а не проект�
 script export, native call graph которого восстанавливает недостающее покрытие
 через `SyncEntity` / `SyncEntities` или другое запрещённое получение, для движка
 и для native-каталогов проекта; см.
-[Аудит покрытия сущностей и безопасности исключений в игровом проекте](../project/native-safety-audits.md).
+[Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте](../project/native-safety-audits.md).
 
 ## Владение изменяемым состоянием
 

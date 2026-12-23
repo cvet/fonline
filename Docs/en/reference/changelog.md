@@ -12,7 +12,43 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-22
+## Current - 2026-12-23
+
+### Added
+
+- `FO_FUZZING` generates `<dev-name>_Fuzzing`, a libFuzzer application for the parsers of external data: network message framing and typed reads, UDP packets, the secure channel, configuration files and the text form of property values. The `RunFuzzing` target and `BuildTools/run_fuzzing.py` run every target and keep the corpus; `validate.sh fuzzing` and the `fuzzing` job of `validate.yml` do it under AddressSanitizer and UBSan. The option needs Clang on a non-Windows host.
+- `native_safety_audit.py lock-annotations` rejects a mutex that no `FO_TSA_*` attribute names and every `std::` mutex or lock outside Essentials and the native script SDK.
+- `Debug*` and sanitizer builds, except `San_Thread`, check the order of `fo::` locks at run time (`FO_LOCK_ORDER_CHECK`). The first acquisition that closes a cycle stops the process with the stack of the opposite acquisition, and so does a repeated lock of a non-recursive mutex.
+- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` and `FO_LIFETIME_POINTER`. The lifetime attributes mark the smart pointers, `string` and `strex`, so Clang rejects a borrowed pointer or view of a temporary owner.
+- `AddSystemIncludeDirectories` adds the include directories of vendored libraries, whose warnings are not reported.
+
+### Changed
+
+- Every compiler warning in an Engine target is an error: `/W4 /WX` on MSVC, `-Wall -Wextra -Wconversion -Wshadow` and further groups with `-Werror` on GCC and Clang. The flags also cover project sources added through `AddEngineSources`. Vendored targets do not receive them.
+- The native script baker compiles modules with `-Wall -Wextra -Wconversion -Wno-sign-conversion -Wshadow` on GCC and Clang. Until now only MSVC had a warning level.
+- Clang builds also treat the `beta`, `reference-return` and, where the compiler knows it, `pointer` groups of Thread Safety Analysis as errors. Locks that the analysis could not see, among them the time event manager, the thread pool and the managed runtime, now carry annotations.
+- `Debug*`, sanitizer and coverage builds check the preconditions of the standard library. `San_Undefined` and `San_Address_Undefined` also check Engine and project sources with `float-divide-by-zero` and `local-bounds`.
+- Linux binaries link with full RELRO and immediate binding (`-z relro -z now`) and compile with `-fstack-clash-protection`; optimized configurations without a sanitizer also use `_FORTIFY_SOURCE=3`. Benchmarks of properties, configuration files, path finding and client map access show no measurable cost. The stack protector stays off: it slowed the same benchmarks by about 6%.
+
+### Fixed
+
+- `strex` conversions of a floating-point text to an integer no longer overflow when the value lies at the upper bound of a 64-bit type; the result is the bound.
+- `NetInBuffer::Read<bool>` rejects a byte other than 0 and 1. Such a byte from a peer used to produce an invalid `bool`.
+- `type.getMethodDeclaration` in AngelScript returns an empty string for a negative index instead of dereferencing null.
+- The particle editor keeps the capacity of a SPARK group at 1 or more; a negative number used to become a huge unsigned capacity.
+- The Direct3D renderer unbinds the extra model textures after a draw. The call passed a view count of 0, so they stayed bound.
+- The Linux baker library contains `RenderDrawBuffer::CheckAllocBuf`. The symbol was missing, so the library called the copy in the host executable, and a host without one would crash on that call. Runtime modules now link with `-z defs`, which rejects a missing symbol.
+
+### Migration
+
+- Project sources added through `AddEngineSources` now fail to build on a warning. Fix the warnings; most of them are implicit narrowings, which take `numeric_cast`. Add the headers of vendored libraries with `AddSystemIncludeDirectories` instead of `AddIncludeDirectories`.
+- Native script modules get the new warning level on GCC and Clang, and a warning fails the bake, as it already did on MSVC.
+- Clang may report a view or pointer that outlives a temporary smart pointer or string. Keep the owner in a variable.
+- A `Debug` or sanitizer build may stop on a lock order that production tolerates. Choose one order and declare it with `FO_TSA_ACQUIRED_BEFORE`.
+- Pass the project native directories to the new audit: `native_safety_audit.py lock-annotations --scope <dir>`. Replace `std::` mutexes with the `fo::` ones and annotate the state they guard.
+- No script signature, save, network or package format changed.
+
+## 2026.1.247-dev - 2026-12-22
 
 ### Changed
 

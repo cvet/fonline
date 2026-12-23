@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"3e7b3551be908a01e9acf968621f118f3f2835cef9f325883f0a736ab9d8bcaa"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"d8db9a88eafb2e79181f845675871f6517ff54f53a2880c730e91c8a548307ce"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -24,12 +24,14 @@ permalink: /Docs/ru/contributing/testing/
 ## Проверенные исходные пути
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md` и все текущие `Source/Tests/Test_*.cpp`
 - `BuildTools/cmake/stages/EngineSources.cmake`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh` и `BuildTools/validate.cmd`
 
 ## Модель test runner
@@ -385,6 +387,66 @@ Linux libbacktrace хранит прочитанные debug data в собст�
 AngelScript preprocessor translator, SPARK converters и owning metadata
 containers освобождаются при shutdown. Новые утечки исправляются в источнике,
 а не скрываются.
+
+### Проверки, которые есть только в тестовых сборках
+
+`BuildTools/cmake/stages/Init.cmake` и `EnableSourceSanitizers` в
+`BuildTools/cmake/helpers/Build.cmake` добавляют проверки времени выполнения в
+конфигурации, на которых запускают тесты. В production-конфигурациях их нет.
+
+| Проверка | Конфигурации | Что она останавливает |
+|---|---|---|
+| Предусловия стандартной библиотеки: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, все `San_*`, `FO_CODE_COVERAGE` | Индекс за концом `vector`, `span` или `string_view`, `front()` или `back()` пустого контейнера, обращение к пустому `optional` |
+| Порядок блокировок, `FO_LOCK_ORDER_CHECK` | `Debug*`, все `San_*`, кроме `San_Thread` | Два mutex, взятые в разном порядке, и повторная блокировка одного mutex, даже если потоки не столкнулись ([анализ потокобезопасности](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` и `local-bounds` | `San_Undefined`, `San_Address_Undefined`, только исходники движка и проекта | Деление числа с плавающей точкой на ноль и выход за границы массива, размер которого известен компилятору |
+
+Макросы стандартных библиотек не меняют ABI, поэтому приложение с проверками может
+загружать библиотеку, собранную без них.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` подаёт мутированные данные в парсеры, которые
+читают данные извне процесса: от клиента, от сервера, из файла. Приложение
+создаётся опцией `FO_FUZZING`. Ей нужен Clang на хосте, отличном от Windows, потому
+что приложение линкуется с libFuzzer.
+
+| Цель | Куда попадают данные |
+|---|---|
+| `NetBuffer` | Разбор кадров сообщений и типизированное чтение в `NetInBuffer` |
+| `UdpPacket` | Парсер пакетов UDP |
+| `SecureChannel` | Handshake и зашифрованные кадры защищённого канала |
+| `ConfigFile` | Парсер файлов конфигурации |
+| `AnyData` | Текстовая форма значений свойств |
+
+Цель принимает данные или отвергает их исключением движка. Любое другое исключение,
+сообщение санитайзера или зависание является находкой. Обычный запуск использует
+`San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+Команда собирает цель `RunFuzzing`, которая вызывает `BuildTools/run_fuzzing.py`.
+Скрипт запускает все цели параллельно, по 60 секунд каждую, и хранит свои файлы в
+`Fuzzing/` каталога сборки: в `Corpus/<target>/` лежат данные, открывшие новые пути
+кода, в `Artifacts/` — данные, сломавшие цель, с именем цели в начале имени файла, а
+в `<target>.log` — вывод. Job `fuzzing` в `validate.yml` восстанавливает corpus
+предыдущего запуска из кэша, поэтому покрытие растёт от запуска к запуску, и
+выгружает артефакты неудачного запуска.
+
+Чтобы воспроизвести находку, передайте сохранённые данные приложению, которое сборка
+кладёт в каталог вывода тестов:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+После исправления добавьте эти данные в unit-тест парсера. Corpus — это кэш, и
+регрессионный тест он не заменяет.
+
+Чтобы добавить цель, напишите в `FuzzingApp.cpp` функцию, принимающую
+`const_span<uint8_t>`, и внесите её в таблицу целей там же; `run_fuzzing.py` читает
+список из приложения.
 
 ## Code coverage
 
