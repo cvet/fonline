@@ -216,7 +216,7 @@ auto ZipFile::GetFileInfo(string_view path, size_t& size, uint64_t& write_time) 
 
     const auto& info {it->second};
     write_time = _writeTime;
-    size = info.UncompressedSize;
+    size = numeric_cast<size_t>(info.UncompressedSize);
     return true;
 }
 
@@ -262,7 +262,7 @@ auto ZipFile::OpenFile(string_view path, size_t& size, uint64_t& write_time) con
     }
 
     auto buf {safe_alloc::make_unique_arr<uint8_t>(numeric_cast<size_t>(info.UncompressedSize))};
-    int32_t read {unzReadCurrentFile(_zipHandle.get(), buf.get(), info.UncompressedSize)};
+    int32_t read {unzReadCurrentFile(_zipHandle.get(), buf.get(), numeric_cast<uint32_t>(info.UncompressedSize))};
     int32_t close_result {unzCloseCurrentFile(_zipHandle.get())};
 
     if (read != info.UncompressedSize) {
@@ -273,7 +273,7 @@ auto ZipFile::OpenFile(string_view path, size_t& size, uint64_t& write_time) con
     }
 
     write_time = _writeTime;
-    size = info.UncompressedSize;
+    size = numeric_cast<size_t>(info.UncompressedSize);
     return MakeFileBufferHolder(std::move(buf));
 }
 

@@ -118,7 +118,7 @@ NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSett
         LogSocketOperationError("set TCP_NODELAY", no_delay_error);
     }
 
-    _inBufData.resize(_settings->Network.NetBufferSize);
+    _inBufData.resize(numeric_cast<size_t>(_settings->Network.NetBufferSize));
 }
 
 void NetworkServerConnection_Asio::LogSocketOperationError(string_view operation, const std::error_code& error)

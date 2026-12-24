@@ -25,11 +25,15 @@ if(DEFINED ENV{FO_TEST_SHARD_COUNT} AND NOT "$ENV{FO_TEST_SHARD_COUNT}" STREQUAL
     endif()
 endif()
 
+# Catch2 shuffles the tests before it cuts them into shards. One seed for all shards keeps the cuts disjoint; with
+# seeds of their own some tests would run twice and others never
+string(RANDOM LENGTH 8 ALPHABET 123456789 test_shard_seed)
+
 function(run_test_process shard_index shard_log)
     set(test_args)
 
     if(test_shard_count GREATER 1)
-        set(test_args --shard-count ${test_shard_count} --shard-index ${shard_index})
+        set(test_args --shard-count ${test_shard_count} --shard-index ${shard_index} --rng-seed ${test_shard_seed})
     endif()
 
     execute_process(

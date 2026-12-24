@@ -92,7 +92,7 @@ ModelAnimationController::ModelAnimationController(int32_t track_count)
 
     if (track_count != 0) {
         _animationBindings = safe_alloc::make_shared<vector<AnimationBinding>>();
-        _tracks.resize(track_count);
+        _tracks.resize(numeric_cast<size_t>(track_count));
     }
 }
 
@@ -128,7 +128,7 @@ auto ModelAnimationController::GetAnimDuration(int32_t index) const -> timespan
     FO_VERIFY_AND_THROW(index >= 0, "Index is negative", index);
     FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
 
-    return (*_animationBindings)[index].Duration;
+    return (*_animationBindings)[numeric_cast<size_t>(index)].Duration;
 }
 
 auto ModelAnimationController::GetAnimEvents(int32_t index) const -> const_span<ModelAnimationPlaybackEvent>
@@ -137,7 +137,7 @@ auto ModelAnimationController::GetAnimEvents(int32_t index) const -> const_span<
     FO_VERIFY_AND_THROW(index >= 0, "Index is negative", index);
     FO_VERIFY_AND_THROW(index < numeric_cast<int32_t>(_animationBindings->size()), "Animation index is outside animation table bounds", index, _animationBindings->size());
 
-    return (*_animationBindings)[index].Events;
+    return (*_animationBindings)[numeric_cast<size_t>(index)].Events;
 }
 
 auto ModelAnimationController::GetTrackAnimation(int32_t track) const -> int32_t
@@ -145,7 +145,7 @@ auto ModelAnimationController::GetTrackAnimation(int32_t track) const -> int32_t
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    return _tracks[track].AnimationIndex;
+    return _tracks[numeric_cast<size_t>(track)].AnimationIndex;
 }
 
 auto ModelAnimationController::GetTrackEnable(int32_t track) const -> bool
@@ -153,7 +153,7 @@ auto ModelAnimationController::GetTrackEnable(int32_t track) const -> bool
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    return _tracks[track].Enabled;
+    return _tracks[numeric_cast<size_t>(track)].Enabled;
 }
 
 auto ModelAnimationController::GetTrackSpeed(int32_t track) const -> float32_t
@@ -161,7 +161,7 @@ auto ModelAnimationController::GetTrackSpeed(int32_t track) const -> float32_t
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    return _tracks[track].Speed;
+    return _tracks[numeric_cast<size_t>(track)].Speed;
 }
 
 auto ModelAnimationController::GetTrackPosition(int32_t track) const -> timespan
@@ -169,7 +169,7 @@ auto ModelAnimationController::GetTrackPosition(int32_t track) const -> timespan
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    return _tracks[track].Position;
+    return _tracks[numeric_cast<size_t>(track)].Position;
 }
 
 auto ModelAnimationController::GetTrackState(int32_t track) const -> TrackState
@@ -177,13 +177,13 @@ auto ModelAnimationController::GetTrackState(int32_t track) const -> TrackState
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    const Track& track_data {_tracks[track]};
+    const Track& track_data {_tracks[numeric_cast<size_t>(track)]};
     int32_t clip_index {-1};
     bool reversed {false};
 
     if (track_data.AnimationIndex >= 0) {
         FO_STRONG_ASSERT(_animationBindings && track_data.AnimationIndex < numeric_cast<int32_t>(_animationBindings->size()), "Animation track references invalid controller metadata", track, track_data.AnimationIndex, _animationBindings ? _animationBindings->size() : 0);
-        const AnimationBinding& animation {(*_animationBindings)[track_data.AnimationIndex]};
+        const AnimationBinding& animation {(*_animationBindings)[numeric_cast<size_t>(track_data.AnimationIndex)]};
         clip_index = numeric_cast<int32_t>(animation.ClipIndex);
         reversed = animation.Reversed;
     }
@@ -204,14 +204,14 @@ auto ModelAnimationController::IsTrackBoneEnabled(int32_t track, hstring bone_na
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    const Track& track_data {_tracks[track]};
+    const Track& track_data {_tracks[numeric_cast<size_t>(track)]};
 
     if (track_data.AnimationIndex < 0) {
         return false;
     }
 
     FO_STRONG_ASSERT(_animationBindings && track_data.AnimationIndex < numeric_cast<int32_t>(_animationBindings->size()), "Animation track references invalid controller metadata", track, track_data.AnimationIndex, _animationBindings ? _animationBindings->size() : 0);
-    const AnimationBinding& animation {(*_animationBindings)[track_data.AnimationIndex]};
+    const AnimationBinding& animation {(*_animationBindings)[numeric_cast<size_t>(track_data.AnimationIndex)]};
     return animation.BoundBones.count(bone_name) != 0 && (!track_data.AllowedBones || track_data.AllowedBones->count(bone_name) != 0) && track_data.SuppressedBones.count(bone_name) == 0;
 }
 
@@ -231,7 +231,7 @@ void ModelAnimationController::SetTrackAnimation(int32_t track, int32_t anim_ind
     optional<unordered_set<hstring>> filtered_allowed_bones {};
 
     if (allowed_bones) {
-        const AnimationBinding& animation {(*_animationBindings)[anim_index]};
+        const AnimationBinding& animation {(*_animationBindings)[numeric_cast<size_t>(anim_index)]};
         filtered_allowed_bones.emplace();
         filtered_allowed_bones->reserve(std::min(animation.BoundBones.size(), allowed_bones->size()));
 
@@ -242,7 +242,7 @@ void ModelAnimationController::SetTrackAnimation(int32_t track, int32_t anim_ind
         }
     }
 
-    Track& track_data {_tracks[track]};
+    Track& track_data {_tracks[numeric_cast<size_t>(track)]};
     track_data.AllowedBones = std::move(filtered_allowed_bones);
     track_data.SuppressedBones.clear();
     track_data.AnimationIndex = anim_index;
@@ -295,7 +295,7 @@ void ModelAnimationController::AddEventEnable(int32_t track, bool enable, timesp
 
     FO_VERIFY_AND_THROW(start_time >= timespan::zero, "Animation event start time is negative", start_time);
 
-    _tracks[track].Events.emplace_back(Track::Event {.Type = Track::EventType::Enable, .ValueTo = enable ? 1.0f : -1.0f, .StartTime = start_time, .SmoothTime = {}});
+    _tracks[numeric_cast<size_t>(track)].Events.emplace_back(Track::Event {.Type = Track::EventType::Enable, .ValueTo = enable ? 1.0f : -1.0f, .StartTime = start_time, .SmoothTime = {}});
 }
 
 void ModelAnimationController::AddEventSpeed(int32_t track, float32_t speed, timespan start_time, timespan smooth_time)
@@ -307,7 +307,7 @@ void ModelAnimationController::AddEventSpeed(int32_t track, float32_t speed, tim
 
     FO_VERIFY_AND_THROW(smooth_time >= timespan::zero && std::isfinite(speed), "Animation event value or smoothing is invalid");
 
-    _tracks[track].Events.emplace_back(Track::Event {.Type = Track::EventType::Speed, .ValueTo = speed, .StartTime = start_time, .SmoothTime = smooth_time});
+    _tracks[numeric_cast<size_t>(track)].Events.emplace_back(Track::Event {.Type = Track::EventType::Speed, .ValueTo = speed, .StartTime = start_time, .SmoothTime = smooth_time});
 }
 
 void ModelAnimationController::AddEventWeight(int32_t track, float32_t weight, timespan start_time, timespan smooth_time)
@@ -319,7 +319,7 @@ void ModelAnimationController::AddEventWeight(int32_t track, float32_t weight, t
 
     FO_VERIFY_AND_THROW(smooth_time >= timespan::zero && std::isfinite(weight), "Animation event value or smoothing is invalid");
 
-    _tracks[track].Events.emplace_back(Track::Event {.Type = Track::EventType::Weight, .ValueTo = weight, .StartTime = start_time, .SmoothTime = smooth_time});
+    _tracks[numeric_cast<size_t>(track)].Events.emplace_back(Track::Event {.Type = Track::EventType::Weight, .ValueTo = weight, .StartTime = start_time, .SmoothTime = smooth_time});
 }
 
 void ModelAnimationController::SetTrackEnable(int32_t track, bool enable)
@@ -327,7 +327,7 @@ void ModelAnimationController::SetTrackEnable(int32_t track, bool enable)
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    _tracks[track].Enabled = enable;
+    _tracks[numeric_cast<size_t>(track)].Enabled = enable;
 }
 
 void ModelAnimationController::SetTrackLooping(int32_t track, bool looping)
@@ -335,7 +335,7 @@ void ModelAnimationController::SetTrackLooping(int32_t track, bool looping)
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    _tracks[track].Looping = looping;
+    _tracks[numeric_cast<size_t>(track)].Looping = looping;
 }
 
 void ModelAnimationController::SetTrackPosition(int32_t track, timespan position)
@@ -343,7 +343,7 @@ void ModelAnimationController::SetTrackPosition(int32_t track, timespan position
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    _tracks[track].Position = position;
+    _tracks[numeric_cast<size_t>(track)].Position = position;
 }
 
 void ModelAnimationController::SetTrackSpeed(int32_t track, float32_t speed)
@@ -351,7 +351,7 @@ void ModelAnimationController::SetTrackSpeed(int32_t track, float32_t speed)
     FO_VERIFY_AND_THROW(track >= 0, "Track is negative", track);
     FO_VERIFY_AND_THROW(track < numeric_cast<int32_t>(_tracks.size()), "Animation track index is outside track table bounds", track, _tracks.size());
 
-    _tracks[track].Speed = speed;
+    _tracks[numeric_cast<size_t>(track)].Speed = speed;
 }
 
 void ModelAnimationController::AdvanceTimeline(timespan elapsed)
@@ -1264,8 +1264,8 @@ auto ResolveModelAnimationRuntimeCanonicalJoints(const ModelAnimationRuntimeRig&
     canonical_to_hierarchy.reserve(numeric_cast<size_t>(skeleton.num_joints()));
 
     for (int canonical_index {0}; canonical_index < skeleton.num_joints(); canonical_index++) {
-        string_view canonical_name {canonical_names[canonical_index]};
-        int16_t canonical_parent {canonical_parents[canonical_index]};
+        string_view canonical_name {canonical_names[numeric_cast<size_t>(canonical_index)]};
+        int16_t canonical_parent {canonical_parents[numeric_cast<size_t>(canonical_index)]};
         int32_t hierarchy_parent {-1};
 
         if (canonical_parent != ozz::animation::Skeleton::kNoParent) {

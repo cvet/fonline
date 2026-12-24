@@ -4274,12 +4274,86 @@
         "ci-maintainer"
       ],
       "invocation_owner": "Engine validate workflow, embedding-project native validation tasks and CI",
-      "description": "Reject native code that changes entity cover behind server script exports and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row.",
-      "parser_description": "Audit Engine and project native sources against the entity-cover and exception-safety contracts.",
+      "description": "Reject native code that changes entity cover behind server script exports, find mutexes that the thread safety analysis cannot see, and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row.",
+      "parser_description": "Audit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.",
       "usage": "usage: native_safety_audit.py [-h] command ...",
-      "help_output": "usage: native_safety_audit.py [-h] command ...\n\nAudit Engine and project native sources against the entity-cover and exception-safety contracts.\n\npositional arguments:\n  command\n    sync-scope      reject native code that obtains, replaces or releases entity cover for script exports\n    exception-safety\n                    check per-function exception-safety classifications against the baselines\n\noptions:\n  -h, --help        show this help message and exit\n",
+      "help_output": "usage: native_safety_audit.py [-h] command ...\n\nAudit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.\n\npositional arguments:\n  command\n    lock-annotations\n                    reject a mutex or lock that the thread safety analysis cannot see\n    sync-scope      reject native code that obtains, replaces or releases entity cover for script exports\n    exception-safety\n                    check per-function exception-safety classifications against the baselines\n\noptions:\n  -h, --help        show this help message and exit\n",
       "global_arguments": [],
       "commands": [
+        {
+          "id": "helper-cli.native-safety-audit.command.lock-annotations",
+          "name": "lock-annotations",
+          "summary": "reject a mutex or lock that the thread safety analysis cannot see",
+          "description": null,
+          "usage": "usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]",
+          "help_output": "usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           repository root for --scope, --config and --baseline paths (default: current directory)\n  --engine-root ENGINE_ROOT\n                        Engine checkout to audit (default: the checkout that contains this script)\n  --scope DIR           root-relative project native directory audited with the Engine rules (repeatable)\n  --config FILE         project JSON configuration with vendored exclusions and reviewed project rules\n",
+          "arguments": [
+            {
+              "id": "helper-cli.native-safety-audit.command.lock-annotations.argument.root",
+              "destination": "root",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--root"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "repository root for --scope, --config and --baseline paths (default: current directory)"
+            },
+            {
+              "id": "helper-cli.native-safety-audit.command.lock-annotations.argument.engine_root",
+              "destination": "engine_root",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--engine-root"
+              ],
+              "metavar": null,
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "Engine checkout to audit (default: the checkout that contains this script)"
+            },
+            {
+              "id": "helper-cli.native-safety-audit.command.lock-annotations.argument.scope",
+              "destination": "scope",
+              "kind": "option",
+              "action": "append",
+              "option_strings": [
+                "--scope"
+              ],
+              "metavar": "DIR",
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": [],
+              "type": null,
+              "description": "root-relative project native directory audited with the Engine rules (repeatable)"
+            },
+            {
+              "id": "helper-cli.native-safety-audit.command.lock-annotations.argument.config",
+              "destination": "config",
+              "kind": "option",
+              "action": "store",
+              "option_strings": [
+                "--config"
+              ],
+              "metavar": "FILE",
+              "required": false,
+              "nargs": 1,
+              "choices": null,
+              "default": null,
+              "type": "Path",
+              "description": "project JSON configuration with vendored exclusions and reviewed project rules"
+            }
+          ]
+        },
         {
           "id": "helper-cli.native-safety-audit.command.sync-scope",
           "name": "sync-scope",
@@ -4696,6 +4770,90 @@
           ]
         }
       ]
+    },
+    {
+      "id": "helper-cli.run-fuzzing",
+      "name": "Fuzzing runner",
+      "source": "BuildTools/run_fuzzing.py",
+      "factory": "create_parser",
+      "program": "run_fuzzing.py",
+      "owner": "quality",
+      "audiences": [
+        "engine-contributor",
+        "ci-maintainer"
+      ],
+      "invocation_owner": "generated CMake RunFuzzing target",
+      "description": "Run every libFuzzer target of the fuzzing application for a fixed time and keep the corpus, the logs and the inputs that break a target.",
+      "parser_description": "Run every libFuzzer target of the fuzzing application for a fixed time.",
+      "usage": "usage: run_fuzzing.py [-h] --binary BINARY --work-dir WORK_DIR [--seconds SECONDS] [--target TARGET]",
+      "help_output": "usage: run_fuzzing.py [-h] --binary BINARY --work-dir WORK_DIR [--seconds SECONDS] [--target TARGET]\n\nRun every libFuzzer target of the fuzzing application for a fixed time.\n\noptions:\n  -h, --help           show this help message and exit\n  --binary BINARY      fuzzing application\n  --work-dir WORK_DIR  directory for the corpora, the logs and the inputs that break a target\n  --seconds SECONDS    fuzzing time of each target (default: 60)\n  --target TARGET      run only this target (repeatable)\n",
+      "global_arguments": [
+        {
+          "id": "helper-cli.run-fuzzing.argument.binary",
+          "destination": "binary",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--binary"
+          ],
+          "metavar": null,
+          "required": true,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "fuzzing application"
+        },
+        {
+          "id": "helper-cli.run-fuzzing.argument.work_dir",
+          "destination": "work_dir",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--work-dir"
+          ],
+          "metavar": null,
+          "required": true,
+          "nargs": 1,
+          "choices": null,
+          "default": null,
+          "type": "Path",
+          "description": "directory for the corpora, the logs and the inputs that break a target"
+        },
+        {
+          "id": "helper-cli.run-fuzzing.argument.seconds",
+          "destination": "seconds",
+          "kind": "option",
+          "action": "store",
+          "option_strings": [
+            "--seconds"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": 60,
+          "type": "int",
+          "description": "fuzzing time of each target (default: 60)"
+        },
+        {
+          "id": "helper-cli.run-fuzzing.argument.target",
+          "destination": "target",
+          "kind": "option",
+          "action": "append",
+          "option_strings": [
+            "--target"
+          ],
+          "metavar": null,
+          "required": false,
+          "nargs": 1,
+          "choices": null,
+          "default": [],
+          "type": null,
+          "description": "run only this target (repeatable)"
+        }
+      ],
+      "commands": []
     },
     {
       "id": "helper-cli.android-device",
@@ -6684,10 +6842,10 @@
     }
   ],
   "summary": {
-    "helper_count": 27,
-    "command_count": 34,
-    "global_argument_count": 171,
-    "command_argument_count": 187
+    "helper_count": 28,
+    "command_count": 35,
+    "global_argument_count": 175,
+    "command_argument_count": 191
   },
-  "contract_digest": "0cd7a36c5ec3a91df081c87b22b80cd9d04976f51cdfac115f378aac46c3fef5"
+  "contract_digest": "08272da4e60e817354629af904f23ac42787642c837288f8a1f083985e141e6b"
 }

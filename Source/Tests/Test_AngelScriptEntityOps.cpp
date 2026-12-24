@@ -2021,7 +2021,7 @@ namespace EntityOps
     }
 }
 
-#define MAKE_SERVER() \
+#define MAKE_ENTITY_OPS_SERVER() \
     auto settings {AngelScriptEntityOpsMakeSettings()}; \
     refcount_ptr<ServerEngine> server {AngelScriptEntityOpsMakeServerEngine(settings)}; \
     auto shutdown {scope_exit([&server]() noexcept { \
@@ -2108,7 +2108,7 @@ TEST_CASE("AngelScriptEntityConstGlobalStartupFailures")
 
 TEST_CASE("EntityBaseOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("Equality")
     {
@@ -2148,7 +2148,7 @@ TEST_CASE("EntityBaseOperations")
 
 TEST_CASE("ScriptEntityPromotionRejectsPrototypes")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("ScalarArg")
     {
@@ -2180,7 +2180,7 @@ TEST_CASE("ScriptEntityPromotionRejectsPrototypes")
 // the marshaller directly rather than through a script call
 TEST_CASE("ScriptEntityArgumentPromotion")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     nptr<const ProtoItem> item_proto {server->GetProtoItem(get_func("TestItem"))};
     REQUIRE(item_proto);
@@ -2257,7 +2257,7 @@ TEST_CASE("ScriptEntityArgumentPromotion")
 
 TEST_CASE("ReflectionOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("BasicTypes")
     {
@@ -2272,7 +2272,7 @@ TEST_CASE("ReflectionOperations")
 
 TEST_CASE("EnumParsingOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("EnumParsing")
     {
@@ -2287,7 +2287,7 @@ TEST_CASE("EnumParsingOperations")
 
 TEST_CASE("DatabaseScriptOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("DatabaseHasRecord")
     {
@@ -2302,7 +2302,7 @@ TEST_CASE("DatabaseScriptOperations")
 
 TEST_CASE("TimeEventOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("TimeEventCreation")
     {
@@ -2317,7 +2317,7 @@ TEST_CASE("TimeEventOperations")
 
 TEST_CASE("AdvancedCollectionOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("StringArrayOps")
     {
@@ -2362,7 +2362,7 @@ TEST_CASE("AdvancedCollectionOperations")
 
 TEST_CASE("AdvancedStringOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("StringSplit")
     {
@@ -2392,7 +2392,7 @@ TEST_CASE("AdvancedStringOperations")
 
 TEST_CASE("AdvancedServerOperations")
 {
-    MAKE_SERVER();
+    MAKE_ENTITY_OPS_SERVER();
 
     SECTION("SetConstGlobalVarAssignedValues")
     {

@@ -25,7 +25,6 @@ constexpr string_view NATIVE_SCRIPT_OUTPUT_DIR_NAME {"Output"};
 constexpr string_view NATIVE_SCRIPT_CONFIGURE_STAMP_FILE_NAME {"NativeScriptBakerConfigure.txt"};
 // The server package files these away and keeps the directory out of every resource pack
 constexpr string_view NATIVE_SCRIPT_CLIENT_SYMBOLS_DIR {"NativeScripts/ClientSymbols-server"};
-constexpr array<string_view, 3> NATIVE_SCRIPT_RUNTIME_ROLES {"Server", "Client", "Mapper"};
 constexpr array<string_view, 4> NATIVE_SCRIPT_ROLES {"Server", "Client", "Mapper", "Baker"};
 constexpr array<string_view, 4> NATIVE_SCRIPT_ROLE_MACROS {"SERVER", "CLIENT", "MAPPER", "BAKER"};
 constexpr array<string_view, 3> NATIVE_SCRIPT_SDK_FILES {"NativeScriptAbi.h", "NativeScriptSdk.h", "NativeScriptSdkDeps.h"};
@@ -406,9 +405,14 @@ auto GenerateNativeScriptProject(string_view pack_name, string_view project_dir,
         out += "    endif()\n";
         out += "endif()\n\n";
 
-        // Modules compile at the engine warning level, and like Managed scripts a warning fails the build
+        // Like Managed scripts, a warning fails the build. Clang and GCC get what /W4 reports, so a module written with one
+        // compiler builds with the others: /W4 checks narrowing and shadowing, but not sign changes
         out += "if(MSVC)\n";
         out += strex("    target_compile_options({} PRIVATE /utf-8 /W4)\n", target).str();
+        out += "else()\n";
+        out += strex("    target_compile_options({} PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion -Wshadow)\n", target).str();
+        // GCC reports it from the optimized code, where inlined standard algorithms read as uninitialized
+        out += strex("    target_compile_options({} PRIVATE \"$<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>\")\n", target).str();
         out += "endif()\n";
 
         if (role == "Baker") {

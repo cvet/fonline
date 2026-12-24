@@ -469,7 +469,7 @@
           "path": "Source/Client/FontManager.cpp",
           "anchors": [
             "void FontManager::StoreFont",
-            "_allFonts[index].emplace",
+            "_allFonts[numeric_cast<size_t>(index)].emplace",
             "_formatCache.clear()"
           ]
         }
@@ -681,7 +681,7 @@
           "path": "Source/Client/FontManager.cpp",
           "anchors": [
             "curx + x_advance > r.x + r.width",
-            "str[j] = '\\n'",
+            "str[numeric_cast<size_t>(j)] = '\\n'",
             "str.insert"
           ]
         }
@@ -717,7 +717,7 @@
           "anchors": [
             "FontFlag::CenterX",
             "FontFlag::AlignRight",
-            "fi.LineWidth[curstr]"
+            "fi.LineWidth[numeric_cast<size_t>(curstr)]"
           ]
         }
       ]
@@ -1192,5 +1192,5 @@
       "internal": 1
     }
   },
-  "contract_digest": "5915f37baa8069365e72a10c2b54433e7891b87bc7a15b373125bdc7bde1eb1a"
+  "contract_digest": "902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3"
 }

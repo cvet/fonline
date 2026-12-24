@@ -288,9 +288,10 @@ Linux system package installation is explicit and separate from workspace prepar
 - `android-packages`
 - `windows-cross-packages`
 - `msi-packages`
+- `newest-clang-packages`
 - `all-packages`
 
-Workspace features such as `web`, `android-arm64`, and `windows-cross` do not install apt packages. On a fresh host, pass the matching `*-packages` feature first. `all-packages` installs every group above (including `php-cli` and `msi-packages`, the `wixl` MSI-installer toolset). Because apt lives only on the host-provisioning path, no `prepare-workspace` part installs system packages, and parallel CI jobs never contend for the apt lock.
+Workspace features such as `web`, `android-arm64`, and `windows-cross` do not install apt packages. On a fresh host, pass the matching `*-packages` feature first. `all-packages` installs every group above (including `php-cli` and `msi-packages`, the `wixl` MSI-installer toolset) except `newest-clang-packages`, the compiler that only the `linux-newest-clang` validator uses. Because apt lives only on the host-provisioning path, no `prepare-workspace` part installs system packages, and parallel CI jobs never contend for the apt lock.
 
 Host prerequisite checks are also available through the main tool:
 

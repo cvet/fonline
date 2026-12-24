@@ -1228,7 +1228,7 @@ TEST_CASE("DataSource")
         sources.emplace_back(DataSource::MountPack(temp_dir, "Zip", false));
         sources.emplace_back(DataSource::MountPack(temp_dir, "Dat", false));
 
-        for (const auto& source : sources) {
+        for (auto& source : sources) {
             INFO(source->GetPackName());
             CHECK(source->CanReadConcurrently());
             CHECK(DataSourceRef {source}.CanReadConcurrently());

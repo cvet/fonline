@@ -17,8 +17,8 @@ namespace AnimationMovement
         int64_t y {0};
 
         for (int32_t i {0}; i <= frame; i++) {
-            x += offsets[i].x;
-            y += offsets[i].y;
+            x += offsets[numeric_cast<size_t>(i)].x;
+            y += offsets[numeric_cast<size_t>(i)].y;
         }
 
         return {numeric_cast<int32_t>(x), numeric_cast<int32_t>(y)};
@@ -54,8 +54,8 @@ namespace AnimationMovement
             int32_t frames_count {numeric_cast<int32_t>(offsets.size())};
 
             for (int32_t i {0}; i < frames_count; i++) {
-                x += offsets[i].x;
-                y += offsets[i].y;
+                x += offsets[numeric_cast<size_t>(i)].x;
+                y += offsets[numeric_cast<size_t>(i)].y;
                 ipos32 accum {numeric_cast<int32_t>(x), numeric_cast<int32_t>(y)};
                 int64_t frame_projection {ProjectAnimationOffset(accum, total)};
                 uint64_t diff {frame_projection >= phase ? numeric_cast<uint64_t>(frame_projection - phase) : numeric_cast<uint64_t>(phase) - static_cast<uint64_t>(frame_projection)};

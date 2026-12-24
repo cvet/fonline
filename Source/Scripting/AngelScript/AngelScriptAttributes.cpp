@@ -1221,7 +1221,7 @@ auto ValidateAttributedFunctionUsage(ptr<AngelScript::asIScriptModule> mod, nptr
                 }
             }
 
-            pos += instr_size;
+            pos += numeric_cast<AngelScript::asUINT>(instr_size);
         }
     }
 
@@ -1636,7 +1636,7 @@ auto ValidateEventSubscriptions(ptr<AngelScript::asIScriptModule> mod, nptr<cons
                 }
             }
 
-            pos += instr_size;
+            pos += numeric_cast<AngelScript::asUINT>(instr_size);
         }
 
         report_restricted_usage();

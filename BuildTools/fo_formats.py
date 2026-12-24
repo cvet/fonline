@@ -238,23 +238,11 @@ def parse_config_key_value(line: str) -> ConfigKeyValue | None:
 
     An unescaped `#` outside double quotes starts a comment, the first `=` separates key and value, a `+` right
     before it marks an append, and key and value are trimmed with `TrimConfigRange` (`CONFIG_SPACE`)."""
-    inside_quotes = False
-    backslash_run = 0
-    separator = -1
-    content_end = len(line)
+    separator = line.find('=')
+    content_end = _find_comment(line)
 
-    for index, char in enumerate(line):
-        escaped = (backslash_run & 1) != 0
-
-        if char == '"' and not escaped:
-            inside_quotes = not inside_quotes
-        elif char == '#' and not inside_quotes and not escaped:
-            content_end = index
-            break
-        elif char == '=' and separator == -1:
-            separator = index
-
-        backslash_run = backslash_run + 1 if char == '\\' else 0
+    if separator >= content_end:
+        separator = -1
 
     begin, end = _trim_range(line, 0, content_end)
 
@@ -275,6 +263,27 @@ def parse_config_key_value_line(line: str) -> tuple[str, str, bool] | None:
     """`parse_config_key_value` as a `(key, value, append)` tuple."""
     entry = parse_config_key_value(line)
     return (entry.key, entry.value, entry.append) if entry is not None else None
+
+
+def _find_comment(line: str) -> int:
+    # Quotes and escapes matter only to a `#`, so a line without one is not walked
+    if '#' not in line:
+        return len(line)
+
+    inside_quotes = False
+    backslash_run = 0
+
+    for index, char in enumerate(line):
+        escaped = (backslash_run & 1) != 0
+
+        if char == '"' and not escaped:
+            inside_quotes = not inside_quotes
+        elif char == '#' and not inside_quotes and not escaped:
+            return index
+
+        backslash_run = backslash_run + 1 if char == '\\' else 0
+
+    return len(line)
 
 
 def _trim_range(line: str, begin: int, end: int) -> tuple[int, int]:

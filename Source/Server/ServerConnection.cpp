@@ -353,8 +353,8 @@ void ServerConnection::InBufAccessor::Unlock() noexcept
 ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_ptr<NetworkServerConnection> net_connection, const SecureChannelIdentity& channel_identity) :
     _settings {settings},
     _netConnection {std::move(net_connection)},
-    _inBuf(_settings->Network.NetBufferSize),
-    _outBuf(_settings->Network.NetBufferSize),
+    _inBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
+    _outBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _channel {channel_identity},
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}

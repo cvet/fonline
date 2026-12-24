@@ -383,7 +383,7 @@ bypasses the cover model on its single logic worker. This is a backend-neutral
 contract, not a project workaround or an AngelScript-only rule.
 `BuildTools/native_safety_audit.py sync-scope` reports a script export whose
 native call graph repairs missing cover through `SyncEntity` / `SyncEntities` or
-another forbidden acquisition, for the Engine and for project native directories; see [Audit Entity Cover and Exception Safety in a Game Project](../project/native-safety-audits.md).
+another forbidden acquisition, for the Engine and for project native directories; see [Audit Entity Cover, Locks and Exception Safety in a Game Project](../project/native-safety-audits.md).
 
 ## Mutable state ownership
 

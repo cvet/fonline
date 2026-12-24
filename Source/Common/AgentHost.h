@@ -285,7 +285,7 @@ private:
     void FailUnfinishedOperations(string_view message);
     void AppendEvent(string_view topic, string_view data_json);
     void AppendEventLocked(string_view topic, string_view data_json) FO_TSA_REQUIRES(_locker);
-    auto WriteAudit(string_view record_json) -> bool;
+    bool WriteAudit(string_view record_json) FO_TSA_EXCLUDES(_auditLocker);
     void DeliverAuditRecords();
     void WriteEndpointFile();
     void RemoveEndpointFile() noexcept;

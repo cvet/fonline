@@ -227,7 +227,7 @@ if(FO_BUILD_BAKER OR FO_CODE_COVERAGE)
             OUTPUT_DIR ${FO_BAKER_OUTPUT}
             OUTPUT_NAME ${FO_DEV_NAME}_BakerLib
             TESTING_APP 0
-            LINK_LIBS PRIVATE AppHeadless BakerLib
+            LINK_LIBS PRIVATE BakerLib ClientLib AppHeadless
             EXTRA_PROPERTIES
                 RUNTIME_OUTPUT_DIRECTORY ${FO_BAKER_OUTPUT}
                 CXX_VISIBILITY_PRESET hidden
@@ -268,6 +268,33 @@ if(TARGET ${FO_DEV_NAME}_BakerLib)
     foreach(prebakeApplication IN LISTS prebakeApplications)
         CopyTargetRuntimeToTarget(${FO_DEV_NAME}_${prebakeApplication} ${FO_DEV_NAME}_BakerLib)
     endforeach()
+endif()
+
+if(FO_FUZZING)
+    SetValue(fuzzingTarget ${FO_DEV_NAME}_Fuzzing)
+
+    AddExecutableApplication(
+        ${fuzzingTarget}
+        "${FO_ENGINE_ROOT}/Source/Applications/FuzzingApp.cpp"
+        OUTPUT_DIR ${FO_TESTS_OUTPUT}
+        WORKING_DIRECTORY ${FO_TESTS_OUTPUT}
+        OUTPUT_NAME ${fuzzingTarget}
+        TESTING_APP 1
+        LINK_LIBS CommonLib
+        DEPENDS ${FO_GEN_DEPENDENCIES})
+
+    # The library brings its own main
+    TargetLinkOptions(${fuzzingTarget} PRIVATE -fsanitize=fuzzer)
+
+    AddCommandTarget(RunFuzzing
+        COMMAND_ARGS COMMAND
+            ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/run_fuzzing.py"
+            --binary "$<TARGET_FILE:${fuzzingTarget}>"
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/Fuzzing"
+        DEPENDS ${fuzzingTarget}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Run fuzzing")
 endif()
 
 if(FO_UNIT_TESTS OR FO_CODE_COVERAGE)

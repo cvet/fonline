@@ -92,10 +92,14 @@ def test_shard_count_runs_every_shard_in_a_process_of_its_own(tmp_path: Path) ->
 
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
-    assert (tmp_path / 'invocations.txt').read_text(encoding='utf-8').splitlines() == [
-        '--shard-count 3 --shard-index 0',
-        '--shard-count 3 --shard-index 1',
-        '--shard-count 3 --shard-index 2',
+    invocations = (tmp_path / 'invocations.txt').read_text(encoding='utf-8').splitlines()
+    seed = invocations[0].rpartition(' ')[2]
+    assert seed.isdigit() and 0 < int(seed) < 2 ** 32
+    # Shards that shuffle with different seeds overlap and leave tests out
+    assert invocations == [
+        f'--shard-count 3 --shard-index 0 --rng-seed {seed}',
+        f'--shard-count 3 --shard-index 1 --rng-seed {seed}',
+        f'--shard-count 3 --shard-index 2 --rng-seed {seed}',
     ]
     for shard_index in range(3):
         assert (tmp_path / f'test-shard{shard_index}.log').is_file()

@@ -1072,7 +1072,7 @@ static auto RawDataToValue(const BaseTypeDesc& base_type, hash_resolver& hashes,
             struct_value.EmplaceBack(std::move(field_value));
         }
 
-        return std::move(struct_value);
+        return struct_value;
     }
     else {
         FO_UNREACHABLE_PLACE();
@@ -1221,7 +1221,7 @@ static auto SaveRefTypeToValue(string_view owner_name, const BaseTypeDesc& base_
         dict.Emplace(string {field_prop->GetNameWithoutComponent()}, std::move(field_value));
     });
 
-    return std::move(dict);
+    return dict;
 }
 
 static auto SaveRefTypeToText(string_view owner_name, const BaseTypeDesc& base_type, span<const uint8_t> raw_data, hash_resolver& hashes, NameResolver& name_resolver) -> string
@@ -1387,7 +1387,7 @@ auto PropertiesSerializer::SavePropertyToValue(ptr<const Property> prop, span<co
         }
 
         FO_VERIFY_AND_THROW(data_pos == raw_data.size(), "Array property deserialization did not consume the full raw payload", prop->GetName(), data_pos, raw_data.size());
-        return std::move(arr);
+        return arr;
     }
     else if (prop->IsDict()) {
         AnyData::Dict dict {};
@@ -1531,7 +1531,7 @@ auto PropertiesSerializer::SavePropertyToValue(ptr<const Property> prop, span<co
         }
 
         FO_VERIFY_AND_THROW(data_pos == raw_data.size(), "Dict property deserialization did not consume the full raw payload", prop->GetName(), data_pos, raw_data.size());
-        return std::move(dict);
+        return dict;
     }
 
     FO_UNREACHABLE_PLACE();
@@ -2282,7 +2282,7 @@ void PropertiesSerializer::LoadPropertyFromValue(ptr<const Property> prop, const
             WriteRawBytes(data_ptr, data_pos, source, size);
         }};
 
-        auto write_uint32 {[&](uint32_t value) { WriteRawUInt32(data_ptr, data_pos, value); }};
+        auto write_uint32 {[&](uint32_t raw_value) { WriteRawUInt32(data_ptr, data_pos, raw_value); }};
 
         for (auto&& [dict_key, dict_value] : dict) {
             // Key
@@ -2298,7 +2298,7 @@ void PropertiesSerializer::LoadPropertyFromValue(ptr<const Property> prop, const
             else if (dict_key_type->IsEnum) {
                 int32_t enum_value {ResolveEnumValueWithMigration(*dict_key_type, hashes, name_resolver, dict_key)};
 
-                VisitRawEnumValue(*dict_key_type, enum_value, [&write_key_data](auto value) { write_key_data(&value, sizeof(value)); });
+                VisitRawEnumValue(*dict_key_type, enum_value, [&write_key_data](auto raw_enum_value) { write_key_data(&raw_enum_value, sizeof(raw_enum_value)); });
             }
             else if (dict_key_type->IsInt8) {
                 auto converted_value {numeric_cast<int8_t>(ParseStrictIntText(dict_key))};

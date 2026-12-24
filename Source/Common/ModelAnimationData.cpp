@@ -300,7 +300,7 @@ static auto ReadModelAnimationArchiveLittleEndian(const_span<uint8_t> data, size
     T value {0};
 
     for (size_t i {0}; i < sizeof(T); i++) {
-        value |= static_cast<T>(bytes[i]) << (i * 8);
+        value = static_cast<T>(value | (static_cast<T>(bytes[i]) << (i * 8)));
     }
 
     return value;
@@ -869,7 +869,7 @@ static auto ReadModelAnimationRigDataLittleEndian(const_span<uint8_t> data, size
     T result {0};
 
     for (size_t i {0}; i < sizeof(T); i++) {
-        result |= static_cast<T>(bytes[i]) << (i * 8);
+        result = static_cast<T>(result | (static_cast<T>(bytes[i]) << (i * 8)));
     }
 
     return result;

@@ -82,7 +82,7 @@ EmbeddedFile::EmbeddedFile()
         auto embedded_size_target {make_ptr(&embedded_size).reinterpret_as<uint8_t>()};
         memory::copy(embedded_size_target, embedded_size_bytes.data(), embedded_size_bytes.size());
 
-        auto mem_stream {safe_alloc::make_unique<EmbeddedZipMemStream>(span<const volatile uint8_t> {EMBEDDED_RESOURCES + sizeof(uint32_t), numeric_cast<size_t>(embedded_size)}, 0)};
+        auto mem_stream {safe_alloc::make_unique<EmbeddedZipMemStream>(span<const volatile uint8_t> {EMBEDDED_RESOURCES + sizeof(uint32_t), numeric_cast<size_t>(embedded_size)}, uint32_t {0})};
 
         return mem_stream.release().void_cast();
     };
@@ -264,7 +264,7 @@ auto EmbeddedFile::GetFileInfo(string_view path, size_t& size, uint64_t& write_t
 
     const auto& info {it->second};
     write_time = _writeTime;
-    size = info.UncompressedSize;
+    size = numeric_cast<size_t>(info.UncompressedSize);
     return true;
 }
 
@@ -320,7 +320,7 @@ auto EmbeddedFile::OpenFile(string_view path, size_t& size, uint64_t& write_time
     }
 
     auto buf {safe_alloc::make_unique_arr<uint8_t>(numeric_cast<size_t>(info.UncompressedSize))};
-    int32_t read {unzReadCurrentFile(_zipHandle.get(), buf.get(), info.UncompressedSize)};
+    int32_t read {unzReadCurrentFile(_zipHandle.get(), buf.get(), numeric_cast<uint32_t>(info.UncompressedSize))};
     int32_t close_result {unzCloseCurrentFile(_zipHandle.get())};
 
     if (read != info.UncompressedSize) {
@@ -331,7 +331,7 @@ auto EmbeddedFile::OpenFile(string_view path, size_t& size, uint64_t& write_time
     }
 
     write_time = _writeTime;
-    size = info.UncompressedSize;
+    size = numeric_cast<size_t>(info.UncompressedSize);
     return MakeFileBufferHolder(std::move(buf));
 }
 

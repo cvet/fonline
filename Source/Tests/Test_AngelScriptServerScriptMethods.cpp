@@ -2893,7 +2893,7 @@ namespace ScriptMethodsTest
             });
     }
 
-    static auto MakeEmptyMapBlob() -> vector<uint8_t>
+    static auto MakeScriptMethodsMapBlob() -> vector<uint8_t>
     {
         vector<uint8_t> map_data {};
         data_writer writer {map_data};
@@ -2907,7 +2907,7 @@ namespace ScriptMethodsTest
         return map_data;
     }
 
-    static auto MakeMapProtoBlob(BakerServerEngine& proto_engine, hstring type_name, string_view proto_name, msize map_size) -> vector<uint8_t>
+    static auto MakeScriptMethodsMapProtoBlob(BakerServerEngine& proto_engine, hstring type_name, string_view proto_name, msize map_size) -> vector<uint8_t>
     {
         vector<uint8_t> props_data {};
         set<hstring> str_hashes {};
@@ -2953,8 +2953,8 @@ namespace ScriptMethodsTest
         auto item_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem")};
         auto item2_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem2")};
         auto location_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoLocation>(proto_engine, location_type, "TestLocation")};
-        auto map_blob {MakeMapProtoBlob(proto_engine, map_type, "TestMap", msize {200, 200})};
-        auto fomap_blob {MakeEmptyMapBlob()};
+        auto map_blob {MakeScriptMethodsMapProtoBlob(proto_engine, map_type, "TestMap", msize {200, 200})};
+        auto fomap_blob {MakeScriptMethodsMapBlob()};
         auto script_blob {AngelScriptServerScriptMethodsMakeScriptBinary(compiler_resources)};
 
         auto runtime_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ScriptMethodsRuntimeResources")};

@@ -816,7 +816,7 @@ static auto ReadDirectionSequence(const SpriteResourceData& resource, size_t dir
         size_t leaf {index};
 
         while (direction.Frames[leaf].SharedFrameIndex) {
-            leaf = *direction.Frames[leaf].SharedFrameIndex;
+            leaf = numeric_cast<size_t>(*direction.Frames[leaf].SharedFrameIndex);
         }
 
         const auto& pixels {direction.Frames[leaf]};
@@ -980,9 +980,9 @@ static auto IsPointInsideBakedMesh(const BakedImageFrame& frame, fpos32 point) -
         ipos32 a {frame.Mesh.Vertices.at(frame.Mesh.Indices[i])};
         ipos32 b {frame.Mesh.Vertices.at(frame.Mesh.Indices[i + 1])};
         ipos32 c {frame.Mesh.Vertices.at(frame.Mesh.Indices[i + 2])};
-        float32_t cross_ab {numeric_cast<float32_t>(b.x - a.x) * (point.y - a.y) - numeric_cast<float32_t>(b.y - a.y) * (point.x - a.x)};
-        float32_t cross_bc {numeric_cast<float32_t>(c.x - b.x) * (point.y - b.y) - numeric_cast<float32_t>(c.y - b.y) * (point.x - b.x)};
-        float32_t cross_ca {numeric_cast<float32_t>(a.x - c.x) * (point.y - c.y) - numeric_cast<float32_t>(a.y - c.y) * (point.x - c.x)};
+        float32_t cross_ab {numeric_cast<float32_t>(b.x - a.x) * (point.y - numeric_cast<float32_t>(a.y)) - numeric_cast<float32_t>(b.y - a.y) * (point.x - numeric_cast<float32_t>(a.x))};
+        float32_t cross_bc {numeric_cast<float32_t>(c.x - b.x) * (point.y - numeric_cast<float32_t>(b.y)) - numeric_cast<float32_t>(c.y - b.y) * (point.x - numeric_cast<float32_t>(b.x))};
+        float32_t cross_ca {numeric_cast<float32_t>(a.x - c.x) * (point.y - numeric_cast<float32_t>(c.y)) - numeric_cast<float32_t>(a.y - c.y) * (point.x - numeric_cast<float32_t>(c.x))};
         bool has_negative {cross_ab < 0.0f || cross_bc < 0.0f || cross_ca < 0.0f};
         bool has_positive {cross_ab > 0.0f || cross_bc > 0.0f || cross_ca > 0.0f};
 
@@ -3691,9 +3691,10 @@ TEST_CASE("ImageBakerBakesFofrmIndexedDirectionsWithImplicitZeroAndOffsetCarry")
         REQUIRE(sprite.Directions.size() == GameSettings::MAP_DIR_COUNT);
 
         for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
-            REQUIRE(sprite.Directions[dir].Frames.size() == 1);
-            CHECK(sprite.Directions[dir].Frames.front().Offset == (dir == 0 ? ipos32 {12, -14} : dir == 1 ? ipos32 {7, -8} : ipos32 {-3, 2}));
-            CHECK(sprite.Directions[dir].Frames.front().Pixels == vector<ucolor> {ucolor {numeric_cast<uint8_t>(dir + 1), 0, 0, 255}});
+            const auto& frames {sprite.Directions[numeric_cast<size_t>(dir)].Frames};
+            REQUIRE(frames.size() == 1);
+            CHECK(frames.front().Offset == (dir == 0 ? ipos32 {12, -14} : dir == 1 ? ipos32 {7, -8} : ipos32 {-3, 2}));
+            CHECK(frames.front().Pixels == vector<ucolor> {ucolor {numeric_cast<uint8_t>(dir + 1), 0, 0, 255}});
         }
     }
 }

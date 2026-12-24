@@ -1490,7 +1490,7 @@
         {
           "path": "Source/Essentials/StringUtils.h",
           "anchors": [
-            "get_file_extension() noexcept -> strex&; // Extension without dot and lowered"
+            "get_file_extension() noexcept FO_LIFETIME_BOUND -> strex&; // Extension without dot and lowered"
           ]
         }
       ]
@@ -2310,5 +2310,5 @@
       "internal": 9
     }
   },
-  "contract_digest": "c4167d558eab5ca96601d6dc75f54b6f8783f5d7cb24400944caa0c4de283881"
+  "contract_digest": "f250bcbe29fb102263b29d1ddabd543333ab3bc21a5a85577edbb299a67f7145"
 }

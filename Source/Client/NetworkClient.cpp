@@ -8,7 +8,7 @@ FO_BEGIN_NAMESPACE
 NetworkClientConnection::NetworkClientConnection(ptr<ClientNetworkSettings> settings) :
     _settings {settings}
 {
-    _incomeBuf.resize(_settings->Network.NetBufferSize);
+    _incomeBuf.resize(numeric_cast<size_t>(_settings->Network.NetBufferSize));
     _isConnecting = true;
 }
 

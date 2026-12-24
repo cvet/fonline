@@ -153,8 +153,8 @@ private:
     static auto TimeEventDeadline(nanotime now, timespan delay) -> nanotime;
 
     ptr<BaseEngine> _engine;
-    mutable std::recursive_mutex _timeEventLocker {}; // Recursive: not modelable by TSA
-    unordered_set<refcount_ptr<Entity>> _timeEventEntities {};
+    mutable recursive_mutex _timeEventLocker {};
+    unordered_set<refcount_ptr<Entity>> _timeEventEntities FO_TSA_GUARDED_BY(_timeEventLocker) {};
     std::atomic_uint32_t _timeEventCounter {};
     DispatcherHooks _dispatcher {};
     std::atomic_bool _dispatcherPaused {};

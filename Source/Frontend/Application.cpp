@@ -433,8 +433,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
             if (opened_audio_stream) {
                 auto audio_stream {make_unique_del_ptr(opened_audio_stream, [](SDL_AudioStream* raw_audio_stream) {
                     if (raw_audio_stream != nullptr) {
-                        auto audio_stream {make_ptr(raw_audio_stream)};
-                        SDL_DestroyAudioStream(audio_stream.get());
+                        SDL_DestroyAudioStream(raw_audio_stream);
                     }
                 })};
 
@@ -2280,7 +2279,7 @@ void Application::EndFrame()
                     auto font_tex {active_renderer->CreateTexture(tex_size, true, false)};
                     auto tex_data {cast_from_void<const ucolor*>(im_tex->GetPixels())};
                     FO_VERIFY_AND_THROW(tex_data, "ImGui texture pixel data is null");
-                    size_t tex_pixels_count {numeric_cast<size_t>(tex_size.width) * tex_size.height};
+                    size_t tex_pixels_count {numeric_cast<size_t>(tex_size.width) * numeric_cast<size_t>(tex_size.height)};
                     auto tex_data_ptr {tex_data.as_ptr()};
                     auto tex_pixels {make_span(tex_data_ptr, tex_pixels_count)};
                     font_tex->UpdateTextureRegion({}, tex_size, tex_pixels);
@@ -2327,11 +2326,11 @@ void Application::EndFrame()
         for (int32_t cmd {0}; cmd < draw_data->CmdLists.Size; cmd++) {
             ptr<const ImDrawList> cmd_list {draw_data->CmdLists[cmd]};
 
-            _imguiDrawBuf->Vertices.resize(cmd_list->VtxBuffer.Size);
+            _imguiDrawBuf->Vertices.resize(numeric_cast<size_t>(cmd_list->VtxBuffer.Size));
             _imguiDrawBuf->VertCount = _imguiDrawBuf->Vertices.size();
 
             for (int32_t i {0}; i < cmd_list->VtxBuffer.Size; i++) {
-                auto& v {_imguiDrawBuf->Vertices[i]};
+                auto& v {_imguiDrawBuf->Vertices[numeric_cast<size_t>(i)]};
                 const auto& iv {cmd_list->VtxBuffer[i]};
                 v.PosX = iv.pos.x;
                 v.PosY = iv.pos.y;
@@ -2340,11 +2339,11 @@ void Application::EndFrame()
                 v.Color = ucolor {iv.col};
             }
 
-            _imguiDrawBuf->Indices.resize(cmd_list->IdxBuffer.Size);
+            _imguiDrawBuf->Indices.resize(numeric_cast<size_t>(cmd_list->IdxBuffer.Size));
             _imguiDrawBuf->IndCount = _imguiDrawBuf->Indices.size();
 
             for (int32_t i {0}; i < cmd_list->IdxBuffer.Size; i++) {
-                _imguiDrawBuf->Indices[i] = numeric_cast<vindex_t>(cmd_list->IdxBuffer[i]);
+                _imguiDrawBuf->Indices[numeric_cast<size_t>(i)] = numeric_cast<vindex_t>(cmd_list->IdxBuffer[i]);
             }
 
             _imguiDrawBuf->Upload(_imguiEffect->GetUsage());

@@ -169,7 +169,8 @@ TEST_CASE("StringObject")
     SECTION("SelfAssignmentAndSelfAppendKeepTheContent")
     {
         test_string str {"abcdefghij"};
-        str = str; // NOLINT(clang-diagnostic-self-assign-overloaded)
+        const test_string& same_str {str};
+        str = same_str;
         CHECK(str == "abcdefghij");
 
         test_string short_str {"ab"};

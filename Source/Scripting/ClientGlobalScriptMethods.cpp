@@ -1379,7 +1379,7 @@ FO_SCRIPT_API ipos32 Client_Game_GetSpriteFrameMotion(ptr<ClientEngine> client, 
     auto sprite {RequireAnimationSprite(client, sprId)};
     auto sheet {sprite.dyn_cast<SpriteSheet>()};
 
-    return sheet ? sheet->GetDirection(dir)->GetSpriteMotion()[frame] : ipos32 {};
+    return sheet ? sheet->GetDirection(dir)->GetSpriteMotion()[numeric_cast<size_t>(frame)] : ipos32 {};
 }
 
 // Creates a stopped independent 2D sequence from explicit direction-major frame arrays and duration
@@ -2209,7 +2209,7 @@ FO_SCRIPT_API void Client_Game_SetCacheData(ptr<ClientEngine> client, string_vie
     }
 
     vector<uint8_t> data_copy {to_vector(data)};
-    data_copy.resize(dataSize);
+    data_copy.resize(numeric_cast<size_t>(dataSize));
     client->Cache.SetData(name, data_copy);
 }
 

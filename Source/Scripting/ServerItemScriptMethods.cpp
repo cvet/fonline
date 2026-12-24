@@ -214,7 +214,7 @@ static auto ResolveItemCritter(ptr<Item> item) -> refcount_nptr<Critter>
     switch (item->GetOwnership()) {
     case ItemOwnership::CritterInventory: {
         auto cr {RequireParent<Critter>(item, "Critter ownership, critter not found")};
-        return std::move(cr);
+        return cr;
     } break;
     case ItemOwnership::MapHex:
         return nullptr;

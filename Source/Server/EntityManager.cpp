@@ -485,7 +485,7 @@ auto EntityManager::LoadLocation(ident_t loc_id, bool& is_error) noexcept -> ref
         is_error = true;
     }
 
-    return std::move(loc);
+    return loc;
 }
 
 auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>
@@ -589,7 +589,7 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
         is_error = true;
     }
 
-    return std::move(map);
+    return map;
 }
 
 auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>
@@ -693,7 +693,7 @@ auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> st
         return nullptr;
     }
 
-    return std::move(cr);
+    return cr;
 }
 
 auto EntityManager::LoadItem(ident_t item_id, bool& is_error) noexcept -> refcount_nptr<Item>
@@ -831,7 +831,7 @@ auto EntityManager::RestoreItem(ident_t item_id, const AnyData::Document& item_d
         return nullptr;
     }
 
-    return std::move(item);
+    return item;
 }
 
 void EntityManager::LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept
@@ -2038,7 +2038,7 @@ auto EntityManager::RestoreCustomEntity(ptr<Entity> holder, hstring type_name, i
 
         RegisterCustomEntity(entity);
         entity->SetPersistent(true);
-        return std::move(entity);
+        return entity;
     }
     catch (const std::exception& ex) {
         logging::write(logging::type::warning, "Failed during load custom entity {}", id);

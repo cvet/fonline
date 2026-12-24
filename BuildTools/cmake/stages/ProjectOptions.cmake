@@ -40,6 +40,10 @@ if(FO_CODE_COVERAGE AND (
     AbortMessage("Code coverage build can not be mixed with other builds")
 endif()
 
+if(FO_FUZZING AND (MSVC OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
+    AbortMessage("The fuzzing application needs libFuzzer, which ships with Clang on Linux and macOS")
+endif()
+
 if(FO_BUILD_ASCOMPILER AND NOT FO_ANGELSCRIPT_SCRIPTING)
     AbortMessage("AngelScript compiler build can not be without AngelScript scripting enabled")
 endif()

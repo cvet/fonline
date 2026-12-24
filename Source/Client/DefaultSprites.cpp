@@ -89,7 +89,7 @@ auto AtlasSprite::IsHitTest(ipos32 pos) const -> bool
     }
 
     if (!_hitTestData.empty()) {
-        return _hitTestData[pos.y * frame_size.width + pos.x];
+        return _hitTestData[numeric_cast<size_t>(pos.y * frame_size.width + pos.x)];
     }
     else {
         return false;
@@ -459,7 +459,7 @@ static auto MakeUniformSpriteTimelines(int32_t frames, timespan duration, int32_
     for (int32_t index {0}; index < frames; index++) {
         // Split before multiplying: the full duration times the frame count can exceed int64
         int64_t end_ns {(index + 1) * whole_ns + (index + 1) * remainder_ns / frames};
-        timeline[index] = std::chrono::nanoseconds {end_ns - previous_end_ns};
+        timeline[numeric_cast<size_t>(index)] = std::chrono::nanoseconds {end_ns - previous_end_ns};
         previous_end_ns = end_ns;
     }
 
@@ -483,7 +483,7 @@ SpriteSheet::SpriteSheet(ptr<SpriteManager> spr_mngr, const vector<vector<timesp
     }
     else {
         for (int32_t dir {0}; dir < _dirCount; dir++) {
-            _dirs[dir] = safe_alloc::make_shared<SpriteSheet>(_sprMngr, vector<vector<timespan>> {timelines[dir]});
+            _dirs[dir] = safe_alloc::make_shared<SpriteSheet>(_sprMngr, vector<vector<timespan>> {timelines[numeric_cast<size_t>(dir)]});
         }
     }
 }
@@ -539,12 +539,12 @@ auto SpriteSheet::GetBatchTexture() const -> nptr<const RenderTexture>
 
 auto SpriteSheet::GetCurrentSprite() const -> ptr<const Sprite>
 {
-    return GetCurrentDirection()->_spr[_curIndex];
+    return GetCurrentDirection()->_spr[numeric_cast<size_t>(_curIndex)];
 }
 
 auto SpriteSheet::GetCurrentSprite() -> ptr<Sprite>
 {
-    return GetCurrentDirection()->_spr[_curIndex];
+    return GetCurrentDirection()->_spr[numeric_cast<size_t>(_curIndex)];
 }
 
 auto SpriteSheet::MakeCopy() const -> shared_ptr<Sprite>
@@ -563,9 +563,9 @@ auto SpriteSheet::MakeCopy() const -> shared_ptr<Sprite>
         auto target {copy->GetDirection(hdir(dir))};
 
         for (int32_t frame {0}; frame < source->_framesCount; frame++) {
-            target->_spr[frame] = source->_spr[frame]->MakeCopy();
-            target->_sprOffset[frame] = source->_sprOffset[frame];
-            target->_sprMotion[frame] = source->_sprMotion[frame];
+            target->_spr[numeric_cast<size_t>(frame)] = source->_spr[numeric_cast<size_t>(frame)]->MakeCopy();
+            target->_sprOffset[numeric_cast<size_t>(frame)] = source->_sprOffset[numeric_cast<size_t>(frame)];
+            target->_sprMotion[numeric_cast<size_t>(frame)] = source->_sprMotion[numeric_cast<size_t>(frame)];
         }
 
         target->_stateAnim = source->_stateAnim;
@@ -591,9 +591,9 @@ void SpriteSheet::SetFrame(int32_t index, shared_ptr<Sprite> sprite, ipos32 offs
     FO_VERIFY_AND_THROW(index >= 0 && index < _framesCount, "Sprite frame index is out of range", index, _framesCount);
     FO_VERIFY_AND_THROW(sprite, "Sprite frame is null");
 
-    _spr[index] = std::move(sprite);
-    _sprOffset[index] = offset;
-    _sprMotion[index] = motion;
+    _spr[numeric_cast<size_t>(index)] = std::move(sprite);
+    _sprOffset[numeric_cast<size_t>(index)] = offset;
+    _sprMotion[numeric_cast<size_t>(index)] = motion;
 
     if (index == _curIndex) {
         RefreshParameters();
@@ -604,7 +604,7 @@ void SpriteSheet::Prewarm()
 {
     auto direction {GetCurrentDirection()};
     int32_t frame {_sprMngr->Random(0, direction->_framesCount - 1)};
-    timespan start {frame == 0 ? timespan::zero : direction->_frameEnds[frame - 1]};
+    timespan start {frame == 0 ? timespan::zero : direction->_frameEnds[numeric_cast<size_t>(frame - 1)]};
 
     if (direction->_duration > timespan::zero) {
         _phase = start.div<float64_t>(direction->_duration);
@@ -728,8 +728,8 @@ void SpriteSheet::RefreshParameters()
 {
     auto direction {GetCurrentDirection()};
     _curIndex = GetFrameIndexAtPhase(_phase, _playing && _reversed);
-    _size = direction->_spr[_curIndex]->GetSize();
-    _offset = direction->_sprOffset[_curIndex];
+    _size = direction->_spr[numeric_cast<size_t>(_curIndex)]->GetSize();
+    _offset = direction->_sprOffset[numeric_cast<size_t>(_curIndex)];
 }
 
 auto SpriteSheet::GetFrameIndexAtPhase(float64_t phase, bool reversed) const -> int32_t
@@ -756,7 +756,7 @@ auto SpriteSheet::GetSprite(int32_t num_frm) const -> ptr<const Sprite>
 
     auto direction {GetCurrentDirection()};
 
-    return direction->_spr[num_frm % direction->_framesCount];
+    return direction->_spr[numeric_cast<size_t>(num_frm % direction->_framesCount)];
 }
 
 auto SpriteSheet::GetSprite(int32_t num_frm) -> ptr<Sprite>
@@ -765,7 +765,7 @@ auto SpriteSheet::GetSprite(int32_t num_frm) -> ptr<Sprite>
 
     auto direction {GetCurrentDirection()};
 
-    return direction->_spr[num_frm % direction->_framesCount];
+    return direction->_spr[numeric_cast<size_t>(num_frm % direction->_framesCount)];
 }
 
 auto SpriteSheet::GetSpriteOffset(int32_t num_frm) const -> ipos32
@@ -774,7 +774,7 @@ auto SpriteSheet::GetSpriteOffset(int32_t num_frm) const -> ipos32
 
     auto direction {GetCurrentDirection()};
 
-    return direction->_sprOffset[num_frm % direction->_framesCount];
+    return direction->_sprOffset[numeric_cast<size_t>(num_frm % direction->_framesCount)];
 }
 
 auto SpriteSheet::GetDirection(mdir dir) const -> nptr<const SpriteSheet>
@@ -1008,21 +1008,21 @@ auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 
 
         // Left
         for (int32_t i {0}; i < size.height; i++) {
-            _borderBuf[i + 1] = pixel_data[numeric_cast<size_t>(i) * width];
+            _borderBuf[numeric_cast<size_t>(i + 1)] = pixel_data[numeric_cast<size_t>(i) * width];
         }
 
         _borderBuf[0] = _borderBuf[1];
-        _borderBuf[size.height + 1] = _borderBuf[size.height];
+        _borderBuf[numeric_cast<size_t>(size.height + 1)] = _borderBuf[numeric_cast<size_t>(size.height)];
         auto border_pixels {make_span(make_ptr(_borderBuf.data()), numeric_cast<size_t>(size.height + 2))};
         tex->UpdateTextureRegion({pos.x - 1, pos.y - 1}, {1, size.height + 2}, border_pixels);
 
         // Right
         for (int32_t i {0}; i < size.height; i++) {
-            _borderBuf[i + 1] = pixel_data[numeric_cast<size_t>(i) * width + (width - 1)];
+            _borderBuf[numeric_cast<size_t>(i + 1)] = pixel_data[numeric_cast<size_t>(i) * width + (width - 1)];
         }
 
         _borderBuf[0] = _borderBuf[1];
-        _borderBuf[size.height + 1] = _borderBuf[size.height];
+        _borderBuf[numeric_cast<size_t>(size.height + 1)] = _borderBuf[numeric_cast<size_t>(size.height)];
         tex->UpdateTextureRegion({pos.x + size.width, pos.y - 1}, {1, size.height + 2}, border_pixels);
 
         if (!hit_mask.has_value() || hit_mask->Threshold != _sprMngr->GetHitThreshold()) {

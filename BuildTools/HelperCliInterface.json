@@ -173,7 +173,18 @@
       "owner": "quality",
       "audiences": ["engine-contributor", "game-developer", "embedding-project-build-system", "ci-maintainer"],
       "invocation_owner": "Engine validate workflow, embedding-project native validation tasks and CI",
-      "description": "Reject native code that changes entity cover behind server script exports and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row."
+      "description": "Reject native code that changes entity cover behind server script exports, find mutexes that the thread safety analysis cannot see, and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row."
+    },
+    {
+      "id": "helper-cli.run-fuzzing",
+      "name": "Fuzzing runner",
+      "source": "BuildTools/run_fuzzing.py",
+      "factory": "create_parser",
+      "program": "run_fuzzing.py",
+      "owner": "quality",
+      "audiences": ["engine-contributor", "ci-maintainer"],
+      "invocation_owner": "generated CMake RunFuzzing target",
+      "description": "Run every libFuzzer target of the fuzzing application for a fixed time and keep the corpus, the logs and the inputs that break a target."
     },
     {
       "id": "helper-cli.android-device",

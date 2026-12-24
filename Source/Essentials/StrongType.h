@@ -148,7 +148,7 @@ struct FO_NAMESPACE hashing::hash<T>
     {
         static_assert(std::has_unique_object_representations_v<T>);
         if constexpr (sizeof(v) <= sizeof(uint64_t)) {
-            return static_cast<size_t>(FO_NAMESPACE hashing::detail::hash_int(v.underlying_value()));
+            return static_cast<size_t>(FO_NAMESPACE hashing::detail::hash_int(static_cast<uint64_t>(v.underlying_value())));
         }
         else {
             return static_cast<size_t>(FO_NAMESPACE hashing::detail::hash_bytes(&v, sizeof(v)));

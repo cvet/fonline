@@ -149,7 +149,7 @@ TEST_CASE("DequeObject")
             }
         }
 
-        CHECK(target.size() == 400 - popped);
+        CHECK(target.size() == numeric_cast<size_t>(400 - popped));
         CHECK(target.front() == popped);
         CHECK(target.back() == pushed - 1);
     }

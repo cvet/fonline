@@ -168,7 +168,7 @@ TEST_CASE("LineTracer")
     {
         // A line is traced relative to its start hex, so the same line far out on a continent-sized map takes the same
         // steps as near the origin; an even shift keeps hex columns of the same parity
-        constexpr bool wide {std::numeric_limits<mcoord_t>::max() >= 128000};
+        constexpr bool wide {sizeof(mcoord_t) >= sizeof(int32_t)};
 
         if constexpr (!wide) {
             SKIP("Map coordinates are 16-bit in this build");
@@ -220,7 +220,7 @@ TEST_CASE("LineTracer")
     {
         // Lines tens of thousands of cells long close in on their target by one cell every step and arrive exactly, and
         // the same lines and rays far out on the map take the same steps; an even shift keeps hex columns aligned
-        constexpr bool wide {std::numeric_limits<mcoord_t>::max() >= 128000};
+        constexpr bool wide {sizeof(mcoord_t) >= sizeof(int32_t)};
         constexpr mcoord_t map_side {wide ? 128000 : 32000};
         constexpr msize map_size {map_side, map_side};
         constexpr int32_t span {wide ? 30000 : 7000};
@@ -286,7 +286,7 @@ TEST_CASE("LineTracer")
             SKIP("Square geometry only");
         }
         else {
-            constexpr bool wide {std::numeric_limits<mcoord_t>::max() >= 128000};
+            constexpr bool wide {sizeof(mcoord_t) >= sizeof(int32_t)};
             constexpr mcoord_t map_side {wide ? 128000 : 32000};
             constexpr msize map_size {map_side, map_side};
             constexpr int32_t span {wide ? 60000 : 15000};

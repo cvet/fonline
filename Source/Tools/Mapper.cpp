@@ -2106,7 +2106,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                         FO_VERIFY_AND_THROW(sprite, "Resolved atlas sprite requires a source sprite");
 
                         isize32 sprite_size {sprite->GetSize()};
-                        float32_t scale {std::min(56.0f / std::max(1, sprite_size.width), 56.0f / std::max(1, sprite_size.height))};
+                        float32_t scale {std::min(56.0f / numeric_cast<float32_t>(std::max(1, sprite_size.width)), 56.0f / numeric_cast<float32_t>(std::max(1, sprite_size.height)))};
                         float32_t draw_width {numeric_cast<float32_t>(sprite_size.width) * scale};
                         float32_t draw_height {numeric_cast<float32_t>(sprite_size.height) * scale};
                         ImVec2 image_min {preview_min.x + (56.0f - draw_width) * 0.5f, preview_min.y + (56.0f - draw_height) * 0.5f};
@@ -2150,7 +2150,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                     visible_indices.reserve(ActiveItemProtos->size());
 
                     for (int32_t i {0}; i < numeric_cast<int32_t>(ActiveItemProtos->size()); i++) {
-                        const auto& proto {(*ActiveItemProtos)[i]};
+                        const auto& proto {(*ActiveItemProtos)[numeric_cast<size_t>(i)]};
 
                         if (ContainsCaseInsensitive(proto->GetName(), filter)) {
                             visible_indices.emplace_back(i);
@@ -2162,8 +2162,8 @@ void MapperEngine::DrawWorkspaceWindowImGui()
 
                     while (clipper.Step()) {
                         for (int32_t row {clipper.DisplayStart}; row < clipper.DisplayEnd; row++) {
-                            int32_t i {visible_indices[row]};
-                            const auto& proto {(*ActiveItemProtos)[i]};
+                            int32_t i {visible_indices[numeric_cast<size_t>(row)]};
+                            const auto& proto {(*ActiveItemProtos)[numeric_cast<size_t>(i)]};
                             string label {string(proto->GetName())};
 
                             draw_proto_entry(i, label, GetPreviewSprite(proto->GetPicMap(), proto->GetDir()), [&] {
@@ -2206,7 +2206,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                     visible_indices.reserve(ActiveCritterProtos->size());
 
                     for (int32_t i {0}; i < numeric_cast<int32_t>(ActiveCritterProtos->size()); i++) {
-                        const auto& proto {(*ActiveCritterProtos)[i]};
+                        const auto& proto {(*ActiveCritterProtos)[numeric_cast<size_t>(i)]};
 
                         if (ContainsCaseInsensitive(proto->GetName(), filter)) {
                             visible_indices.emplace_back(i);
@@ -2218,8 +2218,8 @@ void MapperEngine::DrawWorkspaceWindowImGui()
 
                     while (clipper.Step()) {
                         for (int32_t row {clipper.DisplayStart}; row < clipper.DisplayEnd; row++) {
-                            int32_t i {visible_indices[row]};
-                            const auto& proto {(*ActiveCritterProtos)[i]};
+                            int32_t i {visible_indices[numeric_cast<size_t>(row)]};
+                            const auto& proto {(*ActiveCritterProtos)[numeric_cast<size_t>(i)]};
                             string label {string(proto->GetName())};
                             auto preview_sprite {GetCritterPreviewSpr(proto->GetModelName(), Settings->Animation.PreviewStateAnim, Settings->Animation.PreviewActionAnim, CritterDir, nullptr)};
                             draw_proto_entry(i, label, preview_sprite, [&] {
@@ -2696,7 +2696,7 @@ void MapperEngine::DrawMapWindowImGui()
     ImGui::SetNextWindowPos(
         {
             viewport->WorkPos.x + viewport->WorkSize.x - 16.0f,
-            viewport->WorkPos.y + MainPanelWindowRect.height + 8.0f,
+            viewport->WorkPos.y + numeric_cast<float32_t>(MainPanelWindowRect.height) + 8.0f,
         },
         ImGuiCond_FirstUseEver, {1.0f, 0.0f});
 
@@ -3049,7 +3049,7 @@ void MapperEngine::DrawInspectorImGui()
             return;
         }
 
-        auto selected_prop {ShowProps[selected_line - START_LINE]};
+        auto selected_prop {ShowProps[numeric_cast<size_t>(selected_line - START_LINE)]};
         if (!selected_prop) {
             return;
         }
@@ -3194,7 +3194,7 @@ void MapperEngine::DrawInspectorImGui()
                         cancel_requested = ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape);
                     }};
 
-                    auto edit_struct_fields {[&](vector<string>& field_values, int32_t struct_id, bool request_focus, bool request_caret_reset) {
+                    auto edit_struct_fields {[&](vector<string>& field_values, int32_t struct_id, bool focus_first_field, bool reset_first_caret) {
                         bool struct_changed {false};
 
                         for (size_t field_index {0}; field_index < field_values.size(); field_index++) {
@@ -3206,7 +3206,7 @@ void MapperEngine::DrawInspectorImGui()
                             ImGui::SameLine();
                             ImGui::SetNextItemWidth(-1.0f);
 
-                            if (request_focus && field_index == 0) {
+                            if (focus_first_field && field_index == 0) {
                                 ImGui::SetKeyboardFocusHere();
                                 focus_consumed = true;
                             }
@@ -3232,7 +3232,7 @@ void MapperEngine::DrawInspectorImGui()
                                     field_buf.reserve(512);
                                 }
 
-                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, request_caret_reset && field_index == 0)};
+                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, reset_first_caret && field_index == 0)};
                                 bool value_deactivated {ImGui::IsItemDeactivatedAfterEdit()};
                                 field_values[field_index] = std::move(field_buf);
                                 struct_changed |= value_submitted || value_deactivated;
@@ -3246,7 +3246,7 @@ void MapperEngine::DrawInspectorImGui()
                                     field_buf.reserve(512);
                                 }
 
-                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, request_caret_reset && field_index == 0)};
+                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, reset_first_caret && field_index == 0)};
                                 bool value_deactivated {ImGui::IsItemDeactivatedAfterEdit()};
                                 field_values[field_index] = std::move(field_buf);
                                 struct_changed |= value_submitted || value_deactivated;
@@ -3260,7 +3260,7 @@ void MapperEngine::DrawInspectorImGui()
                                     field_buf.reserve(512);
                                 }
 
-                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, request_caret_reset && field_index == 0)};
+                                bool value_submitted {ImGuiInputTextString("##field", field_buf, ImGuiInputTextFlags_EnterReturnsTrue, true, reset_first_caret && field_index == 0)};
                                 bool value_deactivated {ImGui::IsItemDeactivatedAfterEdit()};
                                 field_values[field_index] = std::move(field_buf);
                                 struct_changed |= value_submitted || value_deactivated;
@@ -3577,7 +3577,7 @@ void MapperEngine::ApplyInspectorPropertyEdit(ptr<Entity> entity)
     constexpr int32_t start_line {3};
 
     if (InspectorSelectedLine >= start_line && InspectorSelectedLine - start_line < numeric_cast<int32_t>(ShowProps.size())) {
-        auto prop {ShowProps[InspectorSelectedLine - start_line]};
+        auto prop {ShowProps[numeric_cast<size_t>(InspectorSelectedLine - start_line)]};
 
         if (prop) {
             auto map {_curMap};
@@ -3598,34 +3598,34 @@ void MapperEngine::ApplyInspectorPropertyEdit(ptr<Entity> entity)
             PushUndoOp(map,
                 UndoOp {strex("Edit {}", prop_name),
                     [entity_id, prop_name, old_value](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) {
-                        auto target {mapper->FindEntityById(*active_map, entity_id)};
+                        auto edited_entity {mapper->FindEntityById(*active_map, entity_id)};
 
-                        if (!target) {
+                        if (!edited_entity) {
                             return false;
                         }
 
-                        auto apply_prop {target->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
+                        auto apply_prop {edited_entity->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
 
                         if (!apply_prop) {
                             return false;
                         }
 
-                        return mapper->ApplyEntityPropertyText(target, apply_prop, old_value);
+                        return mapper->ApplyEntityPropertyText(edited_entity, apply_prop, old_value);
                     },
                     [entity_id, prop_name, new_value](ptr<MapperEngine> mapper, ptr<ptr<MapView>> active_map) {
-                        auto target {mapper->FindEntityById(*active_map, entity_id)};
+                        auto edited_entity {mapper->FindEntityById(*active_map, entity_id)};
 
-                        if (!target) {
+                        if (!edited_entity) {
                             return false;
                         }
 
-                        auto apply_prop {target->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
+                        auto apply_prop {edited_entity->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
 
                         if (!apply_prop) {
                             return false;
                         }
 
-                        return mapper->ApplyEntityPropertyText(target, apply_prop, new_value);
+                        return mapper->ApplyEntityPropertyText(edited_entity, apply_prop, new_value);
                     }});
         }
     }
@@ -3643,8 +3643,8 @@ void MapperEngine::SelectInspectorPropertyLine(int32_t line)
         if (InspectorSelectedLine - start_line >= numeric_cast<int32_t>(ShowProps.size())) {
             InspectorSelectedLine = numeric_cast<int32_t>(ShowProps.size()) + start_line - 1;
         }
-        if (InspectorSelectedLine >= start_line && InspectorSelectedLine - start_line < numeric_cast<int32_t>(ShowProps.size()) && ShowProps[InspectorSelectedLine - start_line]) {
-            auto selected_prop {ShowProps[InspectorSelectedLine - start_line]};
+        if (InspectorSelectedLine >= start_line && InspectorSelectedLine - start_line < numeric_cast<int32_t>(ShowProps.size()) && ShowProps[numeric_cast<size_t>(InspectorSelectedLine - start_line)]) {
+            auto selected_prop {ShowProps[numeric_cast<size_t>(InspectorSelectedLine - start_line)]};
             FO_VERIFY_AND_THROW(selected_prop, "Selected property is null");
             InspectorSelectedLineInitialValue = InspectorSelectedLineValue = entity->GetProperties()->SavePropertyToText(selected_prop);
         }
@@ -3790,10 +3790,10 @@ void MapperEngine::HandleLeftMouseUp()
 
         if (cur_map->GetHexAtScreen(MousePos, SelectHex2, nullptr)) {
             if (IsItemMode() && ActiveItemProtos && !ActiveItemProtos->empty()) {
-                CreateItem((*ActiveItemProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2, nullptr, PlaceItemDir);
+                CreateItem((*ActiveItemProtos)[numeric_cast<size_t>(GetActiveProtoIndex())]->GetProtoId(), SelectHex2, nullptr, PlaceItemDir);
             }
             else if (IsCritMode() && ActiveCritterProtos && !ActiveCritterProtos->empty()) {
-                CreateCritter((*ActiveCritterProtos)[GetActiveProtoIndex()]->GetProtoId(), SelectHex2);
+                CreateCritter((*ActiveCritterProtos)[numeric_cast<size_t>(GetActiveProtoIndex())]->GetProtoId(), SelectHex2);
             }
 
             SetCurMode(CUR_MODE_DEFAULT);
@@ -6105,7 +6105,7 @@ void MapperEngine::CurDraw()
     FO_VERIFY_AND_THROW(cur_map, "Current map is null");
 
     if (IsItemMode() && ActiveItemProtos && !ActiveItemProtos->empty()) {
-        const auto& proto {(*ActiveItemProtos)[GetActiveProtoIndex()]};
+        const auto& proto {(*ActiveItemProtos)[numeric_cast<size_t>(GetActiveProtoIndex())]};
 
         mpos hex {};
 
@@ -6149,7 +6149,7 @@ void MapperEngine::CurDraw()
     }
 
     if (IsCritMode() && ActiveCritterProtos && !ActiveCritterProtos->empty()) {
-        auto model_name {(*ActiveCritterProtos)[GetActiveProtoIndex()]->GetModelName()};
+        auto model_name {(*ActiveCritterProtos)[numeric_cast<size_t>(GetActiveProtoIndex())]->GetModelName()};
         auto anim {GetCritterPreviewSpr(model_name, Settings->Animation.PreviewStateAnim, Settings->Animation.PreviewActionAnim, CritterDir, nullptr)};
 
         mpos hex {};
@@ -6365,7 +6365,7 @@ void MapperEngine::DrawConsoleImGui()
             if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
                 if (ConsoleHistoryCur > 0) {
                     ConsoleHistoryCur--;
-                    ConsoleStr = ConsoleHistory[ConsoleHistoryCur];
+                    ConsoleStr = ConsoleHistory[numeric_cast<size_t>(ConsoleHistoryCur)];
 
                     if (input_state) {
                         input_state->ReloadUserBufAndMoveToEnd();
@@ -6379,7 +6379,7 @@ void MapperEngine::DrawConsoleImGui()
                 }
                 else {
                     ConsoleHistoryCur++;
-                    ConsoleStr = ConsoleHistory[ConsoleHistoryCur];
+                    ConsoleStr = ConsoleHistory[numeric_cast<size_t>(ConsoleHistoryCur)];
                 }
 
                 if (input_state) {
@@ -6413,7 +6413,7 @@ void MapperEngine::ConsoleSubmitCommand()
     ConsoleHistory.emplace_back(ConsoleStr);
 
     for (int32_t i {0}; i < numeric_cast<int32_t>(ConsoleHistory.size()) - 1; i++) {
-        if (ConsoleHistory[i] == ConsoleHistory[ConsoleHistory.size() - 1]) {
+        if (ConsoleHistory[numeric_cast<size_t>(i)] == ConsoleHistory[ConsoleHistory.size() - 1]) {
             ConsoleHistory.erase(ConsoleHistory.begin() + i);
             i = -1;
         }
@@ -7699,7 +7699,7 @@ int MapperEngine::ImGuiInputTextStringCallback(ImGuiInputTextCallbackData* data)
     if (callback_data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
         ptr<string> str {user_data->Value};
         IM_ASSERT(callback_data->Buf == str->c_str());
-        str->resize(callback_data->BufTextLen);
+        str->resize(numeric_cast<size_t>(callback_data->BufTextLen));
         callback_data->Buf = str->data();
     }
     else if (callback_data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter) {

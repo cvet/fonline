@@ -36,7 +36,7 @@ public:
     [[nodiscard]] auto HasPlayer() const noexcept -> bool;
     [[nodiscard]] auto GetPlayer() const noexcept -> nptr<const Player>;
     [[nodiscard]] auto GetPlayer() noexcept -> nptr<Player>;
-    [[nodiscard]] auto GetPlayerForSend() const noexcept -> refcount_nptr<Player>;
+    [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
     [[nodiscard]] auto GetOfflineTime() const -> timespan;
@@ -91,8 +91,8 @@ public:
     void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
     void StopMoving(MovingState reason = MovingState::Stopped);
     void SetReservedMoveDestination(optional<mpos> hex);
-    void AttachPlayer(ptr<Player> player);
-    void DetachPlayer();
+    void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
+    void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
     void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
     void MoveAttachedCritters();
@@ -104,7 +104,7 @@ public:
     void ChangeDir(mdir dir);
     void LockMapTransfers() noexcept;
     void UnlockMapTransfers() noexcept;
-    void ClearAllAssociations() noexcept;
+    void ClearAllAssociations() noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
     void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);

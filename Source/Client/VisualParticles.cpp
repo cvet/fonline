@@ -163,7 +163,7 @@ auto ParticleManager::CreateParticle(string_view name) -> optional<ParticleSyste
     }
 
     ParticleSystem particles {this, runtime_system.take_not_null(), GetWindResponse(name)};
-    return std::move(particles);
+    return particles;
 }
 
 ParticleSystem::ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system, float32_t wind_response) :

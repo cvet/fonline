@@ -1680,7 +1680,7 @@ void MapView::ShowHexLines(int ox, int oy)
 
         for (int32_t x {from_x}; x < to_x; x++) {
             for (int32_t y {0}; y < _hVisible; y++) {
-                ShowHex(_viewField[y * _wVisible + x]);
+                ShowHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1693,7 +1693,7 @@ void MapView::ShowHexLines(int ox, int oy)
 
         for (int32_t y {from_y}; y < to_y; y++) {
             for (int32_t x {0}; x < _wVisible; x++) {
-                ShowHex(_viewField[y * _wVisible + x]);
+                ShowHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1711,7 +1711,7 @@ void MapView::HideHexLines(int ox, int oy)
 
         for (int32_t x {from_x}; x < to_x; x++) {
             for (int32_t y {0}; y < _hVisible; y++) {
-                HideHex(_viewField[y * _wVisible + x]);
+                HideHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1724,7 +1724,7 @@ void MapView::HideHexLines(int ox, int oy)
 
         for (int32_t y {from_y}; y < to_y; y++) {
             for (int32_t x {0}; x < _wVisible; x++) {
-                HideHex(_viewField[y * _wVisible + x]);
+                HideHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1819,7 +1819,7 @@ void MapView::ShowHex(const ViewField& vf)
                 continue;
             }
 
-            auto spr {pattern->Sprites.at((hex.y * (pattern->Sprites.size() / 5) + hex.x) % pattern->Sprites.size()).as_nptr()};
+            auto spr {pattern->Sprites.at((numeric_cast<size_t>(hex.y) * (pattern->Sprites.size() / 5) + numeric_cast<size_t>(hex.x)) % pattern->Sprites.size()).as_nptr()};
             bool on_roof {pattern->InteractWithRoof && field->RoofNum != 0};
             ptr<MapSprite> mspr {_mapSprites.AddSprite(on_roof ? DrawOrderType::RoofParticles : DrawOrderType::Particles, hex, //
                 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}, &field->Offset, //
@@ -2180,7 +2180,7 @@ void MapView::BeginLightFan(ptr<LightSource> ls)
     // A throwing direct reader leaves the recorded marks cleanable and retries on the next frame
     ls->NeedReapply = true;
     ls->MarkedHexes.clear();
-    ls->MarkedHexes.reserve(GeometryHelper::HexesInRadius(std::max(1, ls->Distance)));
+    ls->MarkedHexes.reserve(numeric_cast<size_t>(GeometryHelper::HexesInRadius(std::max(1, ls->Distance))));
     ls->FanHexes.clear();
 
     if (is_enum_set(ls->Flags, LightFlag::Global)) {
@@ -2660,7 +2660,7 @@ void MapView::InitView()
     isize32 view_size {GetViewSize()};
     _wVisible = view_size.width + _wLeft + _wRight;
     _hVisible = view_size.height + _hTop + _hBottom;
-    _viewField.resize(numeric_cast<size_t>(_hVisible) * _wVisible);
+    _viewField.resize(numeric_cast<size_t>(_hVisible) * numeric_cast<size_t>(_wVisible));
 
     // From screen left top to view left top
     ipos32 row_hex {_screenRawHex};

@@ -72,6 +72,7 @@ static void on_crash_signal(int32_t signum, siginfo_t* info, void* context);
 static std::atomic<posix::crash_signal_handler> installed_crash_signal_handler {};
 #endif
 
+#if FO_LINUX || FO_ANDROID
 // The kernel counters arrive as decimal text, and a field that is not a whole number is a field we misread
 static auto parse_counter(string_view text, uint64_t& value) noexcept -> bool
 {
@@ -85,6 +86,7 @@ static auto parse_counter(string_view text, uint64_t& value) noexcept -> bool
 
     return parse_result.ec == std::errc {} && text_end == parse_result.ptr;
 }
+#endif
 
 auto posix::get_current_process_id() noexcept -> int32_t
 {
@@ -816,7 +818,7 @@ void posix::install_crash_signal_handlers(crash_signal_handler handler) noexcept
 
     for (int32_t signum : CRASH_SIGNALS) {
         struct sigaction action {};
-        action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER | SA_RESETHAND;
+        action.sa_flags = static_cast<int>(SA_SIGINFO | SA_ONSTACK | SA_NODEFER | SA_RESETHAND);
         action.sa_sigaction = &on_crash_signal;
         (void)sigfillset(&action.sa_mask);
         (void)sigdelset(&action.sa_mask, signum);

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"4d8edf891ca117cc45a5fe79d0c4ba503ded7b2ecb54d5045ab0fe28f681c54f"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"f0502511061a8ab90cee45200d19bfeaeadf9aeff55dc0f9d0ec259cf091672e"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>0cd7a36c5ec3a91df081c87b22b80cd9d04976f51cdfac115f378aac46c3fef5</code> |
+| Digest контракта | <code>08272da4e60e817354629af904f23ac42787642c837288f8a1f083985e141e6b</code> |
 
 ## Инвентарь
 
@@ -41,7 +41,8 @@ generated: true
 | <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a><code>helper-cli.windows7-import-check</code> | [Проверка импортов Windows 7](commands.md#entry-helper-cli-windows7-import-check-a0c7e4cb59) | <code>quality</code> | CI и релизная проверка Windows 7 подключающего проекта | [BuildTools/check_windows7_imports.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_windows7_imports.py) | 0 / 2 |
 | <a id="entry-helper-cli-markdown-links-dd3ef679c3"></a><code>helper-cli.markdown-links</code> | [Проверка ссылок Markdown](commands.md#entry-helper-cli-markdown-links-dd3ef679c3) | <code>quality</code> | обёртки документации встраивающего игрового проекта, локальные задачи и задания документации в CI | [BuildTools/markdown_links.py](https://github.com/cvet/fonline/blob/master/BuildTools/markdown_links.py) | 0 / 11 |
 | <a id="entry-helper-cli-native-source-audit-b6c759ee81"></a><code>helper-cli.native-source-audit</code> | [Аудиты нативных исходников](commands.md#entry-helper-cli-native-source-audit-b6c759ee81) | <code>quality</code> | CI проверки движка, обёртки нативных аудитов встраивающего игрового проекта и прямое использование разработчиком | [BuildTools/native_source_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_source_audit.py) | 5 / 0 |
-| <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a><code>helper-cli.native-safety-audit</code> | [Аудиты нативной безопасности](commands.md#entry-helper-cli-native-safety-audit-2f4598f1d2) | <code>quality</code> | workflow validate движка, задачи нативной проверки встраивающего игрового проекта и CI | [BuildTools/native_safety_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_safety_audit.py) | 2 / 0 |
+| <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a><code>helper-cli.native-safety-audit</code> | [Аудиты нативной безопасности](commands.md#entry-helper-cli-native-safety-audit-2f4598f1d2) | <code>quality</code> | workflow validate движка, задачи нативной проверки встраивающего игрового проекта и CI | [BuildTools/native_safety_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_safety_audit.py) | 3 / 0 |
+| <a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a><code>helper-cli.run-fuzzing</code> | [Запуск fuzzing](commands.md#entry-helper-cli-run-fuzzing-f70b3348f6) | <code>quality</code> | Сгенерированная CMake-цель RunFuzzing | [BuildTools/run_fuzzing.py](https://github.com/cvet/fonline/blob/master/BuildTools/run_fuzzing.py) | 0 / 4 |
 | <a id="entry-helper-cli-android-device-ab99179ae9"></a><code>helper-cli.android-device</code> | [Управление устройством Android](commands.md#entry-helper-cli-android-device-ab99179ae9) | <code>platform</code> | Android-задачи подключающего проекта и непосредственное использование разработчиком | [BuildTools/android_device.py](https://github.com/cvet/fonline/blob/master/BuildTools/android_device.py) | 7 / 1 |
 | <a id="entry-helper-cli-simple-web-server-58fbf70798"></a><code>helper-cli.simple-web-server</code> | [Локальный Web-сервер](commands.md#entry-helper-cli-simple-web-server-58fbf70798) | <code>platform</code> | payload WebServer в BuildTools/package.py | [BuildTools/web/simple-web-server.py](https://github.com/cvet/fonline/blob/master/BuildTools/web/simple-web-server.py) | 0 / 2 |
 | <a id="entry-helper-cli-artifact-checksums-efe1b1aaa6"></a><code>helper-cli.artifact-checksums</code> | [Контрольные суммы артефактов](commands.md#entry-helper-cli-artifact-checksums-efe1b1aaa6) | <code>build-release</code> | релизные задачи подключающего проекта после остановки последнего записывающего пакеты процесса | [BuildTools/artifact_checksums.py](https://github.com/cvet/fonline/blob/master/BuildTools/artifact_checksums.py) | 0 / 6 |
@@ -59,7 +60,7 @@ generated: true
 
 ## Покрытие
 
-Модель содержит 27 helpers, 34 подкоманд, 171 глобальных аргументов и 187 аргументов подкоманд.
+Модель содержит 28 helpers, 35 подкоманд, 175 глобальных аргументов и 191 аргументов подкоманд.
 
 Включено:
 

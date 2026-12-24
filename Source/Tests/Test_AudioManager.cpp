@@ -382,10 +382,11 @@ TEST_CASE("AudioManagerGaplessRepeat")
         REQUIRE(buffer.size() == MIX_BUFFER_SIZE);
 
         size_t first_part {std::min(MIX_BUFFER_SIZE, clip_size - offset % clip_size)};
+        auto first_part_end {buffer.begin() + numeric_cast<ptrdiff_t>(first_part)};
         CAPTURE(offset, clip_size);
-        CHECK(std::equal(buffer.begin(), buffer.begin() + first_part, reference.begin() + offset % clip_size));
+        CHECK(std::equal(buffer.begin(), first_part_end, reference.begin() + numeric_cast<ptrdiff_t>(offset % clip_size)));
         if (first_part < MIX_BUFFER_SIZE) {
-            CHECK(std::equal(buffer.begin() + first_part, buffer.end(), reference.begin()));
+            CHECK(std::equal(first_part_end, buffer.end(), reference.begin()));
         }
     }
 }

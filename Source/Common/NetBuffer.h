@@ -201,9 +201,22 @@ public:
         requires(std::is_arithmetic_v<T> || std::is_enum_v<T> || some_property_plain_type<T> || some_strong_type<T>)
     auto Read() -> T
     {
-        T result {};
-        Pop(&result, sizeof(T));
-        return result;
+        if constexpr (std::same_as<T, bool>) {
+            uint8_t value {Read<uint8_t>()};
+
+            // A bool object holding any other byte is undefined behavior, so the peer's byte is checked before it becomes one
+            if (value > 1) {
+                ResetBuf();
+                throw NetBufferException("Invalid bool value", value);
+            }
+
+            return value != 0;
+        }
+        else {
+            T result {};
+            Pop(&result, sizeof(T));
+            return result;
+        }
     }
 
     template<typename T>

@@ -22,14 +22,14 @@ struct FontFace::Impl
     shared_ptr<FontRasterizer::Library> Library {};
     shared_ptr<const vector<uint8_t>> FontData {};
     unique_del_nptr<FT_FaceRec_> Handle {};
-    // FreeType takes a non-const face even for queries, so the const accessors call through this borrow
-    mutable nptr<FT_FaceRec_> Face {};
     int32_t LoadFlags {};
     FT_Render_Mode RenderMode {};
     bool Embolden {};
     bool Colored {};
     // FreeType lets only one thread at a time use a face, and parallel text layout reads kerning from workers
     mutable mutex FaceLocker {};
+    // FreeType takes a non-const face even for queries, so the const accessors call through this borrow
+    mutable nptr<FT_FaceRec_> Face FO_TSA_GUARDED_BY(FaceLocker) {};
 };
 
 static auto FreeTypeAlloc(FT_Memory memory, long size) noexcept -> void*;
@@ -93,7 +93,11 @@ auto FontRasterizer::OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32
         }
     });
 
-    impl->Face = impl->Handle.get();
+    {
+        scoped_lock locker {impl->FaceLocker};
+        impl->Face = impl->Handle.get();
+    }
+
     auto face = make_ptr(impl->Handle.get());
 
     if (FT_Select_Charmap(face.get(), FT_ENCODING_UNICODE) != 0) {

@@ -240,11 +240,11 @@ public:
     [[nodiscard]] constexpr auto back() noexcept -> CharT& { return mutable_data()[_size - 1]; }
     [[nodiscard]] constexpr auto back() const noexcept -> const CharT& { return data()[_size - 1]; }
 
-    [[nodiscard]] constexpr auto data() noexcept -> CharT* { return mutable_data(); }
-    [[nodiscard]] constexpr auto data() const noexcept -> const CharT* { return is_inlined() ? _data.inlined : _data.heap; }
-    [[nodiscard]] constexpr auto c_str() const noexcept -> const CharT* { return data(); }
+    [[nodiscard]] constexpr auto data() noexcept FO_LIFETIME_BOUND -> CharT* { return mutable_data(); }
+    [[nodiscard]] constexpr auto data() const noexcept FO_LIFETIME_BOUND -> const CharT* { return is_inlined() ? _data.inlined : _data.heap; }
+    [[nodiscard]] constexpr auto c_str() const noexcept FO_LIFETIME_BOUND -> const CharT* { return data(); }
 
-    [[nodiscard]] constexpr operator view_type() const noexcept { return view_type(data(), _size); }
+    [[nodiscard]] constexpr operator view_type() const noexcept FO_LIFETIME_BOUND { return view_type(data(), _size); }
 
     [[nodiscard]] constexpr auto begin() noexcept -> iterator { return mutable_data(); }
     [[nodiscard]] constexpr auto begin() const noexcept -> const_iterator { return data(); }
@@ -772,8 +772,11 @@ private:
             _capacity = new_cap;
         }
 
-        traits_type::assign(mutable_data(), count, ch);
-        set_size(count);
+        // One buffer lookup: GCC does not see that the fill leaves the capacity alone and takes a second one for inlined
+        CharT* chars {mutable_data()};
+        traits_type::assign(chars, count, ch);
+        chars[count] = CharT();
+        _size = count;
     }
 
     // A measurable range is written in one pass after a single growth step, as the standard string does; an

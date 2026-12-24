@@ -17,6 +17,7 @@ Choose native checks here when changing Engine or Catch2 suites. [Source/Tests/R
 ## Source paths inspected
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md`
 - all current `Source/Tests/Test_*.cpp` files
 - `BuildTools/cmake/stages/EngineSources.cmake`
@@ -24,6 +25,7 @@ Choose native checks here when changing Engine or Catch2 suites. [Source/Tests/R
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh`
 - `BuildTools/validate.cmd`
 
@@ -212,7 +214,7 @@ scoped to artifacts the test can prove it owns.
 
 Tests that provoke asynchronous exception reporting must capture the expected report and await it before restoring global callbacks or changing log sinks. `NetworkServerAsioRearmsAcceptAfterCallbackException` verifies both accept rearming and its nonfatal report: the detached reporter can outlive listener shutdown.
 
-With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a successful Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). A totals line with explicit skips must have at least one passing case and assertion, case totals equal to the passed and skipped cases, and every assertion passed; the skipped cases remain unqualified. Empty, all-skipped and inconsistent summaries fail. Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path. A positive `FO_TEST_SHARD_COUNT` environment variable splits the run into that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with its own `<ProjectDevName>_UnitTests-<config>-shard<index>.log`; every shard must pass and print a summary, so a runtime whose memory only grows over the process lifetime starts fresh for each shard without dropping a test.
+With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path. A positive `FO_TEST_SHARD_COUNT` environment variable splits the run into that many Catch2 shards (`--shard-count`/`--shard-index`) with one shared shuffle seed (`--rng-seed`), each in a process of its own with its own `<ProjectDevName>_UnitTests-<config>-shard<index>.log`; every shard must pass and print a summary, so a runtime whose memory only grows over the process lifetime starts fresh for each shard without dropping a test.
 
 For broad validation scenarios, the BuildTools validators can run selected scenarios:
 
@@ -232,6 +234,13 @@ configure forwarding, generator-cache checks, and unsupported hosts.
 CI keeps the ordinary `unit-tests` job independent of CMake Unity compilation. The separate `unity` job in `validate.yml` sets `FO_UNITY_BUILD=ON` and `FO_UNITY_BUILD_BATCH_SIZE=32`, runs `BuildTools/tests/test_unity_build.py`, and then repeats the same `unit-tests` validator with first-party sources batched. It runs for `all` and can be selected manually with `job: unity`; bundled third-party targets remain outside Unity compilation.
 
 The `wide-coords` job repeats the `unit-tests` validator with `FO_MAP_WIDE_COORDS=ON`, so the native, AngelScript and test code also builds and passes with 32-bit map coordinates. It runs for `all` and can be selected manually with `job: wide-coords`. Tests that depend on the coordinate width branch on `mcoord_t` instead of assuming 16-bit values.
+
+The `newest-clang` job builds every application and the unit tests in `Release` with the newest Clang release that `apt.llvm.org` publishes, and then runs the tests. Shipped Linux binaries keep the Clang of the other jobs; this job shows early which diagnostics and which behavior the next compiler update brings, and it is the only Linux job that knows `-Wthread-safety-pointer` and the [lifetime analysis](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). `CLANG_MAJOR` and `NEWEST_CLANG_MAJOR` in `BuildTools/buildtools.py` select the two compilers. It runs for `all` and can be selected manually with `job: newest-clang`. To repeat it on an Ubuntu host, install the compiler and run the validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
 
 The `examples` job runs the runnable examples end to end instead of checking them only statically. On `ubuntu-24.04` and `windows-2025` it links each example to the checkout as the example README describes and runs `Examples/MinimalMultiplayer/validate.py` and `Examples/MechanicsSandbox/validate.py`: the host preset configure, the server, client and baker build, a forced bake and the example smoke scenarios through the gameplay test runner. The Linux legs install Ninja for the `linux` preset and build with two parallel jobs, like the other GitHub-hosted Linux builds. A failed leg uploads the smoke reports (`Workspace/*smoke*`, `Build/*/*smoke*`) as an artifact. It runs for `all` and can be selected manually with `job: examples`.
 
@@ -318,6 +327,48 @@ masked. Notable cases:
 - Owning containers free their contents transitively: e.g. `EntityTypeDesc::PropRegistrar` is a
   `unique_ptr` so every `PropertyRegistrar` (and the `Property` objects it holds) is freed when
   `EngineMetadata`'s type maps are destroyed.
+
+### Checks that only test builds carry
+
+`BuildTools/cmake/stages/Init.cmake` and `EnableSourceSanitizers` in `BuildTools/cmake/helpers/Build.cmake` add run-time checks to the configurations that run tests. Production configurations do not carry them.
+
+| Check | Configurations | What it stops |
+|---|---|---|
+| Standard library preconditions: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, every `San_*`, `FO_CODE_COVERAGE` | An index past the end of a `vector`, `span` or `string_view`, `front()` or `back()` of an empty container, an empty `optional` |
+| Lock order, `FO_LOCK_ORDER_CHECK` | `Debug*`, every `San_*` except `San_Thread` | Two mutexes taken in opposite orders and a repeated lock of one mutex, even when the threads do not collide ([Thread Safety Analysis](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` and `local-bounds` | `San_Undefined`, `San_Address_Undefined`, Engine and project sources only | A float division by zero and an out-of-range access to an array whose size the compiler knows |
+
+The macros of the standard libraries do not change the ABI, so a checked application can load a library built without them.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` feeds mutated input to the parsers that read data from outside the process: a client, a server, a file. The `FO_FUZZING` option generates it. The option needs Clang on a non-Windows host, because the application links libFuzzer.
+
+| Target | Input reaches |
+|---|---|
+| `NetBuffer` | `NetInBuffer` message framing and typed reads |
+| `UdpPacket` | The UDP packet parser |
+| `SecureChannel` | The handshake and the encrypted frames of the secure channel |
+| `ConfigFile` | The configuration file parser |
+| `AnyData` | The text form of property values |
+
+A target accepts an input or rejects it with an Engine exception. Any other exception, a sanitizer report or a hang is a finding. The routine run uses `San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+The command builds the `RunFuzzing` target, which calls `BuildTools/run_fuzzing.py`. The script runs all targets in parallel, 60 seconds each, and keeps its files under `Fuzzing/` in the build directory: `Corpus/<target>/` holds the inputs that opened new code paths, `Artifacts/` holds the inputs that broke a target, with the target name as the file prefix, and `<target>.log` holds the output. The `fuzzing` job in `validate.yml` restores the corpus of the previous run from the cache, so the coverage grows from run to run, and uploads the artifacts of a failed run.
+
+To reproduce a finding, pass the saved input to the fuzzing application, which the build puts into the tests output directory:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+After the fix, add the input to the unit test of the parser. The corpus is a cache and does not replace a regression test.
+
+To add a target, write a function that takes `const_span<uint8_t>` in `FuzzingApp.cpp` and add it to the target table there; `run_fuzzing.py` reads the list from the application.
 
 ## Code coverage
 

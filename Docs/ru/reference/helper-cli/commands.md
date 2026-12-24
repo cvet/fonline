@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"2c2ce688819ecef1eeef431416b410bccc968bb13458c7c9334e9a8831dac4e0"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"ba5ed6947fe177a5465dace95cc5c339b99d999791f14d6fa16d778b8a48bf93"} -->
 
 # Команды вспомогательных CLI
 
@@ -1603,7 +1603,7 @@ options:
 <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a>
 ## Аудиты нативной безопасности
 
-Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки.
+Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, находит mutex, которые не видит анализ потокобезопасности, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки.
 
 - Стабильный ID: `helper-cli.native-safety-audit`
 - Программа: `native_safety_audit.py`
@@ -1621,16 +1621,50 @@ options:
 ```text
 usage: native_safety_audit.py [-h] command ...
 
-Audit Engine and project native sources against the entity-cover and exception-safety contracts.
+Audit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.
 
 positional arguments:
   command
+    lock-annotations
+                    reject a mutex or lock that the thread safety analysis cannot see
     sync-scope      reject native code that obtains, replaces or releases entity cover for script exports
     exception-safety
                     check per-function exception-safety classifications against the baselines
 
 options:
   -h, --help        show this help message and exit
+```
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-299c8409d6"></a>
+### `lock-annotations`
+
+Отклоняет mutex или lock, который анализ потокобезопасности не видит.
+
+Stable ID: `helper-cli.native-safety-audit.command.lock-annotations`
+
+```text
+usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]
+```
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-root-9cba8989c3"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.root</code> | <code>--root</code> | <code>option</code> | нет | <code>1</code> | - | - | Корень репозитория для путей --scope, --config и --baseline (по умолчанию текущий каталог). |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-engine-root-3d10e7d33a"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.engine_root</code> | <code>--engine-root</code> | <code>option</code> | нет | <code>1</code> | - | - | Проверяемый checkout Engine (по умолчанию checkout, содержащий этот скрипт). |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-scope-6d9e3f861c"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.scope</code> | <code>--scope</code> | <code>option</code> | нет | <code>1</code> | - | - | Нативный каталог проекта относительно корня, проверяемый правилами Engine (можно повторять). |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-config-d2f90972d5"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | - | - | Проектная JSON-конфигурация с исключениями стороннего кода и проверенными проектными правилами. |
+
+#### Точный вывод `--help`
+
+```text
+usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root for --scope, --config and --baseline paths (default: current directory)
+  --engine-root ENGINE_ROOT
+                        Engine checkout to audit (default: the checkout that contains this script)
+  --scope DIR           root-relative project native directory audited with the Engine rules (repeatable)
+  --config FILE         project JSON configuration with vendored exclusions and reviewed project rules
 ```
 
 <a id="entry-helper-cli-native-safety-audit-command-sync-scope-fd8f2cb3e2"></a>
@@ -1740,6 +1774,42 @@ options:
   --accept FILE::FUNCTION
                         update: refresh the body hash of a re-derived function (repeatable)
   --accept-all-changed  update: refresh every changed body hash
+```
+
+<a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a>
+## Запуск fuzzing
+
+Запускает каждую цель libFuzzer приложения для fuzzing на заданное время и сохраняет corpus, журналы и данные, сломавшие цель.
+
+- Стабильный ID: `helper-cli.run-fuzzing`
+- Программа: `run_fuzzing.py`
+- Владелец: `quality`
+- Аудитория: `engine-contributor`, `ci-maintainer`
+- Владелец вызова: Сгенерированная CMake-цель RunFuzzing
+- Исходный парсер: [BuildTools/run_fuzzing.py](https://github.com/cvet/fonline/blob/master/BuildTools/run_fuzzing.py)
+
+### Аргументы верхнего уровня
+
+| Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-run-fuzzing-argument-binary-3e10edd4d0"></a><code>helper-cli.run-fuzzing.argument.binary</code> | <code>--binary</code> | <code>option</code> | да | <code>1</code> | - | - | Приложение для fuzzing. |
+| <a id="entry-helper-cli-run-fuzzing-argument-work-dir-d0c577203b"></a><code>helper-cli.run-fuzzing.argument.work_dir</code> | <code>--work-dir</code> | <code>option</code> | да | <code>1</code> | - | - | Каталог для corpus, журналов и данных, сломавших цель. |
+| <a id="entry-helper-cli-run-fuzzing-argument-seconds-df285672cb"></a><code>helper-cli.run-fuzzing.argument.seconds</code> | <code>--seconds</code> | <code>option</code> | нет | <code>1</code> | - | <code>60</code> | Время fuzzing каждой цели в секундах (по умолчанию 60). |
+| <a id="entry-helper-cli-run-fuzzing-argument-target-26ff022001"></a><code>helper-cli.run-fuzzing.argument.target</code> | <code>--target</code> | <code>option</code> | нет | <code>1</code> | - | - | Запустить только эту цель (можно повторять). |
+
+### Точный вывод `--help` верхнего уровня
+
+```text
+usage: run_fuzzing.py [-h] --binary BINARY --work-dir WORK_DIR [--seconds SECONDS] [--target TARGET]
+
+Run every libFuzzer target of the fuzzing application for a fixed time.
+
+options:
+  -h, --help           show this help message and exit
+  --binary BINARY      fuzzing application
+  --work-dir WORK_DIR  directory for the corpora, the logs and the inputs that break a target
+  --seconds SECONDS    fuzzing time of each target (default: 60)
+  --target TARGET      run only this target (repeatable)
 ```
 
 <a id="entry-helper-cli-android-device-ab99179ae9"></a>
