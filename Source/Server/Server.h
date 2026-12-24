@@ -408,6 +408,7 @@ private:
 
     void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
+    void SyncPlayerInput(ptr<Player> player);
     void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
     void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
     void ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection);

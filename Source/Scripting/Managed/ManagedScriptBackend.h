@@ -23,7 +23,8 @@ public:
 
     [[nodiscard]] auto GetDomain() const -> void* { return _domain.get_no_const(); }
     [[nodiscard]] auto GetMetadata() const noexcept -> nptr<EngineMetadata> { return _meta; }
-    [[nodiscard]] auto GetGlobalEntity() const noexcept -> nptr<Entity>;
+    [[nodiscard]] auto GetEngine() const noexcept -> nptr<BaseEngine> { return _engine; }
+    [[nodiscard]] auto GetGlobalEntity() const noexcept -> nptr<Entity> { return _globalEntity; }
     [[nodiscard]] auto GetImages() const noexcept -> const vector<nptr<void>>& { return _images; }
     [[nodiscard]] auto GetAbi() const -> nptr<const ManagedAbiRuntimeState>;
     [[nodiscard]] auto GetAbi() -> nptr<ManagedAbiRuntimeState>;
@@ -67,6 +68,8 @@ private:
 
     nptr<EngineMetadata> _meta {};
     nptr<ScriptSystem> _scriptSys {};
+    nptr<BaseEngine> _engine {};
+    nptr<Entity> _globalEntity {};
     nptr<void> _domain {};
     nptr<void> _managedHostImage {};
     vector<nptr<void>> _images {};

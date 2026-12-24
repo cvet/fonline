@@ -61,7 +61,7 @@ The main layers are:
 
 `Source/Applications/` is the practical entry-point directory. It contains app wrappers such as:
 
-- `ClientApp.cpp` and `ClientLib.cpp` for client host/runtime flows.
+- `ClientApp.cpp` and `ClientLib.cpp` for client host/runtime flows; both run the frame from `Source/Client/ClientMainLoop.cpp`.
 - `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp`, and `ServerServiceApp.cpp` for server variants.
 - `MapperApp.cpp` for the central interactive editing tool.
 - `BakerApp.cpp` and `ASCompilerApp.cpp` for generation/build support.

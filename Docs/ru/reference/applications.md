@@ -5,7 +5,7 @@ locale: ru
 document_id: applications-entry-points
 permalink: /Docs/ru/reference/applications.html
 ---
-<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"587eb3f1c8a5f9f4bde59aedec97944cae31f4bf783face15b54b989ade0b2b3"} -->
+<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"27928de8c1057b133650d02683dfea7b8395084a7498027f96cefa9f41e7bbcf"} -->
 # Приложения и точки входа
 
 Этот документ сопоставляет точки входа приложений в `Source/Applications/` и их wiring в BuildTools.
@@ -33,13 +33,14 @@ permalink: /Docs/ru/reference/applications.html
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Applications/ServerServiceApp.cpp`
 - `Source/Applications/TestingApp.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/helpers/Build.cmake`
 
 ## Файлы точек входа
 
 - `Source/Applications/ClientApp.cpp` - точка входа host исполняемого client.
-- `Source/Applications/ClientLib.cpp` - точка входа client runtime library для workflow с разделением host/runtime.
+- `Source/Applications/ClientLib.cpp` - точка входа client runtime library для workflow с разделением host/runtime. Кадр и очистка клиента у неё общие с `ClientApp.cpp`: они находятся в `Source/Client/ClientMainLoop.cpp`.
 - `Source/Applications/ServerApp.cpp` - точка входа стандартного server application.
 - `Source/Applications/ServerDaemonApp.cpp` - вариант server в стиле daemon.
 - `Source/Applications/ServerHeadlessApp.cpp` - вариант headless server.
@@ -73,7 +74,7 @@ permalink: /Docs/ru/reference/applications.html
 
 Приложения, создающие `ClientEngine`, вызывают предоставленный проектом `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)` непосредственно перед созданием client:
 
-- `ClientApp.cpp` (встроенный client runtime) и `ClientLib.cpp` (загружаемая библиотека client runtime) вызывают его для standalone client с `clientIndex = 1` и `embedded = false`.
+- `ClientFrame()` из `Source/Client/ClientMainLoop.cpp` — общий кадр встроенного client runtime (`ClientApp.cpp`) и загружаемой библиотеки client runtime (`ClientLib.cpp`) — вызывает его для standalone client с `clientIndex = 1` и `embedded = false`.
 - `ServerApp.cpp` вызывает его для каждого GUI embedded client после копирования app settings в принадлежащий client `GlobalSettings` и установки его `Agent.EmbeddedIndex`.
 - `ServerHeadlessApp.cpp` вызывает его для каждого headless embedded client после копирования app settings в принадлежащий client `GlobalSettings` и установки его `Agent.EmbeddedIndex`.
 
@@ -94,7 +95,7 @@ Standalone animation и particle viewers также создают `ClientEngine
 
 ## Какую точку входа проверять?
 
-- Client startup или host/runtime behavior: `ClientApp.cpp`, `ClientLib.cpp`, [Client Updater](../explanation/runtime/client-updater.md).
+- Client startup или host/runtime behavior: `ClientApp.cpp`, `ClientLib.cpp`, `ClientMainLoop.cpp`, [Client Updater](../explanation/runtime/client-updater.md).
 - Жизненный цикл сервера: `ServerApp.cpp` и серверные варианты, [Серверная среда выполнения](../explanation/runtime/server.md).
 - Resource generation: `BakerApp.cpp`, `BakerLib.cpp`, [Baking Pipeline](../explanation/content-pipeline/baking.md).
 - Script compilation: `ASCompilerApp.cpp` для AngelScript и `ManagedScriptBakerApp.cpp` для Managed C#; см. [Scripting](../explanation/scripting-runtime/), [Managed C# scripting](../how-to/scripting/managed-csharp.md) и [Generated API and Metadata](metadata/index.md).

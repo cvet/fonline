@@ -94,7 +94,7 @@ public:
     void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
     void AttachToCritter(ptr<Critter> cr);
-    void DetachFromCritter();
+    void DetachFromCritter(bool publish = true);
     void MoveAttachedCritters();
     void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);

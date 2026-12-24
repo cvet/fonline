@@ -54,6 +54,8 @@ Keep long protocol and host-runtime details here; keep server lifecycle and mana
 
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Client/ClientMainLoop.h`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientRuntimeApi.h`
 - `Source/Client/ClientRuntimeApi.cpp`
 - `Source/Client/Updater.h`
@@ -130,7 +132,7 @@ Before opening the new run's log, the host renames the existing `<client>.log` t
     └─► returns ClientRuntimeResult (Shutdown / ReloadRequested / FatalError)
 
 No sibling DLL / LoadModule fails, or ForceEmbeddedRuntime is set:    ─── embedded fallback
-    Embedded client runs the same RunClientRuntime in the host module. After it
+    RunEmbeddedClient runs the same frame (ClientFrame) in the host module. After it
     signals ReloadRequested, the host tears down its own Application instance and goes
     to the restart step below.
 
@@ -195,7 +197,7 @@ load/accept/enter handoff to the file, and once the DLL's `InitApp` runs, its `W
 shared file too.
 
 After a successful Case 1 binary update + restart request, the embedded host's `Application` instance
-is destroyed (`App.reset()` in `RunClientRuntime`) before the host loads the freshly
+is destroyed (`ResetApp()` in `RunEmbeddedClient`) before the host loads the freshly
 downloaded DLL. This keeps a single SDL window alive at any one time — the host's window
 disappears, then the DLL's `InitApp` creates a fresh one. Without this teardown the two
 modules' independent `unique_ptr<Application> App` statics would briefly co-exist.
@@ -595,7 +597,7 @@ copy under the same release identity.
     │
     └── If LoadModule failed (CASE 1: no DLL yet, packaged install):
           if !CanFallbackToEmbeddedClient(requested): return false
-          RunEmbeddedClient(argc, argv, *)               # host-module RunClientRuntime
+          RunEmbeddedClient(argc, argv)                  # the same run in the host module
           (same single-Updater flow as the DLL; host module's App.reset() runs after
            ReloadRequested before the host promotes the runtime and exits)
           if ResultKind == ReloadRequested → promote staged runtime, then exit

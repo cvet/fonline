@@ -879,6 +879,8 @@ TEST_CASE("CommonCppApiTests")
     {
         string health {server->GetHealthInfo()};
         CHECK(health.find("Server uptime") != string::npos);
+        CHECK(health.find("Worker pool overdue jobs") != string::npos);
+        CHECK(health.find("Worker pool longest overdue") != string::npos);
     }
 }
 

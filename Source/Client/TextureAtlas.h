@@ -16,6 +16,7 @@ enum class AtlasType : uint8_t
     IfaceSprites,
     MapSprites,
     MeshTextures,
+    ParticleTextures,
     OneImage,
 };
 

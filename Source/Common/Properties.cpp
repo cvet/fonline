@@ -1795,8 +1795,22 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
     }
 }
 
-void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data)
+void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
+    auto run_callback {[report_callback_errors](auto&& callback) {
+        if (!report_callback_errors) {
+            callback();
+            return;
+        }
+
+        try {
+            callback();
+        }
+        catch (const std::exception& ex) {
+            exceptions::report_and_continue(ex);
+        }
+    }};
+
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
@@ -1805,13 +1819,13 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
         FO_VERIFY_AND_THROW(!prop->_setters.empty(), "Virtual property has no setter while applying raw property data", prop->GetName(), prop_data.GetSize());
 
         for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
+            run_callback([&] { setter(_entity, prop, prop_data); });
         }
     }
     else {
         if (!prop->_setters.empty() && _entity) {
             for (const auto& setter : prop->_setters) {
-                setter(_entity, prop, prop_data);
+                run_callback([&] { setter(_entity, prop, prop_data); });
             }
 
             // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
@@ -1822,7 +1836,7 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
 
         if (_entity) {
             for (const auto& setter : prop->_postSetters) {
-                setter(_entity, prop);
+                run_callback([&] { setter(_entity, prop); });
             }
         }
     }

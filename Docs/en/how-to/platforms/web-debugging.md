@@ -97,10 +97,10 @@ The current Web link contract includes:
 - target tuple `Web-wasm`, browser OS, wasm architecture, and `.js` executable suffix;
 - 16 MiB stack, 256 MiB initial memory, 4 GiB maximum, growth enabled, and LZ4 resource support;
 - WebGL minimum and maximum version 2, OpenGL ES mode, no Vulkan, no SDL_GPU, and no linked SDL library (`-sUSE_SDL=0`);
-- no minimum browser version of its own: the output requires the browsers that the SDK names as its minimum (Chrome 93, Firefox 92 and Safari 15.4 with Emscripten `7.0.1`), and a project that promises other browsers owns that setting;
+- no minimum browser version of its own: the output requires the browsers that the SDK names as its minimum for the features the link enables, and a project that promises other browsers owns that setting. With Emscripten `7.0.1` and native exceptions these are Chrome 95, Firefox 100 and Safari 15.4;
 - forced filesystem and IDBFS support, disabled dynamic execution, strict JavaScript checks, and strict undefined-symbol/unimplemented-syscall behavior for the shipping client;
 - exported `_main`, `_malloc`, `_free` and the runtime methods required by the stock shell and resource loader;
-- WebAssembly exception catching and abort-on-wasm-exception behavior.
+- native WebAssembly exceptions (`-fwasm-exceptions`) in every compile and link. A C++ `try` costs nothing until something throws, while the JavaScript exception model routes each call that may throw through a JavaScript trampoline. A library built with the JavaScript model cannot be linked in.
 
 The wasm unit-test target alone relaxes undefined-symbol and unimplemented-syscall checks because linked server/database code references unavailable POSIX operations that runnable tests do not call. Never generalize that exception to a shipping client.
 
@@ -201,9 +201,9 @@ The stock shell reports WebGL context loss and requires a reload. The Engine doe
 
 ### Main loop, audio, and input
 
-The Web main loop is installed through `emscripten_set_main_loop_arg(..., 0, 1)`. Browser scheduling, throttling in background tabs, visibility changes, and user-gesture rules remain browser behavior. The exported runtime includes Emscripten's audio-context resume helper, but a project must still prove first-use audio activation, mute/unmute, interruption, resume, and device changes through real interaction.
+`WebRelated::StartMainLoop()` installs the frame entry through `emscripten_set_main_loop(..., 0, 0)` and returns; the application then returns from `main` without teardown, and everything a frame needs lives in the application data. The entry is `noexcept` by type. Every application, the client included, is created in `main` and starts the loop from there: the `preRun` hook described under [Persistent data](#persistent-data) has loaded the browser files by then. Do not simulate an endless loop: Emscripten does that by throwing a JavaScript exception, and native exceptions run destructors and `noexcept` checks for it like for any other. Browser scheduling, throttling in background tabs, visibility changes, and user-gesture rules remain browser behavior. The exported runtime includes Emscripten's audio-context resume helper, but a project must still prove first-use audio activation, mute/unmute, interruption, resume, and device changes through real interaction.
 
-An explicit in-game quit is finalized on the next browser frame. The Web client calls `ClientEngine::Shutdown()` (including script `Game.OnFinish` subscribers) and then cancels the Emscripten main loop through `WebRelated::StopMainLoop()`. Because `emscripten_set_main_loop_arg(..., simulate_infinite_loop=1)` does not return, `RunClientRuntime()` does not reach its ordinary post-loop cleanup, result reporting, or `ApplicationShutdownHook()` on this path. Closing or terminating the browser tab remains best-effort and must use project-owned page lifecycle hooks when persistence or telemetry requires it.
+An explicit in-game quit is finalized on the next browser frame. `Application` cancels the Emscripten main loop through `WebRelated::StopMainLoop()` and then calls the finish function of the client, which runs `ClientEngine::Shutdown()` (including script `Game.OnFinish` subscribers). The Web client has no post-loop stage: result reporting and `ApplicationShutdownHook()` of `RunEmbeddedClient()` do not run on this path. Closing or terminating the browser tab remains best-effort and must use project-owned page lifecycle hooks when persistence or telemetry requires it.
 
 Canvas copy events use the Engine clipboard. The runtime requests clipboard-read permission on the first pointer interaction when APIs exist and intercepts non-repeated `Ctrl+V`; it falls back to the Engine clipboard when navigator access fails. Clipboard APIs depend on secure contexts, permissions, focus, and user gestures, and several failures are intentionally swallowed. Test paste/copy visibly instead of treating absence of an exception as success.
 
@@ -232,8 +232,10 @@ was supplied. The working directory stays `/`; packaged resources keep their
 existing paths. Explicit roots outside the mount require project-owned storage.
 Node-based wasm tests retain their existing filesystem and arguments.
 
-The later `WebRelated::InitializePersistentData` call recognizes the initialized
-mount instead of mounting twice. Its fallback remains for nonstandard integrations.
+The later `WebRelated::InitializePersistentData` call of the main loop recognizes the
+initialized mount instead of mounting twice. Its fallback remains for nonstandard
+integrations, but it runs after the settings have been read, so such an integration
+has to load the browser files before `main` itself.
 Modified files schedule asynchronous write-back at close; node creation and
 directory changes also use Emscripten's IDBFS queue. Changes queued during an active
 synchronization schedule another pass. Hydration and explicit flush errors abort the runtime. A changed configuration resource triggers an explicit flush and the main loop waits for it before applying the resource profile.
@@ -241,6 +243,8 @@ synchronization schedule another pass. Hydration and explicit flush errors abort
 Automatic write-back is not a synchronous durability acknowledgement. Closing the page before the queued operation completes can still lose the latest changes. The project must define what data belongs there, quota/eviction behavior, private/incognito behavior, schema/version migration, corruption recovery, user data deletion, and multi-tab conflict policy. Test cold reload and browser restart using the exact production origin; storage is origin-scoped. See the [Emscripten IDBFS contract](https://emscripten.org/docs/api_reference/Filesystem-API.html#idbfs).
 
 ### Logs and fatal errors
+
+`exit_app()` ends a Node run with its exit code. In a page it marks the runtime as finished, so no further call enters the module, and stops the current frame with a WebAssembly trap; the stock shell recognizes that trap through `window.foClientExited` and keeps the error the client has already shown. The C++ library `exit` is not used on Web because it leaves through a JavaScript exception.
 
 File logging and asynchronous file-log writing are disabled on Web. The primary reusable evidence is the browser console plus the stock in-page panel. Capture console entries, JavaScript errors, unhandled rejections, page crashes, network traces, server logs, and exact artifact revisions. A copied error panel is useful but does not replace the earlier console/network timeline.
 

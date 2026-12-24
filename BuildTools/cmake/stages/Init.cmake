@@ -759,7 +759,7 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Emscripten")
 		$<${expr_WebDebugInfo}:-g3>
 		$<${expr_WebFullOptimization}:-O3>
 		$<${expr_WebFullOptimization}:-flto>
-		-sDISABLE_EXCEPTION_CATCHING=0
+		-fwasm-exceptions
 		-sSTRICT=0)
 	AddLinkOptionsList(
 		$<${expr_WebDebugInfo}:-g3>
@@ -772,7 +772,6 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Emscripten")
 		-sSTACK_SIZE=16777216
 		-sINITIAL_MEMORY=268435456
 		-sMAXIMUM_MEMORY=4294967296
-		-sABORT_ON_WASM_EXCEPTIONS=1
 		-sERROR_ON_UNDEFINED_SYMBOLS=1
 		-sALLOW_MEMORY_GROWTH=1
 		-sLZ4=1
@@ -783,7 +782,7 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Emscripten")
 		-sDYNAMIC_EXECUTION=0
 		-sEXIT_RUNTIME=0
 		-sEXPORTED_RUNTIME_METHODS=${webRuntimeMethods}
-		-sDISABLE_EXCEPTION_CATCHING=0
+		-fwasm-exceptions
 		-sALLOW_TABLE_GROWTH=1
 		-sSTRICT=0
 		-sSTRICT_JS=1

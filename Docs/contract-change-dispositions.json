@@ -22428,6 +22428,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.246-dev, Added and Migration.",
       "compatibility": "The addition enters the generated compatibility version, so clients, servers and resources must come from one build. Script signatures, network messages, saved data and package formats keep their meaning.",
       "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.ee25280c4e21eff4",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "The reviewed native inventory adds Render.ModelQuality to select fixed or adaptive character detail and Render.ModelDisableShadows to turn off projected model shadows for debugging.",
+      "migration": "Initialize both settings in the main profile. Use 0 for fixed quality and False for shadows to keep the previous rendering. See Docs/en/how-to/content/model-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The native-codegen inventory and generated metadata change. Regenerate project bindings, rebuild tools and runtime roles together and rebake profiles.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1f3cbdb15f8f1ab9",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "classification": "breaking",
+      "rationale": "Advance the runtime compatibility marker from 0.0.100 to 0.0.101. Meshes with simplified topology carry two optional index streams under flag 1 of LFMODMSH schema 1.",
+      "migration": "Rebuild the client, server and tools at the same revision. Force a new bake of meshes and metadata. Replace the client resources and runtime binaries together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.248-dev, Added and Migration.",
+      "compatibility": "The new reader accepts the original flag 0 layout. Old readers reject flag 1. Save files and network message layouts are unchanged relative to 2026.1.247-dev.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.976a81d3ccee308e",
+      "baseline_contract_sha256": "9dffdc519b1ccd4d950e175f57a6c1aae8bbc9b151baa8cf09d61e35c4f50a6f",
+      "current_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive ManagedScript.InterpreterOnly setting, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the setting is off by default and every existing configuration keeps its execution mode.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.259-dev, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.32dbe46dd7785045",
+      "baseline_contract_sha256": "8069ac281efff8c7821d5fc996af0f98430c626a2a2f16bbdc0caa36a8bc9447",
+      "current_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive client script methods Game.GetFrameRateCap and Game.SetFrameRateCap, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: the methods are new and an application that does not call them keeps its configured frame rate cap.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.249-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.modified.ec378e3d1743a57c",
+      "baseline_contract_sha256": "f70a29bbc2ebe9ece73d1d473ca56db7e820e22a07969e3305d7517bd7ced06e",
+      "current_contract_sha256": "9f1fbdc02bb3173e2c109ba41c00d902689767596a5ef27a443446b1e7d8ebd8",
+      "classification": "breaking",
+      "rationale": "The standalone client calls ClientStartupSettingsHook from the shared Source/Client/ClientMainLoop.cpp instead of a copy in ClientApp.cpp and another in ClientLib.cpp. Only the documented call sites move; the signature, the arguments and the moment of the call stay.",
+      "migration": "Not required: a project hook keeps its declaration and definition and still receives client index 1 and embedded false right before the client is created.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.261-dev, Changed.",
+      "compatibility": "No signature, compatibility hash, script, save, network or package format changes; strict native-extension model consumers adopt the regenerated call sites.",
+      "owner": "Engine native extension and client runtime maintainers"
     }
   ]
 }

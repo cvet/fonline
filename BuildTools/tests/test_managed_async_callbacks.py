@@ -563,7 +563,11 @@ internal static class Program
 
 namespace FOnline
 {
-    public class Entity { }
+    public class Entity
+    {
+        internal IntPtr EntityPtr => IntPtr.Zero;
+        internal bool IsWrapperOf(IntPtr entityPtr) => entityPtr == IntPtr.Zero;
+    }
     public readonly struct timespan
     {
         public readonly long value;

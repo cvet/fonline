@@ -5,7 +5,7 @@ locale: ru
 document_id: engine-architecture
 permalink: /Docs/ru/explanation/architecture/
 ---
-<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"ed29a41d3c3a6b2ccfa73bd8a892142f2657683129e26e7b2d7137403110ad61"} -->
+<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"5e36ad7340f58325d63cf7ea69a032b19aef4ba0fefc8eca5951f27e011e21e5"} -->
 # Архитектура движка
 
 Этот документ содержит основанную на исходном коде карту слоёв FOnline. Используйте её, чтобы определить владельца поведения перед переходом к документации конкретной подсистемы.
@@ -62,7 +62,7 @@ FOnline состоит из переиспользуемого движка, в�
 
 `Source/Applications/` является практическим каталогом точек входа. Он содержит обёртки приложений:
 
-- `ClientApp.cpp` и `ClientLib.cpp` для client host/runtime flows.
+- `ClientApp.cpp` и `ClientLib.cpp` для client host/runtime flows; обе точки входа выполняют кадр из `Source/Client/ClientMainLoop.cpp`.
 - `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp` и `ServerServiceApp.cpp` для вариантов server.
 - `MapperApp.cpp` для центрального интерактивного инструмента редактирования.
 - `BakerApp.cpp` и `ASCompilerApp.cpp` для поддержки generation/build.

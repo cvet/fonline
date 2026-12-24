@@ -26,7 +26,7 @@ def published_runtime_files(target: str) -> tuple[str, ...]:
         if target == "linux":
             archives.append("System.Security.Cryptography.Native.OpenSsl")
         if target == "browser":
-            archives.extend(("mono-ee-interp", "mono-icall-table", "mono-wasm-eh-js", "mono-wasm-simd"))
+            archives.extend(("mono-ee-interp", "mono-icall-table", "mono-wasm-simd"))
     prefix, suffix = ("", ".lib") if target == "windows" else ("lib", ".a")
     files = sorted(headers) + [f"lib/{prefix}{name}{suffix}" for name in archives]
     files.extend(("lib/netcoreapp/System.Private.CoreLib.dll", "lib/netcoreapp/System.Runtime.dll"))

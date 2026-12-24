@@ -660,10 +660,12 @@ void CritterHexView::Process()
     }
 
 #if FO_ENABLE_3D
-    // A seat holds only an attached rider
+    // A seat holds only an attached rider, except that a master fading out of the map takes its riders along
     if (_mountMaster && GetAttachMaster() != _mountMaster) {
         if (auto master {_map->GetCritter(_mountMaster)}) {
-            master->UnmountCritter(this);
+            if (!master->IsFinishing() || IsMoving()) {
+                master->UnmountCritter(this);
+            }
         }
         else {
             _mountMaster = {};

@@ -340,7 +340,8 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Render {make_ptr(this)},
     Input {make_ptr(this)},
     Audio {make_ptr(this)},
-    _ctx {safe_alloc::make_unique<Context>()}
+    _ctx {safe_alloc::make_unique<Context>()},
+    _frameBalancer {!FO_IOS && !FO_WEB && !FO_ANDROID && !Settings.Render.VSync, Settings.Render.Sleep, Settings.Render.FixedFPS}
 {
     FO_TRACE_ZONE(App);
 
@@ -354,8 +355,9 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "dummy");
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 
-        AppRender::MAX_ATLAS_WIDTH = 2048;
-        AppRender::MAX_ATLAS_HEIGHT = 2048;
+        // The limit an ordinary device has: under a smaller one content that needs a larger texture fails on every frame
+        AppRender::MAX_ATLAS_WIDTH = 4096;
+        AppRender::MAX_ATLAS_HEIGHT = 4096;
     }
 
     if constexpr (FO_ANDROID) {
@@ -746,14 +748,25 @@ void Application::LoadImGuiEffect(const FileSystem& resources)
     }
 }
 
-#if FO_IOS
-void Application::SetMainLoopCallback(void (*callback)(void*))
+auto Application::GetChildWindow(size_t index) noexcept -> nptr<AppWindow>
 {
-    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
-    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
-    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, callback, nullptr);
+    if (index < _childWindows.size()) {
+        return _childWindows[index];
+    }
+
+    return nullptr;
 }
-#endif
+
+auto Application::FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
+{
+    for (unique_ptr<AppWindow>& child : _childWindows) {
+        if (window == child.get()) {
+            return child;
+        }
+    }
+
+    return nullptr;
+}
 
 auto Application::CreateChildWindow(isize32 size, string_view title) -> ptr<AppWindow>
 {
@@ -2355,12 +2368,136 @@ void Application::EndFrame()
 #endif
 }
 
+auto Application::GetFrameRateCap() const -> int32_t
+{
+    if (_frameBalancer.IsEnabled()) {
+        return _frameBalancer.GetFixedFps();
+    }
+    if (_ctx->ActiveRendererType == RenderType::Null || !MainWindow._windowHandle) {
+        return 0;
+    }
+
+    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
+    SDL_DisplayID display_id {SDL_GetDisplayForWindow(sdl_window.get())};
+    auto display_mode {(display_id != 0 ? SDL_GetCurrentDisplayMode(display_id) : nullptr)};
+    return display_mode ? iround<int32_t>(display_mode->refresh_rate) : 0;
+}
+
+auto Application::RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept) -> bool
+{
+#if FO_IOS
+    auto sdl_window {MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+    FO_VERIFY_AND_THROW(sdl_window, "Window handle does not reference a valid SDL window");
+
+    _mainLoopFrame = frame;
+    _mainLoopFinish = finish;
+    SDL_SetiOSAnimationCallback(sdl_window.get(), 1, RunIosFrame, this);
+
+    return false;
+
+#elif FO_WEB
+    _mainLoopFrame = frame;
+    _mainLoopFinish = finish;
+    WebRelated::InitializePersistentData();
+    WebRelated::StartMainLoop(RunWebFrame);
+
+    return false;
+
+#else
+    try {
+        while (!IsQuitRequested()) {
+            _frameBalancer.StartLoop();
+            BeginFrame();
+            frame();
+            EndFrame();
+            _frameBalancer.EndLoop();
+        }
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
+    if (finish != nullptr) {
+        finish();
+    }
+
+    return true;
+#endif
+}
+
+#if FO_IOS
+void Application::RunIosFrame(void* userdata) noexcept
+{
+    try {
+        auto app {cast_from_void<Application*>(userdata)};
+
+        if (app->IsQuitRequested()) {
+            auto sdl_window {app->MainWindow._windowHandle.reinterpret_as<SDL_Window>()};
+            SDL_SetiOSAnimationCallback(sdl_window.get(), 1, nullptr, nullptr);
+
+            if (app->_mainLoopFinish != nullptr) {
+                app->_mainLoopFinish();
+            }
+
+            return;
+        }
+
+        app->BeginFrame();
+        app->_mainLoopFrame();
+        app->EndFrame();
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+}
+
+#elif FO_WEB
+void Application::RunWebFrame() noexcept
+{
+    // The page skips frames while its persistent data is being loaded or saved
+    if (!WebRelated::IsPersistentDataReady()) {
+        return;
+    }
+
+    try {
+        auto app {GetApp()};
+
+        if (app->IsQuitRequested()) {
+            WebRelated::StopMainLoop();
+
+            if (app->_mainLoopFinish != nullptr) {
+                app->_mainLoopFinish();
+            }
+
+            return;
+        }
+
+        app->BeginFrame();
+        app->_mainLoopFrame();
+        app->EndFrame();
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+}
+#endif
+
 auto Application::IsHeadless() const noexcept -> bool
 {
     return false;
 }
 
-auto Application::IsQuitRequested() const -> bool
+auto Application::IsQuitRequested() const noexcept -> bool
 {
     return _quit || IsQuitSignalReceived();
 }

@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-23
+## Current - 2026-12-24
 
 ### Added
 
@@ -50,6 +50,232 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A `Debug` or sanitizer build may stop on a lock order that production tolerates. Choose one order and declare it with `FO_TSA_ACQUIRED_BEFORE`.
 - Pass the project native directories to the new audit: `native_safety_audit.py lock-annotations --scope <dir>`. Replace `std::` mutexes with the `fo::` ones and annotate the state they guard.
 - No script signature, save, network or package format changed.
+
+## 2026.1.262-dev - 2026-12-24
+
+### Changed
+
+- `format-content` needs about a quarter of the former processor time for prototypes that are already formatted. A file whose text does not change is no longer parsed twice more to compare its meaning, and the configuration reader in `BuildTools/fo_formats.py` walks a line character by character only when the line holds a `#`. Every tool that reads configuration files through that reader gets faster too.
+
+### Migration
+
+- No project migration is required. The formatting result, the meaning check of a rewritten file and the exit codes stay the same.
+
+## 2026.1.261-dev - 2026-12-23
+
+### Changed
+
+- `Application` begins and ends every frame itself. `RunMainLoop(frame)` calls the frame function between the two, directly and without wrappers. The function must be `noexcept`, which the compiler checks, also in `WebRelated::StartMainLoop()`. A failed begin or end of a frame now ends the process in Mapper and the viewers too; they used to report it and go on.
+- After a quit request `Application` stops the loop on iOS and Web too, and `RunMainLoop(frame, finish)` calls the optional `finish` once on every platform. Only the Web client used to stop its loop and clean up; now the iOS client cleans up as well, and Mapper and the viewers stop their frames.
+- The server window and the headless server with embedded clients run through `RunMainLoop(frame)` too, so `Render.FixedFPS`, `Render.Sleep` and `Game.SetFrameRateCap(fps)` pace them. Both loops used to run without any pacing of their own.
+- The Web client creates its application in `main`, like every other Web application, and no longer waits for the persistent data in a startup frame of its own. The `preRun` hook that every Web target links loads that data before `main`. See [Web debugging](../how-to/platforms/web-debugging.md#persistent-data).
+- The embedded client and the loadable client runtime library share one frame and one cleanup, `ClientFrame()` and `CleanupClient()` in `Source/Client/ClientMainLoop.cpp`, instead of keeping a copy each. An exception of a client that shuts down no longer ends the process of the library runtime. The update messages of both now start with `Client runtime:` in the log, instead of `Client runtime embedded:` and `Client runtime DLL:`.
+
+### Removed
+
+- Public `Application::BeginFrame()` and `Application::EndFrame()`. They are private now.
+- `ClientRuntimeHostResult::LoadedBuildHash`, which nothing read.
+
+### Migration
+
+- Only native code with its own main loop or frame function changes; look for `BeginFrame(`, `EndFrame(`, `RunMainLoop(` and `StartMainLoop(`. The compiler reports every affected use: a call of a private member, or a frame function that cannot be converted to `void (*)() noexcept`. Declare the frame function `noexcept`, handle its exceptions inside and remove its `BeginFrame()`/`EndFrame()` calls. A loop of its own becomes a frame function for `GetApp()->RunMainLoop(frame)`. Cleanup that has to follow a quit on iOS and Web goes into the second argument, which is `noexcept` too.
+- A project that relied on an unpaced server window or headless server with embedded clients sets `Render.FixedFPS = 0`, `Render.VSync = False` and `Render.Sleep = -1` for it. A tool that searches the client log for the update messages looks for the new prefix.
+- A page that does not link `BuildTools/web/persistent-data.js` through `SetupApplicationTarget` loads the browser files before `main` itself.
+- Rebuild the native targets. No script signature, setting, save, network, client runtime ABI or package format changed.
+
+## 2026.1.260-dev - 2026-12-23
+
+### Fixed
+
+- The comment above `WebExitImpl` is one line, so the native comment check accepts it next to the formatter marker. The blank line that separated them did not reach `2026.1.259-dev`, and the check still counted three lines.
+
+### Migration
+
+- No project migration is required. Only a comment changes.
+
+## 2026.1.259-dev - 2026-12-23
+
+### Added
+
+- `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
+
+### Changed
+
+- The Web target builds and links with native WebAssembly exceptions instead of the JavaScript exception model. Native code and calls between C# and the Engine no longer pass through JavaScript trampolines, and the client module is smaller. The browser minimum becomes Chrome 95, Firefox 100 and Safari 15.4.
+- `WebRelated::StartMainLoop()` returns to its caller, and `exit_app()` stops a page with a WebAssembly trap. Neither leaves native code through a JavaScript exception anymore. See [Main loop, audio, and input](../how-to/platforms/web-debugging.md#main-loop-audio-and-input).
+- Repeated access to an entity from client scripts reuses a cached wrapper, component access no longer creates its wrapper through reflection, and entity `==` compares pointers in place. This matters most where scripts are interpreted.
+- Client and mapper scripts read a virtual property of a scalar, `hstring` or value type by calling its registered getter directly, without two crossings into native code. An exception of the getter reaches the reading script unchanged. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- A list of one concrete entity, prototype or fixed type crosses between native code and scripts as one block of pointers, and a collection returned by an Engine method is no longer copied item by item a second time.
+- An Engine method that takes up to two strings or returns one no longer boxes its other arguments, and reading an empty list or dictionary property no longer calls back into scripts to create it.
+- Reading a property that is a list of `string` or `any`, or a dictionary of fixed-size values or lists, enters scripts once instead of once per key and element. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
+- `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
+- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
+- The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
+- The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
+- The agent instructions in `AGENTS.md` name the signatures they forbid: `Co-Authored-By` trailers and tool attribution such as "Generated with ..." stay out of commit messages, pull request descriptions and tags, whatever the tool or harness adds by default.
+
+### Fixed
+
+- C# scripts can read and write a property of type `any[]`. Its elements were treated as plain strings, so a read failed and a write stored damaged text.
+- The process termination test compiles again. It checks the ordinary exit through the Android branch, because the Web client no longer exits through the C library.
+- The formatter marker of `WebExitImpl` stands apart from the comment above it. Together they made a three-line comment, which the native comment check rejects.
+- UndefinedBehaviorSanitizer builds leave out the two tests that take every descriptor from the process. The sanitizer opens a pipe to check a pointer, so it ended the whole test run there.
+- MemorySanitizer builds leave out the test that renews the certificate of a running listener. LibreSSL takes random bytes from libc and hashes in assembler, so the sanitizer reported its buffers as uninitialized.
+- The oversized request test in `test_agent_protocol.py` sends the shortest rejected line. A longer one left unread bytes in the socket, so the close could break the send, and the test failed now and then on a loaded machine.
+
+### Migration
+
+Rebuild matching native components and rebake every managed role with ABI generator identity `10`; scripts need no changes.
+
+Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
+
+## 2026.1.258-dev - 2026-12-23
+
+### Fixed
+
+- The managed callback, dynamic assembly and stack trace tests build again: their `Entity` stand-in has the wrapper members that `Native.cs` calls.
+- The source formatter leaves the JavaScript of `WebExitImpl` alone. It used to split `===` there, which would have broken the Web build after a format run.
+- The contract change ledger explains the API inventory change made by `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)`.
+
+### Migration
+
+- No project migration is required. Only tests, a formatter marker and contract records change.
+
+## 2026.1.257-dev - 2026-12-23
+
+### Changed
+
+- The WebSocket listener accepts only the RFC 6455 handshake (`Sec-WebSocket-Version: 13`) and answers any other version with `426 Upgrade Required`. An HTTP request body is refused with `413` before it is read. See [Output pacing and listener recovery](../explanation/authority-and-networking/index.md#output-pacing-and-listener-recovery).
+- The vendored websocketpp lists its local changes in `FONLINE_PRUNED_FILES.md` and marks them in the sources. Its version stays 0.8.2: the `0.9.0` section of its changelog described the local Asio port, not an upstream release.
+
+### Fixed
+
+- A WebSocket client that stops reading no longer makes the server take, seal and queue everything prepared for it, and its pings no longer queue a reply each. The next batch is taken after the previous one is written, as on TCP.
+- Concurrent dispatches of one WebSocket connection can no longer reorder its sealed data.
+- A certificate or key that fails to load no longer stops the secure WebSocket listener until a restart: new connections keep the last pair that loaded, and a renewed pair is picked up without a restart.
+- An accept error, such as running out of descriptors, no longer stops the TCP listener until a restart. The WebSocket listener waits 500 ms before the next attempt instead of retrying in a busy loop.
+
+### Migration
+
+No project change is needed: the Engine clients and current browsers already send version 13. Rebuild the server. A custom WebSocket client that speaks an older draft must move to RFC 6455.
+
+## 2026.1.256-dev - 2026-12-23
+
+### Changed
+
+- `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
+- `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
+- The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.
+- `Game.GetFrameRateCap()` returns the refresh rate of the display where the display paces the frames: in iOS, Android and Web builds, and elsewhere while `Render.VSync` is on. It used to return the configured number, which had no effect there. Browsers do not report the rate, so Web builds return zero.
+
+### Removed
+
+- `Application::SetMainLoopCallback`. `RunMainLoop` registers the iOS animation callback itself.
+
+### Migration
+
+- An application with its own main loop calls `GetApp()->RunMainLoop(frame)` instead of keeping a `FrameBalancer` or calling `SetMainLoopCallback`, and returns from `main` when the call returns `false`. The frame function takes no parameters there and in `WebRelated::StartMainLoop`, which no longer accepts a data pointer. A project that saves the result of `Game.GetFrameRateCap()` as the choice of the player saves it only where the cap can be changed: in desktop builds without `Render.VSync`. Other projects need no migration. No script signature, save, network or package format changed.
+
+## 2026.1.254-dev - 2026-12-23
+
+### Added
+
+- The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.
+
+### Migration
+
+- No project migration is required. A reader of the health file must skip lines it does not know. No script signature, save, network or package format changed.
+
+## 2026.1.253-dev - 2026-12-23
+
+### Fixed
+
+- The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.
+
+### Added
+
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `report_callback_errors` flag, `false` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both values.
+
+### Migration
+
+- No project migration is required. Script assignments still receive the exception of their own callbacks. No script signature, save, network or package format changed.
+
+## 2026.1.252-dev - 2026-12-23
+
+### Fixed
+
+- The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
+- Data that arrived together with a closure or a socket error is delivered before the connection reports it.
+
+### Migration
+
+- No project migration is required. No script signature, save, network or package format changed.
+
+## 2026.1.251-dev - 2026-12-22
+
+### Fixed
+
+- `MapManager::Transfer` to another map or off the map announces travelling riders as detached only after their master has left the view. Riders used to be announced first, so every viewer dismounted them from a master that was still standing on the hex, and the rider was drawn on foot while the scene faded out.
+- `CritterHexView` keeps a rider in the seat of a master that is fading out of the map, unless the rider moves.
+
+### Added
+
+- `Critter::DetachFromCritter(publish)` can leave the announcement to its caller. `RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached` checks the order on the rider's client and on an observer.
+
+### Migration
+
+- No project migration is required. A transfer inside one map keeps its order. No script signature, save, network or package format changed.
+
+## 2026.1.250-dev - 2026-12-22
+
+### Fixed
+
+- Managed scripts of a 32-bit process accept native objects above 2 GB. A generated wrapper converted the 64-bit handle slot with a checked cast to the signed `IntPtr`, so an entity or a native reference allocated in the upper half of a large-address-aware x86 process failed with `OverflowException` in event adapters, script callbacks, method arguments and return values. Generated code now goes through `Native.ReadHandleSlot` and `Native.MakeHandleSlot`, which keep the address bits unsigned. The packed frame layout is the same on every pointer width.
+
+### Migration
+
+- Rebake Managed resources so that the generated API uses the new helpers. No script signature, save, network or package format changed.
+
+## 2026.1.249-dev - 2026-12-22
+
+### Added
+
+- `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
+- Script methods `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)` read and change the frame rate cap of the running desktop client or Mapper, so a project can offer the cap in its options without a restart. Zero removes the cap and a negative value is rejected. `Render.FixedFPS` stays the startup value.
+- `FrameBalancer::SetFixedFps` and `Application::GetFrameRateCap`/`SetFrameRateCap` carry the live cap in native code. A changed cap starts without the time debt of the previous one.
+
+### Changed
+
+- `WorkerPool` takes a due `Player` or `NotLoggedInPlayer` job ahead of older due world jobs, every other time. A woken player job becomes due at the moment of the wake, so in strict deadline order it waited behind every world job that was already late: on a busy server input could wait for more than a second while the workers were partly idle. The job after an overtaking one is always the oldest due job, so a flood of input cannot stop movement and time events.
+
+### Migration
+
+- No project migration is required. Jobs of one kind keep their order; code that relied on a player job running after older due jobs of another kind must synchronize through entity cover instead. No script signature, save, network or package format changed.
+- No project migration is required. An application with its own main loop passes `GetApp()->GetFrameRateCap()` to its balancer before each loop to follow the live cap. No save, network or package format changed.
+
+## 2026.1.248-dev - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
 
 ## 2026.1.247-dev - 2026-12-22
 

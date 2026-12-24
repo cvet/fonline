@@ -40,13 +40,6 @@ ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation>
     _matRot = glm::rotate(mat44 {1.0f}, _modelMngr->_settings->Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f});
     _worldMatrices.assign(_modelInfo->_poseJointRuntimeNames.size(), mat44 {1.0f});
 
-    for (auto& joint_mask : _animationBodyJointMasks) {
-        joint_mask.assign(_worldMatrices.size(), 0);
-    }
-    for (auto& joint_mask : _animationMovementJointMasks) {
-        joint_mask.assign(_worldMatrices.size(), 0);
-    }
-
     RequestRedraw();
     _lastDrawTime = GetTime();
     SetupFrame({4, 4}, {2, 2});
@@ -115,11 +108,7 @@ void ModelInstance::PrewarmParticles()
         return;
     }
 
-    auto has_particles {[](ptr<const ModelInstance> model, const auto& recurse) -> bool { //
-        return !model->_modelParticles.empty() || std::ranges::any_of(model->_children, [&recurse](const auto& child) { return recurse(child.as_ptr(), recurse); });
-    }};
-
-    if (!has_particles(this, has_particles)) {
+    if (!HasParticlesInTree()) {
         return;
     }
 
@@ -151,7 +140,12 @@ void ModelInstance::AddMoveOffset(ipos32 offset)
     vec3 diff {pos - pos_zero};
 
     _moveOffset += diff;
-    RequestRedraw();
+
+    // The map already moves the sprite, and its scheduler refreshes the pose. Only the fixed mode, which has no
+    // scheduler, and world-space particles, which must compensate for the motion, need a new image at every step
+    if (_modelMngr->_settings->Render.ModelQuality == MODEL_QUALITY_FIXED || HasParticlesInTree()) {
+        RequestRedraw();
+    }
 }
 
 void ModelInstance::SetAnimData(ModelAnimationData& data, bool clear)
@@ -778,6 +772,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
         // Turn off fast transition bones on other tracks
         if (!fast_transition_bones.empty()) {
             _bodyAnimController->ResetBonesTransition(new_track, fast_transition_bones);
+            _animationBodyJointMasks[numeric_cast<size_t>(_curTrack)].clear();
         }
 
         _bodyAnimController->ResetEvents();
@@ -809,6 +804,7 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
 
         _bodyAnimController->SetTrackEnable(new_track, true);
         _bodyAnimController->SetTrackAnimation(new_track, anim_index, nullptr);
+        _animationBodyJointMasks[numeric_cast<size_t>(new_track)].clear();
         _bodyAnimController->SetTrackLooping(new_track, looping);
         _bodyAnimController->SetTrackPosition(new_track, anim_start_time);
         _bodyAnimController->AddEventSpeed(new_track, 1.0f, {}, {});
@@ -1050,6 +1046,7 @@ void ModelInstance::RefreshMoveAnimation()
 
         _moveAnimController->SetTrackEnable(new_track, true);
         _moveAnimController->SetTrackAnimation(new_track, anim_index, &_modelMngr->_legBones);
+        _animationMovementJointMasks[numeric_cast<size_t>(new_track)].clear();
         _moveAnimController->SetTrackLooping(new_track, !frozen && !turning);
         _moveAnimController->SetTrackPosition(new_track, start_time);
 
@@ -1132,7 +1129,7 @@ auto ModelInstance::GetDrawSize() const -> isize32
 
 auto ModelInstance::GetShadowBlur() const noexcept -> float32_t
 {
-    if (_shadowDisabled || _modelInfo->_shadowDisabled) {
+    if (!IsSpriteShadowEnabled()) {
         return 0.0f;
     }
 
@@ -1153,7 +1150,7 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     ipos32 root_pos {_framePivot};
     mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
     vec3 ground_pos {_spriteBoundsPoseReady ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
-    bool include_shadow {!_shadowDisabled && !_modelInfo->_shadowDisabled};
+    bool include_shadow {IsSpriteShadowEnabled()};
     float32_t shadow_margin {GetModelShadowBlurMargin(GetShadowBlur())};
 
     if (include_shadow && (!std::isfinite(ground_pos.x) || !std::isfinite(ground_pos.y) || !std::isfinite(ground_pos.z))) {
@@ -1697,31 +1694,39 @@ auto ModelInstance::SetPreviewRider(hstring model_name, hstring seat_bone) -> np
 
 void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const
 {
+    if (!controller) {
+        return;
+    }
+
     for (size_t track_index {0}; track_index < track_inputs.size(); track_index++) {
-        vector<uint8_t>& joint_mask {joint_masks[track_index]};
-        FO_STRONG_ASSERT(joint_mask.size() == _modelInfo->_poseJointRuntimeNames.size(), "Animation runtime track mask does not match the canonical model pose", _modelInfo->_fileName, track_index, joint_mask.size(), _modelInfo->_poseJointRuntimeNames.size());
-        ModelAnimationRuntimePose::TrackInput& input {track_inputs[track_index]};
-        input.JointMask = joint_mask;
-
-        if (!controller) {
-            std::ranges::fill(joint_mask, uint8_t {});
-            continue;
-        }
-
         int32_t track {numeric_cast<int32_t>(track_index)};
         ModelAnimationController::TrackState state {controller->GetTrackState(track)};
-
-        for (size_t joint_index {0}; joint_index < joint_mask.size(); joint_index++) {
-            // Bindings use the runtime name; the model root can intentionally differ from its authored source name
-            joint_mask[joint_index] = controller->IsTrackBoneEnabled(track, _modelInfo->_poseJointRuntimeNames[joint_index]) ? 1 : 0;
-        }
-
+        ModelAnimationRuntimePose::TrackInput& input {track_inputs[track_index]};
         input.ClipIndex = state.ClipIndex;
         input.Enabled = active && state.Enabled;
         input.Reversed = state.Reversed;
         input.Position = state.Position.to_sec<float64_t>();
         input.Weight = state.Weight;
         input.Looping = state.Looping;
+
+        if (!input.Enabled || input.ClipIndex < 0 || input.Weight <= 0.0f) {
+            continue;
+        }
+
+        // Only a new track binding or fast-transition suppression changes membership. Use runtime names
+        // because the model root can differ from its authored source name
+        vector<uint8_t>& joint_mask {joint_masks[track_index]};
+
+        if (joint_mask.size() != _modelInfo->_poseJointRuntimeNames.size()) {
+            joint_mask.clear();
+            joint_mask.reserve(_modelInfo->_poseJointRuntimeNames.size());
+
+            for (hstring name : _modelInfo->_poseJointRuntimeNames) {
+                joint_mask.emplace_back(controller->IsTrackBoneEnabled(track, name) ? uint8_t {1} : uint8_t {});
+            }
+        }
+
+        input.JointMask = joint_mask;
     }
 }
 
@@ -1796,6 +1801,8 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
+    bool apply_links {_parent && !_linkJoints.empty()};
+
     if (_animationRuntimePose) {
         array<ModelAnimationRuntimePose::TrackInput, 2> body_tracks {};
         array<ModelAnimationRuntimePose::TrackInput, 2> movement_tracks {};
@@ -1813,14 +1820,20 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
             ApplyMountIk();
         }
 
-        SnapshotAnimationWorldMatrices();
+        if (!apply_links) {
+            SnapshotAnimationWorldMatrices();
+        }
+    }
+    else if (apply_links && !_modelInfo->_rotationBone && _modelInfo->_steerJoints.empty()) {
+        BuildModelRestWorldMatrices(_modelInfo->_restPoseJoints, _parentMatrix, _worldMatrices, _linkJoints, _parent->_worldMatrices);
+        apply_links = false;
     }
     else {
         BuildRestWorldMatrices();
     }
 
     // Update linked matrices
-    if (_parent && !_linkJoints.empty()) {
+    if (apply_links) {
         size_t link_index {0};
 
         for (size_t joint_index {0}; joint_index < _worldMatrices.size(); joint_index++) {
@@ -1948,6 +1961,16 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
             _animEventCallback(event.Name, event.Bone);
         }
     }
+}
+
+auto ModelInstance::IsSpriteShadowEnabled() const noexcept -> bool
+{
+    return !_shadowDisabled && !_modelInfo->_shadowDisabled && !_modelMngr->_settings->Render.ModelDisableShadows;
+}
+
+auto ModelInstance::HasParticlesInTree() const noexcept -> bool
+{
+    return !_modelParticles.empty() || std::ranges::any_of(_children, [](const auto& child) noexcept { return child->HasParticlesInTree(); });
 }
 
 void ModelInstance::InitializePendingParticles()
@@ -2233,11 +2256,36 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
         }
     }
 
-    // Try to encapsulate mesh instance to current combined mesh
+    // A cut has its own topology. Otherwise each level reuses the original material and binding palette
+    if (!two_sided && _spriteQuality == MODEL_SPRITE_LEVEL_DETAIL && !mesh_data->DetailIndices.empty()) {
+        source_vertices = &mesh_data->DetailVertices;
+        source_indices = &mesh_data->DetailIndices;
+    }
+    else if (!two_sided && _spriteQuality >= MODEL_SPRITE_LEVEL_MEDIUM) {
+        for (int32_t level {_spriteQuality}; level >= MODEL_SPRITE_LEVEL_MEDIUM; level--) {
+            const auto& indices {mesh_data->ReducedIndices[numeric_cast<size_t>(level - MODEL_SPRITE_LEVEL_MEDIUM)]};
+
+            if (!indices.empty()) {
+                source_indices = &indices;
+                break;
+            }
+        }
+    }
+
+    // A cut may have removed all triangles or changed the number of addressable vertices
+    if (source_indices->empty()) {
+        return;
+    }
+
+    auto resolved {ResolveSkinBindings(owner, mesh_instance)};
+    const_span<SkinBinding> bindings {resolved.data(), resolved.size()};
+
     for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
-        // Cuts can change the vertex count. Test the actual geometry before appending any indices
-        if (FitsCombinedMeshIndices(_combinedMeshes[i]->MeshBuf->Vertices3D.size(), source_vertices->size()) && CanBatchCombinedMesh(_combinedMeshes[i], mesh_instance)) {
-            BatchCombinedMesh(_combinedMeshes[i], owner, mesh_instance, *source_vertices, *source_indices, two_sided);
+        if (_combinedMeshes[i]->TwoSided != two_sided || !CanBatchCombinedMesh(_combinedMeshes[i], mesh_instance)) {
+            continue;
+        }
+
+        if (TryBatchCombinedMesh(_combinedMeshes[i], mesh_instance, bindings, *source_vertices, *source_indices, two_sided)) {
             return;
         }
     }
@@ -2247,55 +2295,115 @@ void ModelInstance::CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshIn
         _combinedMeshes.emplace_back(CreateCombinedMesh());
     }
 
-    BatchCombinedMesh(_combinedMeshes[_actualCombinedMeshesCount], owner, mesh_instance, *source_vertices, *source_indices, two_sided);
+    bool batched {TryBatchCombinedMesh(_combinedMeshes[_actualCombinedMeshesCount], mesh_instance, bindings, *source_vertices, *source_indices, two_sided)};
+    FO_VERIFY_AND_THROW(batched, "Mesh exceeds an empty draw batch", owner->_modelInfo->_fileName, mesh_data->Owner->Name);
     _actualCombinedMeshesCount++;
 }
 
 auto ModelInstance::CanBatchCombinedMesh(ptr<const CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance) const -> bool
 {
-    if (combined_mesh->EncapsulatedMeshCount == 0) {
-        return true;
-    }
     if (combined_mesh->DrawEffect != mesh_instance->CurEffect) {
         return false;
     }
 
     for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
-        if (combined_mesh->Textures[i] && mesh_instance->CurTexures[i] && combined_mesh->Textures[i]->MainTex != mesh_instance->CurTexures[i]->MainTex) {
+        auto current {combined_mesh->Textures[i]};
+        auto incoming {mesh_instance->CurTexures[i]};
+
+        if (!current && !incoming) {
+            continue;
+        }
+
+        if (!current || !incoming || current->MainTex != incoming->MainTex) {
             return false;
         }
 
         // Diffuse UVs are baked per vertex; auxiliary slots use one atlas rectangle per batch
-        if (i != 0 && combined_mesh->Textures[i] && mesh_instance->CurTexures[i] && combined_mesh->Textures[i]->AtlasOffsetData != mesh_instance->CurTexures[i]->AtlasOffsetData) {
+        if (i != 0 && current->AtlasOffsetData != incoming->AtlasOffsetData) {
             return false;
         }
     }
 
-    return combined_mesh->CurBoneMatrix + mesh_instance->Mesh->SkinBones.size() <= combined_mesh->SkinBindings.size();
+    return true;
 }
 
-void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided)
+auto ModelInstance::ResolveSkinBindings(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance) const -> small_vector<SkinBinding, MODEL_MAX_BONES>
 {
     FO_TRACE_ZONE(Model);
 
-    ptr<MeshData> mesh_data {mesh_instance->Mesh.get_no_const()};
-    auto& vertices {combined_mesh->MeshBuf->Vertices3D};
-    auto& indices {combined_mesh->MeshBuf->Indices};
-    auto vertices_old_size {vertices.size()};
-    bool replace_combined_mesh {combined_mesh->EncapsulatedMeshCount == 0};
-    vindex_t index_offset {replace_combined_mesh ? vindex_t {} : numeric_cast<vindex_t>(vertices_old_size)};
-    size_t first_skin_binding {replace_combined_mesh ? 0 : combined_mesh->CurBoneMatrix};
-
+    ptr<const MeshData> mesh_data {mesh_instance->Mesh};
     FO_VERIFY_AND_THROW(mesh_data->SkinBones.size() == mesh_data->SkinBoneOffsets.size(), "Mesh skin bones and offsets count mismatch", owner->_modelInfo->_fileName, mesh_data->Owner->Name, mesh_data->SkinBones.size(), mesh_data->SkinBoneOffsets.size());
-    FO_VERIFY_AND_THROW(first_skin_binding <= combined_mesh->SkinBindings.size() && mesh_data->SkinBones.size() <= combined_mesh->SkinBindings.size() - first_skin_binding, "Combined mesh skin bindings exceed capacity", owner->_modelInfo->_fileName, mesh_data->Owner->Name, first_skin_binding, mesh_data->SkinBones.size(), combined_mesh->SkinBindings.size());
+    FO_VERIFY_AND_THROW(mesh_data->SkinBones.size() <= MODEL_MAX_BONES, "Mesh skin bindings exceed capacity", owner->_modelInfo->_fileName, mesh_data->Owner->Name, mesh_data->SkinBones.size());
 
-    vector<SkinBinding> skin_bindings {};
-    skin_bindings.reserve(mesh_data->SkinBones.size());
+    small_vector<SkinBinding, MODEL_MAX_BONES> skin_bindings {};
 
     for (size_t i {0}; i < mesh_data->SkinBones.size(); i++) {
         auto source_bone {mesh_data->SkinBones[i]};
         FO_VERIFY_AND_THROW(source_bone, "Mesh skin binding has no source bone", owner->_modelInfo->_fileName, mesh_data->Owner->Name, i);
-        skin_bindings.emplace_back(SkinBinding {owner, owner->GetPoseJointIndex(source_bone), source_bone, mesh_data->SkinBoneOffsets[i]});
+
+        SkinBinding binding {owner, owner->GetPoseJointIndex(source_bone), mesh_data->SkinBoneOffsets[i]};
+
+        // Only a linked joint copies its parent's world matrix verbatim. Independent poses can share bone names
+        while (!mesh_instance->CurEffect && binding.Owner->_parent) {
+            const auto& links {binding.Owner->_linkJoints};
+            auto link {std::ranges::lower_bound(links, binding.JointIndex, {}, &ModelPoseJointLink::ChildJointIndex)};
+
+            if (link == links.end() || link->ChildJointIndex != binding.JointIndex) {
+                break;
+            }
+
+            binding.JointIndex = link->ParentJointIndex;
+            binding.Owner = binding.Owner->_parent;
+        }
+
+        skin_bindings.emplace_back(binding);
+    }
+
+    return skin_bindings;
+}
+
+auto ModelInstance::TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool
+{
+    FO_TRACE_ZONE(Model);
+
+    auto& vertices {combined_mesh->MeshBuf->Vertices3D};
+    auto& indices {combined_mesh->MeshBuf->Indices};
+    size_t vertices_old_size {vertices.size()};
+
+    if (source_vertices.empty() || !FitsCombinedMeshIndices(vertices_old_size, source_vertices.size())) {
+        return false;
+    }
+
+    bool replace_combined_mesh {combined_mesh->EncapsulatedMeshCount == 0};
+    vindex_t index_offset {numeric_cast<vindex_t>(vertices_old_size)};
+    size_t first_skin_binding {combined_mesh->CurBoneMatrix};
+    size_t next_slot {first_skin_binding};
+    array<size_t, MODEL_MAX_BONES> slots {};
+
+    // Plan the entire append before mutation. Custom effects may depend on the original palette order
+    for (size_t i {0}; i < bindings.size(); i++) {
+        const SkinBinding& binding {bindings[i]};
+        size_t slot {first_skin_binding};
+
+        if (!mesh_instance->CurEffect) {
+            for (slot = 0; slot < first_skin_binding; slot++) {
+                const SkinBinding& other {combined_mesh->SkinBindings[slot]};
+
+                if (binding.Owner == other.Owner && binding.JointIndex == other.JointIndex && memory::compare(&binding.InverseBindMatrix, &other.InverseBindMatrix, sizeof(mat44))) {
+                    break;
+                }
+            }
+        }
+
+        if (slot == first_skin_binding) {
+            if (next_slot == combined_mesh->SkinBindings.size()) {
+                return false;
+            }
+
+            slot = next_slot++;
+        }
+
+        slots[i] = slot;
     }
 
     // Set or add data
@@ -2304,8 +2412,10 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
         indices = source_indices;
         combined_mesh->DrawEffect = mesh_instance->CurEffect;
         std::ranges::fill(combined_mesh->SkinBindings, SkinBinding {});
-        std::ranges::for_each(combined_mesh->Textures, [](auto&& tex) { tex = nullptr; });
-        combined_mesh->CurBoneMatrix = 0;
+
+        for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
+            combined_mesh->Textures[i] = mesh_instance->CurTexures[i];
+        }
     }
     else {
         vertices.insert(vertices.end(), source_vertices.begin(), source_vertices.end());
@@ -2318,32 +2428,45 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
             indices[i] += index_offset;
         }
 
-        // Add bones matrices offset
-        float32_t bone_index_offset {numeric_cast<float32_t>(combined_mesh->CurBoneMatrix)};
-        auto start_vertex {vertices.size() - source_vertices.size()};
+        bool contiguous {next_slot - first_skin_binding == bindings.size()};
+        float32_t offset {numeric_cast<float32_t>(first_skin_binding)};
 
-        for (auto i {start_vertex}, j {vertices.size()}; i < j; i++) {
-            for (auto& blend_index : vertices[i].BlendIndices) {
-                blend_index += bone_index_offset;
+        for (size_t i {vertices_old_size}; i < vertices.size(); i++) {
+            auto& vertex {vertices[i]};
+
+            if (contiguous) {
+                for (auto& index : vertex.BlendIndices) {
+                    index += offset;
+                }
+
+                continue;
+            }
+
+            for (size_t k {0}; k < MODEL_BONES_PER_VERTEX; k++) {
+                float32_t& index {vertex.BlendIndices[k]};
+
+                if (vertex.BlendWeights[k] != 0.0f) {
+                    size_t source_slot {numeric_cast<size_t>(iround<int32_t>(index))};
+                    FO_VERIFY_AND_THROW(source_slot < bindings.size(), "Mesh influence exceeds skin bindings", source_slot, bindings.size());
+                    index = numeric_cast<float32_t>(slots[source_slot]);
+                }
+                else {
+                    index = 0.0f;
+                }
             }
         }
     }
 
-    combined_mesh->TwoSided = combined_mesh->TwoSided || two_sided;
+    combined_mesh->TwoSided = two_sided;
 
     // Add bones matrices
-    for (size_t i {0}; i < skin_bindings.size(); i++) {
-        combined_mesh->SkinBindings[first_skin_binding + i] = skin_bindings[i];
-    }
-
-    combined_mesh->CurBoneMatrix = first_skin_binding + skin_bindings.size();
-
-    // Add textures
-    for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
-        if (!combined_mesh->Textures[i] && mesh_instance->CurTexures[i]) {
-            combined_mesh->Textures[i] = mesh_instance->CurTexures[i];
+    for (size_t i {0}; i < bindings.size(); i++) {
+        if (slots[i] >= first_skin_binding) {
+            combined_mesh->SkinBindings[slots[i]] = bindings[i];
         }
     }
+
+    combined_mesh->CurBoneMatrix = next_slot;
 
     // Fix texture coords
     if (mesh_instance->CurTexures[0]) {
@@ -2360,6 +2483,7 @@ void ModelInstance::BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const
 
     combined_mesh->MeshBuf->VertCount = combined_mesh->MeshBuf->Vertices3D.size();
     combined_mesh->MeshBuf->IndCount = combined_mesh->MeshBuf->Indices.size();
+    return true;
 }
 
 void ModelInstance::SetupFrame(isize32 draw_size, ipos32 frame_pivot)
@@ -2458,7 +2582,7 @@ void ModelInstance::RefreshFrameLayout()
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     ModelBounds3D draw_bounds {CollectActiveAnimationBounds()};
-    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, !_shadowDisabled && !_modelInfo->_shadowDisabled, true, max_logical_frame, GetShadowBlur())};
+    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, IsSpriteShadowEnabled(), true, max_logical_frame, GetShadowBlur())};
     FO_STRONG_ASSERT(draw_layout, "Model sprite layout could not be calculated", _modelInfo->_fileName, draw_bounds.Min.x, draw_bounds.Min.y, draw_bounds.Min.z, draw_bounds.Max.x, draw_bounds.Max.y, draw_bounds.Max.z);
     isize32 layout_draw_size {draw_layout->DrawSize};
     irect32 draw_rect {draw_layout->DrawRect};
@@ -2636,7 +2760,60 @@ auto ModelInstance::MakeRootTransformation(ipos32 pos, float32_t scale) const ->
 
 auto ModelInstance::NeedDraw() const -> bool
 {
-    return GetTime() - _lastDrawTime >= _modelMngr->_animUpdateThreshold;
+    return _scheduledRefresh.value_or(GetTime() - _lastDrawTime >= _modelMngr->_animUpdateThreshold);
+}
+
+void ModelInstance::ScheduleSprite(int32_t quality, bool refresh) noexcept
+{
+    _scheduledQuality = quality;
+    _scheduledRefresh = refresh;
+}
+
+void ModelInstance::ApplySpriteQuality()
+{
+    if (_scheduledQuality != _spriteQuality) {
+        // Baked bounds do not depend on the geometry level, so a level switch keeps the accumulated layout and crop
+        uint64_t configuration_revision {_combinedMeshGenerationRevision};
+        _spriteQuality = _scheduledQuality;
+        GenerateCombinedMeshes();
+        _combinedMeshGenerationRevision = configuration_revision;
+    }
+
+    _scheduledRefresh.reset();
+}
+
+auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
+{
+    // Only the built-in shader on a single uncut mesh has a closed set of per-instance inputs
+    const auto& effects {_modelMngr->_effectMngr->Effects};
+
+    if (_spriteQuality < MODEL_SPRITE_LEVEL_MEDIUM || !_worldPoseReady || _parent || !_children.empty() || !_modelParticles.empty() || //
+        _clipBelowGround || _allMeshes.size() != 1 || _actualCombinedMeshesCount != 1 || _combinedMeshes[0]->DrawEffect || //
+        effects.SkinnedModel != effects.SkinnedModelDefault || !effects.SkinnedModel || effects.SkinnedModel->IsNeedModelAnimBuf()) {
+        pose.Model = nullptr;
+        return false;
+    }
+
+    bool disabled {!IsSpriteShadowEnabled()};
+    const auto& textures {_combinedMeshes[0]->Textures};
+
+    if (pose.Model == _modelInfo && pose.Time == GetTime() && pose.Quality == _spriteQuality && //
+        pose.ShadowDisabled == disabled && pose.Projection == _frameProj && pose.Ground == _groundPos && //
+        pose.Light == _modelMngr->_lightColor && std::ranges::equal(pose.Textures, textures) && pose.World == _worldMatrices) {
+        return true;
+    }
+
+    pose.Model = nullptr;
+    pose.World = _worldMatrices;
+    std::ranges::copy(textures, pose.Textures.begin());
+    pose.Time = GetTime();
+    pose.Quality = _spriteQuality;
+    pose.Projection = _frameProj;
+    pose.Ground = _groundPos;
+    pose.Light = _modelMngr->_lightColor;
+    pose.ShadowDisabled = disabled;
+    pose.Model = _modelInfo;
+    return false;
 }
 
 void ModelInstance::PoseSpriteFrame(bool advance_animation)
@@ -2675,7 +2852,7 @@ void ModelInstance::DrawSpriteFrame(ModelSpritePasses passes)
     // Draw the pose established by the preceding PoseSpriteFrame into the currently bound sprite render target
     if (_actualCombinedMeshesCount != 0) {
         for (size_t i {0}; i < _actualCombinedMeshesCount; i++) {
-            DrawCombinedMesh(_combinedMeshes[i], _shadowDisabled || _modelInfo->_shadowDisabled, passes);
+            DrawCombinedMesh(_combinedMeshes[i], !IsSpriteShadowEnabled(), passes);
         }
     }
 
@@ -2719,7 +2896,7 @@ void ModelInstance::DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shado
 
     for (size_t i {0}; i < combined_mesh->CurBoneMatrix; i++) {
         const SkinBinding& binding {combined_mesh->SkinBindings[i]};
-        FO_VERIFY_AND_THROW(binding.Owner && binding.SourceBone, "Combined mesh contains an incomplete skin binding", i, combined_mesh->CurBoneMatrix);
+        FO_VERIFY_AND_THROW(binding.Owner, "Combined mesh contains an incomplete skin binding", i, combined_mesh->CurBoneMatrix);
         auto m {binding.Owner->GetWorldMatrix(binding.JointIndex) * binding.InverseBindMatrix};
         size_t matrix_offset {i * MATRIX_VALUE_COUNT};
         span<float32_t> world_matrix {world_matrices.subspan(matrix_offset, MATRIX_VALUE_COUNT)};

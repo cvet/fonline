@@ -4143,7 +4143,7 @@ def missing_mono_runtime_files(tree: Path, os_name: str) -> list[str]:
 		if os_name == 'linux':
 			archives.append('System.Security.Cryptography.Native.OpenSsl')
 		if os_name == 'browser':
-			archives.extend(('mono-ee-interp', 'mono-icall-table', 'mono-wasm-eh-js', 'mono-wasm-simd'))
+			archives.extend(('mono-ee-interp', 'mono-icall-table', 'mono-wasm-simd'))
 	prefix, suffix = ('', '.lib') if os_name == 'windows' else ('lib', '.a')
 	required = [f'include/mono-2.0/mono/{header}' for header in headers]
 	required.extend(f'lib/{prefix}{archive}{suffix}' for archive in archives)

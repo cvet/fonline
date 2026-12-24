@@ -11,6 +11,186 @@
 
 FO_BEGIN_NAMESPACE
 
+TEST_CASE("ModelSpriteAdaptiveQuality", "[model]")
+{
+    ModelSpriteBudget budget {};
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 2, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 1000.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
+
+    for (int32_t i {0}; i < 30; i++) {
+        (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 16.0f, 0.0f);
+    }
+
+    CHECK(budget.Level == MODEL_SPRITE_LEVEL_LOW);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+
+    for (int32_t i {0}; i < 60; i++) {
+        (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 1, false, 16.0f, 0.0f);
+    }
+
+    CHECK(budget.Level == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_MAXIMUM, 200, false, 80.0f, 0.0f) == MODEL_SPRITE_LEVEL_DETAIL);
+    CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_PERFORMANCE, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+
+    ModelSpriteBudget balanced {};
+    CHECK(ResolveModelSpriteLevel(balanced, MODEL_QUALITY_BALANCED, 1, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_FULL);
+
+    CHECK_FALSE(UsesModelDetail(MODEL_QUALITY_FIXED));
+    CHECK(UsesModelDetail(MODEL_QUALITY_AUTOMATIC));
+    CHECK(UsesModelDetail(MODEL_QUALITY_MAXIMUM));
+    CHECK(UsesModelDetail(MODEL_QUALITY_BALANCED));
+    CHECK_FALSE(UsesModelDetail(MODEL_QUALITY_PERFORMANCE));
+}
+
+TEST_CASE("ModelSpriteLevelFollowsLoadAndNotTheFrameCap", "[model]")
+{
+    // A frame cap adds a known wait, so the same interval is load without the cap and an idle client with it
+    auto settle {[](ModelSpriteBudget& budget, int32_t count, float32_t frame_ms, float32_t cap_ms) -> int32_t {
+        for (float32_t elapsed {0.0f}; elapsed < 5000.0f; elapsed += frame_ms) {
+            (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, count, false, frame_ms, cap_ms);
+        }
+
+        return budget.Level;
+    }};
+
+    for (float32_t fps : {30.0f, 40.0f, 50.0f}) {
+        INFO("cap " << fps << " FPS");
+        float32_t frame_ms {1000.0f / fps};
+
+        ModelSpriteBudget capped {};
+        CHECK(settle(capped, 2, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_DETAIL);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_FULL);
+
+        // One hitch may lower the level for a moment, and the capped interval alone must let it recover
+        CHECK(settle(capped, 10, 80.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+        CHECK(settle(capped, 10, frame_ms, frame_ms) == MODEL_SPRITE_LEVEL_FULL);
+    }
+
+    ModelSpriteBudget loaded {};
+    CHECK(settle(loaded, 10, 1000.0f / 30.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+
+    // The client misses its own cap by far, which is load again
+    ModelSpriteBudget overloaded {};
+    CHECK(settle(overloaded, 10, 78.0f, 1000.0f / 30.0f) == MODEL_SPRITE_LEVEL_LOW);
+}
+
+TEST_CASE("ModelSpriteLevelIsStableWhileThePopulationCrossesABandEdge", "[model]")
+{
+    // The population alternates every half a second. Returns how many times the level changed over the last ten seconds
+    auto alternate {[](ModelSpriteBudget& budget, int32_t mode, bool close_zoom, int32_t first, int32_t second) -> int32_t {
+        constexpr int32_t frames_per_side {31};
+        constexpr int32_t sides {24};
+        constexpr int32_t settling_sides {4};
+        int32_t changes {0};
+
+        for (int32_t side {0}; side < sides; side++) {
+            for (int32_t frame {0}; frame < frames_per_side; frame++) {
+                int32_t previous {budget.Level};
+                int32_t level {ResolveModelSpriteLevel(budget, mode, side % 2 == 0 ? first : second, close_zoom, 16.0f, 0.0f)};
+
+                if (side >= settling_sides && level != previous) {
+                    changes++;
+                }
+            }
+        }
+
+        return changes;
+    }};
+
+    auto crowd {[]() -> ModelSpriteBudget {
+        ModelSpriteBudget budget {};
+        CHECK(ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 100, false, 16.0f, 0.0f) == MODEL_SPRITE_LEVEL_LOW);
+        return budget;
+    }};
+
+    SECTION("ARecoveringCrowdLeavesTheLowestLevel")
+    {
+        ModelSpriteBudget budget {crowd()};
+        int32_t frames {0};
+
+        for (; budget.Level == MODEL_SPRITE_LEVEL_LOW && frames < 200; frames++) {
+            (void)ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, (frames / 20) % 2 == 0 ? 25 : 26, false, 16.0f, 0.0f);
+        }
+
+        CHECK(numeric_cast<float32_t>(frames) * 16.0f < 1000.0f);
+        CHECK(alternate(budget, MODEL_QUALITY_AUTOMATIC, false, 25, 26) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_MEDIUM);
+    }
+
+    SECTION("TheCloseZoomDiscountIsSmoothed")
+    {
+        ModelSpriteBudget budget {};
+        CHECK(alternate(budget, MODEL_QUALITY_AUTOMATIC, true, 25, 26) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_MEDIUM);
+    }
+
+    SECTION("TheBalancedModeIsSmoothed")
+    {
+        ModelSpriteBudget budget {};
+        CHECK(alternate(budget, MODEL_QUALITY_BALANCED, false, 60, 61) == 0);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_LOW);
+    }
+
+    SECTION("TheCloseZoomDiscountKeepsTheLoadThreshold")
+    {
+        // The lower level itself shortens the frame, which must not count as recovery until the ordinary threshold
+        ModelSpriteBudget budget {};
+        int32_t changes {0};
+
+        for (int32_t frame {0}; frame < 1000; frame++) {
+            int32_t previous {budget.Level};
+            int32_t level {ResolveModelSpriteLevel(budget, MODEL_QUALITY_AUTOMATIC, 8, true, previous == MODEL_SPRITE_LEVEL_DETAIL ? 26.0f : 21.0f, 0.0f)};
+            changes += level != previous ? 1 : 0;
+        }
+
+        CHECK(changes == 1);
+        CHECK(budget.Level == MODEL_SPRITE_LEVEL_FULL);
+    }
+}
+
+TEST_CASE("ModelSpriteRotatingBudget", "[model]")
+{
+    ModelSpriteRotation rotation {};
+    array<int32_t, 200> visits {};
+
+    for (int32_t frame {0}; frame < 100; frame++) {
+        auto [first, count] {AllocateModelSpriteUpdates(rotation, visits.size(), 12, 10.0f, ModelSpriteBatch::Background)};
+        CHECK(count == 24);
+
+        for (size_t i {0}; i < count; i++) {
+            visits[(first + i) % visits.size()]++;
+        }
+    }
+
+    CHECK(std::ranges::all_of(visits, [](int32_t n) { return n == 12; }));
+    CHECK(AllocateModelSpriteUpdates(rotation, 200, 12, 140.0f, ModelSpriteBatch::Background).second == 50);
+    CHECK(AllocateModelSpriteUpdates(rotation, 0, 12, 10.0f, ModelSpriteBatch::Background).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, ModelSpriteBatch::Full).second == 0);
+    CHECK(AllocateModelSpriteUpdates(rotation, 1, 60, 10.0f, ModelSpriteBatch::Full).second == 1);
+}
+
+TEST_CASE("ModelSpriteMovingCrowdRotatesWithoutDelayingActions", "[model]")
+{
+    ModelSpriteRotation moving {};
+    ModelSpriteRotation actions {};
+    array<int32_t, 199> visits {};
+
+    for (size_t frame {0}; frame < 2; frame++) {
+        auto [first, count] {AllocateModelSpriteUpdates(moving, visits.size(), 24, 80.0f, ModelSpriteBatch::Moving)};
+        CHECK(count == 100);
+        CHECK(AllocateModelSpriteUpdates(actions, visits.size(), 24, 80.0f, ModelSpriteBatch::Full).second == visits.size());
+
+        for (size_t i {0}; i < count; i++) {
+            visits[(first + i) % visits.size()]++;
+        }
+    }
+
+    CHECK(std::ranges::all_of(visits, [](int32_t n) { return n >= 1; }));
+    CHECK(AllocateModelSpriteUpdates(moving, 200, 24, 10.0f, ModelSpriteBatch::Moving).second == 48);
+    CHECK(AllocateModelSpriteUpdates(moving, 40, 24, 80.0f, ModelSpriteBatch::Moving).second == 32);
+    CHECK(AllocateModelSpriteUpdates(moving, 15, 24, 80.0f, ModelSpriteBatch::Moving).second == 15);
+}
+
 TEST_CASE("ModelSpriteParticleFrameExpansionMovesPivotWithEnvelope", "[model][particle]")
 {
     // Regression: a full-frame particle crop used to keep (16,65) while growing to 118x160, appending all new

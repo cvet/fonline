@@ -692,33 +692,14 @@ public:
     auto operator=(Application&&) noexcept = delete;
     ~Application();
 
-    [[nodiscard]] auto IsQuitRequested() const -> bool;
+    [[nodiscard]] auto IsQuitRequested() const noexcept -> bool;
     [[nodiscard]] auto GetRequestedQuitSuccess() const -> bool { return _quitSuccess; }
     [[nodiscard]] auto IsHeadless() const noexcept -> bool;
+    [[nodiscard]] auto GetFrameRateCap() const -> int32_t;
     [[nodiscard]] auto GetActiveWindow() noexcept -> nptr<AppWindow> { return _activeWindow; }
     [[nodiscard]] auto GetChildWindowsCount() const noexcept -> size_t { return _childWindows.size(); }
-
-    [[nodiscard]] auto GetChildWindow(size_t index) noexcept -> nptr<AppWindow>
-    {
-        if (index < _childWindows.size()) {
-            return _childWindows[index];
-        }
-
-        return nullptr;
-    }
-
-    // The child window behind a window interface, or null for the main window and foreign windows
-    [[nodiscard]] auto FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
-    {
-        for (unique_ptr<AppWindow>& child : _childWindows) {
-            if (window == child.get()) {
-                return child;
-            }
-        }
-
-        return nullptr;
-    }
-
+    [[nodiscard]] auto GetChildWindow(size_t index) noexcept -> nptr<AppWindow>;
+    [[nodiscard]] auto FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>;
     [[nodiscard]] auto TranslateHostPosToActiveWindow(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto TranslateActiveWindowPosToHost(ipos32 pos) const -> ipos32;
     [[nodiscard]] auto ScaleHostDeltaToActiveWindow(ipos32 delta) const -> ipos32;
@@ -731,14 +712,12 @@ public:
 
     void OpenLink(string_view link);
     void LoadImGuiEffect(const FileSystem& resources);
-    void BeginFrame();
-    void EndFrame();
+    void SetFrameRateCap(int32_t fps) noexcept { _frameBalancer.SetFixedFps(fps); }
+    // Runs the frames until a quit is requested, then calls the finish once; a failed begin or end of a frame ends the process.
+    // Returns false on iOS and Web, where the platform keeps calling the frame: the caller leaves main without any teardown
+    auto RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept = nullptr) -> bool;
     void RequestQuit(bool success = true) noexcept;
     void WaitForRequestedQuit() FO_TSA_EXCLUDES(_quitLocker);
-
-#if FO_IOS
-    void SetMainLoopCallback(void (*callback)(void*));
-#endif
 
     static void ShowErrorMessage(string_view message, string_view traceback, bool fatal_error);
     static void ShowProgressWindow(string_view text, const ProgressWindowCallback& callback);
@@ -784,6 +763,8 @@ private:
 
     struct Context;
 
+    void BeginFrame();
+    void EndFrame();
     auto CreateInternalWindow(isize32 size) -> ptr<WindowInternalHandle>;
     void EnsureVirtualRenderTexture(ptr<AppWindow> window, isize32 size);
     auto IsMainWindowActuallyFullscreen() const -> bool;
@@ -813,7 +794,18 @@ private:
     void UpdateGamepadAxis(int32_t axis, int32_t value);
     void UpdateGamepadButton(int32_t button, bool pressed);
 
+#if FO_IOS
+    static void RunIosFrame(void* userdata) noexcept;
+#elif FO_WEB
+    static void RunWebFrame() noexcept;
+#endif
+
     unique_ptr<Context> _ctx;
+    FrameBalancer _frameBalancer;
+#if FO_IOS || FO_WEB
+    void (*_mainLoopFrame)() noexcept {};
+    void (*_mainLoopFinish)() noexcept {};
+#endif
     uint64_t _time {};
     uint64_t _timeFrequency {};
     bool _isTablet {};
