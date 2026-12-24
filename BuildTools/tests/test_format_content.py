@@ -546,6 +546,18 @@ def test_meaning_check_rejects_a_changed_reading(tmp_path: Path) -> None:
     fc.verify_meaning(path, "[ProtoItem]\nWeight = 1\n", "[ProtoItem]\n$Name = Box\nWeight = 1\n", "Box")
 
 
+def test_meaning_is_checked_only_for_a_rewritten_file(tmp_path: Path, monkeypatch) -> None:
+    path = write(tmp_path / "Game.fomain", "A.B = 1\n")
+    checked: list[str] = []
+    monkeypatch.setattr(fc, "verify_meaning", lambda path, original, formatted, proto_name: checked.append(original))
+
+    fc.format_config_file(path, lambda text: text, None)
+    assert checked == []
+
+    fc.format_config_file(path, lambda text: "A.B = 2\n", None)
+    assert checked == ["A.B = 1\n"]
+
+
 def test_formatter_refuses_a_transform_that_changes_meaning(tmp_path: Path, monkeypatch) -> None:
     path = write(tmp_path / "Game.fomain", "A.B = 1\nA.B += 2\n")
     monkeypatch.setattr(fc, "format_fomain_text", lambda text, order: "A.B += 2\nA.B = 1\n")

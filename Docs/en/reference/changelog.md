@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-23
+## Current - 2026-12-24
+
+### Changed
+
+- `format-content` needs about a quarter of the former processor time for prototypes that are already formatted. A file whose text does not change is no longer parsed twice more to compare its meaning, and the configuration reader in `BuildTools/fo_formats.py` walks a line character by character only when the line holds a `#`. Every tool that reads configuration files through that reader gets faster too.
+
+### Migration
+
+- No project migration is required. The formatting result, the meaning check of a rewritten file and the exit codes stay the same.
+
+## 2026.1.261-dev - 2026-12-23
 
 ### Changed
 

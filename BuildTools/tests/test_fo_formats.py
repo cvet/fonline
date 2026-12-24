@@ -95,6 +95,20 @@ def test_comment_boundaries(line, expected):
     assert section(f'[Section]\n{line}\nOther = value\n', 'Section') == {'Text': expected, 'Other': 'value'}
 
 
+@pytest.mark.parametrize(('line', 'expected'), [
+    ('Formula = "a = b"', ('Formula', '"a = b"', False)),
+    ('Path = C:\\"Dir', ('Path', 'C:\\"Dir', False)),
+    ('List += x = y', ('List', 'x = y', True)),
+    ('"Key" = 1 # a = b', ('"Key"', '1', False)),
+    ('Key # = 1', None),
+    ('# Key = 1', None),
+    ('Key', None),
+    (' = 1', None),
+])
+def test_first_separator_before_a_comment(line, expected):
+    assert ff.parse_config_key_value_line(line) == expected
+
+
 def test_quotes_survive_continuation_and_append():
     # PreservesCommentCharactersInsideDoubleQuotesAcrossContinuedLines, PreservesCommentCharactersInsideQuotedAppendedValues
     assert section('[S]\nText = "quoted # hash" \\\ncontinued # tail\n', 'S')['Text'] == '"quoted # hash" continued'

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b53e98dfdf4fb86de3f56024105aad32ac5dce800389c8ace007412d05cfb97"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"8bab8bb46a2fb739f21ebd536d518293cf84939c452ad874465888654daaea46"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-23
+## Current - 2026-12-24
+
+### Изменено
+
+- `format-content` тратит на уже отформатированные прототипы примерно четверть прежнего процессорного времени. Файл, текст которого не меняется, больше не разбирается ещё дважды ради сравнения смысла, а читатель конфигурации в `BuildTools/fo_formats.py` проходит строку посимвольно, только если в ней есть `#`. Быстрее работают и остальные инструменты, которые читают конфигурацию через него.
+
+### Миграция
+
+- Миграция проекта не нужна. Результат форматирования, проверка смысла переписанного файла и коды выхода прежние.
+
+## 2026.1.261-dev - 2026-12-23
 
 ### Изменено
 

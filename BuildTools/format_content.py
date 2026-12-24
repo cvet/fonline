@@ -827,7 +827,10 @@ def format_config_file(path: Path, transform, proto_name: str | None) -> tuple[s
     original = decode_file(path)
     body = original[1:] if original.startswith(UTF8_BOM) else original
     formatted = finish_text(original, transform(body))
-    verify_meaning(path, original, formatted, proto_name)
+
+    if formatted != original:
+        verify_meaning(path, original, formatted, proto_name)
+
     return original, formatted
 
 
