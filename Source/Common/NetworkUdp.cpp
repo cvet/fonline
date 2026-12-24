@@ -91,6 +91,11 @@ auto UdpOrderedChannel::CanAcceptPayload() const noexcept -> bool
     return _pendingBytes < _options.MaxPendingBytes;
 }
 
+auto UdpOrderedChannel::GetPendingBytes() const noexcept -> size_t
+{
+    return _pendingBytes;
+}
+
 auto UdpOrderedChannel::NeedSend(nanotime now) const noexcept -> bool
 {
     if (_ackPending) {

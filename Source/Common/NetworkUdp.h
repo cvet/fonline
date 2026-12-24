@@ -57,6 +57,7 @@ public:
     [[nodiscard]] auto HasSession() const noexcept -> bool;
     [[nodiscard]] auto HasReadyData() const noexcept -> bool;
     [[nodiscard]] auto CanAcceptPayload() const noexcept -> bool;
+    [[nodiscard]] auto GetPendingBytes() const noexcept -> size_t;
     [[nodiscard]] auto NeedSend(nanotime now) const noexcept -> bool;
 
     void Reset() noexcept;
