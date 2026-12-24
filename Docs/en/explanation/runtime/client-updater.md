@@ -675,14 +675,15 @@ After resource/metadata verification, `Updater::FinishResourcesUpdate` compares
 the downloaded file with the retained resource text. Unchanged text proceeds
 without parsing it again. A changed profile is applied once to a clean candidate;
 `ApplyAppSettingsOverrides` restores local preferences, captured CLI operations
-and auto settings in the normal startup order.
+and auto settings in the normal startup order. If the profile selects another
+cache location without preferences, the current ones stay in effect and
+`PreserveLocalConfig` copies them there.
 
 `GlobalSettings::HasEngineSettingsChanges` compares typed Engine fields and
 resource-pack declarations. A difference returns `UpdaterResult::SettingsRestartRequired`:
-the restart screen waits for shutdown and headless clients exit. Before that exit,
-`PreserveLocalConfig` copies preferences to a changed cache location when the
-destination has none, then persistent writes are flushed. Native modules are not
-promoted and this successful configuration transition is not a crash.
+the restart screen waits for shutdown and headless clients exit. Persistent writes
+are flushed before that exit. Native modules are not promoted and this successful
+configuration transition is not a crash.
 
 With equal Engine settings, `ApplyGameSettings` replaces only custom/game values,
 removes absent values, advances the custom-settings generation and retains the

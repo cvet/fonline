@@ -626,8 +626,8 @@
             "fill_parent_recursive(parent_name, it_parent->second);",
             "insert_own_texts(parent_pid);",
             "insert_own_texts(pid);",
-            "fallback_chain_links.emplace_back(language, fallback);",
-            "std::erase_if(proto_texts, [&](const auto& inherited) {",
+            "dependent_languages[string(fallback)].emplace_back(language);",
+            "proto_texts.erase(ProtoTextKey {dependent, key2, key3});",
             "proto_texts[text_key] = own_text.Values;"
           ]
         },

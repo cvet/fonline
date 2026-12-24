@@ -301,12 +301,12 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     unordered_map<hstring, unordered_map<hstring, map<string, TextPack>>> all_proto_texts {};
     bool allow_repeated_parents {_context->GetSettings()->Baking.AllowRepeatedProtoParents};
 
-    // Every language paired with each language along its configured fallback chain
-    vector<pair<string, string>> fallback_chain_links {};
+    // For each language, those whose configured fallback chain passes through it
+    map<string, vector<string>> dependent_languages {};
 
     for (const string& language : bake_languages.Languages) {
         for (string_view fallback {TextPack::GetFallbackLanguage(bake_languages, language)}; !fallback.empty(); fallback = TextPack::GetFallbackLanguage(bake_languages, fallback)) {
-            fallback_chain_links.emplace_back(language, fallback);
+            dependent_languages[string(fallback)].emplace_back(language);
         }
     }
 
@@ -328,16 +328,17 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
 
                 // The nearest level that authors a key in a language or along its fallback chain supplies the value,
                 // so own text hides what the languages falling back to it inherited from farther ancestors
-                std::erase_if(proto_texts, [&](const auto& inherited) {
-                    const ProtoTextKey& inherited_key {inherited.first};
+                for (const auto& [language, key2, key3] : own_texts | std::views::keys) {
+                    auto dependents {dependent_languages.find(language)};
 
-                    return std::ranges::any_of(own_texts, [&](const auto& own) {
-                        const ProtoTextKey& own_key {own.first};
-                        bool same_key {std::get<1>(own_key) == std::get<1>(inherited_key) && std::get<2>(own_key) == std::get<2>(inherited_key)};
+                    if (dependents == dependent_languages.end()) {
+                        continue;
+                    }
 
-                        return same_key && std::ranges::any_of(fallback_chain_links, [&](const auto& link) { return link.first == std::get<0>(inherited_key) && link.second == std::get<0>(own_key); });
-                    });
-                });
+                    for (const string& dependent : dependents->second) {
+                        proto_texts.erase(ProtoTextKey {dependent, key2, key3});
+                    }
+                }
 
                 for (auto&& [text_key, own_text] : own_texts) {
                     proto_texts[text_key] = own_text.Values;

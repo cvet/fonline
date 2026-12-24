@@ -247,7 +247,7 @@ void CritterHexView::NextAnim()
             anim_flags = combine_enum(anim_flags, ModelAnimFlags::Freeze);
         }
 
-        auto model_holder {_modelSpr};
+        auto model_holder {_model->shared_from_this()};
         _model->PlayAnim(_curAnim->StateAnim, _curAnim->ActionAnim, GetModelLayersData(), _curAnim->NormalizedPosition, anim_flags, _curAnim->Speed);
     }
     else
@@ -330,8 +330,13 @@ void CritterHexView::RefreshView(bool no_smooth)
     uint64_t view_revision {++_viewRevision};
     uint64_t anim_revision {_animRevision};
 #if FO_ENABLE_3D
-    auto model_holder {_modelSpr};
-    auto is_current {[this, view_revision, anim_revision, model_holder]() -> bool { return !IsDestroyed() && _viewRevision == view_revision && _animRevision == anim_revision && _modelSpr == model_holder; }};
+    shared_ptr<ModelInstance> model_holder {};
+
+    if (_model) {
+        model_holder = _model->shared_from_this();
+    }
+
+    auto is_current {[this, view_revision, anim_revision, &model_holder]() -> bool { return !IsDestroyed() && _viewRevision == view_revision && _animRevision == anim_revision && _model == model_holder.get(); }};
 #else
     auto is_current {[this, view_revision, anim_revision]() -> bool { return !IsDestroyed() && _viewRevision == view_revision && _animRevision == anim_revision; }};
 #endif
@@ -536,6 +541,11 @@ void CritterHexView::RefreshModel()
     }
 
     RestoreMountedRiders();
+
+    // The current action was chosen for the previous model, and this one may have no frames for it
+    if (_curAnim.has_value()) {
+        NextAnim();
+    }
 }
 
 void CritterHexView::MountCritter(ptr<CritterHexView> rider, hstring seat_bone)
@@ -669,19 +679,19 @@ void CritterHexView::ChangeLookDir(mdir dir)
 
 #if FO_ENABLE_3D
     if (_model) {
-        auto model_holder {_modelSpr};
+        auto model_holder {_model->shared_from_this()};
 
         if (!_model->HasBodyRotation()) {
             _model->SetMoveDir(dir, true);
 
-            if (IsDestroyed() || _modelSpr != model_holder || GetDir() != dir) {
+            if (IsDestroyed() || _model != model_holder.get() || GetDir() != dir) {
                 return;
             }
         }
 
         _model->SetLookDir(dir);
 
-        if (IsDestroyed() || _modelSpr != model_holder || GetDir() != dir) {
+        if (IsDestroyed() || _model != model_holder.get() || GetDir() != dir) {
             return;
         }
     }
@@ -695,7 +705,7 @@ void CritterHexView::ChangeMoveDir(mdir dir)
 #if FO_ENABLE_3D
     if (_model) {
         auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
-        auto model_holder {_modelSpr};
+        auto model_holder {_model->shared_from_this()};
 
         _model->SetMoveDir(dir, true);
     }

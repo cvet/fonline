@@ -191,22 +191,19 @@ public:
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
     void AddPostSetter(PropertyPostSetCallback setter) const;
-    void AddConditionalFirstPostSetter(PropertyPostSetCallback setter) const;
     void AddFirstPostSetter(PropertyPostSetCallback setter) const;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
 private:
     explicit Property(ptr<const PropertyRegistrar> registrar);
-    void InvokePostSetters(nptr<Entity> entity, bool conditional_write, nptr<bool> first_postsetter_completed = nullptr) const;
 
     ptr<const PropertyRegistrar> _registrar;
 
     mutable PropertyGetCallback _getter {};
     mutable vector<PropertySetCallback> _setters {};
     mutable vector<PropertyPostSetCallback> _postSetters {};
-    mutable optional<size_t> _conditionalFirstPostSetter {};
-    mutable bool _firstPostSetterForAllVectorWrites {};
+    mutable bool _hasFirstPostSetter {};
     mutable string _migratorName {};
     mutable PropertyMigratorCallback _migrator {};
 
@@ -403,19 +400,15 @@ public:
     void SetValue(ptr<const Property> prop, const T& new_value);
     template<typename T>
     void SetValue(ptr<const Property> prop, const vector<T>& new_value);
-    // Detects synchronous setter changes; the caller still owns synchronization across the operation
-    // The optional flag records completion of the first post-setter even if a later post-setter throws
-    template<typename T>
-    auto SetValueIfUnchanged(ptr<const Property> prop, const vector<T>& new_value, const function<bool(PropertyRawData&, bool)>& validate_and_resolve = {}, nptr<bool> first_postsetter_completed = nullptr) -> bool;
-    void RestoreCoreIdListAfterCallbackFailure(ptr<const Property> prop, const vector<ident_t>& value);
     template<typename T, typename U>
     void SetValue(ptr<const Property> prop, const map<T, U>& new_value) = delete;
 
     void SetValue(ptr<const Property> prop, PropertyRawData& prop_data);
+    // Stores the list and runs only its first post-setter, so the caller can finish its own change before the others
+    void SetIdListDeferred(ptr<const Property> prop, const vector<ident_t>& ids);
+    void RunDeferredPostSetters(ptr<const Property> prop);
 
 private:
-    template<typename T>
-    auto SetVectorValue(ptr<const Property> prop, const vector<T>& new_value, bool check_unchanged, const function<bool(PropertyRawData&, bool)>& validate_and_resolve, nptr<bool> first_postsetter_completed = nullptr) -> bool;
     auto ShouldUseOverlayEntryIndex(size_t entry_count) const noexcept -> bool;
     void ReleaseOverlayEntryIndex() noexcept;
     auto MakeOverlayPackOrder() const noexcept -> vector<size_t>;
@@ -425,7 +418,6 @@ private:
 
     ptr<const PropertyRegistrar> _registrar;
     nptr<const Properties> _baseProps {};
-    mutable unique_ptr<atomic_mutex> _dataLocker;
 
     unique_arr_ptr<uint8_t> _podData {};
     unique_arr_ptr<pair<unique_arr_ptr<uint8_t>, size_t>> _complexData {};
@@ -958,33 +950,9 @@ void Properties::SetValue(ptr<const Property> prop, const T& new_value)
 template<typename T>
 void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value)
 {
-    (void)SetVectorValue(prop, new_value, false, {});
-}
-
-template<typename T>
-auto Properties::SetValueIfUnchanged(ptr<const Property> prop, const vector<T>& new_value, const function<bool(PropertyRawData&, bool)>& validate_and_resolve, nptr<bool> first_postsetter_completed) -> bool
-{
-    return SetVectorValue(prop, new_value, true, validate_and_resolve, first_postsetter_completed);
-}
-
-template<typename T>
-auto Properties::SetVectorValue(ptr<const Property> prop, const vector<T>& new_value, bool check_unchanged, const function<bool(PropertyRawData&, bool)>& validate_and_resolve, nptr<bool> first_postsetter_completed) -> bool
-{
-    if (first_postsetter_completed) {
-        *first_postsetter_completed = false;
-    }
-
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     FO_VERIFY_AND_THROW(prop->IsArray(), "Property is not an array");
     FO_VERIFY_AND_THROW(prop->IsMutable() || prop->IsCoreProperty(), "Property must be mutable or core before raw data update");
-    FO_VERIFY_AND_THROW(!check_unchanged || !prop->IsVirtual(), "Conditional array assignment requires a stored property");
-
-    PropertyRawData original_data {};
-
-    if (check_unchanged) {
-        FO_VERIFY_AND_THROW(prop->_complexDataIndex.has_value(), "Complex property has no complex data index");
-        CopyRawData(prop, original_data);
-    }
 
     PropertyRawData prop_data {};
 
@@ -1066,35 +1034,14 @@ auto Properties::SetVectorValue(ptr<const Property> prop, const vector<T>& new_v
             ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
         }
 
-        if (check_unchanged) {
-            bool changed {!IsRawDataEqual(prop, {original_data.GetPtrAs<uint8_t>().get(), original_data.GetSize()})};
-            PropertyRawData before_validation {};
-
-            if (validate_and_resolve) {
-                CopyRawData(prop, before_validation);
-            }
-
-            if ((changed && !validate_and_resolve) || (validate_and_resolve && !validate_and_resolve(prop_data, changed))) {
-                return false;
-            }
-
-            if (validate_and_resolve) {
-                if (!IsRawDataEqual(prop, {before_validation.GetPtrAs<uint8_t>().get(), before_validation.GetSize()})) {
-                    return false;
-                }
-
-                ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
-            }
-        }
-
         SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
         if (_entity) {
-            prop->InvokePostSetters(_entity, check_unchanged, first_postsetter_completed);
+            for (const auto& setter : prop->_postSetters) {
+                setter(_entity, prop);
+            }
         }
     }
-
-    return true;
 }
 
 FO_END_NAMESPACE

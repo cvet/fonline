@@ -1217,16 +1217,15 @@ TEST_CASE("ResourceUpdateKeepsTheActualLocalConfigurationSource", "[settings]")
         GlobalSettings updated {false};
         updated.SetupResourceConfig("Common.CachePath = CacheB\nClient.Language = ru18\n");
         updated.ApplyWritableRoot(root);
-        auto selected {ApplyAppSettingsOverridesWithFallback(updated, CommandLineArgs {args}, previous)};
-        CHECK_FALSE(selected.DestinationPresent);
-        REQUIRE(selected.Fallback.has_value());
-        CHECK(string(selected.Fallback->begin(), selected.Fallback->end()) == old_config);
+        ApplyAppSettingsOverrides(updated, CommandLineArgs {args}, &previous);
         CacheStorage destination {fs::make_writable_path(root, "CacheB")};
         CHECK_FALSE(destination.HasEntry(LOCAL_CONFIG_NAME));
-        old_cache.SetString(LOCAL_CONFIG_NAME, "Game.Preference = changed-after-preparation\n");
-        CHECK(string(selected.Fallback->begin(), selected.Fallback->end()) == old_config);
         updated.ApplyStartupOverrides(previous);
         REQUIRE_FALSE(previous.HasEngineSettingsChanges(updated));
+
+        PreserveLocalConfig(previous, updated);
+        CHECK(destination.GetString(LOCAL_CONFIG_NAME) == old_config);
+        CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
         previous.ApplyGameSettings(updated);
         CHECK(previous.GetCustomSetting("Game.Preference") == "kept");
     }
@@ -1239,12 +1238,11 @@ TEST_CASE("ResourceUpdateKeepsTheActualLocalConfigurationSource", "[settings]")
         GlobalSettings updated {false};
         updated.SetupResourceConfig("Common.CachePath = CacheB\nClient.Language = ru18\n");
         updated.ApplyWritableRoot(root);
-        auto selected {ApplyAppSettingsOverridesWithFallback(updated, CommandLineArgs {args}, previous)};
-        CHECK(selected.DestinationPresent);
-        CHECK_FALSE(selected.Fallback.has_value());
+        ApplyAppSettingsOverrides(updated, CommandLineArgs {args}, &previous);
         updated.ApplyStartupOverrides(previous);
         REQUIRE_FALSE(previous.HasEngineSettingsChanges(updated));
 
+        PreserveLocalConfig(previous, updated);
         previous.ApplyGameSettings(updated);
         CHECK(previous.GetCustomSetting("Game.Preference") == "destination");
         CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == "Game.Preference = destination\n");
@@ -1258,12 +1256,11 @@ TEST_CASE("ResourceUpdateKeepsTheActualLocalConfigurationSource", "[settings]")
         GlobalSettings updated {false};
         updated.SetupResourceConfig("Common.CachePath = CacheB\nClient.Language = ru18\n");
         updated.ApplyWritableRoot(root);
-        auto selected {ApplyAppSettingsOverridesWithFallback(updated, CommandLineArgs {args}, previous)};
-        CHECK(selected.DestinationPresent);
-        CHECK_FALSE(selected.Fallback.has_value());
+        ApplyAppSettingsOverrides(updated, CommandLineArgs {args}, &previous);
         updated.ApplyStartupOverrides(previous);
         REQUIRE_FALSE(previous.HasEngineSettingsChanges(updated));
 
+        PreserveLocalConfig(previous, updated);
         previous.ApplyGameSettings(updated);
         CHECK_FALSE(previous.FindCustomSetting("Game.Preference"));
         CHECK(new_cache.HasEntry(LOCAL_CONFIG_NAME));
@@ -1273,7 +1270,7 @@ TEST_CASE("ResourceUpdateKeepsTheActualLocalConfigurationSource", "[settings]")
 
 TEST_CASE("LocalConfigReadFailureIsNotTreatedAsEmpty", "[settings]")
 {
-    int mode {GENERATE(0, 1, 2, 3)};
+    int32_t mode {GENERATE(0, 1, 2, 3)};
     string root {MakeTempSettingsDir("local_config_read_failure")};
     auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
     string cache_path {fs::make_writable_path(root, "CacheA")};
@@ -1310,8 +1307,6 @@ TEST_CASE("AppSettingsAppendExpandsFileBeforeApplyingValue", "[settings]")
     bool target_file {GENERATE(false, true)};
     string value {leading_plus ? "+tail" : "tail"};
     string root {MakeTempSettingsDir("append-file-setting")};
-    auto parent {std::filesystem::weakly_canonical(std::filesystem::temp_directory_path())};
-    REQUIRE(std::filesystem::weakly_canonical(std::filesystem::path {fs::make_path(root)}).parent_path() == parent);
     auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(root); })};
     string source {strex(root).combine_path("append.txt").str()};
     REQUIRE(fs::write_file(source, strex("{}\n", value).str()));
@@ -1367,71 +1362,6 @@ TEST_CASE("SettingsAppendKeepsPlusFromEnvironmentValue", "[settings]")
     CHECK(settings.Common.SecretSettingTokens == vector<string> {"first", "+tail", "+tail"});
 }
 
-#if !FO_WEB
-TEST_CASE("CacheStorageWritesOnlyAbsentEntry", "[settings][filesystem]")
-{
-    string root {MakeTempSettingsDir("cache-write-if-absent")};
-    auto parent {std::filesystem::weakly_canonical(std::filesystem::temp_directory_path())};
-    REQUIRE(std::filesystem::weakly_canonical(std::filesystem::path {fs::make_path(root)}).parent_path() == parent);
-    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(root); })};
-    CacheStorage cache {strex(root).combine_path("cache").str()};
-    vector<uint8_t> first {'a', 'b', 'c'};
-    vector<uint8_t> second {'x'};
-    CHECK(cache.SetDataIfAbsent("nested/item", first) == CacheStorageWriteStatus::Written);
-    CHECK(cache.GetString("nested/item") == "abc");
-    CHECK(cache.SetDataIfAbsent("nested\\item", second) == CacheStorageWriteStatus::AlreadyExists);
-    CHECK(cache.GetString("nested/item") == "abc");
-    cache.SetString("empty", "");
-    CHECK(cache.SetDataIfAbsent("empty", first) == CacheStorageWriteStatus::AlreadyExists);
-    CHECK(cache.GetString("empty").empty());
-
-    string blocked {strex(root).combine_path("blocked").str()};
-    REQUIRE(fs::write_file(blocked, "unchanged"));
-    CacheStorage invalid {blocked};
-    CHECK(invalid.SetDataIfAbsent("item", first) == CacheStorageWriteStatus::Failed);
-    CHECK(fs::read_file(blocked) == optional<string> {"unchanged"});
-}
-
-TEST_CASE("CacheStorageConcurrentWritesKeepOneCompleteEntry", "[settings][filesystem]")
-{
-    string root {MakeTempSettingsDir("cache-write-if-absent-race")};
-    auto parent {std::filesystem::weakly_canonical(std::filesystem::temp_directory_path())};
-    REQUIRE(std::filesystem::weakly_canonical(std::filesystem::path {fs::make_path(root)}).parent_path() == parent);
-    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(root); })};
-    string directory {strex(root).combine_path("cache").str()};
-    CacheStorage first_cache {directory};
-    CacheStorage second_cache {directory};
-    vector<uint8_t> first {vector<uint8_t>(65536, 'a')};
-    vector<uint8_t> second {vector<uint8_t>(65536, 'b')};
-    array<CacheStorageWriteStatus, 2> results {};
-    array<std::exception_ptr, 2> errors {};
-    std::atomic_bool start {false};
-    auto write {[&](size_t index, CacheStorage& cache, string_view key, const vector<uint8_t>& data) {
-        try {
-            while (!start.load()) {
-                std::this_thread::yield();
-            }
-            results[index] = cache.SetDataIfAbsent(key, data);
-        }
-        catch (const std::exception&) {
-            errors[index] = std::current_exception();
-        }
-    }};
-    std::thread a {write, 0, std::ref(first_cache), "nested/item", std::cref(first)};
-    std::thread b {write, 1, std::ref(second_cache), "nested\\item", std::cref(second)};
-    start = true;
-    a.join();
-    b.join();
-
-    REQUIRE_FALSE(errors[0]);
-    REQUIRE_FALSE(errors[1]);
-    CHECK(std::ranges::count(results, CacheStorageWriteStatus::Written) == 1);
-    CHECK(std::ranges::count(results, CacheStorageWriteStatus::AlreadyExists) == 1);
-    string content {first_cache.GetString("nested/item")};
-    CHECK((content == string(65536, 'a') || content == string(65536, 'b')));
-}
-#endif
-
 TEST_CASE("PreserveLocalConfigReportsAnUnreadableSource", "[settings]")
 {
     string root {MakeTempSettingsDir("unreadable_local_config")};
@@ -1483,25 +1413,6 @@ TEST_CASE("PreserveLocalConfigKeepsEmptyAndExistingFiles", "[settings]")
         new_cache.SetString(LOCAL_CONFIG_NAME, "Client.Language = en18\n");
         CHECK_NOTHROW(PreserveLocalConfig(previous, updated));
         CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == "Client.Language = en18\n");
-    }
-
-    SECTION("DanglingDestinationLinkIsNotReplaced")
-    {
-        old_cache.SetString(LOCAL_CONFIG_NAME, "Client.Language = ru18\n");
-        REQUIRE(fs::create_directories(new_path));
-        auto link_path {std::filesystem::path {fs::make_path(new_path)} / std::filesystem::path {fs::make_path(LOCAL_CONFIG_NAME)}};
-        auto missing_target {std::filesystem::path {fs::make_path(root)} / "missing_target"};
-        std::error_code error {};
-        std::filesystem::create_symlink(missing_target, link_path, error);
-
-        if (error) {
-            SKIP("Creating symbolic links is unavailable");
-        }
-
-        CHECK_THROWS(PreserveLocalConfig(previous, updated));
-        CHECK(std::filesystem::is_symlink(std::filesystem::symlink_status(link_path, error)));
-        CHECK_FALSE(error);
-        CHECK_FALSE(std::filesystem::exists(missing_target));
     }
 }
 
@@ -3061,32 +2972,15 @@ TEST_CASE("BuiltinSettingTypesPreserveStagedValues", "[settings]")
         settings.SetSettingValue("Animation.PreviewStateAnim", "3");
         settings.SetSettingValue("Animation.PreviewStateAnim", "+4");
         CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
+        // An enum combines bits instead of adding numbers
+        settings.SetSettingValue("Animation.PreviewStateAnim", "+1");
+        CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
         CHECK_THROWS(settings.SetSettingValue("Animation.PreviewStateAnim", "invalid"));
         CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
         auto stored {settings.FindSettingValue("Animation.PreviewStateAnim")};
         REQUIRE(stored);
         CHECK(*stored == strex("{}", settings.Animation.PreviewStateAnim).str());
         CHECK(settings.Save().at("Animation.PreviewStateAnim") == *stored);
-    }
-
-    SECTION("ActionEnum")
-    {
-        CHECK(settings.Animation.PreviewActionAnim == CritterActionAnim::None);
-        CHECK_FALSE(settings.FindSettingValue("Animation.PreviewActionAnim"));
-        CHECK_THROWS(settings.SetSettingValue("Animation.PreviewActionAnim", "invalid"));
-        CHECK(settings.Animation.PreviewActionAnim == CritterActionAnim::None);
-        CHECK_FALSE(settings.FindSettingValue("Animation.PreviewActionAnim"));
-        CHECK_FALSE(settings.Save().contains("Animation.PreviewActionAnim"));
-
-        settings.SetSettingValue("Animation.PreviewActionAnim", "2");
-        settings.SetSettingValue("Animation.PreviewActionAnim", "+4");
-        CHECK(settings.Animation.PreviewActionAnim == static_cast<CritterActionAnim>(6));
-        CHECK_THROWS(settings.SetSettingValue("Animation.PreviewActionAnim", "invalid"));
-        CHECK(settings.Animation.PreviewActionAnim == static_cast<CritterActionAnim>(6));
-        auto stored {settings.FindSettingValue("Animation.PreviewActionAnim")};
-        REQUIRE(stored);
-        CHECK(*stored == strex("{}", settings.Animation.PreviewActionAnim).str());
-        CHECK(settings.Save().at("Animation.PreviewActionAnim") == *stored);
     }
 }
 

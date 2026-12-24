@@ -123,18 +123,10 @@ TEST_CASE("ClientRemoteCallFramingPreservesCompletedAndActiveMessages")
     CHECK_FALSE(out->IsMsgStarted());
     CHECK(std::ranges::equal(out->GetData(), completed));
 
-    if (out->IsMsgStarted()) {
-        out->AbortMsg();
-    }
-
     size_t oversized {numeric_cast<size_t>(std::numeric_limits<int32_t>::max()) + 1};
     CHECK_THROWS_AS(connection.QueueRemoteCall(call, nullptr, oversized), OverflowException);
     CHECK_FALSE(out->IsMsgStarted());
     CHECK(std::ranges::equal(out->GetData(), completed));
-
-    if (out->IsMsgStarted()) {
-        out->AbortMsg();
-    }
 
     out->StartMsg(NetMessage::Ping);
     vector<uint8_t> active {out->GetData().begin(), out->GetData().end()};

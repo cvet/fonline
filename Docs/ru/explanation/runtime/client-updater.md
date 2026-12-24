@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"e0efbcd13254d874539992888d259325b4e1bce8b760f67d895154cfb5189ddf"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"7ef4ed422b3f2e432e3f1db0279bd3d70fc80be4eb0867884da251365f907efa"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -733,14 +733,15 @@ server missing payload, repeated outdated launches, selector на каждой
 скачанный файл с сохранённым ресурсным текстом. Неизменный текст повторно не
 разбирается. Изменённый профиль один раз применяется к чистому кандидату;
 `ApplyAppSettingsOverrides` восстанавливает local preferences, сохранённые CLI
-operations и auto в обычном порядке запуска.
+operations и auto в обычном порядке запуска. Если профиль выбирает другой cache
+path, где preferences ещё нет, действуют текущие, а `PreserveLocalConfig`
+переносит их туда.
 
 `GlobalSettings::HasEngineSettingsChanges` сравнивает типизированные поля движка и
 объявления resource packs. Отличие возвращает `UpdaterResult::SettingsRestartRequired`:
-экран ждёт закрытия, headless-клиент завершается. Перед выходом
-`PreserveLocalConfig` переносит preferences при смене cache path, если в новом
-каталоге их ещё нет, затем persistent writes сбрасываются. Native-модули не
-продвигаются; этот успешный переход конфигурации не считается падением.
+экран ждёт закрытия, headless-клиент завершается. Перед выходом persistent writes
+сбрасываются. Native-модули не продвигаются; этот успешный переход конфигурации
+не считается падением.
 
 При равных движковых настройках `ApplyGameSettings` заменяет только custom/game
 values, удаляет отсутствующие значения, увеличивает generation custom settings и

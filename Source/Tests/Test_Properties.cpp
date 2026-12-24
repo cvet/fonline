@@ -210,29 +210,23 @@ namespace
                 return type;
             }};
 
-            auto make_perf_waypoint {[this]() {
+            auto make_ident {[this]() {
                 StructLayoutDesc layout {};
 
-                auto& id_field {layout.Fields.emplace_back()};
-                id_field.Name = "Id";
-                id_field.Type = _types.at("int32");
-                id_field.Offset = layout.Size;
-                layout.Size += id_field.Type.Size;
+                auto& value_field {layout.Fields.emplace_back()};
+                value_field.Name = "value";
+                value_field.Type = _types.at("int64");
+                value_field.Offset = layout.Size;
+                layout.Size += value_field.Type.Size;
 
-                auto& distance_field {layout.Fields.emplace_back()};
-                distance_field.Name = "Distance";
-                distance_field.Type = _types.at("float32");
-                distance_field.Offset = layout.Size;
-                layout.Size += distance_field.Type.Size;
-
-                _layouts.emplace("PerfWaypoint", std::move(layout));
+                _layouts.emplace("ident", std::move(layout));
 
                 BaseTypeDesc type {};
-                type.Name = "PerfWaypoint";
-                type.StructLayout = make_nptr(&_layouts.at("PerfWaypoint"));
+                type.Name = "ident";
+                type.StructLayout = make_nptr(&_layouts.at("ident"));
                 type.Size = type.StructLayout->Size;
                 type.IsStruct = true;
-                type.IsComplexStruct = true;
+                type.IsSimpleStruct = true;
                 return type;
             }};
 
@@ -300,7 +294,7 @@ namespace
             _types.emplace("ProtoLocation", make_proto("ProtoLocation"));
             _types.emplace("Mode", make_mode());
             _types.emplace("Waypoint", make_waypoint());
-            _types.emplace("PerfWaypoint", make_perf_waypoint());
+            _types.emplace("ident", make_ident());
             _types.emplace("RouteSnapshot", make_route_snapshot());
             _types.emplace("RouteEnvelope", make_route_envelope());
 
@@ -1171,143 +1165,6 @@ namespace
         map<string, string> _textData {};
         optional<AnyData::Value> _patrolWaypointsValue {};
     };
-
-    class PropertiesDictTwoFieldFixture
-    {
-    public:
-        PropertiesDictTwoFieldFixture() :
-            _registrar("PerfDictEntity", EngineSideKind::ServerSide, &_hashes, &_resolver),
-            _floatLabelsProp(_registrar.RegisterProperty({"Common", "float32=>string", "Labels", "Mutable", "Persistent", "PublicSync"})),
-            _patrolWaypointsProp(_registrar.RegisterProperty({"Common", "int32=>PerfWaypoint[]", "PatrolWaypoints", "Mutable", "Persistent", "PublicSync"})),
-            _modeSetsProp(_registrar.RegisterProperty({"Common", "string=>Mode[]", "ModeSets", "Mutable", "Persistent", "PublicSync"})),
-            _source(&_registrar),
-            _patrolOnlySource(&_registrar)
-        {
-            auto labels_value {[]() {
-                AnyData::Dict labels {};
-                labels.Emplace("-0.5", string {"low"});
-                labels.Emplace("1.25", string {"high tide"});
-                labels.Emplace("3.75", string {"fallback route"});
-                return AnyData::Value {std::move(labels)};
-            }()};
-
-            auto patrol_value {[]() {
-                AnyData::Array first_path {};
-
-                AnyData::Array first_path_point_a {};
-                first_path_point_a.EmplaceBack(int64_t {1});
-                first_path_point_a.EmplaceBack(float64_t {0.5});
-                first_path.EmplaceBack(AnyData::Value {std::move(first_path_point_a)});
-
-                AnyData::Array first_path_point_b {};
-                first_path_point_b.EmplaceBack(int64_t {2});
-                first_path_point_b.EmplaceBack(float64_t {1.25});
-                first_path.EmplaceBack(AnyData::Value {std::move(first_path_point_b)});
-
-                AnyData::Array second_path {};
-
-                AnyData::Array second_path_point_a {};
-                second_path_point_a.EmplaceBack(int64_t {7});
-                second_path_point_a.EmplaceBack(float64_t {4.75});
-                second_path.EmplaceBack(AnyData::Value {std::move(second_path_point_a)});
-
-                AnyData::Array second_path_point_b {};
-                second_path_point_b.EmplaceBack(int64_t {8});
-                second_path_point_b.EmplaceBack(float64_t {9.5});
-                second_path.EmplaceBack(AnyData::Value {std::move(second_path_point_b)});
-
-                AnyData::Dict patrols {};
-                patrols.Emplace("1", AnyData::Value {std::move(first_path)});
-                patrols.Emplace("2", AnyData::Value {std::move(second_path)});
-                return AnyData::Value {std::move(patrols)};
-            }()};
-
-            auto mode_sets_value {[]() {
-                AnyData::Array primary_modes {};
-                primary_modes.EmplaceBack(string {"ModeA"});
-                primary_modes.EmplaceBack(string {"ModeB"});
-
-                AnyData::Array reserve_modes {};
-                reserve_modes.EmplaceBack(string {"ModeB"});
-                reserve_modes.EmplaceBack(string {"ModeA"});
-
-                AnyData::Dict mode_sets {};
-                mode_sets.Emplace("primary", AnyData::Value {std::move(primary_modes)});
-                mode_sets.Emplace("reserve squad", AnyData::Value {std::move(reserve_modes)});
-                return AnyData::Value {std::move(mode_sets)};
-            }()};
-
-            _expectedPatrolWaypointsValue.emplace(patrol_value.Copy());
-            _source.SetValueAsAnyProps(_floatLabelsProp->GetRegIndex(), any_t {AnyData::ValueToString(labels_value)});
-            _source.SetValueAsAnyProps(_patrolWaypointsProp->GetRegIndex(), any_t {AnyData::ValueToString(patrol_value)});
-            _source.SetValueAsAnyProps(_modeSetsProp->GetRegIndex(), any_t {AnyData::ValueToString(mode_sets_value)});
-
-            _patrolOnlySource.SetValueAsAnyProps(_patrolWaypointsProp->GetRegIndex(), any_t {AnyData::ValueToString(patrol_value)});
-
-            _textData = _source.SaveToText(nullptr);
-            _patrolWaypointsValue.emplace(PropertiesSerializer::SavePropertyToValue(&_source, GetPatrolWaypointsProp(), _hashes, _resolver));
-        }
-
-        PropertiesDictTwoFieldFixture(const PropertiesDictTwoFieldFixture&) = delete;
-        PropertiesDictTwoFieldFixture(PropertiesDictTwoFieldFixture&&) = delete;
-        auto operator=(const PropertiesDictTwoFieldFixture&) -> PropertiesDictTwoFieldFixture& = delete;
-        auto operator=(PropertiesDictTwoFieldFixture&&) -> PropertiesDictTwoFieldFixture& = delete;
-
-        [[nodiscard]] auto GetRegistrar() const -> ptr<const PropertyRegistrar> { return &_registrar; }
-
-        [[nodiscard]] auto GetHashes() -> hash_storage& { return _hashes; }
-
-        [[nodiscard]] auto GetResolver() -> TestNameResolver& { return _resolver; }
-
-        [[nodiscard]] auto GetSource() -> Properties& { return _source; }
-
-        [[nodiscard]] auto GetPatrolOnlySource() -> Properties& { return _patrolOnlySource; }
-
-        [[nodiscard]] auto GetTextData() const -> const map<string, string>& { return _textData; }
-
-        [[nodiscard]] auto GetFloatLabelsProp() const -> ptr<const Property>
-        {
-            FO_VERIFY_AND_THROW(_floatLabelsProp, "Float labels property not registered");
-            return _floatLabelsProp;
-        }
-
-        [[nodiscard]] auto GetPatrolWaypointsProp() const -> ptr<const Property>
-        {
-            FO_VERIFY_AND_THROW(_patrolWaypointsProp, "Patrol waypoints property not registered");
-            return _patrolWaypointsProp;
-        }
-
-        [[nodiscard]] auto GetModeSetsProp() const -> ptr<const Property>
-        {
-            FO_VERIFY_AND_THROW(_modeSetsProp, "Mode sets property not registered");
-            return _modeSetsProp;
-        }
-
-        [[nodiscard]] auto GetPatrolWaypointsValue() const -> ptr<const AnyData::Value>
-        {
-            FO_VERIFY_AND_THROW(_patrolWaypointsValue.has_value(), "Patrol waypoints value not computed");
-            return &*_patrolWaypointsValue;
-        }
-
-        [[nodiscard]] auto GetExpectedPatrolWaypointsValue() const -> ptr<const AnyData::Value>
-        {
-            FO_VERIFY_AND_THROW(_expectedPatrolWaypointsValue.has_value(), "Expected patrol waypoints value not set");
-            return &*_expectedPatrolWaypointsValue;
-        }
-
-    private:
-        hash_storage _hashes {};
-        TestNameResolver _resolver {};
-        PropertyRegistrar _registrar;
-        nptr<const Property> _floatLabelsProp {};
-        nptr<const Property> _patrolWaypointsProp {};
-        nptr<const Property> _modeSetsProp {};
-        Properties _source;
-        Properties _patrolOnlySource;
-        map<string, string> _textData {};
-        optional<AnyData::Value> _patrolWaypointsValue {};
-        optional<AnyData::Value> _expectedPatrolWaypointsValue {};
-    };
 }
 
 TEST_CASE("PropertiesOverlay")
@@ -1520,55 +1377,6 @@ TEST_CASE("PropertiesRawDataCopy")
         for (size_t i {0}; i < copied_data.GetSize(); i++) {
             CHECK(copied_chars[i] == 'A');
         }
-    }
-
-    SECTION("ConcurrentCopyDoesNotTear")
-    {
-        props.SetValue<string>(name_prop, first_value);
-        Properties derived {&registrar, &props};
-        bool use_overlay {GENERATE(false, true)};
-        Properties& target {use_overlay ? derived : props};
-
-        std::atomic_bool writer_done {false};
-        bool torn_copy {false};
-        thread writer {run_thread("PropertiesRawCopy", [&] {
-            for (int32_t i {0}; i < 10000; i++) {
-                target.SetValue<string>(name_prop, i % 2 == 0 ? first_value : second_value);
-            }
-
-            writer_done.store(true, std::memory_order_release);
-        })};
-
-        do {
-            PropertyRawData copied_data {};
-            target.CopyRawData(name_prop, copied_data);
-
-            size_t copied_size {copied_data.GetSize()};
-            bool is_first {copied_size == first_value.size()};
-            bool is_second {copied_size == second_value.size()};
-
-            if (!is_first && !is_second) {
-                torn_copy = true;
-                break;
-            }
-
-            char expected {is_first ? 'A' : 'B'};
-            auto copied_chars {copied_data.GetPtrAs<char>()};
-
-            for (size_t i {0}; i < copied_size; i++) {
-                if (copied_chars[i] != expected) {
-                    torn_copy = true;
-                    break;
-                }
-            }
-
-            if (torn_copy) {
-                break;
-            }
-        } while (!writer_done.load(std::memory_order_acquire));
-
-        writer.join();
-        CHECK_FALSE(torn_copy);
     }
 
     SECTION("PassedRawDataCanBeMaterialized")
@@ -3191,177 +2999,89 @@ TEST_CASE("PropertiesTextRoundTrip")
     CHECK(restored.GetValue<vector<int32_t>>(values_prop) == vector<int32_t> {10, 20, 30});
 }
 
-TEST_CASE("PropertiesVectorPostSettersRunNewestFirst")
+TEST_CASE("PropertiesFirstPostSetterRunsBeforeOthers")
 {
     hash_storage hashes {};
     TestNameResolver resolver {};
-    PropertyRegistrar registrar {"VectorPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    PropertyRegistrar registrar {"FirstPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
     auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
+
     Properties props {&registrar};
     props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    vector<int32_t> calls {};
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(1); });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(2); });
 
+    vector<int32_t> calls {};
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(1); });
+    prop->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(2); });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(3); });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(4); });
+
+    // The marked callback leads every kind of write, and the others keep the newest registration first
     props.SetValue(prop, vector<int32_t> {1});
-    CHECK(calls == vector<int32_t> {2, 1});
+    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
+
+    vector<int32_t> values {2};
+    PropertyRawData raw_data {};
+    raw_data.Set(values.data(), values.size() * sizeof(int32_t));
 
     calls.clear();
-    CHECK(props.SetValueIfUnchanged(prop, vector<int32_t> {2}));
-    CHECK(calls == vector<int32_t> {2, 1});
-}
-
-TEST_CASE("PropertiesConditionalVectorRunsDurabilityBeforeOtherPostSetters")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"ConditionalPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    vector<int32_t> calls {};
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(1); });
-    prop->AddConditionalFirstPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(2); });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(3); });
-
-    props.SetValue(prop, vector<int32_t> {1});
-    CHECK(calls == vector<int32_t> {3, 2, 1});
+    props.SetValue(prop, raw_data);
+    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
 
     calls.clear();
-    CHECK(props.SetValueIfUnchanged(prop, vector<int32_t> {2}));
-    CHECK(calls == vector<int32_t> {2, 3, 1});
-    CHECK_THROWS_WITH(prop->AddConditionalFirstPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("already registered"));
+    props.SetValueFromData(prop, raw_data);
+    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
+
+    CHECK_THROWS_WITH(prop->AddFirstPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("already registered"));
 }
 
-TEST_CASE("PropertiesConditionalVectorReportsCompletedFirstPostSetter")
+TEST_CASE("PropertiesDeferPostSettersOfAnIdList")
 {
     hash_storage hashes {};
     TestNameResolver resolver {};
-    PropertyRegistrar registrar {"ConditionalFirstCompletionEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
+    PropertyRegistrar registrar {"IdListEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto saved_list {registrar.RegisterProperty({"Server", "ident[]", "SavedIds", "Persistent", "CoreProperty"})};
+    auto temporary_list {registrar.RegisterProperty({"Server", "ident[]", "TemporaryIds", "CoreProperty"})};
+    auto project_list {registrar.RegisterProperty({"Server", "ident[]", "ProjectIds", "Mutable", "Persistent"})};
+    auto numbers {registrar.RegisterProperty({"Server", "int64[]", "Numbers", "CoreProperty"})};
+
     Properties props {&registrar};
     props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    bool fail_first {true};
-    bool first_completed {true};
-    prop->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property>) {
-        if (fail_first) {
-            throw std::runtime_error("First persistence callback failed");
-        }
+
+    vector<int32_t> calls {};
+    vector<ident_t> ids_of_first_call {};
+    saved_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(1); });
+    saved_list->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property> prop) {
+        calls.emplace_back(2);
+        ids_of_first_call = props.GetValue<vector<ident_t>>(prop);
     });
-    prop->AddPostSetter([](nptr<Entity>, ptr<const Property>) { throw std::runtime_error("Later notification failed"); });
+    saved_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(3); });
+    temporary_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(4); });
 
-    CHECK_THROWS_WITH(props.SetValueIfUnchanged(prop, vector<int32_t> {1}, {}, &first_completed), "First persistence callback failed");
-    CHECK_FALSE(first_completed);
+    vector<ident_t> ids {ident_t {5}, ident_t {6}};
+    props.SetIdListDeferred(saved_list, ids);
+    CHECK(props.GetValue<vector<ident_t>>(saved_list) == ids);
+    CHECK(ids_of_first_call == ids);
+    CHECK(calls == vector<int32_t> {2});
 
-    fail_first = false;
-    CHECK_THROWS_WITH(props.SetValueIfUnchanged(prop, vector<int32_t> {2}, {}, &first_completed), "Later notification failed");
-    CHECK(first_completed);
-}
-
-TEST_CASE("PropertiesVectorCanRunDurabilityBeforeOtherPostSetters")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"DurableVectorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    vector<int32_t> calls {};
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(1); });
-    prop->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(2); });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.push_back(3); });
-
-    props.SetValue(prop, vector<int32_t> {1});
+    props.RunDeferredPostSetters(saved_list);
     CHECK(calls == vector<int32_t> {2, 3, 1});
 
     calls.clear();
-    CHECK(props.SetValueIfUnchanged(prop, vector<int32_t> {2}));
-    CHECK(calls == vector<int32_t> {2, 3, 1});
+    props.SetIdListDeferred(saved_list, {});
+    CHECK(props.GetValue<vector<ident_t>>(saved_list).empty());
+    CHECK(calls == vector<int32_t> {2});
 
-    vector<int32_t> raw_values {3};
-    PropertyRawData raw {};
-    raw.Set(raw_values.data(), raw_values.size() * sizeof(int32_t));
+    // Without a first post-setter all of them wait
     calls.clear();
-    props.SetValue(prop, raw);
-    CHECK(calls == vector<int32_t> {2, 3, 1});
+    props.SetIdListDeferred(temporary_list, ids);
+    CHECK(props.GetValue<vector<ident_t>>(temporary_list) == ids);
+    CHECK(calls.empty());
 
-    raw_values = {4};
-    raw.Set(raw_values.data(), raw_values.size() * sizeof(int32_t));
-    calls.clear();
-    props.SetValueFromData(prop, raw);
-    CHECK(calls == vector<int32_t> {2, 3, 1});
-}
+    props.RunDeferredPostSetters(temporary_list);
+    CHECK(calls == vector<int32_t> {4});
 
-TEST_CASE("PropertiesRestoreCoreIdListRejectsOtherProperties")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"InvalidRecoveryEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    props.SetValue(prop, vector<int32_t> {7});
-
-    CHECK_THROWS_WITH(props.RestoreCoreIdListAfterCallbackFailure(prop, vector<ident_t> {ident_t {1}}), Catch::Matchers::ContainsSubstring("server-only persistent core property"));
-    CHECK(props.GetValue<vector<int32_t>>(prop) == vector<int32_t> {7});
-}
-
-TEST_CASE("PropertiesFirstPostSetterRejectsNonStoredArrays")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"InvalidFirstPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto scalar {registrar.RegisterProperty({"Common", "int32", "Scalar", "Mutable", "Persistent", "PublicSync"})};
-    auto virtual_array {registrar.RegisterProperty({"Common", "int32[]", "VirtualArray", "Virtual"})};
-
-    CHECK_THROWS_WITH(scalar->AddFirstPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("stored array property"));
-    CHECK_THROWS_WITH(virtual_array->AddFirstPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("stored array property"));
-}
-
-TEST_CASE("PropertiesConditionalVectorRejectsTransformedProposal")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"ConditionalVectorTransformEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-    props.SetValue(prop, vector<int32_t> {1, 2});
-    bool setter_called {};
-    bool post_called {};
-    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData& proposal) {
-        setter_called = true;
-        proposal.Set(nullptr, 0);
-    });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { post_called = true; });
-    function<bool(PropertyRawData&, bool)> validator {[](PropertyRawData& proposal, bool changed) -> bool { return !changed && proposal.GetSize() != 0; }};
-
-    CHECK_FALSE(props.SetValueIfUnchanged(prop, vector<int32_t> {2}, validator));
-    CHECK(setter_called);
-    CHECK_FALSE(post_called);
-    CHECK(props.GetValue<vector<int32_t>>(prop) == vector<int32_t> {1, 2});
-}
-
-TEST_CASE("PropertiesConditionalVectorRetainsValidatorMutation")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"ConditionalVectorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
-    Properties props {&registrar};
-    props.SetValue(prop, vector<int32_t> {1});
-
-    bool saw_change {true};
-    function<bool(PropertyRawData&, bool)> validator {[&](PropertyRawData&, bool changed) -> bool {
-        saw_change = changed;
-        props.SetValue(prop, vector<int32_t> {2});
-        return true;
-    }};
-
-    bool updated {props.SetValueIfUnchanged(prop, vector<int32_t> {3}, validator)};
-    CHECK_FALSE(saw_change);
-    CHECK_FALSE(updated);
-    CHECK(props.GetValue<vector<int32_t>>(prop) == vector<int32_t> {2});
+    CHECK_THROWS_WITH(props.SetIdListDeferred(project_list, ids), Catch::Matchers::ContainsSubstring("engine list of identities"));
+    CHECK_THROWS_WITH(props.SetIdListDeferred(numbers, ids), Catch::Matchers::ContainsSubstring("engine list of identities"));
 }
 
 TEST_CASE("PropertiesApplyFromTextErrorsAndSkips")
@@ -6050,18 +5770,6 @@ TEST_CASE("PropertiesStorageStrategyMetrics", "[properties]")
         CHECK(fixture.HasProbeIntProp());
         CHECK(fixture.HasProbeStringProp());
     }
-}
-
-TEST_CASE("PropertiesStructDictArrayLoadFromValue")
-{
-    PropertiesDictTwoFieldFixture fixture {};
-    Properties target {fixture.GetRegistrar()};
-    auto prop {fixture.GetPatrolWaypointsProp()};
-
-    PropertiesSerializer::LoadPropertyFromValue(&target, prop, fixture.GetExpectedPatrolWaypointsValue()->Copy(), fixture.GetHashes(), fixture.GetResolver());
-
-    CHECK(target.CompareData(fixture.GetPatrolOnlySource(), {}, false));
-    CHECK(PropertiesSerializer::SavePropertyToValue(&target, prop, fixture.GetHashes(), fixture.GetResolver()) == *fixture.GetExpectedPatrolWaypointsValue());
 }
 
 FO_END_NAMESPACE

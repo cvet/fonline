@@ -655,7 +655,6 @@ void Map::AddCritter(ptr<Critter> cr)
 void Map::RemoveCritter(ptr<Critter> cr)
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(cr, this)};
     auto it {_crittersMap.find(cr->GetId())};
     FO_VERIFY_AND_THROW(it != _crittersMap.end(), "Lookup failed in critters map");
     _crittersMap.erase(it);
@@ -674,7 +673,7 @@ void Map::RemoveCritter(ptr<Critter> cr)
 
     RemoveCritterFromField(cr);
 
-    if (cr->IsPersistent() && !cr->IsExplicitlyPersistent() && !index_removal) {
+    if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(cr, false);
     }
 }
@@ -1009,7 +1008,6 @@ void Map::RemoveItem(ident_t item_id)
     FO_VERIFY_AND_THROW(it != _itemsMap.end(), "Lookup failed in items map");
     auto item {it->second};
     EnsureEntitySynced(item);
-    bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(item, this)};
     auto map_holder {refcount_ptr<Map>::from_addref(this)};
     auto item_holder {item.hold_ref()};
     ignore_unused(map_holder);
@@ -1028,7 +1026,7 @@ void Map::RemoveItem(ident_t item_id)
     item->SetMapId(ident_t {});
     item->SetHex({});
 
-    if (item->IsPersistent() && !index_removal) {
+    if (item->IsPersistent()) {
         auto item_ids {GetItemIds()};
         vec_remove_unique_value(item_ids, item->GetId());
         SetItemIds(item_ids);
@@ -1036,7 +1034,7 @@ void Map::RemoveItem(ident_t item_id)
 
     RefreshAreaSpectators(item, true);
 
-    if (item->IsPersistent() && !item->IsExplicitlyPersistent() && !index_removal) {
+    if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(item, false);
     }
 

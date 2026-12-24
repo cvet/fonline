@@ -64,7 +64,7 @@ protected:
         auto dir_iterator {std::filesystem::directory_iterator(dir_path, ec)};
 
         if (ec) {
-            throw DataBaseException("DbJson Can't enumerate collection directory", fs::path_to_string(dir_path), ec.value(), ec.message());
+            throw DataBaseException("DbJson can't list a collection directory", fs::path_to_string(dir_path), ec.message());
         }
 
         for (const auto& dir_entry : dir_iterator) {
@@ -129,41 +129,6 @@ protected:
         return docs;
     }
 
-    auto ReadReplayRecord(hstring collection_name, const DataBaseKey& id) const -> ReplayRecordSnapshot override
-    {
-        scoped_lock locker {_storageLocker};
-        auto record {ReadRecordFile(collection_name, GetCollectionKeyType(collection_name), id)};
-        return {std::move(record), _storageRevision};
-    }
-
-    auto ApplyReplayMutation(hstring collection_name, const DataBaseKey& id, uint64_t expected_revision, ReplayMutation mutation, const AnyData::Document& doc) -> bool override
-    {
-        scoped_lock locker {_storageLocker};
-
-        if (_storageRevision != expected_revision) {
-            return false;
-        }
-
-        if (mutation == ReplayMutation::None) {
-            return true;
-        }
-
-        if (mutation == ReplayMutation::Insert) {
-            FO_VERIFY_AND_THROW(!doc.Empty(), "JSON database insert received an empty document", collection_name, id);
-            InsertRecordLocked(collection_name, id, doc);
-        }
-        else if (mutation == ReplayMutation::Update) {
-            FO_VERIFY_AND_THROW(!doc.Empty(), "JSON database update received an empty document", collection_name, id);
-            UpdateRecordLocked(collection_name, id, doc);
-        }
-        else {
-            FO_VERIFY_AND_THROW(mutation == ReplayMutation::Delete, "Unknown JSON database replay mutation", collection_name, id);
-            DeleteRecordLocked(collection_name, id);
-        }
-
-        return true;
-    }
-
     void InsertRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
     {
         FO_TRACE_ZONE(Database);
@@ -171,40 +136,6 @@ protected:
         FO_VERIFY_AND_THROW(!doc.Empty(), "JSON database insert received an empty document", collection_name, id);
 
         scoped_lock locker {_storageLocker};
-
-        InsertRecordLocked(collection_name, id, doc);
-    }
-
-    void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
-    {
-        FO_TRACE_ZONE(Database);
-
-        FO_VERIFY_AND_THROW(!doc.Empty(), "JSON database update received an empty document", collection_name, id);
-
-        scoped_lock locker {_storageLocker};
-
-        UpdateRecordLocked(collection_name, id, doc);
-    }
-
-    void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
-    {
-        FO_TRACE_ZONE(Database);
-
-        scoped_lock locker {_storageLocker};
-
-        DeleteRecordLocked(collection_name, id);
-    }
-
-private:
-    void AdvanceStorageRevision() FO_TSA_REQUIRES(_storageLocker)
-    {
-        FO_STRONG_ASSERT(_storageRevision != std::numeric_limits<uint64_t>::max(), "JSON database storage revision overflow");
-        _storageRevision++;
-    }
-
-    void InsertRecordLocked(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) FO_TSA_REQUIRES(_storageLocker)
-    {
-        AdvanceStorageRevision();
 
         string path {static_cast<string&&>(strex("{}/{}/{}.json", _storageDir, collection_name, FormatJsonStorageDbKey(id, GetCollectionKeyType(collection_name))))};
 
@@ -229,9 +160,13 @@ private:
         }
     }
 
-    void UpdateRecordLocked(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) FO_TSA_REQUIRES(_storageLocker)
+    void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
     {
-        AdvanceStorageRevision();
+        FO_TRACE_ZONE(Database);
+
+        FO_VERIFY_AND_THROW(!doc.Empty(), "JSON database update received an empty document", collection_name, id);
+
+        scoped_lock locker {_storageLocker};
 
         string path {static_cast<string&&>(strex("{}/{}/{}.json", _storageDir, collection_name, FormatJsonStorageDbKey(id, GetCollectionKeyType(collection_name))))};
 
@@ -262,9 +197,11 @@ private:
         }
     }
 
-    void DeleteRecordLocked(hstring collection_name, const DataBaseKey& id) FO_TSA_REQUIRES(_storageLocker)
+    void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
     {
-        AdvanceStorageRevision();
+        FO_TRACE_ZONE(Database);
+
+        scoped_lock locker {_storageLocker};
 
         string path {static_cast<string&&>(strex("{}/{}/{}.json", _storageDir, collection_name, FormatJsonStorageDbKey(id, GetCollectionKeyType(collection_name))))};
 
@@ -273,26 +210,18 @@ private:
         }
     }
 
+private:
     AnyData::Document ReadRecordFile(hstring collection_name, DataBaseKeyType key_type, const DataBaseKey& id) const FO_TSA_REQUIRES(_storageLocker)
     {
         string path {static_cast<string&&>(strex("{}/{}/{}.json", _storageDir, collection_name, FormatJsonStorageDbKey(id, key_type)))};
         auto json {fs::read_file_bounded(path, DataBaseSerialization::MAX_DOCUMENT_BYTES)};
 
         if (!json) {
-            std::error_code error {};
-            auto status {fs::symlink_status(path, error)};
-
-            if (error == std::errc::no_such_file_or_directory || (!error && status.type() == std::filesystem::file_type::not_found)) {
-                auto collection_path {std::filesystem::path {fs::make_path(strex(_storageDir).combine_path(collection_name))}};
-                error.clear();
-                auto collection_status {std::filesystem::status(collection_path, error)};
-
-                if (!error && std::filesystem::is_directory(collection_status)) {
-                    return {};
-                }
+            if (fs::exists(path)) {
+                throw DataBaseException("DbJson Can't read a bounded record file", path, DataBaseSerialization::MAX_DOCUMENT_BYTES);
             }
 
-            throw DataBaseException("DbJson Can't read a bounded record file", path, DataBaseSerialization::MAX_DOCUMENT_BYTES);
+            return {};
         }
 
         return DataBaseSerialization::FromJsonText(string_view {json->data(), json->size()});
@@ -323,7 +252,6 @@ private:
     }
 
     mutable mutex _storageLocker {};
-    uint64_t _storageRevision FO_TSA_GUARDED_BY(_storageLocker) {};
     string _storageDir {};
     int32_t _jsonIndent {};
 };

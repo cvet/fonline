@@ -140,7 +140,7 @@ def test_source_patch_cache_rebuilds_and_republishes_once(tmp_path: Path, monkey
     runtime.mkdir(parents=True)
     triplet = f"{target}.x64.Release"
     if target == "browser":
-        previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_wasmglue_asm_id"
+        previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_wasmglue_asm_id_zlib_dispatch_o0"
     elif target == "windows":
         previous_suffix = _buildtools.MONO_SUBSET_MARKER_SUFFIX + "_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds"
     elif legacy_apple_patch:

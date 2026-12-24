@@ -4441,39 +4441,17 @@ auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool che
 auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)>& gag_callback) const -> bool
 {
     auto map_holder {ptr<MapView> {const_cast<MapView*>(this)}.hold_ref()};
-    const auto& field {_hexField->GetCellForReading(hex)};
 
-    if (!field.MovableWithGag) {
+    if (!_hexField->GetCellForReading(hex).MovableWithGag) {
         return false;
     }
 
-    auto items {copy_hold_ref(vector<ptr<ItemHexView>> {field.Items})};
-
-    enum class GagCheckState : uint8_t
-    {
-        Pending,
-        Skipped,
-        Allowed,
-    };
-
-    unordered_map<ptr<ItemHexView>, GagCheckState> item_states {};
-    item_states.reserve(items.size());
+    // A callback may add, move or remove items, so it walks a snapshot while the live cell decides the result
+    auto items {copy_hold_ref(vector<ptr<ItemHexView>> {_hexField->GetCellForReading(hex).Items})};
+    unordered_set<ptr<ItemHexView>> allowed_items {};
 
     for (ptr<ItemHexView> item : items) {
-        item_states.emplace(item, GagCheckState::Pending);
-    }
-
-    for (ptr<ItemHexView> item : items) {
-        auto& item_state {item_states.at(item)};
-        item_state = GagCheckState::Skipped;
-
-        if (item->IsDestroyed()) {
-            continue;
-        }
-
-        const auto& current_items {_hexField->GetCellForReading(hex).Items};
-
-        if (std::ranges::find(current_items, item) == current_items.end() || !item->GetIsGag()) {
+        if (!vec_exists(_hexField->GetCellForReading(hex).Items, item) || !item->GetIsGag()) {
             continue;
         }
 
@@ -4484,23 +4462,20 @@ auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)
             return false;
         }
 
-        item_state = GagCheckState::Allowed;
-        const auto& refreshed {_hexField->GetCellForReading(hex)};
+        allowed_items.emplace(item);
+    }
 
-        if (!refreshed.MoveBlocked) {
-            return true;
-        }
-        if (!refreshed.MovableWithGag) {
-            return false;
-        }
+    const auto& field {_hexField->GetCellForReading(hex)};
 
-        for (ptr<ItemHexView> current : refreshed.Items) {
-            if (current->GetIsGag()) {
-                auto state {item_states.find(current)};
-                bool checked_or_pending {state != item_states.end() && state->second != GagCheckState::Skipped};
-                FO_VERIFY_AND_THROW(checked_or_pending, "Client map gained an unchecked pathfinding obstacle during callback");
-            }
-        }
+    if (!field.MoveBlocked) {
+        return true;
+    }
+    if (!field.MovableWithGag) {
+        return false;
+    }
+
+    for (ptr<ItemHexView> item : field.Items) {
+        FO_VERIFY_AND_THROW(!item->GetIsGag() || allowed_items.contains(item), "Client map gained an unchecked pathfinding obstacle during callback");
     }
 
     return true;

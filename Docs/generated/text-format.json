@@ -642,8 +642,8 @@
             "fill_parent_recursive(parent_name, it_parent->second);",
             "insert_own_texts(parent_pid);",
             "insert_own_texts(pid);",
-            "fallback_chain_links.emplace_back(language, fallback);",
-            "std::erase_if(proto_texts, [&](const auto& inherited) {",
+            "dependent_languages[string(fallback)].emplace_back(language);",
+            "proto_texts.erase(ProtoTextKey {dependent, key2, key3});",
             "proto_texts[text_key] = own_text.Values;"
           ]
         },
@@ -1622,5 +1622,5 @@
       "internal": 1
     }
   },
-  "contract_digest": "502a9ae9d0c151cc4647dc365e56c26b0e3be50cacc5dcd9339e2cccc4699588"
+  "contract_digest": "7616807d378724e04613d0e86a4f58665f38977bd4b2a9de43c570349249ee8f"
 }

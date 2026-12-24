@@ -238,7 +238,6 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
     EnsureEntitySynced(item);
-    bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(item, this)};
 
     item->SetParent(nullptr);
     item->SetOwnership(ItemOwnership::Nowhere);
@@ -251,13 +250,13 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
         _innerItems.reset();
     }
 
-    if (item->IsPersistent() && !index_removal) {
+    if (item->IsPersistent()) {
         auto inner_item_ids {GetInnerItemIds()};
         vec_remove_unique_value(inner_item_ids, item->GetId());
         SetInnerItemIds(inner_item_ids);
     }
 
-    if (item->IsPersistent() && !item->IsExplicitlyPersistent() && !index_removal) {
+    if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(item, false);
     }
 }

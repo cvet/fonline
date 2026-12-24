@@ -9,7 +9,7 @@ FO_BEGIN_NAMESPACE
 
 using namespace LocationAndEntityMgmtTests;
 
-TEST_CASE("HolderRestoreIndexCustomEntrySavesBeforeNotification", "[persistence][entity][database]")
+TEST_CASE("CustomEntityListIsSavedBeforeItsCallbacks", "[persistence][entity][database]")
 {
     MAKE_LEM_SERVER();
 
@@ -43,93 +43,78 @@ TEST_CASE("HolderRestoreIndexCustomEntrySavesBeforeNotification", "[persistence]
     CHECK(stored_during_callback);
 }
 
-TEST_CASE("DestroyCustomEntityCompletesWhenIndexNotificationThrows", "[persistence][entity][database]")
+TEST_CASE("CustomEntityListCallbacksFollowTheWholeDestruction", "[persistence][entity][database]")
 {
     MAKE_LEM_SERVER();
 
+    bool callback_fired {false};
     auto cr {server->CreateCritter(get_func("TestCritter"), false)};
     server->EntityMngr.MakePersistent(cr, true, true);
     hstring entry {get_func("CoverageItems")};
-    auto custom {server->EntityMngr.CreateCustomInnerEntity(cr, entry, {})};
-    auto custom_ref {custom.hold_ref()};
-    ident_t id {custom->GetId()};
-    auto collection {custom->GetTypeNamePlural()};
-    auto prop {server->GetEntityHolderIdsProp(cr, entry)};
-    server->DbStorage.WaitCommitChanges();
-    REQUIRE(server->DbStorage.Valid(collection, id));
+    auto first {server->EntityMngr.CreateCustomInnerEntity(cr, entry, {}).hold_ref()};
+    auto second {server->EntityMngr.CreateCustomInnerEntity(cr, entry, {}).hold_ref()};
+    auto list {server->GetEntityHolderIdsProp(cr, entry)};
 
-    bool callback_fired {false};
-    prop->AddPostSetter([cr, &callback_fired](nptr<Entity> entity, ptr<const Property>) {
-        if (entity == cr && !callback_fired) {
-            callback_fired = true;
-            throw std::runtime_error("Simulated custom index notification failure");
+    auto is_stored {[&](ptr<CustomEntity> entity) {
+        server->DbStorage.WaitCommitChanges();
+
+        return server->DbStorage.Valid(entity->GetTypeNamePlural(), entity->GetId());
+    }};
+
+    REQUIRE(is_stored(first));
+    REQUIRE(is_stored(second));
+
+    list->AddPostSetter([&](nptr<Entity> entity, ptr<const Property>) {
+        if (entity != cr || callback_fired) {
+            return;
         }
+
+        callback_fired = true;
+        CHECK(first->IsDestroyed());
+        CHECK_FALSE(server->EntityMngr.GetCustomEntity(first->GetTypeName(), first->GetId()));
+        CHECK_FALSE(is_stored(first));
+
+        server->EntityMngr.DestroyCustomEntity(second);
+        throw std::runtime_error("Simulated list callback failure");
     });
 
-    auto cleanup {scope_exit([&]() noexcept {
-        safe_call([&] {
-            if (custom->IsDestroying() && !custom->IsDestroyed()) {
-                custom->SetParent(nullptr);
-                custom->MarkAsDestroyed();
-                server->EntityMngr.UnregisterCustomEntity(custom, true);
-            }
-        });
-    })};
-
-    CHECK_THROWS_WITH(server->EntityMngr.DestroyCustomEntity(custom), "Simulated custom index notification failure");
+    CHECK_THROWS_WITH(server->EntityMngr.DestroyCustomEntity(first), "Simulated list callback failure");
     CHECK(callback_fired);
-    CHECK(custom->IsDestroyed());
-    CHECK_FALSE(server->EntityMngr.GetCustomEntity(custom->GetTypeName(), id));
-    server->DbStorage.WaitCommitChanges();
-    CHECK_FALSE(server->DbStorage.Valid(collection, id));
-}
-
-TEST_CASE("DestroyCustomEntityPreservesNestedIndexChangesAfterNotificationFailure", "[persistence][entity][database]")
-{
-    MAKE_LEM_SERVER();
-
-    auto cr {server->CreateCritter(get_func("TestCritter"), false)};
-    server->EntityMngr.MakePersistent(cr, true, true);
-    hstring entry {get_func("CoverageItems")};
-    auto first {server->EntityMngr.CreateCustomInnerEntity(cr, entry, {})};
-    auto first_ref {first.hold_ref()};
-    auto second {server->EntityMngr.CreateCustomInnerEntity(cr, entry, {})};
-    auto second_ref {second.hold_ref()};
-    ident_t first_id {first->GetId()};
-    ident_t second_id {second->GetId()};
-    auto collection {first->GetTypeNamePlural()};
-    auto prop {server->GetEntityHolderIdsProp(cr, entry)};
-    server->DbStorage.WaitCommitChanges();
-
-    bool callback_fired {false};
-    prop->AddPostSetter([cr, second, server_ptr = server.as_ptr(), &callback_fired](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == cr && !callback_fired) {
-            callback_fired = true;
-            server_ptr->EntityMngr.DestroyCustomEntity(second);
-            throw std::runtime_error("Simulated nested notification failure");
-        }
-    });
-    auto cleanup {scope_exit([&]() noexcept {
-        safe_call([&] {
-            if (first->IsDestroying() && !first->IsDestroyed()) {
-                first->SetParent(nullptr);
-                first->MarkAsDestroyed();
-                server->EntityMngr.UnregisterCustomEntity(first, true);
-            }
-        });
-    })};
-
-    CHECK_THROWS_WITH(server->EntityMngr.DestroyCustomEntity(first), "Simulated nested notification failure");
-    CHECK(callback_fired);
-    CHECK(first->IsDestroyed());
     CHECK(second->IsDestroyed());
-    CHECK(cr->GetProperties()->GetValueFast<vector<ident_t>>(prop).empty());
-    server->DbStorage.WaitCommitChanges();
-    CHECK_FALSE(server->DbStorage.Valid(collection, first_id));
-    CHECK_FALSE(server->DbStorage.Valid(collection, second_id));
+    CHECK_FALSE(is_stored(second));
+    CHECK(cr->GetProperties()->GetValueFast<vector<ident_t>>(list).empty());
     auto doc {server->DbStorage.Get(get_func("Critters"), cr->GetId())};
     REQUIRE(doc.Contains("CoverageItemsIds"));
     CHECK(doc["CoverageItemsIds"].AsArray().Empty());
+}
+
+TEST_CASE("CustomEntityDestructionOutlivesAnErrorOfItsChild", "[persistence][entity][database]")
+{
+    MAKE_LEM_SERVER();
+
+    int32_t calls {0};
+    auto cr {server->CreateCritter(get_func("TestCritter"), false)};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    hstring nested_entry {get_func("CoverageNestedItems")};
+    auto outer {server->EntityMngr.CreateCustomInnerEntity(cr, get_func("CoverageItems"), {}).hold_ref()};
+    auto first {server->EntityMngr.CreateCustomInnerEntity(outer, nested_entry, {}).hold_ref()};
+    auto second {server->EntityMngr.CreateCustomInnerEntity(outer, nested_entry, {}).hold_ref()};
+    server->DbStorage.WaitCommitChanges();
+
+    server->GetEntityHolderIdsProp(outer, nested_entry)->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        calls++;
+        throw std::runtime_error("Simulated nested list callback failure");
+    });
+
+    REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(outer));
+    CHECK(calls == 2);
+    server->DbStorage.WaitCommitChanges();
+
+    for (ptr<CustomEntity> entity : array<ptr<CustomEntity>, 3> {outer, first, second}) {
+        CHECK(entity->IsDestroyed());
+        CHECK_FALSE(server->EntityMngr.GetCustomEntity(entity->GetTypeName(), entity->GetId()));
+        CHECK_FALSE(server->DbStorage.Valid(entity->GetTypeNamePlural(), entity->GetId()));
+    }
 }
 
 TEST_CASE("LoadUnloadCritter")

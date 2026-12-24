@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"0da57e0a18b47a3a8bc30f06169547c5975277a32c4ed4ab7c39d9f242240557"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"395c7ade1cfa632e0ee31a56eab31ecbd2cc20aae2517440ce7723574114f729"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -301,13 +301,11 @@ cases не превращаются в ошибки MSBuild. При ненуле
 captured output перед остановкой, поэтому CI log называет failing test/assertion даже
 после удаления runner workspace и file log; при успехе он печатает строку сводки
 и путь к log. Положительная переменная окружения `FO_TEST_SHARD_COUNT` делит
-прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`), каждый в
-отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
+прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`) с одним общим
+seed перемешивания (`--rng-seed`), каждый в отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
 Каждый шард обязан пройти и напечатать сводку, поэтому runtime, чья память только
 растёт за время жизни процесса, начинает каждый шард заново, и ни один тест не
 выпадает.
-
-После основного набора `RunUnitTests` запускает каждый скрытый тест panic и восстановления базы в отдельном процессе с тайм-аутом 45 секунд и требует один успешный тест с assertions. Отдельные журналы сохраняются рядом с основным. Прямой запуск executable и coverage не включают эти скрытые тесты автоматически.
 
 BuildTools может запускать выбранные широкие сценарии:
 

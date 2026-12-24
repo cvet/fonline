@@ -76,11 +76,10 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
 
     ValidateEntityAccess(cr);
     EnsureEntitySynced(item);
-    bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(item, cr)};
 
     cr->RemoveItem(item);
 
-    if (item->IsPersistent() && !index_removal) {
+    if (item->IsPersistent()) {
         auto item_ids {cr->GetItemIds()};
         vec_remove_unique_value(item_ids, item->GetId());
         cr->SetItemIds(item_ids);
@@ -100,7 +99,7 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     item->SetCritterId(ident_t {});
     item->SetCritterSlot(CritterItemSlot::Inventory);
 
-    if (item->IsPersistent() && !item->IsExplicitlyPersistent() && !index_removal) {
+    if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(item, false);
     }
 

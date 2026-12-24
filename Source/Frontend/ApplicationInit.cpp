@@ -5,7 +5,6 @@
 
 #include "Application.h"
 
-#include "CacheStorage.h"
 #include "ConfigFile.h"
 #include "DiagnosticSelfTest.h"
 #include "FileSystem.h"
@@ -43,7 +42,6 @@ static auto IsReportedErrorFatalForProcess() -> bool;
 static void InitAppImpl(CommandLineArgs args, AppInitFlags flags, bool unit_testing);
 static auto LoadTestingAppSettings() -> GlobalSettings;
 static auto ResolveAppSettingDirectory(const CommandLineArgs& args, string_view name, string directory) -> string;
-static auto ApplyAppSettingsOverridesImpl(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous) -> AppSettingsOverridesResult;
 static void PrebakeResources(BakingSettings& settings);
 static void SetupSignals();
 
@@ -388,67 +386,27 @@ auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags) -> GlobalSettings
     return settings;
 }
 
-void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args)
-{
-    (void)ApplyAppSettingsOverridesImpl(settings, args, nullptr);
-}
-
-auto ApplyAppSettingsOverridesWithFallback(GlobalSettings& settings, CommandLineArgs args, const GlobalSettings& previous) -> AppSettingsOverridesResult
-{
-    return ApplyAppSettingsOverridesImpl(settings, args, &previous);
-}
-
-static auto ApplyAppSettingsOverridesImpl(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous) -> AppSettingsOverridesResult
+void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous)
 {
     FO_TRACE_ZONE(Core);
 
     string cache_resources {ResolveAppSettingDirectory(args, SettingNames::Common_CachePath, settings.Common.CachePath)};
     string cache_dir {fs::make_writable_path(settings.Common.UserWritablePath, cache_resources)};
-    settings.SetLocalConfigCachePath(cache_dir);
 
-    if (!settings.Common.UserWritablePath.empty()) {
-        if (!fs::create_directories(cache_dir)) {
-            throw SettingsException("Can't prepare local configuration cache", cache_dir);
-        }
+    if (!settings.Common.UserWritablePath.empty() && !fs::create_directories(cache_dir)) {
+        throw SettingsException("Can't prepare local configuration cache", cache_dir);
     }
 
-    CacheStorageReadResult data {.Status = CacheStorageReadStatus::Missing};
+    settings.SetLocalConfigCachePath(std::move(cache_dir));
+    auto content {ReadLocalConfig(settings)};
 
-    if (fs::is_dir(cache_dir)) {
-        auto cache {CacheStorage(cache_dir)};
-        data = cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max());
-    }
-    else if (fs::exists(cache_dir)) {
-        throw SettingsException("Local configuration cache is not a directory", cache_dir);
+    // A newly selected cache holds no preferences yet, so the ones in use stay in effect
+    if (!content && previous) {
+        content = ReadLocalConfig(*previous);
     }
 
-    if (data.Status != CacheStorageReadStatus::Success && data.Status != CacheStorageReadStatus::Missing) {
-        throw SettingsException("Can't read local configuration", cache_dir);
-    }
-
-    bool destination_present {data.Status == CacheStorageReadStatus::Success};
-    optional<vector<uint8_t>> fallback {};
-
-    if (data.Status == CacheStorageReadStatus::Missing && previous) {
-        string source_dir {previous->GetLocalConfigCachePath().has_value() ? *previous->GetLocalConfigCachePath() : fs::make_writable_path(previous->Common.UserWritablePath, previous->Common.CachePath)};
-
-        if (source_dir != cache_dir) {
-            auto source {CacheStorage(source_dir)};
-            auto source_data {source.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
-
-            if (source_data.Status == CacheStorageReadStatus::Success) {
-                fallback = source_data.Data;
-                data = std::move(source_data);
-            }
-            else if (source_data.Status != CacheStorageReadStatus::Missing) {
-                throw SettingsException("Can't read local configuration for preservation", source_dir);
-            }
-        }
-    }
-
-    if (data.Status == CacheStorageReadStatus::Success) {
-        string content {data.Data.begin(), data.Data.end()};
-        auto config {ConfigFile(content)};
+    if (content) {
+        auto config {ConfigFile(std::move(*content))};
         settings.ApplyConfigFile(config, "");
 
         // A saved language the build does not bake would leave the client without texts
@@ -464,7 +422,6 @@ static auto ApplyAppSettingsOverridesImpl(GlobalSettings& settings, CommandLineA
 
     settings.ApplyCommandLine(args);
     settings.ApplyAutoSettings(PackagedBuildName);
-    return {.DestinationPresent = destination_present, .Fallback = std::move(fallback)};
 }
 
 auto ResolveWritableRoot(CommandLineArgs args) -> string

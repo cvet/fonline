@@ -618,7 +618,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                 prop->AddFirstPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
             }
             else {
-                prop->AddConditionalFirstPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
+                prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
             }
         }
     }
@@ -5243,7 +5243,7 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
             return;
         }
         if (server_entity->IsDestroying()) {
-            auto critter = server_entity.dyn_cast<Critter>();
+            auto critter {server_entity.dyn_cast<Critter>()};
 
             // Only the unload callback changes a retained record; native teardown must not overwrite its position
             if (!critter || !critter->_persistUnloadEvent) {
@@ -5507,8 +5507,8 @@ auto ServerEngine::MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> 
     uint64_t attachment_revision {};
 
     if (actor) {
-        auto controlled_actor {require_refcount_ptr(actor)};
-        attachment_revision = controlled_actor->GetAttachmentRevision();
+        ptr<Critter> present_actor {actor};
+        attachment_revision = present_actor->GetAttachmentRevision();
     }
 
     return PlayerMovementAuthority {

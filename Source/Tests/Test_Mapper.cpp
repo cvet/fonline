@@ -58,7 +58,6 @@ TEST_CASE("ItemAnimationRejectedPhaseDoesNotBreakSpriteRefresh")
     ProtoItem item_proto {mapper->Hashes.to_hashed_string("PhaseItem"), mapper->GetPropertyRegistrar("Item")};
     item_proto.SetPicMap(mapper->Hashes.to_hashed_string(TILE_PICTURE));
     auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {123}, make_ptr(&item_proto))};
-    INFO("Picture: " << item->GetPicMap().as_str() << "; mapper mode: " << map->IsMapperMode());
     item->Init();
     REQUIRE(dynamic_cast<const SpriteSheet*>(item->GetAnim().get()) != nullptr);
     item->SetAnimPhase(0.25f);
@@ -2913,6 +2912,13 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PreviewPolicyResources")};
     source->AddFile("Policy.fofrm", BakerTests::MakeMultiFrameBakedSprite(5, 2, 2, 100));
     resources.AddCustomSource(std::move(source));
+
+    // The mapper opens a viewer of its own, and a critter that an interrupted run left in the store
+    // would have every pair resolved and cached there before this test subscribes
+    SettingsStorage viewer_settings {"AnimationViewer"};
+    viewer_settings.Remove("SelectedProto");
+    auto clear_settings {scope_exit([&]() noexcept { safe_call([&] { viewer_settings.Remove("SelectedProto"); }); })};
+
     auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, std::move(resources), &GetApp()->MainWindow)};
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
     mapper->InitIface();
@@ -2935,10 +2941,7 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
 
     mapper->OnCritterAnimationSprite.Subscribe(std::move(resolution));
 
-    SettingsStorage viewer_settings {"AnimationViewer"};
-    string previous_proto {viewer_settings.GetString("SelectedProto")};
     viewer_settings.SetString("SelectedProto", CRITTER_A);
-    auto restore_settings {scope_exit([&]() noexcept { safe_call([&] { viewer_settings.SetString("SelectedProto", previous_proto); }); })};
     REQUIRE(ImGui::GetCurrentContext() == nullptr);
     ImGuiExt::Init();
     auto destroy_context {scope_exit([]() noexcept { ImGui::DestroyContext(); })};

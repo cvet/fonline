@@ -6,6 +6,8 @@ import time
 
 import pytest
 
+from _timeouts import CMAKE_TIMEOUT_SECONDS
+
 
 BUILDTOOLS_DIR = Path(__file__).resolve().parents[1]
 
@@ -34,18 +36,19 @@ def test_application_relinks_after_a_managed_archive_changes(tmp_path: Path, gen
     )
     build = tmp_path / 'build with spaces'
     configure = subprocess.run(['cmake', '-G', generator, '-S', str(source), '-B', str(build),
-                                '-DCMAKE_BUILD_TYPE=Release'], capture_output=True, text=True)
+                                '-DCMAKE_BUILD_TYPE=Release'],
+                               capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert configure.returncode == 0, configure.stdout + configure.stderr
     command = ['cmake', '--build', str(build), '--config', 'Release', '--target', 'probe']
-    initial = subprocess.run(command, capture_output=True, text=True)
+    initial = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert initial.returncode == 0, initial.stdout + initial.stderr
     probe = Path((build / 'probe-Release.txt').read_text())
     original_mtime = probe.stat().st_mtime_ns
-    unchanged = subprocess.run(command, capture_output=True, text=True)
+    unchanged = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert unchanged.returncode == 0, unchanged.stdout + unchanged.stderr
     assert probe.stat().st_mtime_ns == original_mtime, unchanged.stdout + unchanged.stderr
     time.sleep(2.1)
     os.utime(build / changed_input, None)
-    relink = subprocess.run(command, capture_output=True, text=True)
+    relink = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert relink.returncode == 0, relink.stdout + relink.stderr
     assert probe.stat().st_mtime_ns > original_mtime, relink.stdout + relink.stderr

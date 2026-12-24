@@ -302,51 +302,21 @@ void Property::AddSetter(PropertySetCallback setter) const
 
 void Property::AddPostSetter(PropertyPostSetCallback setter) const
 {
-    _postSetters.emplace(_postSetters.begin(), std::move(setter));
-
-    if (_conditionalFirstPostSetter) {
-        (*_conditionalFirstPostSetter)++;
-    }
-}
-
-void Property::AddConditionalFirstPostSetter(PropertyPostSetCallback setter) const
-{
-    FO_VERIFY_AND_THROW(!_conditionalFirstPostSetter, "Conditional first post-setter is already registered", GetName());
-    _postSetters.emplace(_postSetters.begin(), std::move(setter));
-    _conditionalFirstPostSetter = 0;
+    // The newest registration runs earliest, but never ahead of the first post-setter
+    _postSetters.emplace(_postSetters.begin() + (_hasFirstPostSetter ? 1 : 0), std::move(setter));
 }
 
 void Property::AddFirstPostSetter(PropertyPostSetCallback setter) const
 {
-    FO_VERIFY_AND_THROW(IsArray() && !IsVirtual(), "First post-setter requires a stored array property", GetName());
-    AddConditionalFirstPostSetter(std::move(setter));
-    _firstPostSetterForAllVectorWrites = true;
-}
+    FO_VERIFY_AND_THROW(!_hasFirstPostSetter, "First post-setter is already registered", GetName());
 
-void Property::InvokePostSetters(nptr<Entity> entity, bool conditional_write, nptr<bool> first_postsetter_completed) const
-{
-    auto first {(conditional_write || _firstPostSetterForAllVectorWrites) ? _conditionalFirstPostSetter : optional<size_t> {}};
-
-    if (first) {
-        FO_STRONG_ASSERT(*first < _postSetters.size(), "First post-setter index is invalid");
-        _postSetters[*first](entity, this);
-
-        if (first_postsetter_completed) {
-            *first_postsetter_completed = true;
-        }
-    }
-
-    for (size_t index {0}; index < _postSetters.size(); index++) {
-        if (!first || index != *first) {
-            _postSetters[index](entity, this);
-        }
-    }
+    _postSetters.emplace(_postSetters.begin(), std::move(setter));
+    _hasFirstPostSetter = true;
 }
 
 Properties::Properties(ptr<const PropertyRegistrar> registrar, nptr<const Properties> base) noexcept :
     _registrar {registrar},
-    _baseProps {base},
-    _dataLocker {safe_alloc::make_unique<atomic_mutex>()}
+    _baseProps {base}
 {
     FO_STRONG_ASSERT(!_baseProps || _registrar == _baseProps->GetRegistrar(), "Base properties registrar mismatch", _registrar->GetTypeName(), _baseProps ? _baseProps->GetRegistrar()->GetTypeName() : hstring {});
 
@@ -1674,8 +1644,6 @@ auto Properties::GetRawDataSize(ptr<const Property> prop) const noexcept -> size
 
 void Properties::CopyRawData(ptr<const Property> prop, PropertyRawData& prop_data) const noexcept
 {
-    scoped_lock locker {*_dataLocker};
-
     if (_baseProps) {
         if (auto entry {FindOverlayEntry(prop)}) {
             auto raw_data {span<const uint8_t>(entry->DataSize != 0 ? _overlayData.get() + entry->DataOffset : nullptr, entry->DataSize)};
@@ -1693,8 +1661,6 @@ void Properties::CopyRawData(ptr<const Property> prop, PropertyRawData& prop_dat
 
 auto Properties::IsRawDataEqual(ptr<const Property> prop, span<const uint8_t> raw_data) const noexcept -> bool
 {
-    scoped_lock locker {*_dataLocker};
-
     if (_baseProps) {
         if (auto entry {FindOverlayEntry(prop)}) {
             auto current_overlay_data {span<const uint8_t>(entry->DataSize != 0 ? _overlayData.get() + entry->DataOffset : nullptr, entry->DataSize)};
@@ -1709,8 +1675,6 @@ auto Properties::IsRawDataEqual(ptr<const Property> prop, span<const uint8_t> ra
 
 void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_data) noexcept
 {
-    scoped_lock locker {*_dataLocker};
-
     FO_STRONG_ASSERT(_registrar == prop->_registrar, "Invalid property for raw data write", _registrar->GetTypeName(), string_view {prop->GetName()}, prop->_registrar->GetTypeName());
     FO_STRONG_ASSERT(!prop->IsPlainData() || prop->GetBaseSize() == raw_data.size(), "Plain property raw data write size mismatch", prop->GetName(), _registrar->GetTypeName(), prop->GetBaseSize(), raw_data.size());
 
@@ -1840,19 +1804,31 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
     }
 }
 
-void Properties::RestoreCoreIdListAfterCallbackFailure(ptr<const Property> prop, const vector<ident_t>& value)
+void Properties::SetIdListDeferred(ptr<const Property> prop, const vector<ident_t>& ids)
 {
-    FO_VERIFY_AND_THROW(_entity, "Restore index recovery requires an entity");
-    FO_VERIFY_AND_THROW(prop->IsServerOnly() && prop->IsCoreProperty() && prop->IsPersistent() && !prop->IsVirtual() && !prop->IsSynced() && !prop->IsHistorical(), "Restore index recovery requires a server-only persistent core property", prop->GetName());
-    FO_VERIFY_AND_THROW(prop->IsArray() && prop->GetBaseTypeName() == "ident" && prop->GetBaseSize() == sizeof(ident_t), "Restore index recovery requires an identity array", prop->GetName());
-    FO_VERIFY_AND_THROW(prop->_firstPostSetterForAllVectorWrites && prop->_conditionalFirstPostSetter, "Restore index recovery requires a persistence post-setter", prop->GetName());
-    size_t first {*prop->_conditionalFirstPostSetter};
-    FO_STRONG_ASSERT(first < prop->_postSetters.size(), "First post-setter index is invalid");
+    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
+    FO_VERIFY_AND_THROW(prop->IsCoreProperty() && prop->IsArray() && prop->GetBaseTypeName() == "ident", "Deferred post-setters require an engine list of identities", prop->GetName());
 
-    PropertyRawData data {};
-    data.Set(value.data(), value.size() * sizeof(ident_t));
-    SetRawData(prop, {data.GetPtrAs<uint8_t>().get(), data.GetSize()});
-    prop->_postSetters[first](_entity, prop);
+    PropertyRawData prop_data {};
+
+    if (!ids.empty()) {
+        prop_data.Pass(ids.data(), ids.size() * sizeof(ident_t));
+    }
+
+    SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
+
+    if (prop->_hasFirstPostSetter) {
+        prop->_postSetters.front()(_entity, prop);
+    }
+}
+
+void Properties::RunDeferredPostSetters(ptr<const Property> prop)
+{
+    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
+
+    for (const auto& setter : prop->_postSetters | std::views::drop(prop->_hasFirstPostSetter ? 1 : 0)) {
+        setter(_entity, prop);
+    }
 }
 
 void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data)
@@ -1881,7 +1857,9 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
         SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
         if (_entity) {
-            prop->InvokePostSetters(_entity, false);
+            for (const auto& setter : prop->_postSetters) {
+                setter(_entity, prop);
+            }
         }
     }
 }
@@ -2414,7 +2392,9 @@ void Properties::SetValue(ptr<const Property> prop, PropertyRawData& prop_data)
         SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
         if (!prop->_postSetters.empty()) {
-            prop->InvokePostSetters(_entity, false);
+            for (auto& setter : prop->_postSetters) {
+                setter(_entity, prop);
+            }
         }
     }
 }

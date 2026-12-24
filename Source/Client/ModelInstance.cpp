@@ -659,10 +659,10 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
                         }
 
                         if (!available) {
-                            auto create_child_model {[this, &link]() -> unique_ptr<ModelInstance> {
+                            auto create_child_model {[this, &link]() -> shared_ptr<ModelInstance> {
                                 auto model {_modelMngr->CreateModel(link.ChildName)};
                                 FO_VERIFY_AND_THROW(model, "Child model was not found for a model link", link.ChildName);
-                                return model.take_not_null();
+                                return model;
                             }};
 
                             // Link to main bone
@@ -1644,13 +1644,13 @@ auto ModelInstance::MountModel(hstring model_name, hstring seat_bone) -> ptr<Mod
         throw GenericException("Mounted model was not found", model_name);
     }
 
-    ptr<ModelInstance> mounted {model.get()};
+    ptr<ModelInstance> mounted {model.as_ptr()};
     mounted->_parent = this;
     mounted->_parentJointIndex = seat->SeatJoint;
     mounted->_mounted = true;
     mounted->_mountSeat = seat_bone;
     mounted->_childChecker = true;
-    _children.emplace_back(model.take_not_null());
+    _children.emplace_back(std::move(model));
 
     ptr<ModelInstance> root {GetRoot()};
     root->GenerateCombinedMeshes();
@@ -1664,11 +1664,12 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
 {
     FO_TRACE_ZONE(Model);
 
-    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.as_ptr() == mounted; })};
+    auto it {std::ranges::find_if(_children, [mounted](const shared_ptr<ModelInstance>& child) { return child == mounted.get(); })};
     FO_VERIFY_AND_THROW(it != _children.end() && mounted->_mounted, "Model is not mounted on this model", _modelInfo->_fileName, mounted->_modelInfo->_fileName);
 
     InvalidateCombinedMeshes();
     std::erase_if(_modelParticles, [mounted](const ModelParticleSystem& particle) { return particle.Owner == mounted; });
+    mounted->_parent = nullptr;
     _children.erase(it);
 
     ptr<ModelInstance> root {GetRoot()};
@@ -1682,7 +1683,7 @@ auto ModelInstance::SetPreviewRider(hstring model_name, hstring seat_bone) -> np
     FO_TRACE_ZONE(Model);
 
     _fitPreviewRider = static_cast<bool>(model_name);
-    auto it {std::ranges::find_if(_children, [](const unique_ptr<ModelInstance>& child) { return child->_mounted; })};
+    auto it {std::ranges::find_if(_children, [](const shared_ptr<ModelInstance>& child) { return child->_mounted; })};
 
     if (it != _children.end()) {
         auto rider {it->as_ptr()};

@@ -68,8 +68,6 @@ jobs:
         BuildTools/tests/test_native_source_layout.py
         BuildTools/tests/test_native_formatting.py
         BuildTools/tests/test_resource_usage_pipeline_wiring.py
-        BuildTools/tests/test_run_test_executable.py
-        BuildTools/tests/test_recovery_log_io_faults.py
         BuildTools/tests/test_effekseer_zlib_library_names.py
     - name: Check project tooling regressions
       run: >-
@@ -166,8 +164,10 @@ jobs:
         BuildTools/tests/test_managed_ref_type_lifetime.py
         BuildTools/tests/test_managed_runtime_bootstrap.py
         BuildTools/tests/test_managed_runtime_directory.py
+        BuildTools/tests/test_managed_runtime_link_dependencies.py
         BuildTools/tests/test_managed_runtime_packaging.py
         BuildTools/tests/test_managed_runtime_payload.py
+        BuildTools/tests/test_managed_runtime_vs_relink.py
         BuildTools/tests/test_managed_script_compiler.py
         BuildTools/tests/test_managed_setup_python.py
         BuildTools/tests/test_managed_stack_traces.py
@@ -224,6 +224,7 @@ jobs:
         BuildTools/tests/test_cmake_build_hash.py
         BuildTools/tests/test_codegen_cmake_dependencies.py
         BuildTools/tests/test_codegen_migration_actions.py
+        BuildTools/tests/test_codegen_return_ownership.py
         BuildTools/tests/test_codegen_visibility_hooks.py
         BuildTools/tests/test_contributed_header_classification.py
         BuildTools/tests/test_mongoc_archive_inputs.py

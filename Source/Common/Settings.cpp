@@ -184,52 +184,57 @@ auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<
     return content;
 }
 
-static void PreserveLocalConfigAtPath(const GlobalSettings& previous, string_view new_path);
+static auto GetLocalConfigDir(const GlobalSettings& settings) -> string
+{
+    if (settings.GetLocalConfigCachePath().has_value()) {
+        return *settings.GetLocalConfigCachePath();
+    }
+
+    return fs::make_writable_path(settings.Common.UserWritablePath, settings.Common.CachePath);
+}
+
+auto ReadLocalConfig(const GlobalSettings& settings) -> optional<string>
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    string cache_dir {GetLocalConfigDir(settings)};
+
+    if (fs::exists(cache_dir) && !fs::is_dir(cache_dir)) {
+        throw SettingsException("Local configuration cache is not a directory", cache_dir);
+    }
+
+    auto cache {CacheStorage(cache_dir)};
+    auto config {cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
+
+    if (config.Status == CacheStorageReadStatus::Missing) {
+        return std::nullopt;
+    }
+    if (config.Status != CacheStorageReadStatus::Success) {
+        throw SettingsException("Can't read local configuration", cache_dir);
+    }
+
+    return string {config.Data.begin(), config.Data.end()};
+}
 
 void PreserveLocalConfig(const GlobalSettings& previous, const GlobalSettings& updated)
 {
     FO_TRACE_ZONE(FileSystem);
 
-    string new_path {updated.GetLocalConfigCachePath().has_value() ? *updated.GetLocalConfigCachePath() : fs::make_writable_path(updated.Common.UserWritablePath, updated.Common.CachePath)};
-    PreserveLocalConfigAtPath(previous, new_path);
-}
-
-static void PreserveLocalConfigAtPath(const GlobalSettings& previous, string_view new_path)
-{
-    string old_path {previous.GetLocalConfigCachePath().has_value() ? *previous.GetLocalConfigCachePath() : fs::make_writable_path(previous.Common.UserWritablePath, previous.Common.CachePath)};
-
-    if (old_path == new_path) {
+    if (ReadLocalConfig(updated)) {
         return;
     }
 
-    auto new_cache {CacheStorage(new_path)};
-    auto new_config {new_cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
+    auto content {ReadLocalConfig(previous)};
 
-    if (new_config.Status == CacheStorageReadStatus::Success) {
+    if (!content) {
         return;
     }
 
-    FO_VERIFY_AND_THROW(new_config.Status == CacheStorageReadStatus::Missing, "Can't inspect local configuration destination", new_path);
-    auto old_cache {CacheStorage(old_path)};
-    auto old_config {old_cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
-
-    if (old_config.Status == CacheStorageReadStatus::Missing) {
-        return;
-    }
-
-    FO_VERIFY_AND_THROW(old_config.Status == CacheStorageReadStatus::Success, "Can't read local configuration for preservation", old_path);
-#if FO_WINDOWS
-    auto result {new_cache.SetDataIfAbsent(LOCAL_CONFIG_NAME, old_config.Data)};
-    FO_VERIFY_AND_THROW(result != CacheStorageWriteStatus::Failed, "Can't preserve local configuration", new_path);
-
-    if (result == CacheStorageWriteStatus::AlreadyExists) {
-        auto existing {new_cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
-        FO_VERIFY_AND_THROW(existing.Status == CacheStorageReadStatus::Success, "Can't inspect local configuration destination", new_path);
-    }
-#else
-    bool copied {new_cache.SetDataChecked(LOCAL_CONFIG_NAME, old_config.Data)};
-    FO_VERIFY_AND_THROW(copied, "Can't preserve local configuration", new_path);
-#endif
+    string cache_dir {GetLocalConfigDir(updated)};
+    auto cache {CacheStorage(cache_dir)};
+    const_span<uint8_t> data {make_nptr(content->data()).reinterpret_as<const uint8_t>().get(), content->size()};
+    bool preserved {cache.SetDataChecked(LOCAL_CONFIG_NAME, data)};
+    FO_VERIFY_AND_THROW(preserved, "Can't preserve local configuration", cache_dir);
 }
 
 auto SplitSettingPath(string_view setting_name) -> vector<string>

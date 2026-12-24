@@ -1646,12 +1646,11 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     auto make_model {[&model_mngr, model_path]() {
         auto model {model_mngr->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Skinned test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        owned->PrepareFrameLayout();
-        owned->SetupFrame(owned->GetDrawSize(), owned->GetFramePivot());
-        return owned;
+        model->StartMeshGeneration();
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        return model;
     }};
 
     auto measure {[](ptr<ModelInstance> model) -> optional<ModelSpriteBounds> {
@@ -1739,11 +1738,10 @@ TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
     auto make_model {[&factory, model_path]() {
         auto model {factory->GetModelMngr()->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Preview test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        (void)owned->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze);
-        return owned;
+        model->StartMeshGeneration();
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze);
+        return model;
     }};
 
     auto measure_view {[](ptr<ModelInstance> model) -> irect32 {
@@ -1801,15 +1799,14 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     auto settings {MakeClientTestSettings()};
 
     // model_path is a constexpr string_view, but a verification message binds it by reference, so it is captured
-    auto make_model {[model_path](ptr<ModelSpriteFactory> factory) -> unique_ptr<ModelInstance> {
+    auto make_model {[model_path](ptr<ModelSpriteFactory> factory) -> shared_ptr<ModelInstance> {
         auto model {factory->GetModelMngr()->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Skinned test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        owned->PrepareFrameLayout();
-        owned->SetupFrame(owned->GetDrawSize(), owned->GetFramePivot());
-        return owned;
+        model->StartMeshGeneration();
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        return model;
     }};
 
     auto measure {[](ptr<ModelInstance> model) -> optional<ModelSpriteBounds> {
@@ -5092,52 +5089,6 @@ TEST_CASE("SpriteWireframeRendersThroughPrimitiveOverlay")
     CHECK_NOTHROW(client->SprMngr.Flush());
 }
 
-TEST_CASE("ClientSetSpritePhasePropagatesVirtualFailureAfterMutation")
-{
-    class ThrowingPhaseSprite final : public Sprite
-    {
-    public:
-        ThrowingPhaseSprite(ptr<SpriteManager> spr_mngr, shared_ptr<Sprite> source) :
-            Sprite(spr_mngr, source->GetSize(), source->GetOffset()),
-            Source {std::move(source)}
-        {
-        }
-
-        auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override { return Source->FillData(dbuf, pos, colors); }
-        auto GetPhase() const -> float32_t override { return Phase; }
-
-        void SetPhase(float32_t phase) override
-        {
-            Phase = phase;
-
-            if (ThrowOnSet) {
-                throw InvalidCallException("Sprite phase callback failed");
-            }
-        }
-
-        shared_ptr<Sprite> Source;
-        float32_t Phase {};
-        bool ThrowOnSet {true};
-    };
-
-    auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings, MakeClientTestResources({{"PhaseQuad.png", BakerTests::MakeMinimalBakedSprite(2, 2)}}))};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto source {client->ResMngr.LoadSprite("PhaseQuad.png", AtlasType::IfaceSprites)};
-    REQUIRE(source);
-    auto sprite {safe_alloc::make_shared<ThrowingPhaseSprite>(&client->SprMngr, std::move(source))};
-    uint32_t id {client->AnimAdd(sprite)};
-
-    CHECK_NOTHROW(Client_Game_SetSpritePhase(client, 0, 0.5f));
-    CHECK_THROWS_AS(Client_Game_SetSpritePhase(client, id, 0.25f), InvalidCallException);
-    CHECK(sprite->GetPhase() == Catch::Approx(0.25f));
-    CHECK(client->AnimGetSpr(id) == sprite);
-    sprite->ThrowOnSet = false;
-    CHECK_NOTHROW(Client_Game_SetSpritePhase(client, id, 0.75f));
-    CHECK(sprite->GetPhase() == Catch::Approx(0.75f));
-    client->AnimFree(id);
-}
-
 TEST_CASE("ClientEngineAnimationResolverReportsCleanupExceptions")
 {
     class ThrowingStopSprite final : public Sprite
@@ -5357,7 +5308,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     vector<uint8_t> animation_info {};
     vector<pair<string, vector<uint8_t>>> resources {};
     resources.emplace_back(string(mesh_path), mesh);
-    resources.emplace_back(string(model_path), MakeRuntimeModelDescription(model_path, mesh_path, mesh, "RotationBone Limb\nAnim 401 509 ModelFile Base\n", {}, nullptr, true, {}, 2.0f, &animation_info));
+    resources.emplace_back(string(model_path), MakeRuntimeModelDescription(model_path, mesh_path, mesh, "RotationBone Limb\nSeat Limb\nAnim 401 509 ModelFile Base\n", {}, nullptr, true, {}, 2.0f, &animation_info));
     resources.emplace_back("ModelAnimationInfo.foinfo", std::move(animation_info));
     auto proto_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PolicyMapMetadata")};
     proto_source->AddFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
@@ -5593,6 +5544,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         auto critter_holder {critter.hold_ref()};
         int32_t unload_count {0};
         int32_t action_process_count {0};
+        int32_t sprite_requests {0};
 
         Entity::EventCallbackData selection {};
         selection.Callback = [&](FuncCallData& call) {
@@ -5616,16 +5568,26 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
             return Entity::EventResult::ContinueChain;
         };
+        // A model critter asks for sprite frames only if the refresh goes on after its model is gone
+        Entity::EventCallbackData sprite_request {};
+        sprite_request.Callback = [&](FuncCallData&) {
+            sprite_requests++;
+            return Entity::EventResult::ContinueChain;
+        };
+
         client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
         client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        client->OnCritterAnimationSprite.Subscribe(std::move(sprite_request));
         auto unsubscribe {scope_exit([&client]() noexcept {
             client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
             client->OnCritterAnimationProcess.UnsubscribeAll();
+            client->OnCritterAnimationSprite.UnsubscribeAll();
         })};
 
         CHECK_NOTHROW(critter->AppendAnim(state, action));
         CHECK(unload_count == 1);
         CHECK(critter->IsDestroyed());
+        CHECK(sprite_requests == 0);
         CHECK(action_process_count == (during_selection ? 0 : 1));
     }
 
@@ -5643,6 +5605,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
         auto critter_holder {critter.hold_ref()};
         int32_t unload_count {0};
+        int32_t sprite_requests {0};
 
         Entity::EventCallbackData selection {};
         selection.Callback = [&](FuncCallData& call) {
@@ -5662,16 +5625,26 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
             return Entity::EventResult::ContinueChain;
         };
+        // A model critter asks for sprite frames only if the refresh goes on after its model is gone
+        Entity::EventCallbackData sprite_request {};
+        sprite_request.Callback = [&](FuncCallData&) {
+            sprite_requests++;
+            return Entity::EventResult::ContinueChain;
+        };
+
         client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
         client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        client->OnCritterAnimationSprite.Subscribe(std::move(sprite_request));
         auto unsubscribe {scope_exit([&client]() noexcept {
             client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
             client->OnCritterAnimationProcess.UnsubscribeAll();
+            client->OnCritterAnimationSprite.UnsubscribeAll();
         })};
 
         CHECK_NOTHROW(critter->RefreshView());
         CHECK(unload_count == 1);
         CHECK(critter->IsDestroyed());
+        CHECK(sprite_requests == 0);
     }
 
     SECTION("MapUnloadDuringModelMovementSelection")
@@ -5710,10 +5683,11 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(critter->IsDestroyed());
     }
 
-    SECTION("MapUnloadDuringDirectionMovementSelection")
+    SECTION("ModelOutlivesItsOwnMovementSelection")
     {
-        int32_t operation {GENERATE(0, 1, 2)};
-        CAPTURE(operation);
+        bool look_dir {GENERATE(false, true)};
+        string_view change {GENERATE(as<string_view> {}, "map unload", "model change", "leaving the seat", "model change of the vehicle")};
+        CAPTURE(look_dir, change);
         auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
         auto destroy_map {scope_exit([&map]() noexcept {
             if (!map->IsDestroyed()) {
@@ -5721,12 +5695,26 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
             }
         })};
         map->EnableMapperMode();
-        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+        hstring critter_proto {client->Hashes.to_hashed_string("UnitTestModelCritter")};
+        auto vehicle {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
+        auto critter {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
         auto critter_holder {critter.hold_ref()};
+        bool mounted {change == "leaving the seat" || change == "model change of the vehicle"};
+
+        if (mounted) {
+            critter->SetIsAttached(true);
+            critter->SetAttachMaster(vehicle->GetId());
+            vehicle->SetAttachedCritters({critter->GetId()});
+            vehicle->MountCritter(critter, root);
+            REQUIRE(critter->IsMounted());
+        }
+
         critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
-        bool unload_on_selection {false};
-        int32_t unload_count {0};
+        bool change_on_selection {false};
+        int32_t change_count {0};
         int32_t selections_after_destruction {0};
+        bool alive_in_its_call {false};
+        weak_ptr<ModelInstance> calling_model {};
 
         Entity::EventCallbackData selection {};
         selection.Callback = [&](FuncCallData& call) {
@@ -5738,10 +5726,24 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
                 *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
                 *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = action;
 
-                if (unload_on_selection) {
-                    unload_on_selection = false;
-                    unload_count++;
-                    map->DestroySelf();
+                if (change_on_selection) {
+                    change_on_selection = false;
+                    change_count++;
+
+                    if (change == "map unload") {
+                        map->DestroySelf();
+                    }
+                    else if (change == "model change") {
+                        critter->SetModelName(client->Hashes.to_hashed_string("UnitTestSpriteCritter"));
+                    }
+                    else if (change == "leaving the seat") {
+                        vehicle->UnmountCritter(critter);
+                    }
+                    else {
+                        vehicle->RefreshModel();
+                    }
+
+                    alive_in_its_call = !!calling_model.lock();
                 }
             }
 
@@ -5751,19 +5753,71 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         auto unsubscribe {scope_exit([&client]() noexcept { client->OnCritterAnimationPlaybackInit.UnsubscribeAll(); })};
 
         critter->RefreshView();
-        unload_on_selection = true;
-        if (operation == 0) {
+        REQUIRE(critter->IsModel());
+        calling_model = critter->GetModel()->shared_from_this();
+        change_on_selection = true;
+
+        if (look_dir) {
             CHECK_NOTHROW(critter->ChangeLookDir(mdir {1}));
-        }
-        else if (operation == 1) {
-            CHECK_NOTHROW(critter->ChangeDir(mdir {1}));
         }
         else {
             CHECK_NOTHROW(critter->ChangeMoveDir(mdir {1}));
         }
-        CHECK(unload_count == 1);
-        CHECK(critter->IsDestroyed());
+
+        CHECK(change_count == 1);
+        CHECK(alive_in_its_call);
+        CHECK_FALSE(calling_model.lock());
+        CHECK(critter->IsDestroyed() == (change == "map unload"));
+        CHECK(critter->IsModel() == mounted);
+        CHECK(critter->IsMounted() == (change == "model change of the vehicle"));
         CHECK(selections_after_destruction == 0);
+    }
+
+    SECTION("ModelChangeEndsTheCurrentAction")
+    {
+        string_view moment {GENERATE(as<string_view> {}, "selection", "process", "playback")};
+        CAPTURE(moment);
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+
+        // A sprite critter without frames of its own shows the dummy ones
+        auto change_model {[&] { critter->SetModelName(client->Hashes.to_hashed_string("UnitTestSpriteCritter")); }};
+
+        Entity::EventCallbackData selection {};
+        selection.Callback = [&](FuncCallData& call) {
+            if (moment == "selection" && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Action) {
+                change_model();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        Entity::EventCallbackData processing {};
+        processing.Callback = [&](FuncCallData& call) {
+            if (moment == "process" && !*cast_from_void<bool*>(call.ArgsData[4])) {
+                change_model();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        auto unsubscribe {scope_exit([&client]() noexcept {
+            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
+            client->OnCritterAnimationProcess.UnsubscribeAll();
+        })};
+
+        CHECK_NOTHROW(critter->AppendAnim(state, action));
+
+        if (moment == "playback") {
+            REQUIRE(critter->IsAnimPlaying());
+            CHECK_NOTHROW(change_model());
+        }
+
+        CHECK_FALSE(critter->IsModel());
+        CHECK_FALSE(critter->IsAnimPlaying());
+        CHECK_NOTHROW(critter->Process());
     }
 
     SECTION("NestedMovementDisableWinsOverOuterSelection")
@@ -6767,7 +6821,7 @@ TEST_CASE("ClientUserConfigUsesTheLoadedLocalSettingsSource", "[client][settings
 
 TEST_CASE("ClientUserConfigKeepsExistingCachePaths", "[client][settings]")
 {
-    int mode {GENERATE(0, 1, 2)};
+    int32_t mode {GENERATE(0, 1, 2)};
     string root {MakeTempClientResourceDir("user_config_cache")};
     auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
     auto settings {MakeClientTestSettings()};
@@ -6803,7 +6857,7 @@ TEST_CASE("ClientUserConfigKeepsExistingCachePaths", "[client][settings]")
 
 TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
 {
-    int mode {GENERATE(0, 1, 2, 3)};
+    int32_t mode {GENERATE(0, 1, 2, 3)};
     bool map_options {mode % 2 != 0};
     string root {MakeTempClientResourceDir("user_config_write_failure")};
     auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};

@@ -733,6 +733,7 @@ namespace LocEntity
             {"EntityHolder",
                 {
                     {"Server", "Critter", "CoverageTarget", "CoverageItems", "Persistent"},
+                    {"Server", "CoverageTarget", "CoverageTarget", "CoverageNestedItems", "Persistent"},
                     // A location survives a restart while an off-map critter does not, so the reload path
                     // needs a holder on something that comes back
                     {"Server", "Location", "CoverageTarget", "CoverageLocItems", "Persistent"},

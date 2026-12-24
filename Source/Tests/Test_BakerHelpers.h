@@ -61,7 +61,7 @@ namespace BakerTests
     // Isolate persisted client/mapper settings and history from the embedding project's cache
     inline auto GetTestCacheDir() -> string
     {
-        class TestCacheDir final
+        class TestCacheDir
         {
         public:
             TestCacheDir() :
@@ -80,7 +80,7 @@ namespace BakerTests
             string _path;
         };
 
-        static TestCacheDir dir;
+        static TestCacheDir dir {};
         return dir.GetPath();
     }
 

@@ -118,7 +118,7 @@ The item ownership resolvers are the reference pattern: paths that continue the 
 
 The generated wrapper classes are thin over `Properties`; the real storage, type information, sync/persistence flags, callbacks, and serialization decisions live in `Property`, `Properties`, and `PropertyRegistrar`.
 
-Server-side AngelScript property getters copy non-virtual raw property data through `Properties::CopyRawData()` before converting it to script values. On the same `Properties` instance, `CopyRawData` and `IsRawDataEqual` serialize with `SetRawData` for the duration of the raw buffer access. Property setter and post-setter callbacks run outside that storage lock so event dispatch, reparenting, and destruction do not inherit a property-buffer lock. Bulk restore/copy and borrowed raw-data spans still require the caller's external synchronization and lifetime guarantees.
+Server-side AngelScript property getters copy non-virtual raw property data through `Properties::CopyRawData()` before converting it to script values. `Properties` has no lock of its own: the cover of the owning entity serializes every read and write of its storage, including bulk restore and borrowed raw-data spans. Property setter and post-setter callbacks run under the same cover.
 
 Engine properties (`CoreProperty`) accept post-setters only: the engine stores them together with derived engine state, so `Property::AddSetter` rejects them and every script reaction observes the committed state. Project-declared properties keep value-transforming setters.
 
@@ -140,9 +140,9 @@ Property raw data storage is naturally aligned: the storage blob and `PropertyRa
 
 An unchanged script property assignment is a no-op. `Properties::SetValue` validates/clamps, compares stored bytes, then returns before setters, post-setters, persistence, or client sync if equal. Both scripting backends and `SetAsInt`/`SetAsAny` use this path; reassigning cannot force a callback or resend. `SetValueFromData` instead applies a received network value unconditionally. Virtual properties have no stored value to compare. Native typed writes of string/`any_t` and vectors also do not make this equality comparison; raw payload comparison is bytewise, while native floating-point typed writes use `is_float_equal`.
 
-Native `SetValueIfUnchanged` is a separate vector operation for stored properties. It snapshots the old bytes and runs transforming setters. An optional caller-supplied validator runs afterward, receives whether the stored value changed, and can reject the write or replace its proposed payload without rerunning the setters. If the validator changes the stored value, the operation returns false without overwriting that change. Without a validator, a changed stored value causes a false return before storage and post-setters. A post-setter may be registered first for conditional writes or for all vector writes; unmarked post-setters retain their normal order. The server uses the latter for built-in and custom persistent holder restore indexes so persistence is enqueued before a user callback can move a child. This operation does not provide cross-thread compare-and-set: callers still supply the owner's synchronization. Holder restore-index changes use it to retain a nested change to another identity without invoking the transforming callbacks again, while rechecking the entity's persistence request and holder.
+Post-setters run from the newest registration to the oldest. `Property::AddFirstPostSetter` puts one callback ahead of all of them, whenever they are registered; a second such registration for the same property is an error. The server registers persistence of holder restore indexes this way, so the index is queued for saving before a user callback can move the child.
 
-If a restore-index post-setter fails after storage, `RestoreCoreIdListAfterCallbackFailure` can restore a reconciled server-only persistent core identity list and invoke only its registered persistence post-setter. It rejects synced, historical, virtual and non-identity properties; it does not replay user callbacks or undo their side effects. The entity manager uses it only while the same live, persistent child still belongs to the same live holder, preserving other completed index changes.
+Changing the persistence of an entity tree can change the restore indexes of several holders. `Properties::SetIdListDeferred` stores such a list and runs only its first post-setter; `Properties::RunDeferredPostSetters` runs the others. The entity manager calls the second one after the whole tree has its new persistence, once for each changed list. A callback therefore sees the finished change and can move or destroy any of its entities. Its exception does not undo the change: the callbacks of the other lists still run, and the first error is raised at the end. A custom entity that is being destroyed leaves the list of its holder in the same way.
 
 Components group qualified properties on the same owner, including Critter and Location. See [property components](../../how-to/content/prototype-format.md#property-components) for marker semantics, managed presence checks, inheritance and stored-name migrations.
 
@@ -285,8 +285,8 @@ not identify which gameplay subsystem acquired it.
 checks real database membership and rejection controls.
 `CritterExplicitPersistenceReleaseSurvivesHolderRestart` uses a file-backed JSON
 holder across two server instances and checks the original body and item IDs.
-An individual `UnloadCritter` is a different operation: its existing map-removal
-path demotes inherited-only critters. This API does not change that unload policy.
+An individual `UnloadCritter` is a different operation: it makes a critter with
+only inherited persistence explicitly persistent before the critter leaves the map.
 
 ## Serialization relationships
 

@@ -10,11 +10,6 @@ FO_BEGIN_NAMESPACE
 
 using namespace EntityLifecycleTests;
 
-TEST_CASE("RestoreIndexRemovalQueryDoesNotThrow", "[persistence][entity]")
-{
-    CHECK(noexcept(std::declval<const EntityManager&>().IsRestoreIndexRemovalInProgress(std::declval<ptr<const ServerEntity>>(), std::declval<ptr<const Entity>>())));
-}
-
 // Same declaration shape as the other script exports driven directly from native tests
 bool Server_Critter_MapTransfersLocked(ptr<Critter> self);
 void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, ptr<Map> map);
@@ -1920,9 +1915,12 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
     CHECK(map->GetItems().size() == 2);
 }
 
-TEST_CASE("HolderRestoreIndexThrowingPostCallbackKeepsPersistentChildListed", "[persistence][entity][database]")
+// A critter with a loaded container is listed by its map, and its items by the critter and by the container
+TEST_CASE("RestoreIndexCallbacksFollowTheWholePersistenceChange", "[persistence][entity][database]")
 {
-    bool callback_fired {false};
+    int32_t calls {0};
+    int32_t inner_calls {0};
+    bool persistent {false};
     auto settings {MakeSettings()};
     auto server {MakeServerEngine(settings)};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
@@ -1934,487 +1932,166 @@ TEST_CASE("HolderRestoreIndexThrowingPostCallbackKeepsPersistentChildListed", "[
     auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
     auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
-    auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t id {cr->GetId()};
+    auto cr {server->CreateCritter(hash("TestCritter"), false).hold_ref()};
+    auto container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true).hold_ref()};
+    auto first_item {container->AddItemToContainer(server->ItemMngr.CreateItem(hash("TestItem"), nullptr), {}).hold_ref()};
+    auto second_item {container->AddItemToContainer(server->ItemMngr.CreateItem(hash("TestItem"), nullptr), {}).hold_ref()};
     server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(cr, true, true);
-    server->DbStorage.WaitCommitChanges();
-    REQUIRE(server->DbStorage.Valid(hash("Critters"), id));
+    array<ptr<ServerEntity>, 4> tree {cr, container, first_item, second_item};
 
-    auto prop {map->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([map, &callback_fired](nptr<Entity> entity, ptr<const Property>) {
-        if (entity == map && !callback_fired) {
-            callback_fired = true;
-            throw EntityManagerException("Simulated holder index callback failure");
-        }
-    });
+    auto map_list {map->GetPropertyCritterIds()};
+    auto critter_list {cr->GetPropertyItemIds()};
+    auto container_list {container->GetPropertyInnerItemIds()};
 
-    CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(cr, false, true), Catch::Matchers::ContainsSubstring("Simulated holder index callback failure"));
-    CHECK(callback_fired);
-    CHECK(cr->IsPersistent());
-    CHECK(map->GetCritter(id) == cr);
-    CHECK(std::ranges::count(map->GetCritterIds(), id) == 1);
-    CHECK(server->DbStorage.Valid(hash("Critters"), id));
-}
+    auto stored_critters {[&](ptr<Map> holder) {
+        vector<int64_t> ids {};
+        auto doc {server->DbStorage.Get(hash("Maps"), holder->GetId())};
 
-TEST_CASE("HolderRestoreIndexThrowingCallbackPreservesOtherChildDemotion", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto first {server->CreateCritter(hash("TestCritter"), false)};
-    auto second {server->CreateCritter(hash("TestCritter"), false)};
-    auto third {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t first_id {first->GetId()};
-    ident_t second_id {second->GetId()};
-    ident_t third_id {third->GetId()};
-    server->MapMngr.TransferToMap(first, map, mpos {20, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(second, map, mpos {22, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(third, map, mpos {24, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(first, true, true);
-    server->EntityMngr.MakePersistent(second, true, true);
-    server->EntityMngr.MakePersistent(third, true, true);
-    server->DbStorage.WaitCommitChanges();
-    auto prop {map->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    vector<ident_t> initial_ids {first_id, second_id, third_id};
-    REQUIRE(map->GetCritterIds() == initial_ids);
-    prop->AddPostSetter([map, second, &server, &callback_fired](nptr<Entity> entity, ptr<const Property>) {
-        if (entity == map && !callback_fired) {
-            callback_fired = true;
-            server->EntityMngr.MakePersistent(second, false, true);
-            throw EntityManagerException("Simulated holder index callback failure after nested demotion");
-        }
-    });
-
-    CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(first, false, true), Catch::Matchers::ContainsSubstring("Simulated holder index callback failure after nested demotion"));
-    CHECK(callback_fired);
-    CHECK(first->IsPersistent());
-    CHECK_FALSE(second->IsPersistent());
-    CHECK(std::ranges::count(map->GetCritterIds(), first_id) == 1);
-    CHECK(std::ranges::count(map->GetCritterIds(), second_id) == 0);
-    vector<ident_t> expected_ids {first_id, third_id};
-    CHECK(map->GetCritterIds() == expected_ids);
-    server->DbStorage.WaitCommitChanges();
-    CHECK(server->DbStorage.Valid(hash("Critters"), first_id));
-    CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), second_id));
-    CHECK(server->DbStorage.Valid(hash("Critters"), third_id));
-    auto map_doc {server->DbStorage.Get(hash("Maps"), map->GetId())};
-    REQUIRE(map_doc.Contains("CritterIds"));
-    auto bytes {make_nptr(expected_ids.data()).reinterpret_as<const uint8_t>()};
-    span<const uint8_t> raw {bytes.get(), expected_ids.size() * sizeof(ident_t)};
-    auto expected_value {PropertiesSerializer::SavePropertyToValue(prop, raw, server->Hashes, *server)};
-    CHECK(map_doc["CritterIds"] == expected_value);
-}
-
-TEST_CASE("HolderRestoreIndexPostCallbackPreservesNestedRelocation", "[persistence][entity]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto first {server->CreateCritter(hash("TestCritter"), false)};
-    auto second {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t second_id {second->GetId()};
-    server->MapMngr.TransferToMap(first, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(second, source, mpos {25, 25}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(first, true, true);
-    server->EntityMngr.MakePersistent(second, true, true);
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, second, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source && !callback_fired) {
-            callback_fired = true;
-            server_ptr->MapMngr.TransferToMap(second, target, mpos {30, 30}, mdir {}, std::nullopt);
-        }
-    });
-
-    string error {};
-    try {
-        server->EntityMngr.MakePersistent(first, false, true);
-    }
-    catch (const std::exception& ex) {
-        error = ex.what();
-    }
-
-    INFO(error);
-    CHECK((error.empty() || error.find("Persistence index changed during callback") != string::npos));
-    CHECK(callback_fired);
-    CHECK(second->GetMapId() == target->GetId());
-    CHECK(target->GetCritter(second_id) == second);
-    CHECK_FALSE(source->GetCritter(second_id));
-    CHECK(std::ranges::count(source->GetCritterIds(), second_id) == 0);
-    CHECK(std::ranges::count(target->GetCritterIds(), second_id) == 1);
-}
-
-TEST_CASE("HolderRestoreIndexRejectsTransformingCoreSetter", "[persistence][entity][database]")
-{
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto first {server->CreateCritter(hash("TestCritter"), false)};
-    auto second {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t first_id {first->GetId()};
-    ident_t second_id {second->GetId()};
-    server->MapMngr.TransferToMap(first, map, mpos {20, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(second, map, mpos {22, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(first, true, true);
-    server->EntityMngr.MakePersistent(second, true, true);
-    server->DbStorage.WaitCommitChanges();
-    vector<ident_t> original {first_id, second_id};
-    REQUIRE(map->GetCritterIds() == original);
-    auto prop {map->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    bool callback_fired {false};
-    CHECK_THROWS_WITH(prop->AddSetter([map, &callback_fired](nptr<Entity> entity, ptr<const Property>, PropertyRawData& proposal) {
-        if (entity == map) {
-            callback_fired = true;
-            proposal.Set(nullptr, 0);
-        }
-    }),
-        Catch::Matchers::ContainsSubstring("Engine property accepts post-setters only"));
-    CHECK_FALSE(callback_fired);
-    CHECK(map->GetCritterIds() == original);
-    CHECK(first->IsPersistent());
-    CHECK(first->IsExplicitlyPersistent());
-    CHECK(second->IsPersistent());
-    server->DbStorage.WaitCommitChanges();
-    CHECK(server->DbStorage.Valid(hash("Critters"), first_id));
-    CHECK(server->DbStorage.Valid(hash("Critters"), second_id));
-}
-
-TEST_CASE("HolderRestoreIndexCallbackRelocatesCritter", "[persistence][entity]")
-{
-    bool callback_fired = false;
-    auto settings = MakeSettings();
-    auto server = MakeServerEngine(settings);
-    auto shutdown = scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); });
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock = scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); });
-    auto hash = [&](string_view name) { return server->Hashes.to_hashed_string(name); };
-
-    auto source_loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-    auto target_loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-    auto source = source_loc->GetMapByIndex(0);
-    auto target = target_loc->GetMapByIndex(0);
-    REQUIRE(source);
-    REQUIRE(target);
-    auto cr = server->CreateCritter(hash("TestCritter"), false);
-    ident_t cr_id = cr->GetId();
-    server->MapMngr.TransferToMap(cr, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(cr, true, true);
-
-    auto prop = source->GetProperties()->GetRegistrar()->FindProperty("CritterIds");
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, cr, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source && !callback_fired) {
-            callback_fired = true;
-            server_ptr->MapMngr.TransferToMap(cr, target, mpos {30, 30}, mdir {}, std::nullopt);
-        }
-    });
-
-    string error;
-    try {
-        server->EntityMngr.MakePersistent(cr, false, true);
-    }
-    catch (const std::exception& ex) {
-        error = ex.what();
-    }
-
-    INFO(error);
-    CHECK(callback_fired);
-    CHECK(error.find("Lookup failed in vec") == string::npos);
-    CHECK(cr->GetMapId() == target->GetId());
-    CHECK(target->GetCritter(cr_id) == cr);
-    CHECK_FALSE(source->GetCritter(cr_id));
-    CHECK_FALSE(cr->IsPersistent());
-    CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-}
-
-TEST_CASE("HolderRestoreIndexCallbackPersistentHolderDatabaseOrder", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    bool before_source_listed {false};
-    bool before_child_exists {false};
-    bool after_source_listed {false};
-    bool after_child_exists {false};
-    bool after_target_listed {false};
-    string nested_error {};
-    string outer_error {};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    hstring maps_hash {hash("Maps")};
-    hstring critters_hash {hash("Critters")};
-
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t cr_id {cr->GetId()};
-    server->MapMngr.TransferToMap(cr, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(source_loc, true, true);
-    server->EntityMngr.MakePersistent(target_loc, true, true);
-    server->EntityMngr.MakePersistent(cr, true, true);
-    server->DbStorage.WaitCommitChanges();
-    REQUIRE(server->DbStorage.Valid(critters_hash, cr_id));
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, cr, cr_id, maps_hash, critters_hash, &callback_fired, &before_source_listed, &before_child_exists, &after_source_listed, &after_child_exists, &after_target_listed, &nested_error, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity != source || callback_fired) {
-            return;
-        }
-
-        callback_fired = true;
-        auto stored_listing {[&](ptr<Map> map) -> bool {
-            auto doc {server_ptr->DbStorage.Get(maps_hash, map->GetId())};
-            FO_VERIFY_AND_THROW(!doc.Empty(), "Persistent map document is missing");
-
-            if (!doc.Contains("CritterIds")) {
-                return false;
+        if (doc.Contains("CritterIds")) {
+            for (const AnyData::Value& id : doc["CritterIds"].AsArray()) {
+                ids.emplace_back(id.AsInt64());
             }
-            const auto& ids {doc["CritterIds"].AsArray()};
-            return std::ranges::any_of(ids, [cr_id](const AnyData::Value& id) { return id.AsInt64() == numeric_cast<int64_t>(cr_id.underlying_value()); });
-        }};
-
-        server_ptr->DbStorage.WaitCommitChanges();
-        before_source_listed = stored_listing(source);
-        before_child_exists = server_ptr->DbStorage.Valid(critters_hash, cr_id);
-
-        std::exception_ptr nested_failure {};
-
-        try {
-            server_ptr->MapMngr.TransferToMap(cr, target, mpos {30, 30}, mdir {}, std::nullopt);
-        }
-        catch (const std::exception& ex) {
-            nested_error = ex.what();
-            nested_failure = std::current_exception();
         }
 
-        server_ptr->DbStorage.WaitCommitChanges();
-        after_source_listed = stored_listing(source);
-        after_target_listed = stored_listing(target);
-        after_child_exists = server_ptr->DbStorage.Valid(critters_hash, cr_id);
+        return ids;
+    }};
 
-        if (nested_failure) {
-            std::rethrow_exception(nested_failure);
-        }
-    });
-
-    try {
-        server->EntityMngr.MakePersistent(cr, false, true);
-    }
-    catch (const std::exception& ex) {
-        outer_error = ex.what();
-    }
-
-    INFO("Nested transfer: " << nested_error);
-    INFO("Outer demotion: " << outer_error);
-    REQUIRE(callback_fired);
-    CHECK_FALSE((before_source_listed && !before_child_exists));
-    CHECK_FALSE((after_source_listed && !after_child_exists));
-    CHECK_FALSE((after_target_listed && !after_child_exists));
-    CHECK(nested_error.empty());
-    CHECK_FALSE(after_source_listed);
-    CHECK(after_target_listed);
-    CHECK(after_child_exists);
-    CHECK(cr->GetMapId() == target->GetId());
-    CHECK(target->GetCritter(cr_id) == cr);
-    CHECK_FALSE(source->GetCritter(cr_id));
-    CHECK(cr->IsPersistent());
-}
-
-#if FO_DATABASE_JSON
-TEST_CASE("HolderRestoreIndexCallbackJsonRestart", "[persistence][entity][database]")
-{
-    bool reenter {GENERATE(false, true)};
-    string storage_dir {strex(BakerTests::GetTestCacheDir()).combine_path(reenter ? "holder_restart_reentrant_json" : "holder_restart_control_json").str()};
-    REQUIRE_FALSE(fs::exists(storage_dir));
-    REQUIRE(fs::create_directories(storage_dir));
-    auto cleanup_storage {scope_exit([storage_dir]() noexcept { (void)fs::remove_dir_tree(storage_dir); })};
-    string storage_option {strex("JSON {}", storage_dir).str()};
-    ident_t source_id {};
-    ident_t target_id {};
-    ident_t cr_id {};
-    bool callback_fired {false};
-    bool source_listed_after_nested {false};
-    bool child_exists_after_nested {false};
-    string nested_error {};
-    string outer_error {};
-
-    {
-        auto settings {MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
-        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        REQUIRE(WaitForStart(server).empty());
-        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-        auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-        hstring maps_hash {hash("Maps")};
-        hstring critters_hash {hash("Critters")};
-
-        auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-        auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-        auto source {source_loc->GetMapByIndex(0)};
-        auto target {target_loc->GetMapByIndex(0)};
-        REQUIRE(source);
-        REQUIRE(target);
-        auto cr {server->CreateCritter(hash("TestCritter"), false)};
-        source_id = source->GetId();
-        target_id = target->GetId();
-        cr_id = cr->GetId();
-        server->MapMngr.TransferToMap(cr, source, mpos {20, 20}, mdir {}, std::nullopt);
-        server->EntityMngr.MakePersistent(source_loc, true, true);
-        server->EntityMngr.MakePersistent(target_loc, true, true);
-        server->EntityMngr.MakePersistent(cr, true, true);
+    // The flags, the lists and the storage must agree on every entity of the tree
+    auto check_state {[&](ptr<Map> holder, bool expected) {
         server->DbStorage.WaitCommitChanges();
-        REQUIRE(server->DbStorage.Valid(critters_hash, cr_id));
+        CHECK(holder->GetCritter(cr->GetId()) == cr);
+        CHECK(holder->GetCritterIds() == (expected ? vector<ident_t> {cr->GetId()} : vector<ident_t> {}));
+        CHECK(stored_critters(holder) == (expected ? vector<int64_t> {cr->GetId().underlying_value()} : vector<int64_t> {}));
+        CHECK(cr->GetItemIds() == (expected ? vector<ident_t> {container->GetId()} : vector<ident_t> {}));
+        CHECK(container->GetInnerItemIds() == (expected ? vector<ident_t> {first_item->GetId(), second_item->GetId()} : vector<ident_t> {}));
 
-        if (reenter) {
-            auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-            REQUIRE(prop);
-            prop->AddPostSetter([source, target, cr, cr_id, maps_hash, critters_hash, &callback_fired, &source_listed_after_nested, &child_exists_after_nested, &nested_error, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-                if (entity != source || callback_fired) {
-                    return;
-                }
-
-                callback_fired = true;
-                std::exception_ptr nested_failure {};
-
-                try {
-                    server_ptr->MapMngr.TransferToMap(cr, target, mpos {30, 30}, mdir {}, std::nullopt);
-                }
-                catch (const std::exception& ex) {
-                    nested_error = ex.what();
-                    nested_failure = std::current_exception();
-                }
-
-                server_ptr->DbStorage.WaitCommitChanges();
-                auto doc {server_ptr->DbStorage.Get(maps_hash, source->GetId())};
-                FO_VERIFY_AND_THROW(!doc.Empty(), "Persistent map document is missing");
-
-                if (doc.Contains("CritterIds")) {
-                    const auto& ids {doc["CritterIds"].AsArray()};
-                    source_listed_after_nested = std::ranges::any_of(ids, [cr_id](const AnyData::Value& id) { return id.AsInt64() == numeric_cast<int64_t>(cr_id.underlying_value()); });
-                }
-                child_exists_after_nested = server_ptr->DbStorage.Valid(critters_hash, cr_id);
-
-                if (nested_failure) {
-                    std::rethrow_exception(nested_failure);
-                }
-            });
-
-            try {
-                server->EntityMngr.MakePersistent(cr, false, true);
-            }
-            catch (const std::exception& ex) {
-                outer_error = ex.what();
-            }
+        for (ptr<ServerEntity> entity : tree) {
+            CHECK(entity->IsPersistent() == expected);
+            CHECK(server->DbStorage.Valid(entity->GetTypeNamePlural(), entity->GetId()) == expected);
         }
-    }
+    }};
 
-    INFO("Storage: " << storage_dir);
-    INFO("Nested transfer: " << nested_error);
-    INFO("Outer demotion: " << outer_error);
-    bool restarted {false};
-    bool child_restored {false};
-    bool correct_holder {false};
+    check_state(map, true);
 
+    SECTION("EachChangedListReportsTheFinishedChangeOnce")
     {
-        auto settings {MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
-        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        string startup_error {WaitForStart(server)};
-        restarted = startup_error.empty();
-        INFO("Restart: " << startup_error);
+        for (ptr<const Property> list : {map_list, critter_list, container_list}) {
+            list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+                calls++;
+                check_state(map, persistent);
+            });
+        }
 
-        if (restarted) {
-            REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-            auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-            auto source {server->EntityMngr.GetMap(source_id)};
-            auto target {server->EntityMngr.GetMap(target_id)};
-            auto cr {server->EntityMngr.GetCritter(cr_id)};
-            child_restored = static_cast<bool>(cr);
+        server->EntityMngr.MakePersistent(cr, false);
+        CHECK(calls == 3);
 
-            if (source && target && cr) {
-                small_vector<ptr<ServerEntity>, 3> cover {source, target, cr};
-                server->RequireCurrentSyncContext()->SyncEntities(cover);
-                auto expected_map {reenter ? target : source};
-                correct_holder = cr->GetMapId() == expected_map->GetId() && expected_map->GetCritter(cr_id) == cr;
+        persistent = true;
+        server->EntityMngr.MakePersistent(cr, true);
+        CHECK(calls == 6);
+    }
+
+    SECTION("CallbackMayMoveTheReleasedCritter")
+    {
+        persistent = GENERATE(false, true);
+        CAPTURE(persistent);
+        auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+        auto target {target_loc->GetMapByIndex(0)};
+        REQUIRE(target);
+
+        if (persistent) {
+            server->EntityMngr.MakePersistent(target_loc, true, true);
+        }
+
+        map_list->AddPostSetter([&, target](nptr<Entity> entity, ptr<const Property>) mutable {
+            if (entity == map && calls++ == 0) {
+                server->MapMngr.TransferToMap(cr, target, mpos {30, 30}, mdir {}, std::nullopt);
             }
+        });
+
+        REQUIRE_NOTHROW(server->EntityMngr.MakePersistent(cr, false));
+        CHECK(calls == 1);
+        CHECK_FALSE(map->GetCritter(cr->GetId()));
+        CHECK(map->GetCritterIds().empty());
+        CHECK(stored_critters(map).empty());
+        check_state(target, persistent);
+    }
+
+    SECTION("CallbackMayDestroyTheHoldersOfTheOtherLists")
+    {
+        map_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            calls++;
+            server->CrMngr.DestroyCritter(cr);
+        });
+
+        for (ptr<const Property> list : {critter_list, container_list}) {
+            list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { inner_calls++; });
+        }
+
+        REQUIRE_NOTHROW(server->EntityMngr.MakePersistent(cr, false));
+        CHECK(calls == 1);
+        CHECK(inner_calls == 0);
+        CHECK(map->GetCritterIds().empty());
+        CHECK(stored_critters(map).empty());
+        server->DbStorage.WaitCommitChanges();
+
+        for (ptr<ServerEntity> entity : tree) {
+            CHECK(entity->IsDestroyed());
+            CHECK_FALSE(server->DbStorage.Valid(entity->GetTypeNamePlural(), entity->GetId()));
         }
     }
 
-    if (reenter) {
-        CHECK(callback_fired);
-        CHECK_FALSE((source_listed_after_nested && !child_exists_after_nested));
-        CHECK(nested_error.empty());
+    SECTION("CallbackMayRequestPersistenceAgain")
+    {
+        map_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+            if (calls++ == 0) {
+                server->EntityMngr.MakePersistent(cr, true, true);
+            }
+        });
+
+        REQUIRE_NOTHROW(server->EntityMngr.MakePersistent(cr, false));
+        CHECK(calls == 2);
+        CHECK(cr->IsExplicitlyPersistent());
+        check_state(map, true);
     }
-    CHECK(restarted);
-    CHECK(child_restored);
-    CHECK(correct_holder);
+
+    SECTION("CallbackErrorsKeepTheChangeAndTheOtherCallbacks")
+    {
+        persistent = GENERATE(false, true);
+        CAPTURE(persistent);
+        server->EntityMngr.MakePersistent(cr, !persistent);
+
+        for (ptr<const Property> list : {map_list, critter_list, container_list}) {
+            list->AddPostSetter([&](nptr<Entity>, ptr<const Property> prop) {
+                calls++;
+                throw EntityManagerException("Simulated list callback failure", prop->GetName());
+            });
+        }
+
+        // A demotion starts from the listing of the critter, and a promotion from the deepest items
+        CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(cr, persistent), Catch::Matchers::ContainsSubstring(persistent ? "InnerItemIds" : "CritterIds"));
+        CHECK(calls == 3);
+        check_state(map, persistent);
+    }
 }
-#endif
 
 TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
 {
-    auto settings = MakeSettings();
-    auto server = MakeServerEngine(settings);
-    auto shutdown = scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); });
+    auto settings {MakeSettings()};
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForStart(server).empty());
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock = scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); });
-    auto hash = [&](string_view name) { return server->Hashes.to_hashed_string(name); };
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
 
-    auto loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-    auto map = loc->GetMapByIndex(0);
+    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+    auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
-    auto cr = server->CreateCritter(hash("TestCritter"), false);
-    auto item = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true);
-    ident_t cr_id = cr->GetId();
-    ident_t item_id = item->GetId();
+    auto cr {server->CreateCritter(hash("TestCritter"), false)};
+    auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true)};
+    ident_t cr_id {cr->GetId()};
+    ident_t item_id {item->GetId()};
     server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
 
     SECTION("PersistentCurrentMapKeepsRecordsAndExplicitDescendant")
@@ -2440,7 +2117,10 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
 
     SECTION("TemporaryCurrentMapDemotesOnlyTheReleasedTree")
     {
+        auto other_cr {server->CreateCritter(hash("TestCritter"), false)};
+        server->MapMngr.TransferToMap(other_cr, map, mpos {25, 25}, mdir {}, std::nullopt);
         server->EntityMngr.MakePersistent(cr, true, true);
+        server->EntityMngr.MakePersistent(other_cr, true, true);
         REQUIRE_FALSE(map->IsPersistent());
         REQUIRE(item->IsPersistent());
         REQUIRE_FALSE(item->IsExplicitlyPersistent());
@@ -2457,14 +2137,18 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(server->EntityMngr.GetItem(item_id) == item);
         CHECK(cr->GetMapId() == map->GetId());
         CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(other_cr->IsExplicitlyPersistent());
+        CHECK(other_cr->IsPersistent());
+        CHECK(server->DbStorage.Valid(hash("Critters"), other_cr->GetId()));
+        CHECK(map->GetCritterIds() == vector<ident_t> {other_cr->GetId()});
     }
 
     SECTION("TemporaryMapRejectsIndependentExplicitDescendantWithoutMutation")
     {
         server->EntityMngr.MakePersistent(cr, true, true);
         server->EntityMngr.MakePersistent(item, true, true);
-        auto before_cr = Server_Game_DbGetRecord(server, hash("Critters"), cr_id);
-        auto before_item = Server_Game_DbGetRecord(server, hash("Items"), item_id);
+        auto before_cr {Server_Game_DbGetRecord(server, hash("Critters"), cr_id)};
+        auto before_item {Server_Game_DbGetRecord(server, hash("Items"), item_id)};
 
         CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("independently persistent descendant"));
         server->DbStorage.WaitCommitChanges();
@@ -2480,10 +2164,10 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     SECTION("WrongMapRejectsWithoutMutation")
     {
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto other_loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-        auto other_map = other_loc->GetMapByIndex(0);
+        auto other_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+        auto other_map {other_loc->GetMapByIndex(0)};
         REQUIRE(other_map);
-        auto before = Server_Game_DbGetRecord(server, hash("Critters"), cr_id);
+        auto before {Server_Game_DbGetRecord(server, hash("Critters"), cr_id)};
 
         CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, other_map), Catch::Matchers::ContainsSubstring("actual current map"));
         CHECK(cr->IsExplicitlyPersistent());
@@ -2497,7 +2181,7 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     {
         server->EntityMngr.MakePersistent(cr, true, true);
         server->MapMngr.TransferOffMap(cr, {});
-        auto before = Server_Game_DbGetRecord(server, hash("Critters"), cr_id);
+        auto before {Server_Game_DbGetRecord(server, hash("Critters"), cr_id)};
 
         CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("actual current map"));
         CHECK(cr->IsExplicitlyPersistent());
@@ -2511,9 +2195,9 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto before = Server_Game_DbGetRecord(server, hash("Critters"), cr_id);
+        auto before {Server_Game_DbGetRecord(server, hash("Critters"), cr_id)};
 
-        auto ctx = server->RequireCurrentSyncContext();
+        auto ctx {server->RequireCurrentSyncContext()};
         small_vector<ptr<ServerEntity>, 1> cr_only {cr};
         ctx->SyncEntities(cr_only);
         CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("Entity access without sync"));
@@ -2528,17 +2212,17 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
 
     SECTION("PropertyCallbackRelocationIsRetainedAndSignalsIncompleteRelease")
     {
-        auto destination_loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-        auto destination = destination_loc->GetMapByIndex(0);
+        auto destination_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+        auto destination {destination_loc->GetMapByIndex(0)};
         REQUIRE(destination);
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(destination_loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
+        auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         prop->AddPostSetter([cr_id, destination, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
-                auto body = entity.dyn_cast<Critter>();
+                auto body {entity.dyn_cast<Critter>()};
                 REQUIRE(body);
                 server_ptr->MapMngr.TransferToMap(body, destination, mpos {30, 30}, mdir {}, std::nullopt);
             }
@@ -2558,12 +2242,12 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained = cr.hold_ref();
-        auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
+        auto retained {cr.hold_ref()};
+        auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         prop->AddPostSetter([cr_id, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
-                auto body = entity.dyn_cast<Critter>();
+                auto body {entity.dyn_cast<Critter>()};
                 REQUIRE(body);
                 server_ptr->CrMngr.DestroyCritter(body);
             }
@@ -2581,10 +2265,10 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained_cr = cr.hold_ref();
-        auto retained_map = map.hold_ref();
-        ident_t map_id = map->GetId();
-        auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
+        auto retained_cr {cr.hold_ref()};
+        auto retained_map {map.hold_ref()};
+        ident_t map_id {map->GetId()};
+        auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         prop->AddPostSetter([cr_id, map, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
@@ -2605,7 +2289,7 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
     SECTION("PostSetterCannotSilentlyKeepTheExplicitRequest")
     {
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
+        auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         bool restored {};
         prop->AddPostSetter([cr, cr_id, &restored, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
@@ -2623,55 +2307,36 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
         CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
-
-    SECTION("TransformingCoreSetterCannotKeepTheExplicitRequest")
-    {
-        server->EntityMngr.MakePersistent(cr, true, true);
-        auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
-        REQUIRE(prop);
-        CHECK_THROWS_WITH(prop->AddSetter([cr_id](nptr<Entity> entity, ptr<const Property>, PropertyRawData& value) {
-            if (entity->GetId() == cr_id) {
-                value.SetAs<bool>(true);
-            }
-        }),
-            Catch::Matchers::ContainsSubstring("Engine property accepts post-setters only"));
-
-        CHECK(cr->IsExplicitlyPersistent());
-        CHECK(cr->IsPersistent());
-        CHECK(item->IsPersistent());
-        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK(server->DbStorage.Valid(hash("Items"), item_id));
-    }
 }
 
 #if FO_DATABASE_JSON
 TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistence][entity]")
 {
-    string storage_dir = strex(BakerTests::GetTestCacheDir()).combine_path("explicit_release_json").str();
+    string storage_dir {strex(BakerTests::GetTestCacheDir()).combine_path("explicit_release_json").str()};
     REQUIRE_FALSE(fs::exists(storage_dir));
-    bool created = fs::create_directories(storage_dir);
+    bool created {fs::create_directories(storage_dir)};
     REQUIRE(created);
-    auto cleanup_storage = scope_exit([storage_dir]() noexcept { (void)fs::remove_dir_tree(storage_dir); });
-    string storage_option = strex("JSON {}", storage_dir).str();
-    ident_t map_id;
-    ident_t cr_id;
-    ident_t item_id;
+    auto cleanup_storage {scope_exit([storage_dir]() noexcept { (void)fs::remove_dir_tree(storage_dir); })};
+    string storage_option {strex("JSON {}", storage_dir).str()};
+    ident_t map_id {};
+    ident_t cr_id {};
+    ident_t item_id {};
 
     {
-        auto settings = MakeSettings();
+        auto settings {MakeSettings()};
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server = MakeServerEngine(settings);
-        auto shutdown = scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); });
+        auto server {MakeServerEngine(settings)};
+        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForStart(server).empty());
         REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-        auto unlock = scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); });
-        auto hash = [&](string_view name) { return server->Hashes.to_hashed_string(name); };
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+        auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
 
-        auto loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-        auto map = loc->GetMapByIndex(0);
+        auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+        auto map {loc->GetMapByIndex(0)};
         REQUIRE(map);
-        auto cr = server->CreateCritter(hash("TestCritter"), false);
-        auto item = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true);
+        auto cr {server->CreateCritter(hash("TestCritter"), false)};
+        auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true)};
         server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
@@ -2686,16 +2351,16 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
     }
 
     {
-        auto settings = MakeSettings();
+        auto settings {MakeSettings()};
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server = MakeServerEngine(settings);
-        auto shutdown = scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); });
+        auto server {MakeServerEngine(settings)};
+        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForStart(server).empty());
         REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-        auto unlock = scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); });
-        auto map = server->EntityMngr.GetMap(map_id);
-        auto cr = server->EntityMngr.GetCritter(cr_id);
-        auto item = server->EntityMngr.GetItem(item_id);
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+        auto map {server->EntityMngr.GetMap(map_id)};
+        auto cr {server->EntityMngr.GetCritter(cr_id)};
+        auto item {server->EntityMngr.GetItem(item_id)};
         REQUIRE(map);
         REQUIRE(cr);
         REQUIRE(item);
@@ -2713,7 +2378,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
         CHECK(cr->IsPersistent());
     }
 
-    bool removed = fs::remove_dir_tree(storage_dir);
+    bool removed {fs::remove_dir_tree(storage_dir)};
     CHECK(removed);
     CHECK_FALSE(fs::exists(storage_dir));
 }
@@ -2721,30 +2386,31 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 
 TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
 {
-    bool persistent = GENERATE(true, false);
+    bool persistent {GENERATE(true, false)};
     CAPTURE(persistent);
 
-    auto settings = MakeSettings();
-    auto server = MakeServerEngine(settings);
-    auto shutdown = scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); });
+    auto settings {MakeSettings()};
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForStart(server).empty());
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock = scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); });
-    auto hash = [&](string_view name) { return server->Hashes.to_hashed_string(name); };
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
 
-    auto loc = server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")});
-    auto map = loc->GetMapByIndex(0);
+    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
+    auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
-    auto cr = server->CreateCritter(hash("TestCritter"), false);
-    auto item = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true);
-    ident_t cr_id = cr->GetId();
-    ident_t item_id = item->GetId();
-    ident_t map_id = map->GetId();
+    auto cr {server->CreateCritter(hash("TestCritter"), false)};
+    auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true)};
+    ident_t cr_id {cr->GetId()};
+    ident_t item_id {item->GetId()};
+    ident_t map_id {map->GetId()};
     server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
     REQUIRE_FALSE(cr->IsPersistent());
     REQUIRE_FALSE(cr->IsExplicitlyPersistent());
     REQUIRE_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
     REQUIRE_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+
     if (!persistent) {
         server->EntityMngr.MakePersistent(cr, true, true);
         REQUIRE(cr->IsPersistent());
@@ -2753,17 +2419,17 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
         REQUIRE(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
-    auto retained_cr = cr.hold_ref();
-    auto retained_map = map.hold_ref();
-    auto prop = cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent");
+    auto retained_cr {cr.hold_ref()};
+    auto retained_map {map.hold_ref()};
+    auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
     REQUIRE(prop);
-    bool callback_fired = false;
+    bool callback_fired {false};
 
     SECTION("DestroyingTheCritterKeepsDatabaseRecordsAbsent")
     {
         prop->AddPostSetter([cr_id, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
-                auto body = entity.dyn_cast<Critter>();
+                auto body {entity.dyn_cast<Critter>()};
                 REQUIRE(body);
                 callback_fired = true;
                 server_ptr->CrMngr.DestroyCritter(body);
@@ -2797,6 +2463,56 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
         CHECK_FALSE(server->EntityMngr.GetItem(item_id));
         CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
         CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+    }
+}
+
+TEST_CASE("MakePersistentRejectsADestroyingEntityBeforeChangingIt", "[persistence][entity]")
+{
+    bool persistent {GENERATE(true, false)};
+    CAPTURE(persistent);
+
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring collection {server->Hashes.to_hashed_string("Critters")};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false).hold_ref()};
+    ident_t cr_id {cr->GetId()};
+
+    // The request must be able to change something, so the critter starts from the opposite state
+    if (!persistent) {
+        server->EntityMngr.MakePersistent(cr, true, true);
+    }
+
+    string failure {};
+    bool explicit_after_call {};
+    Entity::EventCallbackData callback {};
+    callback.Callback = [&](FuncCallData&) -> Entity::EventResult {
+        try {
+            server->EntityMngr.MakePersistent(cr, persistent, true);
+        }
+        catch (const std::exception& ex) {
+            failure = ex.what();
+        }
+
+        explicit_after_call = cr->IsExplicitlyPersistent();
+        return Entity::EventResult::ContinueChain;
+    };
+    callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&failure);
+    server->OnCritterUnload.Subscribe(std::move(callback));
+    auto unsubscribe {scope_exit([&server, &failure]() noexcept { server->OnCritterUnload.Unsubscribe(reinterpret_cast<uintptr_t>(&failure)); })};
+
+    REQUIRE_NOTHROW(server->UnloadCritter(cr));
+
+    CHECK(failure.find("Entity method called while the entity is being destroyed") != string::npos);
+    CHECK(explicit_after_call == !persistent);
+    CHECK(server->DbStorage.Valid(collection, cr_id) == !persistent);
+
+    if (!persistent) {
+        CHECK(server->DbStorage.Get(collection, cr_id)["ExplicitlyPersistent"].AsBool());
     }
 }
 
@@ -2998,485 +2714,6 @@ TEST_CASE("CritterAndMapPersistenceKeepHolderRestoreIndexesConsistent", "[server
     CHECK(map->GetCritterIds().empty());
     REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(player_cr));
     REQUIRE_NOTHROW(server->MapMngr.DestroyLocation(loc));
-}
-
-TEST_CASE("HolderRestoreIndexRecoveryFailurePreservesCallbackError", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t id {cr->GetId()};
-    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(cr, true, true);
-    server->DbStorage.WaitCommitChanges();
-    auto prop {map->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([map, id, &callback_fired](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == map && !callback_fired) {
-            callback_fired = true;
-            map->SetCritterIds(vector<ident_t> {id, id});
-            throw EntityManagerException("Original callback failure");
-        }
-    });
-
-    string message {};
-
-    try {
-        server->EntityMngr.MakePersistent(cr, false, true);
-    }
-    catch (const std::exception& ex) {
-        message = ex.what();
-    }
-
-    CHECK(callback_fired);
-    CHECK(message.find("Restore index recovery failed after callback error") != string::npos);
-    CHECK(message.find("Original callback failure") != string::npos);
-    CHECK(message.find("duplicate identity") != string::npos);
-    CHECK_FALSE(server->EntityMngr.IsRestoreIndexRemovalInProgress(cr, map));
-    map->SetCritterIds(vector<ident_t> {id});
-    server->DbStorage.WaitCommitChanges();
-}
-
-TEST_CASE("HolderRestoreIndexThrowingCallbackRetainsEntitySideEffects", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    bool destroy {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    auto retained {cr.hold_ref()};
-    ident_t id {cr->GetId()};
-    server->MapMngr.TransferToMap(cr, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(source_loc, true, true);
-    server->EntityMngr.MakePersistent(target_loc, true, true);
-    server->EntityMngr.MakePersistent(cr, true, true);
-    server->DbStorage.WaitCommitChanges();
-
-    SECTION("Relocation")
-    {
-        destroy = false;
-    }
-
-    SECTION("Destruction")
-    {
-        destroy = true;
-    }
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, cr, &callback_fired, &destroy, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source && !callback_fired) {
-            callback_fired = true;
-
-            if (destroy) {
-                server_ptr->CrMngr.DestroyCritter(cr);
-            }
-            else {
-                server_ptr->MapMngr.TransferToMap(cr, target, mpos {30, 30}, mdir {}, std::nullopt);
-            }
-
-            throw EntityManagerException("Simulated failure after entity side effect");
-        }
-    });
-
-    CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(cr, false, true), Catch::Matchers::ContainsSubstring("Simulated failure after entity side effect"));
-    server->DbStorage.WaitCommitChanges();
-    CHECK(callback_fired);
-    CHECK_FALSE(server->EntityMngr.IsRestoreIndexRemovalInProgress(retained, source));
-    CHECK_FALSE(source->GetCritter(id));
-    CHECK(std::ranges::count(source->GetCritterIds(), id) == 0);
-
-    if (destroy) {
-        CHECK(retained->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetCritter(id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), id));
-    }
-    else {
-        CHECK_FALSE(retained->IsDestroyed());
-        CHECK(target->GetCritter(id) == retained);
-        CHECK(retained->IsPersistent());
-        CHECK(server->DbStorage.Valid(hash("Critters"), id));
-        CHECK(std::ranges::count(target->GetCritterIds(), id) == 1);
-    }
-}
-
-TEST_CASE("HolderRestoreIndexPostCallbackRestoredPreservesNestedRelocation", "[persistence][entity]")
-{
-    bool callback_fired {false};
-    int32_t callback_count {0};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto first {server->CreateCritter(hash("TestCritter"), false)};
-    auto second {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t second_id {second->GetId()};
-    server->MapMngr.TransferToMap(first, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(second, source, mpos {25, 25}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(first, true, true);
-    server->EntityMngr.MakePersistent(second, true, true);
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, second, &callback_fired, &callback_count, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source) {
-            callback_count++;
-
-            if (!callback_fired) {
-                callback_fired = true;
-                server_ptr->MapMngr.TransferToMap(second, target, mpos {30, 30}, mdir {}, std::nullopt);
-            }
-        }
-    });
-
-    string error {};
-    try {
-        server->EntityMngr.MakePersistent(first, false, true);
-    }
-    catch (const std::exception& ex) {
-        error = ex.what();
-    }
-
-    INFO(error);
-    CHECK(error.empty());
-    CHECK((error.empty() || error.find("Persistence index changed during callback") != string::npos));
-
-    if (!error.empty()) {
-        CHECK_FALSE(first->IsExplicitlyPersistent());
-        CHECK(first->IsPersistent());
-        CHECK(std::ranges::count(source->GetCritterIds(), first->GetId()) == 1);
-    }
-
-    CHECK(callback_fired);
-    CHECK(callback_count == 2);
-    if (error.empty()) {
-        CHECK_FALSE(first->IsExplicitlyPersistent());
-        CHECK_FALSE(first->IsPersistent());
-        CHECK(std::ranges::count(source->GetCritterIds(), first->GetId()) == 0);
-    }
-    CHECK(second->GetMapId() == target->GetId());
-    CHECK(target->GetCritter(second_id) == second);
-    CHECK_FALSE(source->GetCritter(second_id));
-    CHECK(std::ranges::count(source->GetCritterIds(), second_id) == 0);
-    CHECK(std::ranges::count(target->GetCritterIds(), second_id) == 1);
-}
-
-TEST_CASE("HolderRestoreIndexPostCallbackRestoredRetainsExplicitPersistence", "[persistence][entity]")
-{
-    bool callback_fired {false};
-    bool move_second {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto first {server->CreateCritter(hash("TestCritter"), false)};
-    auto second {server->CreateCritter(hash("TestCritter"), false)};
-    ident_t first_id {first->GetId()};
-    ident_t second_id {second->GetId()};
-    server->MapMngr.TransferToMap(first, source, mpos {20, 20}, mdir {}, std::nullopt);
-    server->MapMngr.TransferToMap(second, source, mpos {25, 25}, mdir {}, std::nullopt);
-    server->EntityMngr.MakePersistent(first, true, true);
-    server->EntityMngr.MakePersistent(second, true, true);
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-    REQUIRE(prop);
-
-    SECTION("UnrelatedIndexChange")
-    {
-        move_second = true;
-    }
-
-    SECTION("IndexUnchanged")
-    {
-        move_second = false;
-    }
-
-    prop->AddPostSetter([source, target, first, second, &callback_fired, &move_second, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source && !callback_fired) {
-            callback_fired = true;
-            server_ptr->EntityMngr.MakePersistent(first, true, true);
-
-            if (move_second) {
-                server_ptr->MapMngr.TransferToMap(second, target, mpos {30, 30}, mdir {}, std::nullopt);
-            }
-        }
-    });
-
-    CHECK_NOTHROW(server->EntityMngr.MakePersistent(first, false, true));
-    CHECK(callback_fired);
-    CHECK(first->IsExplicitlyPersistent());
-    CHECK(first->IsPersistent());
-    CHECK(source->GetCritter(first_id) == first);
-    CHECK(std::ranges::count(source->GetCritterIds(), first_id) == 1);
-    if (move_second) {
-        CHECK(second->GetMapId() == target->GetId());
-        CHECK(target->GetCritter(second_id) == second);
-        CHECK(std::ranges::count(source->GetCritterIds(), second_id) == 0);
-    }
-    else {
-        CHECK(second->GetMapId() == source->GetId());
-        CHECK(source->GetCritter(second_id) == second);
-        CHECK(std::ranges::count(source->GetCritterIds(), second_id) == 1);
-    }
-}
-
-TEST_CASE("HolderRestoreIndexRejectsMissingItemOutsideTransition", "[persistence][entity]")
-{
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto item {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
-    map->AddItem(item, mpos {20, 20}, mdir {}, nullptr);
-    server->EntityMngr.MakePersistent(item, true, true);
-    map->SetItemIds({});
-
-    CHECK_FALSE(server->EntityMngr.IsRestoreIndexRemovalInProgress(item, map));
-    CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(item, false, true), Catch::Matchers::ContainsSubstring("Lookup failed in vec"));
-    CHECK(item->IsPersistent());
-    CHECK_FALSE(server->EntityMngr.IsRestoreIndexRemovalInProgress(item, map));
-}
-
-TEST_CASE("HolderRestoreIndexCallbackRelocatesPersistentItem", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto source_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto target_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto source {source_loc->GetMapByIndex(0)};
-    auto target {target_loc->GetMapByIndex(0)};
-    REQUIRE(source);
-    REQUIRE(target);
-    auto item {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
-    ident_t id {item->GetId()};
-    source->AddItem(item, mpos {20, 20}, mdir {}, nullptr);
-    server->EntityMngr.MakePersistent(source_loc, true, true);
-    server->EntityMngr.MakePersistent(target_loc, true, true);
-    server->EntityMngr.MakePersistent(item, true, true);
-    server->DbStorage.WaitCommitChanges();
-
-    auto prop {source->GetProperties()->GetRegistrar()->FindProperty("ItemIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([source, target, item, id, &callback_fired](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == source && !callback_fired) {
-            callback_fired = true;
-            source->RemoveItem(id);
-            target->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
-        }
-    });
-
-    CHECK_NOTHROW(server->EntityMngr.MakePersistent(item, false, true));
-    server->DbStorage.WaitCommitChanges();
-    CHECK(callback_fired);
-    CHECK_FALSE(source->GetItem(id));
-    CHECK(target->GetItem(id) == item);
-    CHECK(item->GetMapId() == target->GetId());
-    CHECK(item->IsPersistent());
-    CHECK(server->DbStorage.Valid(hash("Items"), id));
-    CHECK(std::ranges::count(source->GetItemIds(), id) == 0);
-    CHECK(std::ranges::count(target->GetItemIds(), id) == 1);
-}
-
-TEST_CASE("HolderRestoreIndexCallbackRelocatesInventoryItem", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
-    auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true)};
-    ident_t id {item->GetId()};
-    server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(item, true, true);
-    server->DbStorage.WaitCommitChanges();
-
-    auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ItemIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([cr, map, item, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == cr && !callback_fired) {
-            callback_fired = true;
-            server_ptr->CrMngr.RemoveItemFromCritter(cr, item, false);
-            map->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
-        }
-    });
-
-    CHECK_NOTHROW(server->EntityMngr.MakePersistent(item, false, true));
-    server->DbStorage.WaitCommitChanges();
-    CHECK(callback_fired);
-    CHECK_FALSE(cr->GetInvItem(id));
-    CHECK(map->GetItem(id) == item);
-    CHECK(item->IsPersistent());
-    CHECK(server->DbStorage.Valid(hash("Items"), id));
-    CHECK(std::ranges::count(cr->GetItemIds(), id) == 0);
-    CHECK(std::ranges::count(map->GetItemIds(), id) == 1);
-}
-
-TEST_CASE("HolderRestoreIndexCallbackRelocatesContainedItem", "[persistence][entity][database]")
-{
-    bool callback_fired {false};
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
-    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
-    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-    auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-    auto map {loc->GetMapByIndex(0)};
-    REQUIRE(map);
-    auto container {server->ItemMngr.CreateItem(hash("TestItem"), nullptr)};
-    map->AddItem(container, mpos {20, 20}, mdir {}, nullptr);
-    auto item {container->AddItemToContainer(server->ItemMngr.CreateItem(hash("TestItem"), nullptr), {})};
-    ident_t id {item->GetId()};
-    server->EntityMngr.MakePersistent(loc, true, true);
-    server->EntityMngr.MakePersistent(item, true, true);
-    server->DbStorage.WaitCommitChanges();
-
-    auto prop {container->GetProperties()->GetRegistrar()->FindProperty("InnerItemIds")};
-    REQUIRE(prop);
-    prop->AddPostSetter([container, map, item, &callback_fired](nptr<Entity> entity, ptr<const Property>) mutable {
-        if (entity == container && !callback_fired) {
-            callback_fired = true;
-            container->RemoveItemFromContainer(item);
-            map->AddItem(item, mpos {30, 30}, mdir {}, nullptr);
-        }
-    });
-
-    CHECK_NOTHROW(server->EntityMngr.MakePersistent(item, false, true));
-    server->DbStorage.WaitCommitChanges();
-    CHECK(callback_fired);
-    CHECK(map->GetItem(id) == item);
-    CHECK(item->IsPersistent());
-    CHECK(server->DbStorage.Valid(hash("Items"), id));
-    CHECK(std::ranges::count(container->GetInnerItemIds(), id) == 0);
-    CHECK(std::ranges::count(map->GetItemIds(), id) == 1);
-}
-
-TEST_CASE("HolderRestoreIndexThrowingCallbackJsonRestart", "[persistence][entity][database]")
-{
-    string storage_dir {strex(BakerTests::GetTestCacheDir()).combine_path("holder_throwing_callback_json").str()};
-    REQUIRE_FALSE(fs::exists(storage_dir));
-    REQUIRE(fs::create_directories(storage_dir));
-    auto cleanup_storage {scope_exit([storage_dir]() noexcept { (void)fs::remove_dir_tree(storage_dir); })};
-    string storage_option {strex("JSON {}", storage_dir).str()};
-    ident_t map_id {};
-    ident_t cr_id {};
-    bool callback_fired {false};
-
-    {
-        auto settings {MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
-        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        REQUIRE(WaitForStart(server).empty());
-        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-        auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
-        auto loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
-        auto map {loc->GetMapByIndex(0)};
-        REQUIRE(map);
-        auto cr {server->CreateCritter(hash("TestCritter"), false)};
-        map_id = map->GetId();
-        cr_id = cr->GetId();
-        server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
-        server->EntityMngr.MakePersistent(loc, true, true);
-        server->EntityMngr.MakePersistent(cr, true, true);
-        server->DbStorage.WaitCommitChanges();
-
-        auto prop {map->GetProperties()->GetRegistrar()->FindProperty("CritterIds")};
-        REQUIRE(prop);
-        prop->AddPostSetter([map, &callback_fired](nptr<Entity> entity, ptr<const Property>) {
-            if (entity == map && !callback_fired) {
-                callback_fired = true;
-                throw EntityManagerException("Simulated failure before JSON restart");
-            }
-        });
-
-        CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(cr, false, true), Catch::Matchers::ContainsSubstring("Simulated failure before JSON restart"));
-        server->DbStorage.WaitCommitChanges();
-        CHECK(callback_fired);
-        CHECK(cr->IsPersistent());
-        CHECK(std::ranges::count(map->GetCritterIds(), cr_id) == 1);
-    }
-
-    {
-        auto settings {MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
-        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        REQUIRE(WaitForStart(server).empty());
-        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
-        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
-        auto map {server->EntityMngr.GetMap(map_id)};
-        auto cr {server->EntityMngr.GetCritter(cr_id)};
-        REQUIRE(map);
-        REQUIRE(cr);
-        small_vector<ptr<ServerEntity>, 2> cover {map, cr};
-        server->RequireCurrentSyncContext()->SyncEntities(cover);
-        CHECK(cr->GetMapId() == map_id);
-        CHECK(map->GetCritter(cr_id) == cr);
-        CHECK(cr->IsPersistent());
-    }
 }
 
 FO_END_NAMESPACE

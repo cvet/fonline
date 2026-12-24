@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"c03d5818bd32afccf7faebe24c20cc016c43ff2774f3dfbd0fa25a24313ca88e"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"50657044f3675b5f1b99c2ed5d0c7fff8b732cba1459bd4e6eabfd540c881270"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -442,12 +442,7 @@ standard stream копируется через `make_stream_string`,
 
 ### Файловая система, сжатие, сокеты и рабочие потоки
 
-Перегрузка `fs::file_size` с выходным кодом ошибки отличает отсутствующий путь от существующего родительского компонента, который не является каталогом. `fs::symlink_status` проверяет последний компонент пути, не переходя по символической ссылке. Стандартные операции с путями могут выбрасывать исключения; вызывающий код не должен считать любую ошибку отсутствием файла.
-
-`fs::publish_file_no_replace` создаёт жёсткую ссылку на полностью подготовленный неизменяемый файл под новым именем и сохраняет исходное имя. Существующее назначение сообщается отдельно от других ошибок. Оба пути должны находиться в файловой системе с поддержкой жёстких ссылок; публикация сама по себе не гарантирует сохранность записи каталога, очистку и синхронизацию выполняет вызывающий код.
-
-`fs::write_file_if_absent` подготавливает и синхронизирует файл в созданном исключительно временном каталоге рядом с назначением. Windows публикует принадлежащий функции файл перемещением без замены; остальные платформы используют операцию жёсткой ссылки без замены. Короткое числовое имя временного каталога отличается длиной от имени назначения, включая его усечённую Windows-форму. Метод пытается выполнить очистку и сообщает об её ошибках в журнал; родительский каталог он не синхронизирует. На файловых системах без жёстких ссылок вне Windows, включая Web IDBFS, возвращается ошибка. На Windows пути к альтернативным потокам не поддерживаются.
-
+Перегрузка `fs::file_size` с выходным кодом ошибки сообщает, почему размер неизвестен, поэтому вызывающий код отличает отсутствующий файл от пути, который не удалось проверить.
 
 `DiskFileSystem.*` владеет низкоуровневым доступом к диску. `fs::disk_read_file` удерживает descriptor и длину, `read_at` делает ограниченное позиционное чтение; region constructor открывает несжатый `.fores` внутри APK без копирования. `fs::disk_write_file` исключает конкурирующих writers, дописывает или обрезает незафиксированный хвост и flush-ит через `fsync`/`_commit`. `fs::disk_directory_lock` сериализует изменение ресурсов без lock file (`flock` в POSIX, named mutex в Windows); в отличие от mutex, повторный flock на тот же каталог не является reentrant даже в одном процессе. `fs::rename_durable` сохраняет rename, а `fs::sync_parent` — directory entry; `fs::available_space` помогает проверить место без preallocation возобновляемой загрузки. `fs::is_contained_relative_path` отвергает rooted path, `..`, colon, NUL и неверный UTF-8 до соединения с writable root. `fs::make_writable_path` помещает относительный path под user root. Для преобразования UTF-8 в `std::filesystem::path` используйте `fs::make_path`, обратно — `fs::path_to_string`: `path.string()` в Windows проходит через ANSI code page и может упасть на кириллическом профиле. Вышележащий mount описан в [конфигурации и источниках данных](../settings/configuration-and-data-sources.md). `Compressor.*` владеет сжатием, `NetSockets.*` — низкоуровневыми сокетами, `WorkThread.*` — фоновыми workers.
 
@@ -554,8 +549,6 @@ Windows-путь замены при открытом читателе резе�
 - Cross-platform random sequences: `Source/Essentials/RandomGenerator.*`; coarse/precise waits: `Threading.*`.
 - Байты файлов и низкоуровневая сборка writable path на диске: `Source/Essentials/DiskFileSystem.*`; смонтированные ресурсы движка и overlays установленного клиента: [Конфигурация и источники данных](../settings/configuration-and-data-sources.md).
 - Socket primitives: `Source/Essentials/NetSockets.*`; protocol, command и network runtime: [Сеть](../../explanation/authority-and-networking/).
-
-
 
 `fs::try_lock_file(path)` возвращает перемещаемый `fs::exclusive_file_lock`
 с `owns_lock()` и идемпотентным `reset()`. Открывает или создаёт файл без

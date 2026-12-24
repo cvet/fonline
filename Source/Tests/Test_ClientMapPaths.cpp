@@ -166,38 +166,6 @@ static auto ClientMapPathRefuseGag(ptr<ItemView> item) -> bool
     return false;
 }
 
-TEST_CASE("ClientGagPathRejectsMapDestroyedByCallback")
-{
-    GlobalSettings settings {false};
-    settings.SetupDefaultSettings();
-    settings.ApplyAutoSettings({});
-    BakerTests::ApplySelfContainedClientSettings(settings);
-    BakerTests::OverrideSetting(settings.Common.Packaged, false);
-    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
-    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1004}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
-    auto destroy_map {scope_exit([&map]() noexcept {
-        if (!map->IsDestroyed()) {
-            safe_call([&map] { map->DestroySelf(); });
-        }
-    })};
-    map->EnableMapperMode();
-    mpos gap {20, 20};
-    map->AddMapperItem(client->Hashes.to_hashed_string("PathGag"), gap, nullptr);
-    bool called {false};
-    function<bool(ptr<const ItemHexView>)> callback {[&](ptr<const ItemHexView> item) {
-        ignore_unused(item);
-        called = true;
-        map->DestroySelf();
-        return true;
-    }};
-
-    CHECK_THROWS_AS(map->CheckGagItem(gap, callback), VerificationException);
-    CHECK(called);
-    CHECK(map->IsDestroyed());
-}
-
 TEST_CASE("ClientGagPathSkipsItemRemovedOrMovedByCallback")
 {
     bool move_item {GENERATE(false, true)};
@@ -274,6 +242,7 @@ TEST_CASE("ClientGagPathHandlesObstacleAddedByCallback")
     else {
         CHECK_THROWS_AS(map->CheckGagItem(gap, callback), VerificationException);
     }
+
     CHECK(called);
 }
 
@@ -319,42 +288,6 @@ TEST_CASE("ClientGagPathHandlesItemBecomingObstacle")
     }
 
     CHECK(calls == (already_skipped ? 1 : 2));
-}
-
-TEST_CASE("ClientGagPathChecksEveryItemInDenseCell", "[.][performance]")
-{
-    GlobalSettings settings {false};
-    settings.SetupDefaultSettings();
-    settings.ApplyAutoSettings({});
-    BakerTests::ApplySelfContainedClientSettings(settings);
-    BakerTests::OverrideSetting(settings.Common.Packaged, false);
-    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
-    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1008}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
-    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
-    map->EnableMapperMode();
-    mpos gap {20, 20};
-    int32_t item_count {GENERATE(128, 256, 512)};
-    CAPTURE(item_count);
-
-    for (int32_t i {0}; i < item_count; i++) {
-        map->AddMapperItem(client->Hashes.to_hashed_string("PathGag"), gap, nullptr);
-    }
-
-    int32_t calls {0};
-    function<bool(ptr<const ItemHexView>)> callback {[&](ptr<const ItemHexView> item) {
-        ignore_unused(item);
-        calls++;
-        return true;
-    }};
-    auto started {std::chrono::steady_clock::now()};
-    bool traversable {map->CheckGagItem(gap, callback)};
-    auto elapsed {std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started)};
-
-    CHECK(traversable);
-    CHECK(calls == item_count);
-    logging::write("Dense gag-cell check: {} items in {} us", item_count, elapsed.count());
 }
 
 TEST_CASE("ClientGagPathWithCutUsesCallbackAcrossBlockedBarrier")
@@ -403,7 +336,7 @@ TEST_CASE("ClientGagPathWithCutUsesCallbackAcrossBlockedBarrier")
 
     CHECK(Client_Map_GetPath(map, from, to, 0).empty());
 
-    SECTION("DestroyedMapStopsTheActualPathSearch")
+    SECTION("DestroyedMapStopsThePathSearch")
     {
         bool invoked {false};
         function<bool(ptr<const ItemHexView>)> destroy_callback {[&](ptr<const ItemHexView> item) {

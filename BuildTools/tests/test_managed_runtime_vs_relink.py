@@ -7,8 +7,12 @@ import time
 
 import pytest
 
+from _timeouts import CMAKE_TIMEOUT_SECONDS
+
 
 BUILDTOOLS_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BUILDTOOLS_DIR))
+import buildtools  # noqa: E402
 
 
 @pytest.mark.skipif(os.name != 'nt' or not all(shutil.which(tool) for tool in ('cmake', 'cl', 'lib')),
@@ -40,7 +44,7 @@ def test_visual_studio_relinks_after_published_runtime_archive_changes(tmp_path:
         "         'mono-component-hot_reload-stub-static', 'mono-component-marshal-ilgen-stub-static', 'minipal']\n"
         'for name in names:\n'
         "    subprocess.run(['lib', '/nologo', '/OUT:' + str(library / f'{name}.lib'), str(obj)], check=True)\n"
-        "suffix = '_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators_embedded_debug_info_isa_fallback_suspend_retry_win7_stack_bounds'\n"
+        f'suffix = {buildtools.MONO_WINDOWS_SOURCE_MARKER_SUFFIX!r}\n'
         "(workspace / f'READY_test-runtime_{triplet}{suffix}').touch()\n", encoding='utf-8')
     stage = (BUILDTOOLS_DIR / 'cmake/stages/ThirdParty.cmake').read_text(encoding='utf-8')
     (source / 'managed.cmake').write_text(stage[stage.index('# Managed scripting runtime (Mono)'):], encoding='utf-8')
@@ -57,14 +61,15 @@ def test_visual_studio_relinks_after_published_runtime_archive_changes(tmp_path:
         encoding='utf-8')
     build = tmp_path / 'build with spaces'
     configure = subprocess.run(['cmake', '-G', generator, '-S', str(source), '-B', str(build),
-                                f'-DPython3_EXECUTABLE={Path(sys.executable).as_posix()}'], capture_output=True, text=True)
+                                f'-DPython3_EXECUTABLE={Path(sys.executable).as_posix()}'],
+                               capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert configure.returncode == 0, configure.stdout + configure.stderr
     command = ['cmake', '--build', str(build), '--config', 'Release', '--target', 'probe']
-    initial = subprocess.run(command, capture_output=True, text=True)
+    initial = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert initial.returncode == 0, initial.stdout + initial.stderr
     probe = Path((build / 'probe-Release.txt').read_text())
     original_mtime = probe.stat().st_mtime_ns
-    unchanged = subprocess.run(command, capture_output=True, text=True)
+    unchanged = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert unchanged.returncode == 0, unchanged.stdout + unchanged.stderr
     assert probe.stat().st_mtime_ns == original_mtime
     archive = build / 'dotnet/output/mono/windows.x64.Release/lib/monosgen-2.0.lib'
@@ -73,6 +78,6 @@ def test_visual_studio_relinks_after_published_runtime_archive_changes(tmp_path:
     assert len(markers) == 1
     time.sleep(2.1)
     os.utime(archive if changed_input == 'archive' else markers[0], None)
-    relink = subprocess.run(command, capture_output=True, text=True)
+    relink = subprocess.run(command, capture_output=True, text=True, timeout=CMAKE_TIMEOUT_SECONDS)
     assert relink.returncode == 0, relink.stdout + relink.stderr
     assert probe.stat().st_mtime_ns > original_mtime, relink.stdout + relink.stderr

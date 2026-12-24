@@ -256,11 +256,6 @@ Generated site/AI-delivery indexes and reports are ignored outputs, not authored
 instructions or files to stage. Never hand-edit generated public contract models,
 reference pages or delivery output in place of their owner/generator.
 
-Focused tool and script routes: [AngelScript style](Docs/en/how-to/scripting/style-and-refactoring.md),
-[Mapper interactive manual](Docs/en/how-to/tools/mapper-interactive.md),
-[Mapper automation](Docs/en/how-to/tools/mapper.md), and
-[animation and particle viewers](Docs/en/how-to/tools/animation-particle-viewers.md).
-
 Track owned processes and output directories. Do not overlap writers/consumers of
 one bake; wait for other tasks rather than killing by image name or deleting lock
 files. Stop your own process tree and verify exit/cleanup. A command start, partial

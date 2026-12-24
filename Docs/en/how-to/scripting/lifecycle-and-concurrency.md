@@ -216,6 +216,19 @@ entity access before entering either recursive persistence pass. An ended root
 lifetime raises a lifecycle exception instead of continuing into the database
 pass and recreating deleted records.
 
+A request for an entity that is already being destroyed or unloaded, for example
+from `Game.OnCritterFinish` or `Game.OnCritterUnload`, is rejected before
+`ExplicitlyPersistent` changes. Change persistence before destroying or unloading
+the entity.
+
+The pass also changes the lists of children that holders restore, such as
+`Map.CritterIds`, `Critter.ItemIds` or the list of a custom holder entry. Their
+callbacks run after the whole pass, once per changed list, so they see the
+finished change and can move or destroy any of its entities. An exception in one
+of them does not undo the change or stop the others; the first one is raised at
+the end and the rest go to the log. `Critter.ReleaseExplicitPersistence` follows
+the same order.
+
 A surviving relocation is not itself a failure. The operation can continue on
 the live entity under the caller's valid current cover; it does not acquire an
 omitted lock. This is a `Basic` exception guarantee: a failure does not roll back

@@ -165,10 +165,9 @@ void Location::AddMap(ptr<Map> map)
 void Location::RemoveMap(ptr<Map> map)
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(map, this)};
     vec_remove_unique_value(_locMaps, map.hold_ref());
 
-    if (map->IsPersistent() && !index_removal) {
+    if (map->IsPersistent()) {
         auto map_ids {GetMapIds()};
         vec_remove_unique_value(map_ids, map->GetId());
         SetMapIds(map_ids);
@@ -184,7 +183,7 @@ void Location::RemoveMap(ptr<Map> map)
 
     // Currently all maps are destroyed on this stage but in future maps can be reused or
     // moved to another location, so keep the persistence flag in sync with the location
-    if (map->IsPersistent() && !map->IsExplicitlyPersistent() && !map->IsDestroying() && !map->IsDestroyed() && !index_removal) {
+    if (map->IsPersistent() && !map->IsExplicitlyPersistent() && !map->IsDestroying() && !map->IsDestroyed()) {
         _engine->EntityMngr.MakePersistent(map, false);
     }
 }

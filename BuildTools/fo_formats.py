@@ -1440,12 +1440,15 @@ def prototype_text_entries(prototype: ResolvedPrototype, texts: PrototypeTexts, 
     if source.fixed_type:
         return {}, []
 
+    chains = {language: languages.fallback_chain(language) for language in languages.languages}
+
     for name in (*prototype.ancestors, source.name):
         own_texts = texts.own.get((source.type_name, name), {})
-        hidden = [key for key in merged if any(_hides_inherited_text(own_key, key, languages) for own_key in own_texts)]
 
-        for key in hidden:
-            del merged[key]
+        for language, key2, key3 in own_texts:
+            for dependent, chain in chains.items():
+                if language in chain:
+                    merged.pop((dependent, key2, key3), None)
 
         for text_key, own_text in own_texts.items():
             merged[text_key] = own_text.entries
@@ -1470,10 +1473,6 @@ def prototype_text_entries(prototype: ResolvedPrototype, texts: PrototypeTexts, 
         entries.setdefault(language, []).extend(dataclasses.replace(entry, collection=collection, key1=source.name) for entry in merged[text_key])
 
     return entries, issues
-
-
-def _hides_inherited_text(own: tuple[str, str, str], inherited: tuple[str, str, str], languages: BakeLanguages) -> bool:
-    return own[1:] == inherited[1:] and inherited[0] in languages.languages and own[0] in languages.fallback_chain(inherited[0])
 
 
 def bake_prototype_text_packs(resolved: Mapping[tuple[str, str], ResolvedPrototype], texts: PrototypeTexts,

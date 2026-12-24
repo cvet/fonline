@@ -31,7 +31,6 @@ public:
     [[nodiscard]] auto GetEntity(ident_t id) noexcept -> refcount_nptr<ServerEntity>;
     [[nodiscard]] auto GetEntities() noexcept -> vector<refcount_ptr<ServerEntity>>;
     [[nodiscard]] auto GetEntitiesCount() const noexcept -> size_t;
-    [[nodiscard]] auto IsRestoreIndexRemovalInProgress(ptr<const ServerEntity> entity, ptr<const Entity> holder) const noexcept -> bool FO_TSA_EXCLUDES(_restoreIndexLock);
     [[nodiscard]] auto GetPlayer(ident_t id) const noexcept -> refcount_nptr<const Player>;
     [[nodiscard]] auto GetPlayer(ident_t id) noexcept -> refcount_nptr<Player>;
     [[nodiscard]] auto GetPlayers() noexcept -> vector<refcount_ptr<Player>>;
@@ -126,12 +125,17 @@ public:
     void FlushExactEntityId();
 
 private:
-    auto IsRestoreIndexRemovalInProgress(ident_t entity_id) const noexcept -> bool FO_TSA_EXCLUDES(_restoreIndexLock);
-    void BeginRestoreIndexRemoval(ident_t entity_id, ident_t holder_id) FO_TSA_EXCLUDES(_restoreIndexLock);
-    void EndRestoreIndexRemoval(ident_t entity_id, ident_t holder_id) noexcept FO_TSA_EXCLUDES(_restoreIndexLock);
-    void MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
-    void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
-    void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent);
+    // A holder list that a change of persistence has stored, while its callbacks wait for the end of the change
+    struct RestoreIndexChange
+    {
+        refcount_ptr<Entity> Holder;
+        ptr<const Property> Index;
+    };
+
+    void ChangePersistence(ptr<ServerEntity> entity, bool persistent);
+    void MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes);
+    void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes);
+    void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent, vector<RestoreIndexChange>& index_changes);
     auto GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>;
     void ForEachPersistentChildEntity(ptr<ServerEntity> entity, const function<void(ptr<ServerEntity> child)>& callback) const;
 
@@ -156,9 +160,6 @@ private:
     void UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db) FO_TSA_REQUIRES(_registryLock);
 
     ptr<ServerEngine> _engine;
-
-    mutable atomic_mutex _restoreIndexLock {};
-    unordered_map<ident_t, ident_t> _restoreIndexRemovals FO_TSA_GUARDED_BY(_restoreIndexLock) {};
 
     mutable shared_mutex _registryLock {};
     unordered_map<ident_t, ptr<Player>> _allPlayers FO_TSA_GUARDED_BY(_registryLock) {};

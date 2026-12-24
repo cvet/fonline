@@ -79,7 +79,7 @@ struct ModelSpritePose
     vector<mat44> World {};
 };
 
-class ModelInstance final
+class ModelInstance final : public enable_shared_from_this<ModelInstance>
 {
     friend class ModelManager;
     friend class ModelInformation;
@@ -324,7 +324,7 @@ private:
     bool _spriteBoundsPoseReady {};
 
     // Derived animations
-    vector<unique_ptr<ModelInstance>> _children {};
+    vector<shared_ptr<ModelInstance>> _children {};
     nptr<ModelInstance> _parent {};
     uint32_t _parentJointIndex {std::numeric_limits<uint32_t>::max()};
     mat44 _parentMatrix {};

@@ -115,6 +115,36 @@ TEST_CASE("NetBuffer")
         CHECK(input.Read<uint32_t>() == 789);
     }
 
+    SECTION("RejectedMessageStartKeepsEarlierFrames")
+    {
+        // The limit rejects the first, the second or the third field of the message header
+        size_t header_space {GENERATE(size_t {0}, size_t {4}, size_t {8})};
+        NetOutBuffer out_buf {8};
+        out_buf.StartMsg(NetMessage::Ping);
+        out_buf.Write<uint32_t>(123);
+        out_buf.EndMsg();
+        size_t sent_size {out_buf.GetDataSize()};
+
+        out_buf.SetMaxBufLen(sent_size + header_space);
+        CHECK_THROWS_AS(out_buf.StartMsg(NetMessage::Ping), NetBufferException);
+        CHECK(out_buf.GetDataSize() == sent_size);
+        REQUIRE_FALSE(out_buf.IsMsgStarted());
+
+        out_buf.SetMaxBufLen(0);
+        out_buf.StartMsg(NetMessage::Ping);
+        out_buf.Write<uint32_t>(456);
+        out_buf.EndMsg();
+
+        NetInBuffer input {8};
+        input.AddData(out_buf.GetData());
+
+        for (uint32_t expected : {123u, 456u}) {
+            REQUIRE(input.NeedProcess());
+            CHECK(input.ReadMsg() == NetMessage::Ping);
+            CHECK(input.Read<uint32_t>() == expected);
+        }
+    }
+
     SECTION("InvalidDiscardResetsTheActiveFrame")
     {
         NetOutBuffer out_buf {8};

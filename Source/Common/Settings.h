@@ -154,6 +154,7 @@ private:
 
 auto ReadInternalConfigValue(string_view name) -> string;
 auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<string>;
+auto ReadLocalConfig(const GlobalSettings& settings) -> optional<string>;
 void PreserveLocalConfig(const GlobalSettings& previous, const GlobalSettings& updated);
 auto ResolveSettingValue(string_view name, const string& value, string_view config_dir, bool baking_mode) -> optional<string>;
 auto GetEmbeddedConfigDir() -> string;

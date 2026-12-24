@@ -180,10 +180,8 @@ void ItemHexView::SetAnimPhase(float32_t normalized_phase)
     _animPhase = normalized_phase;
 
     if (_anim) {
-        _anim->SetPhase(normalized_phase);
+        _anim->SetPhase(_animPhase);
     }
-
-    _animPhase = normalized_phase;
 }
 
 void ItemHexView::SetAnimDir(mdir dir)

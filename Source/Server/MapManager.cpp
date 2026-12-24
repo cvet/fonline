@@ -1662,12 +1662,11 @@ void MapManager::DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map)
 
         // Leaving the map may demote the critter, so its listing follows the persistence it had on the map
         bool listed {cr->IsPersistent()};
-        bool index_removal {_engine->EntityMngr.IsRestoreIndexRemovalInProgress(cr, map)};
 
         map->RemoveCritter(cr);
         cr->SetMapId({});
 
-        if (listed && !cr->GetControlledByPlayer() && !index_removal) {
+        if (listed && !cr->GetControlledByPlayer()) {
             auto cr_ids {map->GetCritterIds()};
             vec_remove_unique_value(cr_ids, cr->GetId());
             map->SetCritterIds(cr_ids);
