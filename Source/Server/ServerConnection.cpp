@@ -17,6 +17,7 @@ static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
 static constexpr int32_t MAX_SERVED_UPDATE_RANGES_PER_CONNECTION {1024};
 // An updater response drains within this fraction of the ping interval, leaving the rest for the ping behind it
 static constexpr int32_t UPDATE_PORTION_PING_SHARE {4};
+static constexpr float64_t UPDATE_PORTION_MAX_GROWTH {2.0};
 
 // No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
 static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
@@ -516,7 +517,7 @@ auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
 {
-    return _settings->ServerNetwork.InactivityDisconnectTime != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityDisconnectTime};
+    return _settings->ServerNetwork.InactivityDisconnectTime != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityDisconnectTime} && !IsUpdateDelivering(time);
 }
 
 auto ServerConnection::IsLoginTimedOut(nanotime time) const noexcept -> bool
@@ -537,6 +538,12 @@ auto ServerConnection::NeedsPingWatchdog() const noexcept -> bool
 auto ServerConnection::HasPendingPing() const noexcept -> bool
 {
     return !_activity.PingAnswerReceived;
+}
+
+auto ServerConnection::IsUpdateDelivering(nanotime time) const noexcept -> bool
+{
+    nanotime delivery_time {_netConnection->GetLastDeliveryTime()};
+    return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
 }
 
 auto ServerConnection::GetRoundTrip() const noexcept -> timespan
@@ -754,7 +761,11 @@ auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t m
 
         // A full response measures the link both ways, while a shorter tail can only show a slow one
         if (transfer.SentPortionSize >= size_limit || delivery_time > target_time) {
-            float64_t fitted_size {numeric_cast<float64_t>(transfer.SentPortionSize) * numeric_cast<float64_t>(target_time.nanoseconds()) / numeric_cast<float64_t>(delivery_time.nanoseconds())};
+            float64_t sent_size {numeric_cast<float64_t>(transfer.SentPortionSize)};
+            float64_t fitted_size {sent_size * numeric_cast<float64_t>(target_time.nanoseconds()) / numeric_cast<float64_t>(delivery_time.nanoseconds())};
+
+            // A small response fits into link buffers and arrives faster than the link carries a large one
+            fitted_size = std::min(fitted_size, sent_size * UPDATE_PORTION_MAX_GROWTH);
             size_limit = iround<uint64_t>(std::clamp(fitted_size, numeric_cast<float64_t>(probe_size), numeric_cast<float64_t>(max_portion_size)));
         }
     }
@@ -852,6 +863,7 @@ void ServerConnection::ClearUpdateOutputLimit()
 
     _outBuf.SetMaxBufLen(0);
     _updateOutputLimit.reset();
+    _updateFileTransfer.SentPortionSize = 0;
 }
 
 void ServerConnection::StartAsyncSend()

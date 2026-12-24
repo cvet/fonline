@@ -1224,6 +1224,118 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     CHECK(fs::read_file(final_pack) == published_bytes);
 }
 
+TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
+{
+    using namespace TestClientServerIntegration;
+
+    UpdaterTransferFixture fixture {96 * 1024, 13};
+    UpdaterLogProbe log_probe {"updater-late-response"};
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {fixture.MakeServerSettings(port)};
+
+    // One packet travels per client frame, so the client's pace is the link speed
+    BakerTests::OverrideSetting(server_settings.Network.UdpPacketSize, 1024);
+    BakerTests::OverrideSetting(server_settings.Network.UdpWindowSize, 1024);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityDisconnectTime, 1000);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {fixture.MakeClientSettings(port)};
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    bool finished {false};
+    nanotime deadline {nanotime::now() + std::chrono::seconds {40}};
+
+    // The link collapses in the middle of the pack: even the smallest response now outlasts both watchdogs
+    while (!finished && nanotime::now() < deadline) {
+        finished = updater.Process();
+
+        if (!finished) {
+            bool link_collapsed {fs::file_size(fixture.GetTempPackPath()).value_or(0) >= 48 * 1024};
+            precise_sleep(std::chrono::milliseconds {link_collapsed ? 100 : 4});
+        }
+    }
+
+    REQUIRE(finished);
+    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+    CHECK(log_probe.CountLines("timeout from host") == 0);
+    CHECK(log_probe.CountLines("connection lost, reconnecting") == 0);
+    CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
+}
+
+TEST_CASE("ClientUpdaterReconnectsAndResumesWhenTheServerComesBack")
+{
+    using namespace TestClientServerIntegration;
+
+    UpdaterTransferFixture fixture {512 * 1024, 17};
+    UpdaterLogProbe log_probe {"updater-reconnect"};
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {fixture.MakeServerSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.UpdateFileMaxPortionSize, 8192);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {fixture.MakeClientSettings(port)};
+
+    // A lost UDP disconnect packet must time out inside this fixture's processing window
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    bool finished {false};
+    bool server_restarted {false};
+    nanotime deadline {nanotime::now() + std::chrono::seconds {40}};
+
+    while (!finished && nanotime::now() < deadline) {
+        finished = updater.Process();
+
+        if (!finished && !server_restarted) {
+            uint64_t confirmed_size {fs::file_size(fixture.GetTempPackPath()).value_or(0)};
+
+            if (confirmed_size > 0 && confirmed_size < fixture.GetPublishedBytes().size()) {
+                server->Shutdown();
+                server = TestClientServerIntegration::MakeServerEngine(server_settings);
+                error = TestClientServerIntegration::WaitForServerStart(server);
+                INFO(error);
+                REQUIRE(error.empty());
+                server_restarted = true;
+            }
+        }
+
+        if (!finished) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+    }
+
+    // One launch finishes the download over two server sessions and keeps the bytes of the first
+    REQUIRE(finished);
+    CHECK(server_restarted);
+    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+    CHECK(log_probe.CountLines("connection lost, reconnecting") >= 1);
+    CHECK(log_probe.CountLines("Client updater: resuming temp file") == 1);
+    CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
+    CHECK_FALSE(fs::exists(fixture.GetTempPackPath()));
+}
+
 TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
 {
     using namespace TestClientServerIntegration;

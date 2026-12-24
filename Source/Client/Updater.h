@@ -113,6 +113,7 @@ private:
         WaitingForDirectory,
         VerifyingResources,
         Synchronizing,
+        Reconnecting,
     };
 
     enum class LocalDamage : uint8_t
@@ -144,10 +145,12 @@ private:
     void Abort(UpdaterResult result, string_view text);
     void TryStart();
     void StartSynchronization();
+    void HandleConnectionLoss();
     void PlanResourceVerification();
     void ProcessResourceVerification();
     void FinishPackVerification(const PackVerification& verification);
     void GetNextFile();
+    void RemoveUpdatedFile();
     void FinishResourcesUpdate();
     void RebuildResourceIndex() const;
     auto ReadLocalMetadataVersion() const -> string;
@@ -190,6 +193,9 @@ private:
     optional<UpdaterResult> _result {};
     Stage _stage {Stage::WaitingForDirectory};
     nanotime _nextDirectoryAttempt {};
+    nanotime _nextConnectAttempt {};
+    int32_t _reconnectAttempts {};
+    bool _connectionLost {};
     bool _binariesMode {};
     bool _aborted {};
     bool _fileListReceived {};

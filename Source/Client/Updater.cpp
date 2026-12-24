@@ -20,6 +20,7 @@ static constexpr string_view StrConnectToServer {"Connect to the server"};
 static constexpr string_view StrCantConnectToServer {"Can't connect to the server!"};
 static constexpr string_view StrConnectionEstablished {"Connection established"};
 static constexpr string_view StrConnectionFailure {"Connection failure!"};
+static constexpr string_view StrReconnecting {"Connection lost, reconnecting (attempt {} of {})"};
 static constexpr string_view StrFilesystemError {"File system error!"};
 static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
 static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
@@ -42,6 +43,9 @@ static constexpr string_view ClientRuntimeBootstrapExtension {".path"};
 static constexpr uint64_t ClientRuntimeBootstrapMaxSize {4096};
 // Retried rather than blocked on, so the screen keeps drawing while another client finishes its update
 static constexpr int32_t DirectoryRetryPeriodMs {250};
+// Attempts in a row that saved nothing new; each one waits a step longer, so a restarting server has time to return
+static constexpr int32_t MaxReconnectAttempts {5};
+static constexpr int32_t ReconnectDelayStepMs {1000};
 // A frame reads packs for at most this long, so a first check over gigabytes still draws its progress
 static constexpr int32_t VerificationFrameBudgetMs {20};
 static constexpr uint64_t VerificationStepBytes {4 * 1024 * 1024};
@@ -299,8 +303,16 @@ auto Updater::Process() -> bool
         else if (_stage == Stage::VerifyingResources) {
             ProcessResourceVerification();
         }
+        else if (_stage == Stage::Reconnecting && nanotime::now() >= _nextConnectAttempt) {
+            StartSynchronization();
+        }
 
         _conn.Process();
+
+        // Handled only after a clean pass: a handler's failure also disconnects, and that one ends the update
+        if (_connectionLost) {
+            HandleConnectionLoss();
+        }
     }
     catch (const std::exception& ex) {
         logging::write(logging::type::warning, "Client updater: update failed, {}", ex.what());
@@ -390,6 +402,39 @@ void Updater::StartSynchronization()
 
     _conn.SetMetadataVersion(ReadLocalMetadataVersion());
     _conn.Connect();
+}
+
+void Updater::HandleConnectionLoss()
+{
+    FO_TRACE_ZONE(Network);
+
+    _connectionLost = false;
+
+    if (_reconnectAttempts >= MaxReconnectAttempts) {
+        logging::write(logging::type::warning, "Client updater: connection lost, {} reconnect attempts in a row brought nothing", _reconnectAttempts);
+        Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
+        return;
+    }
+
+    // The next session sends its own list, and the saved bytes are picked up from disk as after a restart
+    _tempFile.close();
+    _patchWriter.reset();
+    _patchDownloadIndex = 0;
+    _resourceRange = ResourceRange::None;
+    _rangeData.clear();
+    _filesToUpdate.clear();
+    _resourceTargets.clear();
+    _hasMatchingEntries = false;
+    _fileListReceived = false;
+
+    _reconnectAttempts++;
+    int32_t delay_ms {ReconnectDelayStepMs * _reconnectAttempts};
+    _nextConnectAttempt = nanotime::now() + std::chrono::milliseconds {delay_ms};
+    _stage = Stage::Reconnecting;
+
+    logging::write(logging::type::warning, "Client updater: connection lost, reconnecting in {} ms, attempt {} of {}", delay_ms, _reconnectAttempts, MaxReconnectAttempts);
+    _messages.clear();
+    AddText(strex(StrReconnecting, _reconnectAttempts, MaxReconnectAttempts));
 }
 
 void Updater::PlanResourceVerification()
@@ -720,7 +765,7 @@ void Updater::GetNextFile()
             RecordVerifiedBase(prev_path_str);
         }
 
-        _filesToUpdate.erase(_filesToUpdate.begin());
+        RemoveUpdatedFile();
     }
 
     if (!_filesToUpdate.empty()) {
@@ -793,7 +838,7 @@ void Updater::GetNextFile()
                         RecordVerifiedBase(prev_path_str);
                     }
 
-                    _filesToUpdate.erase(_filesToUpdate.begin());
+                    RemoveUpdatedFile();
                     GetNextFile();
                     return;
                 }
@@ -858,6 +903,13 @@ void Updater::GetNextFile()
     }
 
     _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
+}
+
+void Updater::RemoveUpdatedFile()
+{
+    // A list received again after a reconnect must not replace a repaired pack once more
+    _damagedPacks.erase(strex(_filesToUpdate.front().Name).erase_file_extension().str());
+    _filesToUpdate.erase(_filesToUpdate.begin());
 }
 
 void Updater::RequestUpdateFile(const UpdateFile& update_file)
@@ -941,6 +993,7 @@ void Updater::FinishResourceRange()
         FO_VERIFY_AND_THROW(_patchWriter, "No active resource patch writer");
         _patchWriter->AddEncodedFile(_rangeData);
         ++_patchDownloadIndex;
+        _reconnectAttempts = 0;
     }
 
     AdvanceResourcePatch();
@@ -971,7 +1024,7 @@ void Updater::AdvanceResourcePatch()
     RecordVerifiedPatch(strex(_filesToUpdate.front().Name).erase_file_extension().str());
 
     _resourceRange = ResourceRange::None;
-    _filesToUpdate.erase(_filesToUpdate.begin());
+    RemoveUpdatedFile();
     GetNextFile();
 }
 
@@ -1034,7 +1087,13 @@ void Updater::Net_OnConnect(ClientConnection::ConnectResult result)
     }
     else {
         logging::write(logging::type::warning, "Client updater: connection failed");
-        Abort(UpdaterResult::ConnectionFailed, StrCantConnectToServer);
+
+        if (_reconnectAttempts != 0) {
+            _connectionLost = true;
+        }
+        else {
+            Abort(UpdaterResult::ConnectionFailed, StrCantConnectToServer);
+        }
     }
 }
 
@@ -1043,8 +1102,8 @@ void Updater::Net_OnDisconnect()
     FO_TRACE_ZONE(Network);
 
     if (!_aborted && (!_fileListReceived || !_filesToUpdate.empty())) {
-        // A drop while the transfer was still in flight is the server going away, not this client failing
-        Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
+        // A drop while the transfer was still in flight is the link or the server going away, not this client failing
+        _connectionLost = true;
     }
 }
 
@@ -1302,6 +1361,10 @@ void Updater::Net_OnUpdateFileData()
     }
 
     update_file.RemaningSize -= data_size;
+
+    if (data_size != 0) {
+        _reconnectAttempts = 0;
+    }
 
     if (update_file.RemaningSize > 0) {
         if (data_size == 0) {

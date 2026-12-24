@@ -80,6 +80,7 @@ namespace
         {
         }
 
+        using NetworkServerConnection::RegisterDelivery;
         using NetworkServerConnection::SendCallback;
 
         void Receive(const_span<uint8_t> buf) { ReceiveCallback(buf); }
@@ -488,9 +489,17 @@ TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
     // Nothing is known about the link yet
     CHECK(request(file_size, 0) == probe_size);
 
-    // The probe took a quarter of the share, so four times as much fits, and a fast link reaches the maximum
-    CHECK(request(file_size, 250) == 4 * probe_size);
-    CHECK(request(file_size, 10) == max_size);
+    // The probe took four fifths of the share, so a quarter more fits
+    CHECK(request(file_size, 800) == probe_size * 5 / 4);
+
+    // A small response can look instant, so each step at most doubles what has really arrived
+    CHECK(request(file_size, 1) == probe_size * 5 / 2);
+    CHECK(request(100, 1) == 100);
+    CHECK(request(file_size, 1) == probe_size * 5);
+    CHECK(request(file_size, 1) == probe_size * 10);
+    CHECK(request(file_size, 1) == probe_size * 20);
+    CHECK(request(file_size, 1) == probe_size * 40);
+    CHECK(request(file_size, 1) == max_size);
     CHECK(request(file_size, 1000) == max_size);
 
     // The link slows down: a response that took four times the share is followed by a quarter of it
@@ -513,6 +522,36 @@ TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
     // A configured maximum below the probe bounds the probe too
     auto small_connection {safe_alloc::make_unique<ServerConnection>(&settings, safe_alloc::make_shared<SendProbeConnection>(&settings), identity)};
     CHECK(small_connection->TakeUpdatePortionSize(file_size, 1000, time) == 1000);
+}
+
+TEST_CASE("ServerConnectionWaitsForAPeerThatStillTakesAnUpdaterResponse")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
+    BakerTests::OverrideSetting(settings.ServerNetwork.InactivityDisconnectTime, 10000);
+
+    SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
+    auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
+    auto connection {safe_alloc::make_unique<ServerConnection>(&settings, net_connection, identity)};
+    nanotime start {timespan {std::chrono::seconds {10}}};
+    auto at {[start](int32_t ms) { return start + std::chrono::milliseconds {ms}; }};
+    connection->RegisterActivity(start);
+
+    // Progress of ordinary output says nothing about an updater response
+    net_connection->RegisterDelivery(at(9000));
+    CHECK_FALSE(connection->IsUpdateDelivering(at(9000)));
+    CHECK(connection->IsInactive(at(10000)));
+
+    // Fresh progress of a response outweighs the silence, and one ping interval without it does not
+    CHECK(connection->TakeUpdatePortionSize(1000, 1000, start) == 1000);
+    CHECK(connection->IsUpdateDelivering(at(12999)));
+    CHECK_FALSE(connection->IsInactive(at(12999)));
+    CHECK_FALSE(connection->IsUpdateDelivering(at(13000)));
+    CHECK(connection->IsInactive(at(13000)));
+
+    // A login ends the updater session together with its allowance
+    connection->ClearUpdateOutputLimit();
+    CHECK_FALSE(connection->IsUpdateDelivering(at(12999)));
 }
 
 TEST_CASE("ServerConnectionLatchesInputOverflowForItsOwningWorker")
@@ -1117,6 +1156,66 @@ TEST_CASE("NetworkServerAsioWritesDispatchedBatchBeforeItsClose")
 
     CHECK(received_bytes == 0);
     CHECK(received == payload);
+}
+
+TEST_CASE("NetworkServerAsioReportsDeliveryWhileThePeerTakesABatch")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
+    auto accepted_connection_future {accepted_connection_promise.get_future()};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_connection_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    // Far more than the socket buffers of both ends hold, so the batch waits for the peer
+    constexpr size_t batch_size {64 * 1024 * 1024};
+    shared_ptr<NetworkServerConnection> connection {accepted_connection_future.get()};
+    std::atomic_int taken_batches {};
+    connection->SetAsyncCallbacks([&]() -> vector<uint8_t> { return taken_batches.fetch_add(1) == 0 ? vector<uint8_t>(batch_size, uint8_t {7}) : vector<uint8_t> {}; }, [](const_span<uint8_t>) {}, []() {});
+    CHECK_FALSE(connection->GetLastDeliveryTime());
+    connection->Dispatch();
+
+    auto wait_stall {[&]() -> nanotime {
+        nanotime last_time {connection->GetLastDeliveryTime()};
+        nanotime stable_since {nanotime::now()};
+
+        while (nanotime::now() - stable_since < std::chrono::milliseconds {300}) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {10});
+
+            if (nanotime delivery_time {connection->GetLastDeliveryTime()}; delivery_time != last_time) {
+                last_time = delivery_time;
+                stable_since = nanotime::now();
+            }
+        }
+
+        return last_time;
+    }};
+
+    // The buffers fill up and the progress stops together with the silent peer
+    nanotime stall_time {wait_stall()};
+    CHECK(stall_time);
+    REQUIRE(taken_batches.load() == 1);
+
+    // Reading a half moves it again although the batch is still not finished
+    vector<uint8_t> buf(1024 * 1024);
+    size_t received {};
+
+    while (received < batch_size / 2) {
+        REQUIRE(client.can_read(std::chrono::seconds {5}));
+        int32_t received_bytes {client.receive(buf)};
+        REQUIRE(received_bytes > 0);
+        received += numeric_cast<size_t>(received_bytes);
+    }
+
+    CHECK(wait_stall() > stall_time);
+    CHECK(taken_batches.load() == 1);
 }
 
 // The io thread closes the socket on a peer hangup while a worker still sends, and only one of them may touch it
