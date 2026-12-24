@@ -14,6 +14,24 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-24
 
+### Added
+
+- `UpdaterResult::NotEnoughDiskSpace` and `Updater::GetDiskShortage()`. `DiskSpace.h` owns `DiskSpaceShortage`, `DiskSpaceException`, the space checks and the player message.
+- `fs::disk_write_file::is_out_of_space()` tells a full volume or an exhausted quota from any other failed operation.
+
+### Fixed
+
+- A client whose disk is full says how much space the game needs and how much is available. The updater used to answer with `Client update failed. Please install the latest full client package.`, and a client that could not unpack its script runtime ended with a crash report.
+- A self-update that a full disk stops after the download, while the runtime is put in place, shows the same message instead of closing silently.
+- `fs::disk_write_file::preallocate` fails on Linux and Android when the volume is full. It used to fall back to a sparse file and report success.
+
+### Migration
+
+- `ShowUpdaterFailure` takes the disk shortage as its second argument; pass `Updater::GetDiskShortage()`, read before the updater is destroyed. Code that switches over `UpdaterResult` handles `NotEnoughDiskSpace`, which was `Failed` before.
+- Restoring script runtimes to a full volume throws `DiskSpaceException` instead of `ScriptSystemException`. No script signature, setting, save, network or package format changed.
+
+## 2026.1.267-dev - 2026-12-24
+
 ### Changed
 
 - The client updater survives a lost connection. It connects again and continues from the bytes on disk, and ends with `ConnectionFailed` only after five attempts in a row that saved nothing new. Before, every drop ended the run and the player had to start the client again. A first connection that fails still ends the run at once.

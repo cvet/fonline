@@ -7,12 +7,30 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"004770f1ff7089777ef358fceecca90cacea2cd2f3ee0f215b1b96c5c3b97dea"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a1e2575b5b7cd0fac24d02e6d97b66d09d024a20e7dd93a73bfad72807fd5fc6"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-24
+
+### Добавлено
+
+- `UpdaterResult::NotEnoughDiskSpace` и `Updater::GetDiskShortage()`. `DiskSpace.h` содержит `DiskSpaceShortage`, `DiskSpaceException`, проверки места и сообщение для игрока.
+- `fs::disk_write_file::is_out_of_space()` отличает заполненный том или исчерпанную квоту от любой другой неудачной операции.
+
+### Исправлено
+
+- Клиент, которому не хватает места на диске, сообщает, сколько места нужно игре и сколько доступно. Раньше updater отвечал `Client update failed. Please install the latest full client package.`, а клиент, который не мог распаковать script runtime, завершался с crash report.
+- Если нехватка места остановила самообновление уже после загрузки, при установке runtime, клиент показывает то же сообщение, а не закрывается молча.
+- `fs::disk_write_file::preallocate` в Linux и Android завершается ошибкой, если том заполнен. Раньше он создавал разреженный файл и сообщал об успехе.
+
+### Миграция
+
+- `ShowUpdaterFailure` принимает вторым аргументом сведения о нехватке места: передайте `Updater::GetDiskShortage()`, прочитав его до уничтожения updater. Код со `switch` по `UpdaterResult` должен обрабатывать `NotEnoughDiskSpace`, который раньше был `Failed`.
+- Распаковка script runtime на заполненный том бросает `DiskSpaceException` вместо `ScriptSystemException`. Сигнатуры скриптов, настройки, сохранения, сетевой протокол и формат пакетов не изменились.
+
+## 2026.1.267-dev - 2026-12-24
 
 ### Изменено
 

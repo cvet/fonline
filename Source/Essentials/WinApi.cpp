@@ -472,6 +472,13 @@ auto winapi::truncate_file(int32_t fd) noexcept -> bool
     return ::_chsize_s(fd, 0) == 0;
 }
 
+auto winapi::is_last_file_error_no_space() noexcept -> bool
+{
+    // The runtime maps a failed flush to EBADF and keeps the system reason only in _doserrno
+    unsigned long system_error {_doserrno};
+    return errno == ENOSPC || system_error == ERROR_DISK_FULL || system_error == ERROR_HANDLE_DISK_FULL || system_error == ERROR_DISK_QUOTA_EXCEEDED;
+}
+
 auto winapi::sync_file(int32_t fd) noexcept -> bool
 {
     FO_TRACE_ZONE(FileSystem);
