@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Projects with AngelScript build with Xcode again. The SDK exported its headers as ordinary ones, so a warning inside `angelscript.h` stopped the macOS and iOS builds. The Engine now exports them only as system headers on every platform.
+- The exception safety audit passes again. Its baseline did not match two functions of the TCP server transport that now name `asio::async_read` and `asio::async_write` in full. Their guarantees are unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.265-dev - 2026-12-24
+
+### Fixed
+
 - The TCP server transport writes to a socket and closes it only on its network thread. A worker thread could start a write while the network thread closed the same socket after the client had disconnected, which was a data race. Data sent right before a disconnect still leaves first.
 - The `Debug` web client builds again. Its standard library rejected an implicit conversion in the lock order check, and the conversion warning is now an error.
 - `Debug` builds with Xcode no longer define `_LIBCPP_HARDENING_MODE` a second time. Xcode sets the stricter debug mode there itself, so the macOS build stopped with `macro redefined`.

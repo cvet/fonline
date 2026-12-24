@@ -15,6 +15,7 @@ ANGELSCRIPT_CMAKE = (
     / "cmake"
     / "CMakeLists.txt"
 )
+THIRD_PARTY_STAGE = ENGINE_ROOT / "BuildTools" / "cmake" / "stages" / "ThirdParty.cmake"
 
 
 class AngelScriptCMakeTests(unittest.TestCase):
@@ -26,6 +27,18 @@ class AngelScriptCMakeTests(unittest.TestCase):
         self.assertIn("../../source/as_callfunc_x64_msvc_asm.asm", source)
         self.assertGreaterEqual(source.count("message(FATAL ERROR"), 5)
         self.assertGreaterEqual(source.count("(FOnline Patch)"), 3)
+
+    def test_sdk_headers_reach_consumers_only_as_system_headers(self) -> None:
+        sdk = ANGELSCRIPT_CMAKE.read_text(encoding="utf-8")
+        stage = THIRD_PARTY_STAGE.read_text(encoding="utf-8")
+
+        # The SDK itself exports the headers without SYSTEM, so the Engine has to drop that entry first
+        self.assertIn("target_include_directories(${ANGELSCRIPT_LIBRARY_NAME} PUBLIC", sdk)
+
+        cleared = stage.index('SetTargetProperty(AngelScriptCore INTERFACE_INCLUDE_DIRECTORIES "")')
+        exported = stage.index("TargetIncludeDirectories(AngelScriptCore SYSTEM PUBLIC")
+        self.assertLess(cleared, exported)
+        self.assertNotIn("TargetIncludeDirectories(AngelScriptCore PUBLIC", stage)
 
 
 if __name__ == "__main__":

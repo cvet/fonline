@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"7074e88fc4d10b77ccac5abcb8b3bd8f2643f451676d1909918f1816c2df1bed"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"53ce3e6357e40660dab66de95605a34be3fa9495424fe8543e1501bffec62e04"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-24
+
+### Исправлено
+
+- Проекты с AngelScript снова собираются в Xcode. SDK отдавал свои заголовки как обычные, поэтому предупреждение внутри `angelscript.h` останавливало сборки для macOS и iOS. Теперь движок на всех платформах отдаёт их только как системные.
+- Аудит безопасности исключений снова проходит. Его эталон не совпадал с двумя функциями серверного транспорта TCP, которые теперь называют `asio::async_read` и `asio::async_write` полностью. Их гарантии не изменились.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.265-dev - 2026-12-24
 
 ### Исправлено
 
