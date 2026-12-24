@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "Client.h"
+#include "DiskSpace.h"
 #include "MetadataRegistration.h"
 #include "Settings.h"
 #include "Updater.h"
@@ -71,6 +72,12 @@ void ClientFrame() noexcept
             }
         }
     }
+    catch (const DiskSpaceException& ex) {
+        // Unpacking the script runtime or preparing the update met a full volume: the player can fix that and we can't
+        logging::write(logging::type::warning, "Client runtime: can't start, {}", ex.what());
+        safe_call([&ex] { Application::ShowErrorMessage(MakeDiskSpaceMessage(ex.GetShortage()), "", true); });
+        GetApp()->RequestQuit(false);
+    }
     catch (const std::exception& ex) {
         exceptions::report_and_exit(ex);
     }
@@ -119,6 +126,7 @@ static void SyncClientResources()
     }
 
     auto result {ClientLoop->ResourceUpdater->GetResult()};
+    optional<DiskSpaceShortage> disk_shortage {ClientLoop->ResourceUpdater->GetDiskShortage()};
     // The updater stages the new runtime under its own binary dir (the writable root
     // for an installed client, the exe dir for a portable one); reload that exact path
     string staged_runtime_path {ClientLoop->ResourceUpdater->GetRuntimeLivePath()};
@@ -140,7 +148,7 @@ static void SyncClientResources()
         break;
     default:
         logging::write(logging::type::warning, "Client runtime: updater failed");
-        ShowUpdaterFailure(result);
+        ShowUpdaterFailure(result, disk_shortage);
         GetApp()->RequestQuit();
         break;
     }

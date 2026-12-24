@@ -1148,10 +1148,13 @@ fs::disk_write_file::disk_write_file(string_view path, fs::disk_write_mode mode)
 #else
     _descriptor = posix::open_new_write_file(string(path), mode == fs::disk_write_mode::append, mode == fs::disk_write_mode::create_new);
 #endif
+
+    (void)check_operation(_descriptor >= 0);
 }
 
 fs::disk_write_file::disk_write_file(fs::disk_write_file&& other) noexcept :
-    _descriptor {other._descriptor}
+    _descriptor {other._descriptor},
+    _outOfSpace {other._outOfSpace}
 {
     other._descriptor = -1;
 }
@@ -1161,6 +1164,7 @@ auto fs::disk_write_file::operator=(fs::disk_write_file&& other) noexcept -> fs:
     if (this != &other) {
         close();
         _descriptor = other._descriptor;
+        _outOfSpace = other._outOfSpace;
         other._descriptor = -1;
     }
 
@@ -1192,7 +1196,7 @@ auto fs::disk_write_file::write(const_span<uint8_t> buf) noexcept -> bool
 #endif
 
         if (written <= 0) {
-            return false;
+            return written < 0 ? check_operation(false) : false;
         }
 
         done += static_cast<size_t>(written);
@@ -1221,9 +1225,9 @@ auto fs::disk_write_file::truncate_to(uint64_t size) noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::resize_file(_descriptor, size);
+    return check_operation(winapi::resize_file(_descriptor, size));
 #else
-    return posix::resize_file(_descriptor, size);
+    return check_operation(posix::resize_file(_descriptor, size));
 #endif
 }
 
@@ -1236,9 +1240,9 @@ auto fs::disk_write_file::preallocate(uint64_t size) noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::preallocate_file(_descriptor, size);
+    return check_operation(winapi::preallocate_file(_descriptor, size));
 #else
-    return posix::preallocate_file(_descriptor, size);
+    return check_operation(posix::preallocate_file(_descriptor, size));
 #endif
 }
 
@@ -1251,9 +1255,9 @@ auto fs::disk_write_file::flush() noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::sync_file(_descriptor);
+    return check_operation(winapi::sync_file(_descriptor));
 #else
-    return posix::sync_file(_descriptor);
+    return check_operation(posix::sync_file(_descriptor));
 #endif
 }
 
@@ -1267,6 +1271,19 @@ void fs::disk_write_file::close() noexcept
 #endif
         _descriptor = -1;
     }
+}
+
+auto fs::disk_write_file::check_operation(bool succeeded) noexcept -> bool
+{
+    if (!succeeded) {
+#if FO_WINDOWS
+        _outOfSpace = winapi::is_last_file_error_no_space();
+#else
+        _outOfSpace = posix::is_last_file_error_no_space();
+#endif
+    }
+
+    return succeeded;
 }
 
 static auto fs_path_error(string_view path) noexcept -> std::error_code

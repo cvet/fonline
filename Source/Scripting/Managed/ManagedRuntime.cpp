@@ -5,6 +5,7 @@
 
 #if FO_MANAGED_SCRIPTING
 
+#include "DiskSpace.h"
 #include "Platform.h"
 #include "ScriptSystem.h"
 
@@ -95,8 +96,16 @@ static auto RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& run
     }
 
     string runtime_cache_root_str {fs::path_to_string(runtime_cache_root)};
+    uint64_t runtime_size {0};
+
+    for (const ManagedRuntimeResource& resource : runtime_resources) {
+        runtime_size = checked_add(runtime_size, numeric_cast<uint64_t>(resource.Data.size()));
+    }
+
+    VerifyDiskSpace(runtime_cache_root_str, runtime_size);
 
     if (!fs::create_directories(runtime_cache_root_str)) {
+        ThrowIfDiskWriteLackedSpace(runtime_cache_root_str, runtime_size);
         throw ScriptSystemException("Can't create Managed runtime cache root", runtime_cache_root_str);
     }
 
@@ -110,9 +119,11 @@ static auto RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& run
         string disk_dir {fs::path_to_string(disk_path.parent_path())};
 
         if (!fs::create_directories(disk_dir)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource.Data.size());
             throw ScriptSystemException("Can't create Managed runtime cache directory", disk_dir);
         }
         if (!fs::write_file(fs::path_to_string(disk_path), resource.Data)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource.Data.size());
             throw ScriptSystemException("Can't restore Managed runtime resource", resource.ResourcePath);
         }
     }

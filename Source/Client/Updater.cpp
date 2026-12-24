@@ -22,6 +22,7 @@ static constexpr string_view StrConnectionEstablished {"Connection established"}
 static constexpr string_view StrConnectionFailure {"Connection failure!"};
 static constexpr string_view StrReconnecting {"Connection lost, reconnecting (attempt {} of {})"};
 static constexpr string_view StrFilesystemError {"File system error!"};
+static constexpr string_view StrNotEnoughDiskSpace {"Not enough disk space!"};
 static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
 static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
 #if FO_WEB
@@ -314,6 +315,9 @@ auto Updater::Process() -> bool
             HandleConnectionLoss();
         }
     }
+    catch (const DiskSpaceException& ex) {
+        AbortDiskShortage(ex.GetShortage());
+    }
     catch (const std::exception& ex) {
         logging::write(logging::type::warning, "Client updater: update failed, {}", ex.what());
         // The connection disconnects before it rethrows a handler's failure, and that disconnect already recorded
@@ -356,12 +360,50 @@ void Updater::Abort(UpdaterResult result, string_view text)
     _directoryLock.reset();
 }
 
+void Updater::AbortDiskShortage(DiskSpaceShortage shortage)
+{
+    logging::write(logging::type::warning, "Client updater: not enough disk space, {}", DiskSpaceException(shortage).what());
+
+    // The player frees space once, so the amount covers every file still to come and not just the one that failed
+    shortage.RequiredBytes = std::max(shortage.RequiredBytes, GetRemainingUpdateSize());
+    _diskShortage = std::move(shortage);
+
+    Abort(UpdaterResult::NotEnoughDiskSpace, StrNotEnoughDiskSpace);
+}
+
+void Updater::AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space)
+{
+    if (auto shortage {DiagnoseFailedDiskWrite(dir, required_bytes, out_of_space)}) {
+        AbortDiskShortage(std::move(*shortage));
+        return;
+    }
+
+    Abort(UpdaterResult::Failed, StrFilesystemError);
+}
+
+auto Updater::GetRemainingUpdateSize() const -> uint64_t
+{
+    uint64_t total {0};
+
+    // A patch never outgrows its pack, so whole packs bound the files whose patches are not planned yet
+    for (size_t i {0}; i < _filesToUpdate.size(); i++) {
+        total = checked_add(total, i == 0 && _patchWriter ? _patchWriter->GetAppendSize() : _filesToUpdate[i].RemaningSize);
+    }
+
+    return total;
+}
+
 void Updater::TryStart()
 {
     FO_TRACE_ZONE(Network);
 
     string directory {GetClientWritableResourceDir(*_settings)};
     bool directory_created {fs::create_directories(directory)};
+
+    if (!directory_created) {
+        ThrowIfDiskWriteLackedSpace(directory, 0);
+    }
+
     FO_VERIFY_AND_THROW(directory_created, "Can't create writable resource directory", directory);
     unique_ptr<fs::disk_directory_lock> lock {safe_alloc::make_unique<fs::disk_directory_lock>(directory)};
 
@@ -718,13 +760,14 @@ void Updater::GetNextFile()
     }};
 
     if (_tempFile) {
+        auto& prev_update_file {_filesToUpdate.front()};
+
         if (!_tempFile.flush()) {
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(file_output_dir(prev_update_file), 0, _tempFile.is_out_of_space());
             return;
         }
 
         _tempFile.close();
-        auto& prev_update_file {_filesToUpdate.front()};
         string prev_path_str {make_final_path(prev_update_file)};
         string temp_path_str {make_temp_path(prev_update_file)};
 
@@ -750,7 +793,7 @@ void Updater::GetNextFile()
 
         if (!ReplaceFileSafely(temp_path_str, prev_path_str)) {
             logging::write(logging::type::warning, "Client updater: failed to promote downloaded file from {} to {}, installed file present {}", temp_path_str, prev_path_str, fs::exists(prev_path_str));
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(file_output_dir(prev_update_file), 0);
             return;
         }
 
@@ -789,6 +832,11 @@ void Updater::GetNextFile()
         if (!next_update_file.IsClientBinary) {
             string directory {GetClientWritableResourceDir(*_settings)};
             bool directory_created {fs::create_directories(directory)};
+
+            if (!directory_created) {
+                ThrowIfDiskWriteLackedSpace(directory, next_update_file.RemaningSize);
+            }
+
             FO_VERIFY_AND_THROW(directory_created, "Can't create writable resource directory", directory);
         }
 
@@ -823,7 +871,7 @@ void Updater::GetNextFile()
                 else {
                     if (!ReplaceFileSafely(temp_path, prev_path_str)) {
                         logging::write(logging::type::warning, "Client updater: failed to promote existing temp file from {} to {}, installed file present {}", temp_path, prev_path_str, fs::exists(prev_path_str));
-                        Abort(UpdaterResult::Failed, StrFilesystemError);
+                        AbortFailedWrite(file_output_dir(next_update_file), 0);
                         return;
                     }
 
@@ -859,17 +907,14 @@ void Updater::GetNextFile()
 
         if (!dir.empty()) {
             if (!fs::create_directories(dir)) {
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+                AbortFailedWrite(dir, next_update_file.RemaningSize);
                 return;
             }
 
             // Refusing a pack that will not fit leaves the installed one alone, where running the volume dry
             // mid-transfer leaves a temp file and a download to repeat
-            auto available {fs::available_space(dir)};
-
-            if (available.has_value() && *available < next_update_file.RemaningSize) {
-                logging::write(logging::type::warning, "Client updater: not enough free space for {}, need {}, available {}", next_update_file.Name, next_update_file.RemaningSize, *available);
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+            if (auto shortage {FindDiskSpaceShortage(dir, next_update_file.RemaningSize)}) {
+                AbortDiskShortage(std::move(*shortage));
                 return;
             }
         }
@@ -879,7 +924,7 @@ void Updater::GetNextFile()
 
         if (!_tempFile) {
             logging::write(logging::type::warning, "Client updater: failed to open temp file {}", temp_path);
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(dir, next_update_file.RemaningSize, _tempFile.is_out_of_space());
             return;
         }
 
@@ -953,7 +998,13 @@ void Updater::FinishResourceRange()
         string pack_name {strex(file.Name).erase_file_extension().str()};
         string base {GetClientResourcePackPath(*_settings, pack_name)};
         string patch {GetClientResourcePatchPath(*_settings, pack_name)};
-        bool patch_directory_created {fs::create_directories(strex(patch).extract_dir().str())};
+        string patch_dir {strex(patch).extract_dir().str()};
+        bool patch_directory_created {fs::create_directories(patch_dir)};
+
+        if (!patch_directory_created) {
+            ThrowIfDiskWriteLackedSpace(patch_dir, 0);
+        }
+
         FO_VERIFY_AND_THROW(patch_directory_created, "Can't create patch directory", patch);
 
         try {
@@ -978,8 +1029,7 @@ void Updater::FinishResourceRange()
             return;
         }
 
-        auto available {fs::available_space(strex(patch).extract_dir().str())};
-        FO_VERIFY_AND_THROW(!available || *available >= _patchWriter->GetAppendSize(), "Not enough space for resource patch", patch, _patchWriter->GetAppendSize());
+        VerifyDiskSpace(patch_dir, _patchWriter->GetAppendSize());
         size_t resumed {_patchWriter->GetResumedDownloads()};
         logging::write("Client updater: appending {} missing resources to {}, bytes {}", _patchWriter->GetDownloads().size() - resumed, patch, _patchWriter->GetAppendSize());
 
@@ -1357,7 +1407,7 @@ void Updater::Net_OnUpdateFileData()
     size_t write_size {GetUpdateWriteSize(update_file.RemaningSize, _updateFileBuf.size())};
 
     if (!_tempFile.write({_updateFileBuf.data(), write_size})) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        AbortFailedWrite(update_file.IsClientBinary ? _binaryDir : GetClientWritableResourceDir(*_settings), update_file.RemaningSize, _tempFile.is_out_of_space());
         return;
     }
 
@@ -1968,6 +2018,8 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view
         return "MetadataMismatch";
     case UpdaterResult::ConnectionFailed:
         return "ConnectionFailed";
+    case UpdaterResult::NotEnoughDiskSpace:
+        return "NotEnoughDiskSpace";
     default:
         return "Unknown";
     }
@@ -1976,8 +2028,8 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view
 auto IsUpdaterFailureReportable(UpdaterResult result) noexcept -> bool
 {
     // Client-local updater failures are reportable; transient server downtime would otherwise emit one crash
-    // per player for every restart
-    return result != UpdaterResult::ConnectionFailed && result != UpdaterResult::SettingsRestartRequired;
+    // per player for every restart, and a full disk one for every launch until the player frees space
+    return result != UpdaterResult::ConnectionFailed && result != UpdaterResult::SettingsRestartRequired && result != UpdaterResult::NotEnoughDiskSpace;
 }
 
 // Reported, not thrown: the caller still owns the dialog and the quit that follows. Constructing the
@@ -1990,7 +2042,7 @@ static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) 
     });
 }
 
-void ShowUpdaterFailure(UpdaterResult result)
+void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage)
 {
     string_view target_name {GetCurrentBinaryUpdateTargetName()};
 
@@ -2020,6 +2072,9 @@ void ShowUpdaterFailure(UpdaterResult result)
         break;
     case UpdaterResult::ConnectionFailed:
         Application::ShowErrorMessage(StrServerUnavailable, StrErrorMessageCaption, true);
+        break;
+    case UpdaterResult::NotEnoughDiskSpace:
+        Application::ShowErrorMessage(disk_shortage.has_value() ? MakeDiskSpaceMessage(*disk_shortage) : string(StrNotEnoughDiskSpace), StrErrorMessageCaption, true);
         break;
     case UpdaterResult::ResourcesReady:
     case UpdaterResult::BinariesStaged:

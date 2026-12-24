@@ -6,6 +6,7 @@
 #if FO_MANAGED_SCRIPTING
 
 #include "Application.h"
+#include "DiskSpace.h"
 #include "EngineBase.h"
 #include "EntityProtos.h"
 #include "FileSystem.h"
@@ -8535,20 +8536,34 @@ static auto RestoreAssemblyResources(const vector<ManagedAssemblyResource>& asse
     auto cache_root {std::filesystem::path {fs::make_path(cache_dir)} / "ManagedAssemblies" / fs::make_path(MakeManagedAssemblyCacheKey(assembly_resources))};
     restored_paths.reserve(assembly_resources.size());
 
+    vector<ptr<const ManagedAssemblyResource>> stale_resources {};
+    uint64_t stale_size {0};
+
     for (const ManagedAssemblyResource& resource : assembly_resources) {
         auto disk_path {cache_root / fs::make_path(resource.ResourcePath)};
+
+        if (!IsSameManagedAssemblyCacheFile(disk_path, resource.Data)) {
+            stale_resources.emplace_back(&resource);
+            stale_size = checked_add(stale_size, numeric_cast<uint64_t>(resource.Data.size()));
+        }
+
+        restored_paths.emplace(resource.ResourcePath, std::move(disk_path));
+    }
+
+    VerifyDiskSpace(fs::path_to_string(cache_root), stale_size);
+
+    for (ptr<const ManagedAssemblyResource> resource : stale_resources) {
+        const auto& disk_path {restored_paths.at(resource->ResourcePath)};
         string disk_dir {fs::path_to_string(disk_path.parent_path())};
 
         if (!fs::create_directories(disk_dir)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource->Data.size());
             throw ScriptSystemException("Can't create Managed assembly cache directory", disk_dir);
         }
-        if (!IsSameManagedAssemblyCacheFile(disk_path, resource.Data)) {
-            if (!fs::write_file(fs::path_to_string(disk_path), resource.Data)) {
-                throw ScriptSystemException("Can't restore Managed assembly from resources", resource.ResourcePath);
-            }
+        if (!fs::write_file(fs::path_to_string(disk_path), resource->Data)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource->Data.size());
+            throw ScriptSystemException("Can't restore Managed assembly from resources", resource->ResourcePath);
         }
-
-        restored_paths.emplace(resource.ResourcePath, disk_path);
     }
 
     return restored_paths;

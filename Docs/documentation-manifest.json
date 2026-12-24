@@ -3899,6 +3899,8 @@
         "Source/Server/ServerConnection.h",
         "Source/Server/ServerConnection.cpp",
         "Source/Common/Common.h",
+        "Source/Common/DiskSpace.h",
+        "Source/Common/DiskSpace.cpp",
         "Source/Common/Settings.inc",
         "Source/Essentials/DiskFileSystem.h",
         "Source/Essentials/DiskFileSystem.cpp",

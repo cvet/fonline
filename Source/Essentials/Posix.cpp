@@ -603,6 +603,11 @@ auto posix::truncate_file(int32_t fd) noexcept -> bool
     return truncate_file_to(fd, 0) == 0;
 }
 
+auto posix::is_last_file_error_no_space() noexcept -> bool
+{
+    return errno == ENOSPC || errno == EDQUOT;
+}
+
 auto posix::sync_file(int32_t fd) noexcept -> bool
 {
     FO_TRACE_ZONE(FileSystem);
@@ -703,15 +708,22 @@ auto posix::read_file_at(int32_t fd, uint64_t offset, ptr<uint8_t> buffer, size_
 
 auto posix::preallocate_file(int32_t fd, uint64_t size) noexcept -> bool
 {
-    // Reserving the blocks is best effort: a filesystem that cannot do it reports so, and the size still has
-    // to be set, which is what the caller actually depends on
+    // A filesystem that cannot reserve blocks still gets the size set, but a full one has to fail here:
+    // the fallback would report success over a sparse file
+#if FO_ANDROID || FO_LINUX
 #if FO_ANDROID
-    if (::posix_fallocate64(fd, 0, static_cast<int64_t>(size)) == 0) {
+    int32_t reserve_error {::posix_fallocate64(fd, 0, static_cast<int64_t>(size))};
+#else
+    int32_t reserve_error {::posix_fallocate(fd, 0, static_cast<int64_t>(size))};
+#endif
+
+    if (reserve_error == 0) {
         return true;
     }
-#elif FO_LINUX
-    if (::posix_fallocate(fd, 0, static_cast<int64_t>(size)) == 0) {
-        return true;
+
+    if (reserve_error == ENOSPC || reserve_error == EDQUOT) {
+        errno = reserve_error;
+        return false;
     }
 #endif
 

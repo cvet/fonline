@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"da985d17fc3cf4e6387e9426b6b0a7734b08875d8a224d8b34fb0bf14327f0c0"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"872ebb1c498322a35e7a559e64628d9428f570aa01c03898fba59bd2ed8129a3"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -65,6 +65,24 @@ permalink: /Docs/ru/reference/changelog.html
 - Обработайте исключение `Game.SetUserConfig` там, где неудачная запись не должна прерывать скрипт, и проверьте скрипты, которые ждут от `Map.GetPathLength` значения 1 для одного и того же гекса.
 - Подготовленный браузерный runtime один раз пересобирается, потому что изменился его маркер готовности.
 - Сохранённые данные преобразовывать не нужно.
+
+## 2026.1.268-dev - 2026-12-24
+
+### Добавлено
+
+- `UpdaterResult::NotEnoughDiskSpace` и `Updater::GetDiskShortage()`. `DiskSpace.h` содержит `DiskSpaceShortage`, `DiskSpaceException`, проверки места и сообщение для игрока.
+- `fs::disk_write_file::is_out_of_space()` отличает заполненный том или исчерпанную квоту от любой другой неудачной операции.
+
+### Исправлено
+
+- Клиент, которому не хватает места на диске, сообщает, сколько места нужно игре и сколько доступно. Раньше updater отвечал `Client update failed. Please install the latest full client package.`, а клиент, который не мог распаковать script runtime, завершался с crash report.
+- Если нехватка места остановила самообновление уже после загрузки, при установке runtime, клиент показывает то же сообщение, а не закрывается молча.
+- `fs::disk_write_file::preallocate` в Linux и Android завершается ошибкой, если том заполнен. Раньше он создавал разреженный файл и сообщал об успехе.
+
+### Миграция
+
+- `ShowUpdaterFailure` принимает вторым аргументом сведения о нехватке места: передайте `Updater::GetDiskShortage()`, прочитав его до уничтожения updater. Код со `switch` по `UpdaterResult` должен обрабатывать `NotEnoughDiskSpace`, который раньше был `Failed`.
+- Распаковка script runtime на заполненный том бросает `DiskSpaceException` вместо `ScriptSystemException`. Сигнатуры скриптов, настройки, сохранения, сетевой протокол и формат пакетов не изменились.
 
 ## 2026.1.267-dev - 2026-12-24
 
