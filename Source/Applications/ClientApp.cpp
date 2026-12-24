@@ -638,7 +638,10 @@ static auto VerifyStagedBinaryAuthorization(string_view runtime_live_path, strin
         return false;
     }
 
-    if ((!IsPackaged() || FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS) && !append_trusted_keys(FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS)) {
+    // The host decides before any settings exist, so it takes the packaged state from the name built into the binary
+    const string packaged_runtime_name {GetPackagedRuntimeName()};
+
+    if ((packaged_runtime_name.empty() || FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS) && !append_trusted_keys(FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS)) {
         return false;
     }
 
@@ -651,7 +654,6 @@ static auto VerifyStagedBinaryAuthorization(string_view runtime_live_path, strin
         }
 
         const string local_runtime_file_name = strex(runtime_live_path).extract_file_name().str();
-        const string packaged_runtime_name {GetPackagedRuntimeName()};
         const string packaged_runtime_file_name = packaged_runtime_name.empty() ? string {} : strex("{}{}", packaged_runtime_name, GetClientRuntimeLibraryExtension()).str();
         return VerifyContentUpdateStagedBinaryAuthorization({make_ptr(descriptor->data()).reinterpret_as<const uint8_t>().get(), descriptor->size()}, GetCurrentBinaryUpdateTargetName(), FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE, trusted_keys, local_runtime_file_name, packaged_runtime_file_name, *staged_size, *staged_sha256);
     }

@@ -41,7 +41,7 @@ FO_BEGIN_NAMESPACE
 FO_DECLARE_EXCEPTION(ContentUpdaterException);
 
 constexpr uint32_t ContentUpdateManifestSignature = 0x44505546; // FUPD
-constexpr uint16_t ContentUpdateManifestVersion = 5;
+constexpr uint16_t ContentUpdateManifestVersion = 6;
 constexpr uint32_t ContentUpdateSignedDescriptorSignature = 0x47535546; // FUSG
 constexpr uint16_t ContentUpdateSignedDescriptorVersion = 1;
 constexpr size_t ContentUpdateEd25519PublicKeySize = 32;
@@ -51,6 +51,8 @@ constexpr size_t ContentUpdateMaxBinaryTargetLength = 64;
 constexpr uint32_t ContentUpdateDatagramSignature = 0x44505555; // UUPD
 constexpr uint16_t ContentUpdateDatagramVersion = 2;
 constexpr uint32_t ContentUpdateMaxChunkPayloadSize = 60 * 1024;
+constexpr uint32_t ContentUpdatePreferredSegmentSize = 1024 * 1024;
+constexpr uint32_t ContentUpdateMaxSegmentSize = 4 * 1024 * 1024;
 constexpr size_t ContentUpdateFastCookieSize = 16;
 constexpr size_t ContentUpdateSourceReportTokenSize = 16;
 constexpr size_t ContentUpdateMaxConsumedSourceReportTokens = 256;
@@ -60,7 +62,8 @@ constexpr uint32_t ContentUpdateMaxEndpointCount = 64;
 constexpr size_t ContentUpdateMaxEndpointHostLength = 255;
 constexpr uint32_t ContentUpdateMaxFileCount = 64 * 1024;
 constexpr size_t ContentUpdateMaxFileNameLength = 1024;
-constexpr uint32_t ContentUpdateMaxChunkHashCount = 4 * 1024 * 1024;
+constexpr uint32_t ContentUpdateMaxSegmentHashCount = 1024 * 1024;
+constexpr uint32_t ContentUpdateMaxFastUpdateChunkCount = 4 * 1024 * 1024;
 constexpr uint32_t ContentUpdateMaxSourcesPerFile = 16;
 constexpr size_t ContentUpdateMaxSourceIdentifierLength = 64;
 constexpr size_t ContentUpdateMaxSourceLocatorLength = 8 * 1024;
@@ -127,7 +130,7 @@ struct ContentUpdateFileInfo
     Sha256Digest Sha256 {};
     UpdateFileTarget Target {UpdateFileTarget::ClientResources};
     ResourcePackHeader PackHeader {};
-    vector<uint64_t> ChunkHashes {};
+    vector<uint64_t> SegmentHashes {};
     vector<ContentUpdateSource> Sources {};
 };
 
@@ -138,6 +141,7 @@ struct ContentUpdateManifest
     bool SelfHostedServerEnabled {};
     uint32_t SessionId {};
     uint32_t ChunkSize {};
+    uint32_t SegmentSize {}; // Bytes covered by one segment hash, a whole number of chunks
     vector<ContentUpdateEndpoint> Endpoints {};
     vector<ContentUpdateFileInfo> Files {};
 };
@@ -210,6 +214,9 @@ void SignContentUpdateManifestDescriptor(const_span<uint8_t> manifest_data, stri
 [[nodiscard]] auto TryReadContentUpdateCookieChallengeData(const_span<uint8_t> data, ContentUpdateCookieChallenge& challenge) noexcept -> bool;
 void MakeContentUpdateChunkData(const ContentUpdateChunkDataHeader& header, const_span<uint8_t> payload, vector<uint8_t>& data);
 [[nodiscard]] auto TryReadContentUpdateChunkData(const_span<uint8_t> data, ContentUpdateChunkDataHeader& header, const_span<uint8_t>& payload) noexcept -> bool;
+// The largest whole number of chunks that fits the preferred segment size; one chunk when a chunk alone exceeds it
+[[nodiscard]] auto GetContentUpdateSegmentSize(uint32_t chunk_size) noexcept -> uint32_t;
+// Segments follow the same layout as chunks, so these also take a segment size and a segment index
 [[nodiscard]] auto GetContentUpdateChunkCount(uint64_t file_size, uint32_t chunk_size) noexcept -> uint32_t;
 [[nodiscard]] auto GetContentUpdateChunkSize(uint64_t file_size, uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint32_t;
 [[nodiscard]] auto GetContentUpdateChunkOffset(uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint64_t;

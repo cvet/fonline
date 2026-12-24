@@ -3001,6 +3001,43 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-ref-method-server-contentupdateartifact-gettarget-e81fb5202a"></a>
 - [`symbol-script-ref-method-server-contentupdateartifact-gettarget-e81fb5202a`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdateartifact-gettarget-e81fb5202a)
 
+<a id="symbol-script-ref-type-server-contentupdatesourcestate-491949fbb9"></a>
+- [`symbol-script-ref-type-server-contentupdatesourcestate-491949fbb9`](../../en/reference/script-api/types.md#symbol-script-ref-type-server-contentupdatesourcestate-491949fbb9)
+
+### <code>ContentUpdateSourceState</code>
+
+Continue with the [canonical reference](../../en/reference/script-api/types.md).
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getexpiresat-af878ba9b5"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getexpiresat-af878ba9b5`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getexpiresat-af878ba9b5)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getfailurecount-9a000ee480"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getfailurecount-9a000ee480`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getfailurecount-9a000ee480)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getfileid-99c53f06f0"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getfileid-99c53f06f0`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getfileid-99c53f06f0)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getlocator-b79cdab99d"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getlocator-b79cdab99d`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getlocator-b79cdab99d)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getpriority-a771f82049"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getpriority-a771f82049`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getpriority-a771f82049)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getprovider-9cc2767718"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getprovider-9cc2767718`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getprovider-9cc2767718)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getreportcount-715e764b15"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getreportcount-715e764b15`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getreportcount-715e764b15)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getsha256-87615d0d43"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getsha256-87615d0d43`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getsha256-87615d0d43)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-getsourcekey-08dd23e4fe"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-getsourcekey-08dd23e4fe`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-getsourcekey-08dd23e4fe)
+
+<a id="symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30"></a>
+- [`symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30)
+
 <a id="symbol-script-ref-type-client-foglayer-ca9e4bd2e0"></a>
 - [`symbol-script-ref-type-client-foglayer-ca9e4bd2e0`](../../en/reference/script-api/types.md#symbol-script-ref-type-client-foglayer-ca9e4bd2e0)
 

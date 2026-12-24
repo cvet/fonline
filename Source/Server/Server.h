@@ -176,6 +176,7 @@ public:
     [[nodiscard]] auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
     [[nodiscard]] auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
     [[nodiscard]] auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
+    [[nodiscard]] auto GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key) -> refcount_nptr<ContentUpdateSourceState>;
 
     void Shutdown() override;
     void FlushExactSyncTime();
@@ -234,6 +235,12 @@ public:
     // Runs after the packaged server content update catalog is ready
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnContentUpdateCatalogReady, uint64_t /*generation*/);
+    // Runs once per feedback window when client reports bring an external update source to the failure threshold; reports are hints and the source stays published until a script removes it
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnContentUpdateSourceDegraded, uint64_t /*generation*/, uint32_t /*fileId*/, string /*provider*/, string /*sourceKey*/, int32_t /*failureCount*/, int32_t /*reportCount*/);
+    // Runs during the handshake of a client whose update list offers external sources; handlers may remove names from `providers`, and direct delivery always remains
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnContentUpdateSourceSelect, ptr<Player> /*notLoggedInPlayer*/, string /*binaryTarget*/, vector<string>& /*providers*/);
     // Runs after script modules initialize and before the world is generated or restored; `StopChain` aborts server initialization
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnInit);

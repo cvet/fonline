@@ -2811,6 +2811,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-getcontentupdatecatalog-cb839afda2"></a>
 - [`symbol-script-method-server-game-getcontentupdatecatalog-cb839afda2`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontentupdatecatalog-cb839afda2)
 
+<a id="symbol-script-method-server-game-getcontentupdatesource-c35f4b4fc4"></a>
+- [`symbol-script-method-server-game-getcontentupdatesource-c35f4b4fc4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcontentupdatesource-c35f4b4fc4)
+
 <a id="symbol-script-method-server-game-getcritter-4ecf2282b4"></a>
 - [`symbol-script-method-server-game-getcritter-4ecf2282b4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getcritter-4ecf2282b4)
 

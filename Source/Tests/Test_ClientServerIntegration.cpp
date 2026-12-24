@@ -50,6 +50,52 @@ TEST_CASE("ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport")
     CHECK(exception_reports.load() == 0);
 }
 
+TEST_CASE("ServerRejectsHandshakeWithMalformedBinaryTarget")
+{
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableZlibCompression, true);
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(HasInterthreadListener(port));
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    for (const string& binary_target : {string {"\xff\xfe"}, string {"Linux\0x64", 9}, string(ContentUpdateMaxBinaryTargetLength + 1, 'x')}) {
+        RawChannelClient client {port};
+        REQUIRE(WaitForServerConnectionCount(server, 1));
+
+        NetOutBuffer handshake {256};
+        handshake.StartMsg(NetMessage::Handshake);
+        handshake.Write(server_settings.Network.CompatibilityVersion);
+        handshake.Write(server->GetMetadataVersion());
+        handshake.Write<uint32_t>(FO_UPDATER_VERSION);
+        handshake.Write<string_view>(binary_target);
+        handshake.EndMsg();
+        client.Send(handshake.GetData());
+
+        REQUIRE(WaitForServerConnectionCount(server, 0));
+        CHECK(client.IsDisconnected());
+        CHECK(CountServerMessages(client, NetMessage::InitData) == 0);
+    }
+
+    CHECK(exception_reports.load() == 0);
+}
+
 TEST_CASE("ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport")
 {
     auto port {IntegrationTestPort.fetch_add(1)};
@@ -1100,6 +1146,198 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
     CHECK(count_log_lines("Client updater: resuming temp file") == 1);
     CHECK(fs::read_file(final_pack) == published_bytes);
     CHECK_FALSE(fs::exists(temp_pack));
+}
+
+TEST_CASE("ClientUpdaterSurvivesALostConnectionDuringAnOffConnectionTransfer")
+{
+    using namespace TestClientServerIntegration;
+
+    string install {PrepareClientUpdaterBakeOutput()};
+    string published_root {MakeTempClientUpdaterBakeDir("published")};
+    string published {strex(published_root).combine_path("Client").str()};
+    auto cleanup_published_root {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(published_root); })};
+    string writable {MakeTempClientUpdaterBakeDir("writable")};
+    auto cleanup {scope_exit([&]() noexcept {
+        (void)fs::remove_dir_tree(install);
+        (void)fs::remove_dir_tree(published);
+        (void)fs::remove_dir_tree(writable);
+    })};
+    REQUIRE(fs::create_directories(published));
+    vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({})};
+
+    // This transport fixture has no packaged config, so its metadata uses a custom pack
+    for (const string& directory : {install, published}) {
+        ResourcePackWriter writer {strex(directory).combine_path("TestMetadata.fores").str()};
+        writer.AddFile("Metadata.fometa-client", metadata);
+        writer.Finish();
+    }
+
+    random_generator generator {11};
+
+    for (string_view pack_name : {"Art.fores", "Extra.fores"}) {
+        vector<uint8_t> payload {vector<uint8_t>(96 * 1024)};
+
+        for (uint8_t& value : payload) {
+            value = numeric_cast<uint8_t>(generator.next_between(0, 255));
+        }
+
+        ResourcePackWriter writer {strex(published).combine_path(pack_name).str(), {0, 100}};
+        writer.AddFile("Payload.bin", payload);
+        writer.Finish();
+    }
+
+    auto published_art {fs::read_file(strex(published).combine_path("Art.fores").str())};
+    auto published_extra {fs::read_file(strex(published).combine_path("Extra.fores").str())};
+    REQUIRE(published_art);
+    REQUIRE(published_extra);
+
+    string writable_resources {strex(writable).combine_path("Resources").str()};
+    REQUIRE(fs::create_directories(writable_resources));
+    string final_art {strex(writable_resources).combine_path("Art.fores").str()};
+    string final_extra {strex(writable_resources).combine_path("Extra.fores").str()};
+    string temp_extra {strex(writable_resources).combine_path("~Extra.fores").str()};
+    bool stop_server {false};
+    int32_t steps_before_drop {0};
+    ptrdiff_t expected_unanswered_requests {0};
+    ptrdiff_t expected_reconnects {0};
+    UpdaterResult expected_result {UpdaterResult::ResourcesReady};
+
+    SECTION("EveryFileComesFromTheMirror")
+    {
+    }
+    SECTION("ADirectFileReconnectsAndResumes")
+    {
+        // A kept prefix continues over the connection, so this file cannot use the mirror
+        REQUIRE(fs::write_file(temp_extra, string_view(*published_extra).substr(0, 32 * 1024)));
+        expected_reconnects = 1;
+    }
+    SECTION("ADropFoundAfterTheMirrorFinishedReconnects")
+    {
+        // The next file needs the connection in the same frame that completes the mirrored one, before the drop is seen
+        REQUIRE(fs::write_file(temp_extra, string_view(*published_extra).substr(0, 32 * 1024)));
+        steps_before_drop = 2;
+        expected_unanswered_requests = 1;
+        expected_reconnects = 1;
+    }
+    SECTION("AStoppedServerIsAConnectionFailure")
+    {
+        stop_server = true;
+        expected_reconnects = 1;
+        expected_result = UpdaterResult::ConnectionFailed;
+    }
+    SECTION("AnErrorAfterTheMirrorFinishedFailsTheUpdate")
+    {
+        // A folder in place of a stale patch cannot be removed, which comes out once the last mirrored file is installed
+        string blocked_patch {strex(writable_resources).combine_path("TestMetadata.patch.fores").str()};
+        REQUIRE(fs::create_directories(blocked_patch));
+        REQUIRE(fs::write_file(strex(blocked_patch).combine_path("Keep.txt").str(), string_view {"Keep"}));
+        expected_result = UpdaterResult::Failed;
+    }
+
+    std::mutex log_locker {};
+    vector<string> log_lines {};
+    logging::set_callback("updater-reconnect", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        std::scoped_lock locker {log_locker};
+        log_lines.emplace_back(message);
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("updater-reconnect", {}); })};
+
+    auto count_log_lines {[&](string_view part) -> ptrdiff_t {
+        std::scoped_lock locker {log_locker};
+        return std::ranges::count_if(log_lines, [part](const string& line) { return line.find(part) != string::npos; });
+    }};
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    uint16_t mirror_port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
+    BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
+    auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n[ResourcePack]\nName = Extra\nClientOnly = True\n")};
+    server_settings.ApplyConfigFile(server_pack_config, "");
+    BakerTests::OverrideSetting(server_settings.Network.FastUpdateEnabled, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.FastUpdateServerEnabled, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.FastUpdateBindHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.FastUpdateBindPort, numeric_cast<int32_t>(mirror_port));
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.FastUpdateEndpoints, vector<string> {strex("127.0.0.1:{}", mirror_port).str()});
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.LoginTimeout, steps_before_drop != 0 ? 3000 : 1000);
+
+    if (steps_before_drop != 0) {
+        // Two chunks for the whole pack: one frame asks for a cookie, the next one for the data, the third one has it all
+        BakerTests::OverrideSetting(server_settings.Network.FastUpdateChunkSize, 60 * 1024);
+    }
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
+    BakerTests::OverrideSetting(client_settings.Network.FastUpdateEnabled, true);
+    BakerTests::OverrideSetting(client_settings.Network.FastUpdateRequestTimeout, 200);
+    BakerTests::OverrideSetting(client_settings.Network.FastUpdateMaxRetries, 5);
+    auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n[ResourcePack]\nName = Extra\nClientOnly = True\n")};
+    client_settings.ApplyConfigFile(client_pack_config, "");
+    client_settings.ApplyWritableRoot(writable);
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    bool connection_dropped {false};
+    bool finished {false};
+
+    for (int32_t i {0}; i < 10000 && !finished; i++) {
+        finished = updater.Process();
+
+        // The client stands still in the middle of the mirror transfer until the server has given up on its connection
+        if (!finished && steps_before_drop != 0 && count_log_lines("Fast updater started for 'Art.fores'") != 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {300});
+            steps_before_drop--;
+        }
+        else if (!finished && !connection_dropped && count_log_lines("Fast updater started for 'Art.fores'") != 0) {
+            if (stop_server) {
+                server->Shutdown();
+            }
+            else {
+                for (int32_t j {0}; j < 5000 && count_log_lines("Connection login timeout from host") == 0; j++) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds {2});
+                }
+
+                REQUIRE(count_log_lines("Connection login timeout from host") == 1);
+            }
+
+            connection_dropped = true;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds {1});
+    }
+
+    REQUIRE(finished);
+    REQUIRE(connection_dropped);
+    CHECK(updater.GetResult() == expected_result);
+    CHECK(count_log_lines("connection was lost while 'Art.fores' is delivered without it") == 1 - expected_unanswered_requests);
+    CHECK(count_log_lines("connection was lost before the server answered for 'Extra.fores'") == expected_unanswered_requests);
+    CHECK(count_log_lines("Client updater: reconnecting to continue") == expected_reconnects);
+
+    CHECK(updater.IsAborted() == (expected_result != UpdaterResult::ResourcesReady));
+
+    if (expected_result != UpdaterResult::ConnectionFailed) {
+        CHECK(fs::read_file(final_art) == published_art);
+        CHECK(fs::read_file(final_extra) == published_extra);
+        CHECK(count_log_lines("Fast updater completed for 'Art.fores'") == 1);
+        CHECK(count_log_lines("Fast updater completed for 'Extra.fores'") == (expected_reconnects == 0 ? 1 : 0));
+    }
+    else {
+        CHECK_FALSE(fs::exists(final_art));
+        CHECK_FALSE(fs::exists(final_extra));
+    }
 }
 
 TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")

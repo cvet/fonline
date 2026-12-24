@@ -885,8 +885,7 @@ inline auto AppWindow::GetWindowHandleForInput() const -> nptr<WindowInternalHan
 
 auto IsAppInitialized() noexcept -> bool;
 auto IsNonInteractiveMode() -> bool;
-auto IsPackaged() noexcept -> bool;
-auto GetPackagedRuntimeName() noexcept -> string_view;
+auto GetPackagedRuntimeName() noexcept -> string_view; // For code that runs before the settings exist, empty in an unpackaged build
 // An absent setting denotes startup, when even a non-fatal report follows the fatal dialog policy
 auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool;
 auto GetApp() noexcept -> ptr<Application>;

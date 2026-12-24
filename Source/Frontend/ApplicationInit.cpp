@@ -37,6 +37,7 @@ FO_GLOBAL_DATA(ErrorMessagePolicyData, ErrorMessagePolicy);
 
 void ApplicationInitHook(AppInitFlags flags, GlobalSettings& settings);
 
+static auto IsPackaged() -> bool;
 static void SetupExceptionCallback(bool show_message_on_exception);
 static auto IsReportedErrorFatalForProcess() -> bool;
 static void InitAppImpl(CommandLineArgs args, AppInitFlags flags, bool unit_testing);
@@ -476,7 +477,7 @@ auto ResolveWritableRoot(CommandLineArgs args) -> string
     return root;
 }
 
-auto IsPackaged() noexcept -> bool
+static auto IsPackaged() -> bool
 {
     return !PackagedBuildName.empty();
 }

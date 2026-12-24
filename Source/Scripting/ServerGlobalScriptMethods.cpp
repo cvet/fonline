@@ -77,6 +77,14 @@ FO_SCRIPT_API bool Server_Game_ClearContentUpdateSources(ptr<ServerEngine> serve
     return server->ClearContentUpdateSources(generation, provider);
 }
 
+// Returns an external source the server currently offers together with the client reports it received, or null when the generation is stale or the source is absent or expired
+///@ ExportMethod PassOwnership
+FO_SCRIPT_API nptr<ContentUpdateSourceState> Server_Game_GetContentUpdateSource(ptr<ServerEngine> server, uint64_t generation, uint32_t fileId, string_view provider, string_view sourceKey)
+{
+    auto source {server->GetContentUpdateSource(generation, fileId, provider, sourceKey)};
+    return source ? source.take_not_null().release_ownership() : nullptr;
+}
+
 // Create a detached critter from a prototype id
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer)

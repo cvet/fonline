@@ -424,6 +424,7 @@ TEST_CASE("ContentUpdater")
         manifest.SelfHostedServerEnabled = true;
         manifest.SessionId = 123456;
         manifest.ChunkSize = 1024;
+        manifest.SegmentSize = 1024;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "mirror.example",
             .Port = 43010,
@@ -435,7 +436,7 @@ TEST_CASE("ContentUpdater")
             .Size = 2049,
             .Hash = 0x1122334455667788ULL,
             .Target = UpdateFileTarget::ClientResources,
-            .ChunkHashes = {1, 2, 3},
+            .SegmentHashes = {1, 2, 3},
             .Sources =
                 {
                     ContentUpdateSource {
@@ -469,6 +470,7 @@ TEST_CASE("ContentUpdater")
         REQUIRE(restored.SelfHostedServerEnabled);
         CHECK(restored.SessionId == manifest.SessionId);
         CHECK(restored.ChunkSize == manifest.ChunkSize);
+        CHECK(restored.SegmentSize == manifest.SegmentSize);
         REQUIRE(restored.Endpoints.size() == 1);
         CHECK(restored.Endpoints[0].Host == "mirror.example");
         CHECK(restored.Endpoints[0].Port == 43010);
@@ -480,8 +482,8 @@ TEST_CASE("ContentUpdater")
         CHECK(restored.Files[0].Hash == 0x1122334455667788ULL);
         CHECK(restored.Files[0].Sha256 == manifest.Files[0].Sha256);
         CHECK(restored.Files[0].Target == UpdateFileTarget::ClientResources);
-        const vector<uint64_t> expected_chunk_hashes {1, 2, 3};
-        CHECK(restored.Files[0].ChunkHashes == expected_chunk_hashes);
+        const vector<uint64_t> expected_segment_hashes {1, 2, 3};
+        CHECK(restored.Files[0].SegmentHashes == expected_segment_hashes);
         REQUIRE(restored.Files[0].Sources.size() == 2);
         CHECK(restored.Files[0].Sources[0].Provider == "mirror-a");
         CHECK(restored.Files[0].Sources[0].SourceKey == "primary");
@@ -681,6 +683,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 123456;
         manifest.ChunkSize = 1024;
+        manifest.SegmentSize = 1024;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "mirror.example",
             .Port = 43010,
@@ -692,7 +695,7 @@ TEST_CASE("ContentUpdater")
             .Size = 2049,
             .Hash = 0x1122334455667788ULL,
             .Target = UpdateFileTarget::ClientResources,
-            .ChunkHashes = {1, 2, 3},
+            .SegmentHashes = {1, 2, 3},
         });
 
         vector<uint8_t> data;
@@ -714,9 +717,22 @@ TEST_CASE("ContentUpdater")
         WritePodAt<uint8_t>(data, self_hosted_server_enabled_offset, 2);
         CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
 
+        // A segment is a whole number of chunks and stays small enough to be gathered in memory
+        constexpr size_t segment_size_offset = self_hosted_server_enabled_offset + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t);
+
+        for (const uint32_t invalid_segment_size : {uint32_t {0}, uint32_t {1023}, uint32_t {1536}, ContentUpdateMaxSegmentSize + 1024}) {
+            SerializeContentUpdateManifest(manifest, data);
+            WritePodAt<uint32_t>(data, segment_size_offset, invalid_segment_size);
+            CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
+
+            ContentUpdateManifest invalid_manifest = manifest;
+            invalid_manifest.SegmentSize = invalid_segment_size;
+            CHECK_THROWS_AS(SerializeContentUpdateManifest(invalid_manifest, data), ContentUpdaterException);
+        }
+
         ContentUpdateManifest empty_manifest;
         SerializeContentUpdateManifest(empty_manifest, data);
-        constexpr size_t endpoints_count_offset = manifest_fixed_header_size + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t);
+        constexpr size_t endpoints_count_offset = manifest_fixed_header_size + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t);
         WritePodAt<uint32_t>(data, endpoints_count_offset, std::numeric_limits<uint32_t>::max());
         CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
 
@@ -737,16 +753,16 @@ TEST_CASE("ContentUpdater")
         SerializeContentUpdateManifest(single_file_manifest, data);
 
         constexpr size_t serialized_pack_header_size = 7 * sizeof(uint64_t) + 2 * sizeof(uint32_t) + 2 * sizeof(uint16_t);
-        const size_t chunk_count_offset = files_count_offset + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) + single_file_manifest.Files[0].Name.size() + sizeof(uint64_t) + sizeof(uint64_t) + Sha256DigestSize + sizeof(UpdateFileTarget) + serialized_pack_header_size;
-        WritePodAt<uint32_t>(data, chunk_count_offset, std::numeric_limits<uint32_t>::max());
+        const size_t segment_count_offset = files_count_offset + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint16_t) + single_file_manifest.Files[0].Name.size() + sizeof(uint64_t) + sizeof(uint64_t) + Sha256DigestSize + sizeof(UpdateFileTarget) + serialized_pack_header_size;
+        WritePodAt<uint32_t>(data, segment_count_offset, std::numeric_limits<uint32_t>::max());
         CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
 
-        const size_t sources_count_offset = chunk_count_offset + sizeof(uint32_t);
+        const size_t sources_count_offset = segment_count_offset + sizeof(uint32_t);
         SerializeContentUpdateManifest(single_file_manifest, data);
         WritePodAt<uint32_t>(data, sources_count_offset, std::numeric_limits<uint32_t>::max());
         CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
 
-        const size_t file_target_offset = chunk_count_offset - serialized_pack_header_size - sizeof(UpdateFileTarget);
+        const size_t file_target_offset = segment_count_offset - serialized_pack_header_size - sizeof(UpdateFileTarget);
         SerializeContentUpdateManifest(single_file_manifest, data);
         WritePodAt<uint8_t>(data, file_target_offset, 255);
         CHECK_THROWS_AS(DeserializeContentUpdateManifest(data), ContentUpdaterException);
@@ -781,6 +797,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 123456;
         manifest.ChunkSize = 1024;
+        manifest.SegmentSize = 1024;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "mirror.example",
             .Port = 43010,
@@ -792,7 +809,7 @@ TEST_CASE("ContentUpdater")
             .Size = 2049,
             .Hash = 0x1122334455667788ULL,
             .Target = UpdateFileTarget::ClientResources,
-            .ChunkHashes = {1, 2, 3},
+            .SegmentHashes = {1, 2, 3},
         });
 
         const size_t oversized_string_length = numeric_cast<size_t>(std::numeric_limits<uint16_t>::max()) + 1;
@@ -950,13 +967,18 @@ TEST_CASE("ContentUpdater")
         CHECK(GetContentUpdateChunkCount(numeric_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1, 1) == 0);
         CHECK(GetContentUpdateChunkCount(std::numeric_limits<uint64_t>::max(), 1) == 0);
         CHECK(GetContentUpdateChunkOffset(1024, 2) == 2048);
+        CHECK(GetContentUpdateSegmentSize(0) == 0);
+        CHECK(GetContentUpdateSegmentSize(1024) == ContentUpdatePreferredSegmentSize);
+        CHECK(GetContentUpdateSegmentSize(257) == ContentUpdatePreferredSegmentSize / 257 * 257);
+        CHECK(GetContentUpdateSegmentSize(ContentUpdatePreferredSegmentSize + 1) == ContentUpdatePreferredSegmentSize + 1);
+
         CHECK(GetContentUpdateChunkSize(2049, 1024, 0) == 1024);
         CHECK(GetContentUpdateChunkSize(2049, 1024, 1) == 1024);
         CHECK(GetContentUpdateChunkSize(2049, 1024, 2) == 1);
         CHECK(GetContentUpdateChunkSize(2049, 1024, 3) == 0);
     }
 
-    SECTION("FastClientRejectsInconsistentChunkTable")
+    SECTION("FastClientRejectsInconsistentSegmentTable")
     {
         const string temp_dir = MakeTempContentUpdaterDir("content_updater_bad_chunks");
         const bool removed_before = fs::remove_dir_tree(temp_dir);
@@ -970,6 +992,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 1024;
+        manifest.SegmentSize = 1024;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -981,7 +1004,7 @@ TEST_CASE("ContentUpdater")
         file_info.Name = "FastPack.fores";
         file_info.Size = 2049;
         file_info.Hash = 123;
-        file_info.ChunkHashes = {11, 22};
+        file_info.SegmentHashes = {11, 22};
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
@@ -1005,6 +1028,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = ContentUpdateMaxChunkPayloadSize + 1;
+        manifest.SegmentSize = manifest.ChunkSize;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -1017,7 +1041,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {fs::hash_data(payload)};
+        file_info.SegmentHashes = {fs::hash_data(payload)};
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
@@ -1043,6 +1067,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "not-an-ip",
             .Port = port,
@@ -1055,7 +1080,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {fs::hash_data(payload)};
+        file_info.SegmentHashes = {fs::hash_data(payload)};
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
@@ -1087,6 +1112,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "not-an-ip",
             .Port = port,
@@ -1099,7 +1125,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {fs::hash_data(payload)};
+        file_info.SegmentHashes = {fs::hash_data(payload)};
 
         const string client_file_path = strex(temp_dir).combine_path("client_resources/FastPack.fores").str();
         UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
@@ -1110,7 +1136,7 @@ TEST_CASE("ContentUpdater")
         CHECK_FALSE(fast_client.IsFailed());
     }
 
-    SECTION("FastClientDropsCorruptedExistingChunk")
+    SECTION("FastClientDropsCorruptedExistingSegment")
     {
         REQUIRE(net_sockets::startup());
 
@@ -1127,6 +1153,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -1139,7 +1166,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {
+        file_info.SegmentHashes = {
             fs::hash_data({payload.data(), 257}),
             fs::hash_data({payload.data() + 257, 257}),
         };
@@ -1155,12 +1182,12 @@ TEST_CASE("ContentUpdater")
 
         REQUIRE_FALSE(fast_client.IsFailed());
         CHECK_FALSE(fast_client.IsFinished());
-        CHECK(fast_client.GetContiguousChunkCount() == 1);
-        CHECK(fast_client.GetVerifiedBytes() == 257);
+        CHECK(fast_client.GetWrittenSegmentCount() == 1);
+        CHECK(fast_client.GetReceivedBytes() == 257);
         CHECK(fs::file_size(partial_path) == optional<uint64_t> {257});
     }
 
-    SECTION("FastClientOrdersChunksInOnePartialFile")
+    SECTION("FastClientWritesOnlyVerifiedSegmentsInFileOrder")
     {
         REQUIRE(net_sockets::startup());
 
@@ -1178,6 +1205,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 514;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = port, .Priority = 1});
 
         ContentUpdateFileInfo file_info {};
@@ -1189,9 +1217,10 @@ TEST_CASE("ContentUpdater")
 
         auto get_chunk {[&payload](uint32_t chunk_index) -> const_span<uint8_t> { return const_span<uint8_t> {payload}.subspan(chunk_index * 257, std::min<size_t>(257, payload.size() - chunk_index * 257)); }};
 
-        for (uint32_t chunk_index {0}; chunk_index != 3; chunk_index++) {
-            file_info.ChunkHashes.emplace_back(fs::hash_data(get_chunk(chunk_index)));
-        }
+        file_info.SegmentHashes = {
+            fs::hash_data(const_span<uint8_t> {payload}.first(514)),
+            fs::hash_data(const_span<uint8_t> {payload}.subspan(514)),
+        };
 
         udp_socket mirror {};
         REQUIRE(mirror.bind("127.0.0.1", port, false));
@@ -1217,31 +1246,31 @@ TEST_CASE("ContentUpdater")
             requester_ports.emplace(request.ChunkIndex, requester_port);
         }
 
-        auto deliver_chunk {[&](uint32_t chunk_index, uint64_t verified_bytes) {
-            ContentUpdateChunkDataHeader header {.SessionId = 1, .FileIndex = 1, .ChunkIndex = chunk_index, .ChunkSize = numeric_cast<uint32_t>(get_chunk(chunk_index).size()), .ChunkHash = file_info.ChunkHashes[chunk_index]};
+        auto deliver_chunk {[&](uint32_t chunk_index, uint64_t received_bytes) {
+            ContentUpdateChunkDataHeader header {.SessionId = 1, .FileIndex = 1, .ChunkIndex = chunk_index, .ChunkSize = numeric_cast<uint32_t>(get_chunk(chunk_index).size()), .ChunkHash = fs::hash_data(get_chunk(chunk_index))};
             vector<uint8_t> data {};
             MakeContentUpdateChunkData(header, get_chunk(chunk_index), data);
             REQUIRE(mirror.send_to("127.0.0.1", requester_ports.at(chunk_index), data) == numeric_cast<int32_t>(data.size()));
 
             nanotime deadline {nanotime::now() + std::chrono::seconds {2}};
 
-            while (fast_client.GetVerifiedBytes() != verified_bytes && nanotime::now() < deadline) {
+            while (fast_client.GetReceivedBytes() != received_bytes && nanotime::now() < deadline) {
                 fast_client.Process();
                 std::this_thread::sleep_for(std::chrono::milliseconds {1});
             }
 
-            REQUIRE(fast_client.GetVerifiedBytes() == verified_bytes);
+            REQUIRE(fast_client.GetReceivedBytes() == received_bytes);
         }};
 
-        // Chunks ahead of a missing one wait in memory, so the file on disk never holds a gap
+        // A verified segment ahead of a missing one waits in memory, so the file on disk never holds a gap
         deliver_chunk(2, 186);
         deliver_chunk(1, 443);
-        CHECK(fast_client.GetContiguousChunkCount() == 0);
+        CHECK(fast_client.GetWrittenSegmentCount() == 0);
         CHECK(fs::file_size(partial_path) == optional<uint64_t> {0});
         CHECK_FALSE(fast_client.AssembleFile(client_file_path));
 
         deliver_chunk(0, 700);
-        CHECK(fast_client.GetContiguousChunkCount() == 3);
+        CHECK(fast_client.GetWrittenSegmentCount() == 2);
         CHECK(fast_client.IsFinished());
 
         // A file per chunk made a large pack cost thousands of disk operations in one client tick
@@ -1258,7 +1287,298 @@ TEST_CASE("ContentUpdater")
         CHECK_FALSE(fs::exists(partial_path));
     }
 
-    SECTION("FastClientRechecksChunksBeforeAssembly")
+    SECTION("FastClientMovesAWrongSegmentToTheNextEndpoint")
+    {
+        REQUIRE(net_sockets::startup());
+
+        string temp_dir {MakeTempContentUpdaterDir("content_updater_wrong_segment")};
+        (void)fs::remove_dir_tree(temp_dir);
+        auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); })};
+
+        uint16_t wrong_port {AcquireContentUpdaterTestPort()};
+        uint16_t right_port {AcquireContentUpdaterTestPort()};
+        int32_t max_retries {GENERATE(0, 1)};
+        bool has_second_endpoint {GENERATE(false, true)};
+        auto settings {MakeUpdaterSettings(temp_dir, wrong_port, true, std::nullopt, true, max_retries)};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 2\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        settings.ApplyConfigFile(transfer_config, "");
+        vector<uint8_t> payload {MakePayload(514)};
+        vector<uint8_t> wrong_payload(payload.size(), uint8_t {0xEE});
+
+        ContentUpdateManifest manifest {};
+        manifest.FastUpdateEnabled = true;
+        manifest.SessionId = 1;
+        manifest.ChunkSize = 257;
+        manifest.SegmentSize = 514;
+        manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = wrong_port, .Priority = 2});
+
+        if (has_second_endpoint) {
+            manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = right_port, .Priority = 1});
+        }
+
+        ContentUpdateFileInfo file_info {};
+        file_info.FileIndex = 1;
+        file_info.Name = "FastPack.fores";
+        file_info.Target = UpdateFileTarget::ClientBinaries;
+        file_info.Size = payload.size();
+        file_info.Hash = fs::hash_data(payload);
+        file_info.SegmentHashes = {fs::hash_data(payload)};
+
+        udp_socket wrong_mirror {};
+        udp_socket right_mirror {};
+        REQUIRE(wrong_mirror.bind("127.0.0.1", wrong_port, false));
+        REQUIRE(right_mirror.bind("127.0.0.1", right_port, false));
+
+        string client_file_path {strex(temp_dir).combine_path("client_resources/FastPack.fores").str()};
+        string partial_path {strex("{}.__fastupd.part", client_file_path).str()};
+        UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
+        REQUIRE_FALSE(fast_client.IsFailed());
+
+        // The datagram hash matches whatever the mirror sent, as it does for a mirror with another build
+        size_t wrong_answers {};
+        size_t right_answers {};
+
+        auto answer_requests {[](udp_socket& mirror, const_span<uint8_t> content, size_t& answers) {
+            while (mirror.can_read({})) {
+                array<uint8_t, 256> request_buf {};
+                string host {};
+                uint16_t requester_port {};
+                int32_t received {mirror.receive_from(request_buf, host, requester_port)};
+                ContentUpdateChunkRequest request {};
+                REQUIRE(received > 0);
+                REQUIRE(TryReadContentUpdateChunkRequestData({request_buf.data(), numeric_cast<size_t>(received)}, request));
+                const_span<uint8_t> chunk {content.subspan(numeric_cast<size_t>(request.ChunkIndex) * 257, 257)};
+                vector<uint8_t> data {};
+                MakeContentUpdateChunkData(ContentUpdateChunkDataHeader {.SessionId = 1, .FileIndex = 1, .ChunkIndex = request.ChunkIndex, .ChunkSize = 257, .ChunkHash = fs::hash_data(chunk)}, chunk, data);
+                REQUIRE(mirror.send_to("127.0.0.1", requester_port, data) == numeric_cast<int32_t>(data.size()));
+                answers++;
+            }
+        }};
+
+        nanotime deadline {nanotime::now() + std::chrono::seconds {5}};
+
+        while (!fast_client.IsFinished() && !fast_client.IsFailed() && nanotime::now() < deadline) {
+            fast_client.Process();
+            answer_requests(wrong_mirror, wrong_payload, wrong_answers);
+            answer_requests(right_mirror, payload, right_answers);
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+
+        CHECK(wrong_answers == (has_second_endpoint ? 2 : numeric_cast<size_t>(max_retries + 1) * 2));
+
+        if (has_second_endpoint) {
+            REQUIRE(fast_client.IsFinished());
+            CHECK(right_answers == 2);
+            CHECK(fast_client.GetReceivedBytes() == payload.size());
+            REQUIRE(fast_client.AssembleFile(client_file_path));
+            CHECK(fs::compare_file_content(client_file_path, payload));
+        }
+        else {
+            REQUIRE(fast_client.IsFailed());
+            CHECK(fast_client.GetError() == "Fast updater segment hash mismatch");
+            CHECK(fs::file_size(partial_path) == optional<uint64_t> {0});
+        }
+    }
+
+    SECTION("FastClientTakesOnlyChunksItAskedThisEndpointFor")
+    {
+        REQUIRE(net_sockets::startup());
+
+        string temp_dir {MakeTempContentUpdaterDir("content_updater_unasked_chunks")};
+        (void)fs::remove_dir_tree(temp_dir);
+        auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); })};
+
+        uint16_t port {AcquireContentUpdaterTestPort()};
+        uint16_t stranger_port {AcquireContentUpdaterTestPort()};
+        auto settings {MakeUpdaterSettings(temp_dir, port)};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        settings.ApplyConfigFile(transfer_config, "");
+        vector<uint8_t> payload {MakePayload(257 * 8)};
+
+        ContentUpdateManifest manifest {};
+        manifest.FastUpdateEnabled = true;
+        manifest.SessionId = 1;
+        manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
+        manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = port, .Priority = 1});
+
+        ContentUpdateFileInfo file_info {};
+        file_info.FileIndex = 1;
+        file_info.Name = "FastPack.fores";
+        file_info.Target = UpdateFileTarget::ClientBinaries;
+        file_info.Size = payload.size();
+        file_info.Hash = fs::hash_data(payload);
+
+        for (size_t i {0}; i < 8; i++) {
+            file_info.SegmentHashes.emplace_back(fs::hash_data(const_span<uint8_t> {payload}.subspan(i * 257, 257)));
+        }
+
+        udp_socket mirror {};
+        udp_socket stranger {};
+        REQUIRE(mirror.bind("127.0.0.1", port, false));
+        REQUIRE(stranger.bind("127.0.0.1", stranger_port, false));
+
+        string client_file_path {strex(temp_dir).combine_path("client_resources/FastPack.fores").str()};
+        UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
+        REQUIRE_FALSE(fast_client.IsFailed());
+        fast_client.Process();
+
+        REQUIRE(mirror.can_read(std::chrono::milliseconds {2000}));
+        array<uint8_t, 256> request_buf {};
+        string host {};
+        uint16_t client_port {};
+        int32_t received {mirror.receive_from(request_buf, host, client_port)};
+        ContentUpdateChunkRequest request {};
+        REQUIRE(received > 0);
+        REQUIRE(TryReadContentUpdateChunkRequestData({request_buf.data(), numeric_cast<size_t>(received)}, request));
+        REQUIRE(request.ChunkIndex == 0);
+
+        auto send_chunk {[&](udp_socket& sender, uint32_t chunk_index) {
+            const_span<uint8_t> chunk {const_span<uint8_t> {payload}.subspan(numeric_cast<size_t>(chunk_index) * 257, 257)};
+            vector<uint8_t> data {};
+            MakeContentUpdateChunkData(ContentUpdateChunkDataHeader {.SessionId = 1, .FileIndex = 1, .ChunkIndex = chunk_index, .ChunkSize = 257, .ChunkHash = fs::hash_data(chunk)}, chunk, data);
+            REQUIRE(sender.send_to("127.0.0.1", client_port, data) == numeric_cast<int32_t>(data.size()));
+        }};
+
+        // Every datagram carries correct content: only who sent it and whether it was requested decide
+        for (uint32_t chunk_index {1}; chunk_index < 8; chunk_index++) {
+            send_chunk(mirror, chunk_index);
+        }
+
+        send_chunk(stranger, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds {100});
+        fast_client.Process();
+        CHECK(fast_client.GetReceivedBytes() == 0);
+
+        send_chunk(mirror, 0);
+        nanotime deadline {nanotime::now() + std::chrono::seconds {2}};
+
+        while (fast_client.GetReceivedBytes() == 0 && nanotime::now() < deadline) {
+            fast_client.Process();
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+
+        CHECK(fast_client.GetReceivedBytes() == 257);
+        CHECK(fast_client.GetWrittenSegmentCount() == 1);
+    }
+
+    SECTION("FastClientLeavesAnEndpointThatOnlyChallenges")
+    {
+        REQUIRE(net_sockets::startup());
+
+        string temp_dir {MakeTempContentUpdaterDir("content_updater_endless_challenge")};
+        (void)fs::remove_dir_tree(temp_dir);
+        auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); })};
+
+        uint16_t challenging_port {AcquireContentUpdaterTestPort()};
+        uint16_t serving_port {AcquireContentUpdaterTestPort()};
+        bool has_second_endpoint {GENERATE(false, true)};
+        auto settings {MakeUpdaterSettings(temp_dir, challenging_port, true, std::nullopt, true, 1)};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        settings.ApplyConfigFile(transfer_config, "");
+        vector<uint8_t> payload {MakePayload(257)};
+
+        ContentUpdateManifest manifest {};
+        manifest.FastUpdateEnabled = true;
+        manifest.SessionId = 1;
+        manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
+        manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = challenging_port, .Priority = 2});
+
+        if (has_second_endpoint) {
+            manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = serving_port, .Priority = 1});
+        }
+
+        ContentUpdateFileInfo file_info {};
+        file_info.FileIndex = 1;
+        file_info.Name = "FastPack.fores";
+        file_info.Target = UpdateFileTarget::ClientBinaries;
+        file_info.Size = payload.size();
+        file_info.Hash = fs::hash_data(payload);
+        file_info.SegmentHashes = {fs::hash_data(payload)};
+
+        udp_socket challenging_mirror {};
+        udp_socket serving_mirror {};
+        REQUIRE(challenging_mirror.bind("127.0.0.1", challenging_port, false));
+        REQUIRE(serving_mirror.bind("127.0.0.1", serving_port, false));
+
+        string client_file_path {strex(temp_dir).combine_path("client_resources/FastPack.fores").str()};
+        UpdaterFastClient fast_client {settings, manifest, file_info, client_file_path};
+        REQUIRE_FALSE(fast_client.IsFailed());
+        size_t challenges {};
+
+        auto answer_requests {[&](udp_socket& mirror, bool serve) {
+            while (mirror.can_read({})) {
+                array<uint8_t, 256> request_buf {};
+                string host {};
+                uint16_t client_port {};
+                int32_t received {mirror.receive_from(request_buf, host, client_port)};
+                ContentUpdateChunkRequest request {};
+                REQUIRE(received > 0);
+                REQUIRE(TryReadContentUpdateChunkRequestData({request_buf.data(), numeric_cast<size_t>(received)}, request));
+                vector<uint8_t> data {};
+
+                if (serve) {
+                    MakeContentUpdateChunkData(ContentUpdateChunkDataHeader {.SessionId = 1, .FileIndex = 1, .ChunkIndex = 0, .ChunkSize = 257, .ChunkHash = fs::hash_data(payload)}, payload, data);
+                }
+                else {
+                    challenges++;
+                    data = MakeContentUpdateCookieChallengeData(ContentUpdateCookieChallenge {.SessionId = 1, .FileIndex = 1, .ChunkIndex = 0, .ClientNonce = request.ClientNonce, .CookieExpiresAt = 1});
+                }
+
+                REQUIRE(mirror.send_to("127.0.0.1", client_port, data) == numeric_cast<int32_t>(data.size()));
+            }
+        }};
+
+        nanotime deadline {nanotime::now() + std::chrono::seconds {5}};
+
+        while (!fast_client.IsFinished() && !fast_client.IsFailed() && nanotime::now() < deadline) {
+            fast_client.Process();
+            answer_requests(challenging_mirror, false);
+            answer_requests(serving_mirror, true);
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+
+        // One challenge per attempt is ordinary, the second one spends the attempt
+        if (has_second_endpoint) {
+            CHECK(fast_client.IsFinished());
+            CHECK(challenges == 2);
+        }
+        else {
+            CHECK(fast_client.IsFailed());
+            CHECK(fast_client.GetError() == "Fast updater endpoint keeps challenging requests");
+            CHECK(challenges == 4);
+        }
+    }
+
+    SECTION("FastClientRejectsTooManyChunks")
+    {
+        string temp_dir {MakeTempContentUpdaterDir("content_updater_chunk_limit")};
+        (void)fs::remove_dir_tree(temp_dir);
+        auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); })};
+
+        uint16_t port {AcquireContentUpdaterTestPort()};
+        auto settings {MakeUpdaterSettings(temp_dir, port)};
+
+        ContentUpdateManifest manifest {};
+        manifest.FastUpdateEnabled = true;
+        manifest.SessionId = 1;
+        manifest.ChunkSize = 1;
+        manifest.SegmentSize = GetContentUpdateSegmentSize(1);
+        manifest.Endpoints.emplace_back(ContentUpdateEndpoint {.Host = "127.0.0.1", .Port = port, .Priority = 1});
+
+        ContentUpdateFileInfo file_info {};
+        file_info.FileIndex = 1;
+        file_info.Name = "FastPack.fores";
+        file_info.Size = uint64_t {ContentUpdateMaxFastUpdateChunkCount} + 1;
+        file_info.SegmentHashes.resize(GetContentUpdateChunkCount(file_info.Size, manifest.SegmentSize));
+
+        UpdaterFastClient fast_client {settings, manifest, file_info, strex(temp_dir).combine_path("client_resources/FastPack.fores").str()};
+        CHECK(fast_client.IsFailed());
+        CHECK(fast_client.GetError() == "Fast updater file has too many chunks");
+    }
+
+    SECTION("FastClientRechecksSegmentsBeforeAssembly")
     {
         REQUIRE(net_sockets::startup());
 
@@ -1277,6 +1597,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -1289,7 +1610,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {
+        file_info.SegmentHashes = {
             fs::hash_data(first_chunk),
             fs::hash_data(second_chunk),
         };
@@ -1302,7 +1623,7 @@ TEST_CASE("ContentUpdater")
 
         REQUIRE_FALSE(fast_client.IsFailed());
         REQUIRE(fast_client.IsFinished());
-        CHECK(fast_client.GetVerifiedBytes() == payload.size());
+        CHECK(fast_client.GetReceivedBytes() == payload.size());
 
         vector<uint8_t> corrupted_payload {payload};
         std::fill(corrupted_payload.begin() + 257, corrupted_payload.end(), uint8_t {0xEE});
@@ -1330,6 +1651,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -1342,7 +1664,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload);
-        file_info.ChunkHashes = {
+        file_info.SegmentHashes = {
             fs::hash_data(first_chunk),
             fs::hash_data(second_chunk),
         };
@@ -1393,6 +1715,7 @@ TEST_CASE("ContentUpdater")
         manifest.FastUpdateEnabled = true;
         manifest.SessionId = 1;
         manifest.ChunkSize = 257;
+        manifest.SegmentSize = 257;
         manifest.Endpoints.emplace_back(ContentUpdateEndpoint {
             .Host = "127.0.0.1",
             .Port = port,
@@ -1405,7 +1728,7 @@ TEST_CASE("ContentUpdater")
         file_info.Target = UpdateFileTarget::ClientBinaries;
         file_info.Size = payload.size();
         file_info.Hash = fs::hash_data(payload) ^ 1ULL;
-        file_info.ChunkHashes = {
+        file_info.SegmentHashes = {
             fs::hash_data(first_chunk),
             fs::hash_data(second_chunk),
         };
@@ -1474,9 +1797,13 @@ TEST_CASE("ContentUpdater")
         CHECK(disk_file.Size == memory_file.Size);
         CHECK(disk_file.Hash == memory_file.Hash);
         CHECK(disk_file.Target == memory_file.Target);
-        CHECK(disk_file.ChunkHashes == memory_file.ChunkHashes);
+        CHECK(disk_file.SegmentHashes == memory_file.SegmentHashes);
+        REQUIRE(disk_manifest.SegmentSize == GetContentUpdateSegmentSize(257));
+        REQUIRE(disk_file.SegmentHashes.size() == 1);
+        CHECK(disk_file.SegmentHashes[0] == fs::hash_data(payload));
 
-        const uint32_t chunk_count = numeric_cast<uint32_t>(disk_file.ChunkHashes.size());
+        const uint32_t chunk_count = GetContentUpdateChunkCount(disk_file.Size, disk_manifest.ChunkSize);
+        REQUIRE(chunk_count > 1);
         const_span<uint8_t> payload_view = payload;
 
         for (uint32_t chunk_index = 0; chunk_index < chunk_count; chunk_index++) {
@@ -1497,6 +1824,51 @@ TEST_CASE("ContentUpdater")
             CHECK(disk_chunk_hash == memory_chunk_hash);
             CHECK(disk_chunk_hash == fs::hash_data(expected_chunk));
         }
+
+        vector<uint8_t> missing_chunk;
+        uint64_t missing_chunk_hash = 0;
+        CHECK_FALSE(disk_backend.ReadFastUpdateChunk(disk_file.FileIndex, chunk_count, missing_chunk, missing_chunk_hash));
+    }
+
+    SECTION("BackendDescriptorGrowsBySegmentsNotChunks")
+    {
+        const string temp_dir = MakeTempContentUpdaterDir("content_updater_segment_descriptor");
+        (void)fs::remove_dir_tree(temp_dir);
+        const auto cleanup = scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); });
+
+        const uint16_t port = AcquireContentUpdaterTestPort();
+        const auto fast_settings = MakeUpdaterSettings(temp_dir, port, true, std::nullopt, true, 4, 1024, true);
+        const auto plain_settings = MakeUpdaterSettings(temp_dir, port, false, std::nullopt, true, 4, 1024, true);
+        vector<uint8_t> payload(size_t {5} * 1024 * 1024);
+        uint64_t noise = 88172645463325252ULL;
+
+        // Incompressible content keeps the pack as large as the payload
+        for (size_t offset = 0; offset + sizeof(noise) <= payload.size(); offset += sizeof(noise)) {
+            noise ^= noise << 13;
+            noise ^= noise >> 7;
+            noise ^= noise << 17;
+            memory::copy(make_ptr(payload.data() + offset), &noise, sizeof(noise));
+        }
+
+        const string pack_path = strex(GetTestClientResourcesDir(fast_settings)).combine_path("FastPack.fores").str();
+        WriteTestPack(pack_path, payload);
+
+        UpdaterBackend fast_backend;
+        LoadTestClientResources(fast_backend, fast_settings);
+        UpdaterBackend plain_backend;
+        LoadTestClientResources(plain_backend, plain_settings);
+
+        const auto fast_descriptor = fast_backend.GetUpdateDescriptor("Windows-win64", 0);
+        const auto plain_descriptor = plain_backend.GetUpdateDescriptor("Windows-win64", 0);
+        REQUIRE(fast_descriptor);
+        REQUIRE(plain_descriptor);
+
+        const auto manifest = VerifyTestDescriptor(*fast_descriptor, "Windows-win64");
+        REQUIRE(manifest.Files.size() == 1);
+        REQUIRE(manifest.Files[0].Size > payload.size());
+        CHECK(manifest.SegmentSize == ContentUpdatePreferredSegmentSize);
+        CHECK(manifest.Files[0].SegmentHashes.size() == 6);
+        CHECK(fast_descriptor->size() < plain_descriptor->size() + 256);
     }
 
     SECTION("BackendArtifactLeasesMatchMemoryAndDiskStorage")
@@ -1867,13 +2239,48 @@ TEST_CASE("ContentUpdater")
 
         ContentUpdateSourceReportToken invalid_token {};
         invalid_token.fill(UINT8_C(0xff));
-        CHECK(backend.ReportContentUpdateSourceResult(generation + 1, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy) == ContentUpdateSourceFeedbackDecision::Ignored);
-        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, invalid_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy) == ContentUpdateSourceFeedbackDecision::Ignored);
-        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, other_feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy) == ContentUpdateSourceFeedbackDecision::Ignored);
+        CHECK(backend.ReportContentUpdateSourceResult(generation + 1, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy).Decision == ContentUpdateSourceFeedbackDecision::Ignored);
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, invalid_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy).Decision == ContentUpdateSourceFeedbackDecision::Ignored);
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, other_feedback_session, ContentUpdateSourceResult::TransportFailure, 1, 1000, policy).Decision == ContentUpdateSourceFeedbackDecision::Ignored);
 
-        for (uint64_t reporter_id = 1; reporter_id <= 5; ++reporter_id) {
-            CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, reporter_id, 1000, policy) == ContentUpdateSourceFeedbackDecision::Recorded);
+        for (uint64_t reporter_id = 1; reporter_id <= 4; ++reporter_id) {
+            CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, reporter_id, 1000, policy).Decision == ContentUpdateSourceFeedbackDecision::Recorded);
         }
+
+        // One client host counts once, whatever it repeats
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 4, 1000, policy).ReportCount == 4);
+
+        const auto degraded = backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 5, 1000, policy);
+        CHECK(degraded.Decision == ContentUpdateSourceFeedbackDecision::ThresholdReached);
+        CHECK(degraded.Generation == generation);
+        CHECK(degraded.FileId == file_id);
+        CHECK(degraded.Provider == source.Provider);
+        CHECK(degraded.SourceKey == source.SourceKey);
+        CHECK(degraded.FailureCount == 5);
+        CHECK(degraded.ReportCount == 5);
+
+        // The threshold is announced once per window
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 6, 1000, policy).Decision == ContentUpdateSourceFeedbackDecision::Recorded);
+
+        auto state = backend.GetContentUpdateSource(generation, file_id, source.Provider, source.SourceKey, 1000, policy.WindowMilliseconds);
+        REQUIRE(state);
+        CHECK(state->GetFileId() == file_id);
+        CHECK(state->GetSha256() == catalog[0]->GetSha256());
+        CHECK(state->GetProvider() == source.Provider);
+        CHECK(state->GetSourceKey() == source.SourceKey);
+        CHECK(state->GetTransport() == source.Transport);
+        CHECK(state->GetLocator() == source.Locator);
+        CHECK(state->GetPriority() == source.Priority);
+        CHECK(state->GetExpiresAt() == 0);
+        CHECK(state->GetReportCount() == 6);
+        CHECK(state->GetFailureCount() == 6);
+        state = backend.GetContentUpdateSource(generation, file_id, source.Provider, source.SourceKey, 1000 + policy.WindowMilliseconds, policy.WindowMilliseconds);
+        REQUIRE(state);
+        CHECK(state->GetReportCount() == 0);
+        CHECK(state->GetFailureCount() == 0);
+        CHECK_FALSE(backend.GetContentUpdateSource(generation + 1, file_id, source.Provider, source.SourceKey, 1000, policy.WindowMilliseconds));
+        CHECK_FALSE(backend.GetContentUpdateSource(generation, file_id + 1, source.Provider, source.SourceKey, 1000, policy.WindowMilliseconds));
+        CHECK_FALSE(backend.GetContentUpdateSource(generation, file_id, source.Provider, "absent", 1000, policy.WindowMilliseconds));
 
         const auto advisory_manifest = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 1000, feedback_session), "Windows-win64");
         REQUIRE(advisory_manifest.Files[0].Sources.size() == 2);
@@ -1885,7 +2292,7 @@ TEST_CASE("ContentUpdater")
         REQUIRE(refreshed_manifest.Files[0].Sources.size() == 2);
         CHECK(refreshed_manifest.Files[0].Sources[0].SourceKey == source.SourceKey);
         CHECK(refreshed_manifest.Files[0].Sources[0].ReportToken != report_token);
-        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 21, 7000, policy) == ContentUpdateSourceFeedbackDecision::Ignored);
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 21, 7000, policy).Decision == ContentUpdateSourceFeedbackDecision::Ignored);
 
         source.Locator = "https://mirror.invalid/expiring-content";
         source.ExpiresAt = 8000;
@@ -1893,8 +2300,73 @@ TEST_CASE("ContentUpdater")
         const auto expiring_manifest = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 7999, feedback_session), "Windows-win64");
         REQUIRE(expiring_manifest.Files[0].Sources.size() == 2);
         const ContentUpdateSourceReportToken expiring_report_token = expiring_manifest.Files[0].Sources[0].ReportToken;
-        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, expiring_report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 22, 8000, policy) == ContentUpdateSourceFeedbackDecision::Ignored);
+        CHECK(backend.ReportContentUpdateSourceResult(generation, file_id, expiring_report_token, feedback_session, ContentUpdateSourceResult::TransportFailure, 22, 8000, policy).Decision == ContentUpdateSourceFeedbackDecision::Ignored);
+        REQUIRE(backend.GetContentUpdateSource(generation, file_id, source.Provider, source.SourceKey, 7999, policy.WindowMilliseconds));
+        CHECK(backend.GetContentUpdateSource(generation, file_id, source.Provider, source.SourceKey, 7999, policy.WindowMilliseconds)->GetExpiresAt() == 8000);
+        CHECK_FALSE(backend.GetContentUpdateSource(generation, file_id, source.Provider, source.SourceKey, 8000, policy.WindowMilliseconds));
         CHECK(VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 8000, feedback_session), "Windows-win64").Files[0].Sources.size() == 1);
+    }
+
+    SECTION("BackendDescriptorOffersOnlyAllowedProviders")
+    {
+        const string temp_dir = MakeTempContentUpdaterDir("content_updater_source_selection");
+        const bool removed_before = fs::remove_dir_tree(temp_dir);
+        ignore_unused(removed_before);
+        const auto cleanup = scope_exit([&temp_dir]() noexcept { safe_call([&] { (void)fs::remove_dir_tree(temp_dir); }); });
+
+        const uint16_t port = AcquireContentUpdaterTestPort();
+        auto settings = MakeUpdaterSettings(temp_dir, port, false, std::nullopt, false, 0, 257, true);
+        WriteTestPack(strex(GetTestClientResourcesDir(settings)).combine_path("FastPack.fores").str(), MakePayload(1024));
+
+        UpdaterBackend backend;
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 1000).empty());
+        LoadTestClientResources(backend, settings);
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 1000).empty());
+
+        const auto catalog = backend.GetContentUpdateCatalog();
+        REQUIRE(catalog.size() == 1);
+        const uint64_t generation = catalog[0]->GetGeneration();
+        const auto add_source = [&](string_view provider, string_view source_key, int32_t priority, int64_t expires_at) {
+            ContentUpdateSource source {
+                .Provider = string(provider),
+                .SourceKey = string(source_key),
+                .Transport = "https",
+                .Locator = "https://mirror.invalid/content",
+                .Priority = priority,
+                .ExpiresAt = expires_at,
+            };
+            REQUIRE(backend.UpsertContentUpdateSource(generation, catalog[0]->GetFileId(), catalog[0]->GetSha256Native(), source));
+        };
+        add_source("mirror-b", "primary", 100, 0);
+        add_source("mirror-a", "primary", 50, 0);
+        add_source("mirror-a", "secondary", 10, 0);
+        add_source("mirror-c", "primary", 10, 2000);
+
+        // Names come sorted and without repeats, and an expired provider is not listed
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 1000) == vector<string> {"mirror-a", "mirror-b", "mirror-c"});
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 2000) == vector<string> {"mirror-a", "mirror-b"});
+
+        const uint64_t session = backend.BeginContentUpdateFeedbackSession();
+        const auto read_providers = [&](nptr<const vector<string>> allowed_providers) {
+            const auto manifest = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 2000, session, allowed_providers), "Windows-win64");
+            REQUIRE(manifest.Files.size() == 1);
+            vector<string> providers;
+
+            for (const auto& source : manifest.Files[0].Sources) {
+                CHECK_FALSE(IsContentUpdateSourceReportTokenEmpty(source.ReportToken));
+                providers.emplace_back(source.Provider);
+            }
+
+            return providers;
+        };
+        const vector<string> only_a {"mirror-a", "unknown"};
+        const vector<string> none {};
+        CHECK(read_providers(nullptr) == vector<string> {"mirror-b", "mirror-a", "mirror-a"});
+        CHECK(read_providers(&only_a) == vector<string> {"mirror-a", "mirror-a"});
+        CHECK(read_providers(&none).empty());
+
+        // A selection belongs to one connection and never changes what the server publishes
+        CHECK(read_providers(nullptr) == vector<string> {"mirror-b", "mirror-a", "mirror-a"});
     }
 
     SECTION("BackendDescriptorSnapshotsRemainConsistentDuringConcurrentPublication")
@@ -2069,7 +2541,7 @@ TEST_CASE("ContentUpdater")
         CHECK(std::ranges::none_of(common_manifest.Files, [windows_artifact](const ContentUpdateFileInfo& file) { return file.FileIndex == windows_artifact->GetFileId(); }));
     }
 
-    SECTION("BackendOmitsChunkHashesWhenFastUpdateDisabled")
+    SECTION("BackendOmitsSegmentHashesWhenFastUpdateDisabled")
     {
         const string temp_dir = MakeTempContentUpdaterDir("content_updater_disabled_fast");
         const bool removed_before = fs::remove_dir_tree(temp_dir);
@@ -2096,7 +2568,7 @@ TEST_CASE("ContentUpdater")
         CHECK_FALSE(manifest.SelfHostedServerEnabled);
         CHECK(manifest.Endpoints.empty());
         REQUIRE(manifest.Files.size() == 1);
-        CHECK(manifest.Files[0].ChunkHashes.empty());
+        CHECK(manifest.Files[0].SegmentHashes.empty());
     }
 
     SECTION("BackendDisablesFastUpdateWhenChunkSizeUnsupported")
@@ -2126,7 +2598,7 @@ TEST_CASE("ContentUpdater")
         CHECK_FALSE(manifest.SelfHostedServerEnabled);
         CHECK(manifest.Endpoints.empty());
         REQUIRE(manifest.Files.size() == 1);
-        CHECK(manifest.Files[0].ChunkHashes.empty());
+        CHECK(manifest.Files[0].SegmentHashes.empty());
     }
 
     SECTION("BackendDoesNotAdvertiseSelfHostedWithoutBindPort")
@@ -2157,7 +2629,7 @@ TEST_CASE("ContentUpdater")
         REQUIRE(manifest.Endpoints.size() == 1);
         CHECK(manifest.Endpoints[0].Port == advertised_port);
         REQUIRE(manifest.Files.size() == 1);
-        CHECK_FALSE(manifest.Files[0].ChunkHashes.empty());
+        CHECK_FALSE(manifest.Files[0].SegmentHashes.empty());
     }
 
     SECTION("BackendAndFastServerRejectOutOfRangeBindPort")
@@ -2258,7 +2730,7 @@ TEST_CASE("ContentUpdater")
         REQUIRE(manifest.Files.size() == 1);
         CHECK(manifest.Files[0].Size == payload.size());
         CHECK(manifest.Files[0].Hash == GetTestPackHash(pack_path));
-        REQUIRE(manifest.Files[0].ChunkHashes.size() == GetContentUpdateChunkCount(payload.size(), manifest.ChunkSize));
+        REQUIRE(manifest.Files[0].SegmentHashes.size() == GetContentUpdateChunkCount(payload.size(), manifest.SegmentSize));
 
         UpdaterFastServer fast_server {settings, backend};
         REQUIRE(fast_server.Start());
@@ -2287,12 +2759,12 @@ TEST_CASE("ContentUpdater")
         const uint64_t parallel_window_bytes = std::min(manifest.Files[0].Size, numeric_cast<uint64_t>(manifest.ChunkSize) * 2);
         const auto parallel_deadline = nanotime::now() + std::chrono::seconds {1};
 
-        while (fast_client.GetVerifiedBytes() < parallel_window_bytes && nanotime::now() < parallel_deadline) {
+        while (fast_client.GetReceivedBytes() < parallel_window_bytes && nanotime::now() < parallel_deadline) {
             fast_client.Process();
             std::this_thread::sleep_for(std::chrono::milliseconds {1});
         }
 
-        CHECK(fast_client.GetVerifiedBytes() >= parallel_window_bytes);
+        CHECK(fast_client.GetReceivedBytes() >= parallel_window_bytes);
 
         const auto deadline = nanotime::now() + std::chrono::seconds {5};
 

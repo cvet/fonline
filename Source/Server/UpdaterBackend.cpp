@@ -512,6 +512,16 @@ ContentUpdateArtifact::ContentUpdateArtifact(uint64_t generation, uint32_t file_
     FO_TRACE_ZONE(Core);
 }
 
+ContentUpdateSourceState::ContentUpdateSourceState(uint32_t file_id, Sha256Digest sha256, ContentUpdateSource source, uint32_t report_count, uint32_t failure_count) :
+    _fileId {file_id},
+    _sha256 {sha256},
+    _source {std::move(source)},
+    _reportCount {report_count},
+    _failureCount {failure_count}
+{
+    FO_TRACE_ZONE(Core);
+}
+
 ContentUpdateArtifactLease::ContentUpdateArtifactLease(uint64_t generation, uint32_t file_id, string name, UpdateFileTarget target, uint64_t size, uint64_t hash, Sha256Digest sha256, vector<string> binary_targets, shared_ptr<const vector<uint8_t>> memory_data, shared_ptr<const ContentUpdateFileStorage> disk_storage) :
     _generation {generation},
     _fileId {file_id},
@@ -710,6 +720,7 @@ void UpdaterBackend::LoadFromClientResources(const GlobalSettings& settings, str
 
     catalog->FastUpdateSessionId = MakeFastUpdateSessionId(settings);
     catalog->FastUpdateChunkSize = settings.Network.FastUpdateChunkSize > 0 && settings.Network.FastUpdateChunkSize <= numeric_cast<int32_t>(ContentUpdateMaxChunkPayloadSize) ? numeric_cast<uint32_t>(settings.Network.FastUpdateChunkSize) : 0;
+    catalog->FastUpdateSegmentSize = GetContentUpdateSegmentSize(catalog->FastUpdateChunkSize);
 
     if (!settings.ServerNetwork.UpdateFilesInMemory) {
         const uint64_t snapshot_id = (numeric_cast<uint64_t>(catalog->FastUpdateSessionId) << 32U) | (catalog->Generation & UINT64_C(0xFFFF'FFFF));
@@ -773,24 +784,19 @@ void UpdaterBackend::LoadFromClientResources(const GlobalSettings& settings, str
         }
 
         if (fast_update_enabled && catalog->FastUpdateChunkSize != 0) {
-            const uint32_t chunk_count = GetContentUpdateChunkCount(data.Size, catalog->FastUpdateChunkSize);
-            data.ChunkHashes.reserve(chunk_count);
+            const uint32_t segment_count = GetContentUpdateChunkCount(data.Size, catalog->FastUpdateSegmentSize);
+            data.SegmentHashes.reserve(segment_count);
 
-            vector<uint8_t> chunk_data;
+            vector<uint8_t> segment_data;
 
-            for (uint32_t chunk_index = 0; chunk_index < chunk_count; chunk_index++) {
-                const uint64_t chunk_offset = GetContentUpdateChunkOffset(catalog->FastUpdateChunkSize, chunk_index);
-                const uint32_t chunk_size = GetContentUpdateChunkSize(data.Size, catalog->FastUpdateChunkSize, chunk_index);
+            for (uint32_t segment_index = 0; segment_index < segment_count; segment_index++) {
+                segment_data.resize(GetContentUpdateChunkSize(data.Size, catalog->FastUpdateSegmentSize, segment_index));
 
-                chunk_data.resize(chunk_size);
-
-                const bool chunk_read = ReadUpdateFileData(data, chunk_offset, chunk_data);
-
-                if (!chunk_read) {
-                    throw UpdaterException("Can't read update file chunk for fast updater", disk_path);
+                if (!ReadUpdateFileData(data, GetContentUpdateChunkOffset(catalog->FastUpdateSegmentSize, segment_index), segment_data)) {
+                    throw UpdaterException("Can't read update file segment for fast updater", disk_path);
                 }
 
-                data.ChunkHashes.emplace_back(fs::hash_data(chunk_data));
+                data.SegmentHashes.emplace_back(fs::hash_data(segment_data));
             }
         }
 
@@ -893,7 +899,7 @@ void UpdaterBackend::VerifyClientResourcesMetadata(const GlobalSettings& setting
     logging::write("Client data packs match the server metadata version {}", client_metadata_version);
 }
 
-auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id) -> shared_ptr<const vector<uint8_t>>
+auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id, nptr<const vector<string>> allowed_providers) -> shared_ptr<const vector<uint8_t>>
 {
     FO_TRACE_ZONE(Core);
 
@@ -903,16 +909,12 @@ auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t
 
     {
         scoped_lock locker {_catalogLocker};
+        catalog = GetCurrentCatalogLocked(current_synchronized_time_ms);
 
-        if (!_catalog) {
+        if (!catalog) {
             return {};
         }
 
-        if (_catalog->NextSourceExpiry != 0 && _catalog->NextSourceExpiry <= current_synchronized_time_ms) {
-            PruneExpiredSourcesLocked(current_synchronized_time_ms);
-        }
-
-        catalog = _catalog;
         const auto desc_it = catalog->BinaryTargetUpdateFilesDesc.find(string(binary_target_name));
 
         if (desc_it != catalog->BinaryTargetUpdateFilesDesc.end()) {
@@ -938,6 +940,10 @@ auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t
     ContentUpdateManifest manifest = DeserializeContentUpdateManifest(*raw_descriptor);
 
     for (auto& file : manifest.Files) {
+        if (allowed_providers) {
+            std::erase_if(file.Sources, [&allowed_providers](const ContentUpdateSource& source) { return std::ranges::find(*allowed_providers, source.Provider) == allowed_providers->end(); });
+        }
+
         for (auto& source : file.Sources) {
             source.ReportToken = MakeSourceReportToken(feedback_session_id, *catalog, file.FileIndex, source);
         }
@@ -955,6 +961,75 @@ auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t
     SignContentUpdateManifestDescriptor(*personalized_descriptor, binary_target_name, catalog->ManifestReleaseSequence, *catalog->ManifestSigningKey, *personalized_signed_descriptor);
     shared_ptr<const vector<uint8_t>> immutable_descriptor = std::move(personalized_signed_descriptor);
     return immutable_descriptor;
+}
+
+auto UpdaterBackend::GetContentUpdateProviders(string_view binary_target_name, int64_t current_synchronized_time_ms) -> vector<string>
+{
+    FO_TRACE_ZONE(Core);
+
+    shared_ptr<const CatalogState> catalog;
+
+    {
+        scoped_lock locker {_catalogLocker};
+        catalog = GetCurrentCatalogLocked(current_synchronized_time_ms);
+    }
+
+    if (!catalog || !catalog->HasSources) {
+        return {};
+    }
+
+    const auto platform_it = catalog->BinaryTargetUpdateFiles.find(string(binary_target_name));
+    const auto platform_files = platform_it != catalog->BinaryTargetUpdateFiles.end() ? make_nptr(&platform_it->second) : nptr<const vector<UpdateFileInfo>> {};
+    set<string> providers;
+
+    for (const auto& info : GetDescriptorFiles(*catalog, platform_files)) {
+        for (const auto& source : *catalog->UpdateFileSources[info->FileIndex]) {
+            providers.emplace(source.Provider);
+        }
+    }
+
+    return {providers.begin(), providers.end()};
+}
+
+auto UpdaterBackend::GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) -> refcount_nptr<ContentUpdateSourceState>
+{
+    FO_TRACE_ZONE(Core);
+
+    scoped_lock locker {_catalogLocker};
+    const auto catalog = GetCurrentCatalogLocked(current_synchronized_time_ms);
+
+    if (!catalog || catalog->Generation != generation || file_id >= catalog->UpdateFileSources.size()) {
+        return nullptr;
+    }
+
+    const auto& sources = *catalog->UpdateFileSources[file_id];
+    const auto source_it = std::ranges::find_if(sources, [provider, source_key](const ContentUpdateSource& source) { return source.Provider == provider && source.SourceKey == source_key; });
+
+    if (source_it == sources.end()) {
+        return nullptr;
+    }
+
+    uint32_t report_count = 0;
+    uint32_t failure_count = 0;
+    const auto feedback_it = _sourceFeedback.find(SourceIdentity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey});
+
+    if (feedback_it != _sourceFeedback.end() && IsFeedbackWindowOpen(feedback_it->second, current_synchronized_time_ms, feedback_window_ms)) {
+        report_count = numeric_cast<uint32_t>(feedback_it->second.ReporterFailures.size());
+        failure_count = CountFailureReports(feedback_it->second);
+    }
+
+    return safe_alloc::make_refcounted<ContentUpdateSourceState>(file_id, catalog->UpdateFiles[file_id]->Sha256, *source_it, report_count, failure_count);
+}
+
+auto UpdaterBackend::GetCurrentCatalogLocked(int64_t current_synchronized_time_ms) -> shared_ptr<const CatalogState>
+{
+    FO_TRACE_ZONE(Core);
+
+    if (_catalog && _catalog->NextSourceExpiry != 0 && _catalog->NextSourceExpiry <= current_synchronized_time_ms) {
+        PruneExpiredSourcesLocked(current_synchronized_time_ms);
+    }
+
+    return _catalog;
 }
 
 auto UpdaterBackend::BeginContentUpdateFeedbackSession() -> uint64_t
@@ -1180,39 +1255,39 @@ auto UpdaterBackend::MakeSourceReportToken(uint64_t feedback_session_id, const C
     return token;
 }
 
-auto UpdaterBackend::ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackDecision
+auto UpdaterBackend::ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackOutcome
 {
     FO_TRACE_ZONE(Core);
 
     if (!policy.Enabled || policy.MinReports < 2 || policy.FailurePercent == 0 || policy.FailurePercent > 100 || policy.WindowMilliseconds <= 0 || feedback_session_id == 0 || IsContentUpdateSourceReportTokenEmpty(report_token) || current_synchronized_time_ms < 0 || !IsValidContentUpdateSourceResult(result)) {
-        return ContentUpdateSourceFeedbackDecision::Ignored;
+        return {};
     }
 
     scoped_lock locker {_catalogLocker};
 
     if (!_catalog || _catalog->Generation != generation || file_id >= _catalog->UpdateFileSources.size()) {
-        return ContentUpdateSourceFeedbackDecision::Ignored;
+        return {};
     }
 
     const auto& sources = *_catalog->UpdateFileSources[file_id];
     const auto source_it = std::ranges::find_if(sources, [this, feedback_session_id, file_id, &report_token](const ContentUpdateSource& source) { return MakeSourceReportToken(feedback_session_id, *_catalog, file_id, source) == report_token; });
 
     if (source_it == sources.end()) {
-        return ContentUpdateSourceFeedbackDecision::Ignored;
+        return {};
     }
 
     if (source_it->ExpiresAt != 0 && source_it->ExpiresAt <= current_synchronized_time_ms) {
-        return ContentUpdateSourceFeedbackDecision::Ignored;
+        return {};
     }
 
     const SourceIdentity source_identity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey};
 
     auto& feedback = _sourceFeedback[source_identity];
 
-    if (feedback.ReporterFailures.empty() || current_synchronized_time_ms < feedback.WindowStart || current_synchronized_time_ms - feedback.WindowStart >= policy.WindowMilliseconds) {
+    if (!IsFeedbackWindowOpen(feedback, current_synchronized_time_ms, policy.WindowMilliseconds)) {
         feedback.WindowStart = current_synchronized_time_ms;
         feedback.ReporterFailures.clear();
-        feedback.ThresholdLogged = false;
+        feedback.ThresholdReached = false;
     }
 
     const bool failure = IsContentUpdateSourceFailure(result);
@@ -1220,7 +1295,7 @@ auto UpdaterBackend::ReportContentUpdateSourceResult(uint64_t generation, uint32
 
     if (reporter_it == feedback.ReporterFailures.end()) {
         if (feedback.ReporterFailures.size() >= MaxContentUpdateSourceFeedbackReporters) {
-            return ContentUpdateSourceFeedbackDecision::Ignored;
+            return {};
         }
 
         feedback.ReporterFailures.emplace(reporter_id, failure);
@@ -1229,19 +1304,51 @@ auto UpdaterBackend::ReportContentUpdateSourceResult(uint64_t generation, uint32
         reporter_it->second = failure;
     }
 
-    const size_t total_reports = feedback.ReporterFailures.size();
-    const size_t failure_reports = numeric_cast<size_t>(std::ranges::count_if(feedback.ReporterFailures, [](const auto& entry) { return entry.second; }));
+    const uint32_t total_reports = numeric_cast<uint32_t>(feedback.ReporterFailures.size());
+    const uint32_t failure_reports = CountFailureReports(feedback);
+
+    ContentUpdateSourceFeedbackOutcome outcome {
+        .Decision = ContentUpdateSourceFeedbackDecision::Recorded,
+        .Generation = generation,
+        .FileId = file_id,
+        .Provider = source_identity.Provider,
+        .SourceKey = source_identity.SourceKey,
+        .FailureCount = failure_reports,
+        .ReportCount = total_reports,
+    };
 
     if (total_reports < policy.MinReports || numeric_cast<uint64_t>(failure_reports) * 100 < numeric_cast<uint64_t>(total_reports) * policy.FailurePercent) {
-        return ContentUpdateSourceFeedbackDecision::Recorded;
+        return outcome;
     }
 
-    if (!feedback.ThresholdLogged) {
-        feedback.ThresholdLogged = true;
+    if (!feedback.ThresholdReached) {
+        feedback.ThresholdReached = true;
+        outcome.Decision = ContentUpdateSourceFeedbackDecision::ThresholdReached;
         logging::write(logging::type::warning, "Content update source '{}'/'{}' file {} reached {}/{} distinct-client failures; reports are advisory and clients already fell back locally, so no provider-wide suppression was applied", source_identity.Provider, source_identity.SourceKey, source_identity.FileId, failure_reports, total_reports);
     }
 
-    return ContentUpdateSourceFeedbackDecision::Recorded;
+    return outcome;
+}
+
+auto UpdaterBackend::IsFeedbackWindowOpen(const SourceFeedbackState& feedback, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) noexcept -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    return !feedback.ReporterFailures.empty() && current_synchronized_time_ms >= feedback.WindowStart && current_synchronized_time_ms - feedback.WindowStart < feedback_window_ms;
+}
+
+auto UpdaterBackend::CountFailureReports(const SourceFeedbackState& feedback) -> uint32_t
+{
+    FO_TRACE_ZONE(Core);
+
+    return numeric_cast<uint32_t>(std::ranges::count_if(feedback.ReporterFailures, [](const auto& entry) { return entry.second; }));
+}
+
+auto UpdaterBackend::GetFeedbackWindowMilliseconds(const ServerSettings& settings) -> int64_t
+{
+    FO_TRACE_ZONE(Core);
+
+    return numeric_cast<int64_t>(std::clamp(settings.ServerNetwork.UpdateSourceFeedbackWindowSeconds, 1, 24 * 60 * 60)) * 1000;
 }
 
 auto UpdaterBackend::GetCatalogSnapshot() const noexcept -> shared_ptr<const CatalogState>
@@ -1262,6 +1369,7 @@ auto UpdaterBackend::BuildDescriptorSnapshot(const CatalogState& catalog, nptr<c
     manifest.SelfHostedServerEnabled = catalog.SelfHostedFastUpdateEnabled;
     manifest.SessionId = catalog.FastUpdateSessionId;
     manifest.ChunkSize = catalog.FastUpdateChunkSize;
+    manifest.SegmentSize = catalog.FastUpdateSegmentSize;
 
     if (catalog.FastUpdateEnabled) {
         manifest.Endpoints = catalog.FastUpdateEndpoints;
@@ -1283,30 +1391,43 @@ auto UpdaterBackend::BuildDescriptorSnapshot(const CatalogState& catalog, nptr<c
         }
 
         if (catalog.FastUpdateEnabled) {
-            file_info.ChunkHashes = data->ChunkHashes;
+            file_info.SegmentHashes = data->SegmentHashes;
         }
 
         manifest.Files.emplace_back(std::move(file_info));
     };
 
-    for (const auto& info : catalog.CommonUpdateFiles) {
-        const bool overridden {platform_files && std::ranges::any_of(*platform_files, [&info](const UpdateFileInfo& platform_info) { return platform_info.Target == info.Target && platform_info.ClientPath == info.ClientPath; })};
-
-        if (!overridden) {
-            add_file_info(info);
-        }
-    }
-
-    if (platform_files) {
-        for (const auto& info : *platform_files) {
-            add_file_info(info);
-        }
+    for (const auto& info : GetDescriptorFiles(catalog, platform_files)) {
+        add_file_info(*info);
     }
 
     auto desc = safe_alloc::make_shared<vector<uint8_t>>();
     SerializeContentUpdateManifest(manifest, *desc);
     shared_ptr<const vector<uint8_t>> immutable_desc = std::move(desc);
     return immutable_desc;
+}
+
+auto UpdaterBackend::GetDescriptorFiles(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) -> vector<ptr<const UpdateFileInfo>>
+{
+    FO_TRACE_ZONE(Core);
+
+    vector<ptr<const UpdateFileInfo>> files;
+
+    for (const auto& info : catalog.CommonUpdateFiles) {
+        const bool overridden {platform_files && std::ranges::any_of(*platform_files, [&info](const UpdateFileInfo& platform_info) { return platform_info.Target == info.Target && platform_info.ClientPath == info.ClientPath; })};
+
+        if (!overridden) {
+            files.emplace_back(&info);
+        }
+    }
+
+    if (platform_files) {
+        for (const auto& info : *platform_files) {
+            files.emplace_back(&info);
+        }
+    }
+
+    return files;
 }
 
 auto UpdaterBackend::BuildSignedDescriptorSnapshot(const CatalogState& catalog, const shared_ptr<const vector<uint8_t>>& descriptor, string_view binary_target_name) const -> shared_ptr<const vector<uint8_t>>
@@ -1460,7 +1581,7 @@ void UpdaterBackend::PruneExpiredSourcesLocked(int64_t current_synchronized_time
     }
 }
 
-void UpdaterBackend::ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings)
+auto UpdaterBackend::ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings) -> ContentUpdateSourceFeedbackOutcome
 {
     FO_TRACE_ZONE(Core);
 
@@ -1476,27 +1597,26 @@ void UpdaterBackend::ProcessContentUpdateSourceReport(ptr<Player> player, int64_
     if (!IsValidContentUpdateSourceResult(result)) {
         logging::write(logging::type::warning, "Invalid content update source result {} from client host '{}'", result, connection->GetHost());
         connection->HardDisconnect(DisconnectReason::UpdaterError);
-        return;
+        return {};
     }
 
     const uint64_t feedback_session_id = connection->GetContentUpdateFeedbackSessionId();
 
     if (!connection->ConsumeContentUpdateSourceReportToken(report_token)) {
-        return;
+        return {};
     }
 
     const int32_t min_reports = std::clamp(settings.ServerNetwork.UpdateSourceFeedbackMinReports, 2, 64);
     const int32_t failure_percent = std::clamp(settings.ServerNetwork.UpdateSourceFeedbackFailurePercent, 1, 100);
-    const int32_t window_seconds = std::clamp(settings.ServerNetwork.UpdateSourceFeedbackWindowSeconds, 1, 24 * 60 * 60);
     const ContentUpdateSourceFeedbackPolicy policy {
         .Enabled = settings.ServerNetwork.UpdateSourceFeedbackEnabled,
         .MinReports = numeric_cast<uint32_t>(min_reports),
         .FailurePercent = numeric_cast<uint32_t>(failure_percent),
-        .WindowMilliseconds = numeric_cast<int64_t>(window_seconds) * 1000,
+        .WindowMilliseconds = GetFeedbackWindowMilliseconds(settings),
     };
     const string_view reporter_host = connection->GetHost();
     const uint64_t reporter_id = hashing::detail::hash_bytes(reporter_host.data(), reporter_host.size());
-    (void)ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session_id, result, reporter_id, current_synchronized_time_ms, policy);
+    return ReportContentUpdateSourceResult(generation, file_id, report_token, feedback_session_id, result, reporter_id, current_synchronized_time_ms, policy);
 }
 
 void UpdaterBackend::ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size)
@@ -1594,10 +1714,6 @@ auto UpdaterBackend::ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_ind
 
     const auto& update_file = catalog->UpdateFiles[file_index];
 
-    if (chunk_index >= update_file->ChunkHashes.size()) {
-        return false;
-    }
-
     const uint32_t chunk_size = GetContentUpdateChunkSize(update_file->Size, catalog->FastUpdateChunkSize, chunk_index);
 
     if (chunk_size == 0) {
@@ -1611,7 +1727,7 @@ auto UpdaterBackend::ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_ind
         return false;
     }
 
-    chunk_hash = update_file->ChunkHashes[chunk_index];
+    chunk_hash = fs::hash_data(data);
     return true;
 }
 

@@ -171,11 +171,15 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
         _splashPic->PlayDefault();
     }
 
-    _sprMngr.BeginScene();
+    {
+        auto abort_scene_on_fail {scope_fail([this]() noexcept { _sprMngr.AbortScene(); })};
 
-    DrawSplash();
+        _sprMngr.BeginScene();
 
-    _sprMngr.EndScene();
+        DrawSplash();
+
+        _sprMngr.EndScene();
+    }
 
     // Load font
     _fontMngr.BindDefaultFont(true);
@@ -218,9 +222,6 @@ auto Updater::Process() -> bool
 
     InputEvent ev {};
 
-    ProcessExternalUpdate();
-    ProcessFastUpdate();
-
     while (_sprMngr.GetInput()->PollEvent(ev)) {
         if (ev.Type == InputEvent::EventType::KeyDownEvent) {
             if (ev.KeyDown.Code == KeyCode::Escape) {
@@ -248,7 +249,7 @@ auto Updater::Process() -> bool
                 cur_bytes = _externalUpdate->GetDownloadedBytes();
             }
             else if (&update_file == &_filesToUpdate.front() && _fastUpdateClient) {
-                cur_bytes = _fastUpdateClient->GetVerifiedBytes();
+                cur_bytes = _fastUpdateClient->GetReceivedBytes();
             }
             else if (&update_file == &_filesToUpdate.front() && _resourceRange != ResourceRange::None) {
                 total_bytes = update_file.PackHeader.IndexStoredSize;
@@ -299,32 +300,43 @@ auto Updater::Process() -> bool
 
     _effectMngr.UpdateEffects(_gameTime);
     _fontMngr.FrameUpdate();
-    _sprMngr.BeginScene();
 
-    DrawSplash();
+    {
+        auto abort_scene_on_fail {scope_fail([this]() noexcept { _sprMngr.AbortScene(); })};
 
-    if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
-        auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
+        _sprMngr.BeginScene();
 
-        if (_settings->Client.UpdaterInfoPos < 0) {
-            _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+        DrawSplash();
+
+        if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
+            auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
+
+            if (_settings->Client.UpdaterInfoPos < 0) {
+                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+            }
+            else if (_settings->Client.UpdaterInfoPos == 0) {
+                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height}, update_text, Color::TextWhite, text_format);
+            }
+            else {
+                _fontMngr.DrawText(irect32 {0, _sprMngr.GetScreenSize().height / 2, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+            }
         }
-        else if (_settings->Client.UpdaterInfoPos == 0) {
-            _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height}, update_text, Color::TextWhite, text_format);
-        }
-        else {
-            _fontMngr.DrawText(irect32 {0, _sprMngr.GetScreenSize().height / 2, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
-        }
+
+        _sprMngr.EndScene();
     }
 
-    _sprMngr.EndScene();
-
     try {
+        ProcessExternalUpdate();
+        ProcessFastUpdate();
+
         if (_stage == Stage::WaitingForDirectory && nanotime::now() >= _nextDirectoryAttempt) {
             TryStart();
         }
         else if (_stage == Stage::VerifyingResources) {
             ProcessResourceVerification();
+        }
+        else if (_reconnectPending) {
+            Reconnect();
         }
 
         _conn.Process();
@@ -428,6 +440,43 @@ void Updater::StartSynchronization()
 
     _conn.SetMetadataVersion(ReadLocalMetadataVersion());
     _conn.Connect();
+}
+
+void Updater::RequestReconnect()
+{
+    FO_TRACE_ZONE(Network);
+
+    FO_VERIFY_AND_THROW(_connectionLost && !_filesToUpdate.empty(), "Reconnect is requested without a lost connection or a pending file");
+
+    // Each connection must bring a file or rule out one more off-connection route, so a server that keeps dropping this
+    // client ends the run
+    if (_reconnectedWithoutProgress) {
+        logging::write(logging::type::warning, "Client updater: connection was lost again before any file was completed");
+        Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
+        return;
+    }
+
+    _reconnectPending = true;
+}
+
+void Updater::Reconnect()
+{
+    FO_TRACE_ZONE(Network);
+
+    logging::write("Client updater: reconnecting to continue with {} files", _filesToUpdate.size());
+
+    _reconnectPending = false;
+    _connectionLost = false;
+    _connectionIdle = false;
+    _reconnectedWithoutProgress = true;
+
+    // The new update list replaces the plan: completed files are skipped there and partial ones resume
+    _fileListReceived = false;
+    _hasMatchingEntries = false;
+    _filesToUpdate.clear();
+    _resourceTargets.clear();
+
+    StartSynchronization();
 }
 
 void Updater::PlanResourceVerification()
@@ -654,7 +703,7 @@ auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
         }
         catch (const std::exception&) {
             logging::write(logging::type::warning, "External updater transport '{}' failed to create for provider '{}' source '{}'", source.Transport, source.Provider, source.SourceKey);
-            _failedExternalProviders.emplace(source.Provider);
+            ExcludeExternalProvider(source.Provider);
             (void)fs::remove_file(candidate_path);
             continue;
         }
@@ -671,6 +720,7 @@ auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
         _externalCandidatePath = candidate_path;
         _activeExternalSourceIndex = source_index;
         _externalUpdate = std::move(download);
+        _connectionIdle = true;
         AddText(StrExternalUpdateStarted);
         logging::write("External updater started for '{}' from provider '{}' source '{}' using '{}'", update_file.Name, source.Provider, source.SourceKey, source.Transport);
         _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
@@ -689,7 +739,7 @@ void Updater::FallbackFromExternalUpdate(UpdateFile& update_file, ContentUpdateS
     const auto& source = _updateManifest.Files[update_file.ManifestIndex].Sources[*_activeExternalSourceIndex];
     logging::write(logging::type::warning, "External updater failed for '{}' from provider '{}' source '{}': {}", update_file.Name, source.Provider, source.SourceKey, reason);
     AddText(StrExternalUpdateFallback);
-    _failedExternalProviders.emplace(source.Provider);
+    ExcludeExternalProvider(source.Provider);
     ReportExternalSourceResult(update_file, source, result);
 
     _externalUpdate->Cancel();
@@ -705,7 +755,8 @@ void Updater::ReportExternalSourceResult(const UpdateFile& update_file, const Co
 {
     FO_TRACE_ZONE(Core);
 
-    if (_updateManifest.CatalogGeneration == 0 || IsContentUpdateSourceReportTokenEmpty(source.ReportToken)) {
+    // A report is bound to the session that issued its token, so nothing is kept for the next connection
+    if (_connectionLost || _updateManifest.CatalogGeneration == 0 || IsContentUpdateSourceReportTokenEmpty(source.ReportToken)) {
         return;
     }
 
@@ -742,8 +793,19 @@ void Updater::ProcessFastUpdate()
 
         const FinalizeResult finalize_result = FinalizeCurrentFile();
 
+        if (finalize_result == FinalizeResult::IntegrityMismatch) {
+            // Segment hashes find damage but do not stop a forger, so wrong content costs the mirror this file, not the update
+            logging::write(logging::type::warning, "Fast updater delivered wrong content for '{}', downloading it from the server", update_file.Name);
+            AddText(StrFastUpdateFallback);
+            (void)fs::remove_file(temp_path);
+            ExcludeFastUpdate(update_file);
+            update_file.RemaningSize = update_file.Size;
+            GetNextFile();
+            return;
+        }
+
         if (finalize_result != FinalizeResult::Succeeded) {
-            Abort(UpdaterResult::Failed, finalize_result == FinalizeResult::FileSystemFailure ? StrFilesystemError : StrUpdaterDescriptorError);
+            Abort(UpdaterResult::Failed, StrFilesystemError);
             return;
         }
 
@@ -786,10 +848,45 @@ void Updater::FallbackFromFastUpdate(UpdateFile& update_file, string_view reason
     }
 
     _fastUpdateClient.reset();
-    update_file.UseFastUpdate = false;
+    ExcludeFastUpdate(update_file);
     update_file.RemaningSize = update_file.Size - resumed_bytes;
+
+    if (_connectionLost) {
+        const bool prefix_kept = _tempFile.flush();
+        _tempFile.close();
+
+        if (!prefix_kept) {
+            Abort(UpdaterResult::Failed, StrFilesystemError);
+            return;
+        }
+
+        RequestReconnect();
+        return;
+    }
+
     RequestUpdateFile(update_file);
     _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
+}
+
+void Updater::ExcludeExternalProvider(string_view provider)
+{
+    FO_TRACE_ZONE(Core);
+
+    // A route is ruled out only once in a run, so counting it as progress keeps the number of reconnects bounded
+    if (_failedExternalProviders.emplace(provider).second) {
+        _reconnectedWithoutProgress = false;
+    }
+}
+
+void Updater::ExcludeFastUpdate(UpdateFile& update_file)
+{
+    FO_TRACE_ZONE(Core);
+
+    if (_failedFastUpdateFiles.emplace(update_file.Name).second) {
+        _reconnectedWithoutProgress = false;
+    }
+
+    update_file.UseFastUpdate = false;
 }
 
 void Updater::FinishResourcesUpdate()
@@ -1029,7 +1126,7 @@ void Updater::GetNextFile()
                         RecordVerifiedBase(final_path);
                     }
 
-                    _filesToUpdate.erase(_filesToUpdate.begin());
+                    CompleteCurrentFile();
                     GetNextFile();
                     return;
                 }
@@ -1061,15 +1158,21 @@ void Updater::GetNextFile()
             _fastUpdateClient.emplace(*_settings, _updateManifest, _updateManifest.Files[next_update_file.ManifestIndex], temp_path);
 
             if (!_fastUpdateClient->IsFailed()) {
+                _connectionIdle = true;
                 _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
                 return;
             }
 
             logging::write(logging::type::warning, "Fast updater failed to start for '{}': {}", next_update_file.Name, _fastUpdateClient->GetError());
             AddText(StrFastUpdateFallback);
-            next_update_file.UseFastUpdate = false;
+            ExcludeFastUpdate(next_update_file);
             _fastUpdateClient->Cleanup();
             _fastUpdateClient.reset();
+        }
+
+        if (_connectionLost) {
+            RequestReconnect();
+            return;
         }
 
         if (!next_update_file.IsClientBinary && next_update_file.TryPatch) {
@@ -1138,6 +1241,18 @@ void Updater::GetNextFile()
     _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
 }
 
+void Updater::CompleteCurrentFile()
+{
+    FO_TRACE_ZONE(Core);
+
+    FO_VERIFY_AND_THROW(!_filesToUpdate.empty(), "No update file to complete");
+
+    const auto& update_file = _filesToUpdate.front();
+    _completedFiles.insert_or_assign(update_file.Name, update_file.Sha256);
+    _reconnectedWithoutProgress = false;
+    _filesToUpdate.erase(_filesToUpdate.begin());
+}
+
 void Updater::RequestUpdateFile(const UpdateFile& update_file)
 {
     uint64_t start_offset {update_file.Size - update_file.RemaningSize};
@@ -1158,6 +1273,15 @@ auto Updater::IsLocalResourceCurrent(const UpdateFile& file) const -> bool
 
     const string resource_path {GetClientResourcePackPath(*_settings, strex(file.Name).erase_file_extension().str())};
     return VerifyResourcePackFile(resource_path, file.Hash);
+}
+
+auto Updater::IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    // A staged binary and a repaired pack still look outdated to the local checks, so a repeated plan asks this run
+    const auto it = _completedFiles.find(string(local_name));
+    return it != _completedFiles.end() && it->second == sha256;
 }
 
 void Updater::RequestResourceRange()
@@ -1254,7 +1378,7 @@ void Updater::AdvanceResourcePatch()
     RecordVerifiedPatch(strex(_filesToUpdate.front().Name).erase_file_extension().str());
 
     _resourceRange = ResourceRange::None;
-    _filesToUpdate.erase(_filesToUpdate.begin());
+    CompleteCurrentFile();
     GetNextFile();
 }
 
@@ -1325,10 +1449,42 @@ void Updater::Net_OnDisconnect()
 {
     FO_TRACE_ZONE(Network);
 
-    if (!_aborted && (!_fileListReceived || !_filesToUpdate.empty())) {
-        // A drop while the transfer was still in flight is the server going away, not this client failing
-        Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
+    if (_aborted || (_fileListReceived && _filesToUpdate.empty())) {
+        return;
     }
+
+    // An external source and the UDP mirror deliver without this connection, and the server closes one that carries no
+    // update bytes for its login timeout. Only the next step that needs the server has to connect again
+    if (_externalUpdate || _fastUpdateClient) {
+        logging::write("Client updater: connection was lost while '{}' is delivered without it, continuing", _filesToUpdate.front().Name);
+        _connectionLost = true;
+        return;
+    }
+
+    // Checking a delivered file takes seconds, and the server may close the idle connection meanwhile. The request sent
+    // after the check gets no answer then, and it has to be repeated over a new connection
+    if (_connectionIdle) {
+        logging::write("Client updater: connection was lost before the server answered for '{}'", _filesToUpdate.front().Name);
+        _connectionLost = true;
+        _resourceRange = ResourceRange::None;
+        _rangeData.clear();
+
+        if (_tempFile) {
+            bool prefix_kept {_tempFile.flush()};
+            _tempFile.close();
+
+            if (!prefix_kept) {
+                Abort(UpdaterResult::Failed, StrFilesystemError);
+                return;
+            }
+        }
+
+        RequestReconnect();
+        return;
+    }
+
+    // A drop while the transfer was still in flight is the server going away, not this client failing
+    Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
 }
 
 void Updater::Net_OnInitData()
@@ -1480,7 +1636,7 @@ void Updater::Net_OnInitData()
             logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
             is_client_binary = true;
 
-            if (IsDiskFileHashMatch(file_path, size, hash)) {
+            if (IsFileCompleted(local_name, file_info.Sha256) || IsDiskFileHashMatch(file_path, size, hash)) {
                 logging::write("Client updater: binary already matches {}", file_path);
                 continue;
             }
@@ -1495,6 +1651,11 @@ void Updater::Net_OnInitData()
             resource.Hash = hash;
             resource.PackHeader = pack_header;
             _resourceTargets.push_back(resource);
+
+            if (IsFileCompleted(local_name, file_info.Sha256)) {
+                continue;
+            }
+
             auto damage {_damagedPacks.find(strex(fname).erase_file_extension().str())};
 
             if (damage != _damagedPacks.end()) {
@@ -1526,7 +1687,7 @@ void Updater::Net_OnInitData()
         update_file.IsClientBinary = is_client_binary;
         update_file.TryPatch = try_patch;
         update_file.PackHeader = pack_header;
-        update_file.UseFastUpdate = _settings->Network.FastUpdateEnabled && _updateManifest.FastUpdateEnabled && !_updateManifest.Endpoints.empty() && _updateManifest.ChunkSize != 0 && _updateManifest.ChunkSize <= ContentUpdateMaxChunkPayloadSize && !file_info.ChunkHashes.empty();
+        update_file.UseFastUpdate = _settings->Network.FastUpdateEnabled && _updateManifest.FastUpdateEnabled && !_updateManifest.Endpoints.empty() && _updateManifest.ChunkSize != 0 && _updateManifest.ChunkSize <= ContentUpdateMaxChunkPayloadSize && !file_info.SegmentHashes.empty() && !_failedFastUpdateFiles.contains(local_name);
         _filesToUpdate.emplace_back(std::move(update_file));
     }
 
@@ -1577,6 +1738,7 @@ void Updater::Net_OnUpdateFileData()
     FO_TRACE_ZONE(Network);
 
     int32_t data_size_raw {_conn.InBuf->Read<int32_t>()};
+    _connectionIdle = false;
 
     if (data_size_raw < 0) {
         Abort(UpdaterResult::Failed, StrFilesystemError);
@@ -1690,7 +1852,7 @@ auto Updater::FinalizeCurrentFile() -> FinalizeResult
         RecordVerifiedBase(final_path);
     }
 
-    _filesToUpdate.erase(_filesToUpdate.begin());
+    CompleteCurrentFile();
     return FinalizeResult::Succeeded;
 }
 

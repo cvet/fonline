@@ -160,10 +160,13 @@ private:
     void Abort(UpdaterResult result, string_view text);
     void TryStart();
     void StartSynchronization();
+    void RequestReconnect();
+    void Reconnect();
     void PlanResourceVerification();
     void ProcessResourceVerification();
     void FinishPackVerification(const PackVerification& verification);
     void GetNextFile();
+    void CompleteCurrentFile();
     void FinishResourcesUpdate();
     void RebuildResourceIndex() const;
     auto ReadLocalMetadataVersion() const -> string;
@@ -175,11 +178,14 @@ private:
     void ReportExternalSourceResult(const UpdateFile& update_file, const ContentUpdateSource& source, ContentUpdateSourceResult result);
     void ProcessFastUpdate();
     void FallbackFromFastUpdate(UpdateFile& update_file, string_view reason);
+    void ExcludeExternalProvider(string_view provider);
+    void ExcludeFastUpdate(UpdateFile& update_file);
     void RequestUpdateFile(const UpdateFile& update_file);
     void RequestResourceRange();
     void FinishResourceRange();
     void AdvanceResourcePatch();
     auto IsLocalResourceCurrent(const UpdateFile& file) const -> bool;
+    [[nodiscard]] auto IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool;
     auto IsIdentityVerified(string_view path, const VerifiedFileIdentity& identity) const -> bool;
     void RecordVerifiedIdentity(string_view path, const VerifiedFileIdentity& identity);
     void RecordVerifiedBase(string_view base_path);
@@ -228,11 +234,16 @@ private:
     bool _hasMatchingEntries {};
     bool _restartPrompt {};
     bool _waitingNoticeShown {};
+    bool _connectionLost {};
+    bool _connectionIdle {}; // An off-connection transfer has started, and no update bytes came over the connection since
+    bool _reconnectPending {};
+    bool _reconnectedWithoutProgress {};
     vector<PackVerification> _verifications {};
     size_t _verificationIndex {};
     unordered_map<string, LocalDamage> _damagedPacks {};
     vector<UpdateFile> _filesToUpdate {};
     vector<UpdateFile> _resourceTargets {};
+    map<string, Sha256Digest> _completedFiles {};
     unique_nptr<ResourcePatchWriter> _patchWriter {};
     ResourceRange _resourceRange {ResourceRange::None};
     uint64_t _rangeOffset {};
@@ -259,6 +270,7 @@ private:
     string _externalCandidatePath {};
     set<string> _failedExternalProviders {};
     set<string> _failedExternalTransports {};
+    set<string> _failedFastUpdateFiles {};
     optional<UpdaterFastClient> _fastUpdateClient {};
     shared_ptr<Sprite> _splashPic {};
     size_t _bytesRealReceivedCheckpoint {};

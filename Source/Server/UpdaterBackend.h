@@ -28,6 +28,18 @@ enum class ContentUpdateSourceFeedbackDecision : uint8_t
 {
     Ignored,
     Recorded,
+    ThresholdReached, // Recorded, and the first report of its window that brought the source to the failure threshold
+};
+
+struct ContentUpdateSourceFeedbackOutcome
+{
+    ContentUpdateSourceFeedbackDecision Decision {};
+    uint64_t Generation {};
+    uint32_t FileId {};
+    string Provider {};
+    string SourceKey {};
+    uint32_t FailureCount {};
+    uint32_t ReportCount {};
 };
 
 class ContentUpdateFileStorage final
@@ -95,6 +107,47 @@ private:
     vector<string> _binaryTargets {};
 };
 
+// Immutable snapshot of one published external source and the client reports it received in the current feedback window
+///@ ExportRefType Server RefCounted Export = GetFileId, GetSha256, GetProvider, GetSourceKey, GetTransport, GetLocator, GetPriority, GetExpiresAt, GetReportCount, GetFailureCount
+class ContentUpdateSourceState final : public refcounted<ContentUpdateSourceState>
+{
+public:
+    ContentUpdateSourceState(uint32_t file_id, Sha256Digest sha256, ContentUpdateSource source, uint32_t report_count, uint32_t failure_count);
+    ContentUpdateSourceState(const ContentUpdateSourceState&) = delete;
+    ContentUpdateSourceState(ContentUpdateSourceState&&) noexcept = delete;
+    auto operator=(const ContentUpdateSourceState&) -> ContentUpdateSourceState& = delete;
+    auto operator=(ContentUpdateSourceState&&) noexcept -> ContentUpdateSourceState& = delete;
+    ~ContentUpdateSourceState() = default;
+
+    // File identifier within the catalog generation the snapshot was requested for
+    [[nodiscard]] auto GetFileId() const noexcept -> uint32_t { return _fileId; }
+    // Lowercase SHA-256 digest of the complete artifact the source serves
+    [[nodiscard]] auto GetSha256() const -> string { return Sha256DigestToHex(_sha256); }
+    // Provider that published the source
+    [[nodiscard]] auto GetProvider() const -> string { return _source.Provider; }
+    // Stable source key within the provider
+    [[nodiscard]] auto GetSourceKey() const -> string { return _source.SourceKey; }
+    // Client transport that downloads the source
+    [[nodiscard]] auto GetTransport() const -> string { return _source.Transport; }
+    // Transport-specific address of the artifact
+    [[nodiscard]] auto GetLocator() const -> string { return _source.Locator; }
+    // Selection priority; clients try higher values first
+    [[nodiscard]] auto GetPriority() const noexcept -> int32_t { return _source.Priority; }
+    // Synchronized time in milliseconds after which the source is no longer offered; zero never expires
+    [[nodiscard]] auto GetExpiresAt() const noexcept -> int64_t { return _source.ExpiresAt; }
+    // Distinct client hosts that reported a result in the current feedback window
+    [[nodiscard]] auto GetReportCount() const noexcept -> int32_t { return numeric_cast<int32_t>(_reportCount); }
+    // Distinct client hosts whose latest result in the current feedback window is a failure
+    [[nodiscard]] auto GetFailureCount() const noexcept -> int32_t { return numeric_cast<int32_t>(_failureCount); }
+
+private:
+    uint32_t _fileId {};
+    Sha256Digest _sha256 {};
+    ContentUpdateSource _source {};
+    uint32_t _reportCount {};
+    uint32_t _failureCount {};
+};
+
 class ContentUpdateArtifactLease final
 {
 public:
@@ -137,7 +190,10 @@ public:
     auto operator=(const UpdaterBackend&) -> UpdaterBackend& = delete;
     auto operator=(UpdaterBackend&&) -> UpdaterBackend& = delete;
 
-    [[nodiscard]] auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0) -> shared_ptr<const vector<uint8_t>>;
+    // A personalized descriptor offers only sources of the allowed providers when the list is given
+    [[nodiscard]] auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0, nptr<const vector<string>> allowed_providers = nullptr) -> shared_ptr<const vector<uint8_t>>;
+    // Distinct providers whose sources the descriptor of the target offers, in name order
+    [[nodiscard]] auto GetContentUpdateProviders(string_view binary_target_name, int64_t current_synchronized_time_ms) -> vector<string>;
     [[nodiscard]] auto BeginContentUpdateFeedbackSession() -> uint64_t;
     [[nodiscard]] auto GetFastUpdateSessionId() const noexcept -> uint32_t;
     [[nodiscard]] auto IsFastUpdateEnabled() const noexcept -> bool;
@@ -148,11 +204,15 @@ public:
     [[nodiscard]] auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
     [[nodiscard]] auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
     [[nodiscard]] auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
-    [[nodiscard]] auto ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackDecision;
+    // Null when the generation is stale or the source is not offered at the given time
+    [[nodiscard]] auto GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) -> refcount_nptr<ContentUpdateSourceState>;
+    [[nodiscard]] auto ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackOutcome;
+
+    [[nodiscard]] static auto GetFeedbackWindowMilliseconds(const ServerSettings& settings) -> int64_t;
 
     void LoadFromClientResources(const GlobalSettings& settings, string_view server_metadata_version);
     void ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size);
-    void ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings);
+    [[nodiscard]] auto ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings) -> ContentUpdateSourceFeedbackOutcome;
     [[nodiscard]] auto ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_index, vector<uint8_t>& data, uint64_t& chunk_hash) const -> bool;
 
 private:
@@ -169,7 +229,7 @@ private:
     {
         int64_t WindowStart {};
         map<uint64_t, bool> ReporterFailures {};
-        bool ThresholdLogged {};
+        bool ThresholdReached {};
     };
 
     struct UpdateFileData
@@ -180,7 +240,7 @@ private:
         uint64_t Hash {};
         Sha256Digest Sha256 {};
         ResourcePackHeader PackHeader {};
-        vector<uint64_t> ChunkHashes {};
+        vector<uint64_t> SegmentHashes {};
     };
 
     struct UpdateFileInfo
@@ -208,6 +268,7 @@ private:
         int64_t NextSourceExpiry {};
         uint32_t FastUpdateSessionId {};
         uint32_t FastUpdateChunkSize {};
+        uint32_t FastUpdateSegmentSize {};
         bool FastUpdateEnabled {};
         bool SelfHostedFastUpdateEnabled {};
         bool HasSources {};
@@ -224,8 +285,12 @@ private:
     void BuildCommonDescriptorSnapshot(CatalogState& catalog) const;
     void BuildBinaryTargetDescriptorSnapshot(CatalogState& catalog, string_view binary_target_name) const;
     void RecalculateNextSourceExpiry(CatalogState& catalog) const;
+    [[nodiscard]] auto GetCurrentCatalogLocked(int64_t current_synchronized_time_ms) -> shared_ptr<const CatalogState> FO_TSA_REQUIRES(_catalogLocker);
     void PruneExpiredSourcesLocked(int64_t current_synchronized_time_ms) FO_TSA_REQUIRES(_catalogLocker);
     [[nodiscard]] auto MakeSourceReportToken(uint64_t feedback_session_id, const CatalogState& catalog, uint32_t file_id, const ContentUpdateSource& source) const -> ContentUpdateSourceReportToken;
+    static auto GetDescriptorFiles(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) -> vector<ptr<const UpdateFileInfo>>;
+    static auto IsFeedbackWindowOpen(const SourceFeedbackState& feedback, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) noexcept -> bool;
+    static auto CountFailureReports(const SourceFeedbackState& feedback) -> uint32_t;
     static void VerifyClientResourcesMetadata(const GlobalSettings& settings, string_view server_metadata_version);
     mutable mutex _catalogLocker {};
     shared_ptr<const CatalogState> _catalog FO_TSA_GUARDED_BY(_catalogLocker) {};

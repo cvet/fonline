@@ -1338,6 +1338,17 @@ auto ServerEngine::ClearContentUpdateSources(uint64_t generation, string_view pr
     return _updaterBackend && _updaterBackend->ClearContentUpdateSources(generation, provider);
 }
 
+auto ServerEngine::GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key) -> refcount_nptr<ContentUpdateSourceState>
+{
+    FO_TRACE_ZONE(Core);
+
+    if (!_updaterBackend) {
+        return nullptr;
+    }
+
+    return _updaterBackend->GetContentUpdateSource(generation, file_id, provider, source_key, GetSynchronizedTime().milliseconds(), UpdaterBackend::GetFeedbackWindowMilliseconds(*Settings));
+}
+
 auto ServerEngine::IsConnectionAdmissionOpen() const -> bool
 {
     scoped_lock locker {_connectionAdmissionLocker};
@@ -2961,7 +2972,12 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
                 }
 
                 auto updater_backend = make_ptr(&*_updaterBackend);
-                updater_backend->ProcessContentUpdateSourceReport(not_logged_in_player, GetSynchronizedTime().milliseconds(), *Settings);
+                const auto outcome = updater_backend->ProcessContentUpdateSourceReport(not_logged_in_player, GetSynchronizedTime().milliseconds(), *Settings);
+
+                if (outcome.Decision == ContentUpdateSourceFeedbackDecision::ThresholdReached) {
+                    (void)OnContentUpdateSourceDegraded.Fire(outcome.Generation, outcome.FileId, outcome.Provider, outcome.SourceKey, numeric_cast<int32_t>(outcome.FailureCount), numeric_cast<int32_t>(outcome.ReportCount));
+                }
+
                 break;
             }
             case NetMessage::RemoteCall:
@@ -3709,13 +3725,25 @@ void ServerEngine::Process_Handshake(ptr<Player> player)
         return;
     }
 
+    // Script handlers and the log receive this name, so it has to be text like every other client string
+    if (requested_binary_target.size() > ContentUpdateMaxBinaryTargetLength || requested_binary_target.find('\0') != string::npos || !strvex(requested_binary_target).is_valid_utf8()) {
+        throw NetBufferException("Invalid binary target name in handshake", requested_binary_target.size());
+    }
+
     shared_ptr<const vector<uint8_t>> update_desc_owner {};
 
     if (_updaterBackend) {
         auto updater_backend {make_ptr(&*_updaterBackend)};
         const uint64_t feedback_session_id {updater_backend->BeginContentUpdateFeedbackSession()};
         connection->SetContentUpdateFeedbackSessionId(feedback_session_id);
-        update_desc_owner = updater_backend->GetUpdateDescriptor(requested_binary_target, GetSynchronizedTime().milliseconds(), feedback_session_id);
+        const int64_t current_time {GetSynchronizedTime().milliseconds()};
+        vector<string> providers {updater_backend->GetContentUpdateProviders(requested_binary_target, current_time)};
+
+        if (!providers.empty()) {
+            (void)OnContentUpdateSourceSelect.Fire(player, requested_binary_target, providers);
+        }
+
+        update_desc_owner = updater_backend->GetUpdateDescriptor(requested_binary_target, current_time, feedback_session_id, &providers);
     }
 
     const_span<uint8_t> update_desc = update_desc_owner ? const_span<uint8_t> {*update_desc_owner} : const_span<uint8_t> {};

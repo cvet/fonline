@@ -52,7 +52,7 @@ FO_BEGIN_NAMESPACE
 
 static constexpr size_t MinManifestEndpointSize = sizeof(uint16_t) + 1 + sizeof(uint16_t) + sizeof(int32_t);
 static constexpr size_t MinManifestFileSize = sizeof(uint32_t) + sizeof(uint16_t) + 1 + sizeof(uint64_t) + sizeof(uint64_t) + Sha256DigestSize + sizeof(UpdateFileTarget) + sizeof(uint64_t) * 7 + sizeof(uint32_t) * 2 + sizeof(uint16_t) * 2 + sizeof(uint32_t) + sizeof(uint32_t);
-static constexpr size_t MinManifestChunkHashSize = sizeof(uint64_t);
+static constexpr size_t MinManifestSegmentHashSize = sizeof(uint64_t);
 static constexpr size_t MinManifestSourceSize = (sizeof(uint16_t) + 1) * 4 + sizeof(int32_t) + sizeof(int64_t) + ContentUpdateSourceReportTokenSize;
 
 static void WriteDatagramHeader(data_writer& writer, ContentUpdateDatagramType type)
@@ -252,16 +252,32 @@ static auto ContentUpdateSourceLess(const ContentUpdateSource& left, const Conte
     return left.ExpiresAt < right.ExpiresAt;
 }
 
-static void CheckManifestFileChunks(const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file)
+static void CheckManifestTransferLayout(const ContentUpdateManifest& manifest)
 {
     FO_TRACE_ZONE(Core);
 
-    CheckManifestCollectionSize(file.ChunkHashes.size(), ContentUpdateMaxChunkHashCount, "chunk hashes");
+    if (!manifest.FastUpdateEnabled) {
+        return;
+    }
 
-    const uint32_t expected_count = manifest.FastUpdateEnabled ? GetContentUpdateChunkCount(file.Size, manifest.ChunkSize) : 0;
+    if (manifest.ChunkSize == 0 || manifest.ChunkSize > ContentUpdateMaxChunkPayloadSize) {
+        throw ContentUpdaterException("Invalid content update manifest chunk size", manifest.ChunkSize);
+    }
+    if (manifest.SegmentSize == 0 || manifest.SegmentSize > ContentUpdateMaxSegmentSize || manifest.SegmentSize % manifest.ChunkSize != 0) {
+        throw ContentUpdaterException("Invalid content update manifest segment size", manifest.SegmentSize, manifest.ChunkSize);
+    }
+}
 
-    if (numeric_cast<size_t>(expected_count) != file.ChunkHashes.size()) {
-        throw ContentUpdaterException("Invalid content update manifest chunk hashes", file.Name);
+static void CheckManifestFileSegments(const ContentUpdateManifest& manifest, const ContentUpdateFileInfo& file)
+{
+    FO_TRACE_ZONE(Core);
+
+    CheckManifestCollectionSize(file.SegmentHashes.size(), ContentUpdateMaxSegmentHashCount, "segment hashes");
+
+    const uint32_t expected_count = manifest.FastUpdateEnabled ? GetContentUpdateChunkCount(file.Size, manifest.SegmentSize) : 0;
+
+    if (numeric_cast<size_t>(expected_count) != file.SegmentHashes.size()) {
+        throw ContentUpdaterException("Invalid content update manifest segment hashes", file.Name);
     }
 }
 
@@ -351,10 +367,7 @@ void SerializeContentUpdateManifest(const ContentUpdateManifest& manifest, vecto
 {
     FO_TRACE_ZONE(Core);
 
-    if (manifest.FastUpdateEnabled && (manifest.ChunkSize == 0 || manifest.ChunkSize > ContentUpdateMaxChunkPayloadSize)) {
-        throw ContentUpdaterException("Invalid content update manifest chunk size", manifest.ChunkSize);
-    }
-
+    CheckManifestTransferLayout(manifest);
     CheckManifestCollectionSize(manifest.Endpoints.size(), ContentUpdateMaxEndpointCount, "endpoints");
     CheckManifestCollectionSize(manifest.Files.size(), ContentUpdateMaxFileCount, "files");
 
@@ -368,6 +381,7 @@ void SerializeContentUpdateManifest(const ContentUpdateManifest& manifest, vecto
     writer.write<uint8_t>(manifest.SelfHostedServerEnabled ? uint8_t {1} : uint8_t {0});
     writer.write<uint32_t>(manifest.SessionId);
     writer.write<uint32_t>(manifest.ChunkSize);
+    writer.write<uint32_t>(manifest.SegmentSize);
     writer.write<uint32_t>(numeric_cast<uint32_t>(manifest.Endpoints.size()));
 
     for (const auto& endpoint : manifest.Endpoints) {
@@ -389,7 +403,7 @@ void SerializeContentUpdateManifest(const ContentUpdateManifest& manifest, vecto
 
         CheckManifestFileName(file.Name);
         CheckManifestFileTarget(file.Target);
-        CheckManifestFileChunks(manifest, file);
+        CheckManifestFileSegments(manifest, file);
 
         auto sources = file.Sources;
         CanonicalizeContentUpdateSources(sources);
@@ -411,10 +425,10 @@ void SerializeContentUpdateManifest(const ContentUpdateManifest& manifest, vecto
         writer.write<uint32_t>(file.PackHeader.EntryCount);
         writer.write<uint16_t>(file.PackHeader.VersionMajor);
         writer.write<uint16_t>(file.PackHeader.VersionMinor);
-        writer.write<uint32_t>(numeric_cast<uint32_t>(file.ChunkHashes.size()));
+        writer.write<uint32_t>(numeric_cast<uint32_t>(file.SegmentHashes.size()));
 
-        for (const uint64_t chunk_hash : file.ChunkHashes) {
-            writer.write<uint64_t>(chunk_hash);
+        for (const uint64_t segment_hash : file.SegmentHashes) {
+            writer.write<uint64_t>(segment_hash);
         }
 
         writer.write<uint32_t>(numeric_cast<uint32_t>(sources.size()));
@@ -461,10 +475,8 @@ auto DeserializeContentUpdateManifest(const_span<uint8_t> data) -> ContentUpdate
         manifest.SelfHostedServerEnabled = ReadManifestBool(reader, "self-hosted server enabled");
         manifest.SessionId = reader.read<uint32_t>();
         manifest.ChunkSize = reader.read<uint32_t>();
-
-        if (manifest.FastUpdateEnabled && (manifest.ChunkSize == 0 || manifest.ChunkSize > ContentUpdateMaxChunkPayloadSize)) {
-            throw ContentUpdaterException("Invalid content update manifest chunk size", manifest.ChunkSize);
-        }
+        manifest.SegmentSize = reader.read<uint32_t>();
+        CheckManifestTransferLayout(manifest);
 
         const uint32_t endpoints_count = reader.read<uint32_t>();
         CheckManifestCount(endpoints_count, ContentUpdateMaxEndpointCount, MinManifestEndpointSize, "endpoints", reader.get_unread_size());
@@ -513,15 +525,15 @@ auto DeserializeContentUpdateManifest(const_span<uint8_t> data) -> ContentUpdate
             file.PackHeader.VersionMajor = reader.read<uint16_t>();
             file.PackHeader.VersionMinor = reader.read<uint16_t>();
 
-            const uint32_t chunks_count = reader.read<uint32_t>();
-            CheckManifestCount(chunks_count, ContentUpdateMaxChunkHashCount, MinManifestChunkHashSize, "chunk hashes", reader.get_unread_size());
-            file.ChunkHashes.reserve(chunks_count);
+            const uint32_t segments_count = reader.read<uint32_t>();
+            CheckManifestCount(segments_count, ContentUpdateMaxSegmentHashCount, MinManifestSegmentHashSize, "segment hashes", reader.get_unread_size());
+            file.SegmentHashes.reserve(segments_count);
 
-            for (uint32_t chunk_index = 0; chunk_index < chunks_count; chunk_index++) {
-                file.ChunkHashes.emplace_back(reader.read<uint64_t>());
+            for (uint32_t segment_index = 0; segment_index < segments_count; segment_index++) {
+                file.SegmentHashes.emplace_back(reader.read<uint64_t>());
             }
 
-            CheckManifestFileChunks(manifest, file);
+            CheckManifestFileSegments(manifest, file);
 
             const uint32_t sources_count = reader.read<uint32_t>();
             CheckManifestCount(sources_count, ContentUpdateMaxSourcesPerFile, MinManifestSourceSize, "sources", reader.get_unread_size());
@@ -1198,6 +1210,17 @@ auto TryReadContentUpdateChunkData(const_span<uint8_t> data, ContentUpdateChunkD
         payload = {};
         return false;
     }
+}
+
+auto GetContentUpdateSegmentSize(uint32_t chunk_size) noexcept -> uint32_t
+{
+    FO_TRACE_ZONE(Core);
+
+    if (chunk_size == 0) {
+        return 0;
+    }
+
+    return std::max(ContentUpdatePreferredSegmentSize / chunk_size, uint32_t {1}) * chunk_size;
 }
 
 auto GetContentUpdateChunkCount(uint64_t file_size, uint32_t chunk_size) noexcept -> uint32_t

@@ -11569,6 +11569,62 @@
         "/symbols/@id=setting.server.ServerNetwork.UpdateSourceFeedbackWindowSeconds/description": {
           "source_sha256": "25ac91e1b1cff029328707e9059054d050fc9196bb3d548471625821735c580a",
           "translation": "Окно агрегации клиентских отчётов об источниках в секундах"
+        },
+        "/symbols/@id=script.event.server.Game.OnContentUpdateSourceDegraded/description": {
+          "source_sha256": "602629c3bfea83d9fa1aab0f562ddaceb16e989a2b95caf9229d75cefd7f467c",
+          "translation": "Выполняется один раз за окно обратной связи, когда отчёты клиентов доводят внешний источник обновления до порога отказа; отчёты — только подсказка, и источник остаётся опубликованным, пока его не уберёт скрипт"
+        },
+        "/symbols/@id=script.event.server.Game.OnContentUpdateSourceSelect/description": {
+          "source_sha256": "10cd9e09239c410e02cc8a57e5b0b9882fac9444cdad3043f91b61e366c0a05b",
+          "translation": "Выполняется при рукопожатии клиента, список обновления которого содержит внешние источники; обработчики могут убирать имена из `providers`, а прямая раздача остаётся всегда"
+        },
+        "/symbols/@id=script.method.server.Game.GetContentUpdateSource/description": {
+          "source_sha256": "1a99ff63c871709908c5f739ebd5dc1289b7979a7d598c2d98511bf3ec6c4a2c",
+          "translation": "Возвращает внешний источник, который сервер предлагает сейчас, вместе с полученными от клиентов отчётами, или null, если поколение устарело либо источник отсутствует или истёк"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetExpiresAt/description": {
+          "source_sha256": "1300944d8fb55250b7a164a38fd4ba415ed51dfe36af93e44d1e5ccc85f8992e",
+          "translation": "Синхронизированное время в миллисекундах, после которого источник больше не предлагается; ноль означает бессрочный источник"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetFailureCount/description": {
+          "source_sha256": "f7c55bb6d605010b204eac80622539686c62abf141cef5d1655791465c5b59c8",
+          "translation": "Число разных клиентских хостов, последний результат которых в текущем окне обратной связи — отказ"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetFileId/description": {
+          "source_sha256": "b3ddbd23740b66ee88a80b0e436c3c84019c9d6e585a44e8d4664f0121e2f013",
+          "translation": "Идентификатор файла в поколении каталога, для которого запрошен снимок"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetLocator/description": {
+          "source_sha256": "b419df11cba368b4bf121063923ec900605fa6cdade999dff382467d3344ead4",
+          "translation": "Адрес артефакта, понятный транспорту источника"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetPriority/description": {
+          "source_sha256": "3cd9b1ff896d0c9bcea0628de996845ee12d878e2b5f6ef598815e023a52e4b5",
+          "translation": "Приоритет выбора; клиенты сначала пробуют большие значения"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetProvider/description": {
+          "source_sha256": "4c38355303b0842c74ac81ef78351d8358c35fc2052e01e76a236125f3720a58",
+          "translation": "Провайдер, опубликовавший источник"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetReportCount/description": {
+          "source_sha256": "4c34e47bb9a11cba6a301bd33a8769b4bde4b957968b0f680a9cb55911f56180",
+          "translation": "Число разных клиентских хостов, сообщивших результат в текущем окне обратной связи"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetSha256/description": {
+          "source_sha256": "9fda5ce3b06a78a125ba14f00e13c4bb1dc9668adecbdb117365ada4a1efcdf2",
+          "translation": "SHA-256 полного артефакта, который отдаёт источник, в нижнем регистре"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetSourceKey/description": {
+          "source_sha256": "e1f690e7bea3b5b1762d6e2a28c16a8396fdacb7a6e7c20f1fbc969bc1d7be3e",
+          "translation": "Постоянный ключ источника у провайдера"
+        },
+        "/symbols/@id=script.ref-method.server.ContentUpdateSourceState.GetTransport/description": {
+          "source_sha256": "0aa6b4e8bdcbc91846d58faaf59951c63c526c1799bb6ae270d1770956e1c909",
+          "translation": "Клиентский транспорт, загружающий источник"
+        },
+        "/symbols/@id=script.ref-type.server.ContentUpdateSourceState/description": {
+          "source_sha256": "d5a8d5d3a6b2e1cca07121c1f34ecb4d6c4ff91ae78a55496bbf90120a800b0a",
+          "translation": "Неизменяемый снимок опубликованного внешнего источника и отчётов клиентов о нём в текущем окне обратной связи"
         }
       }
     },

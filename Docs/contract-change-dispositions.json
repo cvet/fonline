@@ -22740,6 +22740,54 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.242-dev, Removed and Migration.",
       "compatibility": "The setting name enters the generated compatibility version, so clients, servers and resources must come from one build; the refusal is a temporary FO_TEMPORARY_COMPAT RetiredModelDirectDraw check until 2027-03-31, after which an unknown key is an ordinary custom setting.",
       "owner": "runtime-rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.58365040d68bf925",
+      "baseline_contract_sha256": "0f6e223d468c71b32d582415167be539beb7d52b8cfb19761ad4a9151e2c70e3",
+      "current_contract_sha256": "3622751d22b55cbf50c99d79f25c93c00005067569d5e90e2a95a4726b462f4e",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows by the server API that lets scripts steer external update sources: two Game events, Game.GetContentUpdateSource and the ContentUpdateSourceState snapshot type.",
+      "migration": "Regenerate the script bindings and rebuild every role. Projects that do not handle the new events keep their behaviour.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Additive for scripts; no save, network or baked-content conversion is required.",
+      "owner": "Engine updater and native API maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.50df3a9985036839",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "3622751d22b55cbf50c99d79f25c93c00005067569d5e90e2a95a4726b462f4e",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows by the server API that lets scripts steer external update sources: two Game events, Game.GetContentUpdateSource and the ContentUpdateSourceState snapshot type.",
+      "migration": "Regenerate the script bindings and rebuild every role. Projects that do not handle the new events keep their behaviour.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Additive for scripts; no save, network or baked-content conversion is required.",
+      "owner": "Engine updater and native API maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.parser-contract.6ba79d10c6eb65ce",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "3622751d22b55cbf50c99d79f25c93c00005067569d5e90e2a95a4726b462f4e",
+      "classification": "breaking",
+      "rationale": "The parser contract adds SetupContentUpdateTransportsHook on top of the master hook set, so embedding projects can register external updater transports without changing engine policy.",
+      "migration": "Projects without custom transports keep the generated stub. A project that owns transports declares the hook as documented in Docs/en/reference/native-extension/hooks.md and rebuilds the client role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source-compatible for projects that do not implement the hook; the generated native glue must be rebuilt with the Engine revision.",
+      "owner": "Engine updater and native API maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.1f3cbdb15f8f1ab9",
+      "baseline_contract_sha256": "4ac51f314e4ce54946e782a076c8351e080c94d5b97b12b7f8a26a78e3a75aee",
+      "current_contract_sha256": "3622751d22b55cbf50c99d79f25c93c00005067569d5e90e2a95a4726b462f4e",
+      "classification": "breaking",
+      "rationale": "Master advanced the marker to 0.0.100 for the attached-critter message, and the branch keeps its own updater protocol and manifest formats on top of it, so the merged revision takes 0.0.101 and matches neither parent.",
+      "migration": "Deploy server and client binaries with metadata and resources from one bake. Updater protocol 6 and manifest format 5 must match on both sides; no persisted entity-data conversion is needed.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "MigrationRule Version 0.0.101 deliberately prevents interoperating with 0.0.99 updater-branch and 0.0.100 master builds. Rebuild and deploy all native roles, generated metadata, managed scripts and baked resources as one set.",
+      "owner": "Engine updater and compatibility maintainers"
     }
   ]
 }

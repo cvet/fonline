@@ -58,8 +58,8 @@ public:
     [[nodiscard]] auto IsFinished() const noexcept -> bool { return _finished; }
     [[nodiscard]] auto IsFailed() const noexcept -> bool { return _failed; }
     [[nodiscard]] auto GetError() const noexcept -> string_view { return _error; }
-    [[nodiscard]] auto GetVerifiedBytes() const noexcept -> uint64_t { return _verifiedBytes; }
-    [[nodiscard]] auto GetContiguousChunkCount() const noexcept -> uint32_t { return _writtenChunkCount; }
+    [[nodiscard]] auto GetReceivedBytes() const noexcept -> uint64_t { return _receivedBytes; }
+    [[nodiscard]] auto GetWrittenSegmentCount() const noexcept -> uint32_t { return _writtenSegmentCount; }
     [[nodiscard]] auto WriteContiguousData(fs::disk_write_file& temp_file, uint64_t& written_bytes) -> bool;
     [[nodiscard]] auto AssembleFile(string_view temp_file_path) -> bool;
 
@@ -67,11 +67,26 @@ private:
     struct ChunkState
     {
         uint32_t Size {};
-        uint64_t Hash {};
         bool Complete {};
         bool Requested {};
+        bool Challenged {}; // The current attempt already used its free cookie challenge
         int32_t AttemptCount {};
+        int32_t FirstAttempt {}; // Attempts before it belong to a rejected copy of the segment
         nanotime RequestTime {};
+    };
+
+    // One segment gathered in memory: it reaches the disk only after its hash matched
+    struct SegmentBuffer
+    {
+        vector<uint8_t> Data {};
+        uint32_t RemainingChunks {};
+        bool Verified {};
+    };
+
+    struct EndpointState
+    {
+        ContentUpdateEndpoint Endpoint {};
+        string Address {}; // Resolved once, so every reply can be compared with the address that was asked
     };
 
     struct SocketState
@@ -90,10 +105,17 @@ private:
     void ProcessReceives();
     void ProcessSends();
     void TryFinalize();
+    void FailAttempt(ChunkState& chunk, string_view error);
     void AcceptChunk(uint32_t chunk_index, const_span<uint8_t> payload);
+    void FinishSegment(uint32_t segment_index);
+    void RetrySegment(uint32_t segment_index);
+    void WriteVerifiedSegments();
 
-    [[nodiscard]] auto ReadVerifiedChunk(const fs::disk_read_file& file, uint32_t chunk_index, vector<uint8_t>& data) const -> bool;
+    [[nodiscard]] auto ReadVerifiedSegment(const fs::disk_read_file& file, uint32_t segment_index, vector<uint8_t>& data) const -> bool;
+    [[nodiscard]] auto GetSegmentFirstChunk(uint32_t segment_index) const noexcept -> uint32_t;
+    [[nodiscard]] auto GetSegmentChunkEnd(uint32_t segment_index) const noexcept -> uint32_t;
     [[nodiscard]] auto FindNextChunkToRequest() const noexcept -> int32_t;
+    [[nodiscard]] auto IsExpectedReply(const ChunkState& chunk, string_view remote_host, uint16_t remote_port) const -> bool;
     [[nodiscard]] auto GetChunkEndpointIndex(const ChunkState& chunk) const -> int32_t;
     [[nodiscard]] auto GetMaxAttempts() const -> int32_t;
 
@@ -104,15 +126,18 @@ private:
     uint64_t _fileHash {};
     UpdateFileTarget _fileTarget {UpdateFileTarget::ClientResources};
     uint32_t _chunkSize {};
+    uint32_t _segmentSize {};
+    uint32_t _chunksPerSegment {};
     string _partialPath;
     fs::disk_write_file _partialFile {};
-    uint32_t _writtenChunkCount {};
-    map<uint32_t, vector<uint8_t>> _chunksAhead {};
-    vector<ContentUpdateEndpoint> _endpoints {};
+    uint32_t _writtenSegmentCount {};
+    vector<uint64_t> _segmentHashes {};
+    map<uint32_t, SegmentBuffer> _segmentBuffers {};
+    vector<EndpointState> _endpoints {};
     vector<ChunkState> _chunks {};
     vector<SocketState> _sockets {};
     vector<uint8_t> _receiveBuf {};
-    uint64_t _verifiedBytes {};
+    uint64_t _receivedBytes {};
     bool _finished {};
     bool _failed {};
     string _error;

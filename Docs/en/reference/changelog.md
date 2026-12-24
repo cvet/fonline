@@ -17,10 +17,12 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Added
 
 - Add signed content-update manifests, external artifact sources and their server script API, an extensible transport hook, UDP fast downloads, SHA-256 integrity checks with resumable transfers, and incremental `.fores` resource patches. See the [client updater](../explanation/runtime/client-updater.md) contract.
+- Server scripts can steer external update sources: `Game.OnContentUpdateSourceDegraded` reports a source that clients failed to use, `Game.GetContentUpdateSource` returns its state and feedback counters, and `Game.OnContentUpdateSourceSelect` narrows the providers offered to one connecting player. Direct server delivery stays available in every case.
+- A client that loses the server connection while it downloads from a mirror or over UDP keeps the transfer, reconnects and finishes the update. An error right after such a transfer ends the update as failed instead of closing the client.
 
 ### Migration
 
-- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 5, and `MigrationRule Version 0 0 101` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 101` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
 
 ## 2026.1.246-dev - 2026-12-22
 
