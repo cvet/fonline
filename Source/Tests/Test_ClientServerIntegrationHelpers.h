@@ -929,6 +929,124 @@ namespace ClientServerIntegrationClient
         return bake_dir;
     }
 
+    // An install and the server's published packs that differ by one incompressible pack, so the link and not the
+    // compressor decides how long its transfer takes
+    class UpdaterTransferFixture final
+    {
+    public:
+        UpdaterTransferFixture(size_t payload_size, uint64_t seed)
+        {
+            REQUIRE(fs::create_directories(_published));
+            REQUIRE(fs::create_directories(_writable));
+
+            vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({})};
+
+            for (const string& directory : {_install, _published}) {
+                ResourcePackWriter writer {strex(directory).combine_path("TestMetadata.fores").str()};
+                writer.AddFile("Metadata.fometa-client", metadata);
+                writer.Finish();
+            }
+
+            vector<uint8_t> payload {vector<uint8_t>(payload_size)};
+            random_generator generator {seed};
+
+            for (uint8_t& value : payload) {
+                value = numeric_cast<uint8_t>(generator.next_between(0, 255));
+            }
+
+            string published_pack {strex(_published).combine_path("Art.fores").str()};
+            ResourcePackWriter writer {published_pack, {0, 100}};
+            writer.AddFile("Payload.bin", payload);
+            writer.Finish();
+
+            auto published_bytes {fs::read_file(published_pack)};
+            REQUIRE(published_bytes);
+            _publishedBytes = std::move(*published_bytes);
+        }
+        UpdaterTransferFixture(const UpdaterTransferFixture&) = delete;
+        UpdaterTransferFixture(UpdaterTransferFixture&&) noexcept = delete;
+        auto operator=(const UpdaterTransferFixture&) = delete;
+        auto operator=(UpdaterTransferFixture&&) noexcept = delete;
+        ~UpdaterTransferFixture()
+        {
+            (void)fs::remove_dir_tree(_install);
+            (void)fs::remove_dir_tree(_publishedRoot);
+            (void)fs::remove_dir_tree(_writable);
+        }
+
+        [[nodiscard]] auto GetPublishedBytes() const -> const string& { return _publishedBytes; }
+        [[nodiscard]] auto GetTempPackPath() const -> string { return strex(_writable).combine_path("Resources").combine_path("~Art.fores").str(); }
+        [[nodiscard]] auto GetFinalPackPath() const -> string { return strex(_writable).combine_path("Resources").combine_path("Art.fores").str(); }
+
+        auto MakeServerSettings(uint16_t port) const -> GlobalSettings
+        {
+            GlobalSettings settings {MakeServerTestSettings(port)};
+            BakerTests::OverrideSetting(settings.Common.Packaged, true);
+            BakerTests::OverrideSetting(settings.Common.ResourcesPath, _publishedRoot);
+            auto pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+            settings.ApplyConfigFile(pack_config, "");
+            BakerTests::OverrideSetting(settings.Common.PlatformBinariesPath, strex(_published).combine_path("NoBinaries").str());
+            BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+            BakerTests::OverrideSetting(settings.ServerNetwork.DisableNetworking, false);
+            BakerTests::OverrideSetting(settings.ServerNetwork.EnableUdp, true);
+            return settings;
+        }
+
+        auto MakeClientSettings(uint16_t port) const -> GlobalSettings
+        {
+            GlobalSettings settings {MakeClientTestSettings(port)};
+            BakerTests::OverrideSetting(settings.Common.Packaged, true);
+            BakerTests::OverrideSetting(settings.Common.ResourcesPath, _install);
+            BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+            BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, 0);
+            BakerTests::OverrideSetting(settings.ClientNetwork.UseUdp, true);
+            auto pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+            settings.ApplyConfigFile(pack_config, "");
+            settings.ApplyWritableRoot(_writable);
+            FileSystem metadata_source {};
+            AddClientPackSource(metadata_source, settings, METADATA_PACK_NAME, true);
+            REQUIRE_FALSE(ReadResourceConfig(metadata_source, false));
+            return settings;
+        }
+
+    private:
+        string _install {PrepareClientUpdaterBakeOutput()};
+        string _publishedRoot {MakeTempClientUpdaterBakeDir("published")};
+        string _published {strex(_publishedRoot).combine_path("Client").str()};
+        string _writable {MakeTempClientUpdaterBakeDir("writable")};
+        string _publishedBytes {};
+    };
+
+    // Collects the log of one test under its own callback name
+    class UpdaterLogProbe final
+    {
+    public:
+        explicit UpdaterLogProbe(string_view name) :
+            _name {name}
+        {
+            logging::set_callback(_name, [this](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+                std::scoped_lock locker {_locker};
+                _lines.emplace_back(message);
+            });
+        }
+        UpdaterLogProbe(const UpdaterLogProbe&) = delete;
+        UpdaterLogProbe(UpdaterLogProbe&&) noexcept = delete;
+        auto operator=(const UpdaterLogProbe&) = delete;
+        auto operator=(UpdaterLogProbe&&) noexcept = delete;
+        ~UpdaterLogProbe() { logging::set_callback(_name, {}); }
+
+        auto CountLines(string_view part) -> ptrdiff_t
+        {
+            std::scoped_lock locker {_locker};
+            return std::ranges::count_if(_lines, [part](const string& line) { return line.find(part) != string::npos; });
+        }
+
+    private:
+        string _name;
+        std::mutex _locker {};
+        vector<string> _lines {};
+    };
+
     // Properties of the one baked static item both map blobs carry, so a server-side removal of it is
     // observable in the client's map view
     template<typename TEngine>

@@ -3106,10 +3106,10 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
     ApplyLanguageChange(connection, service_time);
 
     // Every connection is pinged for the round trip movement allowances are clamped by, but only a watchdog transport is
-    // dropped for a late answer; the others wait for it rather than re-ping, keeping each sample paired with its request
+    // dropped for a late answer; the others, and a peer still taking an updater response, wait for it without a re-ping
     if (connection->NeedPing(service_time)) {
         if (connection->HasPendingPing()) {
-            if (!connection->NeedsPingWatchdog()) {
+            if (!connection->NeedsPingWatchdog() || connection->IsUpdateDelivering(service_time)) {
                 return;
             }
 

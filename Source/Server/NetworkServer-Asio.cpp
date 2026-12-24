@@ -228,9 +228,18 @@ void NetworkServerConnection_Asio::WriteSendBuf()
         AsyncWriteComplete(error, bytes);
     }};
 
+    // The system takes a large batch in parts as the peer frees its window, so each part shows a live peer
+    auto write_progress {[this](const std::error_code& error, size_t bytes) FO_DEFERRED -> size_t {
+        if (!error && bytes != 0) {
+            RegisterDelivery(nanotime::now());
+        }
+
+        return asio::transfer_all()(error, bytes);
+    }};
+
     // A member, unlike the other transports: the write reads the bytes after this returns, and
     // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
-    asio::async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_handler);
+    asio::async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_progress, write_handler);
 }
 
 void NetworkServerConnection_Asio::DispatchImpl()

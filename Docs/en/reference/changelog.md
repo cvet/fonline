@@ -66,6 +66,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A prepared browser runtime is rebuilt once, because its ready marker changed.
 - Stored data needs no conversion.
 
+## 2026.1.267-dev - 2026-12-24
+
+### Changed
+
+- The client updater survives a lost connection. It connects again and continues from the bytes on disk, and ends with `ConnectionFailed` only after five attempts in a row that saved nothing new. Before, every drop ended the run and the player had to start the client again. A first connection that fails still ends the run at once.
+
+### Fixed
+
+- The server no longer drops an updater client that still receives data. While the peer takes an updater response, the ping and inactivity watchdogs wait for it; ordered UDP reports that progress from acknowledgements and TCP from the parts of a batch that the system accepted. Before, a response that took longer than `ServerNetwork.ClientPingTime` ended in a ping timeout.
+- One small updater response that arrived within a round trip no longer raises the response size straight to `Network.UpdateFileMaxPortionSize`. Each response is at most twice the size of the last one that arrived.
+
+### Migration
+
+- No project migration is required: the wire protocol, settings and persisted data are unchanged. The server-side fixes also help installed clients; the reconnect works once the client runs this version. A project that lowered `Network.UpdateFileMaxPortionSize` only against ping timeouts may restore its value.
+
 ## 2026.1.266-dev - 2026-12-24
 
 ### Fixed
