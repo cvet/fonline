@@ -386,8 +386,9 @@ TEST_CASE("MapDrawInSpansMatchesTheSinglePass")
         ignore_unused(quad_pos, mesh_pos);
         SpriteMeshData mesh {{6, 6}, {}, {}, {}};
 
+        // The first three vertices form a real triangle, so even the small mesh has a size on both axes
         for (size_t i = 0; i < mesh_vertices; i++) {
-            mesh.Vertices.emplace_back(numeric_cast<int32_t>(i % 7), numeric_cast<int32_t>(i / 7 % 7));
+            mesh.Vertices.emplace_back(numeric_cast<int32_t>(i % 7), numeric_cast<int32_t>((i * 3 + i / 7) % 7));
             mesh.Indices.emplace_back(numeric_cast<uint16_t>(i));
         }
 
