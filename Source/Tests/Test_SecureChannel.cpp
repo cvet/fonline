@@ -32,8 +32,8 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
-    // Base 49100 keeps clear of the ranges the other socket suites walk
-    static std::atomic_uint16_t TestChannelPort {49100};
+    // Base 29100 keeps clear of the ranges the other socket suites walk
+    static std::atomic_uint16_t TestChannelPort {29100};
 
     auto MakeTestSettings() -> GlobalSettings
     {

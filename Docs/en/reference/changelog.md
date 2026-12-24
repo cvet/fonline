@@ -16,6 +16,26 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The TCP server transport writes to a socket and closes it only on its network thread. A worker thread could start a write while the network thread closed the same socket after the client had disconnected, which was a data race. Data sent right before a disconnect still leaves first.
+- The `Debug` web client builds again. Its standard library rejected an implicit conversion in the lock order check, and the conversion warning is now an error.
+- `Debug` builds with Xcode no longer define `_LIBCPP_HARDENING_MODE` a second time. Xcode sets the stricter debug mode there itself, so the macOS build stopped with `macro redefined`.
+- Unit tests build with `FO_UNITY_BUILD` again. Two test files defined the macro `MAKE_SERVER` differently, and the warning about it is now an error.
+- The code coverage build compiles with GCC again. Two test loops copied a pair on every step, and the warning about it is now an error.
+- `validate_project_interface.cmake` expects the 68 options and 10 helpers that the project interface has had since `FO_FUZZING` and `AddSystemIncludeDirectories`.
+- Unit tests listen on ports 22000–29999 instead of 42000–49999. The old ports belong to the range from which Linux takes ports for outgoing connections, so a foreign connection could own one, and the test failed after 30 seconds with `Address already in use`.
+- `test_runtime_compiler_isolation.py` keeps the logs of the compiler server and of the build apart. In one shared log the two processes sometimes overwrote the line that the test looks for.
+- `test_connection_and_line_limits_close_the_connection` sends the long line to a host of its own. The first host sometimes had not yet released the place of the closed client and answered `Too many agent connections`.
+- `ModelAnimationUsesProjectLocomotionAndFrozenPose` limits the time of the short frames between the compared poses. A delay of about a third of a second before the first pose made two poses coincide and failed the test, as the ThreadSanitizer job did.
+- The sanitizer jobs of `validate.yml` no longer fail after all tests have passed. The step stopped its memory report loop with a command that returned an error when the loop had already ended.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. The TCP transport keeps the order of data and disconnects.
+
+## 2026.1.264-dev - 2026-12-24
+
+### Fixed
+
 - `native_source_audit.py explicit-local-types` and `local-variables` skip a local that is brace-initialized from a lambda, as they already skipped `auto name = [] ...`. `clang-query` 20 crashes when it dumps such a lambda with a `catch (...)` handler, so one local ended the whole audit without a result. The body of the lambda is still audited.
 - 28 locals in Engine sources and tests that the audit did not reach before name their type or drop a redundant `const`.
 - Two test files no longer move the same local in several Catch2 sections or name a local after moving it, which `use-after-move` reported. Test behavior is unchanged.

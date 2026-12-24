@@ -16,7 +16,7 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
-    static std::atomic_uint16_t TestClientPort {48000};
+    static std::atomic_uint16_t TestClientPort {28000};
 
     class ThrowingNetworkClientConnection final : public NetworkClientConnection
     {

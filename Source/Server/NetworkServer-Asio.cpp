@@ -42,10 +42,13 @@ private:
     void StartAsyncWrite();
     void AsyncWriteComplete(std::error_code error, size_t bytes);
     void NextAsyncWrite();
+    void WriteSendBuf();
+    void CloseSocket();
 
     void DispatchImpl() override;
     void DisconnectImpl() override;
 
+    // Belongs to the io thread once reading starts; other threads only take its executor and queue work there
     asio::ip::tcp::socket _socket;
     std::atomic_bool _writePending {};
     vector<uint8_t> _inBufData {};
@@ -174,7 +177,7 @@ void NetworkServerConnection_Asio::NextAsyncRead()
         AsyncReadComplete(error, bytes);
     }};
 
-    async_read(_socket, asio::buffer(_inBufData), asio::transfer_at_least(1), read_handler);
+    asio::async_read(_socket, asio::buffer(_inBufData), asio::transfer_at_least(1), read_handler);
 }
 
 void NetworkServerConnection_Asio::StartAsyncWrite()
@@ -206,18 +209,28 @@ void NetworkServerConnection_Asio::NextAsyncWrite()
     _sendBuf = SendCallback();
 
     if (!_sendBuf.empty()) {
-        auto write_handler {[lifetime = shared_from_this(), this](std::error_code error, size_t bytes) FO_DEFERRED {
+        asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
             ignore_unused(lifetime);
-            AsyncWriteComplete(error, bytes);
-        }};
-
-        // A member, unlike the other transports: the write reads the bytes after this returns, and
-        // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
-        async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_handler);
+            WriteSendBuf();
+        });
     }
     else {
         _writePending = false;
     }
+}
+
+void NetworkServerConnection_Asio::WriteSendBuf()
+{
+    auto write_guard {scope_fail([this]() noexcept { _writePending = false; })};
+
+    auto write_handler {[lifetime = shared_from_this(), this](std::error_code error, size_t bytes) FO_DEFERRED {
+        ignore_unused(lifetime);
+        AsyncWriteComplete(error, bytes);
+    }};
+
+    // A member, unlike the other transports: the write reads the bytes after this returns, and
+    // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
+    asio::async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_handler);
 }
 
 void NetworkServerConnection_Asio::DispatchImpl()
@@ -226,6 +239,15 @@ void NetworkServerConnection_Asio::DispatchImpl()
 }
 
 void NetworkServerConnection_Asio::DisconnectImpl()
+{
+    // Queued behind a batch that was dispatched before, so its bytes still reach the socket first
+    asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
+        ignore_unused(lifetime);
+        CloseSocket();
+    });
+}
+
+void NetworkServerConnection_Asio::CloseSocket()
 {
     std::error_code shutdown_error {};
     _socket.shutdown(asio::ip::tcp::socket::shutdown_both, shutdown_error);
@@ -250,7 +272,8 @@ void NetworkServer_Asio::ShutdownImpl()
 {
     FO_TRACE_ZONE(Network);
 
-    _context.stop();
+    // Queued behind the closes of the connections that shutdown has just disconnected
+    asio::post(_context, [this] { _context.stop(); });
     _runThread.join();
 }
 

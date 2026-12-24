@@ -177,7 +177,10 @@ void lock_order_tracker::before_unlock() noexcept
     // Guards usually nest, so the search starts from the latest lock
     for (size_t i {held_locks.count}; i > 0; i--) {
         if (held_locks.locks[i - 1] == this) {
-            std::copy(held_locks.locks.begin() + i, held_locks.locks.begin() + held_locks.count, held_locks.locks.begin() + i - 1);
+            for (size_t j {i}; j < held_locks.count; j++) {
+                held_locks.locks[j - 1] = held_locks.locks[j];
+            }
+
             held_locks.count--;
             return;
         }

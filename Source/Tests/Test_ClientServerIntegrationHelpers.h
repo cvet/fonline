@@ -24,7 +24,9 @@ FO_BEGIN_NAMESPACE
 
 namespace TestClientServerIntegration
 {
-    inline std::atomic_uint16_t IntegrationTestPort {46000};
+    // Every test port lies below 32768: from there up Linux hands ports to outgoing connections, Windows and macOS
+    // from 49152, and such a connection keeps a listener from starting
+    inline std::atomic_uint16_t IntegrationTestPort {26000};
 
     // The baked static item shared by the server map and the client map, addressed by both sides
     static constexpr ident_t STATIC_ITEM_ID {5003};

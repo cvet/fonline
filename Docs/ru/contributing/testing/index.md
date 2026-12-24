@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"52e90ae4ee782b691a863f0769745bc8ceafb735245b8272275251e69c36804b"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"3fd261400319abe44272aeba5b4f525a7bdebb0c7747ae09a3075678578ff071"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -287,6 +287,11 @@ Tests dump-ов atlas и render target используют `TexDumpArtifacts` �
 run. Поэтому parallel или прерванный test session не удаляет ранее собранные
 diagnostic evidence, а cleanup ограничен artifacts с доказанным ownership.
 
+Тест, который сам выбирает порт для прослушивания, берёт его ниже 32768. Исходящим
+соединениям Linux выдаёт порты начиная с 32768, Windows и macOS — с 49152, поэтому порт выше может
+уже принадлежать чужому соединению. Каждый набор тестов начинает со своего
+базового порта в стороне от остальных.
+
 Тест, вызывающий асинхронную обработку исключения, должен захватить ожидаемый отчёт и дождаться его до восстановления глобального обработчика или смены файла журнала. `NetworkServerAsioRearmsAcceptAfterCallbackException` проверяет и повторный приём соединения, и отчёт о нефатальном исключении: отдельный поток обработки может завершиться позже остановки listener.
 
 При любом generator `RunUnitTests` запускает test executable через
@@ -408,7 +413,7 @@ containers освобождаются при shutdown. Новые утечки �
 | UBSan `float-divide-by-zero` и `local-bounds` | `San_Undefined`, `San_Address_Undefined`, только исходники движка и проекта | Деление числа с плавающей точкой на ноль и выход за границы массива, размер которого известен компилятору |
 
 Макросы стандартных библиотек не меняют ABI, поэтому приложение с проверками может
-загружать библиотеку, собранную без них.
+загружать библиотеку, собранную без них. В сборках `Debug*` режим libc++ выбирает сам Xcode: он берёт более строгий `_LIBCPP_HARDENING_MODE_DEBUG`.
 
 ## Fuzzing
 

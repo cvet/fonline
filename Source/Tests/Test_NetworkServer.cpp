@@ -40,9 +40,7 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
-    // Base 47100: the sequential fetch_add(1) walk must not cross 47001, which Windows reserves for the
-    // WinRM HTTP listener on effectively every machine (bind fails with WSAEACCES there)
-    static std::atomic_uint16_t TestServerPort {47100};
+    static std::atomic_uint16_t TestServerPort {27100};
 
     template<typename Predicate>
     auto WaitForCondition(Predicate&& predicate, std::chrono::milliseconds timeout = std::chrono::milliseconds {1000}) -> bool
@@ -126,6 +124,26 @@ namespace
         FO_VERIFY_AND_THROW(client_channel->IsEstablished(), "Test client channel did not complete its handshake");
         FO_VERIFY_AND_THROW(plaintext.empty(), "Test server sent data before the client spoke");
         return client_channel;
+    }
+
+    // A port another process or an outgoing socket happens to hold is skipped instead of failing the test
+    static auto StartAsioServerOnFreePort(GlobalSettings& settings, uint16_t& port, const copyable_function<void(shared_ptr<NetworkServerConnection>)>& callback) -> unique_ptr<NetworkServer>
+    {
+        string startup_error {};
+
+        for (int32_t attempt {0}; attempt != 64; ++attempt) {
+            port = TestServerPort.fetch_add(1);
+            BakerTests::OverrideSetting(settings.Network.ServerPort, port);
+
+            try {
+                return NetworkServer::StartAsioServer(&settings, callback);
+            }
+            catch (const std::exception& ex) {
+                startup_error = ex.what();
+            }
+        }
+
+        throw GenericException("No free port for a test TCP server", startup_error);
     }
 
 #if FO_LINUX && !FO_UNDEFINED_SANITIZER
@@ -1058,6 +1076,103 @@ TEST_CASE("NetworkServerAsioShutdownDisconnectsAcceptedConnections")
     CHECK(disconnect_count.load() == 1);
 
     client.close();
+}
+
+TEST_CASE("NetworkServerAsioWritesDispatchedBatchBeforeItsClose")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
+    auto accepted_connection_future {accepted_connection_promise.get_future()};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_connection_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    shared_ptr<NetworkServerConnection> accepted_connection {accepted_connection_future.get()};
+    vector<uint8_t> payload(1000, uint8_t {7});
+    std::atomic_bool payload_taken {};
+
+    accepted_connection->SetAsyncCallbacks([&]() -> vector<uint8_t> { return payload_taken.exchange(true) ? vector<uint8_t> {} : payload; }, [](const_span<uint8_t>) {}, []() {});
+    accepted_connection->Dispatch();
+    accepted_connection->Disconnect();
+
+    vector<uint8_t> received {};
+    array<uint8_t, 4096> buf {};
+    int32_t received_bytes {};
+
+    do {
+        REQUIRE(client.can_read(std::chrono::seconds {5}));
+        received_bytes = client.receive(buf);
+
+        if (received_bytes > 0) {
+            received.insert(received.end(), buf.begin(), buf.begin() + received_bytes);
+        }
+    } while (received_bytes > 0);
+
+    CHECK(received_bytes == 0);
+    CHECK(received == payload);
+}
+
+// The io thread closes the socket on a peer hangup while a worker still sends, and only one of them may touch it
+TEST_CASE("NetworkServerAsioPeerHangupDuringDispatchIsSafe")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    mutex state_mutex {};
+    shared_ptr<NetworkServerConnection> accepted_connection {};
+    std::atomic_int disconnect_count {};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) {
+        // An empty answer ends the write chain, so the worker starts the next one itself instead of the io thread
+        conn->SetAsyncCallbacks([has_data = false]() mutable -> vector<uint8_t> { return (has_data = !has_data) ? vector<uint8_t>(16, uint8_t {1}) : vector<uint8_t> {}; }, [](const_span<uint8_t>) {}, [&disconnect_count] { disconnect_count.fetch_add(1); });
+
+        scoped_lock lock {state_mutex};
+
+        accepted_connection = std::move(conn);
+    })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    constexpr int32_t ROUNDS {100};
+
+    for (int32_t round {0}; round != ROUNDS; ++round) {
+        tcp_socket client {};
+        REQUIRE(client.connect("127.0.0.1", port));
+
+        shared_ptr<NetworkServerConnection> connection {};
+        REQUIRE(WaitForCondition(
+            [&] {
+                scoped_lock lock {state_mutex};
+                connection = std::move(accepted_connection);
+                accepted_connection = {};
+                return !!connection;
+            },
+            std::chrono::milliseconds {5000}));
+
+        std::thread sender {[&connection] {
+            while (!connection->IsDisconnected()) {
+                connection->Dispatch();
+            }
+        }};
+        auto join_sender {scope_exit([&connection, &sender]() noexcept {
+            safe_call([&connection] { connection->Disconnect(); });
+            safe_call([&sender] { sender.join(); });
+        })};
+
+        // The first bytes show that the worker is already sending
+        CHECK(client.can_read(std::chrono::seconds {5}));
+        client.close();
+        CHECK(WaitForCondition([&connection] { return connection->IsDisconnected(); }, std::chrono::milliseconds {5000}));
+    }
+
+    CHECK(WaitForCondition([&disconnect_count] { return disconnect_count.load() == ROUNDS; }, std::chrono::milliseconds {5000}));
 }
 
 #if FO_LINUX && !FO_UNDEFINED_SANITIZER

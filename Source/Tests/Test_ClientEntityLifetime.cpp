@@ -123,7 +123,7 @@ TEST_CASE("ClientBinaryCompatibilityPrecedesPlayerSession")
 {
     bool compatible {GENERATE(true, false)};
     CAPTURE(compatible);
-    static std::atomic_uint16_t next_port {48200};
+    static std::atomic_uint16_t next_port {28200};
     auto port {next_port.fetch_add(1)};
     GlobalSettings server_settings {false};
     server_settings.SetupDefaultSettings();
