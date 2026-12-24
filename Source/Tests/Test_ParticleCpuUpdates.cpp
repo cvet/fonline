@@ -601,12 +601,11 @@ TEST_CASE("Project particle runtime CPU admission census", "[.particle-cpu-censu
                         break;
                     }
 
-                    auto runtime = sprite->GetParticle()->GetRuntimeSystem();
                     scene = sprite->GetParticle()->GetDrawInScene();
                     REQUIRE(sprite->PlayWithSeed(977));
                     admitted = sprite->GetParticle()->CanUpdateCpu();
 #if FO_EFFEKSEER_PARTICLES
-                    if (auto effekseer = runtime.dyn_cast<EffekseerParticleRuntimeSystem>(); effekseer) {
+                    if (auto effekseer = sprite->GetParticle()->GetRuntimeSystem().dyn_cast<EffekseerParticleRuntimeSystem>(); effekseer) {
                         admitted = effekseer->IsCpuEffectEligible();
                     }
 #endif

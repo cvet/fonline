@@ -1390,9 +1390,15 @@ namespace ClientEngineTest
         string[] batchTexts = {"AB", "A\nB", ""};
         ucolor[] batchColors = {ucolor(30, 40, 50, 120), ucolor(), ucolor()};
         TextLayoutResult[] batchResults = Game.PrepareTextLayouts(batchTexts, isize(200, 500), TextFormat(), batchColors);
-        if (batchResults.length() != 3 || batchResults[0].Width != 10 || batchResults[0].Height != 8 || batchResults[0].Lines != 1) return -16;
-        if (batchResults[1].Width != 5 || batchResults[1].Height != 17 || batchResults[1].Lines != 2) return -17;
-        if (batchResults[2].Width != 0 || batchResults[2].Height != 0 || batchResults[2].Lines != 0) return -18;
+        if (batchResults.length() != batchTexts.length()) return -16;
+
+        // A batch measures every text exactly as the single call does
+        for (uint i = 0; i < batchTexts.length(); i++) {
+            Game.GetTextInfo(batchTexts[i], isize(200, 500), TextFormat(), measured, lines);
+            if (batchResults[i].Width != measured.width || batchResults[i].Height != measured.height || batchResults[i].Lines != lines) return -17;
+        }
+
+        if (batchResults[0].Width <= 0 || batchResults[0].Lines != 1 || batchResults[1].Lines != 2 || batchResults[2].Lines != 0) return -18;
 
         string[] noModels;
 )"

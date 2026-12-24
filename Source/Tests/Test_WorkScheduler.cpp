@@ -295,8 +295,8 @@ TEST_CASE("WorkSchedulerParallelMode")
     SECTION("NestedBatchIsRefusedRatherThanDeadlocked")
     {
         // Neither side may depend on its size: a batch of one chunk runs on the owner alone and refuses all the same
-        size_t outer_min_items = GENERATE(1, 4);
-        size_t inner_items = GENERATE(1, 2);
+        size_t outer_min_items = GENERATE(size_t {1}, size_t {4});
+        size_t inner_items = GENERATE(size_t {1}, size_t {2});
         CAPTURE(outer_min_items, inner_items);
         WorkScheduler scheduler {"test-parallel", 2};
         std::atomic<int32_t> nested_failures {0};

@@ -1208,14 +1208,15 @@ TEST_CASE("DataSource")
         ignore_unused(removed_before);
 
         REQUIRE(fs::create_directories(temp_dir));
-        REQUIRE(fs::write_file(strex(temp_dir).combine_path("files/first.txt").str(), string_view {"one"}));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("files/first.txt").str(), string_view {"first"}));
         REQUIRE(fs::write_file(strex(temp_dir).combine_path("files/second.txt").str(), string_view {"second"}));
-        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Zip.zip").str(), MakeStoredZip({{.FileName = "first.txt", .FileContent = "one"}, {.FileName = "second.txt", .FileContent = "second"}})));
-        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Dat.dat").str(), MakeFallout2Dat("first.txt", "one")));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Zip.zip").str(), MakeStoredZip({{.FileName = "first.txt", .FileContent = "first"}, {.FileName = "second.txt", .FileContent = "second"}})));
+        // A payload of three bytes would put the entry count where the older DAT format keeps its signature
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Dat.dat").str(), MakeFallout2Dat("first.txt", "first")));
 
         {
             ResourcePackWriter writer {strex(temp_dir).combine_path("Pack.fores").str()};
-            writer.AddFile("first.txt", vector<uint8_t> {'o', 'n', 'e'});
+            writer.AddFile("first.txt", vector<uint8_t> {'f', 'i', 'r', 's', 't'});
             writer.AddFile("second.txt", vector<uint8_t> {'s', 'e', 'c', 'o', 'n', 'd'});
             writer.Finish();
         }
@@ -1245,7 +1246,7 @@ TEST_CASE("DataSource")
                         uint64_t write_time {0};
                         auto buf {source->OpenFile(second ? "second.txt" : "first.txt", size, write_time)};
 
-                        if (buf && BufferAsString(buf, size) == (second ? "second" : "one")) {
+                        if (buf && BufferAsString(buf, size) == (second ? "second" : "first")) {
                             ++right_reads;
                         }
                     }
