@@ -141,21 +141,7 @@ protected:
             throw DataBaseException("DbJson File exists for inserting", path);
         }
 
-        nlohmann::json pretty_json {};
-        pretty_json = DataBaseSerialization::ToJson(doc);
-        auto pretty_json_dump {pretty_json.dump(_jsonIndent > 0 ? _jsonIndent : -1)};
-
-        FO_VERIFY_AND_THROW(pretty_json_dump.size() <= DataBaseSerialization::MAX_DOCUMENT_BYTES, "Database document size limit exceeded", pretty_json_dump.size());
-
-        string dir {strex(path).extract_dir().str()};
-
-        if (!dir.empty() && !fs::create_directories(dir)) {
-            throw DataBaseException("DbJson Can't open file", path);
-        }
-
-        if (!fs::write_file(path, pretty_json_dump)) {
-            throw DataBaseException("DbJson Can't write file", path);
-        }
+        WriteRecordFile(path, doc);
     }
 
     void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
@@ -180,19 +166,7 @@ protected:
             existing.Assign(key, value.Copy());
         }
 
-        auto pretty_json_dump {DataBaseSerialization::ToJson(existing).dump(_jsonIndent > 0 ? _jsonIndent : -1)};
-
-        FO_VERIFY_AND_THROW(pretty_json_dump.size() <= DataBaseSerialization::MAX_DOCUMENT_BYTES, "Database document size limit exceeded", pretty_json_dump.size());
-
-        string dir {strex(path).extract_dir().str()};
-
-        if (!dir.empty() && !fs::create_directories(dir)) {
-            throw DataBaseException("DbJson Can't open file for writing", path);
-        }
-
-        if (!fs::write_file(path, pretty_json_dump)) {
-            throw DataBaseException("DbJson Can't write file", path);
-        }
+        WriteRecordFile(path, existing);
     }
 
     void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
@@ -206,6 +180,25 @@ protected:
         if (!fs::remove_file(path)) {
             throw DataBaseException("DbJson Can't delete file", path);
         }
+    }
+
+    // Atomic only inside this process: loose files offer no cross-process transaction, so one process owns the storage
+    auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool override
+    {
+        FO_TRACE_ZONE(Database);
+
+        scoped_lock locker {_storageLocker};
+
+        DataBaseKeyType key_type {GetCollectionKeyType(collection_name)};
+        auto doc {ReadRecordFile(collection_name, key_type, id)};
+
+        if (!ExchangeDocumentField(doc, key, expected, desired)) {
+            return false;
+        }
+
+        string path {strex("{}/{}/{}.json", _storageDir, collection_name, FormatJsonStorageDbKey(id, key_type)).str()};
+        WriteRecordFile(path, doc);
+        return true;
     }
 
 private:
@@ -223,6 +216,23 @@ private:
         }
 
         return DataBaseSerialization::FromJsonText(string_view {json->data(), json->size()});
+    }
+
+    void WriteRecordFile(const string& path, const AnyData::Document& doc) FO_TSA_REQUIRES(_storageLocker)
+    {
+        auto pretty_json_dump {DataBaseSerialization::ToJson(doc).dump(_jsonIndent > 0 ? _jsonIndent : -1)};
+
+        FO_VERIFY_AND_THROW(pretty_json_dump.size() <= DataBaseSerialization::MAX_DOCUMENT_BYTES, "Database document size limit exceeded", pretty_json_dump.size());
+
+        string dir {strex(path).extract_dir().str()};
+
+        if (!dir.empty() && !fs::create_directories(dir)) {
+            throw DataBaseException("DbJson Can't open file for writing", path);
+        }
+
+        if (!fs::write_file(path, pretty_json_dump)) {
+            throw DataBaseException("DbJson Can't write file", path);
+        }
     }
 
     static auto FormatJsonStorageDbKey(const DataBaseKey& key, DataBaseKeyType key_type) -> string

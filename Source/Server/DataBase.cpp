@@ -164,6 +164,12 @@ auto DataBase::CompareExchange(hstring collection_name, const DataBaseKey& id, s
     return _impl->CompareExchange(collection_name, id, key, expected, desired);
 }
 
+auto DataBase::CompareExchangeStored(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->CompareExchangeStored(collection_name, id, key, expected, desired);
+}
+
 void DataBase::Delete(hstring collection_name, const DataBaseKey& id)
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -803,6 +809,103 @@ auto DataBaseImpl::CompareExchange(hstring collection_name, const DataBaseKey& i
     return true;
 }
 
+// Exchanges the field in the storage itself, so processes sharing one database agree on the winner. The exchange is
+// never queued or logged: replaying it after a failure could overwrite an exchange made meanwhile by another process
+auto DataBaseImpl::CompareExchangeStored(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    if (key.empty()) {
+        throw DataBaseException("Cannot exchange a record field with an empty name", collection_name, id);
+    }
+
+    ValidateCollectionKey(collection_name, id);
+
+    DataBaseKey storage_record_id {EncodeBackendDbKey(id, GetCollectionKeyType(collection_name), GetStringKeyEscaping())};
+    uint64_t earlier_operations {};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        earlier_operations = _finishedOperations + _pendingCommitOperations.size();
+    }
+
+    // Another process that sees the exchanged field also sees every write queued before the call. Producers keep running
+    WaitFinishedOperations(earlier_operations);
+
+    scoped_lock mutation_locker {_mutationLocker};
+
+    uint64_t record_operations {};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        for (size_t i {0}; i < _pendingCommitOperations.size(); i++) {
+            const auto& pending_op {_pendingCommitOperations[i]};
+
+            if (pending_op->CollectionName == collection_name && pending_op->RecordId == id) {
+                record_operations = _finishedOperations + i + 1;
+            }
+        }
+    }
+
+    WaitFinishedOperations(record_operations);
+
+    bool exchanged {};
+
+    try {
+        exchanged = CompareExchangeRecord(collection_name, storage_record_id, key, expected, desired);
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+
+        {
+            scoped_lock locker {_stateLocker};
+
+            _backendFailed = true;
+        }
+
+        _commitThreadSignal.notify_one();
+        throw DataBaseException("Database backend failed to exchange a record field, its outcome is unknown", collection_name, id, ex.what());
+    }
+
+    RegisterDbRequests(1);
+
+    if (exchanged) {
+        scoped_lock locker {_stateLocker};
+
+        if (auto it {_documentReadStates.find({collection_name, id})}; it != _documentReadStates.end()) {
+            it->second.Generation++;
+        }
+
+        // Only an empty expectation can create the record
+        if (expected.empty()) {
+            _committedKeyChanges[collection_name]++;
+        }
+    }
+
+    return exchanged;
+}
+
+auto DataBaseImpl::ExchangeDocumentField(AnyData::Document& doc, string_view key, string_view expected, string_view desired) -> bool
+{
+    string field {key};
+
+    if (doc.Contains(field)) {
+        const auto& value {doc[field]};
+
+        if (value.Type() != AnyData::ValueType::String || value.AsString() != expected) {
+            return false;
+        }
+    }
+    else if (!expected.empty()) {
+        return false;
+    }
+
+    doc.Assign(field, string {desired});
+    return true;
+}
+
 void DataBaseImpl::InsertInner(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc)
 {
     if (doc.Empty()) {
@@ -916,6 +1019,24 @@ void DataBaseImpl::WaitCommitChanges()
     }
 }
 
+void DataBaseImpl::WaitFinishedOperations(uint64_t operations)
+{
+    unique_lock locker {_stateLocker};
+
+    if (!_commitThreadActive) {
+        throw DataBaseException("Stored record exchange requires started commits");
+    }
+
+    while (InValidState() && _finishedOperations < operations) {
+        _commitThreadDoneSignal.wait(locker);
+    }
+
+    // Operations spilled to the oplog are finished for the queue but still absent from the storage
+    if (!InValidState()) {
+        throw DataBaseException("Stored record exchange requires a valid backend");
+    }
+}
+
 auto DataBaseImpl::CreateSnapshot() -> vector<uint8_t>
 {
     FO_TRACE_ZONE(Database);
@@ -1019,6 +1140,7 @@ void DataBaseImpl::ClearChanges() noexcept
 
     scoped_lock locker {_stateLocker};
 
+    _finishedOperations += _pendingCommitOperations.size();
     _pendingCommitOperations.clear();
 }
 
@@ -1250,6 +1372,9 @@ void DataBaseImpl::CommitNextChange() noexcept
         op = _pendingCommitOperations.front();
     }
 
+    // Exchanges wait for single operations, not for an empty queue, and must also notice a failed backend
+    auto notify_finished {scope_exit([this]() noexcept { _commitThreadDoneSignal.notify_all(); })};
+
     if (!_backendFailed) {
         try {
             auto storage_record_id {EncodeBackendDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
@@ -1343,6 +1468,7 @@ void DataBaseImpl::CommitNextChange() noexcept
         }
 
         _pendingCommitOperations.pop_front();
+        _finishedOperations++;
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);

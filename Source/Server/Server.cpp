@@ -456,8 +456,6 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize == 0 || Settings->ServerNetwork.MaxMessageSize == 0 || Settings->ServerNetwork.MaxBufferedInputSize >= Settings->ServerNetwork.MaxMessageSize, "ServerNetwork.MaxBufferedInputSize must be zero or at least ServerNetwork.MaxMessageSize", Settings->ServerNetwork.MaxBufferedInputSize, Settings->ServerNetwork.MaxMessageSize);
     VerifyInboundRemoteCallLimits();
 
-    NetworkServer::ValidateAdditionalPorts(Settings);
-
     // Every connection runs the secure channel, so a server without its key must not accept anyone
     _channelIdentity.emplace(ParseSecureChannelKey(Settings->ServerNetwork.ChannelSecretKey, SettingNames::ServerNetwork_ChannelSecretKey));
     logging::write("Secure channel public key {}", crypto::format_key(_channelIdentity->GetPublicKey()));
@@ -473,27 +471,17 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     }
 
     auto on_connection {[this](shared_ptr<NetworkServerConnection> net_connection) FO_DEFERRED { OnNewConnection(std::move(net_connection)); }};
-    auto udp_budget {safe_alloc::make_shared<NetworkServer::UdpSessionBudget>()};
-    auto start_endpoint {[&](NetworkServer::Endpoint endpoint) {
-        if (Settings->ServerNetwork.EnableUdp) {
-            StartConnectionServer("UDP", [&] { return NetworkServer::StartUdpSocketsServer(Settings, on_connection, endpoint, udp_budget); });
-        }
+
+    if (Settings->ServerNetwork.EnableUdp) {
+        StartConnectionServer("UDP", [&] { return NetworkServer::StartUdpSocketsServer(Settings, on_connection); });
+    }
 
 #if FO_HAVE_ASIO
-        StartConnectionServer("TCP", [&] { return NetworkServer::StartAsioServer(Settings, on_connection, endpoint); });
+    StartConnectionServer("TCP", [&] { return NetworkServer::StartAsioServer(Settings, on_connection); });
 #endif
 #if FO_HAVE_WEB_SOCKETS
-        if (endpoint == NetworkServer::Endpoint::Primary || Settings->ServerNetwork.AdditionalWebSocketPort != 0) {
-            StartConnectionServer("WebSockets", [&] { return NetworkServer::StartWebSocketsServer(Settings, on_connection, endpoint); });
-        }
+    StartConnectionServer("WebSockets", [&] { return NetworkServer::StartWebSocketsServer(Settings, on_connection); });
 #endif
-    }};
-
-    start_endpoint(NetworkServer::Endpoint::Primary);
-
-    if (Settings->ServerNetwork.AdditionalPort != 0) {
-        start_endpoint(NetworkServer::Endpoint::Additional);
-    }
 
     return std::nullopt;
 }
@@ -4049,11 +4037,6 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
 
         FO_VERIFY_AND_THROW(player->GetConnection() == previous.get() && not_logged_in_player->GetConnection() == incoming.get() && !not_logged_in_player->GetLoggedIn(), "Connection changed during reconnect");
         FO_VERIFY_AND_THROW(!incoming->IsHardDisconnected() && !incoming->IsGracefulDisconnected(), "Incoming connection closed during reconnect");
-
-        if (previous->GetServerPort() != incoming->GetServerPort()) {
-            FO_VERIFY_AND_THROW(!player->GetControlledCritter(), "Changing server ports requires detaching the previous critter");
-            player->ResetViewMap();
-        }
 
         player->SwapConnection(not_logged_in_player);
         reconnect_swapped = true;

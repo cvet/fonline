@@ -22,13 +22,6 @@ FO_SCRIPT_API int32_t Server_Player_GetPort(ptr<Player> self)
     return numeric_cast<int32_t>(self->GetConnection()->GetPort());
 }
 
-// Return the base server port that accepted this connection, including before login and over UDP or WebSocket
-///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Player_GetServerPort(ptr<Player> self)
-{
-    return numeric_cast<int32_t>(self->GetConnection()->GetServerPort());
-}
-
 // Request graceful disconnection of this player's connection
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Player_Disconnect(ptr<Player> self)

@@ -352,13 +352,13 @@ Native `EntityManager::LoadCritter(cr_id, for_player, stored_map_id, is_error)` 
 
 ### Live reconnects
 
-When a candidate passes `OnPlayerPreLogin` and the account already has a live player, the server fires the exported `Game.OnPlayerBeforeReconnect(player, incoming)` before swapping connections. Both players are covered. Their `GetServerPort()` values still describe their original connections. Check all admission conditions first. Returning `StopChain` rejects the candidate. The engine cannot undo side effects of earlier callbacks.
+When a candidate passes `OnPlayerPreLogin` and the account already has a live player, the server fires the exported `Game.OnPlayerBeforeReconnect(player, incoming)` before swapping connections. Both players are covered and keep their original connections. Check all admission conditions first. Returning `StopChain` rejects the candidate. The engine cannot undo side effects of earlier callbacks.
 
-To accept a different base port, call `player.SwitchCritter(null)` under the required entity cover before returning. Otherwise an attached critter blocks the transfer. The engine clears the previous spectator view on a port change. Select the next critter in `OnPlayerLogin`. Reconnecting on the same base port can retain the controlled critter.
+The controlled critter and the spectator view stay with the player. To continue with another critter, call `player.SwitchCritter(null)` under the required entity cover before returning and select the next one in `OnPlayerLogin`.
 
 To notify the displaced client, queue the notification on `player` and call `player.Disconnect()` in the same synchronous callback. The old channel stops accepting input and can send its queued frames in order until the peer closes or the five-second deadline expires. Network failure can prevent delivery. Without a graceful disconnect request the old channel closes immediately.
 
-The server checks the connection again after acquiring entity cover for incoming remote calls and property writes. A script already running can outlive a reconnect. For work tied to one session, keep a server-side session revision and check it under cover after resuming asynchronous work, even for reconnects on the same port.
+The server checks the connection again after acquiring entity cover for incoming remote calls and property writes. A script already running can outlive a reconnect. For work tied to one session, keep a server-side session revision and check it under cover after resuming asynchronous work.
 
 ## Entity synchronization and locking
 

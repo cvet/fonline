@@ -488,6 +488,76 @@ protected:
         bson_destroy(&selector);
     }
 
+    auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool override
+    {
+        FO_TRACE_ZONE(Database);
+
+        // One server-side update decides the winner. An empty expectation also matches a missing field and, through the
+        // upsert, a missing record
+        bool create_missing {expected.empty()};
+        AnyData::Document condition {};
+
+        if (create_missing) {
+            AnyData::Dict field_exists {};
+            field_exists.Emplace("$exists", false);
+            AnyData::Dict missing_field {};
+            missing_field.Emplace(string {key}, std::move(field_exists));
+            AnyData::Dict empty_field {};
+            empty_field.Emplace(string {key}, string {});
+            AnyData::Array alternatives {};
+            alternatives.EmplaceBack(std::move(missing_field));
+            alternatives.EmplaceBack(std::move(empty_field));
+            condition.Emplace("$or", std::move(alternatives));
+        }
+        else {
+            condition.Emplace(string {key}, string {expected});
+        }
+
+        AnyData::Dict field_update {};
+        field_update.Emplace(string {key}, string {desired});
+        AnyData::Document change {};
+        change.Emplace("$set", std::move(field_update));
+
+        scoped_lock locker {_storageLocker};
+
+        ptr<mongoc_collection_t> collection {GetCollection(collection_name)};
+
+        bson_t selector {};
+        bson_init(&selector);
+        auto destroy_selector {scope_exit([&selector]() noexcept { bson_destroy(&selector); })};
+        AppendMongoDbKey(&selector, id, collection_name);
+        DocumentToBson(condition, &selector, _escapeDot);
+
+        bson_t update {};
+        bson_init(&update);
+        auto destroy_update {scope_exit([&update]() noexcept { bson_destroy(&update); })};
+        DocumentToBson(change, &update, _escapeDot);
+
+        bson_t opts {};
+        bson_init(&opts);
+        auto destroy_opts {scope_exit([&opts]() noexcept { bson_destroy(&opts); })};
+
+        if (!bson_append_bool(&opts, "upsert", 6, create_missing)) {
+            throw DataBaseException("DbMongo bson_append_bool", collection_name);
+        }
+
+        bson_t reply {};
+        bson_error_t error {};
+        bool updated {mongoc_collection_update_one(collection.get(), &selector, &update, &opts, &reply, &error)};
+        auto destroy_reply {scope_exit([&reply]() noexcept { bson_destroy(&reply); })};
+
+        if (!updated) {
+            // The record exists with another value, so the upsert ran into its key
+            if (create_missing && error.code == MONGOC_ERROR_DUPLICATE_KEY) {
+                return false;
+            }
+
+            throw DataBaseException("DbMongo mongoc_collection_update_one", collection_name, id, error.message);
+        }
+
+        return ReadMongoReplyCount(&reply, "matchedCount", collection_name) + ReadMongoReplyCount(&reply, "upsertedCount", collection_name) == 1;
+    }
+
     auto TryReconnect() -> bool override
     {
         FO_TRACE_ZONE(Database);
@@ -527,6 +597,20 @@ private:
         }
 
         return it->second;
+    }
+
+    static auto ReadMongoReplyCount(ptr<const bson_t> reply, string_view field_name, hstring collection_name) -> int64_t
+    {
+        bson_iter_t iter {};
+        auto aligned_reply {std::assume_aligned<BSON_ALIGN_OF_PTR>(reply.get())};
+        string field_name_str {field_name};
+        auto field_name_ptr {make_ptr(field_name_str.c_str())};
+
+        if (!bson_iter_init_find(&iter, aligned_reply, field_name_ptr.get()) || !BSON_ITER_HOLDS_INT(&iter)) {
+            throw DataBaseException("DbMongo update reply without a count", collection_name, field_name);
+        }
+
+        return bson_iter_as_int64(&iter);
     }
 
     static auto FormatMongoDbKey(const DataBaseKey& key) -> string

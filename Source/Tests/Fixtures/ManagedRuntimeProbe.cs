@@ -378,6 +378,22 @@ public static class ManagedRuntimeProbe
             return -11;
         }
 
+        if (!Game.DbCompareExchangeStoredString(collection, "stored-key", "Owner", "", "First")) {
+            return -12;
+        }
+        if (Game.DbCompareExchangeStoredString(collection, "stored-key", "Owner", "", "Second")) {
+            return -13;
+        }
+        if (Game.DbGetRecord(collection, "stored-key")["Owner"] != "First") {
+            return -14;
+        }
+        if (!Game.DbCompareExchangeStoredString("test_collection".hstr(), id, "Name", "Advanced", "Stored")) {
+            return -15;
+        }
+        if (Game.DbGetRecord("test_collection".hstr(), id)["Name"] != "Stored") {
+            return -16;
+        }
+
         return 0;
     }
 

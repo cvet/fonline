@@ -12,8 +12,6 @@ using namespace EntityLifecycleTests;
 
 // Same declaration shape as the other script exports driven directly from native tests
 bool Server_Critter_MapTransfersLocked(ptr<Critter> self);
-int32_t Server_Player_GetServerPort(ptr<Player> self);
-int32_t Server_Player_GetPort(ptr<Player> self);
 map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id);
 
 TEST_CASE("EntityManagerCppApi")
@@ -1392,7 +1390,7 @@ TEST_CASE("PlayerPreLoginAllowsReconnectWithoutDuplicatingTheCritter", "[player]
 
 TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[player][admission]")
 {
-    int32_t scenario {GENERATE(0, 1, 2, 3, 4)};
+    int32_t scenario {GENERATE(0, 1, 2, 3)};
     CAPTURE(scenario);
 
     auto settings {EntityLifecycleTests::MakeSettings()};
@@ -1402,17 +1400,16 @@ TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[playe
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
 
-    auto original_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings, uint16_t {4030})};
-    auto original {EntityLifecycleTests::CreateLoggedPlayer(server, original_transport, "PortChange").hold_ref()};
+    auto original_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+    auto original {EntityLifecycleTests::CreateLoggedPlayer(server, original_transport, "GuardedReconnect").hold_ref()};
     auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), true)};
     server->SwitchPlayerCritter(original, cr);
+    auto original_connection {original->GetConnection()};
     uint64_t original_revision {original->GetMovementControlRevision()};
 
-    auto next_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings, uint16_t {4040})};
-    auto candidate {CreatePreparedNotLoggedInPlayer(server, next_transport, "PortChange").hold_ref()};
-    CHECK(Server_Player_GetServerPort(candidate) == 4040);
-    CHECK(Server_Player_GetPort(candidate) == 0);
-    CHECK(Server_Player_GetServerPort(original) == 4030);
+    auto next_transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+    auto candidate {CreatePreparedNotLoggedInPlayer(server, next_transport, "GuardedReconnect").hold_ref()};
+    auto next_connection {candidate->GetConnection()};
 
     int32_t admission_count {};
     Entity::EventCallbackData admission {};
@@ -1432,8 +1429,8 @@ TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[playe
     before.Callback = [&](FuncCallData&) {
         before_count++;
         CHECK(admission_count == 1);
-        CHECK(Server_Player_GetServerPort(original) == 4030);
-        CHECK(Server_Player_GetServerPort(candidate) == 4040);
+        CHECK(original->GetConnection() == original_connection);
+        CHECK(candidate->GetConnection() == next_connection);
         CHECK(original->GetControlledCritter() == cr);
 
         if (scenario == 1) {
@@ -1442,7 +1439,7 @@ TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[playe
         if (scenario == 2) {
             candidate->GetConnection()->GracefulDisconnect();
         }
-        if (scenario == 4) {
+        if (scenario == 3) {
             server->SwitchPlayerCritter(original, nullptr);
         }
 
@@ -1451,10 +1448,10 @@ TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[playe
     server->OnPlayerBeforeReconnect.Subscribe(std::move(before));
     auto drop_before {scope_exit([&]() noexcept { server->OnPlayerBeforeReconnect.Unsubscribe(reinterpret_cast<uintptr_t>(&before_count)); })};
 
-    if (scenario == 4) {
+    if (scenario == 3) {
         auto result {server->LoginPlayerToExistentRecord(candidate, original->GetId())};
         CHECK(result == original);
-        CHECK(Server_Player_GetServerPort(result) == 4040);
+        CHECK(result->GetConnection() == next_connection);
         CHECK_FALSE(result->GetControlledCritter());
         CHECK(result->GetMovementControlRevision() != original_revision);
         CHECK(original_transport->IsDisconnected());
@@ -1462,7 +1459,7 @@ TEST_CASE("PlayerReconnectChecksAdmissionBeforeExposingAnExistingActor", "[playe
     }
     else {
         CHECK_THROWS_AS(server->LoginPlayerToExistentRecord(candidate, original->GetId()), BaseEngineException);
-        CHECK(Server_Player_GetServerPort(original) == 4030);
+        CHECK(original->GetConnection() == original_connection);
         CHECK(original->GetControlledCritter() == cr);
         CHECK(original->GetMovementControlRevision() == original_revision);
         CHECK_FALSE(original_transport->IsDisconnected());

@@ -20,7 +20,7 @@ class NetworkServer_UdpSockets;
 class NetworkServerConnection_UdpSockets final : public NetworkServerConnection
 {
 public:
-    explicit NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, string host, uint16_t port, uint32_t session_id);
+    explicit NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, string host, uint16_t port, uint32_t session_id);
     NetworkServerConnection_UdpSockets(const NetworkServerConnection_UdpSockets&) = delete;
     NetworkServerConnection_UdpSockets(NetworkServerConnection_UdpSockets&&) noexcept = delete;
     auto operator=(const NetworkServerConnection_UdpSockets&) = delete;
@@ -50,7 +50,7 @@ private:
 class NetworkServer_UdpSockets final : public NetworkServer
 {
 public:
-    explicit NetworkServer_UdpSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, uint16_t udp_port, shared_ptr<UdpSessionBudget> budget, NewConnectionCallback callback);
+    explicit NetworkServer_UdpSockets(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback);
     NetworkServer_UdpSockets(const NetworkServer_UdpSockets&) = delete;
     NetworkServer_UdpSockets(NetworkServer_UdpSockets&&) noexcept = delete;
     auto operator=(const NetworkServer_UdpSockets&) = delete;
@@ -64,14 +64,13 @@ private:
     auto MakeEndpointKey(string_view host, uint16_t port) const -> string;
     auto MakeConnectCookie(string_view host, uint16_t port, uint32_t client_salt, int64_t time_bucket) const -> array<uint8_t, UDP_CONNECT_COOKIE_SIZE>;
     auto IsConnectCookieValid(string_view host, uint16_t port, uint32_t client_salt, const_span<uint8_t> cookie, nanotime now) const -> bool;
+    bool CanCreateSession(string_view host) FO_TSA_REQUIRES(_connectionsLocker);
     void Run();
     void ProcessIncomingPackets();
     void HandleConnectPacket(string host, uint16_t port, const UdpPacketInfo& packet);
     void TickConnections(nanotime now);
 
     ptr<ServerNetworkSettings> _settings;
-    uint16_t _serverPort;
-    shared_ptr<UdpSessionBudget> _budget;
     NewConnectionCallback _connectionCallback {};
     udp_socket _socket {};
     std::atomic_bool _stopped {};
@@ -84,23 +83,17 @@ private:
     vector<uint8_t> _packetBuf {};
 };
 
-auto NetworkServer::StartUdpSocketsServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback, Endpoint endpoint, shared_ptr<UdpSessionBudget> budget) -> unique_ptr<NetworkServer>
+auto NetworkServer::StartUdpSocketsServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) -> unique_ptr<NetworkServer>
 {
     FO_TRACE_ZONE(Network);
 
-    uint16_t server_port {ResolveServerPort(settings, endpoint)};
-    uint16_t udp_port {numeric_cast<uint16_t>(checked_add(numeric_cast<int32_t>(server_port), settings->Network.UdpPortOffset))};
-    logging::write("Listen UDP connections on port {}", udp_port);
+    logging::write("Listen UDP connections on port {}", settings->Network.ServerPort + settings->Network.UdpPortOffset);
 
     if (settings->ServerNetwork.RejectUdpConnections) {
         logging::write(logging::type::warning, "UDP connect packets are rejected, clients will fall back to TCP after timeout");
     }
 
-    if (!budget) {
-        budget = safe_alloc::make_shared<UdpSessionBudget>();
-    }
-
-    return safe_alloc::make_unique<NetworkServer_UdpSockets>(settings, server_port, udp_port, std::move(budget), std::move(callback));
+    return safe_alloc::make_unique<NetworkServer_UdpSockets>(settings, std::move(callback));
 }
 
 static auto MakeUdpTransportOptions(const ServerNetworkSettings& settings) -> UdpTransportOptions
@@ -116,8 +109,8 @@ static auto MakeUdpTransportOptions(const ServerNetworkSettings& settings) -> Ud
     return options;
 }
 
-NetworkServerConnection_UdpSockets::NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, string host, uint16_t port, uint32_t session_id) :
-    NetworkServerConnection(settings, server_port),
+NetworkServerConnection_UdpSockets::NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, string host, uint16_t port, uint32_t session_id) :
+    NetworkServerConnection(settings),
     _channel(MakeUdpTransportOptions(*settings))
 {
     _host = std::move(host);
@@ -214,10 +207,8 @@ void NetworkServerConnection_UdpSockets::SendPackets(udp_socket& socket, const v
     }
 }
 
-NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, uint16_t udp_port, shared_ptr<UdpSessionBudget> budget, NewConnectionCallback callback) :
+NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) :
     _settings {settings},
-    _serverPort {server_port},
-    _budget {std::move(budget)},
     _connectionCallback {std::move(callback)},
     _cookieSecret {crypto::generate_secret_key()}
 {
@@ -227,8 +218,8 @@ NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> se
     if (!net_sockets::startup()) {
         throw NetworkServerException("Socket startup failed for UDP transport");
     }
-    if (!_socket.bind("0.0.0.0", udp_port)) {
-        throw NetworkServerException("Can't bind UDP server socket", udp_port);
+    if (!_socket.bind("0.0.0.0", numeric_cast<uint16_t>(_settings->Network.ServerPort + _settings->Network.UdpPortOffset))) {
+        throw NetworkServerException("Can't bind UDP server socket");
     }
 
     auto packet_capacity {numeric_cast<size_t>(std::max(_settings->Network.UdpPacketSize, 0)) * 2};
@@ -255,15 +246,6 @@ void NetworkServer_UdpSockets::ShutdownImpl()
     }
 
     _socket.close();
-
-    scoped_lock locker {_connectionsLocker};
-
-    for (const auto& [_, connection] : _sessions) {
-        _budget->Release(connection->GetHost());
-    }
-
-    _sessions.clear();
-    _endpointToSession.clear();
 }
 
 uint32_t NetworkServer_UdpSockets::GenerateSessionId()
@@ -324,37 +306,31 @@ auto NetworkServer_UdpSockets::IsConnectCookieValid(string_view host, uint16_t p
     return false;
 }
 
-auto NetworkServer::UdpSessionBudget::TryAcquire(string_view host, int32_t max_connections) -> bool
+auto NetworkServer_UdpSockets::CanCreateSession(string_view host) -> bool
 {
-    scoped_lock locker {_locker};
+    size_t max_sessions {MAX_UDP_SESSIONS};
 
-    if (_sessions >= MAX_UDP_SESSIONS || (max_connections > 0 && _sessions >= numeric_cast<size_t>(max_connections))) {
+    if (_settings->ServerNetwork.MaxConnections > 0) {
+        max_sessions = std::min(max_sessions, numeric_cast<size_t>(_settings->ServerNetwork.MaxConnections));
+    }
+
+    if (_sessions.size() >= max_sessions) {
         return false;
     }
 
-    size_t& count {_byHost[string {host}]};
+    size_t host_sessions {};
 
-    if (count >= MAX_UDP_SESSIONS_PER_HOST) {
-        return false;
+    for (const auto& [_, connection] : _sessions) {
+        if (connection->GetHost() == host) {
+            host_sessions++;
+
+            if (host_sessions >= MAX_UDP_SESSIONS_PER_HOST) {
+                return false;
+            }
+        }
     }
 
-    count++;
-    _sessions++;
     return true;
-}
-
-void NetworkServer::UdpSessionBudget::Release(string_view host) noexcept
-{
-    scoped_lock locker {_locker};
-    auto it {_byHost.find(host)};
-    FO_STRONG_ASSERT(it != _byHost.end() && it->second > 0 && _sessions > 0, "UDP session budget underflow", host);
-
-    _sessions--;
-    it->second--;
-
-    if (it->second == 0) {
-        _byHost.erase(it);
-    }
 }
 
 void NetworkServer_UdpSockets::Run()
@@ -441,12 +417,6 @@ void NetworkServer_UdpSockets::HandleConnectPacket(string host, uint16_t port, c
 
     shared_ptr<NetworkServerConnection_UdpSockets> connection {};
     bool is_new_connection {false};
-    auto release_slot {scope_exit([&]() noexcept {
-        if (is_new_connection) {
-            _budget->Release(host);
-        }
-    })};
-
     string endpoint_key {MakeEndpointKey(host, port)};
 
     {
@@ -463,18 +433,18 @@ void NetworkServer_UdpSockets::HandleConnectPacket(string host, uint16_t port, c
         }
 
         if (!connection) {
-            if (!_budget->TryAcquire(host, _settings->ServerNetwork.MaxConnections)) {
+            if (!CanCreateSession(host)) {
                 return;
             }
 
-            is_new_connection = true;
             uint32_t session_id {GenerateSessionId()};
 
             while (session_id == 0 || _sessions.count(session_id) != 0) {
                 session_id = GenerateSessionId();
             }
 
-            connection = safe_alloc::make_shared<NetworkServerConnection_UdpSockets>(_settings, _serverPort, host, port, session_id);
+            connection = safe_alloc::make_shared<NetworkServerConnection_UdpSockets>(_settings, host, port, session_id);
+            is_new_connection = true;
         }
     }
 
@@ -494,10 +464,8 @@ void NetworkServer_UdpSockets::HandleConnectPacket(string host, uint16_t port, c
 
             auto [session_it, session_inserted] {_sessions.emplace(connection->GetSessionId(), connection)};
             FO_STRONG_ASSERT(session_inserted, "UDP session id was reused before insertion", session_it->first);
-            auto rollback_session {scope_fail([&]() noexcept { _sessions.erase(session_it); })};
             auto [endpoint_it, endpoint_inserted] {_endpointToSession.emplace(std::move(endpoint_key), connection->GetSessionId())};
             FO_STRONG_ASSERT(endpoint_inserted, "UDP endpoint was reused before insertion", endpoint_it->first);
-            release_slot.release();
         }
     }
 
@@ -534,7 +502,6 @@ void NetworkServer_UdpSockets::TickConnections(nanotime now)
         }
 
         _endpointToSession.erase(MakeEndpointKey(it->second->GetHost(), it->second->GetPort()));
-        _budget->Release(it->second->GetHost());
         it = _sessions.erase(it);
     }
 }

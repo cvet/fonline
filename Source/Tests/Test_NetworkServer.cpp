@@ -620,70 +620,6 @@ TEST_CASE("ServerConnectionDestructionWaitsForRunningNetworkCallback")
     CHECK_NOTHROW(net_connection->Receive(vector<uint8_t> {2}));
 }
 
-TEST_CASE("NetworkServerRejectsInvalidAdditionalPorts", "[network][admission]")
-{
-    auto settings {MakeServerNetworkSettings()};
-    CHECK(settings.ServerNetwork.AdditionalPort == 0);
-    CHECK(settings.ServerNetwork.AdditionalWebSocketPort == 0);
-    CHECK_NOTHROW(NetworkServer::ValidateAdditionalPorts(&settings));
-
-    BakerTests::OverrideSetting(settings.ServerNetwork.EnableUdp, true);
-    BakerTests::OverrideSetting(settings.Network.ServerPort, 4000);
-    BakerTests::OverrideSetting(settings.Network.WebSocketPort, 4001);
-
-    for (int32_t port : {-1, 4000, 65536}) {
-        CAPTURE(port);
-        BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalPort, port);
-        CHECK_THROWS_AS(NetworkServer::ValidateAdditionalPorts(&settings), BaseEngineException);
-    }
-
-    BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalPort, 4100);
-    CHECK_NOTHROW(NetworkServer::ValidateAdditionalPorts(&settings));
-
-    for (int32_t offset : {-4100, 61436}) {
-        CAPTURE(offset);
-        BakerTests::OverrideSetting(settings.Network.UdpPortOffset, offset);
-        CHECK_THROWS_AS(NetworkServer::ValidateAdditionalPorts(&settings), BaseEngineException);
-    }
-
-    BakerTests::OverrideSetting(settings.Network.UdpPortOffset, 0);
-
-    for (int32_t ws : {-1, 4000, 4001, 4100, 65536}) {
-        CAPTURE(ws);
-        BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalWebSocketPort, ws);
-        CHECK_THROWS_AS(NetworkServer::ValidateAdditionalPorts(&settings), BaseEngineException);
-    }
-
-    BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalWebSocketPort, 4101);
-#if FO_HAVE_WEB_SOCKETS
-    CHECK_NOTHROW(NetworkServer::ValidateAdditionalPorts(&settings));
-#else
-    CHECK_THROWS_AS(NetworkServer::ValidateAdditionalPorts(&settings), BaseEngineException);
-#endif
-
-    BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalPort, 0);
-    CHECK_THROWS_AS(NetworkServer::ValidateAdditionalPorts(&settings), BaseEngineException);
-}
-
-TEST_CASE("NetworkServerUdpSessionBudgetSpansBothListeners", "[network][admission]")
-{
-    NetworkServer::UdpSessionBudget budget {};
-    REQUIRE(budget.TryAcquire("first", 1));
-    CHECK_FALSE(budget.TryAcquire("second", 1));
-    budget.Release("first");
-    REQUIRE(budget.TryAcquire("second", 1));
-    budget.Release("second");
-
-    for (int32_t i {0}; i < 256; i++) {
-        REQUIRE(budget.TryAcquire("host", 0));
-    }
-
-    CHECK_FALSE(budget.TryAcquire("host", 0));
-    REQUIRE(budget.TryAcquire("other", 0));
-    budget.Release("host");
-    CHECK(budget.TryAcquire("host", 0));
-}
-
 TEST_CASE("NetworkServerDummyConnectionIsDisconnected")
 {
     auto settings {MakeServerNetworkSettings()};
@@ -692,7 +628,6 @@ TEST_CASE("NetworkServerDummyConnectionIsDisconnected")
     REQUIRE(conn);
 
     CHECK(conn->GetHost() == "Dummy");
-    CHECK(conn->GetServerPort() == settings.Network.ServerPort);
     CHECK(conn->IsDisconnected());
 
     conn->Dispatch();
@@ -887,7 +822,6 @@ TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")
 
     accepted_conn->SetAsyncCallbacks([&]() -> vector<uint8_t> { return response_data; }, [&](const_span<uint8_t> buf) { received_data.assign(buf.begin(), buf.end()); }, [&]() { server_disconnect_count++; });
 
-    CHECK(accepted_conn->GetServerPort() == port);
     CHECK(received_data == vector<uint8_t>({1, 2, 3}));
 
     accepted_conn->Dispatch();
@@ -1021,40 +955,6 @@ TEST_CASE("NetworkServerAsioRearmsAcceptAfterCallbackException")
 
     REQUIRE(report_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
     CHECK_FALSE(report_future.get());
-}
-
-TEST_CASE("NetworkServerAsioDistinguishesSimultaneousListeners", "[network][admission]")
-{
-    REQUIRE(net_sockets::startup());
-    auto settings {MakeServerNetworkSettings()};
-    uint16_t primary {TestServerPort.fetch_add(1)};
-    uint16_t additional {TestServerPort.fetch_add(1)};
-    BakerTests::OverrideSetting(settings.Network.ServerPort, primary);
-    BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalPort, additional);
-
-    std::promise<shared_ptr<NetworkServerConnection>> accepted_primary {};
-    std::promise<shared_ptr<NetworkServerConnection>> accepted_additional {};
-    auto first {accepted_primary.get_future()};
-    auto second {accepted_additional.get_future()};
-    auto primary_server {NetworkServer::StartAsioServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_primary.set_value(std::move(conn)); })};
-    auto stop_primary {scope_exit([&]() noexcept { safe_call([&] { primary_server->Shutdown(); }); })};
-    auto secondary_server {NetworkServer::StartAsioServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_additional.set_value(std::move(conn)); }, NetworkServer::Endpoint::Additional)};
-    auto stop_secondary {scope_exit([&]() noexcept { safe_call([&] { secondary_server->Shutdown(); }); })};
-
-    tcp_socket client_a {};
-    tcp_socket client_b {};
-    REQUIRE(client_a.connect("127.0.0.1", primary));
-    REQUIRE(client_b.connect("127.0.0.1", additional));
-    REQUIRE(first.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
-    REQUIRE(second.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
-
-    auto a {first.get()};
-    auto b {second.get()};
-    CHECK(a->GetServerPort() == primary);
-    CHECK(b->GetServerPort() == additional);
-    CHECK(a->GetPort() != 0);
-    CHECK(b->GetPort() != 0);
-    CHECK(settings.Network.ServerPort == primary);
 }
 
 TEST_CASE("NetworkServerAsioShutdownDisconnectsAcceptedConnections")
@@ -1334,10 +1234,6 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
     auto settings {MakeServerNetworkSettings()};
     BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
 
-    bool additional {GENERATE(false, true)};
-    auto endpoint {additional ? NetworkServer::Endpoint::Additional : NetworkServer::Endpoint::Primary};
-    BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalPort, 46010);
-
     mutex state_mutex {};
     shared_ptr<NetworkServerConnection> accepted_conn {};
     vector<uint8_t> received {};
@@ -1350,12 +1246,7 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
         port = TestServerPort.fetch_add(1);
-        if (additional) {
-            BakerTests::OverrideSetting(settings.ServerNetwork.AdditionalWebSocketPort, port);
-        }
-        else {
-            BakerTests::OverrideSetting(settings.Network.WebSocketPort, port);
-        }
+        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
 
         try {
             server = NetworkServer::StartWebSocketsServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) {
@@ -1370,7 +1261,7 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
                 scoped_lock lock {state_mutex};
 
                 accepted_conn = std::move(conn);
-            }, endpoint);
+            });
         }
         catch (const std::exception& ex) {
             startup_error = ex.what();
@@ -1434,7 +1325,6 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
 
         CHECK(received == payload);
         REQUIRE(accepted_conn);
-        CHECK(accepted_conn->GetServerPort() == (additional ? settings.ServerNetwork.AdditionalPort : settings.Network.ServerPort));
         connection_to_close = accepted_conn;
     }
 

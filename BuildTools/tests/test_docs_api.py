@@ -434,13 +434,10 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 18)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2666)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2665)
         by_id = {symbol["id"]: symbol for symbol in model["symbols"]}
         for identifier, signature in (
             ("script.event.server.Game.OnPlayerBeforeReconnect", "event Game.OnPlayerBeforeReconnect(Player player, Player incoming)"),
-            ("script.method.server.Player.GetServerPort", "int32 Player.GetServerPort()"),
-            ("setting.server.ServerNetwork.AdditionalPort", "int32 ServerNetwork.AdditionalPort = 0"),
-            ("setting.server.ServerNetwork.AdditionalWebSocketPort", "int32 ServerNetwork.AdditionalWebSocketPort = 0"),
         ):
             with self.subTest(server_endpoint=identifier):
                 self.assertEqual(by_id[identifier]["runtime_sides"], ["server"])
@@ -459,7 +456,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2665, "internal": 1},
+            {"experimental": 2664, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -632,7 +629,6 @@ class DocumentationApiModelTests(unittest.TestCase):
                 "script.method.server.Player.GetDisconnectReason",
                 "script.method.server.Player.GetHost",
                 "script.method.server.Player.GetPort",
-                "script.method.server.Player.GetServerPort",
                 "script.method.server.Player.GetViewMapTarget",
                 "script.method.server.Player.HardDisconnect",
                 "script.method.server.Player.RefreshCritterMoving",

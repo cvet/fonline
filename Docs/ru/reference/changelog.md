@@ -7,12 +7,24 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2d60c8e320a9564495fbab9574242add37c78495bff9103de334515ee8c2b393"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"097dd0d516cd0cd4598502b8b59f0ac5b5475b592d4e2457bbd63f7a553a35d8"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-21
+
+### Добавлено
+
+- `DataBase::CompareExchangeStored` и `Game.DbCompareExchangeStoredString` заменяют одно строковое поле прямо в хранилище. Несколько серверных процессов с общей базой Mongo или SQLite получают одного победителя. Обмен ждёт записи всех предыдущих изменений своего процесса и не попадает в журнал операций. См. [хранение данных](../explanation/persistence/index.md#обмен-между-серверными-процессами).
+
+### Изменено
+
+- Хранилище SQLite ждёт до пяти секунд, если в тот же файл пишет другой процесс. Обновление записи читает и пишет её в одной транзакции.
+
+### Удалено
+
+- Вторая точка входа, появившаяся в `2026.1.239-dev`: `ServerNetwork.AdditionalPort`, `ServerNetwork.AdditionalWebSocketPort` и `Player.GetServerPort()`. Событие `Game.OnPlayerBeforeReconnect` и проверки соединения при смене действующего подключения сохранены.
 
 ### Исправлено
 
@@ -20,6 +32,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
+- При переходе с `2026.1.240-dev` удалите `ServerNetwork.AdditionalPort` и `ServerNetwork.AdditionalWebSocketPort` из всех конфигураций и замените вызовы `Player.GetServerPort()`. Для второй точки входа запускайте отдельный серверный процесс. Пересоберите все роли и запеките согласованные метаданные. Собственные backend базы данных должны реализовать `CompareExchangeRecord()`. Сохранённые данные, сетевой протокол и маркер совместимости `0 0 99` не изменились.
 - Проекты с нативными удалёнными вызовами могут заново создать каталоги JSON и Markdown командой `BuildTools/docs_metadata.py --write` по той же паре файлов запекания, затем выполнить `--check`. Средствам чтения каталогов нужно учитывать значение `native` в `script_backend` и пустые строки атрибутов обработчика. Схема каталога 4, версия запечённых метаданных 8, сетевой протокол и сохраняемые данные не изменились. Существующие каталоги AngelScript и Managed не требуют миграции.
 
 ## 2026.1.239-dev - 2026-12-21

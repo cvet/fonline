@@ -429,6 +429,26 @@ namespace
             }
         }
 
+        auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool override
+        {
+            scoped_lock locker {_collectionsLocker};
+
+            if (_failBackendWrites) {
+                throw DataBaseException("Simulated database write failure");
+            }
+
+            auto& collection {_collections[collection_name]};
+            auto it {collection.find(id)};
+            AnyData::Document doc {it != collection.end() ? it->second.Copy() : AnyData::Document {}};
+
+            if (!ExchangeDocumentField(doc, key, expected, desired)) {
+                return false;
+            }
+
+            collection[id] = std::move(doc);
+            return true;
+        }
+
         auto CreateSnapshotData() -> vector<uint8_t> override
         {
             {
@@ -678,6 +698,143 @@ namespace
         CHECK(string_docs[2]["value"].AsInt64() == 0);
         REQUIRE_FALSE(string_docs[3].Empty());
         CHECK(string_docs[3]["value"].AsInt64() == 1);
+    }
+
+    void CheckStoredExchange(GlobalSettings& settings, hash_storage& hashes, string_view connection_info)
+    {
+        hstring collection {hashes.to_hashed_string("test_collection")};
+        hstring string_collection {hashes.to_hashed_string("test_string_collection")};
+        ident_t id {ident_t {1001}};
+        auto db {ConnectToDataBase(&settings, connection_info, {{collection, DataBaseKeyType::IntId}, {string_collection, DataBaseKeyType::String}}, {})};
+        db.StartCommitChanges();
+
+        // Only an empty expectation matches a missing record, and it creates the record
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "owner", "first", "second"));
+        CHECK_FALSE(db.Valid(collection, id));
+        CHECK(db.GetAllIntIds(collection).empty());
+        CHECK(db.CompareExchangeStored(collection, id, "owner", "", "first"));
+        CHECK(db.GetAllIntIds(collection) == vector<ident_t> {id});
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "owner", "", "second"));
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "owner", "second", "third"));
+        CHECK(db.Get(collection, id)["owner"].AsString() == "first");
+        CHECK(db.CompareExchangeStored(collection, id, "owner", "first", "first"));
+
+        // Queued changes of the same record take part, and the other fields survive the exchange
+        db.Update(collection, id, "note", int64_t {7});
+        db.Update(collection, id, "owner", string {"queued"});
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "owner", "first", ""));
+        CHECK(db.CompareExchangeStored(collection, id, "owner", "queued", ""));
+        CHECK(db.CompareExchangeStored(collection, id, "owner", "", "second"));
+        CHECK(db.CompareExchangeStored(collection, id, "wanted", "", "first"));
+
+        // A field of another type never matches
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "note", "", "text"));
+        CHECK_FALSE(db.CompareExchangeStored(collection, id, "note", "7", "text"));
+
+        auto doc {db.Get(collection, id)};
+        REQUIRE_FALSE(doc.Empty());
+        CHECK(doc["owner"].AsString() == "second");
+        CHECK(doc["wanted"].AsString() == "first");
+        CHECK(doc["note"].AsInt64() == 7);
+
+        DataBaseKey string_id {string {"steam% user/Привет"}};
+        CHECK(db.CompareExchangeStored(string_collection, string_id, "owner", "", "first"));
+        CHECK_FALSE(db.CompareExchangeStored(string_collection, string_id, "owner", "", "second"));
+        CHECK(db.Get(string_collection, string_id)["owner"].AsString() == "first");
+
+        db.Delete(collection, id);
+        CHECK(db.CompareExchangeStored(collection, id, "owner", "", "third"));
+        doc = db.Get(collection, id);
+        REQUIRE_FALSE(doc.Empty());
+        CHECK(doc["owner"].AsString() == "third");
+        CHECK_FALSE(doc.Contains("note"));
+
+        CHECK_THROWS_AS(db.CompareExchangeStored(collection, string_id, "owner", "", "first"), DataBaseException);
+        CHECK_THROWS_AS(db.CompareExchangeStored(collection, id, "", "", "first"), DataBaseException);
+        CHECK(db.InValidState());
+    }
+
+    // Independent connections to one storage stand for separate server processes
+    void CheckSharedStoredExchange(GlobalSettings& settings, hash_storage& hashes, string_view connection_info)
+    {
+        constexpr size_t owner_count {4};
+        constexpr int64_t record_count {50};
+        hstring collection {hashes.to_hashed_string("test_collection")};
+        DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+        vector<DataBase> connections {};
+
+        for (size_t i {0}; i < owner_count; i++) {
+            connections.emplace_back(ConnectToDataBase(&settings, connection_info, schemas, {}));
+            connections.back().StartCommitChanges();
+        }
+
+        std::atomic_size_t ready_count {};
+        array<std::atomic_int, record_count> winners {};
+        vector<std::exception_ptr> errors {vector<std::exception_ptr>(owner_count)};
+        vector<std::thread> owners {};
+
+        for (size_t i {0}; i < owner_count; i++) {
+            owners.emplace_back([&, i] {
+                try {
+                    auto& db {connections[i]};
+                    string owner {strex("owner-{}", i).str()};
+                    ready_count.fetch_add(1);
+
+                    while (ready_count.load() != owner_count) {
+                        std::this_thread::yield();
+                    }
+
+                    for (int64_t record {0}; record < record_count; record++) {
+                        ident_t id {ident_t {1001 + record}};
+
+                        if (db.CompareExchangeStored(collection, id, "owner", "", owner)) {
+                            winners[numeric_cast<size_t>(record)].fetch_add(1);
+                        }
+
+                        // The record exists now, and every connection adds its own field to it
+                        db.Update(collection, id, owner, record);
+                    }
+
+                    db.WaitCommitChanges();
+                }
+                catch (const std::exception&) {
+                    errors[i] = std::current_exception();
+                }
+            });
+        }
+
+        for (auto& owner : owners) {
+            owner.join();
+        }
+
+        for (const auto& error : errors) {
+            CHECK_FALSE(error);
+        }
+
+        for (int64_t record {0}; record < record_count; record++) {
+            CAPTURE(record);
+            CHECK(winners[numeric_cast<size_t>(record)].load() == 1);
+            auto doc {connections.front().Get(collection, ident_t {1001 + record})};
+            REQUIRE_FALSE(doc.Empty());
+            CHECK(doc["owner"].AsString().starts_with("owner-"));
+
+            for (size_t i {0}; i < owner_count; i++) {
+                REQUIRE(doc.Contains(strex("owner-{}", i).str()));
+                CHECK(doc[strex("owner-{}", i).str()].AsInt64() == record);
+            }
+        }
+
+        // What the previous owner queued before the release is visible to whoever takes the record next
+        ident_t handed_id {ident_t {5001}};
+        REQUIRE(connections[0].CompareExchangeStored(collection, handed_id, "owner", "", "first"));
+
+        for (int64_t value {1}; value <= 100; value++) {
+            connections[0].Update(collection, handed_id, "progress", value);
+        }
+
+        REQUIRE(connections[0].CompareExchangeStored(collection, handed_id, "owner", "first", ""));
+        REQUIRE(connections[1].CompareExchangeStored(collection, handed_id, "owner", "", "second"));
+        CHECK(connections[1].Get(collection, handed_id)["progress"].AsInt64() == 100);
     }
 
 #if FO_DATABASE_SQLITE
@@ -1373,6 +1530,90 @@ TEST_CASE("DataBaseCompareExchangeAtomicallyAdvancesOneConcurrentWriter")
     auto pending_doc {db.GetDocument(collection, record_id)};
     REQUIRE_FALSE(pending_doc.Empty());
     CHECK(pending_doc["state"].AsString().starts_with("player-bound-"));
+}
+
+TEST_CASE("DataBaseStoredExchangeFollowsEverythingQueuedBeforeIt")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    TestDataBase db {settings};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    hstring string_collection {hashes.to_hashed_string("test_string_collection")};
+    ident_t account_id {ident_t {1001}};
+    DataBaseKey lock_id {string {"1001"}};
+
+    db.PrimeRecord(collection, account_id, MakeDoc({{"value", 1}}));
+    CHECK_THROWS_AS(db.CompareExchangeStored(string_collection, lock_id, "owner", "", "first"), DataBaseException);
+
+    db.StartCommitChanges();
+    REQUIRE(db.CompareExchangeStored(string_collection, lock_id, "owner", "", "first"));
+    CHECK(db.SnapshotRecord(string_collection, lock_id)["owner"].AsString() == "first");
+
+    db.BlockRecordWrite(account_id);
+    db.Update(collection, account_id, "value", int64_t {2});
+    db.WaitUntilBlockedWriteEntered();
+
+    std::atomic_bool released {};
+    std::thread release_thread {[&] { released = db.CompareExchangeStored(string_collection, lock_id, "owner", "first", ""); }};
+    auto finish_release {scope_exit([&]() noexcept {
+        safe_call([&] { db.UnblockRecordWrite(); });
+
+        if (release_thread.joinable()) {
+            release_thread.join();
+        }
+    })};
+
+    // A producer must not wait for the exchange, which itself waits for the blocked write
+    std::this_thread::sleep_for(std::chrono::milliseconds {50});
+    db.Insert(collection, ident_t {1002}, MakeDoc({{"value", 3}}));
+    CHECK_FALSE(released.load());
+    CHECK(db.SnapshotRecord(string_collection, lock_id)["owner"].AsString() == "first");
+
+    db.UnblockRecordWrite();
+    release_thread.join();
+    CHECK(released.load());
+    CHECK(db.SnapshotRecord(collection, account_id)["value"].AsInt64() == 2);
+    CHECK(db.SnapshotRecord(string_collection, lock_id)["owner"].AsString().empty());
+}
+
+TEST_CASE("DataBaseStoredExchangeIsNeverReplayedAfterAFailure")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"stored-exchange-failure"};
+    ScopedCurrentPath current_path {*recovery_logs.Dir()};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t lock_id {ident_t {1001}};
+
+    TestDataBase db {settings};
+    db.InitializeOpLogs();
+    db.StartCommitChanges();
+    db.SetBackendWriteFailure();
+
+    CHECK_THROWS_AS(db.CompareExchangeStored(collection, lock_id, "owner", "", "first"), DataBaseException);
+    CHECK_FALSE(db.InValidState());
+    CHECK_THROWS_AS(db.CompareExchangeStored(collection, lock_id, "owner", "", "first"), DataBaseException);
+
+    db.Insert(collection, ident_t {1002}, MakeDoc({{"value", 1}}));
+    db.WaitUntilCommitOperationWrittenToOpLog();
+
+    // Another process takes the record while this one is cut off from the storage; the replay must not undo that
+    AnyData::Document foreign_lock {};
+    foreign_lock.Emplace("owner", string {"second"});
+    db.PrimeRecord(collection, lock_id, foreign_lock);
+    db.SetBackendWriteFailure(false);
+    db.WaitUntilPendingChangesRestored();
+    auto deadline {std::chrono::steady_clock::now() + std::chrono::seconds {10}};
+
+    while (!db.InValidState() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds {5});
+    }
+
+    REQUIRE(db.InValidState());
+    CHECK(db.SnapshotRecord(collection, ident_t {1002})["value"].AsInt64() == 1);
+    CHECK_FALSE(db.CompareExchangeStored(collection, lock_id, "owner", "", "first"));
+    CHECK(db.SnapshotRecord(collection, lock_id)["owner"].AsString() == "second");
 }
 
 TEST_CASE("DataBaseConditionalReadCannotBorrowAnotherReadersCommitMarker")
@@ -2494,6 +2735,14 @@ TEST_CASE("JsonDataBaseRoundTripsDocumentsAndIds")
 #endif
 
 #if FO_DATABASE_JSON
+TEST_CASE("JsonDataBaseExchangesStoredFields")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs storage_dir_scope {"json-stored-exchange"};
+    CheckStoredExchange(settings, hashes, strex("JSON {}", fs::path_to_string(*storage_dir_scope.Dir() / "storage")).str());
+}
+
 TEST_CASE("JsonDataBaseRejectsBrokenStorageFiles")
 {
     GlobalSettings settings {false};
@@ -2575,6 +2824,13 @@ TEST_CASE("MemoryDataBaseBatchReadMatchesSingleReads")
 
     db.StartCommitChanges();
     CheckBatchReadMatchesSingleReads(db, int_collection, string_collection, 1100);
+}
+
+TEST_CASE("MemoryDataBaseExchangesStoredFields")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    CheckStoredExchange(settings, hashes, "Memory");
 }
 
 TEST_CASE("DataBaseConnectionDiagnosticsDoNotExposeCredentials")
@@ -2797,6 +3053,22 @@ TEST_CASE("SQLiteDataBasePersistsDocumentsAcrossReconnects")
         REQUIRE(string_ids.size() == 1);
         CHECK(string_ids.front() == std::get<string>(string_id));
     }
+}
+
+TEST_CASE("SQLiteDataBaseExchangesStoredFields")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs storage_dir_scope {"sqlite-stored-exchange"};
+    CheckStoredExchange(settings, hashes, strex("SQLite {}", fs::path_to_string(*storage_dir_scope.Dir() / "storage")).str());
+}
+
+TEST_CASE("SQLiteDataBaseExchangeHasOneWinnerAcrossConnections")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs storage_dir_scope {"sqlite-shared-exchange"};
+    CheckSharedStoredExchange(settings, hashes, strex("SQLite {}", fs::path_to_string(*storage_dir_scope.Dir() / "storage")).str());
 }
 
 TEST_CASE("SQLiteDataBaseSnapshotRoundTripsThroughBytes")
@@ -3068,6 +3340,23 @@ TEST_CASE("DisabledDatabaseProvidersIdentifyTheirRequiredOptions")
 #endif
 
 #if FO_DATABASE_MONGO
+TEST_CASE("MongoDataBaseExchangeHasOneWinnerAcrossConnections", "[.MongoIntegration]")
+{
+    nptr<const char> uri_env {std::getenv("FO_TEST_MONGO_URI")};
+
+    if (!uri_env) {
+        SKIP("Set FO_TEST_MONGO_URI for an isolated local mongod");
+    }
+
+    string uri {uri_env.get()};
+    REQUIRE(strvex(uri).starts_with("mongodb://127.0.0.1:"));
+    string database_name {strex("fo_stored_exchange_{}", std::chrono::steady_clock::now().time_since_epoch().count()).str()};
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    CheckStoredExchange(settings, hashes, strex("Mongo {} {}_fields", uri, database_name).str());
+    CheckSharedStoredExchange(settings, hashes, strex("Mongo {} {}_shared", uri, database_name).str());
+}
+
 TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration]")
 {
     nptr<const char> uri_env {std::getenv("FO_TEST_MONGO_URI")};

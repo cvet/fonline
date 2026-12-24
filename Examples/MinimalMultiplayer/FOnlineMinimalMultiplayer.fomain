@@ -86,8 +86,6 @@ Network.ForceMetadataVersion =
 
 # ServerNetwork
 ServerNetwork.DisableNetworking = False
-ServerNetwork.AdditionalPort = 0
-ServerNetwork.AdditionalWebSocketPort = 0
 ServerNetwork.EnableUdp = False
 ServerNetwork.RejectUdpConnections = False
 ServerNetwork.UpdateFilesInMemory = False

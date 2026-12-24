@@ -26,48 +26,6 @@ void NetworkServer::Shutdown()
     ShutdownImpl();
 }
 
-void NetworkServer::ValidateAdditionalPorts(ptr<ServerNetworkSettings> settings)
-{
-    int32_t port {settings->ServerNetwork.AdditionalPort};
-    int32_t ws {settings->ServerNetwork.AdditionalWebSocketPort};
-
-    if (port == 0) {
-        FO_VERIFY_AND_THROW(ws == 0, "AdditionalWebSocketPort requires AdditionalPort", ws);
-        return;
-    }
-
-    int32_t primary {settings->Network.ServerPort};
-    FO_VERIFY_AND_THROW(port > 0 && port <= 65535 && port != primary, "AdditionalPort must be a distinct valid server port", port, primary);
-    FO_VERIFY_AND_THROW(ws >= 0 && ws <= 65535, "Invalid AdditionalWebSocketPort", ws);
-
-    if (settings->ServerNetwork.EnableUdp) {
-        int32_t offset {settings->Network.UdpPortOffset};
-        FO_VERIFY_AND_THROW(offset > -port && offset <= 65535 - port, "Additional UDP port is out of range", port, offset);
-    }
-
-#if !FO_HAVE_ASIO
-    FO_VERIFY_AND_THROW(settings->ServerNetwork.EnableUdp || ws != 0, "AdditionalPort has no enabled transport");
-#endif
-#if FO_HAVE_WEB_SOCKETS
-    int32_t primary_ws {settings->Network.WebSocketPort};
-    FO_VERIFY_AND_THROW(port != primary_ws, "AdditionalPort conflicts with WebSocketPort", port);
-    FO_VERIFY_AND_THROW(ws == 0 || (ws != port && ws != primary && ws != primary_ws), "AdditionalWebSocketPort conflicts with another listener", ws);
-#else
-    FO_VERIFY_AND_THROW(ws == 0, "AdditionalWebSocketPort requires WebSocket support", ws);
-#endif
-}
-
-auto NetworkServer::ResolveServerPort(ptr<ServerNetworkSettings> settings, Endpoint endpoint) -> uint16_t
-{
-    if (endpoint == Endpoint::Primary) {
-        return numeric_cast<uint16_t>(settings->Network.ServerPort);
-    }
-
-    ValidateAdditionalPorts(settings);
-    FO_VERIFY_AND_THROW(settings->ServerNetwork.AdditionalPort != 0, "AdditionalPort is disabled");
-    return numeric_cast<uint16_t>(settings->ServerNetwork.AdditionalPort);
-}
-
 auto NetworkServer::GetConnectionRegistry() const noexcept -> shared_ptr<ConnectionRegistry>
 {
     return _connectionRegistry;
@@ -119,13 +77,7 @@ auto NetworkServer::ConnectionRegistry::TrackConnection(shared_ptr<NetworkServer
 }
 
 NetworkServerConnection::NetworkServerConnection(ptr<ServerNetworkSettings> settings) :
-    NetworkServerConnection {settings, numeric_cast<uint16_t>(settings->Network.ServerPort)}
-{
-}
-
-NetworkServerConnection::NetworkServerConnection(ptr<ServerNetworkSettings> settings, uint16_t server_port) :
-    _settings {settings},
-    _serverPort {server_port}
+    _settings {settings}
 {
 }
 

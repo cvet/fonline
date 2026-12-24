@@ -77,6 +77,7 @@ public:
     void Insert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc);
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
+    auto CompareExchangeStored(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
@@ -149,6 +150,7 @@ public:
     void Insert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc);
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
+    auto CompareExchangeStored(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
@@ -161,6 +163,7 @@ public:
 protected:
     void StartCommitThread();
     void StopCommitThread() noexcept;
+    static auto ExchangeDocumentField(AnyData::Document& doc, string_view key, string_view expected, string_view desired) -> bool;
 
     virtual void EnsureCollection(hstring collection_name, DataBaseKeyType key_type) = 0;
     virtual auto GetRecord(hstring collection_name, const DataBaseKey& id) const -> AnyData::Document = 0;
@@ -168,6 +171,7 @@ protected:
     virtual void InsertRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) = 0;
     virtual void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) = 0;
     virtual void DeleteRecord(hstring collection_name, const DataBaseKey& id) = 0;
+    virtual auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool = 0;
     virtual auto CreateSnapshotData() -> vector<uint8_t>;
     virtual void RestoreSnapshotData(const_span<uint8_t> snapshot_data);
     virtual auto TryReconnect() -> bool { return true; }
@@ -206,6 +210,7 @@ private:
     void InsertInner(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) FO_TSA_REQUIRES(_mutationLocker);
     void UpdateInner(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value) FO_TSA_REQUIRES(_mutationLocker);
     void ScheduleCommit();
+    void WaitFinishedOperations(uint64_t operations);
     void CommitNextChange() noexcept;
     void CommitThreadEntry() noexcept;
     void FinishRecoveryLogCleanup();
@@ -225,6 +230,7 @@ private:
     bool _snapshotInProgress FO_TSA_GUARDED_BY(_stateLocker) {};
     std::condition_variable_any _snapshotDoneSignal {};
     deque<shared_ptr<CommitOperationData>> _pendingCommitOperations FO_TSA_GUARDED_BY(_stateLocker) {};
+    uint64_t _finishedOperations FO_TSA_GUARDED_BY(_stateLocker) {};
     mutable unordered_map<pair<hstring, DataBaseKey>, DocumentReadState> _documentReadStates FO_TSA_GUARDED_BY(_stateLocker) {};
     unordered_map<hstring, uint64_t> _committedKeyChanges FO_TSA_GUARDED_BY(_stateLocker) {};
     mutable std::atomic_bool _backendFailed {};

@@ -14,12 +14,25 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-21
 
+### Added
+
+- `DataBase::CompareExchangeStored` and `Game.DbCompareExchangeStoredString` replace one string field directly in the storage. Several server processes sharing a Mongo or SQLite database agree on one winner. The exchange waits for all earlier writes of its process and never enters the operation log. See [persistence](../explanation/persistence/index.md#exchange-between-server-processes).
+
+### Changed
+
+- SQLite storage waits up to five seconds for another process that is writing to the same file. Record updates read and write inside one transaction.
+
+### Removed
+
+- The second listening endpoint introduced in `2026.1.239-dev`: `ServerNetwork.AdditionalPort`, `ServerNetwork.AdditionalWebSocketPort` and `Player.GetServerPort()`. `Game.OnPlayerBeforeReconnect` and the connection checks around a live reconnect remain.
+
 ### Fixed
 
 - The [project remote-call catalog](scripting/remote-calls.md#generate-a-project-catalog) accepts native declarations from `.cppm` and `.ixx` modules. It shows the receiving role's binding and the native send methods while checking the source hint, signature and argument limits on both sides.
 
 ### Migration
 
+- From `2026.1.240-dev`, delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration and replace calls of `Player.GetServerPort()`. Run a separate server process for a second endpoint. Rebuild all roles and rebake matching metadata. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol and the compatibility marker `0 0 99` are unchanged.
 - Projects with native remote calls can regenerate their JSON and Markdown catalogs with `BuildTools/docs_metadata.py --write` from the same paired bake, then run `--check`. Catalog readers should recognize `script_backend` equal to `native` and empty handler attribute strings. Catalog schema 4, baked metadata version 8, the wire protocol and persisted data are unchanged. Existing AngelScript and Managed catalogs need no migration.
 
 ## 2026.1.239-dev - 2026-12-21

@@ -22536,6 +22536,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Unreleased entry, sections Added and Migration.",
       "compatibility": "Signature, result and runtime behavior are unchanged; only the metadata flag that permits calls from gameplay hooks is added.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.37521185b93c57b2",
+      "baseline_contract_sha256": "a966bd2e092900ebb7dc2be3025d3c139d65c569b31fada6c9196c8b02aa249f",
+      "current_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory changes from 2666 to 2665 symbols. The second listening endpoint is removed with its two settings and Player.GetServerPort. Two overloads of Game.DbCompareExchangeStoredString add an atomic field exchange in storage shared by server processes.",
+      "migration": "Delete ServerNetwork.AdditionalPort and ServerNetwork.AdditionalWebSocketPort from every configuration and run a separate server process for a second endpoint. Regenerate bindings, rebuild all roles and rebake matching metadata.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
+      "compatibility": "Configurations that still name the removed settings and scripts that call the removed method must be updated together with the binaries. The wire protocol, persisted data and the compatibility marker 0 0 99 are unchanged. The new method is additive.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.295a6aa55799fb3e",
+      "baseline_contract_sha256": "a966bd2e092900ebb7dc2be3025d3c139d65c569b31fada6c9196c8b02aa249f",
+      "current_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "classification": "breaking",
+      "rationale": "Player.GetServerPort told the two endpoints of one server apart. The Engine keeps one listener set per server process. A second game mode runs as its own server process and shares accounts through the database.",
+      "migration": "Take the mode of a session from the configuration of its server process.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
+      "compatibility": "Configurations that still name the removed settings and scripts that call the removed method must be updated together with the binaries. The wire protocol, persisted data and the compatibility marker 0 0 99 are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.c384e9f536470263",
+      "baseline_contract_sha256": "a966bd2e092900ebb7dc2be3025d3c139d65c569b31fada6c9196c8b02aa249f",
+      "current_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "classification": "breaking",
+      "rationale": "ServerNetwork.AdditionalPort opened a second TCP and UDP listener. The Engine keeps one listener set per server process. A second game mode runs as its own server process and shares accounts through the database.",
+      "migration": "Delete ServerNetwork.AdditionalPort and ServerNetwork.AdditionalWebSocketPort from every configuration and run a separate server process for a second endpoint. Regenerate bindings, rebuild all roles and rebake matching metadata.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
+      "compatibility": "Configurations that still name the removed settings and scripts that call the removed method must be updated together with the binaries. The wire protocol, persisted data and the compatibility marker 0 0 99 are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.299b7c5a6b34609e",
+      "baseline_contract_sha256": "a966bd2e092900ebb7dc2be3025d3c139d65c569b31fada6c9196c8b02aa249f",
+      "current_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "classification": "breaking",
+      "rationale": "ServerNetwork.AdditionalWebSocketPort opened a second WebSocket listener. The Engine keeps one listener set per server process. A second game mode runs as its own server process and shares accounts through the database.",
+      "migration": "Delete ServerNetwork.AdditionalPort and ServerNetwork.AdditionalWebSocketPort from every configuration and run a separate server process for a second endpoint. Regenerate bindings, rebuild all roles and rebake matching metadata.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
+      "compatibility": "Configurations that still name the removed settings and scripts that call the removed method must be updated together with the binaries. The wire protocol, persisted data and the compatibility marker 0 0 99 are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.5b69d68e9e8e56eb",
+      "baseline_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "current_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2662 to 2665 symbols. Game.OnPlayerBeforeReconnect lets scripts decide whether to transfer an existing session. Two overloads of Game.DbCompareExchangeStoredString add an atomic field exchange in storage shared by server processes.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. No configuration change is required.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The additions do not change existing callers, wire frames, persisted data or the compatibility marker.",
+      "owner": "server-runtime"
     }
   ]
 }

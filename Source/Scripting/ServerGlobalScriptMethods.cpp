@@ -1466,6 +1466,46 @@ FO_SCRIPT_API bool Server_Game_DbCompareExchangeRecordString(ptr<ServerEngine> s
     return server->DbStorage.CompareExchange(collectionName, string {id}, key, AnyData::Value {string {expected}}, AnyData::Value {string {desired}});
 }
 
+// Compare and exchange one string field directly in the storage shared by server processes, by integer id. An empty expected value also matches a missing record or field. Waits until all earlier database writes are stored
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_DbCompareExchangeStoredString(ptr<ServerEngine> server, hstring collectionName, ident_t id, string_view key, string_view expected, string_view desired)
+{
+    if (!collectionName) {
+        throw ScriptException("Collection name arg is empty");
+    }
+    if (!id) {
+        throw ScriptException("Record id arg is zero");
+    }
+    if (key.empty()) {
+        throw ScriptException("Record key is empty");
+    }
+    if (!strvex(key).is_valid_utf8() || !strvex(expected).is_valid_utf8() || !strvex(desired).is_valid_utf8()) {
+        throw ScriptException("Record compare-exchange value has invalid encoding");
+    }
+
+    return server->DbStorage.CompareExchangeStored(collectionName, id, key, expected, desired);
+}
+
+// Compare and exchange one string field directly in the storage shared by server processes, by string key. An empty expected value also matches a missing record or field. Waits until all earlier database writes are stored
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_DbCompareExchangeStoredString(ptr<ServerEngine> server, hstring collectionName, string_view id, string_view key, string_view expected, string_view desired)
+{
+    if (!collectionName) {
+        throw ScriptException("Collection name arg is empty");
+    }
+    if (id.empty()) {
+        throw ScriptException("Record id arg is empty");
+    }
+    if (key.empty()) {
+        throw ScriptException("Record key is empty");
+    }
+    if (!strvex(key).is_valid_utf8() || !strvex(expected).is_valid_utf8() || !strvex(desired).is_valid_utf8()) {
+        throw ScriptException("Record compare-exchange value has invalid encoding");
+    }
+
+    return server->DbStorage.CompareExchangeStored(collectionName, string {id}, key, expected, desired);
+}
+
 // Insert a database record with an integer id, rejecting an existing record
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_DbInsertRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id, readonly_map<string, string> keyValues)

@@ -655,12 +655,6 @@ TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")
     auto server_settings {MakeClientNetworkSettings()};
     auto client_settings {MakeClientNetworkSettings()};
 
-    bool additional {GENERATE(false, true)};
-    auto endpoint {additional ? NetworkServer::Endpoint::Additional : NetworkServer::Endpoint::Primary};
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, true);
-    BakerTests::OverrideSetting(server_settings.Network.UdpPortOffset, 7);
-    BakerTests::OverrideSetting(client_settings.Network.UdpPortOffset, 7);
-
     std::mutex accepted_locker {};
     vector<shared_ptr<NetworkServerConnection>> accepted {};
 
@@ -669,18 +663,13 @@ TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")
     auto start_server {[&]() -> unique_ptr<NetworkServer> {
         for (int32_t attempt {0}; attempt != 64; ++attempt) {
             port = TestClientPort.fetch_add(1);
-            if (additional) {
-                BakerTests::OverrideSetting(server_settings.ServerNetwork.AdditionalPort, port);
-            }
-            else {
-                BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
-            }
+            BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
 
             try {
                 return NetworkServer::StartUdpSocketsServer(&server_settings, [&](shared_ptr<NetworkServerConnection> conn) {
                     std::scoped_lock locker {accepted_locker};
                     accepted.emplace_back(std::move(conn));
-                }, endpoint);
+                });
             }
             catch (const std::exception& ex) {
                 startup_error = ex.what();
@@ -721,13 +710,6 @@ TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")
     }
 
     REQUIRE(connected);
-
-    {
-        std::scoped_lock locker {accepted_locker};
-        REQUIRE(accepted.size() == 1);
-        CHECK(accepted.front()->GetServerPort() == port);
-        CHECK(accepted.front()->GetPort() != 0);
-    }
 
     vector<uint8_t> outgoing {1, 2, 3, 4, 5};
     CHECK(conn->SendData(outgoing) == outgoing.size());

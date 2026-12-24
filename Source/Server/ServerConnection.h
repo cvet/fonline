@@ -127,7 +127,6 @@ public:
 
     [[nodiscard]] auto GetHost() const noexcept -> string_view;
     [[nodiscard]] auto GetPort() const noexcept -> uint16_t;
-    [[nodiscard]] auto GetServerPort() const noexcept -> uint16_t { return _netConnection->GetServerPort(); }
     [[nodiscard]] auto IsHardDisconnected() const noexcept -> bool;
     [[nodiscard]] auto IsGracefulDisconnected() const noexcept -> bool;
     [[nodiscard]] auto IsInputRejected() const noexcept -> bool;

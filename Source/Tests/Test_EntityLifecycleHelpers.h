@@ -27,8 +27,8 @@ namespace EntityLifecycleTests
     public:
         // Plays the client half of the secure channel; the offer waits in the connection until a ServerConnection
         // takes it over, whose answer then opens the channel before any message is written
-        explicit TestNetworkConnection(ptr<ServerNetworkSettings> settings, optional<uint16_t> server_port = std::nullopt) :
-            NetworkServerConnection(settings, server_port.value_or(numeric_cast<uint16_t>(settings->Network.ServerPort))),
+        explicit TestNetworkConnection(ptr<ServerNetworkSettings> settings) :
+            NetworkServerConnection(settings),
             _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
         {
             _host = "Test";

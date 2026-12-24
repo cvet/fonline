@@ -1657,7 +1657,23 @@ namespace ScriptMethodsTest
         if (!Game.DbCompareExchangeRecordString("test_strings".hstr(), stringId, "Name", "First", "Advanced")) return -9;
         if (Game.DbCompareExchangeRecordString("test_strings".hstr(), stringId, "Name", "First", "Wrong")) return -10;
 
+        if (!Game.DbCompareExchangeStoredString("test_strings".hstr(), "stored-key", "Owner", "", "First")) return -11;
+        if (Game.DbCompareExchangeStoredString("test_strings".hstr(), "stored-key", "Owner", "", "Second")) return -12;
+        if (!Game.DbCompareExchangeStoredString("test_collection".hstr(), intId, "Name", "Advanced", "Stored")) return -13;
+        intDoc = Game.DbGetRecord("test_collection".hstr(), intId);
+        if (intDoc.get("Name") != "Stored") return -14;
+
         return 0;
+    }
+
+    void TestDatabaseStoredExchangeZeroIdThrows()
+    {
+        ident id; Game.DbCompareExchangeStoredString("test_collection".hstr(), id, "Name", "A", "B");
+    }
+
+    void TestDatabaseStoredExchangeEmptyKeyThrows()
+    {
+        Game.DbCompareExchangeStoredString("test_strings".hstr(), "key", "", "A", "B");
     }
 
     void TestDatabaseConditionalTryInsertZeroIdThrows()
@@ -3497,6 +3513,8 @@ TEST_CASE("ServerMiscScriptOperations")
         run_throwing_func("ScriptMethodsTest::TestDatabaseConditionalCompareExchangeEmptyStringIdThrows", "Record id arg is empty");
         run_throwing_func("ScriptMethodsTest::TestDatabaseConditionalCompareExchangeEmptyKeyThrows", "Record key is empty");
         run_throwing_func("ScriptMethodsTest::TestDatabaseConditionalCompareExchangeInvalidValueThrows", "Record compare-exchange value has invalid encoding");
+        run_throwing_func("ScriptMethodsTest::TestDatabaseStoredExchangeZeroIdThrows", "Record id arg is zero");
+        run_throwing_func("ScriptMethodsTest::TestDatabaseStoredExchangeEmptyKeyThrows", "Record key is empty");
     }
 
     SECTION("DatabaseRecordEnumerationAfterCommit")

@@ -36,7 +36,7 @@ class NetworkServerConnection_WebSockets final : public NetworkServerConnection
     using message_ptr = web_server_t::message_ptr;
 
 public:
-    explicit NetworkServerConnection_WebSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, connection_ptr connection);
+    explicit NetworkServerConnection_WebSockets(ptr<ServerNetworkSettings> settings, connection_ptr connection);
     NetworkServerConnection_WebSockets(const NetworkServerConnection_WebSockets&) = delete;
     NetworkServerConnection_WebSockets(NetworkServerConnection_WebSockets&&) noexcept = delete;
     auto operator=(const NetworkServerConnection_WebSockets&) = delete;
@@ -69,7 +69,7 @@ class NetworkServer_WebSockets : public NetworkServer
     using web_server_t = std::conditional_t<Secured, web_sockets_tls, web_sockets_no_tls>;
 
 public:
-    explicit NetworkServer_WebSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, uint16_t ws_port, NewConnectionCallback callback);
+    explicit NetworkServer_WebSockets(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback);
     NetworkServer_WebSockets(const NetworkServer_WebSockets&) = delete;
     NetworkServer_WebSockets(NetworkServer_WebSockets&&) noexcept = delete;
     auto operator=(const NetworkServer_WebSockets&) = delete;
@@ -86,35 +86,32 @@ private:
     auto OnTlsInit(const websocketpp::connection_hdl& hdl) const -> websocketpp::lib::shared_ptr<ssl_context>;
 
     ptr<ServerNetworkSettings> _settings;
-    uint16_t _serverPort;
     NewConnectionCallback _connectionCallback {};
     web_server_t _server {};
     thread _runThread {};
 };
 
-auto NetworkServer::StartWebSocketsServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback, Endpoint endpoint) -> unique_ptr<NetworkServer>
+auto NetworkServer::StartWebSocketsServer(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) -> unique_ptr<NetworkServer>
 {
     FO_TRACE_ZONE(Network);
 
-    uint16_t server_port {ResolveServerPort(settings, endpoint)};
-    uint16_t ws_port {numeric_cast<uint16_t>(endpoint == Endpoint::Primary ? settings->Network.WebSocketPort : settings->ServerNetwork.AdditionalWebSocketPort)};
-    FO_VERIFY_AND_THROW(endpoint == Endpoint::Primary || ws_port != 0, "AdditionalWebSocketPort is disabled");
+    uint16_t ws_port {numeric_cast<uint16_t>(settings->Network.WebSocketPort)};
 
     if (settings->Network.SecuredWebSockets) {
         logging::write("Listen WebSockets (with TLS) connections on port {}", ws_port);
 
-        return safe_alloc::make_unique<NetworkServer_WebSockets<true>>(settings, server_port, ws_port, std::move(callback));
+        return safe_alloc::make_unique<NetworkServer_WebSockets<true>>(settings, std::move(callback));
     }
     else {
         logging::write("Listen WebSockets (no TLS) connections on port {}", ws_port);
 
-        return safe_alloc::make_unique<NetworkServer_WebSockets<false>>(settings, server_port, ws_port, std::move(callback));
+        return safe_alloc::make_unique<NetworkServer_WebSockets<false>>(settings, std::move(callback));
     }
 }
 
 template<bool Secured>
-NetworkServerConnection_WebSockets<Secured>::NetworkServerConnection_WebSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, connection_ptr connection) :
-    NetworkServerConnection(settings, server_port),
+NetworkServerConnection_WebSockets<Secured>::NetworkServerConnection_WebSockets(ptr<ServerNetworkSettings> settings, connection_ptr connection) :
+    NetworkServerConnection(settings),
     _connection {connection}
 {
     auto& raw_socket {connection->get_raw_socket()};
@@ -298,9 +295,8 @@ void NetworkServerConnection_WebSockets<Secured>::EnqueueClose()
 }
 
 template<bool Secured>
-NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSettings> settings, uint16_t server_port, uint16_t ws_port, NewConnectionCallback callback) :
-    _settings {settings},
-    _serverPort {server_port}
+NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) :
+    _settings {settings}
 {
     if constexpr (Secured) {
         if (_settings->ServerNetwork.WssPrivateKey.empty()) {
@@ -332,10 +328,10 @@ NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSet
 #endif
 
     websocketpp::lib::error_code listen_error {};
-    _server.listen(asio::ip::tcp::v6(), ws_port, listen_error);
+    _server.listen(asio::ip::tcp::v6(), numeric_cast<uint16_t>(settings->Network.WebSocketPort), listen_error);
 
     if (listen_error) {
-        throw NetworkServerException("Can't listen for WebSocket connections", ws_port, GetAsioErrorText(listen_error));
+        throw NetworkServerException("Can't listen for WebSocket connections", settings->Network.WebSocketPort, GetAsioErrorText(listen_error));
     }
 
     _server.start_accept();
@@ -375,7 +371,7 @@ void NetworkServer_WebSockets<Secured>::OnOpen(const websocketpp::connection_hdl
         auto connection {_server.get_con_from_hdl(hdl)};
 
         try {
-            auto ws_connection {safe_alloc::make_shared<NetworkServerConnection_WebSockets<Secured>>(_settings, _serverPort, connection)};
+            auto ws_connection {safe_alloc::make_shared<NetworkServerConnection_WebSockets<Secured>>(_settings, connection)};
             ws_connection->Start();
 
             if (TrackConnection(ws_connection)) {

@@ -7878,6 +7878,14 @@
           "source_sha256": "a76b5708bef0fc4204170fe38e4a831353148e360bf1c85e70c01d51af635201",
           "translation": "Сравнивает и заменяет одно строковое поле записи базы данных со строковым ключом"
         },
+        "/symbols/@id=script.method.server.Game.DbCompareExchangeStoredString%2328dbc09a155eeea9/description": {
+          "source_sha256": "08e392ce101fdec2d00248c9f2bc425a57e447f4e0cbf6310f95e477318cd95d",
+          "translation": "Сравнивает и заменяет одно строковое поле прямо в хранилище, общем для серверных процессов, по целочисленному идентификатору. Пустое ожидаемое значение совпадает и с отсутствующей записью или полем. Ждёт сохранения всех предыдущих изменений базы"
+        },
+        "/symbols/@id=script.method.server.Game.DbCompareExchangeStoredString%23d7c0eb9e97e0795d/description": {
+          "source_sha256": "de945e184b03860727ebd9cfaf3cb77c9882b8d8cf4a826d5dca6d358df09efa",
+          "translation": "Сравнивает и заменяет одно строковое поле прямо в хранилище, общем для серверных процессов, по строковому ключу. Пустое ожидаемое значение совпадает и с отсутствующей записью или полем. Ждёт сохранения всех предыдущих изменений базы"
+        },
         "/symbols/@id=script.method.server.Game.DbGetAllRecordIds/description": {
           "source_sha256": "ae302ca6f7d723b2fc6fb1343121525ef27c8f4df47368005a494f0f56512df5",
           "translation": "Возвращает все целочисленные идентификаторы записей коллекции базы данных"
@@ -8829,10 +8837,6 @@
         "/symbols/@id=script.method.server.Player.GetPort/description": {
           "source_sha256": "0f8e7a2dc2e77508ca5d27533ee25d17324016826fcdeb9a07f9ae35f6510534",
           "translation": "Возвращает порт соединения игрока"
-        },
-        "/symbols/@id=script.method.server.Player.GetServerPort/description": {
-          "source_sha256": "97eb6e07046cb138551f98e8db7a6dc84e6c2876f4336af91b67ed899822383b",
-          "translation": "Возвращает базовый порт сервера, принявший подключение, в том числе до авторизации и через UDP или WebSocket"
         },
         "/symbols/@id=script.method.server.Player.GetViewMapTarget/description": {
           "source_sha256": "e7a4d771038c83b2fd886b962a18a6c707f439a5e3abfa1b20a543f18691a5ad",
@@ -11317,14 +11321,6 @@
         "/symbols/@id=setting.server.Server.WriteHealthFile/description": {
           "source_sha256": "740f5635ac98b8d97e7557efb966c0da71cac5e0624d1ec304eb758ef75271ee",
           "translation": "Если true, записывается health-файл"
-        },
-        "/symbols/@id=setting.server.ServerNetwork.AdditionalPort/description": {
-          "source_sha256": "67bfc42e710beb7f27dd16af689b54260539b217235481131fb125e266cde77f",
-          "translation": "Необязательный второй базовый порт для TCP и включённого UDP. Ноль отключает дополнительную точку входа"
-        },
-        "/symbols/@id=setting.server.ServerNetwork.AdditionalWebSocketPort/description": {
-          "source_sha256": "de6a65118c17850413da82f3f27767193de91ccd0a560611a4e587820370b453",
-          "translation": "Необязательный порт WebSocket для AdditionalPort. Ноль отключает его"
         },
         "/symbols/@id=setting.server.ServerNetwork.ChannelSecretKey/description": {
           "source_sha256": "158252f60f63e426a0b508791371f5c5b44c0243e4a51540a4f702c4de20a019",

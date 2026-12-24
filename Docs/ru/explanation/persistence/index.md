@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/persistence/
 ---
 
 # Сохранение данных
-<!-- docs-translation: {"document_id":"persistence","locale":"ru","source_path":"Docs/en/explanation/persistence/index.md","source_sha256":"2b4ab6fdd9379d5d19011f1250521567da31c64141421adeca0b1288bb034043"} -->
+<!-- docs-translation: {"document_id":"persistence","locale":"ru","source_path":"Docs/en/explanation/persistence/index.md","source_sha256":"7cafbf2151eb2fc8791dc7354142666b5d1df2276df35ab1d281af38a326bc49"} -->
 Этот документ описывает серверную абстракцию базы данных, модель коллекций и ключей, очередь commit, согласованные с backend снимки, журналы восстановления и реализации backend.
 
 Используйте его при изменении `Source/Server/DataBase.*`, настроек базы данных, кода загрузки и сохранения сущностей или тестов persistence.
@@ -32,6 +32,7 @@ permalink: /Docs/ru/explanation/persistence/
 - перечисление: `GetAllIds()`, `GetAllIntIds()`, `GetAllStringIds()`;
 - чтение: `Get()`, `GetMany()`, `Valid()`;
 - запись: `Insert()`, `TryInsert()`, `Update()`, `CompareExchange()`, `Delete()`;
+- обмен в общем хранилище: `CompareExchangeStored()`;
 - управление commit: `StartCommitChanges()`, `WaitCommitChanges()`, `ClearChanges()`;
 - снимок backend: `CreateSnapshot()` и `RestoreSnapshot(bytes)`;
 - отладочный интерфейс: `DrawGui()`.
@@ -48,9 +49,25 @@ permalink: /Docs/ru/explanation/persistence/
 
 `TryInsert(collection, id, document)` возвращает `false`, если логическая запись уже существует. `CompareExchange(collection, id, key, expected, desired)` меняет существующее поле только при совпадении его типизированного значения с `expected`; отсутствие записи, поля или несовпадение возвращают `false` без постановки записи в очередь. Обе операции учитывают pending insert, update и delete при проверке условия. Неверная коллекция/тип ключа, пустой добавляемый документ и не конечное desired-значение по-прежнему вызывают исключение.
 
-Один producer mutex на `DataBaseImpl` объединяет проверку условия с постановкой операции в очередь и сериализует их с обычными insert/update/delete, `RestoreSnapshot()` и `ClearChanges()`. Commit thread использует только существующие блокировки очереди/backend. Результат `true` означает попадание в логическую очередь, а не завершённый durable commit: `StartCommitChanges()` включает обработку, а `WaitCommitChanges()` сохраняет существующие ограничения при отказах и восстановлении. Это не транзакция между экземплярами/процессами и не backend-native compare-and-swap Mongo/SQLite. Для записей с такой гарантией потребитель должен сохранять один владеющий экземпляр.
+Один producer mutex на `DataBaseImpl` объединяет проверку условия с постановкой операции в очередь и сериализует их с обычными insert/update/delete, `RestoreSnapshot()` и `ClearChanges()`. Commit thread использует только существующие блокировки очереди/backend. Результат `true` означает попадание в логическую очередь, а не завершённый durable commit: `StartCommitChanges()` включает обработку, а `WaitCommitChanges()` сохраняет существующие ограничения при отказах и восстановлении. Это не транзакция между экземплярами/процессами и не backend-native compare-and-swap Mongo/SQLite. Для записей с такой гарантией потребитель должен сохранять один владеющий экземпляр либо использовать обмен в хранилище, описанный ниже.
 
 Серверные скрипты получают `Game.DbTryInsertRecord(collection, id, keyValues)` и `Game.DbCompareExchangeRecordString(collection, id, key, expected, desired)` для целочисленных и строковых ids. Эти методы строковых полей проверяют коллекцию/id, непустые добавляемые значения/ключ и UTF-8 до вызова общего слоя БД. Live entity cover не требуется. Поведение `DbInsertRecord` с исключением при дубликате не меняется.
+
+### Обмен между серверными процессами
+
+`CompareExchangeStored(collection, id, key, expected, desired)` заменяет одно строковое поле в самом хранилище. Используйте его, когда несколько серверных процессов работают с одной базой и у записи должен быть один владелец. `true` означает, что в хранилище записано `desired`. `false` означает, что там другое значение и ничего не изменилось.
+
+Пустой `expected` совпадает с отсутствующей записью, отсутствующим полем и пустой строкой. Отсутствующую запись обмен создаёт. Пустой `desired` освобождает запись и сохраняет её. Поле другого типа не совпадает никогда.
+
+Сначала вызов ждёт, пока в хранилище попадут все изменения, поставленные в очередь раньше. Поэтому процесс, увидевший освобождённую запись, видит и все данные, записанные до освобождения. Сам обмен не попадает ни в очередь commit, ни в журнал операций. Повтор после сбоя перезаписал бы обмен, который за это время выполнил другой процесс.
+
+Вызов бросает `DataBaseException` до `StartCommitChanges()`, при отказе backend и при ошибке хранилища. После ошибки хранилища результат неизвестен, а база переходит к обычной обработке отказа и восстановлению. Прочитайте запись заново после восстановления, прежде чем полагаться на одно из значений.
+
+Mongo определяет победителя одним обновлением на стороне сервера. SQLite использует транзакцию `BEGIN IMMEDIATE` и ждёт другого писателя до пяти секунд. JSON и Memory выполняют обмен атомарно только внутри одного процесса, поэтому таким хранилищем должен владеть один процесс.
+
+Обмен защищает поле, а не остальные данные. Каждый процесс по-прежнему должен писать только свои записи, а идентификаторы сущностей разных процессов не должны совпадать.
+
+Серверные скрипты вызывают `Game.DbCompareExchangeStoredString(collection, id, key, expected, desired)` с целочисленным или строковым id. Вызов ждёт ответа хранилища, поэтому не используйте его в частых операциях.
 
 ## Коллекции и ключи
 
@@ -79,7 +96,8 @@ permalink: /Docs/ru/explanation/persistence/
 - `GetRecord()`;
 - `InsertRecord()`;
 - `UpdateRecord()`;
-- `DeleteRecord()`.
+- `DeleteRecord()`;
+- `CompareExchangeRecord()`, атомарный относительно других процессов, если хранилище это позволяет. Общее правило сравнения поля предоставляет `ExchangeDocumentField()`.
 
 Backend может переопределять:
 
@@ -216,6 +234,8 @@ Persistence хранит документы; состояние сущности
 - зависящие от backend тесты при включённых сборочных параметрах.
 
 Скрытый тест `MongoDataBaseRecoversAfterIsolatedServerRestart` требует `FO_TEST_MONGO_URI` (loopback) и `FO_TEST_MONGO_CONTROL` (изолированный каталог с правом записи). Координатор ждёт `ready`, останавливает свой mongod, пишет `stopped`, ждёт `spilled`, перезапускает этот экземпляр и пишет `restarted`; `complete` подтверждает replay и повторное открытие.
+
+Скрытый тест `MongoDataBaseExchangeHasOneWinnerAcrossConnections` требует только `FO_TEST_MONGO_URI` временного экземпляра.
 
 ## Маршрутизация изменений
 
