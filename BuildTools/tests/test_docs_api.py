@@ -476,7 +476,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         persistence_id = "script.method.server.Critter.ReleaseExplicitPersistence"
         persistence_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == persistence_id)
-        self.assertEqual(persistence_symbol["since"], "2026.1.269-dev")
+        self.assertEqual(persistence_symbol["since"], "2026.1.270-dev")
         self.assertEqual(persistence_symbol["contract"]["selector"], persistence_id)
         self.assertIn("preserving inherited persistence", persistence_symbol["description"])
         attachment_id = "script.method.client.Critter.GetAttachedCritterIds"

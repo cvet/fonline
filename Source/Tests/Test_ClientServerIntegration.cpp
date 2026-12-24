@@ -1087,6 +1087,8 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
 
         // A lost UDP disconnect packet must time out inside this fixture's processing window
         BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+        // The client gives up only after its whole series of reconnects, and each one first waits for UDP
+        BakerTests::OverrideSetting(client_settings.Network.UdpConnectTimeout, 1000);
 
         auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
         client_settings.ApplyConfigFile(client_pack_config, "");
@@ -1098,8 +1100,9 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
         Updater updater {&client_settings, &GetApp()->MainWindow};
         bool server_stopped {false};
         bool finished {false};
+        nanotime deadline {nanotime::now() + std::chrono::seconds {60}};
 
-        for (int32_t i {0}; i < 6000 && !finished; i++) {
+        while (!finished && nanotime::now() < deadline) {
             finished = updater.Process();
 
             if (!finished && interrupt_transfer && !server_stopped) {
@@ -1123,6 +1126,7 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
 
     // The server goes away in the middle of the pack: the player sees a lost connection, not a broken client
     CHECK(synchronize(true) == UpdaterResult::ConnectionFailed);
+    CHECK(count_log_lines("connection lost, reconnecting") == 5);
     CHECK(count_log_lines("Update file list was already received") == 0);
     CHECK_FALSE(fs::exists(final_pack));
 

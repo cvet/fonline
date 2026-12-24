@@ -78,7 +78,6 @@ enum class native_first_frame : uint8_t
 {
     omitted,
     call_site,
-    faulting,
 };
 #endif
 
@@ -1688,7 +1687,7 @@ static void walk_native_cursor(unw_cursor_t& cursor, native_first_frame first, b
         return;
     }
 
-    if (first != native_first_frame::omitted && !record(first == native_first_frame::faulting ? ip : ip - 1)) {
+    if (first != native_first_frame::omitted && !record(ip - 1)) {
         return;
     }
 
@@ -1757,21 +1756,27 @@ static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::
     // Registers_arm64 keeps x0-x28, fp, lr, sp and pc in this order
     constexpr size_t LR_INDEX {30};
     constexpr size_t SP_INDEX {31};
-    constexpr size_t PC_INDEX {32};
+    constexpr size_t IP_INDEX {32};
 
     for (size_t i {0}; i <= LR_INDEX; i++) {
         context.data[i] = uctx.uc_mcontext.regs[i];
     }
 
     context.data[SP_INDEX] = uctx.uc_mcontext.sp;
-    context.data[PC_INDEX] = uctx.uc_mcontext.pc;
+    context.data[IP_INDEX] = uctx.uc_mcontext.pc;
 
     // A call through a null function pointer left the return address in the link register
-    if (context.data[PC_INDEX] == 0) {
-        context.data[PC_INDEX] = context.data[LR_INDEX];
+    if (context.data[IP_INDEX] == 0) {
+        context.data[IP_INDEX] = context.data[LR_INDEX];
         resumed_after_call = true;
     }
 #endif
+
+    // The unwinder takes every address for a return address and leaves out the unwind row that begins right at it.
+    // A stack-probing prologue faults exactly on such a row, so the walk starts one byte into the instruction
+    if (!resumed_after_call) {
+        context.data[IP_INDEX]++;
+    }
 
     unw_cursor_t cursor {};
 
@@ -1779,7 +1784,7 @@ static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::
         return false;
     }
 
-    walk_native_cursor(cursor, resumed_after_call ? native_first_frame::call_site : native_first_frame::faulting, false, 0, out_frames, out_count, out_truncated);
+    walk_native_cursor(cursor, native_first_frame::call_site, false, 0, out_frames, out_count, out_truncated);
     return out_count != 0;
 
 #else
