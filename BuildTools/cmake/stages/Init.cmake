@@ -283,10 +283,16 @@ AddCompileDefinitionsList(
 # Standard library preconditions: an index past the end or back() of an empty container stops a test build instead of
 # reading garbage. Each library ignores the macros of the others, and none of them changes the ABI
 SetValue(expr_StandardLibraryChecks $<OR:${expr_DebugBuild},${expr_SanitizerConfigs},$<BOOL:${FO_CODE_COVERAGE}>>)
+SetValue(expr_LibcppChecks ${expr_StandardLibraryChecks})
+
+# Xcode itself selects the stricter debug mode of libc++ in unoptimized builds, and a second definition is an error
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+	SetValue(expr_LibcppChecks $<AND:${expr_StandardLibraryChecks},$<NOT:${expr_DebugBuild}>>)
+endif()
 
 AddCompileDefinitionsList(
 	$<${expr_StandardLibraryChecks}:_GLIBCXX_ASSERTIONS>
-	$<${expr_StandardLibraryChecks}:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE>
+	$<${expr_LibcppChecks}:_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE>
 	$<${expr_StandardLibraryChecks}:_MSVC_STL_HARDENING=1>)
 
 # AngelScript's hand-written native calling-convention trampolines (as_callfunc_x64_gcc.cpp, ...) are

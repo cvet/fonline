@@ -5566,7 +5566,8 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     resources.emplace_back("PolicyMap.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoMap>(proto_engine, proto_engine.Hashes.to_hashed_string("Map"), maps));
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.LegBones, vector<string> {"Limb"});
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 650);
+    constexpr int32_t frame_cap {650};
+    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -5579,9 +5580,16 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     auto action {static_cast<CritterActionAnim>(509)};
     REQUIRE(model->HasAnimation(state, action));
     hstring root {client->Hashes.to_hashed_string("Limb")};
+
+    // A stalled machine must not move the animations past the compared poses
+    auto advance_short_frame {[&](int32_t max_frame_ms) {
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, max_frame_ms);
+        client->GameTime.FrameAdvance(true);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    }};
     auto pose {[&] {
         coarse_sleep(std::chrono::milliseconds {5});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(10);
         model->PoseSpriteFrame(true);
     }};
 
@@ -5964,7 +5972,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         nanotime recovery_start {client->GameTime.GetFrameTime()};
         client->GameTime.Resume();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         client->GameTime.Pause();
         timespan recovery_elapsed {client->GameTime.GetFrameTime() - recovery_start};
         INFO("RETIMING_RECOVERY_ELAPSED_NS=" << recovery_elapsed.nanoseconds());
@@ -5998,7 +6006,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         nanotime reset_start {client->GameTime.GetFrameTime()};
         client->GameTime.Resume();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         client->GameTime.Pause();
         timespan reset_elapsed {client->GameTime.GetFrameTime() - reset_start};
         INFO("RETIMING_RESET_ELAPSED_NS=" << reset_elapsed.nanoseconds());
@@ -6497,13 +6505,13 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
         critter->RefreshView();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         actor_model->PoseSpriteFrame(true);
         CHECK(actor_model->GetBonePos(root) == frozen);
         CHECK(critter->IsAnimPlaying());
         critter->StopAnim();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         actor_model->PoseSpriteFrame(true);
         CHECK_FALSE(critter->IsAnimPlaying());
         CHECK(actor_model->GetBonePos(root) != frozen);

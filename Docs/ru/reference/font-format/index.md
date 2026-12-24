@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"70d4357f8d0fc01291a490fc6852704332ebd189a09402d37219b5def80fd1c3"} -->
+<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"462f7c405a8c4e6acee362a1a518697825077d8f5dd58645f596bea375043ae9"} -->
 
 # Сгенерированный справочник форматов шрифтов
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | TrueType-лица — единственный runtime-формат текста, а поведение компоновки клиента поддерживается, но остаётся экспериментальным; выбор шрифтов, покрытие глифов, типографику, слоты GUI и визуальную приёмку определяют встраивающие проекты. |
 | Исходный манифест | [BuildTools/FontFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/FontFormatInterface.json) |
-| Дайджест контракта | <code>902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3</code> |
+| Дайджест контракта | <code>f9c6f7c772652ccb5bef21ad24ec6937c60ecc2961cfff729f97ce0a676c4b48</code> |
 | Runtime-лица | <code>.ttf</code> |
 | Шрифт по умолчанию | <code>Fonts/FOnline-Regular.ttf</code>, <code>10</code> px, <code>Embedded</code> |
 | Ёмкость встроенных данных по умолчанию | <code>400000</code> |

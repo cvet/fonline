@@ -42,7 +42,7 @@ TEST_CASE("ClientUpdaterSplashLayoutUsesCanonicalSettingValues", "[updater]")
 namespace TestClientUpdater
 {
     // Candidates stay away from other suites; editors and unrelated processes may still own one
-    static std::atomic_uint16_t OfflineServerPort {49500};
+    static std::atomic_uint16_t OfflineServerPort {29500};
 
     static auto FindUnusedServerPort() -> uint16_t
     {

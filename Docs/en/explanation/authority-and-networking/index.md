@@ -444,7 +444,11 @@ connection wrapper's lifetime must be disciplined:
   cannot overlap its read/termination handlers. Direct `close()` on an engine thread is unsafe: its state
   lock does not protect against the unlocked close-state writes in `terminate()`. The queued handler
   captures only the weak backend connection and locks it when executed; it never captures the wrapper
-  or a strong backend owner.
+  or a strong backend owner. The Asio transport owns its socket directly, and a socket is not safe for
+  concurrent use, so every write and close goes through `asio::dispatch(_socket.get_executor(), ...)`: it
+  runs at once on the I/O thread and is queued from any other thread. The queue keeps the order, so a batch
+  dispatched before a disconnect reaches the socket before the close, and `Shutdown()` queues the stop of the
+  I/O loop behind the closes of its connections.
 - **The wrapper must not extend the underlying connection's lifetime past its owning io_context.** The
   backend connection has Asio timers and pending operations bound to the endpoint's io_context. The
   wrapper therefore holds the connection **weak** and locks per use. A retained strong owner could destroy
@@ -473,6 +477,10 @@ output buffer of `ServerConnection`, where the output limit of the updater count
 - **Only the RFC 6455 handshake is accepted.** A request with another `Sec-WebSocket-Version`, or without one, gets
   `426 Upgrade Required` with `Sec-WebSocket-Version: 13`: `ServerNetwork.MaxBufferedInputSize` does not limit
   messages of the oldest draft. An HTTP request body is refused with `413` before it is read.
+
+`NetworkServerAsioWritesDispatchedBatchBeforeItsClose` checks that order, and
+`NetworkServerAsioPeerHangupDuringDispatchIsSafe` closes the peer while a worker keeps sending; run it under
+ThreadSanitizer.
 
 `Test_NetworkServer.cpp` covers each transport end-to-end (interthread, Asio accept-rearm and shutdown with an
 accepted TCP connection, and a real websocketpp client that sends a frame then relies on server shutdown to
