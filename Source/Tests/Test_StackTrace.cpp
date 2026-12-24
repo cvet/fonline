@@ -11,6 +11,35 @@
 #include "BaseLogging.h"
 #include "StackTrace.h"
 
+#if FO_LINUX && defined(__x86_64__) && !FO_MEMORY_SANITIZER && !FO_THREAD_SANITIZER
+#include <ucontext.h>
+
+// Grows its frame the way a stack-probing prologue does, so the first touch of the grown frame is a faulting
+// instruction where a new unwind row begins. Only the unwinder reads this function, nothing calls it
+asm(R"(
+    .pushsection .text, "ax", @progbits
+    .p2align 4
+    .type fo_test_probed_prologue, @function
+fo_test_probed_prologue:
+    .cfi_startproc
+    nop
+fo_test_probed_prologue_resume:
+    subq $4096, %rsp
+    .cfi_adjust_cfa_offset 4096
+fo_test_probed_prologue_fault:
+    movq $0, (%rsp)
+    addq $4096, %rsp
+    .cfi_adjust_cfa_offset -4096
+    ret
+    .cfi_endproc
+    .size fo_test_probed_prologue, . - fo_test_probed_prologue
+    .popsection
+)");
+
+extern "C" const char fo_test_probed_prologue_resume[];
+extern "C" const char fo_test_probed_prologue_fault[];
+#endif
+
 FO_BEGIN_NAMESPACE
 
 namespace
@@ -114,6 +143,28 @@ TEST_CASE("StackTrace")
 
         CHECK(seen_native_frames == st.native_frame_count);
     }
+
+#if FO_LINUX && defined(__x86_64__) && !FO_MEMORY_SANITIZER && !FO_THREAD_SANITIZER
+    SECTION("ContextWalkUsesTheUnwindRowThatBeginsAtTheFault")
+    {
+        // The grown frame, then the return address into the caller, then a zero that ends the walk
+        constexpr size_t frame_words {4096 / sizeof(uint64_t)};
+        std::array<uint64_t, frame_words + 8> stack {};
+        stack[frame_words] = std::bit_cast<uintptr_t>(&fo_test_probed_prologue_resume[0]);
+
+        ucontext_t context {};
+        context.uc_mcontext.gregs[REG_RIP] = std::bit_cast<greg_t>(&fo_test_probed_prologue_fault[0]);
+        context.uc_mcontext.gregs[REG_RSP] = std::bit_cast<greg_t>(stack.data());
+
+        CapturedFrames captured {};
+        stack_trace::capture_native_frames_from_context(&context, nullptr, captured.frames, captured.count, captured.truncated);
+
+        REQUIRE(captured.count == 2);
+        CHECK(captured.frames[0] == std::bit_cast<uintptr_t>(&fo_test_probed_prologue_fault[0]));
+        CHECK(captured.frames[1] == std::bit_cast<uintptr_t>(&fo_test_probed_prologue_resume[0]) - 1);
+        CHECK_FALSE(captured.truncated);
+    }
+#endif
 
     SECTION("LayersOfSeveralProvidersNestByBirthDepth")
     {

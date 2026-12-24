@@ -14,6 +14,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-24
 
+### Fixed
+
+- A stack overflow on Linux writes its crash report again. Since 2026.1.263-dev the compiler probes the stack in every large prologue, so an overflow faults on the first instruction of a new unwind row. The crash handler took the row before it, read the guard page and died without a report.
+- The test of an updater whose server never comes back waits for the whole series of reconnects. It counted loop steps, which gave about twelve seconds on Linux, while the client gives up later. The test now checks that the client makes exactly five attempts.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.268-dev - 2026-12-24
+
 ### Added
 
 - `UpdaterResult::NotEnoughDiskSpace` and `Updater::GetDiskShortage()`. `DiskSpace.h` owns `DiskSpaceShortage`, `DiskSpaceException`, the space checks and the player message.
