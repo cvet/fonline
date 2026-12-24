@@ -196,7 +196,7 @@ public:
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data);
+    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
     void SetValueAsInt(ptr<const Property> prop, int32_t value);
     void SetValueAsInt(int32_t prop_index, int32_t value);
     void SetValueAsAny(ptr<const Property> prop, const any_t& value);
@@ -313,8 +313,8 @@ private:
         FO_TRACE_ZONE_NAMED(Script, Name.c_str());
 
         if (_entity->IsGlobal()) {
-            array<NativeDataProvider::StorageEntryType, sizeof...(Args)> temp_storage {};
-            size_t storage_index {0};
+            [[maybe_unused]] array<NativeDataProvider::StorageEntryType, sizeof...(Args)> temp_storage {};
+            [[maybe_unused]] size_t storage_index {0};
             array<ptr<void>, sizeof...(Args)> args_data {([&] { return NativeDataProvider::NormalizeArg(args, temp_storage[storage_index++]); }())...};
 
             auto accessor {make_ptr(&NativeDataProvider::NATIVE_DATA_ACCESSOR)};
@@ -323,8 +323,8 @@ private:
             return FireEvent(call);
         }
         else {
-            array<NativeDataProvider::StorageEntryType, sizeof...(Args) + 1> temp_storage {};
-            size_t storage_index {0};
+            [[maybe_unused]] array<NativeDataProvider::StorageEntryType, sizeof...(Args) + 1> temp_storage {};
+            [[maybe_unused]] size_t storage_index {0};
             nptr<Entity> first_arg {_entity};
             array<ptr<void>, sizeof...(Args) + 1> args_data {make_ptr(first_arg.get_pp()).void_cast(), ([&] { return NativeDataProvider::NormalizeArg(args, temp_storage[storage_index++]); }())...};
 

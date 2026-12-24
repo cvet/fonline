@@ -216,7 +216,7 @@ After initialization, the client records the OS/version, CPU count, memory, SDL 
 
 - main and child windows;
 - active window selection;
-- frame boundaries through `BeginFrame()` and `EndFrame()`;
+- the main loop: `RunMainLoop()` calls the frame function between the private `BeginFrame()` and `EndFrame()`;
 - render-window boundaries through `BeginWindowRender()` and `EndWindowRender()`;
 - link opening and user-facing message/progress/choice dialogs;
 - main-loop callback registration;
@@ -306,7 +306,9 @@ The stub layer is not a full renderer. It exists so tests and non-graphical flow
 
 ### Frame pacing
 
-Desktop client, Mapper, and viewer loops use `FrameBalancer` (`Source/Common/Common.h`). `Render.VSync = true` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FixedFPS` caps the loop with `precise_sleep` regardless of `Render.Sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. `Render.Sleep` applies only when `FixedFPS = 0`: zero yields, a positive value uses `coarse_sleep`, and `-1` leaves the loop unpaced. `Source/Tests/Test_Common.cpp` exercises the branches.
+`Application::RunMainLoop(frame, finish)` runs the desktop client, Mapper, the viewers, the server window and a headless server with embedded clients until a quit is requested. It paces them with the `FrameBalancer` (`Source/Common/Common.h`) that the application owns. On iOS and Web the platform calls the frame, so the same call returns `false` at once and the application leaves `main` without teardown. After a quit request `Application` stops the loop on every platform and calls the optional `finish` once. The client passes its cleanup there, because on iOS and Web nothing after the loop would run it. The frame function draws between the begin and the end that `Application` performs itself, so no caller can leave a frame unpaired. Both functions are `noexcept` by type, because iOS and the browser have nowhere to take an exception: they handle their own failures. A failed begin or end is reported and ends the process. The loop calls the frame directly, without a wrapper in between, so the call stack of every frame stays short; keep it that way. `Render.VSync = true` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FixedFPS` caps the loop with `precise_sleep` regardless of `Render.Sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. `Render.Sleep` applies only when `FixedFPS = 0`: zero yields, a positive value uses `coarse_sleep`, and `-1` leaves the loop unpaced. `Source/Tests/Test_Common.cpp` exercises the branches.
+
+`Render.FixedFPS` is only the startup value of the cap. `Game.SetFrameRateCap(fps)` changes it in the balancer through `Application::SetFrameRateCap`, and the current frame already ends with the new cap; zero removes the cap and falls back to `Render.Sleep`. Changing the cap drops the time debt of the previous one. The display paces the frames in Web, Android and iOS builds, and elsewhere while `Render.VSync` is on. There the balancer stays off, `SetFrameRateCap` has no effect, and `GetFrameRateCap` returns the refresh rate of the display instead of the configured number. Browsers do not report that rate, so in Web builds the result is zero. A headless application has no display and always follows its own cap.
 
 ## Rendering abstraction
 

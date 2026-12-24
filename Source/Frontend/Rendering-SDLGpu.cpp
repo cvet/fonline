@@ -863,7 +863,7 @@ auto SDLGpu_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
         FO_VERIFY_AND_THROW(sdl_tex->DepthTexHandle, "SDL_CreateGPUTexture failed for a depth texture", SDL_GetError(), size);
     }
 
-    return std::move(sdl_tex);
+    return sdl_tex;
 }
 
 auto SDLGpu_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawBuffer>
@@ -873,7 +873,7 @@ auto SDLGpu_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawB
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto sdl_dbuf {safe_alloc::make_unique<SDLGpu_DrawBuffer>(is_static, _ctx)};
 
-    return std::move(sdl_dbuf);
+    return sdl_dbuf;
 }
 
 auto SDLGpu_Renderer::CreateEffect(EffectUsage usage, string_view name, const RenderEffectLoader& loader) -> unique_ptr<RenderEffect>
@@ -968,7 +968,7 @@ auto SDLGpu_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
         sdl_effect->FragShader[pass] = create_shader(false);
     }
 
-    return std::move(sdl_effect);
+    return sdl_effect;
 }
 
 auto SDLGpu_Renderer::CreateOrthoMatrix(float32_t left, float32_t right, float32_t bottom, float32_t top, float32_t nearp, float32_t farp) const -> mat44
@@ -1203,7 +1203,7 @@ auto SDLGpu_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     // Reads must observe everything drawn so far, so flush the recorded work first
     FlushPendingClears(_ctx);
 
-    size_t read_size {numeric_cast<size_t>(size.width) * size.height * sizeof(ucolor)};
+    size_t read_size {numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height) * sizeof(ucolor)};
     auto transfer_buf {EnsureTransferBuffer(_ctx, _ctx->DownloadTransferBuf, _ctx->DownloadTransferBufSize, read_size, true)};
 
     auto copy_pass {EnsureCopyPass(_ctx)};
@@ -1224,7 +1224,7 @@ auto SDLGpu_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     SubmitAndWait(_ctx);
 
     vector<ucolor> result {};
-    result.resize(numeric_cast<size_t>(size.width) * size.height);
+    result.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height));
 
     auto mapped {MapTransferBuffer(_ctx, transfer_buf, false)};
     memory::copy(result.data(), mapped, read_size);

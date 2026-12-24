@@ -1,4 +1,4 @@
-"""Audit Engine and project native sources against the entity-cover and exception-safety contracts.
+"""Audit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.
 
 The Engine scope is always audited from the Engine checkout that contains this
 script and is compared with the Engine baselines in ``BuildTools/audit_baselines``.
@@ -14,7 +14,7 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from native_safety_audit import exception_safety, sync_scope
+from native_safety_audit import exception_safety, lock_annotations, sync_scope
 from native_safety_audit.scope import ConfigError, create_context
 
 
@@ -30,7 +30,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="native_safety_audit.py",
         formatter_class=partial(argparse.HelpFormatter, max_help_position=20),
-        description="Audit Engine and project native sources against the entity-cover and exception-safety contracts.",
+        description="Audit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.",
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -43,14 +43,18 @@ def create_parser() -> argparse.ArgumentParser:
                         help="root-relative project native directory audited with the Engine rules (repeatable)")
     common.add_argument("--config", type=Path, default=None, metavar="FILE",
                         help="project JSON configuration with vendored exclusions and reviewed project rules")
-    common.add_argument("--baseline", type=Path, default=None, metavar="FILE",
-                        help="project baseline TSV for findings in the --scope directories")
+    baseline = argparse.ArgumentParser(add_help=False)
+    baseline.add_argument("--baseline", type=Path, default=None, metavar="FILE",
+                          help="project baseline TSV for findings in the --scope directories")
 
-    sync = commands.add_parser("sync-scope", parents=[common],
+    commands.add_parser("lock-annotations", parents=[common],
+                        help="reject a mutex or lock that the thread safety analysis cannot see")
+
+    sync = commands.add_parser("sync-scope", parents=[common, baseline],
                                help="reject native code that obtains, replaces or releases entity cover for script exports")
     sync.add_argument("--json", action="store_true", help="print the summary and diagnostics as JSON")
 
-    exception = commands.add_parser("exception-safety", parents=[common],
+    exception = commands.add_parser("exception-safety", parents=[common, baseline],
                                     help="check per-function exception-safety classifications against the baselines")
     exception.add_argument("action", nargs="?", choices=ACTIONS, default="audit",
                            help="audit (default) fails on drift; report summarizes the baselines; update maintains them")
@@ -92,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         context = create_context(args.root, args.engine_root, args.scope, args.config)
+
+        if args.command == "lock-annotations":
+            return lock_annotations.run(context)
 
         if args.command == "sync-scope":
             return sync_scope.run(context, args.baseline, args.json)

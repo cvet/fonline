@@ -129,7 +129,7 @@ auto AudioManager::ProcessSound(ptr<Sound> sound, uint8_t silence, span<uint8_t>
                     break;
                 }
 
-                auto now {nanotime::now()};
+                nanotime now {nanotime::now()};
                 if (!sound->NextPlayTime) {
                     sound->NextPlayTime = now + sound->RepeatTime;
                 }
@@ -301,8 +301,8 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
 
     sound->OriginalChannels = vi->channels;
     sound->OriginalRate = numeric_cast<int32_t>(vi->rate);
-    sound->BaseBuf.resize(_streamingPortion);
-    sound->BaseBufLen = _streamingPortion;
+    sound->BaseBuf.resize(numeric_cast<size_t>(_streamingPortion));
+    sound->BaseBufLen = numeric_cast<size_t>(_streamingPortion);
 
     int32_t result {};
     int32_t decoded {0};
@@ -317,7 +317,7 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
             break;
         }
 
-        decoded += result;
+        decoded += numeric_cast<int32_t>(result);
 
         if (decoded >= _streamingPortion) {
             break;
@@ -330,7 +330,7 @@ auto AudioManager::Load(string_view fname, bool is_music, timespan repeat_time, 
         return 0;
     }
 
-    sound->BaseBufLen = decoded;
+    sound->BaseBufLen = numeric_cast<size_t>(decoded);
 
     // No need streaming
     if (result == 0) {
@@ -378,7 +378,7 @@ auto AudioManager::StreamOgg(ptr<Sound> sound) -> bool
             break;
         }
 
-        decoded += result;
+        decoded += numeric_cast<int32_t>(result);
 
         if (decoded >= _streamingPortion) {
             break;
@@ -389,7 +389,7 @@ auto AudioManager::StreamOgg(ptr<Sound> sound) -> bool
         return false;
     }
 
-    sound->BaseBufLen = decoded;
+    sound->BaseBufLen = numeric_cast<size_t>(decoded);
 
     if (!ConvertData(sound) || sound->ConvertedBuf.empty()) {
         sound->ConvertedBufCur = sound->ConvertedBuf.size();

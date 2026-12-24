@@ -755,7 +755,7 @@ auto OpenGL_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
         GL(glBindRenderbuffer(GL_RENDERBUFFER, opengl_tex->DepthBuffer));
         GL(glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, size.width, size.height));
         GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, opengl_tex->DepthBuffer));
-        GL(glBindRenderbuffer(GL_RENDERBUFFER, cur_rb));
+        GL(glBindRenderbuffer(GL_RENDERBUFFER, numeric_cast<GLuint>(cur_rb)));
     }
 
     GLenum status {};
@@ -770,10 +770,10 @@ auto OpenGL_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
         GL(glBindFramebuffer(GL_FRAMEBUFFER, cur_target->FramebufObj));
     }
     else {
-        GL(glBindFramebuffer(GL_FRAMEBUFFER, _ctx->BaseFrameBufObj));
+        GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
     }
 
-    return std::move(opengl_tex);
+    return opengl_tex;
 }
 
 auto OpenGL_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawBuffer>
@@ -783,7 +783,7 @@ auto OpenGL_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawB
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto opengl_dbuf {safe_alloc::make_unique<OpenGL_DrawBuffer>(is_static, _ctx)};
 
-    return std::move(opengl_dbuf);
+    return opengl_dbuf;
 }
 
 auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const RenderEffectLoader& loader) -> unique_ptr<RenderEffect>
@@ -829,7 +829,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
             if (len > 0) {
                 vector<GLchar> buf {};
-                buf.resize(len);
+                buf.resize(numeric_cast<size_t>(len));
                 auto log_buf {make_nptr(buf.data())};
                 int32_t chars {0};
                 glGetShaderInfoLog(shader, len, &chars, log_buf.get());
@@ -846,7 +846,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
             if (len > 0) {
                 vector<GLchar> buf {};
-                buf.resize(len);
+                buf.resize(numeric_cast<size_t>(len));
                 auto log_buf {make_nptr(buf.data())};
                 int32_t chars {0};
                 glGetProgramInfoLog(program, len, &chars, log_buf.get());
@@ -940,7 +940,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
             auto bind_ubo_block {[&](const char* block_name, int32_t block_pos) {
                 if (block_pos != -1) {
                     if (GLuint index {glGetUniformBlockIndex(program, block_name)}; index != GL_INVALID_INDEX) {
-                        GL(glUniformBlockBinding(program, index, block_pos));
+                        GL(glUniformBlockBinding(program, index, numeric_cast<GLuint>(block_pos)));
                     }
                 }
             }};
@@ -961,7 +961,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
         }
     }
 
-    return std::move(opengl_effect);
+    return opengl_effect;
 }
 
 auto OpenGL_Renderer::CreateOrthoMatrix(float32_t left, float32_t right, float32_t bottom, float32_t top, float32_t nearp, float32_t farp) const -> mat44
@@ -1039,7 +1039,7 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         screen_height = vp_height;
     }
     else {
-        GL(glBindFramebuffer(GL_FRAMEBUFFER, _ctx->BaseFrameBufObj));
+        GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
         _ctx->BaseFrameBufObjBinded = true;
 
         float32_t back_buf_aspect {checked_div(numeric_cast<float32_t>(_ctx->BaseFrameBufSize.width), numeric_cast<float32_t>(_ctx->BaseFrameBufSize.height))};
@@ -1186,7 +1186,7 @@ auto OpenGL_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     FO_VERIFY_AND_THROW(pos.y + size.height <= Size.height, "Requested texture read rectangle bottom edge is outside texture bounds", pos.y, size.height, Size.height);
 
     vector<ucolor> result {};
-    result.resize(numeric_cast<size_t>(size.width) * size.height);
+    result.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height));
 
     GLint prev_fbo {};
     GL(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo));
@@ -1194,7 +1194,7 @@ auto OpenGL_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     GL(glBindFramebuffer(GL_FRAMEBUFFER, FramebufObj));
     GL(glReadPixels(pos.x, pos.y, size.width, size.height, GL_RGBA, GL_UNSIGNED_BYTE, result.data()));
 
-    GL(glBindFramebuffer(GL_FRAMEBUFFER, prev_fbo));
+    GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(prev_fbo)));
 
     return result;
 }
@@ -1410,7 +1410,7 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
         return;
     }
 
-    int32_t buf_type {IsStatic ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW};
+    GLenum buf_type {numeric_cast<GLenum>(IsStatic ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW)};
 
     // Fill vertex buffer
     GL(glBindBuffer(GL_ARRAY_BUFFER, VertexBufObj));
@@ -1423,20 +1423,20 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
         upload_vertices = custom_vertices_size.value_or(VertCount);
         auto source_vertices {make_nptr(Vertices3D.data())};
         FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-        GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex3D), source_vertices.get(), buf_type));
+        GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex3D)), source_vertices.get(), buf_type));
     }
     else {
         FO_VERIFY_AND_THROW(Vertices3D.empty(), "Vertices3 d must be empty before this operation");
         upload_vertices = custom_vertices_size.value_or(VertCount);
         auto source_vertices {make_nptr(Vertices.data())};
         FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-        GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex2D), source_vertices.get(), buf_type));
+        GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex2D)), source_vertices.get(), buf_type));
     }
 #else
     upload_vertices = custom_vertices_size.value_or(VertCount);
     auto source_vertices {make_nptr(Vertices.data())};
     FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-    GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex2D), source_vertices.get(), buf_type));
+    GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex2D)), source_vertices.get(), buf_type));
 #endif
 
     GL(glBindBuffer(GL_ARRAY_BUFFER, 0));
@@ -1447,7 +1447,7 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
     GL(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, IndexBufObj));
     auto source_indices {make_nptr(Indices.data())};
     FO_VERIFY_AND_THROW(upload_indices == 0 || source_indices, "Index upload source pointer is null for a non-empty buffer");
-    GL(glBufferData(GL_ELEMENT_ARRAY_BUFFER, upload_indices * sizeof(vindex_t), source_indices.get(), buf_type));
+    GL(glBufferData(GL_ELEMENT_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_indices * sizeof(vindex_t)), source_indices.get(), buf_type));
     GL(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 
     // Vertex array
@@ -1800,7 +1800,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
                 bind_block_index++;
 
                 if (block_sizes[block_index] != 0 && pos != -1) {
-                    GL(glBindBufferRange(GL_UNIFORM_BUFFER, pos, uniform_buf, numeric_cast<GLintptr>(block_offsets[block_index]), numeric_cast<GLsizeiptr>(block_sizes[block_index])));
+                    GL(glBindBufferRange(GL_UNIFORM_BUFFER, numeric_cast<GLuint>(pos), uniform_buf, numeric_cast<GLintptr>(block_offsets[block_index]), numeric_cast<GLsizeiptr>(block_sizes[block_index])));
                 }
             }};
 
@@ -1823,7 +1823,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
         GL(glUseProgram(Program[pass]));
 
         if (_posMainTex[pass] != -1) {
-            GL(glActiveTexture(GL_TEXTURE0 + _posMainTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posMainTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, main_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
@@ -1833,7 +1833,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
             FO_VERIFY_AND_THROW(indoor_tex_source, "OpenGL dummy texture is not created");
             auto indoor_tex {indoor_tex_source.dyn_cast<const OpenGL_Texture>()};
             FO_VERIFY_AND_THROW(indoor_tex, "OpenGL indoor mask texture is not of the expected backend type");
-            GL(glActiveTexture(GL_TEXTURE0 + _posIndoorMaskTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posIndoorMaskTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, indoor_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
@@ -1843,7 +1843,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
             FO_VERIFY_AND_THROW(background_tex_source, "OpenGL dummy texture is not created");
             auto background_tex {background_tex_source.dyn_cast<const OpenGL_Texture>()};
             FO_VERIFY_AND_THROW(background_tex, "OpenGL background texture is not of the expected backend type");
-            GL(glActiveTexture(GL_TEXTURE0 + _posBackgroundTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posBackgroundTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, background_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
@@ -1856,7 +1856,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
                     FO_VERIFY_AND_THROW(model_tex_source, "OpenGL dummy texture is not created");
                     auto model_tex {model_tex_source.dyn_cast<OpenGL_Texture>()};
                     FO_VERIFY_AND_THROW(model_tex, "OpenGL model texture is not of the expected backend type");
-                    GL(glActiveTexture(GL_TEXTURE0 + _posModelTex[pass][i]));
+                    GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posModelTex[pass][i])));
                     GL(glBindTexture(GL_TEXTURE_2D, model_tex->TexId));
                     GL(glActiveTexture(GL_TEXTURE0));
                 }
@@ -1909,7 +1909,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
                 unbind_block_index++;
 
                 if (block_sizes[block_index] != 0 && pos != -1) {
-                    GL(glBindBufferBase(GL_UNIFORM_BUFFER, pos, 0));
+                    GL(glBindBufferBase(GL_UNIFORM_BUFFER, numeric_cast<GLuint>(pos), 0));
                 }
             }};
 

@@ -434,7 +434,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 20)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2666)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2668)
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
@@ -452,7 +452,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2665, "internal": 1},
+            {"experimental": 2667, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -476,7 +476,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         persistence_id = "script.method.server.Critter.ReleaseExplicitPersistence"
         persistence_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == persistence_id)
-        self.assertEqual(persistence_symbol["since"], "2026.1.249-dev")
+        self.assertEqual(persistence_symbol["since"], "2026.1.265-dev")
         self.assertEqual(persistence_symbol["contract"]["selector"], persistence_id)
         self.assertIn("preserving inherited persistence", persistence_symbol["description"])
         attachment_id = "script.method.client.Critter.GetAttachedCritterIds"

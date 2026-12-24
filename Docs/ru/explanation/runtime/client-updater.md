@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"7ef4ed422b3f2e432e3f1db0279bd3d70fc80be4eb0867884da251365f907efa"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"bbb8b1e7d1534cad593659d504be28957e25db9c4bb016fdadc0bf42b80cb868"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -73,6 +73,8 @@ Backend сканирует клиентские resource packs и native runtime
 
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Client/ClientMainLoop.h`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientRuntimeApi.h`
 - `Source/Client/ClientRuntimeApi.cpp`
 - `Source/Client/Updater.h`
@@ -148,7 +150,7 @@ Mono/shim следуют native compatibility/restart rules, а class-library ch
     └─► returns ClientRuntimeResult (Shutdown / ReloadRequested / FatalError)
 
 No sibling DLL / LoadModule fails, or ForceEmbeddedRuntime is set:    ─── embedded fallback
-    Embedded client runs the same RunClientRuntime in the host module. After it
+    RunEmbeddedClient runs the same frame (ClientFrame) in the host module. After it
     signals ReloadRequested, the host tears down its own Application instance and goes
     to the restart step below.
 
@@ -281,7 +283,9 @@ host выходит и только новый процесс вызывает `
 `AddSharedApplication` в
 [Build.cmake](../../../../BuildTools/cmake/helpers/Build.cmake) связывает engine
 runtime с `-Wl,-Bsymbolic`: global data, allocator и logging разрешаются внутри
-модуля, а не в копии host. Кроме того, `(FOnline Patch)` в vendored rpmalloc не
+модуля, а не в копии host. Во всех конфигурациях без санитайзера тот же макрос
+добавляет `-Wl,-z,defs`: символ, которого в модуле нет, останавливает линковку, а
+не привязывается к копии host. Кроме того, `(FOnline Patch)` в vendored rpmalloc не
 навязывает initial-exec TLS для Linux; иначе `dlopen` может завершиться ошибкой
 `cannot allocate memory in static TLS block`. C ABI копирует строки на границе,
 поэтому владение allocation остаётся внутри создавшего её модуля.
@@ -652,7 +656,7 @@ response. Подробная граница описана в
     │
     └── If LoadModule failed (CASE 1: no DLL yet, packaged install):
           if !CanFallbackToEmbeddedClient(requested): return false
-          RunEmbeddedClient(argc, argv, *)               # host-module RunClientRuntime
+          RunEmbeddedClient(argc, argv)                  # the same run in the host module
           (same single-Updater flow as the DLL; host module's App.reset() runs after
            ReloadRequested before the host promotes the runtime and exits)
           if ResultKind == ReloadRequested → promote staged runtime, then exit

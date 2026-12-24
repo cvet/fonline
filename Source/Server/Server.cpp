@@ -55,6 +55,7 @@ private:
 
 static constexpr timespan JOB_STATS_SAMPLE_INTERVAL {std::chrono::seconds {1}};
 static constexpr timespan JOB_STATS_ROLLING_WINDOW {std::chrono::minutes {1}};
+static constexpr timespan PLAYER_LOCK_WAIT_REPORT_TIME {std::chrono::milliseconds {200}};
 
 // An off-thread caller that Locks to pause the main worker still mutates engine state on its own thread, and
 // the engine-wide invariant requires an active SyncContext there
@@ -178,7 +179,7 @@ auto ServerEngine::GetCustomEntity(hstring type_name, ident_t id) -> refcount_np
 
     auto custom_entity_holder {std::move(custom_entity).take_not_null()};
     refcount_ptr<Entity> entity {std::move(custom_entity_holder)};
-    return std::move(entity);
+    return entity;
 }
 
 auto ServerEngine::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
@@ -812,8 +813,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         int32_t worker_threads {Settings->Server.SingleThreadedLogic ? 1 : Settings->Server.WorkerThreads};
         _workerPool.emplace("ServerPool", worker_threads, &_shutdownInProgress, /*start_paused*/ true);
 
-        // The starter owns the pause before publication. It must not wait on _quiescenceLocker:
-        // Shutdown holds that mutex while joining the starter after a failed initialization
+        AssertStarterSimulationControl();
         FrameAdvance(false);
         GameTime.SetSynchronizedTime(GetSynchronizedTime());
         SuspendSimulationWork();
@@ -937,10 +937,13 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return SyncPointJob(); }));
     _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return FrameTimeJob(); }));
 
+    AssertStarterSimulationControl();
     _startupSimulationPause = false;
+
     if (!_manualSimulationPause && _simulationHolds.empty()) {
         RestoreSimulationWork();
     }
+
     _workerPool->Resume();
 
 #if FO_HAVE_AGENT_SERVER
@@ -1081,8 +1084,7 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    auto ctx {RequireCurrentSyncContext()};
-    ctx->SyncEntity(not_logged_in_player);
+    SyncPlayerInput(not_logged_in_player);
 
     if (not_logged_in_player->IsDestroyed()) {
         return std::nullopt;
@@ -1137,8 +1139,7 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
 
     auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
 
-    auto ctx {RequireCurrentSyncContext()};
-    ctx->SyncEntity(player);
+    SyncPlayerInput(player);
 
     if (player->IsDestroyed()) {
         return std::nullopt;
@@ -1981,7 +1982,7 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
     bool drained_context {ExternalLockOwner == this && !ExternalLockQuiescenceCallback && std::this_thread::get_id() != _mainWorker.get_thread_id()};
     FO_VERIFY_AND_THROW(startup_context || !GetCurrentSyncContext() || drained_context, "Simulation control requires an outside, startup or drained external-lock context");
 
-    auto hold_simulation {[&]() -> bool {
+    auto hold_simulation {[&]() FO_TSA_REQUIRES(_quiescenceLocker) {
         FO_VERIFY_AND_THROW(_started || startup_context, "Simulation hold during startup requires the starter thread");
         FO_VERIFY_AND_THROW(!reason.empty(), "Simulation hold requires a reason");
         FO_VERIFY_AND_THROW(_workerPool && !_shutdownInProgress, "Simulation hold requires an initialized server");
@@ -1992,7 +1993,8 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
             return false;
         }
 
-        auto remove_on_error {scope_fail([this, hold]() noexcept { _simulationHolds.erase(hold); })};
+        // The guard runs before the caller releases _quiescenceLocker, but the analysis does not follow it there
+        auto remove_on_error {scope_fail([this, hold]() FO_TSA_NO_ANALYSIS noexcept { _simulationHolds.erase(hold); })};
 
         if (!_simulationPaused) {
             SuspendSimulationWork();
@@ -2003,6 +2005,7 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
     }};
 
     if (startup_context) {
+        AssertStarterSimulationControl();
         return hold_simulation();
     }
 
@@ -2017,7 +2020,7 @@ auto ServerEngine::ReleaseSimulationHold(string_view reason) -> bool
     bool drained_context {ExternalLockOwner == this && !ExternalLockQuiescenceCallback && std::this_thread::get_id() != _mainWorker.get_thread_id()};
     FO_VERIFY_AND_THROW(startup_context || !GetCurrentSyncContext() || drained_context, "Simulation control requires an outside, startup or drained external-lock context");
 
-    auto release_hold {[&]() -> bool {
+    auto release_hold {[&]() FO_TSA_REQUIRES(_quiescenceLocker) {
         FO_VERIFY_AND_THROW(_started || startup_context, "Simulation hold release during startup requires the starter thread");
         FO_VERIFY_AND_THROW(_workerPool && !_shutdownInProgress, "Simulation hold release requires an initialized server");
 
@@ -2036,11 +2039,17 @@ auto ServerEngine::ReleaseSimulationHold(string_view reason) -> bool
     }};
 
     if (startup_context) {
+        AssertStarterSimulationControl();
         return release_hold();
     }
 
     ServerQuiescenceGuard guard {_quiescenceLocker, drained_context};
     return release_hold();
+}
+
+void ServerEngine::AssertStarterSimulationControl() const
+{
+    FO_VERIFY_AND_THROW(!_started && std::this_thread::get_id() == _starter.get_thread_id(), "Simulation control without its lock belongs to the starter thread");
 }
 
 void ServerEngine::SuspendSimulationWork()
@@ -2298,6 +2307,8 @@ void ServerEngine::DrawGui()
             info_row("Worker pool threads", has_worker_pool ? strex("{}", worker_pool_diagnostics.ThreadCount).str() : string("n/a"));
             info_row("Worker pool completed jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.CompletedJobs).str() : string("n/a"));
             info_row("Worker pool scheduled jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.ScheduledJobs).str() : string("n/a"));
+            info_row("Worker pool overdue jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.OverdueJobs).str() : string("n/a"));
+            info_row("Worker pool longest overdue", has_worker_pool ? strex("{}", worker_pool_diagnostics.LongestOverdue).str() : string("n/a"));
             info_row("Worker pool running jobs", has_worker_pool ? strex("{}", worker_pool_diagnostics.RunningJobs).str() : string("n/a"));
             info_row("Worker pool pending reruns", has_worker_pool ? strex("{}", worker_pool_diagnostics.PendingReruns).str() : string("n/a"));
             info_row("Worker pool queued keys", has_worker_pool ? strex("{}", worker_pool_diagnostics.QueuedKeys).str() : string("n/a"));
@@ -2635,6 +2646,15 @@ auto ServerEngine::GetHealthInfo() const -> string
     buf += strex("Jobs per second: {}\n", _stats.JobsPerSecond);
     buf += strex("Jobs per minute: {}\n", _stats.JobsPerMinute);
     buf += strex("Total jobs: {}\n", _stats.JobsTotal);
+
+    if (_workerPool) {
+        WorkerPool::Diagnostics worker_pool_diagnostics {_workerPool->GetDiagnostics()};
+        buf += strex("Worker pool threads: {}\n", worker_pool_diagnostics.ThreadCount);
+        buf += strex("Worker pool running jobs: {}\n", worker_pool_diagnostics.RunningJobs);
+        buf += strex("Worker pool overdue jobs: {}\n", worker_pool_diagnostics.OverdueJobs);
+        buf += strex("Worker pool longest overdue: {}\n", worker_pool_diagnostics.LongestOverdue);
+    }
+
     buf += strex("Rejected connections: {}\n", _stats.RejectedConnections);
     buf += strex("Rejected by rate: {}\n", _stats.RejectedByRate);
     buf += strex("CPU load: {}\n", _stats.CpuUsageAvailable ? strex("system {:.1f}%, process {:.1f}%", numeric_cast<float64_t>(_stats.CpuSystemLoad), numeric_cast<float64_t>(_stats.CpuProcessLoad)).str() : string("n/a"));
@@ -2814,6 +2834,21 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
 
     OnPlayerConnected(not_logged_in_player);
     return not_logged_in_player;
+}
+
+void ServerEngine::SyncPlayerInput(ptr<Player> player)
+{
+    auto ctx {RequireCurrentSyncContext()};
+    timespan previous_lock_wait {ctx->GetLockWaitDuration()};
+
+    ctx->SyncEntity(player);
+
+    timespan lock_wait {ctx->GetLockWaitDuration() - previous_lock_wait};
+
+    if (lock_wait >= PLAYER_LOCK_WAIT_REPORT_TIME && !player->IsDestroyed()) {
+        auto connection {player->GetConnection()};
+        logging::write(logging::type::warning, "Player job lock wait: peer={}:{}, player={}, wait_ms={}", connection->GetHost(), connection->GetPort(), player->GetId(), lock_wait.milliseconds());
+    }
 }
 
 void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection)
@@ -3695,7 +3730,7 @@ void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
 {
     ServerConnection::InBufAccessor in_buf {connection};
 
-    auto lang_name {in_buf->Read<string>()};
+    string lang_name {in_buf->Read<string>()};
 
     in_buf.Unlock();
 
@@ -4948,9 +4983,9 @@ void ServerEngine::Process_Property(ptr<Player> player)
     refcount_nptr<Item> target_item {};
     refcount_nptr<Map> target_map {};
     refcount_nptr<Location> target_location {};
-    auto get_property {[](nptr<const PropertyRegistrar> registrar, uint16_t property_index_) -> nptr<const Property> {
-        FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
-        return registrar->GetPropertyByIndex(numeric_cast<int32_t>(property_index_));
+    auto get_property {[](nptr<const PropertyRegistrar> registrar_, uint16_t property_index_) -> nptr<const Property> {
+        FO_VERIFY_AND_THROW(registrar_, "Missing property registrar");
+        return registrar_->GetPropertyByIndex(numeric_cast<int32_t>(property_index_));
     }};
 
     switch (type) {

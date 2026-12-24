@@ -812,7 +812,7 @@ TEST_CASE("ItemFootprint")
 
     SECTION("MeshSkipsOriginDuplicatesAndOutsideCells")
     {
-        auto first_line_hex {ToMapHex(MoveRawHex(ipos32 {origin.x, origin.y}, 0))};
+        mpos first_line_hex {ToMapHex(MoveRawHex(ipos32 {origin.x, origin.y}, 0))};
         vector<mpos> mesh {origin, first_line_hex, {250, 250}, {12, 10}, {12, 10}};
         auto proto_ptr {make_proto("gfx/legacy.fofrm", {0, 1}, mesh)};
         auto& proto {*proto_ptr};

@@ -144,6 +144,8 @@ Post-setters run from the newest registration to the oldest. `Property::AddFirst
 
 Changing the persistence of an entity tree can change the restore indexes of several holders. `Properties::SetIdListDeferred` stores such a list and runs only its first post-setter; `Properties::RunDeferredPostSetters` runs the others. The entity manager calls the second one after the whole tree has its new persistence, once for each changed list. A callback therefore sees the finished change and can move or destroy any of its entities. Its exception does not undo the change: the callbacks of the other lists still run, and the first error is raised at the end. A custom entity that is being destroyed leaves the list of its holder in the same way.
 
+`Properties::SetValueFromData` takes a `report_callback_errors` flag. It is `false` by default: an exception from a setter or post-setter reaches the caller and the callbacks after it do not run. With `true` the exception is reported, the value is stored and the remaining callbacks run. The client passes `true` for a property received from the server, because the message has been read whole and the server owns the value: a faulty script handler costs its own reaction, not the connection or the other handlers. Data that does not fit the property is refused with an exception either way, and the client then closes the connection.
+
 Components group qualified properties on the same owner, including Critter and Location. See [property components](../../how-to/content/prototype-format.md#property-components) for marker semantics, managed presence checks, inheritance and stored-name migrations.
 
 ## Property runtime

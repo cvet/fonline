@@ -538,7 +538,7 @@ TEST_CASE("TextPack")
 
     SECTION("MalformedLoadFromFotxtThrowsWithoutAddingEntries")
     {
-        const vector<string> malformed_inputs {
+        vector<string> malformed_inputs {
             "Valid = \"Text\"\nNoSeparator \"Text\"",
             "= \"Empty key\"",
             "One Two Three Four = \"Too many key parts\"",

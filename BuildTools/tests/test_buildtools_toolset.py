@@ -22,6 +22,7 @@ def test_toolset_configure_respects_project_ascompiler_default() -> None:
     assert "-DFO_BUILD_MAPPER=0" in args
     assert "-DFO_UNIT_TESTS=0" in args
     assert "-DFO_CODE_COVERAGE=0" in args
+    assert "-DFO_FUZZING=0" in args
     assert "-DCMAKE_BUILD_TYPE=Release" in args
     assert not any(arg.startswith("-DFO_BUILD_ASCOMPILER=") for arg in args)
 
@@ -34,7 +35,7 @@ def test_toolset_workspace_version_tracks_configure_flags(monkeypatch) -> None:
     assert _buildtools.build_toolset_version() != baseline
 
 
-@pytest.mark.parametrize("target", ["full", "toolset"])
+@pytest.mark.parametrize("target", ["full", "full-unit-tests", "toolset"])
 @pytest.mark.parametrize("angelscript", ["ON", "OFF"])
 def test_aggregate_build_configures_with_either_scripting_backend(tmp_path: Path, target: str, angelscript: str) -> None:
     source = tmp_path / "source"
@@ -62,3 +63,12 @@ def test_aggregate_build_configures_with_either_scripting_backend(tmp_path: Path
 
 def test_explicit_ascompiler_build_still_enables_the_compiler() -> None:
     assert "-DFO_BUILD_ASCOMPILER=1" in _buildtools.build_flag_args("ascompiler")
+
+
+def test_full_unit_tests_build_enables_every_application_and_the_tests() -> None:
+    args = _buildtools.build_flag_args("full-unit-tests")
+
+    for flag in ("FO_BUILD_CLIENT", "FO_BUILD_SERVER", "FO_BUILD_MAPPER", "FO_BUILD_BAKER", "FO_UNIT_TESTS"):
+        assert f"-D{flag}=1" in args
+    for flag in ("FO_CODE_COVERAGE", "FO_FUZZING"):
+        assert f"-D{flag}=0" in args

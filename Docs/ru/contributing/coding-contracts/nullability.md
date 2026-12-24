@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/nullability.html
 ---
 
 # Nullable-типы
-<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"a9cd98da91dc636821ade625023f57fb2d1437dd9df45352b7837ab2f873f6a2"} -->
+<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"0d410bb92db09122ac2ff68a75398425f1fc99d6853cbd7d975427f3c135df94"} -->
 > Документация принадлежит движку. Эта страница задает переиспользуемый
 > контракт компилятора, runtime и native-границы. Анализаторы проекта могут
 > вводить более строгую политику авторинга, но не являются частью контракта
@@ -278,6 +278,11 @@ binding несовпадение generated/native manifest отвергаетс�
 а сгенерированный wrapper выполняет требуемую проверку null на границе вызова.
 Не кодируйте optional reference нулевым fixed-значением и не ослабляйте metadata
 declaration ради обхода ошибки binding.
+
+Кадр хранит handle slot как 64-битный адрес, дополненный нулями. Сгенерированный
+код читает и пишет его только через `Native.ReadHandleSlot` и
+`Native.MakeHandleSlot`: 32-битному процессу могут принадлежать адреса выше 2 ГБ,
+а проверяемое преобразование в знаковый `IntPtr` их отвергает.
 
 ### Скриптовая сторона: `asBC_RefCpyChk` при записи handle
 

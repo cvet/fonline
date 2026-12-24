@@ -831,7 +831,7 @@ static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Valu
             arr.EmplaceBack(std::move(arr_entry));
         }
 
-        return std::move(arr);
+        return arr;
     }
     else if (value->value_type == BSON_TYPE_DOCUMENT) {
         bson_iter_t doc_iter {};
@@ -849,7 +849,7 @@ static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Valu
             dict.Emplace(std::move(unescaped_key), std::move(dict_value));
         }
 
-        return std::move(dict);
+        return dict;
     }
     else {
         throw DataBaseException("BsonToValue Invalid type", value->value_type);

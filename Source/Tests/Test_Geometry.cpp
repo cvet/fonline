@@ -250,11 +250,11 @@ TEST_CASE("GetHexPos and GetHexPosCoord")
     {
         // Pixels millions away from the origin resolve to the same cell, relative to its centre, as the same pixels
         // around a cell near the origin; an even column shift keeps the hex lattice aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_hex {2, 2};
+            ipos32 near_hex {2, 2};
             const ipos32 far_hexes[] {{100000, 120000}, {127000, 3000}, {64000, 127998}};
 
             for (ipos32 far_hex : far_hexes) {
@@ -743,12 +743,12 @@ TEST_CASE("GetHexMapDepth")
     {
         // The depth of a hex relative to its view's top row is the same anywhere on the map, so far views keep the
         // sub-unit layer bias that absolute depths of millions would round away; an even shift keeps hex columns aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_view {10, 10};
-            const ipos32 far_view {110000, 120000};
+            ipos32 near_view {10, 10};
+            ipos32 far_view {110000, 120000};
             int32_t near_origin {GeometryHelper::GetHexPos(near_view).y};
             int32_t far_origin {GeometryHelper::GetHexPos(far_view).y};
 

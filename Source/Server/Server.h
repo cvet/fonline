@@ -169,7 +169,7 @@ public:
     [[nodiscard]] auto IsConnectionAdmissionOpen() const -> bool;
     [[nodiscard]] auto GetWorkerThreadCount() const -> int32_t;
 
-    void Shutdown() override;
+    void Shutdown() FO_TSA_EXCLUDES(_quiescenceLocker) override;
     void FlushExactSyncTime();
 
     void LockForPropertyAccess() override;
@@ -187,15 +187,15 @@ public:
 
     auto Lock(optional<timespan> max_wait_time) -> bool;
     void Unlock();
-    auto RunInQuiescence(optional<timespan> max_wait_time, const QuiescenceCallback& callback) -> bool;
+    bool RunInQuiescence(optional<timespan> max_wait_time, const QuiescenceCallback& callback) FO_TSA_EXCLUDES(_quiescenceLocker);
     auto CreateSnapshot(optional<timespan> max_wait_time) -> ServerSnapshotCaptureResult;
     // Structural restore preflight without a world; compatibility and content identity remain the caller's checks
     static void ValidateServerSnapshotState(const ServerSnapshotState& state);
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
-    void PauseSimulation();
-    void ResumeSimulation();
-    auto HoldSimulation(string_view reason) -> bool;
-    auto ReleaseSimulationHold(string_view reason) -> bool;
+    void PauseSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
+    void ResumeSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
+    bool HoldSimulation(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);
+    bool ReleaseSimulationHold(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);
     void DrawGui();
 
     // The one source of server revisions: a revision is a uint64 that is never 0 and never repeats across entities,
@@ -395,8 +395,11 @@ private:
 
     void SyncPoint();
     void SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Player>> additional_players = {});
-    void SuspendSimulationWork();
-    void RestoreSimulationWork();
+    void SuspendSimulationWork() FO_TSA_REQUIRES(_quiescenceLocker);
+    void RestoreSimulationWork() FO_TSA_REQUIRES(_quiescenceLocker);
+    // Until _started is published the starter thread owns the pause state alone, and taking _quiescenceLocker there
+    // would deadlock with a shutdown that joins the starter under it
+    void AssertStarterSimulationControl() const FO_TSA_ASSERT_CAPABILITY(_quiescenceLocker);
     void RestoreSnapshotTimeEvents(bool entity_owners);
     void RestoreSnapshotCritterMovements();
     auto CaptureCritterMovements() -> vector<SerializableCritterMovement>;
@@ -405,6 +408,7 @@ private:
 
     void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
+    void SyncPlayerInput(ptr<Player> player);
     void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
     void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
     void ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection);
@@ -535,13 +539,12 @@ private:
     vector<refcount_ptr<Player>> _notLoggedInPlayers FO_TSA_GUARDED_BY(_notLoggedInPlayersLocker) {};
     mutable mutex _connectionAdmissionLocker {};
     bool _connectionAdmissionOpen FO_TSA_GUARDED_BY(_connectionAdmissionLocker) {true};
-    mutex _quiescenceLocker {};
+    mutex _quiescenceLocker FO_TSA_ACQUIRED_BEFORE(_connectionAdmissionLocker) {};
     optional<ServerSnapshotRestore> _restoreSnapshot {};
-    // Startup owns these on the starter thread; after _started, control is serialized by _quiescenceLocker
     std::atomic<bool> _simulationPaused {};
-    bool _manualSimulationPause {};
-    bool _startupSimulationPause {};
-    unordered_set<string> _simulationHolds {};
+    bool _manualSimulationPause FO_TSA_GUARDED_BY(_quiescenceLocker) {};
+    bool _startupSimulationPause FO_TSA_GUARDED_BY(_quiescenceLocker) {};
+    unordered_set<string> _simulationHolds FO_TSA_GUARDED_BY(_quiescenceLocker) {};
     mutable mutex _snapshotEligibilityLocker {};
     vector<SnapshotEligibilityCheck> _snapshotEligibilityChecks FO_TSA_GUARDED_BY(_snapshotEligibilityLocker) {};
     mutable mutex _connRateLocker {};

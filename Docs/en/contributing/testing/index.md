@@ -17,6 +17,7 @@ Use this page when choosing native validation for an engine change or when addin
 ## Source paths inspected
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md`
 - all current `Source/Tests/Test_*.cpp` files
 - `BuildTools/cmake/stages/EngineSources.cmake`
@@ -24,6 +25,7 @@ Use this page when choosing native validation for an engine change or when addin
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh`
 - `BuildTools/validate.cmd`
 
@@ -225,6 +227,13 @@ CI keeps the ordinary `unit-tests` job independent of CMake Unity compilation. T
 
 The `wide-coords` job repeats the `unit-tests` validator with `FO_MAP_WIDE_COORDS=ON`, so the native, AngelScript and test code also builds and passes with 32-bit map coordinates. It runs for `all` and can be selected manually with `job: wide-coords`. Tests that depend on the coordinate width branch on `mcoord_t` instead of assuming 16-bit values.
 
+The `newest-clang` job builds every application and the unit tests in `Release` with the newest Clang release that `apt.llvm.org` publishes, and then runs the tests. Shipped Linux binaries keep the Clang of the other jobs; this job shows early which diagnostics and which behavior the next compiler update brings, and it is the only Linux job that knows `-Wthread-safety-pointer` and the [lifetime analysis](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). `CLANG_MAJOR` and `NEWEST_CLANG_MAJOR` in `BuildTools/buildtools.py` select the two compilers. It runs for `all` and can be selected manually with `job: newest-clang`. To repeat it on an Ubuntu host, install the compiler and run the validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
+
 The `examples` job runs the runnable examples end to end instead of checking them only statically. On `ubuntu-24.04` and `windows-2025` it links each example to the checkout as the example README describes and runs `Examples/MinimalMultiplayer/validate.py` and `Examples/MechanicsSandbox/validate.py`: the host preset configure, the server, client and baker build, a forced bake and the example smoke scenarios through the gameplay test runner. The Linux legs install Ninja for the `linux` preset and build with two parallel jobs, like the other GitHub-hosted Linux builds. A failed leg uploads the smoke reports (`Workspace/*smoke*`, `Build/*/*smoke*`) as an artifact. It runs for `all` and can be selected manually with `job: examples`.
 
 Keep test-only helper names distinct across translation units and qualify calls to shared fixture namespaces when Unity lookup could admit another owner. Give file-owned test macros distinct names too; do not remove test sources or change assertions to make a Unity batch compile.
@@ -311,6 +320,48 @@ masked. Notable cases:
   `unique_ptr` so every `PropertyRegistrar` (and the `Property` objects it holds) is freed when
   `EngineMetadata`'s type maps are destroyed.
 
+### Checks that only test builds carry
+
+`BuildTools/cmake/stages/Init.cmake` and `EnableSourceSanitizers` in `BuildTools/cmake/helpers/Build.cmake` add run-time checks to the configurations that run tests. Production configurations do not carry them.
+
+| Check | Configurations | What it stops |
+|---|---|---|
+| Standard library preconditions: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, every `San_*`, `FO_CODE_COVERAGE` | An index past the end of a `vector`, `span` or `string_view`, `front()` or `back()` of an empty container, an empty `optional` |
+| Lock order, `FO_LOCK_ORDER_CHECK` | `Debug*`, every `San_*` except `San_Thread` | Two mutexes taken in opposite orders and a repeated lock of one mutex, even when the threads do not collide ([Thread Safety Analysis](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` and `local-bounds` | `San_Undefined`, `San_Address_Undefined`, Engine and project sources only | A float division by zero and an out-of-range access to an array whose size the compiler knows |
+
+The macros of the standard libraries do not change the ABI, so a checked application can load a library built without them.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` feeds mutated input to the parsers that read data from outside the process: a client, a server, a file. The `FO_FUZZING` option generates it. The option needs Clang on a non-Windows host, because the application links libFuzzer.
+
+| Target | Input reaches |
+|---|---|
+| `NetBuffer` | `NetInBuffer` message framing and typed reads |
+| `UdpPacket` | The UDP packet parser |
+| `SecureChannel` | The handshake and the encrypted frames of the secure channel |
+| `ConfigFile` | The configuration file parser |
+| `AnyData` | The text form of property values |
+
+A target accepts an input or rejects it with an Engine exception. Any other exception, a sanitizer report or a hang is a finding. The routine run uses `San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+The command builds the `RunFuzzing` target, which calls `BuildTools/run_fuzzing.py`. The script runs all targets in parallel, 60 seconds each, and keeps its files under `Fuzzing/` in the build directory: `Corpus/<target>/` holds the inputs that opened new code paths, `Artifacts/` holds the inputs that broke a target, with the target name as the file prefix, and `<target>.log` holds the output. The `fuzzing` job in `validate.yml` restores the corpus of the previous run from the cache, so the coverage grows from run to run, and uploads the artifacts of a failed run.
+
+To reproduce a finding, pass the saved input to the fuzzing application, which the build puts into the tests output directory:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+After the fix, add the input to the unit test of the parser. The corpus is a cache and does not replace a regression test.
+
+To add a target, write a function that takes `const_span<uint8_t>` in `FuzzingApp.cpp` and add it to the target table there; `run_fuzzing.py` reads the list from the application.
+
 ## Code coverage
 
 When `FO_CODE_COVERAGE` is enabled, `BuildTools/cmake/stages/Init.cmake` selects the backend from the compiler:
@@ -348,7 +399,7 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 
 - **Shared baker fixtures:** header-only `Test_*Helpers.h` stay outside `FO_TESTS_SOURCE`. `Test_BakerHelpers.h`'s real-baker `TestRig` copies three-role outputs via `AddBakedScriptBytecode` into `BakedFiles` before `MakeContext` clears `Outputs`. Disk AS fixtures include Metadata before Proto.
 
-- **Unattended errors:** run each hidden `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` and `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` case by its exact name in a fresh generated unit-test process. Quit state is irreversible; do not run the shared tag as one suite. The headless cases keep `Common.NonInteractive = False`. The exception cases set `Common.FatalOnReportedError = True` and verify that a reported exception requests a failed exit. The two default cases leave it `False` and verify that a reported non-fatal exception leaves the process running while a fatal report still requests a failed exit. The direct-error case verifies that a later successful quit request retains the failed status. These cases exercise the headless implementation; graphical-frontend and pre-application error paths require separate process smokes with log/trace, exit-status and timeout assertions.
+- **Unattended errors:** run each hidden `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` and `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` case by its exact name in a fresh generated unit-test process. Quit state is irreversible; do not run the shared tag as one suite. The headless cases keep `Common.NonInteractive = False`. The exception cases set `Common.FatalOnReportedError = True` and verify that a reported exception requests a failed exit. The two default cases leave it `False` and verify that a reported non-fatal exception leaves the process running while a fatal report still requests a failed exit. The direct-error case verifies that a later successful quit request retains the failed status. These cases exercise the headless implementation; graphical-frontend and pre-application error paths require separate process smokes with log/trace, exit-status and timeout assertions. Run the hidden `ApplicationMainLoopPairsFramesAndFollowsTheRateCap` the same way: only a requested quit leaves the main loop.
 
 - **Attachment teardown:** `CritterAttachmentTeardown` in `Test_ServerEntityLifetime.cpp` uses a self-contained server with either scripting backend. It covers ordinary detach and destruction of either endpoint, counts native exception reports through the existing exception callback while preserving the previous reporter, and decodes the surviving player's `CritterAttachments` packet. `ClientCritterFinalizationDropsAttachmentIds` in `Test_ClientEntityLifetime.cpp` checks view finalization with cached attachment IDs and a surviving peer. Final entity state alone cannot prove clean teardown: a caught native exception may be followed by a successful retry.
 

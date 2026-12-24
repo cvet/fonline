@@ -1309,6 +1309,17 @@ namespace ClientEngineTest
 
         Game.MinimizeWindow();
         Game.SetAlwaysOnTop(Game.IsAlwaysOnTop());
+
+        int frameRateCapBefore = Game.GetFrameRateCap();
+        Game.SetFrameRateCap(75);
+        if (Game.GetFrameRateCap() != 75) return -2;
+        Game.SetFrameRateCap(0);
+        if (Game.GetFrameRateCap() != 0) return -3;
+        int capRejections = 0;
+        try { Game.SetFrameRateCap(-1); } catch { capRejections++; }
+        if (capRejections != 1 || Game.GetFrameRateCap() != 0) return -4;
+        Game.SetFrameRateCap(frameRateCapBefore);
+
         Game.FlashUnfocusedWindow();
         Game.SetScreenKeyboard(true);
         Game.SetScreenKeyboard(false);

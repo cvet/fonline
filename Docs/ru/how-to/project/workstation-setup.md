@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"ad55fc2085479ad55ea85fa35087f36977845744bce15b30317d87ef263db9fc"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"edae8cd73be28e979c9c77036431dc083932b67b549783011d7c4720dfe95b98"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -188,6 +188,7 @@ BuildTools, поэтому повтор команды обходится дёш
 | Хост | Возможность | Что подготавливает |
 | --- | --- | --- |
 | Linux | `common-packages`, `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages`, `msi-packages` | Пакеты Debian или Ubuntu через `apt-get`; `common-packages` устанавливается первой, если выбрана любая группа пакетов |
+| Linux | `newest-clang-packages` | Самый новый выпуск Clang с `apt.llvm.org` для validator `linux-newest-clang`; поставляемые бинарники им не собираются, поэтому в `all-packages` он не входит |
 | Linux | `all-packages` | `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages` и `msi-packages` |
 | Linux | `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` | Части workspace: дерево инструментов хоста, Emscripten, Android SDK и NDK, исходный код среды выполнения .NET, MSVC SDK через `xwin`, libc++ для MemorySanitizer |
 | Linux | `all` | Части workspace `toolset`, `emscripten`, `android-sdk`, `android-ndk`, `dotnet` и `xwin`; группы пакетов и `msan-libcxx` не входят |

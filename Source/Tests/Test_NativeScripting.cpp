@@ -895,6 +895,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(project.find("option(FO_NATIVE_SCRIPT_STATIC") != string::npos);
         CHECK(project.find("COMPILE_WARNING_AS_ERROR ON") != string::npos);
         CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE /utf-8 /W4)") != string::npos);
+        CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion -Wshadow)") != string::npos);
+        CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE \"$<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>\")") != string::npos);
 
         // Every configuration leaves the symbols that resolve the frames of a library shipped without them
         CHECK(project.find("target_compile_options(NativeScripts_Client PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/Zi>\")") != string::npos);

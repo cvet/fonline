@@ -2458,6 +2458,68 @@ TEST_CASE("PropertiesCustomAccessors")
     CHECK(post_setter_calls == 2);
 }
 
+TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ClientSide, &hashes, &resolver};
+
+    auto prop {registrar.RegisterProperty({"Common", "int32", "Value", "Mutable", "Persistent", "PublicSync"})};
+
+    Properties props {&registrar};
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    bool setter_fails {};
+    bool post_setter_fails {};
+    int32_t setter_calls {};
+    int32_t post_setter_calls {};
+
+    // A later registration runs first, so the failing callbacks stand before the counting ones
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { setter_calls++; });
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) {
+        if (setter_fails) {
+            throw GenericException("Setter failed");
+        }
+    });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { post_setter_calls++; });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        if (post_setter_fails) {
+            throw GenericException("Post setter failed");
+        }
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    auto receive {[&](int32_t value, bool report_callback_errors) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(value);
+        props.SetValueFromData(prop, prop_data, report_callback_errors);
+    }};
+
+    post_setter_fails = true;
+    CHECK_NOTHROW(receive(10, true));
+    CHECK(props.GetValue<int32_t>(prop) == 10);
+    CHECK(setter_calls == 1);
+    CHECK(post_setter_calls == 1);
+    CHECK(exception_reports == 1);
+
+    setter_fails = true;
+    CHECK_NOTHROW(receive(20, true));
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+
+    CHECK_THROWS_AS(receive(30, false), GenericException);
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+}
+
 TEST_CASE("PropertyRawDataStorageModes")
 {
     SECTION("SmallAllocAndSetAsUseOwnedStorage")
@@ -2804,7 +2866,7 @@ TEST_CASE("PropertiesOverlayDataStaysAlignedThroughRepack")
     auto is_aligned {[](const uint8_t* data, size_t alignment) -> bool { return reinterpret_cast<uintptr_t>(data) % alignment == 0; }};
 
     // Growing and shrinking string payloads force tail growth, garbage buildup and repacks
-    for (size_t str_size : {100, 300, 50, 1000, 10, 500}) {
+    for (size_t str_size : std::to_array<size_t>({100, 300, 50, 1000, 10, 500})) {
         derived.SetValue<string>(name_prop, string(str_size, 'x'));
 
         CHECK(derived.GetValue<string>(name_prop) == string(str_size, 'x'));
@@ -4265,7 +4327,7 @@ TEST_CASE("PropertiesComplexDataInteriorAlignment")
         CHECK(raw_data[16] == 2);
         CHECK(*reinterpret_cast<const int64_t*>(raw_data.data() + 24) == -0x2222222222222222);
 
-        for (size_t pad_pos : {1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23}) {
+        for (size_t pad_pos : std::to_array<size_t>({1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23})) {
             CHECK(raw_data[pad_pos] == 0);
         }
     }
@@ -4435,7 +4497,7 @@ TEST_CASE("PropertiesOverlayRepackHandlesUnevenComplexSizes")
 
     // The string-array entry size (18, 41, ... bytes) is not a multiple of its 4-byte alignment,
     // so repacks must insert aligned gaps for the entries that follow it in the pack order
-    for (size_t str_size : {1, 25, 2, 100, 3, 50}) {
+    for (size_t str_size : std::to_array<size_t>({1, 25, 2, 100, 3, 50})) {
         derived.SetValue(str_arr_prop, vector<string> {string(str_size, 'x'), "bc"});
 
         CHECK(derived.GetValue<vector<string>>(str_arr_prop) == vector<string> {string(str_size, 'x'), "bc"});

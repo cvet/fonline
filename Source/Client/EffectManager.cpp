@@ -68,7 +68,7 @@ void EffectManager::SetEffectScriptValues(ptr<RenderEffect> effect, int32_t valu
     if (valueStartIndex < 0 || valueStartIndex > numeric_cast<int32_t>(EFFECT_SCRIPT_VALUES)) {
         throw EffectManagerException("Effect script value index is out of range", valueStartIndex);
     }
-    if (values.size() > numeric_cast<size_t>(EFFECT_SCRIPT_VALUES - valueStartIndex)) {
+    if (values.size() > EFFECT_SCRIPT_VALUES - numeric_cast<size_t>(valueStartIndex)) {
         throw EffectManagerException("Effect script value range is out of range", valueStartIndex, values.size());
     }
     if (!effect->IsNeedScriptValueBuf()) {

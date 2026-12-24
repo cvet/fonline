@@ -15,14 +15,16 @@ TEST_CASE("ApplicationConsoleInterrupt", "[.][console-interrupt]")
     ptr<Application> app {GetApp()};
     REQUIRE_FALSE(app->IsQuitRequested());
     REQUIRE(fs::write_file("console-interrupt.ready", "ready"));
-    auto deadline {std::chrono::steady_clock::now() + std::chrono::seconds {15}};
+    static std::chrono::steady_clock::time_point deadline {};
+    deadline = std::chrono::steady_clock::now() + std::chrono::seconds {15};
 
-    while (!app->IsQuitRequested() && std::chrono::steady_clock::now() < deadline) {
-        app->BeginFrame();
-        app->EndFrame();
-        coarse_sleep(std::chrono::milliseconds {1});
-    }
+    auto wait_frame {[]() noexcept {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            GetApp()->RequestQuit(false);
+        }
+    }};
 
+    CHECK(app->RunMainLoop(wait_frame));
     REQUIRE(app->IsQuitRequested());
     REQUIRE(app->GetRequestedQuitSuccess());
     REQUIRE(fs::write_file("console-interrupt.quit", "quit"));
@@ -153,6 +155,53 @@ TEST_CASE("ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError", "[.][Ap
 
     CHECK(app->IsQuitRequested());
     CHECK_FALSE(app->GetRequestedQuitSuccess());
+}
+
+// Hidden, because only a requested quit leaves the loop, and it ends the whole test process
+TEST_CASE("ApplicationMainLoopPairsFramesAndFollowsTheRateCap", "[.][application-main-loop]")
+{
+    // A frame that may throw does not compile: its begin would stay without an end
+    using RunMainLoopMethod = decltype(&Application::RunMainLoop);
+    STATIC_REQUIRE(std::is_invocable_v<RunMainLoopMethod, Application&, void (*)() noexcept, void (*)() noexcept>);
+    STATIC_REQUIRE_FALSE(std::is_invocable_v<RunMainLoopMethod, Application&, void (*)(), void (*)() noexcept>);
+
+    ptr<Application> app {GetApp()};
+    REQUIRE_FALSE(app->IsQuitRequested());
+
+    static string order {};
+    static int32_t frames {};
+    EventUnsubscriber subscriptions {};
+    subscriptions += app->OnFrameBegin += []() FO_DEFERRED { order += "begin "; };
+    subscriptions += app->OnFrameEnd += []() FO_DEFERRED { order += "end "; };
+
+    app->SetFrameRateCap(1);
+    CHECK(app->GetFrameRateCap() == 1);
+
+    nanotime start {nanotime::now()};
+
+    auto probe_frame {[]() noexcept {
+        order += "frame ";
+        frames++;
+
+        if (frames == 1) {
+            GetApp()->SetFrameRateCap(20);
+        }
+        if (frames == 5) {
+            GetApp()->RequestQuit();
+        }
+    }};
+
+    auto probe_finish {[]() noexcept { order += "finish"; }};
+
+    CHECK(app->RunMainLoop(probe_frame, probe_finish));
+
+    // Five waits of 50 ms; the old cap would hold even the first frame for a second
+    timespan duration {nanotime::now() - start};
+    CHECK(frames == 5);
+    CHECK(order == "begin frame end begin frame end begin frame end begin frame end begin frame end finish");
+    CHECK(app->GetFrameRateCap() == 20);
+    CHECK(duration >= timespan {std::chrono::milliseconds {200}});
+    CHECK(duration < timespan {std::chrono::seconds {1}});
 }
 
 TEST_CASE("ApplicationChildWindowLifecycle")

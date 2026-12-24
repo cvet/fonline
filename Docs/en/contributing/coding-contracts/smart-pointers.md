@@ -161,6 +161,21 @@ The check is spelled `FO_BASIC_STRONG_ASSERT(expr)` and is owned entirely by `Es
 
 Consequence: a null wrapped in `ptr<T>` fails fast at the construction site even in release. The two common sources are (1) an empty container's `.data()` — `std::vector` (MSVC) / `std::string_view` / `std::span` return null when empty (`std::string` / `std::array` never do), and (2) a raw API that returns null on "not found" (`GetProcAddress`, `dlsym`, `GetModuleHandle(nullptr)` for the main module, …). Keep genuinely-nullable values in `nptr<T>`, or — for a transient buffer pointer used once — pass `X.data()` straight into a consumer that takes `nptr`/raw instead of building an intermediate `ptr<T>`.
 
+### Compiler lifetime checks
+
+A borrow must not outlive its owner. `FO_LIFETIME_BOUND` marks a function whose result refers into the annotated object or argument, and `FO_LIFETIME_POINTER` marks a class that points to data it does not own (`Essentials/BasicCore.h`). They stand on the borrows of the `unique_*` owners, on `string` and on `strex`. Both are empty on compilers without the attributes. The refcounted and shared owners carry no annotation, because another owner may keep the object alive.
+
+| Code | Every supported Clang | Clang 23 or newer |
+| --- | --- | --- |
+| `view = MakeString();`, `return local_string;`, `T* raw {MakeUnique().get()};`, `ptr<T> p {MakeUnique()};` | error | error |
+| `string_view view {MakeString()};`, `auto p {MakeUnique().as_ptr()};` | not reported | error |
+| `view = inner_string;` used after the block that owns `inner_string` | not reported | error |
+
+The second and the third row come from `-Wlifetime-safety-permissive`, which `Init.cmake` enables from Clang 23 on; in CI the [`newest-clang` job](../testing/) and the Web build use it. GCC and MSVC do not use these attributes, so keep the owner in a named variable even when the local compiler accepts the code.
+
+- Use `strvex` instead of `strex` when the result is a view into the source text: it holds only a view, never a copy, so its result belongs to the source.
+- Take the borrow after an ownership transfer, from the new owner: `ptr<T> item {_items.emplace_back(std::move(owner))};`.
+
 ## Refcount bridges
 
 Raw or borrowed pointer to intrusive-refcount ownership must be explicit. The target API is:

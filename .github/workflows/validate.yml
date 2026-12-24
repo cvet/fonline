@@ -21,6 +21,8 @@ on:
           - all
           - unity
           - wide-coords
+          - fuzzing
+          - newest-clang
           - examples
           - managed-apple
 
@@ -82,6 +84,7 @@ jobs:
         BuildTools/tests/test_native_source_audit_smart_pointer.py
         BuildTools/tests/test_native_source_audit_clang.py
         BuildTools/tests/test_native_safety_audit_sync_scope.py
+        BuildTools/tests/test_native_safety_audit_lock_annotations.py
         BuildTools/tests/test_native_safety_audit_exception_safety.py
         BuildTools/tests/test_check_script_bindings.py
         BuildTools/tests/test_check_angelscript_hygiene.py
@@ -187,8 +190,10 @@ jobs:
         BuildTools/tests/test_linux_portable.py
         BuildTools/tests/test_linux_portable_packaging.py
         BuildTools/tests/test_native_unit_validation.py
+        BuildTools/tests/test_newest_clang.py
         BuildTools/tests/test_process_identity.py
         BuildTools/tests/test_process_termination.py
+        BuildTools/tests/test_run_fuzzing.py
         BuildTools/tests/test_run_test_executable.py
         BuildTools/tests/test_runtime_android_offsets_tool.py
         BuildTools/tests/test_runtime_android_shim_warnings.py
@@ -270,6 +275,7 @@ jobs:
     - run: python3 BuildTools/native_source_audit.py allocator
     - run: python3 BuildTools/native_source_audit.py smart-pointer
     - run: python3 BuildTools/native_safety_audit.py sync-scope
+    - run: python3 BuildTools/native_safety_audit.py lock-annotations
     - run: python3 BuildTools/native_safety_audit.py exception-safety --require-classified
     - run: python3 BuildTools/check_script_bindings.py --scope Source --scope Examples --scripts Examples
     - run: python3 BuildTools/check_angelscript_hygiene.py --scripts Examples
@@ -601,6 +607,45 @@ jobs:
         heartbeat_pid=$!
         trap 'pkill -P "$heartbeat_pid"; kill "$heartbeat_pid"' EXIT
         BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
+  fuzzing:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'fuzzing'}}
+    name: Fuzz parsers of external data
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages
+    # Every run continues from the inputs that earlier runs found. A saved cache never changes, so each run saves its own
+    - uses: actions/cache@v5
+      with:
+        path: Workspace/validate-fuzzing/Fuzzing/Corpus
+        key: fuzzing-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: fuzzing-corpus-
+    - run: BuildTools/validate.sh fuzzing
+    - name: Keep the inputs that broke a parser
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: fuzzing-findings-${{ github.sha }}
+        path: |
+          Workspace/validate-fuzzing/Fuzzing/Artifacts
+          Workspace/validate-fuzzing/Fuzzing/*.log
+        if-no-files-found: ignore
+        retention-days: 30
+  # Shipped binaries keep the Clang that the other jobs use. This job shows early what the next compiler update brings
+  newest-clang:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'newest-clang'}}
+    name: Build and test with the newest Clang
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+    - run: BuildTools/validate.sh linux-newest-clang
   code-coverage:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage

@@ -7,7 +7,6 @@
 #include "Baker.h"
 #include "Mapper.h"
 #include "Settings.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP
 #include "SDL3/SDL_main.h"
@@ -29,17 +28,11 @@ static auto GetMapper() -> ptr<MapperEngine>
     return Data->Mapper;
 }
 
-static void MapperEntry([[maybe_unused]] void* data)
+static void MapperEntry() noexcept
 {
     FO_TRACE_ZONE(App);
 
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
     try {
-        GetApp()->BeginFrame();
-
         if (!Data->Mapper) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
@@ -52,15 +45,8 @@ static void MapperEntry([[maybe_unused]] void* data)
             }
         }
 
-        try {
-            auto mapper {GetMapper()};
-            mapper->MapperMainLoop();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-
-        GetApp()->EndFrame();
+        auto mapper {GetMapper()};
+        mapper->MapperMainLoop();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
@@ -83,29 +69,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        MapperEntry(nullptr);
-        GetApp()->SetMainLoopCallback(MapperEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(MapperEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            MapperEntry(nullptr);
+        if (!GetApp()->RunMainLoop(MapperEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            MapperEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Mapper) {
             auto mapper {GetMapper()};

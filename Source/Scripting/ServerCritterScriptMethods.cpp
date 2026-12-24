@@ -74,7 +74,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Critte
 }
 
 // Releases only self's explicit request; normal return includes an already-released no-op
-///@ ApiContract script.method.server.Critter.ReleaseExplicitPersistence experimental Since=2026.1.249-dev
+///@ ApiContract script.method.server.Critter.ReleaseExplicitPersistence experimental Since=2026.1.265-dev
 // Releases this critter's explicit persistence request while preserving inherited persistence
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, ptr<Map> map)

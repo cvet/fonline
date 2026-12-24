@@ -3822,6 +3822,8 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         client->SprMngr.EndScene();
     }};
 
+    auto make_client {[&] { return MakeClientEngine(settings, MakeClientTestResources(std::move(resources))); }};
+
     SECTION("EachGroupHasItsOwnLevelAndRate")
     {
         // The performance mode fixes the level and target rate of every group whatever the population is.
@@ -3831,7 +3833,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
         constexpr int32_t steps {25};
 
-        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
         proto.SetSize(msize {100, 100});
@@ -3924,7 +3926,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
 
-        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
         proto.SetSize(msize {100, 100});
@@ -3966,7 +3968,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
 
-        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
         proto.SetSize(msize {100, 100});
@@ -4011,7 +4013,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
         BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
         BakerTests::OverrideSetting(settings.Render.FixedFPS, 30);
 
-        auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+        auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
         proto.SetSize(msize {100, 100});

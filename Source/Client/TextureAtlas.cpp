@@ -412,7 +412,7 @@ void TextureAtlasLayout::DrawAllocationOverlay(const Allocation& allocation, spa
             ipos32 vertex_pos {sprite_origin + vertex};
 
             if (_size.is_valid_pos(vertex_pos)) {
-                pixels[numeric_cast<size_t>(vertex_pos.y) * _size.width + vertex_pos.x] = ATLAS_DUMP_VERTEX_COLOR;
+                pixels[numeric_cast<size_t>(vertex_pos.y) * numeric_cast<size_t>(_size.width) + numeric_cast<size_t>(vertex_pos.x)] = ATLAS_DUMP_VERTEX_COLOR;
             }
         }
     }
@@ -428,7 +428,7 @@ void TextureAtlasLayout::DrawAtlasDumpLine(span<ucolor> pixels, isize32 atlas_si
 
     while (true) {
         if (atlas_size.is_valid_pos(from)) {
-            pixels[numeric_cast<size_t>(from.y) * atlas_size.width + from.x] = color;
+            pixels[numeric_cast<size_t>(from.y) * numeric_cast<size_t>(atlas_size.width) + numeric_cast<size_t>(from.x)] = color;
         }
 
         if (from == to) {

@@ -626,7 +626,7 @@ TEST_CASE("PathFinding::FindPath")
 
         set<uint32_t> visited {};
         mpos cur {from};
-        visited.insert(cur.x * 1000 + cur.y);
+        visited.insert(numeric_cast<uint32_t>(cur.x * 1000 + cur.y));
 
         for (const auto& step : output.Steps) {
             ipos32 raw {ipos32 {cur.x, cur.y}};
@@ -661,7 +661,7 @@ TEST_CASE("PathFinding::FindPath")
                 auto dir {output.Steps[prev_cs]};
 
                 for (int32_t j {prev_cs + 1}; j < cs; j++) {
-                    CHECK(output.Steps[j] == dir);
+                    CHECK(output.Steps[numeric_cast<size_t>(j)] == dir);
                 }
             }
 
@@ -1254,7 +1254,7 @@ TEST_CASE("PathFinding::AStar")
         // A free hex beside a critter on the straight way is far cheaper than the critter's detour price, so straightening
         // must not cut through it, for a single hex and for a hull that also takes the hexes around its centre
         for (int32_t multihex {0}; multihex <= 1; multihex++) {
-            const mpos critter_hex {30, 30};
+            mpos critter_hex {30, 30};
             auto settings {MakeClearSettings(mpos {25, 30}, mpos {35, 30})};
             settings.MapSize = msize {60, 60};
             settings.FreeMovement = true;
@@ -1429,7 +1429,7 @@ TEST_CASE("PathFinding::RoutesMatchOnContinentSizedMaps")
 {
     // A search on a continent-sized map indexes only the window its length limit allows and must find the same
     // route, shifted, as on a small map
-    if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+    if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
         SKIP("Map coordinates are 16-bit in this build");
     }
     else {
@@ -1438,7 +1438,7 @@ TEST_CASE("PathFinding::RoutesMatchOnContinentSizedMaps")
 
         FindPathInput small {MakeBlockedSettings(mpos {5, 10}, mpos {18, 10}, [&wall_at](mpos hex) -> bool { return wall_at(hex.x, hex.y); })};
         small.MapSize = msize {40, 40};
-        FindPathInput huge {MakeBlockedSettings(mpos {numeric_cast<mcoord_t>(5 + shift), numeric_cast<mcoord_t>(10 + shift)}, mpos {numeric_cast<mcoord_t>(18 + shift), numeric_cast<mcoord_t>(10 + shift)}, [&wall_at, shift](mpos hex) -> bool { return wall_at(hex.x - shift, hex.y - shift); })};
+        FindPathInput huge {MakeBlockedSettings(mpos {numeric_cast<mcoord_t>(5 + shift), numeric_cast<mcoord_t>(10 + shift)}, mpos {numeric_cast<mcoord_t>(18 + shift), numeric_cast<mcoord_t>(10 + shift)}, [&wall_at](mpos hex) -> bool { return wall_at(hex.x - shift, hex.y - shift); })};
         huge.MapSize = msize {numeric_cast<mcoord_t>(128000), numeric_cast<mcoord_t>(128000)};
 
         auto small_output {PathFinding::FindPath(small)};
@@ -2220,7 +2220,7 @@ TEST_CASE("PathFindingCost", "[.]")
     placements.emplace_back(Placement {.Name = "settlement map", .MapSize = MAP_SIZE, .Shift = 0});
 
     // An even shift keeps the hex rows of the settlement aligned; everything around it is blocked
-    if constexpr (std::numeric_limits<mcoord_t>::max() >= 128000) {
+    if constexpr (sizeof(mcoord_t) >= sizeof(int32_t)) {
         placements.emplace_back(Placement {.Name = "inside a continent", .MapSize = msize {numeric_cast<mcoord_t>(128000), numeric_cast<mcoord_t>(128000)}, .Shift = 120000});
     }
 

@@ -54,6 +54,8 @@ Keep long protocol and host-runtime details here; keep server lifecycle and mana
 
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Client/ClientMainLoop.h`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientRuntimeApi.h`
 - `Source/Client/ClientRuntimeApi.cpp`
 - `Source/Client/Updater.h`
@@ -130,7 +132,7 @@ Before opening the new run's log, the host renames the existing `<client>.log` t
     └─► returns ClientRuntimeResult (Shutdown / ReloadRequested / FatalError)
 
 No sibling DLL / LoadModule fails, or ForceEmbeddedRuntime is set:    ─── embedded fallback
-    Embedded client runs the same RunClientRuntime in the host module. After it
+    RunEmbeddedClient runs the same frame (ClientFrame) in the host module. After it
     signals ReloadRequested, the host tears down its own Application instance and goes
     to the restart step below.
 
@@ -195,7 +197,7 @@ load/accept/enter handoff to the file, and once the DLL's `InitApp` runs, its `W
 shared file too.
 
 After a successful Case 1 binary update + restart request, the embedded host's `Application` instance
-is destroyed (`App.reset()` in `RunClientRuntime`) before the host loads the freshly
+is destroyed (`ResetApp()` in `RunEmbeddedClient`) before the host loads the freshly
 downloaded DLL. This keeps a single SDL window alive at any one time — the host's window
 disappears, then the DLL's `InitApp` creates a fresh one. Without this teardown the two
 modules' independent `unique_ptr<Application> App` statics would briefly co-exist.
@@ -287,7 +289,7 @@ its only `InitApp`.
 
 The runtime stages a new module as `<live>-staging` next to the live module, where `<live>` is the updater's binary output path `Updater::GetRuntimeLivePath()` = `<Updater::_binaryDir>/<runtime_name><ext>` (the full live path including the platform runtime extension, e.g. `<exe_dir>/<runtime-name>.dll` for a portable client, or `<UserWritablePath>/<runtime-name>.dll` for an installed one). After each binary payload is fully downloaded and hash-validated, the updater also makes a best-effort attempt to promote that staged file to the live path immediately; if the live file is locked, the `-staging` file is left in place for the host's startup/exit-time promotion pass. The host promotes via `MakeClientRuntimeStagingPath(runtime_live_path)` → `runtime_live_path` rename: at startup this is the path selected from the exe-dir default, installed-client bootstrap, or explicit CLI; after `ReloadRequested` it is the runtime-supplied `RequestedRuntimePath`. `RequestedRuntimePath` is the post-swap path (`<live>`), not the staging path. The host promotes it and exits; `LoadModule` happens only in the next process.
 
-**Linux module isolation.** The runtime `.so` must stay loadable with `dlopen` from an engine host executable that exports its own engine symbols (`-rdynamic`). Two build rules keep that true. First, engine runtime modules link with `-Wl,-Bsymbolic` (`AddSharedApplication` in [cmake/helpers/Build.cmake](../../../../BuildTools/cmake/helpers/Build.cmake)), so the module binds global references — the global-data registry, allocator, logging — to its own definitions instead of interposing on the host executable's exported copies; each module keeps private engine state, mirroring the Windows DLL model (without this, the module's `CreateGlobalData` resolves to the host's already-fired copy and the module crashes on its first global-data access). Second, vendored rpmalloc does not force initial-exec TLS on Linux (`(FOnline Patch)` in `ThirdParty/rpmalloc/rpmalloc/rpmalloc.c`): an IE-model TLS relocation makes glibc place the module's entire TLS segment into the limited static TLS surplus at `dlopen`, which fails with `cannot allocate memory in static TLS block`. The host/runtime C ABI keeps allocation ownership module-local (all strings are copied at the boundary), so per-module allocator state is safe.
+**Linux module isolation.** The runtime `.so` must stay loadable with `dlopen` from an engine host executable that exports its own engine symbols (`-rdynamic`). Two build rules keep that true. First, engine runtime modules link with `-Wl,-Bsymbolic` (`AddSharedApplication` in [cmake/helpers/Build.cmake](../../../../BuildTools/cmake/helpers/Build.cmake)), so the module binds global references — the global-data registry, allocator, logging — to its own definitions instead of interposing on the host executable's exported copies; each module keeps private engine state, mirroring the Windows DLL model (without this, the module's `CreateGlobalData` resolves to the host's already-fired copy and the module crashes on its first global-data access). Second, vendored rpmalloc does not force initial-exec TLS on Linux (`(FOnline Patch)` in `ThirdParty/rpmalloc/rpmalloc/rpmalloc.c`): an IE-model TLS relocation makes glibc place the module's entire TLS segment into the limited static TLS surplus at `dlopen`, which fails with `cannot allocate memory in static TLS block`. The same macro links modules with `-Wl,-z,defs` in every configuration without a sanitizer, so a symbol that the module lacks fails the link instead of binding to the copy of the host. The host/runtime C ABI keeps allocation ownership module-local (all strings are copied at the boundary), so per-module allocator state is safe.
 
 **Native updates carry no symbols.** The client-side filter runs only in binaries mode, when the runtime is actually being updated, and accepts a `UpdateFileTarget::ClientBinaries` file whose basename is `<runtime_name>` or starts with `<runtime_name>.`. A server payload holds the stripped runtime library alone, so the update stages nothing beside it, and a client whose runtime is current receives no native file. The unstripped binaries and PDBs of every distributed client build stay in the server package's `ClientSymbols/` directory (see [packaging](#packaging) below); a stripped client reports module offsets, which [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) resolves against that directory.
 
@@ -595,7 +597,7 @@ copy under the same release identity.
     │
     └── If LoadModule failed (CASE 1: no DLL yet, packaged install):
           if !CanFallbackToEmbeddedClient(requested): return false
-          RunEmbeddedClient(argc, argv, *)               # host-module RunClientRuntime
+          RunEmbeddedClient(argc, argv)                  # the same run in the host module
           (same single-Updater flow as the DLL; host module's App.reset() runs after
            ReloadRequested before the host promotes the runtime and exits)
           if ResultKind == ReloadRequested → promote staged runtime, then exit

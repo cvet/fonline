@@ -8,4 +8,4 @@ set traversal IgnoreUnlessSpelledInSource
 # dumper on some closure bodies under IgnoreUnlessSpelledInSource (reproduces on
 # Source/Tests/Test_ParticleBaker.cpp, and only under that traversal), which would take
 # the whole gate down instead of reporting one finding.
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), hasAutomaticStorageDuration(), hasType(isConstQualified()), unless(hasType(arrayType())), unless(isConstexpr()), unless(hasInitializer(lambdaExpr()))).bind("top_level_const_local")
+match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), hasAutomaticStorageDuration(), hasType(isConstQualified()), unless(hasType(arrayType())), unless(isConstexpr()), unless(hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr())))))).bind("top_level_const_local")

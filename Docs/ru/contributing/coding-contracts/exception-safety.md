@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/exception-safety.html
 ---
 
 # Безопасность исключений и устойчивость инвариантов движка
-<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"e6482da5b291e5f48e76a7cfb6690cf104e4f021f3e81eb18d61d624df513cae"} -->
+<!-- docs-translation: {"document_id":"exception-safety","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/exception-safety.md","source_sha256":"56a42969cb4b02489c311a3b8fdab64233b44b4045013ec74e0dd1a0f3d695c2"} -->
 Этот документ объясняет, как движок сохраняет согласованное состояние при
 исключениях. Главное требование: исключение посреди составного изменения
 состояния (создание, регистрация, уничтожение и инвалидирование сущности,
@@ -122,7 +122,9 @@ state у `std::future`, `std::promise` и `std::packaged_task`, `std::thread`,
 Побочные эффекты обработчика, включая уничтожение и перемещение сущностей,
 сохраняются, поэтому движок повторно проверяет состояние после события.
 
-У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и продолжает следующим кадром только после `Application::EndFrame`, который требует отсутствия привязанного render target. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
+У клиента та же форма восстановления на уровне кадра, но есть дополнительное обязательство renderer-а. `MainEntry` ловит `std::exception` из `ClientEngine::MainLoop`, сообщает о нём и возвращается обычным образом, потому что функция кадра `noexcept`. Затем `Application::RunMainLoop` завершает кадр: привязанного render target быть уже не должно, а ошибка на этом шаге завершает процесс. Поэтому draw-блок в `ClientEngine::MainLoop` защищён `scope_fail`, вызывающим `SpriteManager::AbortScene`: частичный draw отбрасывается, а stacks scissor и render target полностью снимаются. Любая новая frame-scoped привязка render target обязана обеспечить такую же очистку.
+
+Исключение, которое покинуло обработчик клиентского сообщения, закрывает соединение ещё до `MainEntry`: обработчик мог остановиться посреди сообщения. Полученные значения свойств составляют исключение. `Net_OnProperty` к этому моменту прочитал всё сообщение и применяет значение с `report_callback_errors`, поэтому о сбое callback-а сообщается, а сеанс продолжается. См. [callback-и свойств](../../explanation/entity-and-property-model/index.md).
 
 `AbortScene` является `noexcept`, поскольку выполняется при раскрутке стека. Неотказное состояние сбрасывается напрямую, а освобождение backend идёт через `safe_call`: потеря контекста отрисовки регистрируется, но не заменяет исходное исключение. Обычные операции backend могут бросать. `EndScene` остаётся обычным вызовом: его проверки должны бросать до снятия `scope_fail`, а не из более позднего callback успешного выхода.
 
@@ -190,7 +192,7 @@ catch (...) {
 `DestroyLocation`, а также `EntityManager::DestroyInnerEntities` и внутренний
 цикл `DestroyCustomEntity`.
 
-Отсоединение сначала снимает связь на обоих концах, затем публикует состояния. `Critter::DetachFromCritter` уведомляет каждый конец только вне фазы уничтожения; `SendAndBroadcast_Attachments` сохраняет guard `NOT_DESTROYING`. Живой peer получает состояние без связи, а уничтожаемый конец удаляется обычным путём удаления сущности. `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` проверяет оба направления уничтожения, обычное отсоединение, native-отчёты и пакет attachments игроку, управляющему оставшимся существом.
+Отсоединение сначала снимает связь на обоих концах, затем публикует состояния. `Critter::DetachFromCritter` уведомляет каждый конец только вне фазы уничтожения; вызывающий код, передавший `publish = false`, обязан отправить это уведомление на любом пути выхода, как `MapManager::Transfer` делает через scope guard; `SendAndBroadcast_Attachments` сохраняет guard `NOT_DESTROYING`. Живой peer получает состояние без связи, а уничтожаемый конец удаляется обычным путём удаления сущности. `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` проверяет оба направления уничтожения, обычное отсоединение, native-отчёты и пакет attachments игроку, управляющему оставшимся существом.
 
 Клиентская финализация также очищает attachment IDs представления. Это кеш идентификаторов, а не владение существами; удаляемое представление не обязано получать последний attachment snapshot. `CritterView::OnDestroySelf` освобождает этот кеш вместе с владением инвентарём, а проверки destructor остаются включёнными. `ClientCritterFinalizationDropsAttachmentIds` закрепляет очистку без уничтожения оставшегося peer и без native-отчёта об исключении.
 
@@ -237,8 +239,8 @@ catch (...) {
 `FO_STRONG_ASSERT(!IsDestroyed())`; `NOT_DESTROYING` делает бросающий
 `FO_VERIFY_AND_THROW(!IsDestroying())`; `NONE` не добавляет требований.
 В `noexcept`-теле `NOT_DESTROYING` недопустим: inline `throw` вызывает C4297
-на MSVC `/W4`. Нулевая терпимость к предупреждениям делает это дефектом даже
-без `/WX`; review остается основной проверкой.
+на MSVC, а `/W4 /WX` превращает его в ошибку сборки; review остается основной
+проверкой.
 
 Политика строгости: mutation-метод по умолчанию получает максимальные
 `LOCKED, NOT_DESTROYED, NOT_DESTROYING`, а read/query-метод получает
@@ -391,7 +393,7 @@ codegen-входов `*.template.cpp`, можно присвоить урове�
 исключение, а `--require-classified`, который использует CI движка, превращает
 это сообщение в ошибку;
 команды и порядок работы с baseline описывает
-[Аудит покрытия сущностей и безопасности исключений в игровом проекте](../../how-to/project/native-safety-audits.md).
+[Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте](../../how-to/project/native-safety-audits.md).
 Когда изменение меняет гарантию тела, уровень и причина выводятся заново, а
 строка baseline обновляется в том же изменении. Нативный код проекта следует тем
 же правилам в собственном baseline проекта.
@@ -422,7 +424,7 @@ C/OS ABI callback-ов и документированных небросающ�
 
 Для обоснованного `noexcept` учитывайте три опасности:
 
-1. Достижимый inline throw вызывает MSVC C4297; используйте небросающий вариант
+1. Достижимый inline throw вызывает MSVC C4297 и ломает сборку; используйте небросающий вариант
    verify или уберите спецификатор.
 2. AngelScript registration отвергает указатель на `noexcept`-функцию как
    `asWRONG_CALLING_CONV`; binding-слой не должен получать такой тип.

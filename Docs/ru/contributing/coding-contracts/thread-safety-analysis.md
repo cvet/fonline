@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/thread-safety-analysis.html
 ---
 
 # Анализ потокобезопасности
-<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"b92dd0d64ee820868b29fc958040c34b8003dcfd043fd70da65a842de955dc29"} -->
+<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"2008a290b8ff3dcfba3e26fbf42268eadc612843bcec85922e385947e70db930"} -->
 Движок аннотирует обычные mutex с помощью
 [Clang Thread Safety Analysis](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
 (TSA), чтобы неправильная работа с блокировками, например обращение к
@@ -27,16 +27,25 @@ Clang. Анализ статический и не имеет runtime-стоим
 ## Toolchain и обязательность
 
 - В `BuildTools/cmake/stages/Init.cmake` анализ включён для каждого compiler id
-  Clang: native `clang`, `clang-cl`, AppleClang, Emscripten и Android NDK.
-  Используются `-Wthread-safety -Werror=thread-safety`, а для cl-style драйвера
-  `clang-cl` флаги передаются через `/clang:`. MSVC и GCC TSA не реализуют,
-  поэтому авторитетным gate является **сборка Clang**.
+  Clang: native `clang`, `clang-cl`, AppleClang, Emscripten и Android NDK. Он
+  входит в предупреждения собственных целей, каждое из которых является ошибкой:
+  `-Wthread-safety` вместе с группами `beta`, `reference-return` и, если
+  компилятор её знает, `pointer`. Группа beta проверяет объявленный порядок
+  блокировок, две другие отвергают защищённые данные, которые покидают
+  блокировку через возвращённую ссылку или аргумент-указатель. Clang 20 группу
+  `pointer` не знает, в CI её проверяет [job `newest-clang`](../testing/). MSVC и GCC TSA не
+  реализуют, поэтому авторитетным gate является **сборка Clang**.
+- `python BuildTools/native_safety_audit.py lock-annotations` закрывает пробел
+  самого анализа: он ничего не говорит о mutex, который не упомянут ни в одной
+  аннотации. Аудит отвергает такой mutex, а также любой mutex или lock из `std::`
+  за пределами Essentials и SDK нативных скриптов
+  ([аудит безопасности нативного кода](../../how-to/project/native-safety-audits.md)).
 - Макросы `FO_TSA_*` разворачиваются в `__attribute__((...))` только при
   `__clang__`; для остальных компиляторов это no-op, поэтому аннотированный код
   без изменений собирается MSVC/GCC.
-- Сторонние библиотеки подавляются через `DisableLibWarnings` (`-w` и
-  `-Wno-error=` для legacy-C ошибок по умолчанию в Clang 20+), поэтому TSA
-  анализирует только собственный код движка и подключающего проекта.
+- Сторонние цели не получают этих флагов, а сторонние заголовки подключены как
+  системные, поэтому TSA анализирует только собственный код движка и
+  подключающего проекта.
 
 ## Зачем нужны обёртки mutex из `fo::`
 
@@ -53,8 +62,9 @@ capability и ничего не проверил. Защищённое сост�
 |------|-------------------------|------------|
 | `fo::mutex` | `std::mutex` | состояние только с exclusive-доступом |
 | `fo::shared_mutex` | `std::shared_mutex` | состояние с reader/writer-доступом |
+| `fo::recursive_mutex` | `std::recursive_mutex` | состояние, под блокировкой которого код вызывает код, блокирующий его снова; предпочитайте обычный mutex с вспомогательными функциями `*Locked` |
 | `fo::atomic_mutex` | park/wake поверх атомарного состояния | короткие critical sections из `noexcept` code, где ошибку получения OS mutex невозможно сообщить |
-| `fo::scoped_lock<T>` | `std::scoped_lock` / `std::lock_guard` | exclusive RAII guard для `mutex` или `shared_mutex`; CTAD: `scoped_lock lk {m}` |
+| `fo::scoped_lock<T>` | `std::scoped_lock` / `std::lock_guard` | exclusive RAII guard для любого mutex из строк выше; CTAD: `scoped_lock lk {m}` |
 | `fo::shared_lock<T>` | `std::shared_lock` | shared reader guard для `shared_mutex` |
 | `fo::unique_lock<T>` | `std::unique_lock` | exclusive guard с ручными `lock()`/`unlock()`, пригодный для `std::condition_variable_any` |
 
@@ -85,7 +95,17 @@ _workSignal.wait(lock, [this]() FO_TSA_REQUIRES(_dataLocker) { return _ready; })
 4. На private helper, предполагающий уже удерживаемую блокировку, ставьте
    `FO_TSA_REQUIRES(_locker)` для exclusive или
    `FO_TSA_REQUIRES_SHARED(_locker)` для read-доступа.
-5. У hand-written RAII guard пометьте класс `FO_TSA_SCOPED_CAPABILITY`,
+5. На public method, который сам берёт блокировку, ставьте
+   `FO_TSA_EXCLUDES(_locker)`: тогда вызов под этой блокировкой становится
+   ошибкой компиляции, а не deadlock.
+6. Для двух вложенных mutex один раз объявите порядок:
+   `FO_TSA_ACQUIRED_BEFORE(_innerLocker)` на внешнем. Анализ сравнивает порядок
+   только тех блокировок, которые видит в одной функции; остальное покрывает
+   описанная ниже проверка во время выполнения.
+7. Mutex, который не защищает ни одного поля, например упорядочивает
+   последовательность вызовов, назовите в `FO_TSA_EXCLUDES` или
+   `FO_TSA_REQUIRES` на функциях этой последовательности.
+8. У hand-written RAII guard пометьте класс `FO_TSA_SCOPED_CAPABILITY`,
    конструктор `FO_TSA_ACQUIRE(mutex)`, деструктор `FO_TSA_RELEASE()`; move
    constructor, если он есть, требует `FO_TSA_NO_ANALYSIS`.
 
@@ -96,9 +116,31 @@ _workSignal.wait(lock, [this]() FO_TSA_REQUIRES(_dataLocker) { return _ready; })
 > `fo::thread`, то есть handle задачи пула и результат
 > `threading::run_thread`, также объявлен в `Threading.h` в namespace `fo`.
 
+## Порядок блокировок во время выполнения
+
+Статический анализ не видит порядок, который складывается из нескольких функций
+или объектов. В конфигурациях `Debug*` и в сборках с санитайзерами, кроме
+`San_Thread`, каждый mutex из `fo::` дополнительно запоминает, какие блокировки
+брались, пока он удерживался. Первое получение, которое замыкает цикл, в любом
+потоке и в любой момент, останавливает процесс и выводит стек обратного получения,
+поэтому возможный deadlock обнаруживается, даже если два потока ни разу в нём не
+встретились. Та же проверка останавливает поток, который дважды блокирует
+нерекурсивный mutex или освобождает mutex, которым не владеет.
+
+Проверку выбирает `FO_LOCK_ORDER_CHECK`; ею владеет `lock_order_tracker` в
+`Threading.h`, а в остальных конфигурациях он не порождает кода. Трекеры
+используют одну общую блокировку: она упорядочила бы потоки для ThreadSanitizer и
+скрыла от него гонки, а инверсии блокировок ThreadSanitizer находит сам.
+`try_lock` ничего не записывает, потому что неудачная попытка не ждёт.
+
+Сообщение означает, что два пути кода берут блокировки в разном порядке. Выберите
+один порядок, объявите его через `FO_TSA_ACQUIRED_BEFORE` и вынесите работу
+другого пути из-под внутренней блокировки.
+
 ## Словарь макросов
 
-`FO_TSA_CAPABILITY(name)`, `FO_TSA_SCOPED_CAPABILITY`, `FO_TSA_GUARDED_BY(x)`,
+`FO_TSA_CAPABILITY(name)`, `FO_TSA_REENTRANT_CAPABILITY`,
+`FO_TSA_SCOPED_CAPABILITY`, `FO_TSA_GUARDED_BY(x)`,
 `FO_TSA_PT_GUARDED_BY(x)`, `FO_TSA_ACQUIRED_BEFORE(...)`,
 `FO_TSA_ACQUIRED_AFTER(...)`, `FO_TSA_REQUIRES(...)`,
 `FO_TSA_REQUIRES_SHARED(...)`, `FO_TSA_ACQUIRE(...)`,
@@ -111,9 +153,12 @@ _workSignal.wait(lock, [this]() FO_TSA_REQUIRES(_dataLocker) { return _ready; })
 
 ## Исключения: что TSA не покрывает
 
-- **`std::recursive_mutex`**: повторное получение нельзя смоделировать.
-  Recursive locks остаются сырыми `std::recursive_mutex` без `GUARDED_BY` и с
-  комментарием `// recursive: not modelable by TSA`.
+- **Mutex из `std::` в Essentials**: журнал, разбор стека, обработчик исключений и
+  реестр глобальных данных расположены ниже `Threading.h`, поэтому используют
+  стандартные типы без аннотаций.
+- **Вложенная блокировка одного `fo::recursive_mutex` внутри одной функции**: в
+  Clang 20 нет reentrant capabilities, и он сообщает о двойной блокировке. О
+  вложенности между функциями не сообщает ни одна версия.
 - **Однопоточные init/teardown-проходы**, которые обходят защищённое состояние,
   повторно входя в locking-код и поэтому не могут удерживать lock: помечайте
   функцию и каждую внутреннюю lambda отдельно как `FO_TSA_NO_ANALYSIS`, добавляя

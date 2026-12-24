@@ -44,8 +44,8 @@ public:
     [[nodiscard]] auto GetArrayObjectType() const -> ptr<const AngelScript::asITypeInfo>;
     [[nodiscard]] auto GetArrayTypeId() const -> int32_t;
     [[nodiscard]] auto GetElementTypeId() const -> int32_t;
-    [[nodiscard]] auto GetSize() const -> int32_t { return static_cast<int32_t>(_buffer.size() / _elementSize); }
-    [[nodiscard]] auto GetCapacity() const -> int32_t { return static_cast<int32_t>(_buffer.capacity() / _elementSize); }
+    [[nodiscard]] auto GetSize() const -> int32_t { return static_cast<int32_t>(_buffer.size() / numeric_cast<size_t>(_elementSize)); }
+    [[nodiscard]] auto GetCapacity() const -> int32_t { return static_cast<int32_t>(_buffer.capacity() / numeric_cast<size_t>(_elementSize)); }
     [[nodiscard]] auto IsEmpty() const -> bool { return _buffer.empty(); }
     [[nodiscard]] auto At(int32_t index) const -> ptr<void>;
     [[nodiscard]] auto GetRefCount() const -> int32_t;

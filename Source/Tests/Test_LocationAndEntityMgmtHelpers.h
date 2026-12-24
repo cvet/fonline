@@ -820,10 +820,8 @@ namespace LocEntity
     REQUIRE(startup_error.empty()); \
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}})); \
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })}; \
-    auto get_func \
-    { \
-        [&server](string_view name) { return server->Hashes.to_hashed_string(name); } \
-    }
+    auto get_func {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }}; \
+    ignore_unused(get_func)
 
 #define RUN_LEM_FUNC(func_name) \
     auto func {server->FindFunc<int32_t>(get_func("LocEntity::" func_name))}; \

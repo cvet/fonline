@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"de4dd610493cfe570d59609e832ac3063d4656955d068af9caae045c1d754e10"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"07c9ad287d796f39954bb7754076b65e8c6a220b7b8681638c5869439b9bcad6"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -205,9 +205,9 @@ Runtime нацелен на `#canvas` и создаёт WebGL2 context. Он с�
 
 ### Main loop, audio и input
 
-`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop_arg(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
+`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Функция входа `noexcept` по типу. Каждое приложение, в том числе клиент, создаётся в `main` и там же запускает цикл: к этому моменту `preRun` hook из раздела [Persistent data](#persistent-data) уже загрузил файлы браузера. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
 
-Явный выход из игры завершается на следующем browser frame. Web client вызывает `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`), а затем отменяет Emscripten main loop через `WebRelated::StopMainLoop()`. У Web-клиента нет этапа после цикла: result reporting и `ApplicationShutdownHook()` из `RunClientRuntime()` на этом пути не выполняются. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
+Явный выход из игры завершается на следующем browser frame. `Application` отменяет Emscripten main loop через `WebRelated::StopMainLoop()`, а затем вызывает функцию завершения клиента, которая выполняет `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`). У Web-клиента нет этапа после цикла: result reporting и `ApplicationShutdownHook()` из `RunEmbeddedClient()` на этом пути не выполняются. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
 
 Canvas copy events используют Engine clipboard. Runtime запрашивает clipboard-read permission при первом pointer interaction, если API доступно, и перехватывает неповторный `Ctrl+V`; при ошибке navigator access используется Engine clipboard. Clipboard API зависят от secure contexts, permissions, focus и user gestures, а несколько ошибок намеренно подавляются. Проверяйте paste/copy визуально, а не считайте отсутствие exception успехом.
 
@@ -236,8 +236,10 @@ summary; native-thread case отсутствует в single-threaded browser.
 Для явных roots вне mount требуется хранилище проекта. Node-based wasm tests
 сохраняют прежние filesystem и arguments.
 
-Поздний вызов `WebRelated::InitializePersistentData` распознаёт готовый mount
-и не монтирует его повторно. Fallback сохраняется для нестандартных интеграций.
+Поздний вызов `WebRelated::InitializePersistentData` из главного цикла распознаёт
+готовый mount и не монтирует его повторно. Fallback сохраняется для нестандартных
+интеграций, но выполняется уже после чтения настроек, поэтому такая интеграция
+должна сама загрузить файлы браузера до `main`.
 Изменённые файлы назначают асинхронную обратную синхронизацию при закрытии;
 создание узлов и изменения каталогов также используют очередь IDBFS Emscripten.
 Изменения, поставленные в очередь во время активной синхронизации, назначают

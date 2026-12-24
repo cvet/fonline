@@ -218,7 +218,7 @@ private:
     void StartPanic(string_view message);
 
     ptr<DataBaseSettings> _settings;
-    mutex _mutationLocker {};
+    mutex _mutationLocker FO_TSA_ACQUIRED_BEFORE(_stateLocker) {};
     mutable mutex _stateLocker {};
     thread _commitThread {};
     mutable std::condition_variable_any _commitThreadSignal {};

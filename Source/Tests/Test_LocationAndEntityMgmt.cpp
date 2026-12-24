@@ -857,7 +857,8 @@ TEST_CASE("CritterCppApiAdvanced")
         auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), true)};
 
         auto inv_items {cr->GetInvItems()};
-        CHECK_FALSE(inv_items.empty());
+        REQUIRE(inv_items.size() == 1);
+        CHECK(inv_items.front() == item);
 
         server->CrMngr.DestroyCritter(cr);
     }
@@ -930,10 +931,10 @@ TEST_CASE("EntityManagerCountsCpp")
 
     SECTION("InitialState")
     {
-        CHECK(server->EntityMngr.GetCrittersCount() >= 0);
-        CHECK(server->EntityMngr.GetItemsCount() >= 0);
-        CHECK(server->EntityMngr.GetLocationsCount() >= 0);
-        CHECK(server->EntityMngr.GetMapsCount() >= 0);
+        CHECK(server->EntityMngr.GetCrittersCount() == server->EntityMngr.GetCritters().size());
+        CHECK(server->EntityMngr.GetItemsCount() == server->EntityMngr.GetItems().size());
+        CHECK(server->EntityMngr.GetLocationsCount() == server->EntityMngr.GetLocations().size());
+        CHECK(server->EntityMngr.GetMapsCount() == server->EntityMngr.GetMaps().size());
     }
 
     SECTION("CountsAfterCreation")

@@ -1463,7 +1463,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     MetadataBaker missing_baker {missing_rig.MakeContext()};
     REQUIRE_THROWS_WITH(missing_baker.BakeFiles(missing_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("setting has no configured value"));
 
-    const vector<vector<string_view>> invalid_settings {
+    vector<vector<string_view>> invalid_settings {
         {},
         {"Probe.Value"},
         {"Probe.Value", "int32", "540"},
@@ -1483,7 +1483,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
     vector<uint8_t> outdated_metadata {};
-    auto writer {data_writer(outdated_metadata)};
+    data_writer writer {outdated_metadata};
     writer.write<uint32_t>(METADATA_FILE_MAGIC);
     writer.write<uint16_t>(value_carrying_layout);
     writer.write<uint16_t>(numeric_cast<uint16_t>(TEST_METADATA_VERSION.length()));

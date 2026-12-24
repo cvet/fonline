@@ -40,6 +40,23 @@ namespace
             _isConnected = true;
         }
 
+        static auto CollectMessages(vector<uint8_t>& buf, const vector<vector<uint8_t>>& messages, size_t& read_count) -> size_t
+        {
+            return CollectStream(buf, [&](span<uint8_t> tail) -> size_t {
+                if (read_count == messages.size()) {
+                    return 0;
+                }
+
+                const auto& message {messages[read_count]};
+                REQUIRE(message.size() <= tail.size());
+                std::copy(message.begin(), message.end(), tail.begin());
+                read_count++;
+                return message.size();
+            });
+        }
+
+        [[nodiscard]] static auto GetStreamPassLimit() noexcept -> size_t { return STREAM_PASS_LIMIT; }
+
         void ThrowOnCheck() noexcept { _throwOnCheck = true; }
         void ThrowOnSend() noexcept { _throwOnSend = true; }
         void ThrowOnReceive() noexcept { _throwOnReceive = true; }
@@ -186,6 +203,88 @@ TEST_CASE("NetworkClientInterthreadHandlesServerDisconnect")
     CHECK_FALSE(conn->IsConnecting());
     CHECK_FALSE(conn->IsConnected());
     CHECK(conn->ReceiveData().empty());
+}
+
+TEST_CASE("NetworkClientCollectsEveryQueuedMessageInOnePass")
+{
+    // A browser socket yields one message per read and never fills the buffer
+    vector<vector<uint8_t>> messages {};
+    vector<uint8_t> expected {};
+
+    for (uint8_t i {0}; i < 64; i++) {
+        messages.emplace_back(vector<uint8_t> {i, numeric_cast<uint8_t>(i + 1), numeric_cast<uint8_t>(i + 2)});
+        expected.insert(expected.end(), messages.back().begin(), messages.back().end());
+    }
+
+    vector<uint8_t> buf(256);
+    size_t read_count {0};
+    size_t len {ThrowingNetworkClientConnection::CollectMessages(buf, messages, read_count)};
+
+    CHECK(read_count == messages.size());
+    REQUIRE(len == expected.size());
+    CHECK(vector<uint8_t>(buf.begin(), buf.begin() + numeric_cast<ptrdiff_t>(len)) == expected);
+}
+
+TEST_CASE("NetworkClientLimitsOneStreamPass")
+{
+    size_t limit {ThrowingNetworkClientConnection::GetStreamPassLimit()};
+    vector<vector<uint8_t>> messages(8, vector<uint8_t>(limit / 4));
+    vector<uint8_t> buf(limit / 4);
+    size_t read_count {0};
+
+    CHECK(ThrowingNetworkClientConnection::CollectMessages(buf, messages, read_count) == limit);
+    CHECK(read_count == 4);
+    CHECK(ThrowingNetworkClientConnection::CollectMessages(buf, messages, read_count) == limit);
+    CHECK(read_count == messages.size());
+    CHECK(ThrowingNetworkClientConnection::CollectMessages(buf, messages, read_count) == 0);
+}
+
+TEST_CASE("NetworkClientSocketsDeliverDataSentBeforeClosure")
+{
+    REQUIRE(net_sockets::startup());
+
+    tcp_server server {};
+    REQUIRE(server.listen("127.0.0.1", 0));
+
+    auto settings {MakeClientNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.ServerPort, server.local_port());
+    BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, 0);
+
+    auto conn {NetworkClientConnection::CreateSocketsConnection(&settings)};
+    REQUIRE(server.can_accept(std::chrono::seconds {5}));
+    tcp_socket peer {server.accept()};
+    REQUIRE(peer.is_valid());
+
+    auto wait_status {[&conn](bool for_write) {
+        nanotime deadline {nanotime::now() + std::chrono::seconds {5}};
+
+        while (nanotime::now() < deadline) {
+            if (conn->CheckStatus(for_write)) {
+                return true;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+
+        return false;
+    }};
+
+    REQUIRE(wait_status(true));
+    REQUIRE(conn->IsConnected());
+
+    vector<uint8_t> farewell {1, 2, 3, 4, 5};
+    REQUIRE(peer.send(farewell) == numeric_cast<int32_t>(farewell.size()));
+    peer.close();
+
+    REQUIRE(wait_status(false));
+    auto recv_data {conn->ReceiveData()};
+    CHECK(vector<uint8_t>(recv_data.begin(), recv_data.end()) == farewell);
+    CHECK(conn->IsConnected());
+
+    REQUIRE(wait_status(false));
+    CHECK_THROWS_AS(conn->ReceiveData(), NetworkClientException);
+    CHECK_FALSE(conn->IsConnected());
 }
 
 TEST_CASE("ClientConnectionRequiredInterthreadNeverFallsBackToSockets")

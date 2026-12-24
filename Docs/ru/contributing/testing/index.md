@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"395c7ade1cfa632e0ee31a56eab31ecbd2cc20aae2517440ce7723574114f729"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"52e90ae4ee782b691a863f0769745bc8ceafb735245b8272275251e69c36804b"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -24,12 +24,14 @@ permalink: /Docs/ru/contributing/testing/
 ## Проверенные исходные пути
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md` и все текущие `Source/Tests/Test_*.cpp`
 - `BuildTools/cmake/stages/EngineSources.cmake`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh` и `BuildTools/validate.cmd`
 
 ## Модель test runner
@@ -327,6 +329,13 @@ platform resolution, передачу configure, проверки generator cach
 
 Job `wide-coords` повторяет validator `unit-tests` с `FO_MAP_WIDE_COORDS=ON`, чтобы нативный код, AngelScript и тесты собирались и проходили и с 32-битными координатами карты. Она выполняется при `all` и доступна вручную через `job: wide-coords`. Тесты, зависящие от ширины координат, ветвятся по `mcoord_t`, а не предполагают 16-битные значения.
 
+Job `newest-clang` собирает все приложения и юнит-тесты в `Release` самым новым выпуском Clang, который публикует `apt.llvm.org`, и запускает тесты. Поставляемые бинарники Linux по-прежнему собирает Clang остальных job; эта job заранее показывает, какие диагностики и какое поведение принесёт следующее обновление компилятора, и среди job для Linux только она знает `-Wthread-safety-pointer` и [анализ времени жизни](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). Оба компилятора выбирают `CLANG_MAJOR` и `NEWEST_CLANG_MAJOR` в `BuildTools/buildtools.py`. Она выполняется при `all` и доступна вручную через `job: newest-clang`. Чтобы повторить её на хосте с Ubuntu, установите компилятор и запустите validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
+
 Job `examples` запускает исполняемые примеры целиком, а не только проверяет их статически. На `ubuntu-24.04` и `windows-2025` она связывает каждый пример с рабочей копией, как описано в README примера, и запускает `Examples/MinimalMultiplayer/validate.py` и `Examples/MechanicsSandbox/validate.py`: конфигурацию по preset хоста, сборку сервера, клиента и baker, принудительное запекание и smoke-сценарии примера через gameplay test runner. Варианты для Linux устанавливают Ninja для preset `linux` и собирают в два параллельных задания, как и остальные сборки Linux на GitHub-hosted runner. Упавший вариант выгружает отчёты smoke (`Workspace/*smoke*`, `Build/*/*smoke*`) как артефакт. Она выполняется при `all` и доступна вручную через `job: examples`.
 
 Различайте имена внутренних helper’ов разных единиц трансляции и явно указывайте пространства имён общих фикстур, если Unity lookup может выбрать другого владельца. Макросы, принадлежащие тестовому файлу, также получают отдельные имена; не исключайте тестовые исходники и не меняйте проверки ради компиляции Unity batch.
@@ -386,6 +395,66 @@ AngelScript preprocessor translator, SPARK converters и owning metadata
 containers освобождаются при shutdown. Новые утечки исправляются в источнике,
 а не скрываются.
 
+### Проверки, которые есть только в тестовых сборках
+
+`BuildTools/cmake/stages/Init.cmake` и `EnableSourceSanitizers` в
+`BuildTools/cmake/helpers/Build.cmake` добавляют проверки времени выполнения в
+конфигурации, на которых запускают тесты. В production-конфигурациях их нет.
+
+| Проверка | Конфигурации | Что она останавливает |
+|---|---|---|
+| Предусловия стандартной библиотеки: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, все `San_*`, `FO_CODE_COVERAGE` | Индекс за концом `vector`, `span` или `string_view`, `front()` или `back()` пустого контейнера, обращение к пустому `optional` |
+| Порядок блокировок, `FO_LOCK_ORDER_CHECK` | `Debug*`, все `San_*`, кроме `San_Thread` | Два mutex, взятые в разном порядке, и повторная блокировка одного mutex, даже если потоки не столкнулись ([анализ потокобезопасности](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` и `local-bounds` | `San_Undefined`, `San_Address_Undefined`, только исходники движка и проекта | Деление числа с плавающей точкой на ноль и выход за границы массива, размер которого известен компилятору |
+
+Макросы стандартных библиотек не меняют ABI, поэтому приложение с проверками может
+загружать библиотеку, собранную без них.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` подаёт мутированные данные в парсеры, которые
+читают данные извне процесса: от клиента, от сервера, из файла. Приложение
+создаётся опцией `FO_FUZZING`. Ей нужен Clang на хосте, отличном от Windows, потому
+что приложение линкуется с libFuzzer.
+
+| Цель | Куда попадают данные |
+|---|---|
+| `NetBuffer` | Разбор кадров сообщений и типизированное чтение в `NetInBuffer` |
+| `UdpPacket` | Парсер пакетов UDP |
+| `SecureChannel` | Handshake и зашифрованные кадры защищённого канала |
+| `ConfigFile` | Парсер файлов конфигурации |
+| `AnyData` | Текстовая форма значений свойств |
+
+Цель принимает данные или отвергает их исключением движка. Любое другое исключение,
+сообщение санитайзера или зависание является находкой. Обычный запуск использует
+`San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+Команда собирает цель `RunFuzzing`, которая вызывает `BuildTools/run_fuzzing.py`.
+Скрипт запускает все цели параллельно, по 60 секунд каждую, и хранит свои файлы в
+`Fuzzing/` каталога сборки: в `Corpus/<target>/` лежат данные, открывшие новые пути
+кода, в `Artifacts/` — данные, сломавшие цель, с именем цели в начале имени файла, а
+в `<target>.log` — вывод. Job `fuzzing` в `validate.yml` восстанавливает corpus
+предыдущего запуска из кэша, поэтому покрытие растёт от запуска к запуску, и
+выгружает артефакты неудачного запуска.
+
+Чтобы воспроизвести находку, передайте сохранённые данные приложению, которое сборка
+кладёт в каталог вывода тестов:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+После исправления добавьте эти данные в unit-тест парсера. Corpus — это кэш, и
+регрессионный тест он не заменяет.
+
+Чтобы добавить цель, напишите в `FuzzingApp.cpp` функцию, принимающую
+`const_span<uint8_t>`, и внесите её в таблицу целей там же; `run_fuzzing.py` читает
+список из приложения.
+
 ## Code coverage
 
 При `FO_CODE_COVERAGE` backend выбирается компилятором:
@@ -420,7 +489,7 @@ Coverage зависит от platform и environment. Sources, не скомпи
 
 - **Общие baker fixtures:** header-only `Test_*Helpers.h` не входят в `FO_TESTS_SOURCE`. `TestRig` настоящих bakers из `Test_BakerHelpers.h` через `AddBakedScriptBytecode` копирует выходы трёх ролей в `BakedFiles` до очистки `Outputs` методом `MakeContext`. Дисковые AS fixtures включают Metadata до Proto.
 
-- **Неинтерактивные ошибки:** каждый скрытый случай `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` и `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` запускается по точному имени в отдельном процессе сгенерированного unit-test приложения. Состояние quit необратимо; общий тег нельзя запускать одним набором. Headless-случаи сохраняют `Common.NonInteractive = False`. Случаи с исключением ставят `Common.FatalOnReportedError = True` и проверяют, что записанное исключение запрашивает завершение с ошибкой. Два случая по умолчанию оставляют `False` и проверяют, что записанное нефатальное исключение оставляет процесс работать, а фатальный отчёт по-прежнему запрашивает завершение с ошибкой. Прямое сообщение проверяет сохранение статуса ошибки после позднего успешного запроса quit. Эти случаи проверяют headless-реализацию; для графического frontend и ошибки до создания приложения нужны отдельные process smoke с проверками лога/trace, exit status и тайм-аута.
+- **Неинтерактивные ошибки:** каждый скрытый случай `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` и `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` запускается по точному имени в отдельном процессе сгенерированного unit-test приложения. Состояние quit необратимо; общий тег нельзя запускать одним набором. Headless-случаи сохраняют `Common.NonInteractive = False`. Случаи с исключением ставят `Common.FatalOnReportedError = True` и проверяют, что записанное исключение запрашивает завершение с ошибкой. Два случая по умолчанию оставляют `False` и проверяют, что записанное нефатальное исключение оставляет процесс работать, а фатальный отчёт по-прежнему запрашивает завершение с ошибкой. Прямое сообщение проверяет сохранение статуса ошибки после позднего успешного запроса quit. Эти случаи проверяют headless-реализацию; для графического frontend и ошибки до создания приложения нужны отдельные process smoke с проверками лога/trace, exit status и тайм-аута. Так же запускается скрытый `ApplicationMainLoopPairsFramesAndFollowsTheRateCap`: из главного цикла выводит только запрошенный выход.
 
 - **Отсоединение при уничтожении:** `CritterAttachmentTeardown` в `Test_ServerEntityLifetime.cpp` использует автономный сервер при любом scripting backend. Он проверяет обычное отсоединение и уничтожение любого конца связи, считает native-отчёты через штатный callback исключений с сохранением прежнего обработчика и декодирует пакет `CritterAttachments` игрока, управляющего оставшимся существом. `ClientCritterFinalizationDropsAttachmentIds` в `Test_ClientEntityLifetime.cpp` проверяет финализацию представления с кешированными attachment IDs и живым peer. Одного конечного состояния недостаточно: после пойманного native-исключения повторная попытка может завершить удаление.
 

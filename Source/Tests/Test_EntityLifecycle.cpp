@@ -880,6 +880,8 @@ TEST_CASE("CommonCppApiTests")
     {
         string health {server->GetHealthInfo()};
         CHECK(health.find("Server uptime") != string::npos);
+        CHECK(health.find("Worker pool overdue jobs") != string::npos);
+        CHECK(health.find("Worker pool longest overdue") != string::npos);
     }
 }
 
@@ -1848,7 +1850,7 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
         {"pre", "in", "init", "load"},
         {"pre", "in", "init", "load"},
     };
-    CHECK(order == expected_orders[scenario]);
+    CHECK(order == expected_orders[numeric_cast<size_t>(scenario)]);
 }
 
 TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][persistence]")

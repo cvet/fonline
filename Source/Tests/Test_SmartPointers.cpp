@@ -479,8 +479,8 @@ TEST_CASE("SmartPointers")
         {
             auto raw_opaque_value {safe_alloc::make_raw<int32_t>(70)};
             auto opaque_owner {make_unique_del_ptr(raw_opaque_value.reinterpret_as<void>(), [&](void* raw_value) noexcept {
-                auto value {cast_from_void<int32_t*>(raw_value)};
-                auto owned_value {adopt_unique_ptr(value)};
+                auto typed_value {cast_from_void<int32_t*>(raw_value)};
+                auto owned_value {adopt_unique_ptr(typed_value)};
                 deleted_opaque_value = *owned_value;
             })};
 

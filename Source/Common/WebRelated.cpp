@@ -382,6 +382,7 @@ extern "C"
     // its timer, video and GL backends, but the engine never reaches those paths
     void emscripten_sleep(unsigned int ms)
     {
+        FO_NAMESPACE ignore_unused(ms);
         FO_UNREACHABLE_PLACE();
     }
 
@@ -532,15 +533,14 @@ namespace WebRelated
 #endif
     }
 
-    void StartMainLoop(void (*entry)(void*), void* data) noexcept
+    void StartMainLoop(void (*entry)() noexcept) noexcept
     {
 #if FO_WEB
         // Simulating an endless loop would unwind main with a JavaScript exception, and native Wasm exceptions run
         // destructors and noexcept checks for it
-        emscripten_set_main_loop_arg(entry, data, 0, 0);
+        emscripten_set_main_loop(entry, 0, 0);
 #else
         ignore_unused(entry);
-        ignore_unused(data);
 #endif
     }
 

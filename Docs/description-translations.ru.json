@@ -5018,6 +5018,10 @@
           "source_sha256": "c34c57c8cc26087ba9e1feea0a485c80cf2270f31822756e6662cb5fcee36ddf",
           "translation": "Возвращает положительные границы рисования и просмотра ранее загруженного экземпляра 3D-существа, false при их недоступности и выбрасывает исключение без поддержки 3D."
         },
+        "/symbols/@id=script.method.client.Game.GetFrameRateCap/description": {
+          "source_sha256": "23811136afce136beab8b4cf711b4f163156f48e82ffe9d8e538adca640c81cc",
+          "translation": "Возвращает предел частоты кадров в кадрах в секунду или ноль, если предела нет; там, где кадры задаёт дисплей (iOS, Android, Web, VSync), предел — его частота обновления или ноль, если платформа её не сообщает."
+        },
         "/symbols/@id=script.method.client.Game.GetGamepadState/description": {
           "source_sha256": "e10955a907f45456fffb79a8a990933849d30ee872b528e45726d991b7140589",
           "translation": "Возвращает снимок состояния геймпада из активного backend ввода."
@@ -5305,6 +5309,10 @@
         "/symbols/@id=script.method.client.Game.SetForcedMousePos/description": {
           "source_sha256": "4c13e945168fdcb67194b2ae92bda924009a9a1bc968b3b024942f243f092b04",
           "translation": "Принудительно задаёт логическую позицию мыши клиента после каждого опроса ввода, не перемещая нативный курсор."
+        },
+        "/symbols/@id=script.method.client.Game.SetFrameRateCap/description": {
+          "source_sha256": "c740a79ad03f4b082726bb20b24ca6e2f83d9e45b594227d41a21fb062b7d5bb",
+          "translation": "Меняет действующий предел частоты кадров главного цикла приложения, не трогая стартовые настройки; ноль снимает предел, а там, где кадры задаёт дисплей, вызов ничего не меняет."
         },
         "/symbols/@id=script.method.client.Game.SetMouseGrab/description": {
           "source_sha256": "5f98d3a13e5019df589b032ced04e6cb3a50c8dcac4102b07be3c296caae4b33",
@@ -12116,8 +12124,8 @@
           "translation": "Проверить доступность без установки или сборки."
         },
         "/commands/@id=cli.buildtools.command.prepare-host-workspace/arguments/@id=cli.buildtools.command.prepare-host-workspace.argument.features/description": {
-          "source_sha256": "439c3046f6e78b9bd0349b6ce7b86db3ad3f403c42be783b880ed6455a0fb782",
-          "translation": "Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы."
+          "source_sha256": "46a4399f91b69a0beda32898d743d3c1274f4ec02bb695448e5fa71335317743",
+          "translation": "Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, newest-clang-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы."
         },
         "/commands/@id=cli.buildtools.command.prepare-host-workspace/arguments/@id=cli.buildtools.command.prepare-host-workspace.argument.host/description": {
           "source_sha256": "38448ee6847c6f315c403f28760575eda11bd40f3fc30eeb6bfb2302da76b6af",
@@ -12221,6 +12229,10 @@
         "/helpers/@id=cmake.helper.AddStageHook/description": {
           "source_sha256": "7f4580e6e2ceab2bc395eb42286e64b6ddae12ea571606b5a286ccfc3a31bdc1",
           "translation": "Регистрирует макрос проекта на границе стадии до её выполнения."
+        },
+        "/helpers/@id=cmake.helper.AddSystemIncludeDirectories/description": {
+          "source_sha256": "a02aab8ab10df8ed76471cda64b0ce34479e951aa85458171b60a692071856c6",
+          "translation": "Добавляет каталоги заголовков сторонних библиотек всем последующим целям. О предупреждениях внутри этих заголовков компилятор не сообщает, а предупреждение в собственном исходнике является ошибкой сборки."
         },
         "/helpers/@id=cmake.helper.CopyRuntimeToTarget/description": {
           "source_sha256": "3b84afde9babf2b160935b19cdc51c806e878596a1063cdd20bafe824a7db9f8",
@@ -12366,6 +12378,10 @@
         "/options/@id=cmake.option.FO_ENABLE_3D/description": {
           "source_sha256": "838aa93261c0ec593d3ab7f8bc228ba3de76198f75232e0ca823c4ac92385f81",
           "translation": "Компилирует поддержку 3D-моделей."
+        },
+        "/options/@id=cmake.option.FO_FUZZING/description": {
+          "source_sha256": "4397cbaa1e2aac3b02b66ea58e44b646f9e098f79d0da696a2c8627bd946ee04",
+          "translation": "Создаёт приложение libFuzzer, которое подаёт мутированные данные в парсеры внешних данных; требует Clang на хосте, отличном от Windows."
         },
         "/options/@id=cmake.option.FO_GEOMETRY/description": {
           "source_sha256": "47d7d183ce4d04c2c823c62d73ab9d0d356bad09e5773d8b81e076cbf05adebc",
@@ -15112,6 +15128,26 @@
           "source_sha256": "198d46306c7df3e4c060529de5bf8fd514ea92c095d2b03b69e61ba58b559910",
           "translation": "Проверить пофункциональные классификации безопасности исключений по baseline."
         },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.config/description": {
+          "source_sha256": "3c692c8e4669fc86871fb8f0b8dd8df0f1c733d9aee636fd8c9773c360691f55",
+          "translation": "Проектная JSON-конфигурация с исключениями стороннего кода и проверенными проектными правилами."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.engine_root/description": {
+          "source_sha256": "22f23ff4787eb36598f14d5ef5026e46dc8f55fe564c91ccec962f70ac6a748b",
+          "translation": "Проверяемый checkout Engine (по умолчанию checkout, содержащий этот скрипт)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.root/description": {
+          "source_sha256": "b23d913800c69b26b4baa204f23e1f61ea576d8ca978767eaf48c44bc2a1d2fe",
+          "translation": "Корень репозитория для путей --scope, --config и --baseline (по умолчанию текущий каталог)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.scope/description": {
+          "source_sha256": "af063385de197e502133ee5823b3f74ec642f95ce89bbb40cdad7ab32b48be08",
+          "translation": "Нативный каталог проекта относительно корня, проверяемый правилами Engine (можно повторять)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/summary": {
+          "source_sha256": "c3fb99fba993463b8435ec084245b20227140b621c7d8b8dcceacb7323673c39",
+          "translation": "Отклоняет mutex или lock, который анализ потокобезопасности не видит."
+        },
         "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.sync-scope/arguments/@id=helper-cli.native-safety-audit.command.sync-scope.argument.baseline/description": {
           "source_sha256": "d2e1544051f70ac7d23521112ec57546d5447452880a854c78b0b3b84bf6d3cb",
           "translation": "Проектный baseline TSV для находок в каталогах --scope."
@@ -15141,8 +15177,8 @@
           "translation": "Отклонить нативный код, который получает, заменяет или освобождает покрытие сущностей для экспортов в скрипты."
         },
         "/helpers/@id=helper-cli.native-safety-audit/description": {
-          "source_sha256": "0a2f5367c2cd011933ba37090a936f577b07abe591be267a07cc8f61fbbfb760",
-          "translation": "Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки."
+          "source_sha256": "7c131ee4fffe09241c5a15c30a864d55fbae3cfbb3a13d94a29be86afd715798",
+          "translation": "Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, находит mutex, которые не видит анализ потокобезопасности, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки."
         },
         "/helpers/@id=helper-cli.native-safety-audit/invocation_owner": {
           "source_sha256": "842053d5a0eb71018e2d9dd7d307d6ea517f69d0866eb1e39d80daada0f8ed27",
@@ -15695,6 +15731,34 @@
         "/helpers/@id=helper-cli.release-preflight/name": {
           "source_sha256": "23dad50d4eb583a75c2b3af8ce9e57b9bc0279456cb89bf8452bd1a754189d39",
           "translation": "Предварительная проверка релиза"
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/description": {
+          "source_sha256": "bcff5bc73187f61bc66830a4801108adacea359c6b7f7e5d048627bbcf74d8a8",
+          "translation": "Запускает каждую цель libFuzzer приложения для fuzzing на заданное время и сохраняет corpus, журналы и данные, сломавшие цель."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.binary/description": {
+          "source_sha256": "b536ccc65b16a1f988b0eed69f050ca19267921bb47c6aca2d788d06426a8fac",
+          "translation": "Приложение для fuzzing."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.seconds/description": {
+          "source_sha256": "87f4f0c594963943657944193f45eadf6dfa28c32970bb9ece4637d4a8e6cab0",
+          "translation": "Время fuzzing каждой цели в секундах (по умолчанию 60)."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.target/description": {
+          "source_sha256": "eee922473ee76266ab19fe749ce599f065bb81b7d212190820d3743f51a7e3a3",
+          "translation": "Запустить только эту цель (можно повторять)."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.work_dir/description": {
+          "source_sha256": "ce94d3b922c88565083fd1a3515cc59aeabe1359920f28546c5438a96b8a8cf8",
+          "translation": "Каталог для corpus, журналов и данных, сломавших цель."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/invocation_owner": {
+          "source_sha256": "81d82d4caaf403921359d4e0d4b4d1e67c834dadf1e45c02e9fd6b6488cb29ac",
+          "translation": "Сгенерированная CMake-цель RunFuzzing"
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/name": {
+          "source_sha256": "7dda5ee56d06823d66ccba4cdbe44aca23bfb2c15585385e1c82d51bdd3642f4",
+          "translation": "Запуск fuzzing"
         },
         "/helpers/@id=helper-cli.script-binding-check/description": {
           "source_sha256": "0018c72005f20f8c8fc3499a64c6cccbff6ce6783eb5ca25609266818ab584a5",

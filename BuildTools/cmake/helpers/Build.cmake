@@ -99,6 +99,33 @@ function(DisableLibWarnings)
 	endforeach()
 endfunction()
 
+# Every warning of an own target is an error, so a diagnostic is either fixed or not enabled. The flags are set per
+# target: vendored targets never receive them, and their headers arrive through AddSystemIncludeDirectories
+function(EnableSourceWarnings target)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+		set(warnings ${FO_CLANG_SOURCE_WARNINGS})
+	elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set(warnings ${FO_GCC_SOURCE_WARNINGS})
+	elseif(MSVC)
+		set(warnings ${FO_MSVC_SOURCE_WARNINGS})
+	else()
+		AbortMessage("No warning set for compiler ${CMAKE_CXX_COMPILER_ID}")
+	endif()
+
+	target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${warnings}>")
+endfunction()
+
+# UBSan checks outside -fsanitize=undefined. Division by zero is defined for IEEE floats, and vendored code relies on it,
+# but in own code it is a missed case; local-bounds covers the pointer arithmetic that the array check does not follow.
+# The fuzzer grows its inputs by the coverage of the same code
+function(EnableSourceSanitizers target)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+		target_compile_options(${target} PRIVATE
+			$<$<CONFIG:San_Undefined,San_Address_Undefined>:-fsanitize=float-divide-by-zero$<COMMA>local-bounds>
+			$<$<BOOL:${FO_FUZZING}>:-fsanitize=fuzzer-no-link>)
+	endif()
+endfunction()
+
 macro(AddCompileOptionsCCXX)
 	foreach(option ${ARGV})
 		add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:${option}>)
@@ -178,6 +205,13 @@ endmacro()
 macro(AddIncludeDirectories)
 	foreach(dir ${ARGN})
 		include_directories("${dir}")
+	endforeach()
+endmacro()
+
+# Headers of vendored libraries: own sources include them, but their warnings are not ours to fix
+macro(AddSystemIncludeDirectories)
+	foreach(dir ${ARGN})
+		include_directories(SYSTEM "${dir}")
 	endforeach()
 endmacro()
 
@@ -550,7 +584,7 @@ macro(AddStaticThirdPartyLibrary target)
 	StatusMessage("+ ${target}")
 
 	if(STATIC_LIB_INCLUDE_DIRS)
-		AddIncludeDirectories(${STATIC_LIB_INCLUDE_DIRS})
+		AddSystemIncludeDirectories(${STATIC_LIB_INCLUDE_DIRS})
 	endif()
 
 	set(_fo_prev_folder "${CMAKE_FOLDER}")
@@ -651,6 +685,8 @@ macro(AddCoreStaticLibrary target sourceList)
 	endif()
 	AddLibrary(${target} STATIC EXCLUDE_FROM_ALL ${${sourceList}})
 	SetupUnityBuild(${target})
+	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	if(CORE_LIB_APPEND_TO_GROUP STREQUAL "FO_CORE_LIBS_GROUP")
 		set(CMAKE_FOLDER "${_fo_prev_folder}")
 		SetTargetProperty(${target} FOLDER "CoreLibs")
@@ -693,6 +729,8 @@ macro(SetupApplicationTarget target)
 
 	StatusMessage("+ ${target}")
 	SetupUnityBuild(${target})
+	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	AppendList(FO_APPLICATIONS_GROUP "${target}")
 	SetTargetProperty(${target} FOLDER "Applications")
 
@@ -841,6 +879,10 @@ macro(AddSharedApplication target sourceFile)
 		# definitions so it keeps private global data and allocator state instead of interposing
 		# on the host's copies; the host/runtime C ABI never transfers ownership across modules
 		TargetLinkOptions(${target} PRIVATE -Wl,-Bsymbolic)
+
+		# A symbol the module lacks would silently bind to the host's copy, or fail in a host without one. A sanitizer
+		# module leaves the runtime undefined on purpose: it comes from the host
+		TargetLinkOptions(${target} PRIVATE $<$<NOT:${expr_SanitizerConfigs}>:-Wl,-z,defs>)
 	endif()
 
 	if(APP_SHARED_NO_PREFIX)

@@ -35,7 +35,6 @@ FO_GLOBAL_DATA(ServerServiceAppData, Data);
 #if FO_WINDOWS
 static VOID WINAPI FOServiceCtrlHandler(DWORD opcode);
 static void SetFOServiceStatus(uint32_t state);
-#endif
 
 static auto GetServiceServer() -> ptr<ServerEngine>
 {
@@ -61,7 +60,6 @@ static void ServerEntry()
     }
 }
 
-#if FO_WINDOWS
 static VOID WINAPI FOServiceStart(DWORD argc, LPTSTR* argv)
 {
     FO_TRACE_ZONE(App);

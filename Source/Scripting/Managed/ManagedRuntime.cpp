@@ -21,6 +21,7 @@ static mutex ManagedRuntimeRestoreLocker {};
 static constexpr int32_t MANAGED_RUNTIME_PUBLISH_ATTEMPTS {10};
 static constexpr int32_t MANAGED_RUNTIME_PUBLISH_RETRY_MS {200};
 
+static std::filesystem::path RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& runtime_resources, string_view cache_dir) FO_TSA_REQUIRES(ManagedRuntimeRestoreLocker);
 static auto IsRuntimeLayoutPath(const std::filesystem::path& dir) -> bool;
 static auto CollectManagedRuntimeResources(const FileSystem& resources) -> vector<ManagedRuntimeResource>;
 static auto MakeManagedRuntimeCacheKey(const vector<ManagedRuntimeResource>& runtime_resources) noexcept -> string;
@@ -77,6 +78,13 @@ auto RestoreManagedRuntimeResources(const FileSystem& resources, string_view cac
     }
 
     scoped_lock restore_locker {ManagedRuntimeRestoreLocker};
+
+    return RestoreManagedRuntimeCache(runtime_resources, cache_dir);
+}
+
+static auto RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& runtime_resources, string_view cache_dir) -> std::filesystem::path
+{
+    FO_TRACE_ZONE(Script);
 
     auto runtime_cache_root {std::filesystem::path {fs::make_path(cache_dir)} / fs::make_path(MANAGED_RUNTIME_RESOURCE_DIR)};
     string cache_key {MakeManagedRuntimeCacheKey(runtime_resources)};

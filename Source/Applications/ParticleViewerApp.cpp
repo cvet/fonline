@@ -12,7 +12,6 @@
 #include "Client.h"
 #include "ParticleViewer.h"
 #include "Settings.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP
 #include "SDL3/SDL_main.h"
@@ -69,17 +68,11 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void ParticleViewerEntry([[maybe_unused]] void* data)
+static void ParticleViewerEntry() noexcept
 {
     FO_TRACE_ZONE(App);
 
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
     try {
-        GetApp()->BeginFrame();
-
         if (!Data->Engine) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
@@ -108,19 +101,11 @@ static void ParticleViewerEntry([[maybe_unused]] void* data)
             catch (const std::exception& ex) {
                 exceptions::report_and_continue(ex);
                 GetApp()->RequestQuit();
-                GetApp()->EndFrame();
                 return;
             }
         }
 
-        try {
-            DrawViewerFrame();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-
-        GetApp()->EndFrame();
+        DrawViewerFrame();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
@@ -143,29 +128,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        ParticleViewerEntry(nullptr);
-        GetApp()->SetMainLoopCallback(ParticleViewerEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(ParticleViewerEntry, nullptr);
-        return EXIT_SUCCESS;
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            ParticleViewerEntry(nullptr);
+        if (!GetApp()->RunMainLoop(ParticleViewerEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            ParticleViewerEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Engine) {
             if (Data->Viewer) {

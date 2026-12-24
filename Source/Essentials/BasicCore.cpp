@@ -21,8 +21,8 @@
 #endif
 
 #if FO_WEB
-// Node ends the process here; a page has no process, so its runtime only stops accepting calls and its error handler
-// is told that the trap that follows is a deliberate exit
+// clang-format off
+// Only Node can end the process; a page stops accepting calls and marks the trap that follows as a deliberate exit
 EM_JS(void, WebExitImpl, (int code), {
     if (typeof process === 'object' && process.versions && process.versions.node) {
         process.exit(code);
@@ -32,6 +32,7 @@ EM_JS(void, WebExitImpl, (int code), {
     ABORT = true;
     globalThis.foClientExited = true;
 });
+// clang-format on
 #endif
 
 FO_BEGIN_NAMESPACE

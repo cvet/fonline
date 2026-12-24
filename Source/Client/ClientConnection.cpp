@@ -14,8 +14,8 @@ FO_BEGIN_NAMESPACE
 ClientConnection::ClientConnection(ptr<ClientNetworkSettings> settings, ResourceMode resource_mode) :
     _settings {settings},
     _resourceMode {resource_mode},
-    _netIn(_settings->Network.NetBufferSize),
-    _netOut(_settings->Network.NetBufferSize),
+    _netIn(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
+    _netOut(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _downlinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}}
 {
     _connectCallback = [](auto&&) FO_DEFERRED { };

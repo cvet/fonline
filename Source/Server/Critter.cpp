@@ -533,7 +533,7 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     cr->SendAndBroadcast_Attachments();
 }
 
-void Critter::DetachFromCritter()
+void Critter::DetachFromCritter(bool publish)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -549,12 +549,14 @@ void Critter::DetachFromCritter()
     SetIsAttached(false);
     SetAttachMaster({});
 
-    // A destroying endpoint is removed normally and cannot publish attachment snapshots
-    if (!IsDestroying()) {
-        SendAndBroadcast_Attachments();
-    }
-    if (!cr->IsDestroying()) {
-        cr->SendAndBroadcast_Attachments();
+    if (publish) {
+        // A destroying endpoint is removed normally and cannot publish attachment snapshots
+        if (!IsDestroying()) {
+            SendAndBroadcast_Attachments();
+        }
+        if (!cr->IsDestroying()) {
+            cr->SendAndBroadcast_Attachments();
+        }
     }
 }
 

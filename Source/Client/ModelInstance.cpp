@@ -1644,13 +1644,12 @@ auto ModelInstance::MountModel(hstring model_name, hstring seat_bone) -> ptr<Mod
         throw GenericException("Mounted model was not found", model_name);
     }
 
-    ptr<ModelInstance> mounted {model.as_ptr()};
+    ptr<ModelInstance> mounted {_children.emplace_back(std::move(model)).as_ptr()};
     mounted->_parent = this;
     mounted->_parentJointIndex = seat->SeatJoint;
     mounted->_mounted = true;
     mounted->_mountSeat = seat_bone;
     mounted->_childChecker = true;
-    _children.emplace_back(std::move(model));
 
     ptr<ModelInstance> root {GetRoot()};
     root->GenerateCombinedMeshes();

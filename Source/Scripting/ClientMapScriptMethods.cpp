@@ -1046,7 +1046,7 @@ FO_SCRIPT_API nptr<SpritePattern> Client_Map_RunSpritePattern(ptr<MapView> self,
         throw ScriptException("Invalid sprite count");
     }
 
-    auto sprite_pattern {self->RunSpritePattern(spriteName, spriteCount)};
+    auto sprite_pattern {self->RunSpritePattern(spriteName, numeric_cast<size_t>(spriteCount))};
     return sprite_pattern;
 }
 

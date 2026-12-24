@@ -610,7 +610,12 @@ auto winapi::open_new_write_file(const string& path, bool append, bool exclusive
 
 auto winapi::resize_file(int32_t fd, uint64_t size) noexcept -> bool
 {
-    return size <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) && ::_chsize_s(fd, size) == 0 && ::_lseeki64(fd, static_cast<int64_t>(size), SEEK_SET) >= 0;
+    if (size > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        return false;
+    }
+
+    int64_t signed_size {static_cast<int64_t>(size)};
+    return ::_chsize_s(fd, signed_size) == 0 && ::_lseeki64(fd, signed_size, SEEK_SET) >= 0;
 }
 
 void winapi::close_file(int32_t fd) noexcept
