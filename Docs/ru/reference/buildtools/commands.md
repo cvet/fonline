@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"b76b7ad52ac3eb6c45b6f862e2b658373064f2ae345687fa6bc7f4748b86db8f"} -->
+<!-- docs-translation: {"document_id":"generated-cli-commands","locale":"ru","source_path":"Docs/en/reference/buildtools/commands.md","source_sha256":"b0ec29617602b8c7098a2d757c5ec56d4770f65de44033365c1b104dffbf5c62"} -->
 
 # Команды BuildTools
 
@@ -540,13 +540,13 @@ options:
 ```text
 usage: buildtools.py prepare-host-workspace [-h] [--check]
                                             {linux,windows,macos}
-                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
+                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,newest-clang-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-host-8fb8276bf1"></a><code>cli.buildtools.command.prepare-host-workspace.argument.host</code> | <code>host</code> | <code>positional</code> | да | <code>1</code> | <code>linux</code>, <code>windows</code>, <code>macos</code> | - | Подготавливаемая host-платформа. |
-| <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-features-1d7026db67"></a><code>cli.buildtools.command.prepare-host-workspace.argument.features</code> | <code>features</code> | <code>positional</code> | нет | <code>*</code> | <code>common-packages</code>, <code>linux-packages</code>, <code>web-packages</code>, <code>android-packages</code>, <code>windows-cross-packages</code>, <code>msi-packages</code>, <code>all-packages</code>, <code>toolset</code>, <code>web</code>, <code>android-arm32</code>, <code>android-arm64</code>, <code>android-x86</code>, <code>dotnet</code>, <code>windows-cross</code>, <code>msan-libcxx</code>, <code>all</code>, <code>wix</code> | - | Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы. |
+| <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-features-1d7026db67"></a><code>cli.buildtools.command.prepare-host-workspace.argument.features</code> | <code>features</code> | <code>positional</code> | нет | <code>*</code> | <code>common-packages</code>, <code>linux-packages</code>, <code>web-packages</code>, <code>android-packages</code>, <code>windows-cross-packages</code>, <code>msi-packages</code>, <code>newest-clang-packages</code>, <code>all-packages</code>, <code>toolset</code>, <code>web</code>, <code>android-arm32</code>, <code>android-arm64</code>, <code>android-x86</code>, <code>dotnet</code>, <code>windows-cross</code>, <code>msan-libcxx</code>, <code>all</code>, <code>wix</code> | - | Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, newest-clang-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы. |
 | <a id="entry-cli-buildtools-command-prepare-host-workspace-argument-check-f990629a92"></a><code>cli.buildtools.command.prepare-host-workspace.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Проверить доступность без установки или сборки. |
 
 ### Точный вывод `--help`
@@ -554,15 +554,15 @@ usage: buildtools.py prepare-host-workspace [-h] [--check]
 ```text
 usage: buildtools.py prepare-host-workspace [-h] [--check]
                                             {linux,windows,macos}
-                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
+                                            [{common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,newest-clang-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix} ...]
 
 positional arguments:
   {linux,windows,macos}
                         host platform to prepare
-  {common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix}
+  {common-packages,linux-packages,web-packages,android-packages,windows-cross-packages,msi-packages,newest-clang-packages,all-packages,toolset,web,android-arm32,android-arm64,android-x86,dotnet,windows-cross,msan-libcxx,all,wix}
                         feature groups to prepare; omit to use the host defaults; a name the host does not support is an error: linux accepts common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-
-                        packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (default: all); windows accepts toolset, web, wix, all (default: toolset); macos accepts no
-                        features; prepare-host-workspace macos only runs the host check
+                        packages, newest-clang-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (default: all); windows accepts toolset, web, wix, all (default:
+                        toolset); macos accepts no features; prepare-host-workspace macos only runs the host check
 
 options:
   -h, --help            show this help message and exit

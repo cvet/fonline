@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/smart-pointers.html
 ---
 
 # Умные указатели
-<!-- docs-translation: {"document_id":"smart-pointers","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/smart-pointers.md","source_sha256":"50f7c6c6a6e0ac4e6c4c5e92d88e017e427be66518db4f39b414fde7465cc152"} -->
+<!-- docs-translation: {"document_id":"smart-pointers","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/smart-pointers.md","source_sha256":"621ae67c9b00516a5817f28ad96d7f4245f4ed0a82d3bd7f339c8731d8e2e004"} -->
 > Документация движка. Эта страница определяет словарь native C++-указателей
 > из `Source/Essentials/SmartPointers.h`: владение, nullability, правила
 > миграции и требования к проверке.
@@ -314,6 +314,23 @@ release. Частые источники: `.data()` пустого контей�
 и raw API с null как «не найдено». Реально nullable значение храните в
 `nptr<T>`; transient buffer, используемый один раз, можно передать напрямую в
 consumer с `nptr`/raw.
+
+<a id="compiler-lifetime-checks"></a>
+
+### Проверки времени жизни компилятором
+
+Заимствование не должно пережить владельца. `FO_LIFETIME_BOUND` отмечает функцию, результат которой ссылается на аннотированный объект или аргумент, а `FO_LIFETIME_POINTER` — класс, который указывает на чужие данные (`Essentials/BasicCore.h`). Они стоят на заимствованиях у владельцев `unique_*`, на `string` и на `strex`. В компиляторах без этих атрибутов оба макроса пусты. Владельцы со счётчиком ссылок и `shared_ptr` не аннотированы: объект может удерживать другой владелец.
+
+| Код | Любой поддерживаемый Clang | Clang 23 и новее |
+| --- | --- | --- |
+| `view = MakeString();`, `return local_string;`, `T* raw {MakeUnique().get()};`, `ptr<T> p {MakeUnique()};` | ошибка | ошибка |
+| `string_view view {MakeString()};`, `auto p {MakeUnique().as_ptr()};` | не сообщает | ошибка |
+| `view = inner_string;` с использованием после блока, который владеет `inner_string` | не сообщает | ошибка |
+
+Вторую и третью строки проверяет `-Wlifetime-safety-permissive`: `Init.cmake` включает её начиная с Clang 23, в CI ею пользуются [job `newest-clang`](../testing/) и сборка для Web. GCC и MSVC эти атрибуты не используют, поэтому храните владельца в именованной переменной, даже если локальный компилятор принимает код.
+
+- Когда результат — view на исходный текст, берите `strvex`, а не `strex`: он хранит только view, а не копию, поэтому результат принадлежит источнику.
+- Заимствуйте после передачи владения, у нового владельца: `ptr<T> item {_items.emplace_back(std::move(owner))};`.
 
 ## Мосты refcount
 

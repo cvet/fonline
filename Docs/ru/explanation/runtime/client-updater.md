@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"67495a8a89ef4b5d60241c30d470cb62b22923001024dddd59de591e384d5c2d"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"468ee723f07c3819753daadf8eddda35b10ce3db73ff8364293dba5f5d5115df"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -283,7 +283,9 @@ host выходит и только новый процесс вызывает `
 `AddSharedApplication` в
 [Build.cmake](../../../../BuildTools/cmake/helpers/Build.cmake) связывает engine
 runtime с `-Wl,-Bsymbolic`: global data, allocator и logging разрешаются внутри
-модуля, а не в копии host. Кроме того, `(FOnline Patch)` в vendored rpmalloc не
+модуля, а не в копии host. Во всех конфигурациях без санитайзера тот же макрос
+добавляет `-Wl,-z,defs`: символ, которого в модуле нет, останавливает линковку, а
+не привязывается к копии host. Кроме того, `(FOnline Patch)` в vendored rpmalloc не
 навязывает initial-exec TLS для Linux; иначе `dlopen` может завершиться ошибкой
 `cannot allocate memory in static TLS block`. C ABI копирует строки на границе,
 поэтому владение allocation остаётся внутри создавшего её модуля.

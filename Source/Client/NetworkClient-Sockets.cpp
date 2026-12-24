@@ -10,6 +10,13 @@
 
 FO_BEGIN_NAMESPACE
 
+#if !FO_IOS && !FO_ANDROID && !FO_WEB
+#define HAS_PROXY_CONNECTION 1
+#else
+#define HAS_PROXY_CONNECTION 0
+#endif
+
+#if HAS_PROXY_CONNECTION
 // Proxy types
 constexpr auto PROXY_SOCKS4 {1};
 constexpr auto PROXY_SOCKS5 {2};
@@ -17,6 +24,7 @@ constexpr auto PROXY_HTTP {3};
 
 static constexpr timespan PROXY_ANSWER_TIMEOUT {std::chrono::milliseconds {10000}};
 static constexpr std::chrono::milliseconds PROXY_ANSWER_POLL_INTERVAL {1};
+#endif
 
 class NetworkClientConnection_Sockets final : public NetworkClientConnection
 {
@@ -39,9 +47,11 @@ private:
 
     tcp_socket _sock {};
 
+#if HAS_PROXY_CONNECTION
     // Game server endpoint that needs to travel inside the SOCKS / HTTP CONNECT payload (proxy mode only)
     uint32_t _gameAddrIp {};
     uint16_t _gameAddrPort {};
+#endif
 };
 
 auto NetworkClientConnection::CreateSocketsConnection(ptr<ClientNetworkSettings> settings) -> unique_ptr<NetworkClientConnection>
@@ -90,7 +100,7 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
     }
 
     // Proxy connect path
-#if !FO_IOS && !FO_ANDROID && !FO_WEB
+#if HAS_PROXY_CONNECTION
     // SOCKS4/5 payloads embed the destination as raw IPv4 + port, HTTP CONNECT embeds them as text.
     // Resolve the game host once and stash the parts; tcp_socket does its own DNS for connect targets
     auto resolved {net_sockets::resolve_ipv4(host)};

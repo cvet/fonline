@@ -88,7 +88,7 @@ SetCacheValues(
     SDL_TEST_LIBRARY OFF
     SDL_UNIX_CONSOLE_BUILD ${FO_HEADLESS_ONLY})
 AddSubdirectory("${FO_SDL_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-AddIncludeDirectories("${FO_SDL_DIR}/include")
+AddSystemIncludeDirectories("${FO_SDL_DIR}/include")
 AppendList(FO_RENDER_LIBS SDL3-static)
 DisableLibWarnings(SDL3-static)
 
@@ -195,7 +195,7 @@ StatusMessage("Profiling categories: ${traceEnabledCategories}")
 
 SetCacheValues(TRACY_STATIC ON)
 AddSubdirectory("${FO_TRACY_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-AddIncludeDirectories("${FO_TRACY_DIR}/public")
+AddSystemIncludeDirectories("${FO_TRACY_DIR}/public")
 AppendList(FO_ESSENTIALS_LIBS TracyClient)
 DisableLibWarnings(TracyClient)
 
@@ -204,7 +204,7 @@ StatusMessage("+ Zlib")
 SetValue(FO_ZLIB_DIR "${FO_ENGINE_ROOT}/ThirdParty/zlib")
 SetCacheValues(ZLIB_BUILD_EXAMPLES OFF)
 AddSubdirectory("${FO_ZLIB_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-AddIncludeDirectories("${FO_ZLIB_DIR}" "${FO_ZLIB_DIR}/contrib" "${CMAKE_CURRENT_BINARY_DIR}/${FO_ZLIB_DIR}")
+AddSystemIncludeDirectories("${FO_ZLIB_DIR}" "${FO_ZLIB_DIR}/contrib" "${CMAKE_CURRENT_BINARY_DIR}/${FO_ZLIB_DIR}")
 SetValue(FO_ZLIB_CONTRIB_SOURCE
     "${FO_ZLIB_DIR}/contrib/minizip/unzip.c"
     "${FO_ZLIB_DIR}/contrib/minizip/unzip.h"
@@ -267,7 +267,7 @@ if(FO_BUILD_BAKER_LIB)
     SetCacheValues(AWK IGNORE)
     AddSubdirectory("${FO_PNG_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
     SetTargetsFolder("ThirdParty/Dummy" png_genfiles)
-    AddIncludeDirectories("${FO_PNG_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${FO_PNG_DIR}")
+    AddSystemIncludeDirectories("${FO_PNG_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/${FO_PNG_DIR}")
     AppendList(FO_BAKER_LIBS png_static)
     AppendList(FO_DUMMY_TARGETS png_genfiles)
     DisableLibWarnings(png_static)
@@ -277,7 +277,7 @@ endif()
 if(FO_BUILD_BAKER_LIB)
     StatusMessage("+ earcut.hpp")
     SetValue(FO_EARCUT_DIR "${FO_ENGINE_ROOT}/ThirdParty/earcut")
-    AddIncludeDirectories("${FO_EARCUT_DIR}/include")
+    AddSystemIncludeDirectories("${FO_EARCUT_DIR}/include")
 endif()
 
 # Clipper2
@@ -397,11 +397,11 @@ TargetCompileDefinitions(FreeType PRIVATE FT2_BUILD_LIBRARY)
 
 # GLM
 StatusMessage("+ GLM")
-AddIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/glm")
+AddSystemIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/glm")
 AppendList(FO_ESSENTIALS_SOURCE "$<$<BOOL:${MSVC}>:${FO_ENGINE_ROOT}/ThirdParty/glm/util/glm.natvis>")
 
 # ozz-animation
-if(FO_ENABLE_3D AND (FO_BUILD_CLIENT_LIB OR FO_BUILD_BAKER_LIB))
+if(FO_ENABLE_3D AND FO_BUILD_COMMON_LIB)
     SetValue(FO_OZZ_DIR "${FO_ENGINE_ROOT}/ThirdParty/ozz-animation")
     SetValue(FO_OZZ_BASE_SOURCE
         "${FO_OZZ_DIR}/src/base/containers/string_archive.cc"
@@ -480,7 +480,7 @@ if(FO_ENABLE_3D AND FO_BUILD_BAKER_LIB)
     AddStaticThirdPartyLibrary(meshoptimizer
         SOURCE_LIST FO_MESHOPTIMIZER_SOURCE
         APPEND_TO FO_BAKER_LIBS)
-    TargetIncludeDirectories(meshoptimizer INTERFACE "${FO_MESHOPTIMIZER_DIR}/src")
+    TargetIncludeDirectories(meshoptimizer SYSTEM INTERFACE "${FO_MESHOPTIMIZER_DIR}/src")
 endif()
 
 # ufbx
@@ -502,7 +502,7 @@ endif()
 # Json
 StatusMessage("+ Json")
 SetValue(FO_JSON_DIR "${FO_ENGINE_ROOT}/ThirdParty/Json")
-AddIncludeDirectories("${FO_JSON_DIR}")
+AddSystemIncludeDirectories("${FO_JSON_DIR}")
 
 # LibreSSL
 if(FO_BUILD_SERVER_LIB AND NOT FO_DISABLE_ASIO AND NOT FO_DISABLE_WEB_SOCKETS AND NOT FO_ANDROID)
@@ -532,7 +532,7 @@ if(FO_BUILD_OPENSSL_LIB)
         target_sources(ssl PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
         target_sources(tls PRIVATE "${FO_LIBRESSL_XCODE_ANCHOR}")
     endif()
-    AddIncludeDirectories(
+    AddSystemIncludeDirectories(
         "${FO_LIBRESSL_DIR}/include"
         "${CMAKE_CURRENT_BINARY_DIR}/${FO_LIBRESSL_DIR}/crypto"
         "${CMAKE_CURRENT_BINARY_DIR}/${FO_LIBRESSL_DIR}/ssl")
@@ -556,12 +556,12 @@ endif()
 if(NOT FO_DISABLE_ASIO AND NOT FO_ANDROID AND NOT FO_WEB AND FO_BUILD_SERVER_LIB)
     StatusMessage("+ Asio")
     SetValue(FO_ASIO_DIR "${FO_ENGINE_ROOT}/ThirdParty/Asio")
-    AddIncludeDirectories("${FO_ASIO_DIR}/include")
+    AddSystemIncludeDirectories("${FO_ASIO_DIR}/include")
 
     if(NOT FO_DISABLE_WEB_SOCKETS)
         StatusMessage("+ Websockets")
         SetValue(FO_WEBSOCKETS_DIR "${FO_ENGINE_ROOT}/ThirdParty/websocketpp")
-        AddIncludeDirectories("${FO_WEBSOCKETS_DIR}")
+        AddSystemIncludeDirectories("${FO_WEBSOCKETS_DIR}")
         AddCompileDefinitionsList(FO_HAVE_WEB_SOCKETS=1)
     endif()
 
@@ -608,7 +608,7 @@ if(FO_DATABASE_MONGO AND FO_BUILD_SERVER_LIB)
         SetTargetsFolder("ThirdParty/Dummy" utf8proc_obj)
     endif()
 
-    AddIncludeDirectories(
+    AddSystemIncludeDirectories(
         "${CMAKE_CURRENT_BINARY_DIR}/${FO_MONGODB_DIR}/src/libbson/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/${FO_MONGODB_DIR}/src/libbson/src")
     TargetCompileDefinitions(bson_static PRIVATE "BSON_COMPILATION;BSON_STATIC;JSONSL_PARSE_NAN")
@@ -617,7 +617,7 @@ if(FO_DATABASE_MONGO AND FO_BUILD_SERVER_LIB)
     DisableLibWarnings(bson_static)
 
     if(ENABLE_MONGOC)
-        AddIncludeDirectories(
+        AddSystemIncludeDirectories(
             "${CMAKE_CURRENT_BINARY_DIR}/${FO_MONGODB_DIR}/src/libmongoc/src"
             "${CMAKE_CURRENT_SOURCE_DIR}/${FO_MONGODB_DIR}/src/libmongoc/src")
         TargetCompileDefinitions(mongoc_static PRIVATE "BSON_COMPILATION;BSON_STATIC;JSONSL_PARSE_NAN")
@@ -637,7 +637,7 @@ if(FO_DATABASE_SQLITE AND FO_BUILD_SERVER_LIB)
     AddStaticThirdPartyLibrary(sqlite
         SOURCE_LIST FO_SQLITE_SOURCE
         INCLUDE_DIRS "${FO_SQLITE_DIR}")
-    AddIncludeDirectories("${FO_SQLITE_DIR}")
+    AddSystemIncludeDirectories("${FO_SQLITE_DIR}")
     AppendList(FO_SERVER_LIBS sqlite)
     DisableLibWarnings(sqlite)
     # Serialized threading mode: the engine already serializes access per connection, and this keeps
@@ -741,7 +741,7 @@ if(FO_SPARK_PARTICLES AND (FO_BUILD_CLIENT_LIB OR FO_BUILD_BAKER_LIB))
     SetCacheValues(SPARK_STATIC_BUILD ON)
     AddSubdirectory("${FO_SPARK_DIR}/projects/engine/core" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
     AddSubdirectory("${FO_SPARK_DIR}/projects/external/pugi" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-    AddIncludeDirectories("${FO_SPARK_DIR}/spark/include" "${FO_SPARK_DIR}/thirdparty/PugiXML")
+    AddSystemIncludeDirectories("${FO_SPARK_DIR}/spark/include" "${FO_SPARK_DIR}/thirdparty/PugiXML")
     DisableLibWarnings(SPARK_Core PugiXML)
 
     if(FO_BUILD_CLIENT_LIB)
@@ -799,7 +799,7 @@ if(FO_BUILD_BAKER_LIB)
     endif()
 
     AddSubdirectory("${FO_GLSLANG_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-    AddIncludeDirectories("${FO_GLSLANG_DIR}/glslang/Public" "${FO_GLSLANG_DIR}/SPIRV")
+    AddSystemIncludeDirectories("${FO_GLSLANG_DIR}/glslang/Public" "${FO_GLSLANG_DIR}/SPIRV")
     AppendList(FO_BAKER_LIBS
         glslang
         glslang-default-resource-limits
@@ -832,7 +832,7 @@ if(FO_BUILD_BAKER_LIB)
         SPIRV_CROSS_ENABLE_UTIL OFF
         SPIRV_CROSS_SKIP_INSTALL ON)
     AddSubdirectory("${FO_SPIRV_CROSS_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
-    AddIncludeDirectories("${FO_SPIRV_CROSS_DIR}" "${FO_SPIRV_CROSS_DIR}/include")
+    AddSystemIncludeDirectories("${FO_SPIRV_CROSS_DIR}" "${FO_SPIRV_CROSS_DIR}/include")
     AppendList(FO_BAKER_LIBS spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-msl)
     DisableLibWarnings(spirv-cross-core spirv-cross-glsl spirv-cross-hlsl spirv-cross-msl)
 
@@ -860,12 +860,12 @@ if(FO_BUILD_BAKER_LIB)
 endif()
 
 # small_vector
-AddIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/small_vector/source/include/gch")
+AddSystemIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/small_vector/source/include/gch")
 AppendList(FO_ESSENTIALS_SOURCE
     "$<$<BOOL:${MSVC}>:${FO_ENGINE_ROOT}/ThirdParty/small_vector/source/support/visualstudio/small_vector.natvis>")
 
 # unordered_dense
-AddIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/unordered_dense/include")
+AddSystemIncludeDirectories("${FO_ENGINE_ROOT}/ThirdParty/unordered_dense/include")
 AppendList(FO_ESSENTIALS_SOURCE
     "$<$<BOOL:${MSVC}>:${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/natvis/unordered_dense.natvis>")
 
@@ -954,7 +954,7 @@ if(FO_MANAGED_SCRIPTING)
     SetValue(FO_MANAGED_RUNTIME_PAYLOAD_STAMP ${FO_DOTNET_DIR}/output/managed-runtime/${FO_MONO_TRIPLET}.ready)
     FileMakeDirectory(${FO_DOTNET_DIR})
 
-    AddIncludeDirectories(${FO_MANAGED_RUNTIME_DIR}/include/mono-2.0)
+    AddSystemIncludeDirectories(${FO_MANAGED_RUNTIME_DIR}/include/mono-2.0)
 
     if(NOT FO_MAC AND NOT FO_IOS)
         AddLinkDirectories(${FO_MANAGED_RUNTIME_DIR}/lib)

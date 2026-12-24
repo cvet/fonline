@@ -99,7 +99,7 @@ auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<Scrip
 
     ptr<ScriptFuncDesc> desc {func.get()};
 
-    std::scoped_lock locker {_locker};
+    scoped_lock locker {_locker};
 
     _funcs.emplace(desc, Entry {.Func = std::move(func), .Pinned = false, .Released = false});
     return desc;
@@ -107,7 +107,7 @@ auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<Scrip
 
 void NativeScriptFuncRegistry::Pin(ptr<const ScriptFuncDesc> func)
 {
-    std::scoped_lock locker {_locker};
+    scoped_lock locker {_locker};
 
     auto it {_funcs.find(func)};
     FO_VERIFY_AND_THROW(it != _funcs.end(), "Native script function is not created by the library", func->Name);
@@ -120,7 +120,7 @@ void NativeScriptFuncRegistry::Release(ptr<const ScriptFuncDesc> func)
     shared_ptr<ScriptFuncDesc> released {};
 
     {
-        std::scoped_lock locker {_locker};
+        scoped_lock locker {_locker};
 
         auto it {_funcs.find(func)};
 
@@ -143,7 +143,7 @@ auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_d
     shared_ptr<ScriptFuncDesc> owner {};
 
     {
-        std::scoped_lock locker {_locker};
+        scoped_lock locker {_locker};
 
         if (auto it {_funcs.find(func)}; it != _funcs.end()) {
             owner = it->second.Func;

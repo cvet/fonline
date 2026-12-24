@@ -717,7 +717,7 @@ public:
     // Returns false on iOS and Web, where the platform keeps calling the frame: the caller leaves main without any teardown
     auto RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept = nullptr) -> bool;
     void RequestQuit(bool success = true) noexcept;
-    void WaitForRequestedQuit();
+    void WaitForRequestedQuit() FO_TSA_EXCLUDES(_quitLocker);
 
     static void ShowErrorMessage(string_view message, string_view traceback, bool fatal_error);
     static void ShowProgressWindow(string_view text, const ProgressWindowCallback& callback);

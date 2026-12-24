@@ -119,6 +119,8 @@ For a runtime-facing script failure, debugger route selection starts with the ow
 - Linux and macOS use `AddNativeOptimizationFlags`, which adds `-g` under the same condition;
 - Linux and macOS add `-rdynamic`, which exports executable symbols to the dynamic linker;
 - Linux links with `--build-id`, so a module without symbols is still identified by its GNU build id;
+- Linux compiles with `-fstack-clash-protection` and, in optimized configurations, with `_FORTIFY_SOURCE=3`; sanitizer configurations use neither. A copy that would overrun an object of a known size stops the process with `*** buffer overflow detected ***` and `SIGABRT`, so read the frame that called the `__*_chk` function;
+- Linux links with `-z relro -z now`. The loader resolves every function at start, so a missing library symbol stops the process before `main` or fails `dlopen` instead of failing at the first call;
 - MSVC `Debug` and `RelWithDebInfo` also receive `/JMC`;
 - MSVC-only `Release_Debugging` derives from `RelWithDebInfo` and adds `/dynamicdeopt` plus `/DYNAMICDEOPT`.
 

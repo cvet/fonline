@@ -124,13 +124,15 @@ class DocumentationNativeCodingContractsTests(unittest.TestCase):
         for marker in (
             "fo::mutex",
             "fo::shared_mutex",
+            "fo::recursive_mutex",
             "fo::scoped_lock",
             "fo::shared_lock",
             "fo::unique_lock",
         ):
             self.assertIn(marker, guide)
-        self.assertIn("-Wthread-safety -Werror=thread-safety", cmake)
-        self.assertIn("/clang:-Wthread-safety /clang:-Werror=thread-safety", cmake)
+        clang_warnings = cmake.split("AppendList(FO_CLANG_SOURCE_WARNINGS", 1)[1].split(")", 1)[0].split()
+        for flag in ("-Werror", "-Wthread-safety", "-Wthread-safety-beta", "-Wthread-safety-reference-return"):
+            self.assertIn(flag, clang_warnings)
 
     def test_engine_source_comments_name_no_documentation_page(self) -> None:
         # A comment outlives the page it names: the docs move, the path stays, and the reader follows it into

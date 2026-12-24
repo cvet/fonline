@@ -1,14 +1,14 @@
 ---
 layout: default
-title: Audit Entity Cover and Exception Safety in a Game Project
+title: Audit Entity Cover, Locks and Exception Safety in a Game Project
 locale: en
 document_id: project-native-safety-audits
 permalink: /Docs/en/how-to/project/native-safety-audits.html
 ---
 
-# Audit Entity Cover and Exception Safety in a Game Project
+# Audit Entity Cover, Locks and Exception Safety in a Game Project
 
-`BuildTools/native_safety_audit.py` checks native C++ sources against two Engine contracts: native code reached from a server script export must not obtain, replace or release entity cover, and every classified function keeps a reviewed exception-safety level with a written reason. The Engine audits its own `Source/` with these commands in CI; a game project runs the same commands with its native extension directories added, so project code is held to the same rules. This page gives the commands, the configuration and baseline formats, the CI pattern and the way a project extends the audits.
+`BuildTools/native_safety_audit.py` checks native C++ sources against three Engine contracts: native code reached from a server script export must not obtain, replace or release entity cover, every lock takes part in the thread safety analysis, and every classified function keeps a reviewed exception-safety level with a written reason. The Engine audits its own `Source/` with these commands in CI; a game project runs the same commands with its native extension directories added, so project code is held to the same rules. This page gives the commands, the configuration and baseline formats, the CI pattern and the way a project extends the audits.
 
 ## Source paths inspected
 
@@ -16,11 +16,13 @@ permalink: /Docs/en/how-to/project/native-safety-audits.html
 - `BuildTools/native_safety_audit.py`
 - `BuildTools/native_safety_audit/scope.py`
 - `BuildTools/native_safety_audit/sync_scope.py`
+- `BuildTools/native_safety_audit/lock_annotations.py`
 - `BuildTools/native_safety_audit/exception_safety.py`
 - `BuildTools/native_safety_audit/cpp_parser.py`
 - `BuildTools/audit_baselines/sync-scope.tsv`
 - `BuildTools/audit_baselines/exception-safety.tsv`
 - `BuildTools/tests/test_native_safety_audit_sync_scope.py`
+- `BuildTools/tests/test_native_safety_audit_lock_annotations.py`
 - `BuildTools/tests/test_native_safety_audit_exception_safety.py`
 - `BuildTools/HelperCliInterface.json`
 - `Source/Server/EntitySync.cpp`
@@ -36,9 +38,10 @@ permalink: /Docs/en/how-to/project/native-safety-audits.html
 | Command | Engine rule it enforces | Owning contract | Fails on |
 |---|---|---|---|
 | `sync-scope` | Ordinary server script calls supply complete entity cover; native callees may call `ValidateEntityAccess` and `EnsureEntitySynced` but must not repair missing cover with `SyncEntity`/`SyncEntities`, `ScopedSyncContext::Sync`, direct `EntityLock` use, cover probing, or blocking, sleeping and retrying while obtaining cover. The cover-retention terminals themselves stay non-blocking. | `AGENTS.md` (Invariants, synchronization and lifetime), [native retention of covered entities](../scripting/lifecycle-and-concurrency.md#native-retention-of-covered-entities), [server entity synchronization](../scripting/managed-csharp.md#server-entity-synchronization) | A script export or registered `FO_SCRIPT_GENERIC` callback whose call graph reaches a forbidden sink |
+| `lock-annotations` | Every `mutex`, `recursive_mutex`, `shared_mutex` and `atomic_mutex` is named by at least one `FO_TSA_*` attribute in its own file or the paired header or source, and native code uses the Engine locks instead of the `std::` ones. Essentials, the native script SDK header and tests may use the `std::` types. | [Thread Safety Analysis](../../contributing/coding-contracts/thread-safety-analysis.md) | A mutex that no attribute names; a `std::` mutex, `lock_guard`, `scoped_lock`, `unique_lock` or `shared_lock` elsewhere |
 | `exception-safety` | Each function's exception-safety level (`NoThrow`, `Strong`, `Basic`, `None`) is derived from its body and re-derived when the body changes. | [Exception safety, section 8](../../contributing/coding-contracts/exception-safety.md#8-per-function-exception-safety-classification-es-levels) | A new zone-marked or exported function, a changed or removed function without a matching row, a row without a reason, an unclassified row, a malformed row; with `--require-classified` also a markerless throw-capable function without a row |
 
-Both audits are pure Python 3.12 standard-library programs. They read source text only: no compiler, `clang`, `compile_commands.json`, bake or build is needed, and they run on any host with Python. The parser is lexical. It finds functions by brace shape and by the `FO_TRACE_ZONE` and `FO_SCRIPT_API` conventions, does not evaluate the preprocessor, and resolves calls conservatively by name and receiver type. A function without a zone or an export prefix is gated only after a baseline row names it. Because a silent omission would hide a new throw-capable function, `exception-safety` also scans every markerless definition without a row and reports the ones that contain a `throw`, `FO_VERIFY_AND_THROW`, `FO_STRONG_ASSERT`, `FO_VALIDATE_ENTITY`, `numeric_cast` or `safe_alloc`, or that call a function the baseline classifies `Strong`, `Basic` or `None` under the same name. The report is a warning; `--require-classified` makes it an error. The same flag rejects a row that has a level but whose `status` is still `unclassified`, the state `update --add-new` leaves behind when only the level is filled in; without the flag the row is a warning. Set the status to `annotated`, `verified` or `adjudicated` once the level is confirmed against the body. A definition that shows none of these signals, a getter or a pure forwarder, stays outside the audit until a row names it, and review still covers it.
+All three audits are pure Python 3.12 standard-library programs. They read source text only: no compiler, `clang`, `compile_commands.json`, bake or build is needed, and they run on any host with Python. The parser is lexical. It finds functions by brace shape and by the `FO_TRACE_ZONE` and `FO_SCRIPT_API` conventions, does not evaluate the preprocessor, and resolves calls conservatively by name and receiver type. A function without a zone or an export prefix is gated only after a baseline row names it. Because a silent omission would hide a new throw-capable function, `exception-safety` also scans every markerless definition without a row and reports the ones that contain a `throw`, `FO_VERIFY_AND_THROW`, `FO_STRONG_ASSERT`, `FO_VALIDATE_ENTITY`, `numeric_cast` or `safe_alloc`, or that call a function the baseline classifies `Strong`, `Basic` or `None` under the same name. The report is a warning; `--require-classified` makes it an error. The same flag rejects a row that has a level but whose `status` is still `unclassified`, the state `update --add-new` leaves behind when only the level is filled in; without the flag the row is a warning. Set the status to `annotated`, `verified` or `adjudicated` once the level is confirmed against the body. A definition that shows none of these signals, a getter or a pure forwarder, stays outside the audit until a row names it, and review still covers it.
 
 ## Run the audits on the Engine
 
@@ -46,6 +49,7 @@ From an Engine checkout, on Windows:
 
 ```powershell
 py -3 BuildTools/native_safety_audit.py sync-scope
+py -3 BuildTools/native_safety_audit.py lock-annotations
 py -3 BuildTools/native_safety_audit.py exception-safety
 ```
 
@@ -53,6 +57,7 @@ On Linux:
 
 ```bash
 python3 BuildTools/native_safety_audit.py sync-scope
+python3 BuildTools/native_safety_audit.py lock-annotations
 python3 BuildTools/native_safety_audit.py exception-safety
 ```
 
@@ -60,6 +65,7 @@ A passing run prints one summary line per audit:
 
 ```text
 sync-scope audit: 4062 functions, 410 script-native roots, 0 violation(s), 0 baselined, 0 error(s)
+lock-annotations audit: 545 files, 81 mutexes, 0 violation(s), 0 error(s)
 exception-safety audit: 7701 functions checked, 0 error(s), 0 warning(s)
 ```
 
@@ -165,7 +171,7 @@ The configuration is strict JSON: unknown keys, duplicate entries, wildcards in 
 
 | Key | Effect |
 |---|---|
-| `exclude` | Root-relative directory, file or `fnmatch` pattern removed from the project scopes, for vendored code. It applies to both audits. |
+| `exclude` | Root-relative directory, file or `fnmatch` pattern removed from the project scopes, for vendored code. It applies to all three audits. |
 | `independent_job_schedulers` | Exact project function whose callbacks passed to a deferred call start in a fresh top-level job. Only lambdas passed to a deferred call inside that exact function are hidden from the caller's call graph. |
 | `typed_factories` | Project helper whose result type the parser should assume for `auto x = Helper(...)`, so calls on `x` stay visible in the call graph. |
 | `deferred_callback_calls` | Additional call names, beside the Engine's `add_job`, `run_thread`, `Submit` and `SetDataArrivedCallback`, that defer a lambda inside a reviewed scheduler. |
@@ -174,10 +180,11 @@ The Engine rules (exact Engine terminals, exempt `Game.Sync` family exports, tru
 
 ## Wire the audits into a local task and CI
 
-Run both audits after formatting and before the bake, next to the other static checks, in the order described in [Keep a Game Project Healthy](quality-gates.md#order-the-aggregate-route). In CI, a single Python step per audit is enough; no toolchain setup is required:
+Run all three audits after formatting and before the bake, next to the other static checks, in the order described in [Keep a Game Project Healthy](quality-gates.md#order-the-aggregate-route). In CI, a single Python step per audit is enough; no toolchain setup is required:
 
 ```bash
 python3 Engine/BuildTools/native_safety_audit.py sync-scope --scope SourceExt --config Validation/NativeSafety/config.json --baseline Validation/NativeSafety/sync-scope.tsv
+python3 Engine/BuildTools/native_safety_audit.py lock-annotations --scope SourceExt --config Validation/NativeSafety/config.json
 python3 Engine/BuildTools/native_safety_audit.py exception-safety --require-classified --scope SourceExt --config Validation/NativeSafety/config.json --baseline Validation/NativeSafety/exception-safety.tsv
 ```
 
@@ -199,8 +206,9 @@ PROJECT = ["--root", str(ROOT), "--scope", "SourceExt", "--config", "Validation/
 
 def main() -> int:
     sync = subprocess.call([sys.executable, str(AUDIT), "sync-scope", *PROJECT, "--baseline", "Validation/NativeSafety/sync-scope.tsv"])
+    locks = subprocess.call([sys.executable, str(AUDIT), "lock-annotations", *PROJECT])
     exceptions = subprocess.call([sys.executable, str(AUDIT), "exception-safety", *PROJECT, "--baseline", "Validation/NativeSafety/exception-safety.tsv"])
-    return max(sync, exceptions)
+    return max(sync, locks, exceptions)
 
 if __name__ == "__main__":
     raise SystemExit(main())
@@ -217,11 +225,11 @@ A project that kept its own earlier copy of these audits migrates in one change:
 2. Delete the Engine rows (`Source/...`) from the project's exception-safety baseline; the Engine baseline owns them.
 3. Move the remaining project rows to the column order above (`review_note` before `reason`), write a reason for every row that has none, and pass the file with `--baseline`.
 4. Move project helper names and project scheduler identities that were constants in the old script into the configuration file, and move vendored directory exclusions into `exclude`.
-5. Run both audits. Fix or explain every new finding, because a recursive project scope may now include files an older non-recursive scan skipped.
+5. Run all three audits. Fix or explain every new finding, because a recursive project scope may now include files an older non-recursive scan skipped.
 
 ## Validation checklist
 
-- `sync-scope` and `exception-safety` both exit `0` locally and in CI with the project arguments.
+- `sync-scope`, `lock-annotations` and `exception-safety` all exit `0` locally and in CI with the project arguments.
 - Every exclusion, configuration rule and baseline row has a written reason, and none is stale.
 - The project exception-safety baseline contains project rows only; Engine rows come from the Engine checkout.
 - Each native change updates its baseline rows in the same commit, with re-derived levels and reasons.

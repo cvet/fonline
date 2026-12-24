@@ -100,7 +100,7 @@ void ItemHexView::Process()
         }
 
         int32_t proc {_moveWholeDist > 0.0f ? iround<int32_t>(dist / _moveWholeDist * 100.0f) : 100};
-        auto step_hex {_moveSteps[_moveSteps.size() * std::min(proc, 99) / 100]};
+        auto step_hex {_moveSteps[_moveSteps.size() * numeric_cast<size_t>(std::min(proc, 99)) / 100]};
 
         if (auto hex {GetHex()}; hex != step_hex) {
             const auto [x, y] {GeometryHelper::GetHexOffset(hex, step_hex)};

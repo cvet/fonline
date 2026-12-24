@@ -86,7 +86,7 @@ namespace DataBaseSerialization
                 arr.EmplaceBack(ValueFromJson(arr_entry, depth + 1));
             }
 
-            return std::move(arr);
+            return arr;
         }
         if (value.is_object()) {
             AnyData::Dict dict {};
@@ -95,7 +95,7 @@ namespace DataBaseSerialization
                 dict.Emplace(string(dict_key), ValueFromJson(dict_value, depth + 1));
             }
 
-            return std::move(dict);
+            return dict;
         }
 
         throw DataBaseException("Invalid database JSON value type");

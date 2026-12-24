@@ -52,6 +52,7 @@ def test_host_vocabulary_matches_the_tables() -> None:
         "android-packages",
         "windows-cross-packages",
         "msi-packages",
+        "newest-clang-packages",
         "all-packages",
         "toolset",
         "web",

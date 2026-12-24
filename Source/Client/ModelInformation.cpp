@@ -266,7 +266,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
                 // Skipping an unresolved entry would silently restore the whole-animation envelope this indexing
                 // exists to avoid, so a baker/rig divergence is reported like the model's own bounds report it
                 FO_VERIFY_AND_THROW(binding, "Model link animation bounds name an animation the runtime rig has no binding for", name, link.Data.ChildName, state_anim, action_anim);
-                FO_VERIFY_AND_THROW(binding->ClipIndex >= 0 && numeric_cast<size_t>(binding->ClipIndex) < link.Data.ClipBounds.size(), "Model link animation clip index is outside the bounds table", name, link.Data.ChildName, binding->ClipIndex, link.Data.ClipBounds.size());
+                FO_VERIFY_AND_THROW(numeric_cast<size_t>(binding->ClipIndex) < link.Data.ClipBounds.size(), "Model link animation clip index is outside the bounds table", name, link.Data.ChildName, binding->ClipIndex, link.Data.ClipBounds.size());
                 bool bounds_included {IncludeModelBounds(link.Data.ClipBounds[numeric_cast<size_t>(binding->ClipIndex)], clip_bounds)};
                 FO_VERIFY_AND_THROW(bounds_included, "Model link animation bounds are invalid", name, link.Data.ChildName, state_anim, action_anim);
             }

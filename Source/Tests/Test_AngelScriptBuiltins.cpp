@@ -2705,7 +2705,7 @@ namespace ScriptBuiltins
         if (derived.methodsCount <= 0) return -10;
         if (derived.getMethodDeclaration(0).isEmpty()) return -11;
         if (derived.getMethodDeclaration(0, true, true, true).isEmpty()) return -12;
-        if (!derived.getMethodDeclaration(1000).isEmpty()) return -13;
+        if (!derived.getMethodDeclaration(1000).isEmpty() || !derived.getMethodDeclaration(-1).isEmpty()) return -13;
 
         if (derived.propertiesCount != 3) return -14;
         if (derived.getPropertyDeclaration(0).isEmpty()) return -15;

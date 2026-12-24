@@ -24,8 +24,7 @@ namespace AngelScript
 FO_BEGIN_NAMESPACE
 
 #define FO_AS_VERIFY(expr) \
-    as_result = expr; \
-    if (as_result < 0) { \
+    if (int32_t as_result {expr}; as_result < 0) { \
         ThrowScriptCoreException(__FILE__, __LINE__, as_result); \
     }
 

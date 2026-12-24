@@ -132,7 +132,7 @@ auto UdpOrderedChannel::PrepareOutput(const_span<uint8_t> new_data, vector<vecto
 
         PendingPacket packet {};
         packet.Sequence = _nextOutgoingSequence;
-        packet.Payload.assign(new_data.begin() + consumed, new_data.begin() + consumed + chunk_size);
+        packet.Payload.assign(new_data.begin() + numeric_cast<ptrdiff_t>(consumed), new_data.begin() + numeric_cast<ptrdiff_t>(consumed) + numeric_cast<ptrdiff_t>(chunk_size));
         packet.LastSend = now;
         packet.SendCount = 1;
         EmitPendingPacket(packet, packets);

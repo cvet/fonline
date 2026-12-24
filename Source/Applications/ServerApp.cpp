@@ -30,8 +30,8 @@ constexpr int32_t TAB_BAR_HEIGHT_PX {32};
 
 struct ServerAppData
 {
-    list<pair<vector<string>, stack_trace::catched_data>> LogBuffer {};
     mutex LogBufferLocker {};
+    list<pair<vector<string>, stack_trace::catched_data>> LogBuffer FO_TSA_GUARDED_BY(LogBufferLocker) {};
     int32_t ExceptionCount {};
     isize32 ConfiguredClientSize {};
     refcount_nptr<ServerEngine> Server {};

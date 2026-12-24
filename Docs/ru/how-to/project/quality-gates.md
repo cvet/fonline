@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 ---
 
 # Поддержание здоровья игрового проекта: форматирование, анализ и проверки
-<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"f2895b147252513fb60ee3d6196c2fb44bf804976ef0a13d4d16e9b52982f592"} -->
+<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"140e28de0cc8d46126a1fc444dfa87d33af77aba7f8df6ce082491edce27d643"} -->
 Руководство разделяет то, что встраивающий игровой проект получает от движка без
 какой-либо работы, и то, что проект должен добавить сам. Оно описывает
 дисциплину, благодаря которой эти проверки остаются осмысленными: предупреждения
@@ -77,10 +77,10 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 | Форматирование контента | `buildtools.py format-content` для главной конфигурации и файлов прототипов с режимом проверки расхождений `--check` ([Форматирование файлов игрового контента](format-content.md)) | Его запуск; форматтеры только для проекта в обёртке |
 | Проверки компиляции Managed C# | Сгенерированный проект с `Nullable=enable`, `CheckForOverflowUnderflow`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild` | Уровни серьёзности в `.editorconfig`, ссылки на анализаторы и пакеты |
 | Managed-анализаторы | `FOnline.Analyzers.csproj` с диагностиками покрытия сущностей `FOSYNC` и [правилами контрактов движка](engine-contract-analyzers.md) `FOENTRY`, `FOVERIFY` и `FOSTATIC` | Подключение через `ManagedScript.Analyzers`; уровни серьёзности; правила проекта в анализаторе проекта |
-| Анализ потокобезопасности нативного кода | `-Werror=thread-safety` в каждой конфигурации Clang, применяется к коду движка и проекта | Аннотирование блокировок проекта; линия сборки на Clang |
-| Предупреждения нативного кода | MSVC `/W4` без `/WX` | `-Werror` или `/WX` для целей, принадлежащих проекту |
+| Анализ потокобезопасности нативного кода | `-Wthread-safety` как ошибка в каждой конфигурации Clang, применяется к коду движка и проекта, и аудит `lock-annotations`, который находит блокировки, невидимые для анализа | Аннотирование блокировок проекта; линия сборки на Clang |
+| Предупреждения нативного кода | Предупреждения как ошибки на каждом компиляторе для целей движка и для исходников проекта, добавленных через `AddEngineSources` (`EnableSourceWarnings` в `Build.cmake`) | Чистые исходники проекта; `AddSystemIncludeDirectories` для сторонних заголовков; те же флаги для целей, которые проект создаёт сам |
 | Компиляция скриптов | Цели `CompileAngelScript` и `CompileManagedScripts` | Запуск для каждой роли и сбой при предупреждениях |
-| Аудиты нативного кода и его безопасности | `native_source_audit.py` (выделение памяти, умные указатели, локальные переменные) и `native_safety_audit.py` (покрытие сущностей, безопасность исключений), каждый с baseline движка ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Области, конфигурация и baseline-файлы проекта; compile database и инструменты Clang 20 для аудитов на основе Clang; политика CI |
+| Аудиты нативного кода и его безопасности | `native_source_audit.py` (выделение памяти, умные указатели, локальные переменные) и `native_safety_audit.py` (покрытие сущностей, аннотации блокировок, безопасность исключений), каждый с baseline движка ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Области, конфигурация и baseline-файлы проекта; compile database и инструменты Clang 20 для аудитов на основе Clang; политика CI |
 | Проверки скриптовых привязок и гигиены AngelScript | `check_script_bindings.py` и `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Области, конфигурация, baseline-файлы; правила только для проекта в отдельном скрипте |
 | Проверки контента и документации | `check_text_packs.py` ([текстовые пакеты](content-and-diagnostics-tools.md)), `migration_guard.py` ([защита миграций](migration-guard.md)), `markdown_links.py` ([проверка документации](documentation-checks.md)) | Языки и письменности, манифест идентичностей, набор документов и исключения с причинами |
 | Проверки сгенерированного вывода | Соглашение `--check` в генераторах движка; `docs_metadata.py --check` | `--check` для каждого генератора проекта |
@@ -153,7 +153,9 @@ print(f'formatted {changed} file(s)')
 
 - Managed-скрипты: сгенерированный проект задаёт `TreatWarningsAsErrors=true`. Поэтому повышение правила анализатора с `suggestion` до `warning` превращает его в сбой сборки; вводите правила по одному шагу серьёзности. `ManagedScript.AnalysisLevel` и `ManagedScript.AnalysisMode` выбирают профиль анализа SDK; если задан любой из них, проект также включает `EnableNETAnalyzers`.
 - AngelScript: компилируйте каждую роль, до которой может дотянуться изменение (`SERVER`, `CLIENT`, `MAPPER`), через `CompileAngelScript`. Backend печатает диагностику в виде `<file>(<line>,<col>): warning : <text>`. В исходниках движка, просмотренных для этой страницы, нет переключателя, который превращает эти строки в ненулевой код завершения, поэтому проект, считающий их сбоями, проверяет вывод шага компиляции на этот шаблон.
-- Нативный код: движок собирается с MSVC `/W4` без `/WX` и считает предупреждение дефектом по политике, а не по флагу компилятора. Проект делает собственные цели строгими так, как это делает `Examples/NativeExtensionSample/CMakeLists.txt`:
+- Нативный код: каждое предупреждение цели движка является ошибкой на любом компиляторе, а исходники проекта, добавленные через `AddEngineSources`, компилируются внутри этих целей с теми же флагами. `BuildTools/cmake/stages/Init.cmake` перечисляет предупреждения каждого компилятора: `/W4 /WX` для MSVC; `-Wall -Wextra -Wconversion -Wshadow` и другие группы вместе с `-Werror` для GCC и Clang. Диагностику либо исправляют, либо не включают, поэтому в списках нет предупреждений, которым разрешено остаться. Сторонний код в эту проверку не входит: его цели не получают флагов, а его заголовки должны подключаться через `AddSystemIncludeDirectories`, потому что предупреждение внутри обычного каталога заголовков ломает сборку исходника, который их включает.
+
+Цель, которую проект создаёт сам, минуя `AddEngineSources`, задаёт собственные флаги так, как это делает `Examples/NativeExtensionSample/CMakeLists.txt`:
 
 ```cmake
 if(MSVC)
@@ -173,7 +175,7 @@ endif()
 | Покрытие сущностей (Managed) | `FOSYNC001`-`FOSYNC005`, `FOSYNC009`-`FOSYNC011`, `FOSYNC015` в `FOnline.Analyzers.csproj`; `FOSYNC006`, `FOSYNC007` и `FOSYNC012`-`FOSYNC014` выведены из употребления | Добавить ссылку на проект (ниже), задать уровни серьёзности в `.editorconfig`, понизить правила для тестовых исходников отдельной секцией `.editorconfig` по пути |
 | Контракты движка (Managed) | `FOENTRY001`-`FOENTRY003`, `FOVERIFY001`-`FOVERIFY003` и `FOSTATIC001` в том же проекте анализаторов ([анализаторы контрактов движка](engine-contract-analyzers.md)) | Уровни серьёзности, параметры `fonline_entry.*` для атрибутов проекта, приёмочный probe |
 | Покрытие сущностей (нативный код) | `native_safety_audit.py sync-scope` со встроенными правилами движка ([аудит безопасности нативного кода](native-safety-audits.md)) | `--scope` для нативных каталогов проекта, проверенные планировщики и фабрики проекта в конфигурации, baseline с причинами |
-| Потокобезопасность (нативный код) | Макросы `FO_TSA_*` и флаг Clang | Аннотации в блокировках проекта, перечень исключений |
+| Потокобезопасность (нативный код) | Макросы `FO_TSA_*`, флаги Clang и `native_safety_audit.py lock-annotations` ([аудит безопасности нативного кода](native-safety-audits.md)) | Аннотации в блокировках проекта, `--scope` для нативных каталогов проекта, перечень исключений |
 | Выделение памяти | Аудит `allocator` из `native_source_audit.py` ([аудит нативного кода](native-source-audits.md)) | Области, исключения для vendored-кода, baseline проекта |
 | Локальные переменные | Правила, маркеры `FO_REDUNDANT_CONST_SUPPRESS` и `FO_USE_AFTER_MOVE_SUPPRESS` и аудиты `local-variables` и `explicit-local-types` ([аудит нативного кода](native-source-audits.md)) | Compile database, собранная после генерации кода и урезанная до одной команды на единицу трансляции; `clang-query` и `clang-tidy` 20+ на хосте; `--require-tooling` в линии Clang |
 | Политика указателей | Правила, тесты обёрток и аудиты `smart-pointer` и `smart-pointer-ast` с точными строками baseline ([аудит нативного кода](native-source-audits.md)) | Baseline проекта с причиной в каждой строке; ABI-шаблоны и nullable-фабрики проекта в конфигурации |
@@ -182,6 +184,7 @@ endif()
 | Гигиена модулей AngelScript | `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Конфигурация, включаемые правила и пороги вроде `file-size`, правила только для проекта в отдельном скрипте |
 | Даты временной совместимости | `temporary_compat.py <dirs>` | Передача каталогов проекта |
 | Санитайзеры | Конфигурации `San_Address`, `San_Memory`, `San_Undefined`, `San_Thread` | Presets и линия на Linux; сценарии `validate.sh unit-tests-san-*` запускают собственный проект валидации движка |
+| Fuzzing | `FO_FUZZING` собирает приложение libFuzzer для парсеров движка, которые читают внешние данные, а `RunFuzzing` запускает его ([тестирование](../../contributing/testing/#fuzzing)) | Для парсеров движка — ничего; для парсера в коде проекта — собственный harness |
 
 Подключите Managed-анализатор через главную конфигурацию (путь относительно корня проекта, как в [руководстве по конфигурации проекта](../build/project-configuration.md)):
 
@@ -221,7 +224,7 @@ Baseline фиксирует известные нарушения; файл ис
 3. Analyze: статические проверки, не требующие запекания, в таком порядке:
    1. `check_native_source_layout.py` и `temporary_compat.py` на каталогах проекта;
    2. `native_source_audit.py allocator` и `smart-pointer` ([аудит нативного кода](native-source-audits.md));
-   3. `native_safety_audit.py sync-scope` и `exception-safety` ([аудит безопасности нативного кода](native-safety-audits.md));
+   3. `native_safety_audit.py sync-scope`, `lock-annotations` и `exception-safety` ([аудит безопасности нативного кода](native-safety-audits.md));
    4. `check_script_bindings.py` и `check_angelscript_hygiene.py` ([проверки скриптов](script-and-binding-checks.md));
    5. `check_text_packs.py` ([текстовые пакеты](content-and-diagnostics-tools.md#проверка-текстовых-пакетов-до-бейкинга)) и `migration_guard.py --check` ([защита миграций](migration-guard.md));
    6. `markdown_links.py` по Markdown проекта ([проверка документации](documentation-checks.md));

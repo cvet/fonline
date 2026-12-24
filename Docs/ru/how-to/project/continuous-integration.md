@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/continuous-integration.html
 ---
 
 # Настройка непрерывной интеграции для игрового проекта
-<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"390a6d359ec619ce7a53e697b1eed58b7dd0b645df894520b23a52cf50884888"} -->
+<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"aaf8e6a4b0f8690e9947f537d7a9ce95796ecc54a7ef4dd61549bf773a0e1641"} -->
 Руководство показывает, как встраивающий игровой проект строит непрерывную
 интеграцию вокруг движка: какие линии запускать, как извлекать submodule
 движка, как готовить runner командами, принадлежащими движку, как упорядочивать
@@ -259,7 +259,7 @@ classify changes
 | Стадия | Форма команды | Шлюз |
 |---|---|---|
 | Расхождение форматирования | `python Engine/BuildTools/buildtools.py format-content --check` ([Форматирование файлов игрового контента](format-content.md)) | Падает на неотформатированной главной конфигурации, файле прототипов или, с `--fos`, скрипте |
-| Аудиты нативного кода | `python Engine/BuildTools/native_source_audit.py <audit> --config <file>` и `python Engine/BuildTools/native_safety_audit.py sync-scope` / `exception-safety` с `--scope`, `--config` и `--baseline` ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Текстовым аудитам нужен только Python; аудиты на основе Clang выполняются после configure и генерации кода в одной линии Clang 20 с `--require-tooling` |
+| Аудиты нативного кода | `python Engine/BuildTools/native_source_audit.py <audit> --config <file>` и `python Engine/BuildTools/native_safety_audit.py sync-scope` / `lock-annotations` / `exception-safety` с `--scope`, `--config` и, кроме `lock-annotations`, `--baseline` ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Текстовым аудитам нужен только Python; аудиты на основе Clang выполняются после configure и генерации кода в одной линии Clang 20 с `--require-tooling` |
 | Проверки скриптов | `python Engine/BuildTools/check_script_bindings.py` и `check_angelscript_hygiene.py` с корнем, областями и baseline-файлами проекта ([проверки скриптов](script-and-binding-checks.md)) | Падает на сырых указателях на скриптовой границе, расхождении nullability обработчиков, находках гигиены модулей и устаревших строках baseline |
 | Проверки контента | `python Engine/BuildTools/check_text_packs.py <roots> --config <fomain>` ([текстовые пакеты](content-and-diagnostics-tools.md#проверка-текстовых-пакетов-до-бейкинга)) и `python Engine/BuildTools/migration_guard.py --config <file> --check` ([защита миграций](migration-guard.md)) | До запекания; никогда не запускайте `--update-manifest` в CI |
 | Ссылки документации | `python Engine/BuildTools/markdown_links.py --root . --exclude Engine` или обёртка проекта ([проверка документации](documentation-checks.md)) | Выполняется и для изменений только документации |

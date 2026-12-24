@@ -96,7 +96,7 @@ auto Location::GetMapByIndex(int32_t index) noexcept -> nptr<Map>
         return nullptr;
     }
 
-    return _locMaps[index];
+    return _locMaps[numeric_cast<size_t>(index)];
 }
 
 auto Location::GetMapByPid(hstring map_pid) noexcept -> nptr<Map>

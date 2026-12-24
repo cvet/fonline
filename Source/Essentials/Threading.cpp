@@ -22,6 +22,21 @@ struct threading_data
 };
 FO_GLOBAL_DATA(threading_data, threading_state);
 
+#if FO_LOCK_ORDER_CHECK
+struct held_locks_state
+{
+    static constexpr size_t CAPACITY {64};
+
+    array<nptr<lock_order_tracker>, CAPACITY> locks {};
+    size_t count {};
+    bool recording {};
+};
+static thread_local held_locks_state held_locks {};
+
+// Guards the edges of every tracker. It stays a plain mutex, below the ones it watches
+static std::mutex lock_order_locker {};
+#endif
+
 struct pool_task
 {
     string name {};
@@ -30,20 +45,21 @@ struct pool_task
 
 struct thread_pool
 {
-    std::mutex locker {};
-    std::condition_variable work_signal {};
-    deque<pool_task> pending {};
-    vector<std::thread> workers {};
-    size_t idle_count {};
-    size_t max_workers {};
-    string name_prefix {};
-    bool initialized {};
-    bool stopping {};
+    mutex locker {};
+    std::condition_variable_any work_signal {};
+    deque<pool_task> pending FO_TSA_GUARDED_BY(locker) {};
+    vector<std::thread> workers FO_TSA_GUARDED_BY(locker) {};
+    size_t idle_count FO_TSA_GUARDED_BY(locker) {};
+    size_t max_workers FO_TSA_GUARDED_BY(locker) {};
+    string name_prefix FO_TSA_GUARDED_BY(locker) {};
+    bool initialized FO_TSA_GUARDED_BY(locker) {};
+    bool stopping FO_TSA_GUARDED_BY(locker) {};
 };
 
 static void worker_loop(thread_pool* pool) noexcept;
 static void internal_shutdown(thread_pool& pool) noexcept;
-static void spawn_pool_worker(thread_pool& pool, const string& worker_name);
+static void ensure_initialized_locked(thread_pool& pool, size_t max_workers, string_view name_prefix) FO_TSA_REQUIRES(pool.locker);
+static void spawn_pool_worker(thread_pool& pool, const string& worker_name) FO_TSA_REQUIRES(pool.locker);
 static void park_until(std::chrono::steady_clock::time_point deadline) noexcept;
 
 // The OS wait overshoots its deadline by a few hundred microseconds, so the tail of a sleep is spun out
@@ -68,7 +84,109 @@ struct global_pools
 
 FO_GLOBAL_DATA(global_pools, pools);
 
-// Caller must hold `pool.locker`
+#if FO_LOCK_ORDER_CHECK
+lock_order_tracker::~lock_order_tracker()
+{
+    std::scoped_lock locker {lock_order_locker};
+
+    for (order_edge& edge : _later) {
+        std::erase(edge.later->_earlier, ptr<lock_order_tracker> {this});
+    }
+    for (ptr<lock_order_tracker> earlier : _earlier) {
+        std::erase_if(earlier->_later, [this](const order_edge& edge) { return edge.later == this; });
+    }
+}
+
+auto lock_order_tracker::is_held() const noexcept -> bool
+{
+    span<const nptr<lock_order_tracker>> held {held_locks.locks.data(), held_locks.count};
+    return std::ranges::any_of(held, [this](const nptr<lock_order_tracker>& tracker) { return tracker == this; });
+}
+
+auto lock_order_tracker::record_order() noexcept -> optional<stack_trace::data>
+{
+    // Collecting a stack for a new edge may itself lock, and those locks say nothing about the code being watched
+    if (held_locks.count == 0 || held_locks.recording) {
+        return std::nullopt;
+    }
+
+    held_locks.recording = true;
+    auto stop_recording {scope_exit([]() noexcept { held_locks.recording = false; })};
+
+    std::scoped_lock locker {lock_order_locker};
+
+    for (size_t i {0}; i < held_locks.count; i++) {
+        ptr<lock_order_tracker> held {held_locks.locks[i]};
+
+        if (std::ranges::any_of(held->_later, [this](const order_edge& edge) { return edge.later == this; })) {
+            continue;
+        }
+        if (auto opposite {find_path_to(held)}) {
+            return opposite->origin;
+        }
+
+        held->_later.emplace_back(order_edge {.later = this, .origin = stack_trace::get()});
+        _earlier.emplace_back(held);
+    }
+
+    return std::nullopt;
+}
+
+auto lock_order_tracker::find_path_to(ptr<const lock_order_tracker> target) const -> nptr<const order_edge>
+{
+    vector<pair<ptr<const lock_order_tracker>, nptr<const order_edge>>> pending {{this, nullptr}};
+    unordered_set<ptr<const lock_order_tracker>> visited {};
+
+    while (!pending.empty()) {
+        auto [tracker, first_edge] {pending.back()};
+        pending.pop_back();
+
+        if (tracker == target) {
+            return first_edge;
+        }
+        if (!visited.emplace(tracker).second) {
+            continue;
+        }
+
+        for (const order_edge& edge : tracker->_later) {
+            pending.emplace_back(edge.later, first_edge ? first_edge : make_nptr(&edge));
+        }
+    }
+
+    return nullptr;
+}
+
+void lock_order_tracker::before_lock() noexcept
+{
+    FO_STRONG_ASSERT(!is_held(), "Mutex is locked again by the thread that holds it");
+
+    optional<stack_trace::data> opposite {record_order()};
+    FO_STRONG_ASSERT(!opposite.has_value(), "Mutexes are locked in the opposite order to an earlier acquisition", stack_trace::format(*opposite));
+}
+
+void lock_order_tracker::after_lock() noexcept
+{
+    FO_STRONG_ASSERT(held_locks.count < held_locks_state::CAPACITY, "Thread holds too many mutexes", held_locks.count);
+
+    held_locks.locks[held_locks.count] = this;
+    held_locks.count++;
+}
+
+void lock_order_tracker::before_unlock() noexcept
+{
+    // Guards usually nest, so the search starts from the latest lock
+    for (size_t i {held_locks.count}; i > 0; i--) {
+        if (held_locks.locks[i - 1] == this) {
+            std::copy(held_locks.locks.begin() + i, held_locks.locks.begin() + held_locks.count, held_locks.locks.begin() + i - 1);
+            held_locks.count--;
+            return;
+        }
+    }
+
+    FO_STRONG_ASSERT(false, "Mutex is unlocked by a thread that does not hold it");
+}
+#endif
+
 static void ensure_initialized_locked(thread_pool& pool, size_t max_workers, string_view name_prefix)
 {
     if (pool.initialized) {
@@ -89,7 +207,7 @@ static auto submit_impl(thread_pool& pool, string_view task_name, function<void(
     }
 
     {
-        std::lock_guard locker {pool.locker};
+        scoped_lock locker {pool.locker};
 
         if (pool.stopping) {
             throw GenericException("threading pool called after shutdown");
@@ -126,7 +244,7 @@ static auto submit_impl(thread_pool& pool, string_view task_name, function<void(
     return true;
 }
 
-// Caller must hold `pool.locker`. Deliberately not noexcept: OS thread exhaustion is a recoverable
+// Deliberately not noexcept: OS thread exhaustion is a recoverable
 // std::system_error, so `submit_impl` rolls back instead of terminating
 static void spawn_pool_worker(thread_pool& pool, const string& worker_name)
 {
@@ -155,10 +273,10 @@ static void worker_loop(thread_pool* pool) noexcept
         pool_task task {};
 
         {
-            std::unique_lock locker {pool->locker};
+            unique_lock locker {pool->locker};
 
             ++pool->idle_count;
-            pool->work_signal.wait(locker, [pool] { return pool->stopping || !pool->pending.empty(); });
+            pool->work_signal.wait(locker, [pool]() FO_TSA_REQUIRES(pool->locker) { return pool->stopping || !pool->pending.empty(); });
             --pool->idle_count;
 
             if (pool->pending.empty()) {
@@ -198,7 +316,7 @@ static void internal_shutdown(thread_pool& pool) noexcept
     vector<std::thread> workers_to_join {};
 
     {
-        std::lock_guard locker {pool.locker};
+        scoped_lock locker {pool.locker};
 
         if (pool.stopping) {
             return;
@@ -237,7 +355,7 @@ static void submit_run_thread(string_view task_name, function<void()> task)
     thread_pool& pool {pools->run_pool};
 
     {
-        std::lock_guard locker {pool.locker};
+        scoped_lock locker {pool.locker};
         // Unbounded — every submit either reuses an idle worker or spawns a new one
         ensure_initialized_locked(pool, std::numeric_limits<size_t>::max(), "run_pool");
     }
@@ -364,7 +482,7 @@ auto try_submit_async(string_view task_name, function<void()> task) -> bool
     thread_pool& pool {pools->async_pool};
 
     {
-        std::lock_guard locker {pool.locker};
+        scoped_lock locker {pool.locker};
         // Capped at hardware concurrency — many short async tasks shouldn't be allowed to
         // grow the thread count past what the host can actually run in parallel
         ensure_initialized_locked(pool, hardware_concurrency_or_one(), "async_pool");
@@ -380,7 +498,7 @@ void submit_async(string_view task_name, function<void()> task)
     thread_pool& pool {pools->async_pool};
 
     {
-        std::lock_guard locker {pool.locker};
+        scoped_lock locker {pool.locker};
         ensure_initialized_locked(pool, hardware_concurrency_or_one(), "async_pool");
     }
 

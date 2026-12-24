@@ -69,10 +69,10 @@ The Engine owns mechanisms and its own CI. It does not own a game's formatter la
 | Content formatting | `buildtools.py format-content` for the main config and prototype files, with a `--check` drift mode ([Format Game Content Files](format-content.md)) | Running it; project-only formatters in a wrapper |
 | Managed C# compile checks | Generated project with `Nullable=enable`, `CheckForOverflowUnderflow`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild` | `.editorconfig` severities, analyzer references and packages |
 | Managed analyzers | `FOnline.Analyzers.csproj` with the `FOSYNC` entity-cover diagnostics and the `FOENTRY`, `FOVERIFY` and `FOSTATIC` [engine-contract rules](engine-contract-analyzers.md) | Referencing it through `ManagedScript.Analyzers`; severities; project rules in a project analyzer |
-| Native thread-safety analysis | `-Werror=thread-safety` on every Clang configuration, applied to first-party and project code | Annotating project locks; a Clang build lane |
-| Native warnings | MSVC `/W4` without `/WX` | `-Werror` or `/WX` on project-owned targets |
+| Native thread-safety analysis | `-Wthread-safety` as an error on every Clang configuration, applied to first-party and project code, and the `lock-annotations` audit, which finds locks the analysis cannot see | Annotating project locks; a Clang build lane |
+| Native warnings | Warnings as errors on every compiler for Engine targets and for the project sources added through `AddEngineSources` (`EnableSourceWarnings` in `Build.cmake`) | Clean project sources; `AddSystemIncludeDirectories` for vendored headers; the same flags on targets that the project creates itself |
 | Script compile | `CompileAngelScript` and `CompileManagedScripts` targets | Running them for every role and failing on warnings |
-| Native source and safety audits | `native_source_audit.py` (allocation, smart pointers, local variables) and `native_safety_audit.py` (entity cover, exception safety), each with an Engine baseline ([native source audits](native-source-audits.md), [native safety audits](native-safety-audits.md)) | Project scopes, configuration and baselines; a compile database and Clang 20 tools for the clang-based audits; CI policy |
+| Native source and safety audits | `native_source_audit.py` (allocation, smart pointers, local variables) and `native_safety_audit.py` (entity cover, lock annotations, exception safety), each with an Engine baseline ([native source audits](native-source-audits.md), [native safety audits](native-safety-audits.md)) | Project scopes, configuration and baselines; a compile database and Clang 20 tools for the clang-based audits; CI policy |
 | Script binding and AngelScript hygiene checks | `check_script_bindings.py` and `check_angelscript_hygiene.py` with a count-ratchet baseline ([script checks](script-and-binding-checks.md)) | Scopes, configuration, baselines; project-only rules in a separate script |
 | Content and documentation checks | `check_text_packs.py` ([text packs](content-and-diagnostics-tools.md)), `migration_guard.py` ([migration guard](migration-guard.md)), `markdown_links.py` ([documentation checks](documentation-checks.md)) | Languages and scripts, the identity manifest, the document scope and exclusions with reasons |
 | Generated-output checks | `--check` convention in Engine generators; `docs_metadata.py --check` | `--check` for every project generator |
@@ -145,7 +145,9 @@ Whether a project also formats C# with clang-format through `buildtools.format_f
 
 - Managed scripts: the generated project sets `TreatWarningsAsErrors=true`. Promoting an analyzer rule from `suggestion` to `warning` therefore makes it a build failure; roll rules out one severity step at a time. `ManagedScript.AnalysisLevel` and `ManagedScript.AnalysisMode` select the SDK analysis profile; when either is set the project also enables `EnableNETAnalyzers`.
 - AngelScript: compile every role the change can reach (`SERVER`, `CLIENT`, `MAPPER`) through `CompileAngelScript`. The backend prints diagnostics as `<file>(<line>,<col>): warning : <text>`. The Engine sources inspected for this page contain no switch that converts these lines into a failing exit status, so a project that treats them as failures checks the output of the compile step for that pattern.
-- Native: the Engine builds at MSVC `/W4` without `/WX` and treats a warning as a defect by policy, not by compiler flag. A project makes its own targets strict the way `Examples/NativeExtensionSample/CMakeLists.txt` does:
+- Native: every warning of an Engine target is an error on every compiler, and project sources added through `AddEngineSources` compile inside those targets under the same flags. `BuildTools/cmake/stages/Init.cmake` lists the warnings of each compiler: `/W4 /WX` for MSVC; `-Wall -Wextra -Wconversion -Wshadow` and further groups with `-Werror` for GCC and Clang. A diagnostic is either fixed or not enabled, so the lists hold no warning that is allowed to stay. Vendored code is outside the gate: its targets do not receive the flags, and its headers must arrive through `AddSystemIncludeDirectories`, because a warning inside an ordinary include directory fails the build of the source that includes it.
+
+A target that the project creates itself, outside `AddEngineSources`, sets its own flags the way `Examples/NativeExtensionSample/CMakeLists.txt` does:
 
 ```cmake
 if(MSVC)
@@ -165,7 +167,7 @@ Apply such flags to project-owned libraries, not to bundled third-party targets.
 | Entity cover (Managed) | `FOSYNC001`-`FOSYNC005`, `FOSYNC009`-`FOSYNC011`, `FOSYNC015` in `FOnline.Analyzers.csproj`; `FOSYNC006`, `FOSYNC007` and `FOSYNC012`-`FOSYNC014` are retired | Add the project reference (below), set severities in `.editorconfig`, lower rules for test sources by a per-path `.editorconfig` section |
 | Engine contracts (Managed) | `FOENTRY001`-`FOENTRY003`, `FOVERIFY001`-`FOVERIFY003` and `FOSTATIC001` in the same analyzer project ([engine-contract analyzers](engine-contract-analyzers.md)) | Severities, `fonline_entry.*` options for project attributes, an acceptance probe |
 | Entity cover (native) | `native_safety_audit.py sync-scope` with the Engine rules built in ([native safety audits](native-safety-audits.md)) | `--scope` for the project native directories, reviewed project schedulers and factories in the configuration, a baseline with reasons |
-| Thread safety (native) | `FO_TSA_*` macros and the Clang flag | Annotations in project locks, an inventory of exemptions |
+| Thread safety (native) | `FO_TSA_*` macros, the Clang flags and `native_safety_audit.py lock-annotations` ([native safety audits](native-safety-audits.md)) | Annotations in project locks, `--scope` for the project native directories, an inventory of exemptions |
 | Allocation | The `allocator` audit of `native_source_audit.py` ([native source audits](native-source-audits.md)) | Scopes, vendored-code exclusions, a project baseline |
 | Local variables | Rules, the `FO_REDUNDANT_CONST_SUPPRESS` and `FO_USE_AFTER_MOVE_SUPPRESS` markers, and the `local-variables` and `explicit-local-types` audits ([native source audits](native-source-audits.md)) | A compile database built after code generation and pruned to one command per translation unit; `clang-query` and `clang-tidy` 20+ on the host; `--require-tooling` in the Clang lane |
 | Pointer policy | Rules, wrapper tests, and the `smart-pointer` and `smart-pointer-ast` audits with exact baseline rows ([native source audits](native-source-audits.md)) | A project baseline with a reason per row; project ABI patterns and nullable factories in the configuration |
@@ -174,6 +176,7 @@ Apply such flags to project-owned libraries, not to bundled third-party targets.
 | AngelScript module hygiene | `check_angelscript_hygiene.py` with a count-ratchet baseline ([script checks](script-and-binding-checks.md)) | Configuration, opt-in rules and thresholds such as `file-size`, project-only rules in a separate script |
 | Temporary compatibility dates | `temporary_compat.py <dirs>` | Passing project directories |
 | Sanitizers | `San_Address`, `San_Memory`, `San_Undefined`, `San_Thread` configurations | Presets and a Linux lane; the `validate.sh unit-tests-san-*` scenarios run the Engine's own validation project |
+| Fuzzing | `FO_FUZZING` builds the libFuzzer application for the Engine parsers of external data, and `RunFuzzing` runs it ([testing](../../contributing/testing/#fuzzing)) | Nothing for Engine parsers; a harness of its own for a parser in project code |
 
 Wire the Managed analyzer through the main configuration (path relative to the project root, as in the [project configuration guide](../build/project-configuration.md)):
 
@@ -213,7 +216,7 @@ Run checks in the order in which each one produces what the next consumes:
 3. Analyze: static checks that do not need a bake, in this order:
    1. `check_native_source_layout.py` and `temporary_compat.py` on the project directories;
    2. `native_source_audit.py allocator` and `smart-pointer` ([native source audits](native-source-audits.md));
-   3. `native_safety_audit.py sync-scope` and `exception-safety` ([native safety audits](native-safety-audits.md));
+   3. `native_safety_audit.py sync-scope`, `lock-annotations` and `exception-safety` ([native safety audits](native-safety-audits.md));
    4. `check_script_bindings.py` and `check_angelscript_hygiene.py` ([script checks](script-and-binding-checks.md));
    5. `check_text_packs.py` ([text packs](content-and-diagnostics-tools.md#lint-text-packs-before-baking)) and `migration_guard.py --check` ([migration guard](migration-guard.md));
    6. `markdown_links.py` over the project's Markdown ([documentation checks](documentation-checks.md));

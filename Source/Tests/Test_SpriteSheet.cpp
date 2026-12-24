@@ -472,7 +472,7 @@ TEST_CASE("SpriteSheetUntimedSequencesKeepManualFrameSelection", "[sprite]")
     SpriteSheet sheet {&fixture.GetSprites(), 3, timespan::zero, 1};
 
     for (int32_t frame {0}; frame < 3; frame++) {
-        sheet.SetFrame(frame, source->GetSprite(frame)->MakeCopy(), source->GetSpriteOffset(frame), source->GetSpriteMotion()[frame]);
+        sheet.SetFrame(frame, source->GetSprite(frame)->MakeCopy(), source->GetSpriteOffset(frame), source->GetSpriteMotion()[numeric_cast<size_t>(frame)]);
     }
 
     CHECK(sheet.GetDuration() == timespan::zero);

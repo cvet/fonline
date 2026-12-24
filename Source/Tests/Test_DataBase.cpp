@@ -878,7 +878,7 @@ TEST_CASE("DataBaseGetDocumentAppliesSameRecordChangesUnderLoad")
 
     for (size_t worker_index {0}; worker_index < worker_count; worker_index++) {
         for (int64_t update_index {0}; update_index < updates_per_worker; update_index++) {
-            expected_values.emplace(numeric_cast<int64_t>(100 + worker_index * 10 + update_index));
+            expected_values.emplace(numeric_cast<int64_t>(100 + worker_index * 10 + numeric_cast<size_t>(update_index)));
         }
     }
 
@@ -904,7 +904,7 @@ TEST_CASE("DataBaseGetDocumentAppliesSameRecordChangesUnderLoad")
     for (size_t worker_index {0}; worker_index < worker_count; worker_index++) {
         workers.emplace_back([&, worker_index] {
             for (int64_t update_index {0}; update_index < updates_per_worker; update_index++) {
-                int64_t value {numeric_cast<int64_t>(100 + worker_index * 10 + update_index)};
+                int64_t value {numeric_cast<int64_t>(100 + worker_index * 10 + numeric_cast<size_t>(update_index))};
                 db.Update(collection, record_id, "value", value);
             }
         });
@@ -1068,7 +1068,7 @@ TEST_CASE("DataBaseGetDocumentIgnoresOtherRecordChangesUnderLoad")
                 ident_t other_id {ident_t {numeric_cast<int64_t>(2000 + worker_index * 100 + record_index)}};
 
                 for (int64_t update_index {0}; update_index < 5; update_index++) {
-                    db.Update(collection, other_id, "value", numeric_cast<int64_t>(1000 + worker_index * 100 + record_index * 10 + update_index));
+                    db.Update(collection, other_id, "value", numeric_cast<int64_t>(1000 + worker_index * 100 + record_index * 10 + numeric_cast<size_t>(update_index)));
                 }
             }
         });

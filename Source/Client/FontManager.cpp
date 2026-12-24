@@ -74,11 +74,11 @@ void FontManager::StoreFont(int32_t index, FontData&& font_data)
     _formatCache.clear();
 
     if (index >= numeric_cast<int32_t>(_allFonts.size())) {
-        _allFonts.resize(index + 1);
+        _allFonts.resize(numeric_cast<size_t>(index + 1));
     }
 
     // A TrueType sheet is built in memory and uploaded already finished
-    _allFonts[index].emplace(std::move(font_data));
+    _allFonts[numeric_cast<size_t>(index)].emplace(std::move(font_data));
     _formatCache.clear();
 }
 
@@ -88,7 +88,7 @@ void FontManager::BindDefaultFont(bool skip_if_loaded)
 
     int32_t index {static_cast<int32_t>(FontType::Default)};
 
-    if (skip_if_loaded && index < numeric_cast<int32_t>(_allFonts.size()) && _allFonts[index]) {
+    if (skip_if_loaded && index < numeric_cast<int32_t>(_allFonts.size()) && _allFonts[numeric_cast<size_t>(index)]) {
         return;
     }
 
@@ -259,7 +259,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
                 }
             }
 
-            dots[numeric_cast<int32_t>(buf.size())] = d;
+            dots[buf.size()] = d;
         }
 
         pos = tag_end;
@@ -322,35 +322,35 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
             if (is_enum_set(flags, FontFlag::TruncateLine)) {
                 int32_t j {i};
 
-                while (j < numeric_cast<int32_t>(str.size()) && str[j] != '\n') {
+                while (j < numeric_cast<int32_t>(str.size()) && str[numeric_cast<size_t>(j)] != '\n') {
                     j++;
                 }
 
                 int32_t erased {j - i};
                 str.erase(numeric_cast<size_t>(i), numeric_cast<size_t>(erased));
-                letter = i < numeric_cast<int32_t>(str.size()) ? numeric_cast<uint8_t>(str[i]) : 0;
+                letter = i < numeric_cast<int32_t>(str.size()) ? numeric_cast<uint8_t>(str[numeric_cast<size_t>(i)]) : 0;
                 i_advance = 1;
 
                 if (mode == FormatMode::Draw) {
                     int32_t text_color_end {numeric_cast<int32_t>(fi.TextColor.size()) - erased};
 
                     for (int32_t k {i}; k < text_color_end; k++) {
-                        fi.TextColor[k] = fi.TextColor[k + erased];
+                        fi.TextColor[numeric_cast<size_t>(k)] = fi.TextColor[numeric_cast<size_t>(k + erased)];
                     }
                 }
             }
-            else if (str[i] != '\n' && curx != r.x) {
+            else if (str[numeric_cast<size_t>(i)] != '\n' && curx != r.x) {
                 int32_t j {i};
 
                 for (; j >= 0; j--) {
-                    if (str[j] == ' ' || str[j] == '\t') {
-                        str[j] = '\n';
+                    if (str[numeric_cast<size_t>(j)] == ' ' || str[numeric_cast<size_t>(j)] == '\t') {
+                        str[numeric_cast<size_t>(j)] = '\n';
                         i = j;
                         letter = '\n';
                         i_advance = 1;
                         break;
                     }
-                    if (str[j] == '\n') {
+                    if (str[numeric_cast<size_t>(j)] == '\n') {
                         j = -1;
                         break;
                     }
@@ -363,19 +363,19 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
 
                     if (mode == FormatMode::Draw) {
                         for (int32_t k {numeric_cast<int32_t>(fi.TextColor.size()) - 1}; k > i; k--) {
-                            fi.TextColor[k] = fi.TextColor[k - 1];
+                            fi.TextColor[numeric_cast<size_t>(k)] = fi.TextColor[numeric_cast<size_t>(k - 1)];
                         }
                     }
                 }
 
                 if (is_enum_set(flags, FontFlag::Justify) && skip_line == 0) {
-                    fi.LineSpaceWidth[fi.LinesAll - 1] = 1;
+                    fi.LineSpaceWidth[numeric_cast<size_t>(fi.LinesAll - 1)] = 1;
 
                     // Erase next first spaces
                     int32_t ii {i + i_advance};
                     j = ii;
 
-                    while (j < numeric_cast<int32_t>(str.size()) && str[j] == ' ') {
+                    while (j < numeric_cast<int32_t>(str.size()) && str[numeric_cast<size_t>(j)] == ' ') {
                         j++;
                     }
 
@@ -387,7 +387,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
                             int32_t text_color_end {numeric_cast<int32_t>(fi.TextColor.size()) - erased};
 
                             for (int32_t k {ii}; k < text_color_end; k++) {
-                                fi.TextColor[k] = fi.TextColor[k + erased];
+                                fi.TextColor[numeric_cast<size_t>(k)] = fi.TextColor[numeric_cast<size_t>(k + erased)];
                             }
                         }
                     }
@@ -454,7 +454,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
         int32_t cut_pos {numeric_cast<int32_t>(str.size())};
 
         for (int32_t i {cut_pos - 2}; i >= 0; i--) {
-            if (str[i] == '\n') {
+            if (str[numeric_cast<size_t>(i)] == '\n') {
                 cut_pos = i;
                 fi.LinesAll--;
 
@@ -490,7 +490,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
         int32_t str_size {numeric_cast<int32_t>(str.size())};
 
         for (; j < str_size; ++j) {
-            if (str[j] == '\n') {
+            if (str[numeric_cast<size_t>(j)] == '\n') {
                 line_cur++;
 
                 if (line_cur >= fi.LinesAll - fi.LinesInRect) {
@@ -498,16 +498,16 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
                 }
             }
 
-            if (fi.TextColor[j] != ucolor::clear) {
-                last_color = fi.TextColor[j];
+            if (fi.TextColor[numeric_cast<size_t>(j)] != ucolor::clear) {
+                last_color = fi.TextColor[numeric_cast<size_t>(j)];
             }
         }
 
         if (!is_enum_set(flags, FontFlag::NoColorize)) {
             color_offset += j + 1;
 
-            if (last_color != ucolor::clear && fi.TextColor[j + 1] == ucolor::clear) {
-                fi.TextColor[j + 1] = last_color;
+            if (last_color != ucolor::clear && fi.TextColor[numeric_cast<size_t>(j + 1)] == ucolor::clear) {
+                fi.TextColor[numeric_cast<size_t>(j + 1)] = last_color;
             }
         }
 
@@ -520,7 +520,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
     cury = r.y;
 
     for (int32_t i {0}; i < fi.LinesAll; i++) {
-        fi.LineWidth[i] = curx;
+        fi.LineWidth[numeric_cast<size_t>(i)] = curx;
     }
 
     bool can_count {false};
@@ -530,15 +530,15 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
 
     for (int32_t i {0}, i_advance {1};; i += i_advance) {
         if (i >= numeric_cast<int32_t>(str.size())) {
-            fi.LineWidth[curstr] = curx;
+            fi.LineWidth[numeric_cast<size_t>(curstr)] = curx;
             cury += font->LineHeight + font->YAdvance;
             curx = r.x;
 
-            if (fi.LineSpaceWidth[curstr] == 1 && spaces > 0 && !infinity_w) {
-                fi.LineSpaceWidth[curstr] = font->SpaceWidth + ((r.x + r.width) - fi.LineWidth[curstr]) / spaces;
+            if (fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] == 1 && spaces > 0 && !infinity_w) {
+                fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] = font->SpaceWidth + ((r.x + r.width) - fi.LineWidth[numeric_cast<size_t>(curstr)]) / spaces;
             }
             else {
-                fi.LineSpaceWidth[curstr] = font->SpaceWidth;
+                fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] = font->SpaceWidth;
             }
 
             break;
@@ -567,16 +567,16 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
             break;
         case 0:
         case '\n':
-            fi.LineWidth[curstr] = curx;
+            fi.LineWidth[numeric_cast<size_t>(curstr)] = curx;
             cury += font->LineHeight + font->YAdvance;
             curx = r.x;
 
             // Align
-            if (fi.LineSpaceWidth[curstr] == 1 && spaces > 0 && !infinity_w) {
-                fi.LineSpaceWidth[curstr] = font->SpaceWidth + ((r.x + r.width) - fi.LineWidth[curstr]) / spaces;
+            if (fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] == 1 && spaces > 0 && !infinity_w) {
+                fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] = font->SpaceWidth + ((r.x + r.width) - fi.LineWidth[numeric_cast<size_t>(curstr)]) / spaces;
             }
             else {
-                fi.LineSpaceWidth[curstr] = font->SpaceWidth;
+                fi.LineSpaceWidth[numeric_cast<size_t>(curstr)] = font->SpaceWidth;
             }
 
             curstr++;
@@ -754,12 +754,12 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
 
     if (!is_enum_set(flags, FontFlag::NoColorize)) {
         for (int32_t i {color_offset}; i >= 0; i--) {
-            if (fi->TextColor[i] != ucolor::clear) {
-                if (fi->TextColor[i].comp.a != 0) {
-                    color = fi->TextColor[i]; // With alpha
+            if (fi->TextColor[numeric_cast<size_t>(i)] != ucolor::clear) {
+                if (fi->TextColor[numeric_cast<size_t>(i)].comp.a != 0) {
+                    color = fi->TextColor[numeric_cast<size_t>(i)]; // With alpha
                 }
                 else {
-                    color = ucolor {fi->TextColor[i], color.comp.a};
+                    color = ucolor {fi->TextColor[numeric_cast<size_t>(i)], color.comp.a};
                 }
 
                 color = _sprMngr->ApplyColorBrightness(color);
@@ -784,7 +784,7 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
 
     for (int32_t i {0}; i < numeric_cast<int32_t>(format_str.size()); i += i_advance) {
         if (!is_enum_set(flags, FontFlag::NoColorize)) {
-            auto new_color {fi->TextColor[i + color_offset]};
+            auto new_color {fi->TextColor[numeric_cast<size_t>(i + color_offset)]};
 
             if (new_color != ucolor::clear) {
                 if (new_color.comp.a != 0) {
@@ -805,7 +805,7 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
 
         switch (letter) {
         case ' ':
-            curx += variable_space ? fi->LineSpaceWidth[curstr] : font->SpaceWidth;
+            curx += variable_space ? fi->LineSpaceWidth[numeric_cast<size_t>(curstr)] : font->SpaceWidth;
             prev_letter = nullptr;
             continue;
         case '\t':
@@ -820,10 +820,10 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
             variable_space = false;
 
             if (is_enum_set(flags, FontFlag::CenterX)) {
-                curx += (rect.width - fi->LineWidth[curstr]) / 2;
+                curx += (rect.width - fi->LineWidth[numeric_cast<size_t>(curstr)]) / 2;
             }
             else if (is_enum_set(flags, FontFlag::AlignRight)) {
-                curx += rect.width - fi->LineWidth[curstr];
+                curx += rect.width - fi->LineWidth[numeric_cast<size_t>(curstr)];
             }
 
             continue;

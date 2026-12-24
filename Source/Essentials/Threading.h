@@ -40,12 +40,67 @@
 #define FO_TSA_RETURN_CAPABILITY(x) FO_TSA_ATTR(lock_returned(x))
 #define FO_TSA_NO_ANALYSIS FO_TSA_ATTR(no_thread_safety_analysis)
 
+// Clang 20 does not know re-entrant capabilities: it sees an ordinary one and reports a nested lock inside one function
+#if defined(__clang__)
+#if __has_attribute(reentrant_capability)
+#define FO_TSA_REENTRANT_CAPABILITY FO_TSA_ATTR(reentrant_capability)
+#endif
+#endif
+#ifndef FO_TSA_REENTRANT_CAPABILITY
+#define FO_TSA_REENTRANT_CAPABILITY
+#endif
+
 FO_BEGIN_NAMESPACE
 
 // std-compatible primitives annotated for Clang Thread Safety Analysis; the platform STL types are not capabilities
 // Method names mirror std, and fo::unique_lock works with condition_variable_any
 
-class FO_TSA_CAPABILITY("mutex") mutex
+// Base of the mutexes below. Debug and sanitizer builds remember in which order the threads nest their locks and stop on
+// the first lock that closes a cycle, so a possible deadlock shows without the threads ever meeting in it
+class lock_order_tracker
+{
+public:
+#if FO_LOCK_ORDER_CHECK
+    lock_order_tracker() = default;
+    ~lock_order_tracker();
+#else
+    constexpr lock_order_tracker() = default;
+    ~lock_order_tracker() = default;
+#endif
+    lock_order_tracker(const lock_order_tracker&) = delete;
+    lock_order_tracker(lock_order_tracker&&) noexcept = delete;
+    auto operator=(const lock_order_tracker&) -> lock_order_tracker& = delete;
+    auto operator=(lock_order_tracker&&) noexcept -> lock_order_tracker& = delete;
+
+#if FO_LOCK_ORDER_CHECK
+    [[nodiscard]] auto is_held() const noexcept -> bool;
+
+    // Records that this lock follows every lock the thread holds. Returns where the opposite order was first taken
+    [[nodiscard]] auto record_order() noexcept -> optional<stack_trace::data>;
+
+    void before_lock() noexcept;
+    void after_lock() noexcept;
+    void before_unlock() noexcept;
+
+private:
+    struct order_edge
+    {
+        ptr<lock_order_tracker> later;
+        stack_trace::data origin;
+    };
+
+    [[nodiscard]] auto find_path_to(ptr<const lock_order_tracker> target) const -> nptr<const order_edge>;
+
+    vector<order_edge> _later {};
+    vector<ptr<lock_order_tracker>> _earlier {};
+#else
+    void before_lock() noexcept { }
+    void after_lock() noexcept { }
+    void before_unlock() noexcept { }
+#endif
+};
+
+class FO_TSA_CAPABILITY("mutex") mutex : private lock_order_tracker
 {
 public:
     mutex() = default;
@@ -55,15 +110,67 @@ public:
     auto operator=(mutex&&) noexcept -> mutex& = delete;
     ~mutex() = default;
 
-    void lock() FO_TSA_ACQUIRE() { _impl.lock(); }
-    void unlock() FO_TSA_RELEASE() { _impl.unlock(); }
-    bool try_lock() FO_TSA_TRY_ACQUIRE(true) { return _impl.try_lock(); }
+    void lock() FO_TSA_ACQUIRE()
+    {
+        before_lock();
+        _impl.lock();
+        after_lock();
+    }
+
+    void unlock() FO_TSA_RELEASE()
+    {
+        before_unlock();
+        _impl.unlock();
+    }
+
+    bool try_lock() FO_TSA_TRY_ACQUIRE(true)
+    {
+        if (!_impl.try_lock()) {
+            return false;
+        }
+
+        after_lock();
+        return true;
+    }
 
 private:
     std::mutex _impl {};
 };
 
-class FO_TSA_CAPABILITY("shared_mutex") shared_mutex
+// For state whose locked code calls back into code that locks it again; prefer a plain mutex with *Locked helpers
+class FO_TSA_CAPABILITY("recursive_mutex") FO_TSA_REENTRANT_CAPABILITY recursive_mutex : private lock_order_tracker
+{
+public:
+    recursive_mutex() = default;
+    recursive_mutex(const recursive_mutex&) = delete;
+    recursive_mutex(recursive_mutex&&) noexcept = delete;
+    auto operator=(const recursive_mutex&) -> recursive_mutex& = delete;
+    auto operator=(recursive_mutex&&) noexcept -> recursive_mutex& = delete;
+    ~recursive_mutex() = default;
+
+    void lock() FO_TSA_ACQUIRE()
+    {
+#if FO_LOCK_ORDER_CHECK
+        if (!is_held()) {
+            before_lock();
+        }
+#endif
+
+        _impl.lock();
+        after_lock();
+    }
+
+    void unlock() FO_TSA_RELEASE()
+    {
+        before_unlock();
+        _impl.unlock();
+    }
+
+private:
+    std::recursive_mutex _impl {};
+};
+
+class FO_TSA_CAPABILITY("shared_mutex") shared_mutex : private lock_order_tracker
 {
 public:
     shared_mutex() = default;
@@ -73,12 +180,51 @@ public:
     auto operator=(shared_mutex&&) noexcept -> shared_mutex& = delete;
     ~shared_mutex() = default;
 
-    void lock() FO_TSA_ACQUIRE() { _impl.lock(); }
-    void unlock() FO_TSA_RELEASE() { _impl.unlock(); }
-    bool try_lock() FO_TSA_TRY_ACQUIRE(true) { return _impl.try_lock(); }
-    void lock_shared() FO_TSA_ACQUIRE_SHARED() { _impl.lock_shared(); }
-    void unlock_shared() FO_TSA_RELEASE_SHARED() { _impl.unlock_shared(); }
-    bool try_lock_shared() FO_TSA_TRY_ACQUIRE_SHARED(true) { return _impl.try_lock_shared(); }
+    void lock() FO_TSA_ACQUIRE()
+    {
+        before_lock();
+        _impl.lock();
+        after_lock();
+    }
+
+    void unlock() FO_TSA_RELEASE()
+    {
+        before_unlock();
+        _impl.unlock();
+    }
+
+    bool try_lock() FO_TSA_TRY_ACQUIRE(true)
+    {
+        if (!_impl.try_lock()) {
+            return false;
+        }
+
+        after_lock();
+        return true;
+    }
+
+    void lock_shared() FO_TSA_ACQUIRE_SHARED()
+    {
+        before_lock();
+        _impl.lock_shared();
+        after_lock();
+    }
+
+    void unlock_shared() FO_TSA_RELEASE_SHARED()
+    {
+        before_unlock();
+        _impl.unlock_shared();
+    }
+
+    bool try_lock_shared() FO_TSA_TRY_ACQUIRE_SHARED(true)
+    {
+        if (!_impl.try_lock_shared()) {
+            return false;
+        }
+
+        after_lock();
+        return true;
+    }
 
 private:
     std::shared_mutex _impl {};
@@ -86,7 +232,7 @@ private:
 
 // Exclusive lock for the short critical sections that noexcept accessors run: it owns no OS resource, so unlike
 // `mutex` it has no acquisition failure to report
-class FO_TSA_CAPABILITY("atomic_mutex") atomic_mutex
+class FO_TSA_CAPABILITY("atomic_mutex") atomic_mutex : private lock_order_tracker
 {
 public:
     atomic_mutex() = default;
@@ -98,20 +244,24 @@ public:
 
     void lock() noexcept FO_TSA_ACQUIRE()
     {
+        before_lock();
+
         uint32_t free_state {STATE_FREE};
 
-        if (_state.compare_exchange_strong(free_state, STATE_HELD, std::memory_order_acquire, std::memory_order_relaxed)) {
-            return;
+        if (!_state.compare_exchange_strong(free_state, STATE_HELD, std::memory_order_acquire, std::memory_order_relaxed)) {
+            // Every sleeper publishes STATE_CONTENDED before parking, so an unlock reading it back knows a wake is owed
+            while (_state.exchange(STATE_CONTENDED, std::memory_order_acquire) != STATE_FREE) {
+                _state.wait(STATE_CONTENDED, std::memory_order_relaxed);
+            }
         }
 
-        // Every sleeper publishes STATE_CONTENDED before parking, so an unlock reading it back knows a wake is owed
-        while (_state.exchange(STATE_CONTENDED, std::memory_order_acquire) != STATE_FREE) {
-            _state.wait(STATE_CONTENDED, std::memory_order_relaxed);
-        }
+        after_lock();
     }
 
     void unlock() noexcept FO_TSA_RELEASE()
     {
+        before_unlock();
+
         if (_state.exchange(STATE_FREE, std::memory_order_release) == STATE_CONTENDED) {
             _state.notify_one();
         }
@@ -125,7 +275,7 @@ private:
     std::atomic<uint32_t> _state {};
 };
 
-// Exclusive RAII guard for mutex or shared_mutex (drop-in for std::scoped_lock / std::lock_guard)
+// Exclusive RAII guard for any of the mutexes above (drop-in for std::scoped_lock / std::lock_guard)
 template<typename T>
 class FO_TSA_SCOPED_CAPABILITY scoped_lock
 {

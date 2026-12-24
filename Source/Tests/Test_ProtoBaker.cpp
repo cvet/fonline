@@ -76,7 +76,6 @@ TEST_CASE("ProtoBaker")
     }};
 #endif
 
-    auto server_only_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-server"); }};
     auto client_mapper_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-client") || path.ends_with(".fopro-bin-mapper"); }};
 
     SECTION("IgnoresNonProtoSourceFiles")
@@ -579,6 +578,7 @@ $Parent = SharedBase
     }
 
 #if FO_ANGELSCRIPT_SCRIPTING
+    auto server_only_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-server"); }};
     static constexpr string_view ProtoFile {R"([ProtoItem]
 $Name = TestItem
 StaticScript = TestItemCallbacks::OnStatic

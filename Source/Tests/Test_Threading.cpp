@@ -30,6 +30,62 @@ namespace
     }
 }
 
+// A nested lock in a function of its own: Clang 20 reports one that it sees next to the outer lock
+static void LockAgain(recursive_mutex& locker)
+{
+    scoped_lock lock {locker};
+}
+
+// One counter behind each mutex type; the reader-writer pair also shows a write that a reader could see half done
+struct ContendedState
+{
+    mutex PlainLocker {};
+    int32_t PlainCount FO_TSA_GUARDED_BY(PlainLocker) {};
+    recursive_mutex RecursiveLocker {};
+    int32_t RecursiveCount FO_TSA_GUARDED_BY(RecursiveLocker) {};
+    atomic_mutex AtomicLocker {};
+    int32_t AtomicCount FO_TSA_GUARDED_BY(AtomicLocker) {};
+    shared_mutex SharedLocker {};
+    int32_t SharedCount FO_TSA_GUARDED_BY(SharedLocker) {};
+    int32_t SharedMirror FO_TSA_GUARDED_BY(SharedLocker) {};
+};
+
+static void AdvanceContendedState(ContendedState& state)
+{
+    {
+        scoped_lock lock {state.PlainLocker};
+        state.PlainCount++;
+    }
+    {
+        scoped_lock lock {state.RecursiveLocker};
+        state.RecursiveCount++;
+    }
+    {
+        scoped_lock lock {state.AtomicLocker};
+        state.AtomicCount++;
+    }
+    {
+        scoped_lock lock {state.SharedLocker};
+        state.SharedCount++;
+        state.SharedMirror++;
+    }
+}
+
+static auto IsContendedStateWhole(ContendedState& state) -> bool
+{
+    shared_lock lock {state.SharedLocker};
+    return state.SharedCount == state.SharedMirror;
+}
+
+static auto GetContendedCounts(ContendedState& state) -> array<int32_t, 4>
+{
+    scoped_lock plain_lock {state.PlainLocker};
+    scoped_lock recursive_lock {state.RecursiveLocker};
+    scoped_lock atomic_lock {state.AtomicLocker};
+    scoped_lock shared_state_lock {state.SharedLocker};
+    return {state.PlainCount, state.RecursiveCount, state.AtomicCount, state.SharedCount};
+}
+
 TEST_CASE("Threading")
 {
     SECTION("PreciseSleepDoesNotRoundUpToTheTimerTick")
@@ -72,6 +128,195 @@ TEST_CASE("Threading")
 
         CHECK(std::chrono::steady_clock::now() - started < std::chrono::milliseconds {5});
     }
+
+    SECTION("RecursiveMutexExcludesOtherThreadsUntilTheLastUnlock")
+    {
+        recursive_mutex locker {};
+        std::atomic<int32_t> stage {};
+        int32_t observed_stage {};
+
+        thread waiter {};
+
+        {
+            scoped_lock lock {locker};
+
+            waiter = run_thread("Waiter", [&locker, &stage, &observed_stage] {
+                scoped_lock waiter_lock {locker};
+                observed_stage = stage;
+            });
+
+            LockAgain(locker);
+            std::this_thread::sleep_for(std::chrono::milliseconds {5});
+            stage = 1;
+        }
+
+        waiter.join();
+
+        CHECK(observed_stage == 1);
+    }
+
+    SECTION("MutexesKeepGuardedStateConsistentUnderContention")
+    {
+        constexpr int32_t thread_count {8};
+        constexpr int32_t iteration_count {2000};
+
+        ContendedState state {};
+        std::atomic<int32_t> torn_reads {};
+        vector<thread> threads {};
+
+        for (int32_t i {0}; i < thread_count; i++) {
+            threads.emplace_back(run_thread(strex("Contender{}", i), [&state, &torn_reads, i] {
+                for (int32_t step {0}; step < iteration_count; step++) {
+                    AdvanceContendedState(state);
+
+                    if ((step + i) % 4 == 0 && !IsContendedStateWhole(state)) {
+                        torn_reads++;
+                    }
+                }
+            }));
+        }
+
+        for (auto& contender : threads) {
+            contender.join();
+        }
+
+        CHECK(torn_reads == 0);
+        CHECK(GetContendedCounts(state) == array<int32_t, 4> {thread_count * iteration_count, thread_count * iteration_count, thread_count * iteration_count, thread_count * iteration_count});
+    }
+
+    SECTION("PoolCompletesTasksSubmittedFromManyThreads")
+    {
+        constexpr int32_t producer_count {8};
+        constexpr int32_t task_count {250};
+
+        std::atomic<int32_t> executed {};
+        std::atomic<int32_t> wrong_results {};
+        std::atomic<int32_t> caught_exceptions {};
+        vector<thread> producers {};
+
+        for (int32_t i {0}; i < producer_count; i++) {
+            producers.emplace_back(run_thread(strex("Producer{}", i), [&executed, &wrong_results, &caught_exceptions, i] {
+                vector<std::future<int32_t>> results {};
+
+                for (int32_t task {0}; task < task_count; task++) {
+                    // Alternates between queueing and the inline fallback of a saturated pool
+                    async_launch_mode mode {task % 2 == 0 ? launch_async_only : launch_async_and_deferred};
+
+                    results.emplace_back(run_async(mode, "StressTask", [&executed, task, i]() -> int32_t {
+                        executed++;
+
+                        if (task % 50 == 49) {
+                            throw GenericException("Stress task failure");
+                        }
+
+                        return i * task_count + task;
+                    }));
+                }
+
+                for (int32_t task {0}; task < task_count; task++) {
+                    try {
+                        if (results[numeric_cast<size_t>(task)].get() != i * task_count + task) {
+                            wrong_results++;
+                        }
+                    }
+                    catch (const GenericException&) {
+                        caught_exceptions++;
+                    }
+                }
+            }));
+        }
+
+        for (auto& producer : producers) {
+            producer.join();
+        }
+
+        CHECK(executed == producer_count * task_count);
+        CHECK(wrong_results == 0);
+        CHECK(caught_exceptions == producer_count * task_count / 50);
+    }
+
+#if FO_LOCK_ORDER_CHECK
+    SECTION("LockOrderTrackerReportsTheOppositeOrder")
+    {
+        lock_order_tracker first {};
+        lock_order_tracker second {};
+
+        first.after_lock();
+        CHECK(first.is_held());
+        CHECK_FALSE(second.is_held());
+        CHECK_FALSE(second.record_order().has_value());
+        first.before_unlock();
+        CHECK_FALSE(first.is_held());
+
+        second.after_lock();
+        CHECK(first.record_order().has_value());
+        second.before_unlock();
+    }
+
+    SECTION("LockOrderTrackerFollowsChains")
+    {
+        lock_order_tracker first {};
+        lock_order_tracker second {};
+        lock_order_tracker third {};
+
+        first.after_lock();
+        CHECK_FALSE(second.record_order().has_value());
+        first.before_unlock();
+
+        second.after_lock();
+        CHECK_FALSE(third.record_order().has_value());
+        second.before_unlock();
+
+        third.after_lock();
+        CHECK(first.record_order().has_value());
+        third.before_unlock();
+    }
+
+    SECTION("LockOrderTrackerSeparatesThreads")
+    {
+        lock_order_tracker first {};
+        lock_order_tracker second {};
+        bool held_in_other_thread {true};
+        bool opposite_in_other_thread {true};
+
+        first.after_lock();
+
+        thread observer {run_thread("Observer", [&first, &second, &held_in_other_thread, &opposite_in_other_thread] {
+            held_in_other_thread = first.is_held();
+            second.after_lock();
+            opposite_in_other_thread = first.record_order().has_value();
+            second.before_unlock();
+        })};
+        observer.join();
+
+        CHECK_FALSE(held_in_other_thread);
+        CHECK_FALSE(opposite_in_other_thread);
+        CHECK(second.record_order().has_value());
+        first.before_unlock();
+    }
+
+    SECTION("LockOrderTrackerForgetsDestroyedLocks")
+    {
+        lock_order_tracker first {};
+        lock_order_tracker last {};
+
+        {
+            lock_order_tracker middle {};
+
+            first.after_lock();
+            CHECK_FALSE(middle.record_order().has_value());
+            first.before_unlock();
+
+            middle.after_lock();
+            CHECK_FALSE(last.record_order().has_value());
+            middle.before_unlock();
+        }
+
+        last.after_lock();
+        CHECK_FALSE(first.record_order().has_value());
+        last.before_unlock();
+    }
+#endif
 }
 
 FO_END_NAMESPACE

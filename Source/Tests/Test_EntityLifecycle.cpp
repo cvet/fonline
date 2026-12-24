@@ -1849,7 +1849,7 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
         {"pre", "in", "init", "load"},
         {"pre", "in", "init", "load"},
     };
-    CHECK(order == expected_orders[scenario]);
+    CHECK(order == expected_orders[numeric_cast<size_t>(scenario)]);
 }
 
 TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][persistence]")

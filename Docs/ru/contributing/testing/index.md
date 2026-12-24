@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"b6cf8687bf1991ab86340fb2280f6e06c33e86d9d073262a029013dd7c80242f"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"52e90ae4ee782b691a863f0769745bc8ceafb735245b8272275251e69c36804b"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -24,12 +24,14 @@ permalink: /Docs/ru/contributing/testing/
 ## Проверенные исходные пути
 
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Tests/README.md` и все текущие `Source/Tests/Test_*.cpp`
 - `BuildTools/cmake/stages/EngineSources.cmake`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/stages/Init.cmake`
 - `BuildTools/cmake/RunTestExecutable.cmake`
 - `BuildTools/codecoverage.py`
+- `BuildTools/run_fuzzing.py`
 - `BuildTools/validate.sh` и `BuildTools/validate.cmd`
 
 ## Модель test runner
@@ -301,8 +303,8 @@ cases не превращаются в ошибки MSBuild. При ненуле
 captured output перед остановкой, поэтому CI log называет failing test/assertion даже
 после удаления runner workspace и file log; при успехе он печатает строку сводки
 и путь к log. Положительная переменная окружения `FO_TEST_SHARD_COUNT` делит
-прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`), каждый в
-отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
+прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`) с одним общим
+seed перемешивания (`--rng-seed`), каждый в отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
 Каждый шард обязан пройти и напечатать сводку, поэтому runtime, чья память только
 растёт за время жизни процесса, начинает каждый шард заново, и ни один тест не
 выпадает.
@@ -326,6 +328,13 @@ platform resolution, передачу configure, проверки generator cach
 Обычная job `unit-tests` в CI остаётся независимой от CMake Unity-сборки. Отдельная job `unity` в `validate.yml` задаёт `FO_UNITY_BUILD=ON` и `FO_UNITY_BUILD_BATCH_SIZE=32`, запускает `BuildTools/tests/test_unity_build.py`, а затем повторяет тот же validator `unit-tests` с пакетами first-party исходников. Она выполняется при `all` и доступна вручную через `job: unity`; bundled third-party targets не объединяются.
 
 Job `wide-coords` повторяет validator `unit-tests` с `FO_MAP_WIDE_COORDS=ON`, чтобы нативный код, AngelScript и тесты собирались и проходили и с 32-битными координатами карты. Она выполняется при `all` и доступна вручную через `job: wide-coords`. Тесты, зависящие от ширины координат, ветвятся по `mcoord_t`, а не предполагают 16-битные значения.
+
+Job `newest-clang` собирает все приложения и юнит-тесты в `Release` самым новым выпуском Clang, который публикует `apt.llvm.org`, и запускает тесты. Поставляемые бинарники Linux по-прежнему собирает Clang остальных job; эта job заранее показывает, какие диагностики и какое поведение принесёт следующее обновление компилятора, и среди job для Linux только она знает `-Wthread-safety-pointer` и [анализ времени жизни](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). Оба компилятора выбирают `CLANG_MAJOR` и `NEWEST_CLANG_MAJOR` в `BuildTools/buildtools.py`. Она выполняется при `all` и доступна вручную через `job: newest-clang`. Чтобы повторить её на хосте с Ubuntu, установите компилятор и запустите validator:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+Engine/BuildTools/validate.sh linux-newest-clang
+```
 
 Job `examples` запускает исполняемые примеры целиком, а не только проверяет их статически. На `ubuntu-24.04` и `windows-2025` она связывает каждый пример с рабочей копией, как описано в README примера, и запускает `Examples/MinimalMultiplayer/validate.py` и `Examples/MechanicsSandbox/validate.py`: конфигурацию по preset хоста, сборку сервера, клиента и baker, принудительное запекание и smoke-сценарии примера через gameplay test runner. Варианты для Linux устанавливают Ninja для preset `linux` и собирают в два параллельных задания, как и остальные сборки Linux на GitHub-hosted runner. Упавший вариант выгружает отчёты smoke (`Workspace/*smoke*`, `Build/*/*smoke*`) как артефакт. Она выполняется при `all` и доступна вручную через `job: examples`.
 
@@ -385,6 +394,66 @@ Linux libbacktrace хранит прочитанные debug data в собст�
 AngelScript preprocessor translator, SPARK converters и owning metadata
 containers освобождаются при shutdown. Новые утечки исправляются в источнике,
 а не скрываются.
+
+### Проверки, которые есть только в тестовых сборках
+
+`BuildTools/cmake/stages/Init.cmake` и `EnableSourceSanitizers` в
+`BuildTools/cmake/helpers/Build.cmake` добавляют проверки времени выполнения в
+конфигурации, на которых запускают тесты. В production-конфигурациях их нет.
+
+| Проверка | Конфигурации | Что она останавливает |
+|---|---|---|
+| Предусловия стандартной библиотеки: `_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE_EXTENSIVE`, `_MSVC_STL_HARDENING` | `Debug*`, все `San_*`, `FO_CODE_COVERAGE` | Индекс за концом `vector`, `span` или `string_view`, `front()` или `back()` пустого контейнера, обращение к пустому `optional` |
+| Порядок блокировок, `FO_LOCK_ORDER_CHECK` | `Debug*`, все `San_*`, кроме `San_Thread` | Два mutex, взятые в разном порядке, и повторная блокировка одного mutex, даже если потоки не столкнулись ([анализ потокобезопасности](../coding-contracts/thread-safety-analysis.md)) |
+| UBSan `float-divide-by-zero` и `local-bounds` | `San_Undefined`, `San_Address_Undefined`, только исходники движка и проекта | Деление числа с плавающей точкой на ноль и выход за границы массива, размер которого известен компилятору |
+
+Макросы стандартных библиотек не меняют ABI, поэтому приложение с проверками может
+загружать библиотеку, собранную без них.
+
+## Fuzzing
+
+`Source/Applications/FuzzingApp.cpp` подаёт мутированные данные в парсеры, которые
+читают данные извне процесса: от клиента, от сервера, из файла. Приложение
+создаётся опцией `FO_FUZZING`. Ей нужен Clang на хосте, отличном от Windows, потому
+что приложение линкуется с libFuzzer.
+
+| Цель | Куда попадают данные |
+|---|---|
+| `NetBuffer` | Разбор кадров сообщений и типизированное чтение в `NetInBuffer` |
+| `UdpPacket` | Парсер пакетов UDP |
+| `SecureChannel` | Handshake и зашифрованные кадры защищённого канала |
+| `ConfigFile` | Парсер файлов конфигурации |
+| `AnyData` | Текстовая форма значений свойств |
+
+Цель принимает данные или отвергает их исключением движка. Любое другое исключение,
+сообщение санитайзера или зависание является находкой. Обычный запуск использует
+`San_Address_Undefined`:
+
+```bash
+Engine/BuildTools/validate.sh fuzzing
+```
+
+Команда собирает цель `RunFuzzing`, которая вызывает `BuildTools/run_fuzzing.py`.
+Скрипт запускает все цели параллельно, по 60 секунд каждую, и хранит свои файлы в
+`Fuzzing/` каталога сборки: в `Corpus/<target>/` лежат данные, открывшие новые пути
+кода, в `Artifacts/` — данные, сломавшие цель, с именем цели в начале имени файла, а
+в `<target>.log` — вывод. Job `fuzzing` в `validate.yml` восстанавливает corpus
+предыдущего запуска из кэша, поэтому покрытие растёт от запуска к запуску, и
+выгружает артефакты неудачного запуска.
+
+Чтобы воспроизвести находку, передайте сохранённые данные приложению, которое сборка
+кладёт в каталог вывода тестов:
+
+```bash
+<dev-name>_Fuzzing --target=NetBuffer <artifact>
+```
+
+После исправления добавьте эти данные в unit-тест парсера. Corpus — это кэш, и
+регрессионный тест он не заменяет.
+
+Чтобы добавить цель, напишите в `FuzzingApp.cpp` функцию, принимающую
+`const_span<uint8_t>`, и внесите её в таблицу целей там же; `run_fuzzing.py` читает
+список из приложения.
 
 ## Code coverage
 

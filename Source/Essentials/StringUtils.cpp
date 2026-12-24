@@ -732,7 +732,19 @@ static auto convert_to_number(string_view sv, T& value) noexcept -> bool
             // Try read as float
             if (base == 10) {
                 if (float64_t fvalue {}; convert_to_number(sv, fvalue)) {
-                    value = static_cast<T>(std::clamp(fvalue, static_cast<float64_t>(std::numeric_limits<T>::min()), static_cast<float64_t>(std::numeric_limits<T>::max())));
+                    // The maximum of a 64-bit type rounds up in float64, so the first value past the range bounds the cast
+                    constexpr float64_t lowest_value {static_cast<float64_t>(std::numeric_limits<T>::min())};
+                    constexpr float64_t past_highest_value {-lowest_value};
+
+                    if (fvalue <= lowest_value) {
+                        value = std::numeric_limits<T>::min();
+                    }
+                    else if (fvalue >= past_highest_value) {
+                        value = std::numeric_limits<T>::max();
+                    }
+                    else {
+                        value = static_cast<T>(fvalue);
+                    }
 
                     return true;
                 }
@@ -1099,7 +1111,7 @@ auto strex::parse_wide_char(ptr<const wchar_t> str) noexcept -> strex&
                 int32_t written_size {::WideCharToMultiByte(CP_UTF8, 0, str.get(), len, buf.get(), output_size, nullptr, nullptr)};
 
                 if (written_size > 0) {
-                    _s += string(buf.get(), written_size);
+                    _s += string(buf.get(), static_cast<size_t>(written_size));
                 }
             }
 
@@ -1212,7 +1224,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
     }
 
     if (c < 0xe0) {
-        return make_result(((bytes[0] & 0x1f) << 6) + (bytes[1] & 0x3f), 2);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x1f) << 6) + (bytes[1] & 0x3f)), 2);
     }
 
     if (length < 3) {
@@ -1228,7 +1240,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
             return make_error();
         }
 
-        return make_result(((bytes[0] & 0x0f) << 12) + ((bytes[1] & 0x3f) << 6) + (bytes[2] & 0x3f), 3);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x0f) << 12) + ((bytes[1] & 0x3f) << 6) + (bytes[2] & 0x3f)), 3);
     }
 
     if (c < 0xf0) {
@@ -1236,7 +1248,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
             return make_error();
         }
 
-        return make_result(((bytes[0] & 0x0f) << 12) + ((bytes[1] & 0x3f) << 6) + (bytes[2] & 0x3f), 3);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x0f) << 12) + ((bytes[1] & 0x3f) << 6) + (bytes[2] & 0x3f)), 3);
     }
 
     if (length < 4) {
@@ -1252,7 +1264,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
             return make_error();
         }
 
-        return make_result(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f), 4);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f)), 4);
     }
 
     if (c < 0xf4) {
@@ -1260,7 +1272,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
             return make_error();
         }
 
-        return make_result(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f), 4);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f)), 4);
     }
 
     if (c == 0xf4) {
@@ -1272,7 +1284,7 @@ auto utf8::decode(ptr<const char> str, size_t& length) noexcept -> uint32_t
             return make_error();
         }
 
-        return make_result(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f), 4);
+        return make_result(static_cast<uint32_t>(((bytes[0] & 0x07) << 18) + ((bytes[1] & 0x3f) << 12) + ((bytes[2] & 0x3f) << 6) + (bytes[3] & 0x3f)), 4);
     }
 
     return make_error();

@@ -12140,12 +12140,14 @@
         "Docs/generated/source-inventory.json",
         ".github/workflows/validate.yml",
         "Source/Applications/TestingApp.cpp",
+        "Source/Applications/FuzzingApp.cpp",
         "Source/Tests/README.md",
         "BuildTools/cmake/stages/EngineSources.cmake",
         "BuildTools/cmake/stages/Applications.cmake",
         "BuildTools/cmake/stages/Init.cmake",
         "BuildTools/cmake/RunTestExecutable.cmake",
         "BuildTools/codecoverage.py",
+        "BuildTools/run_fuzzing.py",
         "BuildTools/validate.cmd"
       ]
     },
@@ -15017,7 +15019,7 @@
     },
     "Docs/en/how-to/project/native-safety-audits.md": {
       "id": "project-native-safety-audits",
-      "title": "Audit Entity Cover and Exception Safety in a Game Project",
+      "title": "Audit Entity Cover, Locks and Exception Safety in a Game Project",
       "audiences": [
         "game-developer",
         "engine-contributor",
@@ -15038,11 +15040,13 @@
         "BuildTools/native_safety_audit.py",
         "BuildTools/native_safety_audit/scope.py",
         "BuildTools/native_safety_audit/sync_scope.py",
+        "BuildTools/native_safety_audit/lock_annotations.py",
         "BuildTools/native_safety_audit/exception_safety.py",
         "BuildTools/native_safety_audit/cpp_parser.py",
         "BuildTools/audit_baselines/sync-scope.tsv",
         "BuildTools/audit_baselines/exception-safety.tsv",
         "BuildTools/tests/test_native_safety_audit_sync_scope.py",
+        "BuildTools/tests/test_native_safety_audit_lock_annotations.py",
         "BuildTools/tests/test_native_safety_audit_exception_safety.py",
         "BuildTools/HelperCliInterface.json",
         "Source/Server/EntitySync.cpp",

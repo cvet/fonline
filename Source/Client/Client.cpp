@@ -292,10 +292,10 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     auto prop {registrar->GetPropertyByIndex(CritterView::DrawFlatten_RegIndex)};
     FO_VERIFY_AND_THROW(prop, "Missing property by index");
 
-    prop->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> prop) FO_DEFERRED {
+    prop->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
         FO_VERIFY_AND_THROW(entity, "Property owner entity is null");
 
-        OnSetCritterDrawFlatten(entity, prop);
+        OnSetCritterDrawFlatten(entity, changed_prop);
     });
 
     // The mapper body registers its tools while its modules initialize and starts the host when it is running
@@ -2262,9 +2262,9 @@ void ClientEngine::Net_OnRemoteCall()
     hstring remote_call_name {_conn.InBuf->Read<hstring>(Hashes)};
     int32_t data_size {_conn.InBuf->Read<int32_t>()};
 
-    _remoteCallData.resize(data_size);
+    _remoteCallData.resize(numeric_cast<size_t>(data_size));
 
-    _conn.InBuf->Pop(_remoteCallData.data(), data_size);
+    _conn.InBuf->Pop(_remoteCallData.data(), numeric_cast<size_t>(data_size));
 
     HandleInboundRemoteCall(remote_call_name, nullptr, _remoteCallData);
 }
@@ -3526,9 +3526,6 @@ void ClientEngine::CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex)
 {
     // The caller preserves chosen arrivals and locally predicted indirect plans before StopMoving clears
     // their origin. Playback of another entity's server plan never reaches this path
-    nptr<CritterHexView> chosen {GetMapChosen()};
-    nptr<CritterHexView> reporting_cr {cr};
-
     if (!IsConnected()) {
         return;
     }

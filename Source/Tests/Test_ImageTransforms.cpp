@@ -130,8 +130,8 @@ TEST_CASE("FofrmGeometry")
         const auto& shot {result.Main.Frames[0]};
         CHECK(shot.Size == isize32 {4, 5});
         CHECK(shot.Data[3] == 0);
-        CHECK(shot.Data[(1 * shot.Size.width + 1) * 4 + 3] == 255);
-        CHECK(shot.Data[(3 * shot.Size.width + 2) * 4 + 3] == 255);
+        CHECK(shot.Data[numeric_cast<size_t>((1 * shot.Size.width + 1) * 4 + 3)] == 255);
+        CHECK(shot.Data[numeric_cast<size_t>((3 * shot.Size.width + 2) * 4 + 3)] == 255);
         CHECK(shot.Offset == ipos32 {5, 4});
         CHECK(result.Main.OffsX == 10);
         CHECK(result.Main.OffsY == 20);
