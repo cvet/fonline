@@ -129,7 +129,7 @@ auto AudioManager::ProcessSound(ptr<Sound> sound, uint8_t silence, span<uint8_t>
                     break;
                 }
 
-                auto now {nanotime::now()};
+                nanotime now {nanotime::now()};
                 if (!sound->NextPlayTime) {
                     sound->NextPlayTime = now + sound->RepeatTime;
                 }

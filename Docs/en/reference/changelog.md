@@ -38,6 +38,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
 - A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
 
+## 2026.1.264-dev - 2026-12-24
+
+### Fixed
+
+- `native_source_audit.py explicit-local-types` and `local-variables` skip a local that is brace-initialized from a lambda, as they already skipped `auto name = [] ...`. `clang-query` 20 crashes when it dumps such a lambda with a `catch (...)` handler, so one local ended the whole audit without a result. The body of the lambda is still audited.
+- 28 locals in Engine sources and tests that the audit did not reach before name their type or drop a redundant `const`.
+- Two test files no longer move the same local in several Catch2 sections or name a local after moving it, which `use-after-move` reported. Test behavior is unchanged.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. A project that runs these audits over its own sources may see findings in files where the tool used to crash.
+
 ## 2026.1.263-dev - 2026-12-24
 
 ### Added

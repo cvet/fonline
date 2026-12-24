@@ -254,7 +254,7 @@ TEST_CASE("GetHexPos and GetHexPosCoord")
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_hex {2, 2};
+            ipos32 near_hex {2, 2};
             const ipos32 far_hexes[] {{100000, 120000}, {127000, 3000}, {64000, 127998}};
 
             for (ipos32 far_hex : far_hexes) {
@@ -747,8 +747,8 @@ TEST_CASE("GetHexMapDepth")
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_view {10, 10};
-            const ipos32 far_view {110000, 120000};
+            ipos32 near_view {10, 10};
+            ipos32 far_view {110000, 120000};
             int32_t near_origin {GeometryHelper::GetHexPos(near_view).y};
             int32_t far_origin {GeometryHelper::GetHexPos(far_view).y};
 

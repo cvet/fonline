@@ -361,7 +361,7 @@ auto IsValidModelAnimationEventToken(string_view value) noexcept -> bool
     }
 
     for (char value_char : value) {
-        auto code {static_cast<uint8_t>(value_char)};
+        uint8_t code {static_cast<uint8_t>(value_char)};
 
         if (code <= 0x20 || code == 0x7F || value_char == ':' || value_char == '@' || value_char == ';' || value_char == '|') {
             return false;

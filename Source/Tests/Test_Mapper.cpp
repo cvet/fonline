@@ -3010,7 +3010,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
         REQUIRE(frames->GetSprite(0) != frames->GetSprite(2));
 
         normalized_position = 0.1f;
-        auto frame_time {mapper->GameTime.GetFrameTime()};
+        nanotime frame_time {mapper->GameTime.GetFrameTime()};
 
         SECTION("FreezeKeepsRoundedPositionBeforeAndAfterProcessing")
         {

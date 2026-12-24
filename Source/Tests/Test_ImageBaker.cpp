@@ -3844,7 +3844,7 @@ TEST_CASE("ImageBakerFofrmAngles")
     SECTION("RejectsInvalidDirAngleDescriptors")
     {
         string direction_section {strex("[{} 1]\nFrame = a.tga\n", fofrm_direction_prefix).str()};
-        const vector<pair<string, string_view>> cases {
+        vector<pair<string, string_view>> cases {
             {"GeometryBox = 64 28 20\nFrame = a.tga\n", "FOFRM GeometryBox requires at least one DirAngle section"},
             {"[DirAngle 30]\nFrame = a.tga\n", "FOFRM DirAngle sections require GeometryBox"},
             {"GeometryBox = 64 28 20\n[Angle 30]\nFrame = a.tga\n", "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index"},

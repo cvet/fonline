@@ -72,7 +72,7 @@ void WorkerPool::Submit(timespan delay, Job job)
         }
 
         nanotime scheduling_time {GetSchedulingTime()};
-        auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
+        nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
         EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job));
     }
 
@@ -102,13 +102,13 @@ void WorkerPool::Submit(JobKey key, timespan delay, Job job)
 
         if (_runningKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
-            auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
+            nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
             _pendingRerun[key] = ScheduledJob {std::move(fire_time), key, std::move(job)};
             _cancelOnFinish.erase(key);
         }
         else if (!_queuedKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
-            auto fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
+            nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
             EnqueueJob(std::move(fire_time), key, std::move(job));
             _queuedKeys.insert(key);
             needs_notify = true;
@@ -685,7 +685,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                     timespan reschedule_delay {wake_requested ? timespan::zero : next_delay.value()};
                     try {
                         nanotime scheduling_time {GetJobSchedulingTime(job.Key)};
-                        auto fire_time {GetJobDeadline(std::move(scheduling_time), reschedule_delay)};
+                        nanotime fire_time {GetJobDeadline(std::move(scheduling_time), reschedule_delay)};
                         EnqueueJob(std::move(fire_time), job.Key, std::move(job.Body));
                         body_rescheduled = true;
                         _queuedKeys.insert(job.Key);
@@ -699,7 +699,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
             else if (next_delay.has_value()) {
                 try {
                     nanotime scheduling_time {GetSchedulingTime()};
-                    auto fire_time {GetJobDeadline(std::move(scheduling_time), next_delay.value())};
+                    nanotime fire_time {GetJobDeadline(std::move(scheduling_time), next_delay.value())};
                     EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job.Body));
                     body_rescheduled = true;
                     need_wake = true;
