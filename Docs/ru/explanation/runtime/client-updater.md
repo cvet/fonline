@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"7faea189e94eab3b72c030d8a73ceca99a66398f2af4a9d8fe7f7c6e9f4debcf"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"6d1cf68c7f8df9faa57c641cf2f8c49172252444bf87adcf5e88ce79f8dfd25b"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -673,6 +673,10 @@ constructor или headless variant нет. Splash UI общий, а terminal st
 
 `UpdaterResult::ConnectionFailed` отделяет недоступный или перезапускающийся server от дефекта self-update клиента. Этим состоянием заканчивается неуспешный initial connect, а также disconnect при незавершённых files, когда попытки переподключения исчерпаны. `ShowUpdaterFailure` всегда пишет terminal result в log и сообщает игроку, что server может быть offline/restarting, а `IsUpdaterFailureReportable()` подавляет crash report, чтобы обычная остановка server не создавала по отчёту на каждого client. Остальные updater failures остаются reportable; например, `MetadataMismatch` является deployment defect, хотя игроку тоже предлагается повторить позже.
 
+`UpdaterResult::NotEnoughDiskSpace` означает, что на томе нет места для обновления, а установленный клиент исправен. Updater завершается с ним, если не прошла проверка места перед дозаписью patch или загрузкой целого файла, а также если не удалось создать каталог, временный файл, patch или продвинуть файл и при этом система сообщает о заполненном томе либо свободно меньше нужного объёма плюс 1 МиБ. Запись, которая не удалась по другой причине, остаётся `Failed`. `Updater::GetDiskShortage()` содержит каталог, требуемый и доступный объём в байтах. Требуемый объём учитывает все оставшиеся файлы: для файлов, patch которых ещё не рассчитан, верхней границей служит размер целого пакета, поэтому игроку достаточно освободить место один раз. Message box просит освободить место и никогда не советует переустановку, а `IsUpdaterFailureReportable()` не пропускает этот результат в crash reporter. Подтверждённые байты остаются на диске до следующего запуска.
+
+То же сообщение игрок видит, когда место кончилось вне updater. `ClientFrame` перехватывает `DiskSpaceException`, которое бросает распаковка managed runtime, managed assemblies или библиотеки нативных скриптов при создании клиента, и завершает работу без crash report. Runtime host показывает его, если из-за нехватки места не удалось продвинуть подготовленный runtime или записать bootstrap-файл.
+
 `CanSelfUpdateNativeModules(GetCurrentUpdatePlatform())` разрешает binary update
 для Windows, Linux и macOS. Web не имеет сопоставимого module mechanism, Android
 включает runtime в APK, а iOS запрещает произвольный `dlopen`. При outdated
@@ -689,6 +693,7 @@ compatibility на этих платформах updater возвращает `P
 | Host не находит runtime и fallback невозможен либо не удалась починка ресурсов | message box сообщает `Client update failed. Please install the latest full client package.` |
 | Server выключен, перезапускается или недоступен | message box `Can't connect to the server. It may be offline or restarting, please try again later.`, log `Client updater: connection failed`, затем terminal result `ConnectionFailed`; crash report намеренно не создаётся |
 | Соединение оборвалось посреди обновления | экран обновления показывает `Connection lost, reconnecting (attempt N of 5)`, log — `Client updater: connection lost, reconnecting in N ms`; запуск продолжается сам или заканчивается `ConnectionFailed` |
+| На томе нет места для обновления или для распаковки script runtime | message box `Not enough disk space. The game needs up to N MB free on drive C:, but only M MB is available. Free up some space and start the game again.`, log `Client updater: not enough disk space`, затем terminal result `NotEnoughDiskSpace` либо `Client runtime: can't start, DiskSpaceException`; crash report намеренно не создаётся |
 | Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; старый client требует base package, generation 2+ просит latest full client package |
 | Gameplay version outdated на self-update platform | resource pass сообщает compatibility outdated, binaries mode stages runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
 | Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), затем exit без native self-update; статическая native script library из другой bake сначала пишет в log `Linked native script library comes from another bake than the server metadata` |

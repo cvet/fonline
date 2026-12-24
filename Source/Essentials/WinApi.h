@@ -67,6 +67,8 @@ namespace winapi
     [[nodiscard]] auto read_file_chunk(int32_t fd, ptr<char> buffer, size_t size) noexcept -> int64_t;
     [[nodiscard]] auto write_file_chunk(int32_t fd, ptr<const char> data, size_t size) noexcept -> int64_t;
     [[nodiscard]] auto truncate_file(int32_t fd) noexcept -> bool;
+    // Reads the error of the file call that has just failed, so nothing may run in between
+    [[nodiscard]] auto is_last_file_error_no_space() noexcept -> bool;
     [[nodiscard]] auto sync_file(int32_t fd) noexcept -> bool;
     // Windows flushes a directory only through a handle opened for writing, so a read-only directory answers false
     [[nodiscard]] auto sync_directory(const string& path) noexcept -> bool;

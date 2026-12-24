@@ -208,10 +208,13 @@ public:
 
     // The caller holds the directory lock across the whole append, so one lock can cover a longer update session
     void Begin(const fs::disk_directory_lock& directory_lock);
+    // A full volume throws DiskSpaceException here and in the calls around it
     void AddEncodedFile(const_span<uint8_t> data);
     void Finish();
 
 private:
+    void CheckWrite(bool succeeded, uint64_t required_bytes) const;
+
     string _basePath;
     string _patchPath;
     fs::disk_write_file _file {};

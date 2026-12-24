@@ -7,6 +7,7 @@
 #include "ClientMainLoop.h"
 #include "ClientRuntimeApi.h"
 #include "ClientSessionMarker.h"
+#include "DiskSpace.h"
 #include "Settings.h"
 #include "Updater.h"
 
@@ -38,6 +39,7 @@ struct RequestedClientRuntime
 static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool;
 static auto RunClientFromLibrary(CommandLineArgs args, const RequestedClientRuntime& requested_runtime, string_view session_marker) -> optional<ClientRuntimeHostResult>;
 static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool;
+static void ShowDiskShortageFailure(string_view failed_path);
 static auto RunEmbeddedClient(CommandLineArgs args) noexcept -> ClientRuntimeHostResult;
 static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, ClientRuntimeExports& exports) -> nptr<void>;
 static auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool;
@@ -189,6 +191,7 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
 
     if (!ApplyStagedBinaryUpdate(runtime_path)) {
         logging::write(logging::type::warning, "Client runtime host: failed to promote staged runtime at {}", runtime_path);
+        ShowDiskShortageFailure(runtime_path);
         return false;
     }
 
@@ -199,6 +202,7 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
 
         if (!WriteClientRuntimeBootstrapTarget(bootstrap_path.value(), runtime_path, runtime_file_name)) {
             logging::write(logging::type::warning, "Client runtime host: failed to persist runtime bootstrap {} -> {}", bootstrap_path.value(), runtime_path);
+            ShowDiskShortageFailure(bootstrap_path.value());
             return false;
         }
 
@@ -207,6 +211,14 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
 
     logging::write("Client runtime host: staged self-update promoted at {}, exiting for user restart", runtime_path);
     return true;
+}
+
+// The host has no window of its own, so without this a self-update stopped by a full disk just closes the game
+static void ShowDiskShortageFailure(string_view failed_path)
+{
+    if (auto shortage {DiagnoseFailedDiskWrite(strex(failed_path).extract_dir().str(), 0)}) {
+        Application::ShowErrorMessage(MakeDiskSpaceMessage(*shortage), "", true);
+    }
 }
 
 static auto RunEmbeddedClient(CommandLineArgs args) noexcept -> ClientRuntimeHostResult

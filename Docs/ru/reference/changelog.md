@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6980f6cc27993ea653b68ed1a8a1afdc7600fabf61f76378f9915e0f0c35423f"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a819a13ef820b5b0ec6967b1e156979115d41e0e542171ae57cc5eebf7c02f29"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -37,6 +37,24 @@ permalink: /Docs/ru/reference/changelog.html
 - Native-код, который создаёт `ResourceManager`, сохраняет свои аргументы; планировщик и декодер следуют за аргументом метаданных (`ResourceManager(resources, sprites, metadata, scheduler)`). Код, который создаёт `SpriteManager`, передаёт новым последним аргументом планировщик или `nullptr`. Ни один существующий API не удалён и не переименован.
 - При включённом `Client.Multithreading` список карты рисуется участками, поэтому методы `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` и `GetDrawEffectOr` native-наследника `Sprite` может вызвать worker, в том числе дважды одновременно для одного спрайта. Наследник, который меняет в них собственное состояние, защищает его; см. [участки спрайтов карты](../explanation/runtime/client-multithreading.md#участки-спрайтов-карты).
 - Собственный `DataSource`, файлы которого могут одновременно открывать несколько потоков, переопределяет `CanReadConcurrently()`; без этого его спрайты загружаются на потоке приложения. Код, который переиндексирует ресурсы работающего клиента, вызывает `ResourceManager::ReindexResources()` вместо `FileSystem::ReindexDataSources()`.
+
+## 2026.1.268-dev - 2026-12-24
+
+### Добавлено
+
+- `UpdaterResult::NotEnoughDiskSpace` и `Updater::GetDiskShortage()`. `DiskSpace.h` содержит `DiskSpaceShortage`, `DiskSpaceException`, проверки места и сообщение для игрока.
+- `fs::disk_write_file::is_out_of_space()` отличает заполненный том или исчерпанную квоту от любой другой неудачной операции.
+
+### Исправлено
+
+- Клиент, которому не хватает места на диске, сообщает, сколько места нужно игре и сколько доступно. Раньше updater отвечал `Client update failed. Please install the latest full client package.`, а клиент, который не мог распаковать script runtime, завершался с crash report.
+- Если нехватка места остановила самообновление уже после загрузки, при установке runtime, клиент показывает то же сообщение, а не закрывается молча.
+- `fs::disk_write_file::preallocate` в Linux и Android завершается ошибкой, если том заполнен. Раньше он создавал разреженный файл и сообщал об успехе.
+
+### Миграция
+
+- `ShowUpdaterFailure` принимает вторым аргументом сведения о нехватке места: передайте `Updater::GetDiskShortage()`, прочитав его до уничтожения updater. Код со `switch` по `UpdaterResult` должен обрабатывать `NotEnoughDiskSpace`, который раньше был `Failed`.
+- Распаковка script runtime на заполненный том бросает `DiskSpaceException` вместо `ScriptSystemException`. Сигнатуры скриптов, настройки, сохранения, сетевой протокол и формат пакетов не изменились.
 
 ## 2026.1.267-dev - 2026-12-24
 

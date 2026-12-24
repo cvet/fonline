@@ -38,6 +38,24 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
 - A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
 
+## 2026.1.268-dev - 2026-12-24
+
+### Added
+
+- `UpdaterResult::NotEnoughDiskSpace` and `Updater::GetDiskShortage()`. `DiskSpace.h` owns `DiskSpaceShortage`, `DiskSpaceException`, the space checks and the player message.
+- `fs::disk_write_file::is_out_of_space()` tells a full volume or an exhausted quota from any other failed operation.
+
+### Fixed
+
+- A client whose disk is full says how much space the game needs and how much is available. The updater used to answer with `Client update failed. Please install the latest full client package.`, and a client that could not unpack its script runtime ended with a crash report.
+- A self-update that a full disk stops after the download, while the runtime is put in place, shows the same message instead of closing silently.
+- `fs::disk_write_file::preallocate` fails on Linux and Android when the volume is full. It used to fall back to a sparse file and report success.
+
+### Migration
+
+- `ShowUpdaterFailure` takes the disk shortage as its second argument; pass `Updater::GetDiskShortage()`, read before the updater is destroyed. Code that switches over `UpdaterResult` handles `NotEnoughDiskSpace`, which was `Failed` before.
+- Restoring script runtimes to a full volume throws `DiskSpaceException` instead of `ScriptSystemException`. No script signature, setting, save, network or package format changed.
+
 ## 2026.1.267-dev - 2026-12-24
 
 ### Changed

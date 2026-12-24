@@ -3,6 +3,7 @@
 
 #include "ResourcePack.h"
 
+#include "DiskSpace.h"
 #include "ResourceDefaults.h"
 
 #include "minizip/unzip.h"
@@ -910,6 +911,7 @@ void ResourcePatchWriter::Begin(const fs::disk_directory_lock& directory_lock)
     }
 
     _file = fs::disk_write_file {_patchPath, fs::disk_write_mode::append};
+    CheckWrite(static_cast<bool>(_file), GetAppendSize());
     FO_VERIFY_AND_THROW(_file, "Can't open resource patch for appending", _patchPath);
 
     if (_recreate) {
@@ -920,6 +922,7 @@ void ResourcePatchWriter::Begin(const fs::disk_directory_lock& directory_lock)
         span_write_uint64(header, 8, _info.BasePackHash);
         span_write_uint64(header, 24, HashResourceBytes(RESOURCE_PACK_HASH_SEED, {header.data(), 24}));
         bool header_written {_file.write(header) && _file.flush()};
+        CheckWrite(header_written, GetAppendSize());
         FO_VERIFY_AND_THROW(header_written, "Can't initialize resource patch", _patchPath);
     }
     else {
@@ -942,6 +945,7 @@ void ResourcePatchWriter::AddEncodedFile(const_span<uint8_t> data)
     (void)DecodeResourceData(data, _downloads[_nextDownload]);
     _failed = true;
     bool appended {_file.write(data)};
+    CheckWrite(appended, data.size());
     FO_VERIFY_AND_THROW(appended, "Can't append resource patch payload", _patchPath);
     ++_nextDownload;
     _failed = false;
@@ -968,14 +972,23 @@ void ResourcePatchWriter::Finish()
     span_write_uint64(footer, 72, HashResourceBytes(RESOURCE_PACK_HASH_SEED, {footer.data(), 72}));
     _failed = true;
     bool catalog_written {_file.write(_index) && _file.flush()};
+    CheckWrite(catalog_written, _index.size());
     FO_VERIFY_AND_THROW(catalog_written, "Can't flush resource patch catalog", _patchPath);
     bool footer_written {_file.write(footer) && _file.flush()};
+    CheckWrite(footer_written, footer.size());
     FO_VERIFY_AND_THROW(footer_written, "Can't commit resource patch footer", _patchPath);
     bool entry_persisted {fs::sync_parent(_patchPath)};
     FO_VERIFY_AND_THROW(entry_persisted, "Can't persist resource patch directory entry", _patchPath);
     _file.close();
     _finished = true;
     _failed = false;
+}
+
+void ResourcePatchWriter::CheckWrite(bool succeeded, uint64_t required_bytes) const
+{
+    if (!succeeded) {
+        ThrowIfDiskWriteLackedSpace(strex(_patchPath).extract_dir().str(), required_bytes, _file.is_out_of_space());
+    }
 }
 
 ResourcePairVerifier::ResourcePairVerifier(string_view base_path, string_view patch_path, bool check_base, bool check_patch) :
