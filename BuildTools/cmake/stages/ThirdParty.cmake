@@ -890,6 +890,9 @@ if(FO_ANGELSCRIPT_SCRIPTING)
     TargetCompileDefinitions(
         AngelScriptCore PUBLIC
         $<$<OR:$<BOOL:${FO_WEB}>,$<BOOL:${FO_MAC}>,$<BOOL:${FO_IOS}>,$<BOOL:${FO_ANDROID}>>:AS_MAX_PORTABILITY>)
+    # The SDK exports its headers without SYSTEM. Xcode merges the two spellings of that path and keeps the first one,
+    # so warnings in vendored headers would fail the build there
+    SetTargetProperty(AngelScriptCore INTERFACE_INCLUDE_DIRECTORIES "")
     TargetIncludeDirectories(AngelScriptCore SYSTEM PUBLIC
         "${FO_ANGELSCRIPT_SDK_DIR}/angelscript/include"
         "${FO_ANGELSCRIPT_SDK_DIR}/angelscript/source")

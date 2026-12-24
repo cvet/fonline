@@ -204,6 +204,8 @@ new directories created by that run. This prevents parallel or interrupted
 test sessions from deleting pre-existing diagnostic evidence and keeps cleanup
 scoped to artifacts the test can prove it owns.
 
+A test that picks its own listening port takes one below 32768. Linux gives outgoing connections ports from 32768 up, Windows and macOS from 49152, so a higher port may already belong to a foreign connection. Start each suite from its own base, away from the bases of the other suites.
+
 Tests that provoke asynchronous exception reporting must capture the expected report and await it before restoring global callbacks or changing log sinks. `NetworkServerAsioRearmsAcceptAfterCallbackException` verifies both accept rearming and its nonfatal report: the detached reporter can outlive listener shutdown.
 
 With every generator, `RunUnitTests` runs the test executable through `BuildTools/cmake/RunTestExecutable.cmake`. The script starts the executable in the project source directory with `XDG_DATA_HOME` pointing at `<build-dir>/Testing/UserData`, so concurrent runs of one user on one host never share the per-user settings stores of the tools, writes its stdout and stderr to `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log`, and passes only when the process exits with code 0 and the output contains a Catch2 summary (`All tests passed (...)` or the `test cases:` totals line). Because the output goes to the log file instead of the build console, expected negative-case diagnostics such as compiler `error` lines are not reclassified as MSBuild errors. When the process exits with a non-zero code, the script echoes the captured output before stopping, so CI logs name the failing test/assertion even when the runner workspace and file log are discarded; on success it prints the summary line and the log path. A positive `FO_TEST_SHARD_COUNT` environment variable splits the run into that many Catch2 shards (`--shard-count`/`--shard-index`) with one shared shuffle seed (`--rng-seed`), each in a process of its own with its own `<ProjectDevName>_UnitTests-<config>-shard<index>.log`; every shard must pass and print a summary, so a runtime whose memory only grows over the process lifetime starts fresh for each shard without dropping a test.
@@ -330,7 +332,7 @@ masked. Notable cases:
 | Lock order, `FO_LOCK_ORDER_CHECK` | `Debug*`, every `San_*` except `San_Thread` | Two mutexes taken in opposite orders and a repeated lock of one mutex, even when the threads do not collide ([Thread Safety Analysis](../coding-contracts/thread-safety-analysis.md)) |
 | UBSan `float-divide-by-zero` and `local-bounds` | `San_Undefined`, `San_Address_Undefined`, Engine and project sources only | A float division by zero and an out-of-range access to an array whose size the compiler knows |
 
-The macros of the standard libraries do not change the ABI, so a checked application can load a library built without them.
+The macros of the standard libraries do not change the ABI, so a checked application can load a library built without them. In `Debug*` builds Xcode itself selects the mode of libc++, and it takes the stricter `_LIBCPP_HARDENING_MODE_DEBUG`.
 
 ## Fuzzing
 

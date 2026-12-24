@@ -5539,7 +5539,7 @@ TEST_CASE("PropertiesStorageStrategyPerformance", "[!benchmark][properties]")
         pair {500, 50},
     };
 
-    for (const auto [prop_count, fill_percent] : scenarios) {
+    for (const auto& [prop_count, fill_percent] : scenarios) {
         DYNAMIC_SECTION("Props=" << prop_count << ", Fill=" << fill_percent << "%")
         {
             PropertiesStorageStrategyPerfFixture fixture {prop_count, fill_percent};
@@ -5812,7 +5812,7 @@ TEST_CASE("PropertiesStorageStrategyMetrics", "[properties]")
         pair {500, 50},
     };
 
-    for (const auto [prop_count, fill_percent] : scenarios) {
+    for (const auto& [prop_count, fill_percent] : scenarios) {
         PropertiesStorageStrategyPerfFixture fixture {prop_count, fill_percent};
 
         map<string, string> packed_text_data {};

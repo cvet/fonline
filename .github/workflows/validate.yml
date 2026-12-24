@@ -605,7 +605,8 @@ jobs:
           if [ -n "$test_log" ]; then echo "[heartbeat] $(wc -l < "$test_log") log lines, last: $(tail -n 1 "$test_log" | cut -c1-200)"; fi
         done) &
         heartbeat_pid=$!
-        trap 'pkill -P "$heartbeat_pid"; kill "$heartbeat_pid"' EXIT
+        # The loop can end on its own once its sleep is gone, and a failed command here would fail the whole step
+        trap 'pkill -P "$heartbeat_pid" || true; kill "$heartbeat_pid" || true' EXIT
         BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
   fuzzing:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'fuzzing'}}

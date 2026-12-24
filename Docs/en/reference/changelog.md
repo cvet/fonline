@@ -66,6 +66,37 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A prepared browser runtime is rebuilt once, because its ready marker changed.
 - Stored data needs no conversion.
 
+## 2026.1.266-dev - 2026-12-24
+
+### Fixed
+
+- Projects with AngelScript build with Xcode again. The SDK exported its headers as ordinary ones, so a warning inside `angelscript.h` stopped the macOS and iOS builds. The Engine now exports them only as system headers on every platform.
+- The exception safety audit passes again. Its baseline did not match two functions of the TCP server transport that now name `asio::async_read` and `asio::async_write` in full. Their guarantees are unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.265-dev - 2026-12-24
+
+### Fixed
+
+- The TCP server transport writes to a socket and closes it only on its network thread. A worker thread could start a write while the network thread closed the same socket after the client had disconnected, which was a data race. Data sent right before a disconnect still leaves first.
+- The `Debug` web client builds again. Its standard library rejected an implicit conversion in the lock order check, and the conversion warning is now an error.
+- `Debug` builds with Xcode no longer define `_LIBCPP_HARDENING_MODE` a second time. Xcode sets the stricter debug mode there itself, so the macOS build stopped with `macro redefined`.
+- Unit tests build with `FO_UNITY_BUILD` again. Two test files defined the macro `MAKE_SERVER` differently, and the warning about it is now an error.
+- The code coverage build compiles with GCC again. Two test loops copied a pair on every step, and the warning about it is now an error.
+- `validate_project_interface.cmake` expects the 68 options and 10 helpers that the project interface has had since `FO_FUZZING` and `AddSystemIncludeDirectories`.
+- Unit tests listen on ports 22000–29999 instead of 42000–49999. The old ports belong to the range from which Linux takes ports for outgoing connections, so a foreign connection could own one, and the test failed after 30 seconds with `Address already in use`.
+- `test_runtime_compiler_isolation.py` keeps the logs of the compiler server and of the build apart. In one shared log the two processes sometimes overwrote the line that the test looks for.
+- `test_connection_and_line_limits_close_the_connection` sends the long line to a host of its own. The first host sometimes had not yet released the place of the closed client and answered `Too many agent connections`.
+- `ModelAnimationUsesProjectLocomotionAndFrozenPose` limits the time of the short frames between the compared poses. A delay of about a third of a second before the first pose made two poses coincide and failed the test, as the ThreadSanitizer job did.
+- The sanitizer jobs of `validate.yml` no longer fail after all tests have passed. The step stopped its memory report loop with a command that returned an error when the loop had already ended.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. The TCP transport keeps the order of data and disconnects.
+
 ## 2026.1.264-dev - 2026-12-24
 
 ### Fixed
@@ -884,7 +915,6 @@ The records below apply to every project that used anything introduced with the 
 - **8. Order and acceptance.** Update the CMake value (record 1), regenerate and rebuild every role, port native code (record 2) and scripts (record 3), declare the `Agent` group (record 5), rebake configs and resources, then move tooling (records 4 and 7). Accept when: a configure with `FO_AI_CONTROL` fails with the message above; the grep patterns find nothing; every role compiles and bakes; a development build answers `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` for each enabled role and each project tool; and a shipping client configuration without `Client` reports `Game.AgentAvailable == false`. Rollback is a full return to the previous Engine revision with its own configs and builds; mixed resource sets are not supported.
 - No project, content or saved data change is required. A custom WebSocket client must list `binary` among its requested subprotocols.
 
-
 ## 2026.1.217-dev - 2026-12-12
 
 ### Changed
@@ -1470,7 +1500,6 @@ The records below apply to every project that used anything introduced with the 
 
 - The Engine API, formats and resources are unchanged: the change is limited to the `AnimationViewer` tool and its settings file gains one optional key that older files simply lack, so the project needs no migration.
 
-
 ## 2026.1.185-dev - 2026-12-04
 
 ### Fixed
@@ -1609,7 +1638,6 @@ The records below apply to every project that used anything introduced with the 
 ### Migration
 
 - Projects require no migration: only the shutdown grace of the database committer and the link names of the auxiliary Effekseer editor build changed.
-
 
 ## 2026.1.176-dev - 2026-11-30
 
@@ -2890,9 +2918,6 @@ These notes were published as the `Current` entry of the side branch `fix/forks-
 - Native code: replace `mspr->SetLight(corner, map->GetLightData(), map->GetSize())` with `map->SetupSpriteLight(mspr, corner)`; `MapView::GetLightData()` is removed and its old dense-buffer call no longer compiles. Detect callers with `rg -n "GetLightData|SetLight\(" SourceExt` (or the project's native source roots). A custom `TwoDimensionalGrid` subclass must implement `ClearArea`; the pure virtual reports a missing override at compile time.
 - Acceptance owners are the `TwoDimensionalGrid` cases (continent-sized index, area release, bounded load/unload cycles, dynamic/static `ClearArea`), `ClientMaximumSizeMapLoadsWithoutMapSizedWork`, `PathFinding::RoutesMatchOnContinentSizedMaps`, `MapLoadsAndUnloadsContentOfOtherMaps`, `ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps`, and the existing static map, removal, roof, light, scroll and hit-test cases.
 
-
-
-
 ## 2026.1.101-dev - 2026-11-03
 
 ### Fixed
@@ -3487,7 +3512,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `57424cb5d2ac132b1fa8ba83e353d07cb6ca75e0` (`2026.1.60-dev`) to `2026.1.61-dev`. The published master API is unchanged; the withdrawal affects only users of earlier PR #227 heads `9c8237b0520041e3de78d878829c25c59ed5e030` and `6f31a6404207310332a39703ef784f26b054e644`. Remove client/mapper calls to `Map.BlockHex` and `Map.UnblockHex` in AngelScript/managed sources, and native uses of `MapView::SetHexManualBlock` or its `Field::ManualBlock` / `ManualBlockFull` flags. No replacement client API is provided: a future server-driven mechanism must synchronize initial state and updates before it can be exposed. The existing server methods retain their behavior and are not substitutes for client calls.
 - Detect affected sources with `rg -n 'BlockHex|UnblockHex|SetHexManualBlock|ManualBlockFull' <project-source-dirs>` and review each side: client/mapper script calls fail compilation against regenerated bindings; native uses fail compilation because the declarations are absent. Regenerate metadata, rebuild affected binaries and rebake matching client/mapper resources together. Ordinary item/map obstacles and their property synchronization are unchanged. No persisted-data or resource-format conversion is required; the runtime marker remains `0.0.77`, Managed ABI `9` and sprite container v2 are unchanged. Roll back binaries and baked resources together; earlier PR builds reintroduce the unsynchronized API.
 
-
 ## 2026.1.60-dev - 2026-10-23
 
 ### Added
@@ -3623,7 +3647,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `d74075954cbf3742f0f717ff2b23ff309aa735a4` (`2026.1.53-dev`); update `2026.1.54-dev`. Regenerate affected API models/references with `python BuildTools/docs_api.py --write`, `python BuildTools/docs_reference.py --write` and `python BuildTools/docs_public_api.py --write`, then run `python BuildTools/docs_prepare.py`, validate with `python BuildTools/docs_validate.py`, then build the site with `python BuildTools/docs_site_build.py`. Read the delivery budget from `ai_delivery.full_context.max_bytes` in `Docs/documentation-manifest.json`. `BuildTools/tests/test_docs_ai_delivery.py` retains independent overflow and byte-determinism checks; do not truncate documents or disable the size guard. Generated delivery files remain ignored build outputs and require no follow-up commit.
 - The central network compatibility marker advances from `0.0.73` to `0.0.74` for the WebSocket lifecycle fix. Regenerate metadata, rebuild matching native client/server applications, Baker and tests, and rebake scripts/resources; deploy the matching set together. Mixed old/new artifacts must be rejected by the compatibility check. Native/script APIs, configuration, saved data, resource schema and Managed ABI `9` retain their meanings; no saved-data conversion is required. The Python packaging fix takes effect on its next invocation; retry after resolving the underlying storage or installer error. Rollback restores the entire matching previous artifact set, delivery policy and failed-ZIP retention without data conversion.
 
-
 ## 2026.1.53-dev - 2026-10-19
 
 ### Fixed
@@ -3652,7 +3675,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `219fbd7568f2388f4a3b47e5a22fb38b8e259a0d` (`2026.1.51-dev`); update `2026.1.52-dev`. Rebuild native consumers and rebake scripts/resources together to regenerate metadata and Managed method bindings. Existing script calls and input meanings remain valid; persisted data, resource formats, network migration version `0.0.73` and Managed ABI `9` are unchanged. No saved-data conversion is required. The new export changes generated client/server compatibility and Managed method-manifest hashes even though their schema versions are unchanged. Rebuild and deploy matching server/client binaries and rebaked scripts; do not mix baseline and updated artifacts. Rollback restores the matching baseline artifacts without data conversion.
 - Read the property under live critter cover immediately before the transfer, with no yield or cover release between the check and call. A true value is transient: release cover before waiting and revalidate the operation after reacquiring it. The getter does not reserve a future transfer. Validate nested lock reads through `EntityManagerCppApi/MapTransfersLockedExportObservesNestedLocks` and the embedding project's transfer continuation path.
 - Increase the reviewed full-context documentation capacity by 16 KiB to 2,342,912 bytes so the complete accumulated migration notes remain available. The generator still fails on overflow; no document is truncated or excluded by this capacity update. Runtime and saved data are unaffected.
-
 
 ## 2026.1.51-dev - 2026-10-18
 
@@ -3913,7 +3935,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - `$r3`/`$R3` remains palette 3: replace donor `Alias = Actor$r3.art` with `Alias = Actor$r=3.art`. Ordinary `frm` accepts the selector; `Alias` retains the whole sheet and rejects another FOFRM. Follow the [ART guide](../how-to/content/image-format.md#art) for selector validation, palette fallback, limits, timing and category-dependent placement; preserve its source-directory categories.
 - Detect inputs with `rg --files -g '*.art' -g '*.dat' -g '*.fofrm'` and `rg -n 'Alias|\$[rR]=?[0-7]' <source-roots>`. Reconfigure/rebuild baker, runtime and metadata; force-rebake affected packs with `BakeResources`. Restart and visually check palettes, anchors, deltas, aliases and both map geometries.
 - Handle cached short reads as `DataSourceException`; repair named archives and refresh directory indices. Missing lookups/log ownership remain unchanged. Sprite container v2, runtime `0.0.72`, ABI identity 9, updater/package schemas and persisted data stay unchanged from the base. Deploy resources/binaries together; rollback restores both. No save/database conversion or proprietary assets are required.
-
 
 ## 2026.1.32-dev - 2026-10-12
 
