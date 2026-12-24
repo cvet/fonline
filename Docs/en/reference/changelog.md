@@ -38,6 +38,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
 - A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
 
+## 2026.1.269-dev - 2026-12-24
+
+### Fixed
+
+- A stack overflow on Linux writes its crash report again. Since 2026.1.263-dev the compiler probes the stack in every large prologue, so an overflow faults on the first instruction of a new unwind row. The crash handler took the row before it, read the guard page and died without a report.
+- The test of an updater whose server never comes back waits for the whole series of reconnects. It counted loop steps, which gave about twelve seconds on Linux, while the client gives up later. The test now checks that the client makes exactly five attempts.
+
+### Migration
+
+- No project migration is required.
+
 ## 2026.1.268-dev - 2026-12-24
 
 ### Added
