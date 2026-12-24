@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"fcd8ea96e7b22c75e66adc86e479a27c2d98102c422a3ce0884135b773e02c6d"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"6f126cbfeb34ff72ede32fc0f309e2b9cb57e20758503f2766037d147936c118"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -540,7 +540,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 - Перепроверяйте то, что скрипты ещё могут изменить: принадлежность инвентарю и карте, владельца, слоты и другие свойства. Нативный клиентский код, продолжающий работу после script callback, перепроверяет принадлежность, а не уничтожение, как это делает `CritterView::ApplyAuthoritativeItemSlotMove`.
 - Граница времени жизни — кадр. `Yield`, `await`, time events, delayed callbacks и сущности, хранимые между кадрами в полях, статиках или кешах, по-прежнему требуют обработки уничтоженного handle.
 - Движок может вызвать property callback для сущности, которую он уже разбирает. Такая сущность сообщает `IsDestroying`, другие сущности того же разбора могут быть уже уничтожены, и callback, которому нельзя действовать при разборе, проверяет это.
-- Редактирующий API Mapper, например `Game.DeleteEntity` и `Game.UnloadMap`, уничтожает синхронно. Скрипты Mapper и нативный код, достижимый из callbacks Mapper, продолжают перепроверку после этих вызовов.
+- Редактирующий API Mapper, например `Game.DeleteEntity` и `Game.UnloadMap`, уничтожает синхронно. Скрипты Mapper после этих вызовов перепроверяют удерживаемые сущности. Клиентский код отображения, общий с Mapper, уничтожение не проверяет, поэтому не удаляйте существо и не выгружайте его карту изнутри callback анимации или поиска пути этого существа или карты: сделайте это после возврата из callback.
 
 Новый клиентский script API, удаляющий сущности, следует тому же контракту: синхронно отсоединяет и уничтожает через `DeferTeardown`.
 

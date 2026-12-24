@@ -534,7 +534,7 @@ Code that runs inside a script call follows from this: script bodies, event hand
 - Revalidate what scripts can still change: inventory and map membership, ownership, slots and other properties. Native client code that continues after a script callback rechecks membership, not destruction, as `CritterView::ApplyAuthoritativeItemSlotMove` does.
 - A frame is the lifetime boundary. `Yield`, `await`, time events, delayed callbacks, and entities kept in fields, statics or caches across frames still need destroyed-handle handling.
 - The engine can invoke a property callback for an entity it is already tearing down. Such an entity reports `IsDestroying`, other entities of the same teardown may already be destroyed, and a callback that must not act on teardown checks it.
-- The Mapper editing API, such as `Game.DeleteEntity` and `Game.UnloadMap`, destroys synchronously. Mapper scripts and native code reachable from Mapper callbacks keep revalidating after those calls.
+- The Mapper editing API, such as `Game.DeleteEntity` and `Game.UnloadMap`, destroys synchronously. Mapper scripts revalidate the entities they hold after those calls. The client view code shared with the Mapper does not check for destruction, so do not delete a critter or unload its map from inside an animation or pathfinding callback of that critter or map; do it after the callback returns.
 
 A new client script API that removes entities follows the same contract: detach synchronously and destroy through `DeferTeardown`.
 

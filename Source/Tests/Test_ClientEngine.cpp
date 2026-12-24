@@ -5539,176 +5539,17 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(critter->GetModel()->GetActionAnim() == action);
     }
 
-    SECTION("MapUnloadDuringQueuedActionCallback")
-    {
-        bool during_selection {GENERATE(false, true)};
-        CAPTURE(during_selection);
-        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
-        auto destroy_map {scope_exit([&map]() noexcept {
-            if (!map->IsDestroyed()) {
-                safe_call([&map] { map->DestroySelf(); });
-            }
-        })};
-        map->EnableMapperMode();
-        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
-        auto critter_holder {critter.hold_ref()};
-        int32_t unload_count {0};
-        int32_t action_process_count {0};
-        int32_t sprite_requests {0};
-
-        Entity::EventCallbackData selection {};
-        selection.Callback = [&](FuncCallData& call) {
-            if (during_selection && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Action) {
-                unload_count++;
-                map->DestroySelf();
-            }
-
-            return Entity::EventResult::ContinueChain;
-        };
-        Entity::EventCallbackData processing {};
-        processing.Callback = [&](FuncCallData& call) {
-            if (!*cast_from_void<bool*>(call.ArgsData[4])) {
-                action_process_count++;
-
-                if (!during_selection) {
-                    unload_count++;
-                    map->DestroySelf();
-                }
-            }
-
-            return Entity::EventResult::ContinueChain;
-        };
-        // A model critter asks for sprite frames only if the refresh goes on after its model is gone
-        Entity::EventCallbackData sprite_request {};
-        sprite_request.Callback = [&](FuncCallData&) {
-            sprite_requests++;
-            return Entity::EventResult::ContinueChain;
-        };
-
-        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
-        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
-        client->OnCritterAnimationSprite.Subscribe(std::move(sprite_request));
-        auto unsubscribe {scope_exit([&client]() noexcept {
-            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
-            client->OnCritterAnimationProcess.UnsubscribeAll();
-            client->OnCritterAnimationSprite.UnsubscribeAll();
-        })};
-
-        CHECK_NOTHROW(critter->AppendAnim(state, action));
-        CHECK(unload_count == 1);
-        CHECK(critter->IsDestroyed());
-        CHECK(sprite_requests == 0);
-        CHECK(action_process_count == (during_selection ? 0 : 1));
-    }
-
-    SECTION("MapUnloadDuringViewRefreshCallback")
-    {
-        bool during_selection {GENERATE(false, true)};
-        CAPTURE(during_selection);
-        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
-        auto destroy_map {scope_exit([&map]() noexcept {
-            if (!map->IsDestroyed()) {
-                safe_call([&map] { map->DestroySelf(); });
-            }
-        })};
-        map->EnableMapperMode();
-        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
-        auto critter_holder {critter.hold_ref()};
-        int32_t unload_count {0};
-        int32_t sprite_requests {0};
-
-        Entity::EventCallbackData selection {};
-        selection.Callback = [&](FuncCallData& call) {
-            if (during_selection && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Default) {
-                unload_count++;
-                map->DestroySelf();
-            }
-
-            return Entity::EventResult::ContinueChain;
-        };
-        Entity::EventCallbackData processing {};
-        processing.Callback = [&](FuncCallData& call) {
-            if (!during_selection && *cast_from_void<bool*>(call.ArgsData[4])) {
-                unload_count++;
-                map->DestroySelf();
-            }
-
-            return Entity::EventResult::ContinueChain;
-        };
-        // A model critter asks for sprite frames only if the refresh goes on after its model is gone
-        Entity::EventCallbackData sprite_request {};
-        sprite_request.Callback = [&](FuncCallData&) {
-            sprite_requests++;
-            return Entity::EventResult::ContinueChain;
-        };
-
-        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
-        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
-        client->OnCritterAnimationSprite.Subscribe(std::move(sprite_request));
-        auto unsubscribe {scope_exit([&client]() noexcept {
-            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
-            client->OnCritterAnimationProcess.UnsubscribeAll();
-            client->OnCritterAnimationSprite.UnsubscribeAll();
-        })};
-
-        CHECK_NOTHROW(critter->RefreshView());
-        CHECK(unload_count == 1);
-        CHECK(critter->IsDestroyed());
-        CHECK(sprite_requests == 0);
-    }
-
-    SECTION("MapUnloadDuringModelMovementSelection")
-    {
-        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
-        auto destroy_map {scope_exit([&map]() noexcept {
-            if (!map->IsDestroyed()) {
-                safe_call([&map] { map->DestroySelf(); });
-            }
-        })};
-        map->EnableMapperMode();
-        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
-        auto critter_holder {critter.hold_ref()};
-        critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
-        int32_t moving_selections {0};
-
-        Entity::EventCallbackData selection {};
-        selection.Callback = [&](FuncCallData& call) {
-            if (*cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Moving) {
-                moving_selections++;
-                *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
-                *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = action;
-
-                if (moving_selections == 2) {
-                    map->DestroySelf();
-                }
-            }
-
-            return Entity::EventResult::ContinueChain;
-        };
-        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
-        auto unsubscribe {scope_exit([&client]() noexcept { client->OnCritterAnimationPlaybackInit.UnsubscribeAll(); })};
-
-        CHECK_NOTHROW(critter->RefreshView());
-        CHECK(moving_selections == 2);
-        CHECK(critter->IsDestroyed());
-    }
-
     SECTION("ModelOutlivesItsOwnMovementSelection")
     {
         bool look_dir {GENERATE(false, true)};
-        string_view change {GENERATE(as<string_view> {}, "map unload", "model change", "leaving the seat", "model change of the vehicle")};
+        string_view change {GENERATE(as<string_view> {}, "model change", "leaving the seat", "model change of the vehicle")};
         CAPTURE(look_dir, change);
         auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
-        auto destroy_map {scope_exit([&map]() noexcept {
-            if (!map->IsDestroyed()) {
-                safe_call([&map] { map->DestroySelf(); });
-            }
-        })};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
         map->EnableMapperMode();
         hstring critter_proto {client->Hashes.to_hashed_string("UnitTestModelCritter")};
         auto vehicle {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
         auto critter {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
-        auto critter_holder {critter.hold_ref()};
         bool mounted {change == "leaving the seat" || change == "model change of the vehicle"};
 
         if (mounted) {
@@ -5722,16 +5563,11 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
         bool change_on_selection {false};
         int32_t change_count {0};
-        int32_t selections_after_destruction {0};
         bool alive_in_its_call {false};
         weak_ptr<ModelInstance> calling_model {};
 
         Entity::EventCallbackData selection {};
         selection.Callback = [&](FuncCallData& call) {
-            if (critter->IsDestroyed()) {
-                selections_after_destruction++;
-            }
-
             if (*cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Moving) {
                 *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
                 *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = action;
@@ -5740,10 +5576,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
                     change_on_selection = false;
                     change_count++;
 
-                    if (change == "map unload") {
-                        map->DestroySelf();
-                    }
-                    else if (change == "model change") {
+                    if (change == "model change") {
                         critter->SetModelName(client->Hashes.to_hashed_string("UnitTestSpriteCritter"));
                     }
                     else if (change == "leaving the seat") {
@@ -5777,10 +5610,8 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(change_count == 1);
         CHECK(alive_in_its_call);
         CHECK_FALSE(calling_model.lock());
-        CHECK(critter->IsDestroyed() == (change == "map unload"));
         CHECK(critter->IsModel() == mounted);
         CHECK(critter->IsMounted() == (change == "model change of the vehicle"));
-        CHECK(selections_after_destruction == 0);
     }
 
     SECTION("ModelChangeEndsTheCurrentAction")
@@ -6898,15 +6729,12 @@ TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
 
 TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
 {
-    bool unload_map {GENERATE(false, true)};
-    CAPTURE(unload_map);
     auto settings {MakeClientTestSettings()};
     auto client {MakeClientEngine(settings, MakeClientTestResources({{"Action.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 2, 2, 120)}}))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto sprite {client->ResMngr.LoadSprite("Action.fofrm", AtlasType::MapSprites)};
     REQUIRE(sprite);
     nptr<CritterHexView> target {};
-    nptr<MapView> target_map {};
     int32_t canceled_resolutions {0};
     int32_t canceled_process_events {0};
     auto canceled_action {static_cast<CritterActionAnim>(509)};
@@ -6917,13 +6745,7 @@ TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
 
         if (target && action == canceled_action) {
             canceled_resolutions++;
-
-            if (unload_map) {
-                target_map->DestroySelf();
-            }
-            else {
-                target->StopAnim();
-            }
+            target->StopAnim();
         }
 
         *cast_from_void<uint32_t*>(call.ArgsData[3]) = client->AnimAdd(sprite);
@@ -6942,13 +6764,8 @@ TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
     auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("TwoDAnimationMap"), client->GetPropertyRegistrar("Map"))};
     proto->SetSize(msize {20, 20});
     auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, proto, isize32 {320, 200})};
-    auto destroy_map {scope_exit([&map]() noexcept {
-        if (!map->IsDestroyed()) {
-            safe_call([&map] { map->DestroySelf(); });
-        }
-    })};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
     map->EnableMapperMode();
-    target_map = map;
 
     client->OnCritterAnimationSprite.Subscribe(std::move(resolver));
     client->OnCritterAnimationProcess.Subscribe(std::move(processing));
@@ -6958,21 +6775,14 @@ TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
     })};
 
     target = map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestClientCritter"), mpos {6, 6}, mdir {0}, nullptr);
-    auto target_holder {target.hold_ref()};
 
     target->AppendAnim(static_cast<CritterStateAnim>(401), canceled_action);
 
     CHECK(canceled_resolutions == 1);
     CHECK(canceled_process_events == 0);
-
-    if (unload_map) {
-        CHECK(target->IsDestroyed());
-    }
-    else {
-        CHECK_FALSE(target->IsAnimPlaying());
-        CHECK_NOTHROW(target->AppendAnim(static_cast<CritterStateAnim>(401), static_cast<CritterActionAnim>(510)));
-        CHECK(target->IsAnimPlaying());
-    }
+    CHECK_FALSE(target->IsAnimPlaying());
+    CHECK_NOTHROW(target->AppendAnim(static_cast<CritterStateAnim>(401), static_cast<CritterActionAnim>(510)));
+    CHECK(target->IsAnimPlaying());
 }
 
 FO_END_NAMESPACE

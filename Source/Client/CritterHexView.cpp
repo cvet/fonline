@@ -168,7 +168,6 @@ void CritterHexView::MoveAttachedCritters()
 
 void CritterHexView::NextAnim()
 {
-    auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
     FO_STRONG_ASSERT(_animRevision != std::numeric_limits<uint64_t>::max(), "Critter animation revision overflow");
     uint64_t revision {++_animRevision};
     _curAnim.reset();
@@ -200,7 +199,7 @@ void CritterHexView::NextAnim()
     CritterAnim selection {*_curAnim};
     PrepareAnim(selection, CritterAnimationContext::Action, moving_speed);
 
-    if (IsDestroyed() || _animRevision != revision) {
+    if (_animRevision != revision) {
         return;
     }
 
@@ -218,7 +217,7 @@ void CritterHexView::NextAnim()
     {
         auto frames {_engine->CritterFrames.GetCritterAnimFrames(GetModelName(), _curAnim->StateAnim, _curAnim->ActionAnim, GetDir())};
 
-        if (IsDestroyed() || _animRevision != revision) {
+        if (_animRevision != revision) {
             return;
         }
 
@@ -235,7 +234,7 @@ void CritterHexView::NextAnim()
     refcount_nptr<Entity> context_holder {_curAnim->ContextItem};
     _engine->OnCritterAnimationProcess.Fire(this, _curAnim->StateAnim, _curAnim->ActionAnim, context_holder, false);
 
-    if (IsDestroyed() || _animRevision != revision) {
+    if (_animRevision != revision) {
         return;
     }
 
@@ -325,7 +324,6 @@ void CritterHexView::UpdateAnimFrame(CritterAnim& anim)
 
 void CritterHexView::RefreshView(bool no_smooth)
 {
-    auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
     FO_STRONG_ASSERT(_viewRevision != std::numeric_limits<uint64_t>::max(), "Critter view revision overflow");
     uint64_t view_revision {++_viewRevision};
     uint64_t anim_revision {_animRevision};
@@ -336,9 +334,9 @@ void CritterHexView::RefreshView(bool no_smooth)
         model_holder = _model->shared_from_this();
     }
 
-    auto is_current {[this, view_revision, anim_revision, &model_holder]() -> bool { return !IsDestroyed() && _viewRevision == view_revision && _animRevision == anim_revision && _model == model_holder.get(); }};
+    auto is_current {[this, view_revision, anim_revision, &model_holder]() -> bool { return _viewRevision == view_revision && _animRevision == anim_revision && _model == model_holder.get(); }};
 #else
-    auto is_current {[this, view_revision, anim_revision]() -> bool { return !IsDestroyed() && _viewRevision == view_revision && _animRevision == anim_revision; }};
+    auto is_current {[this, view_revision, anim_revision]() -> bool { return _viewRevision == view_revision && _animRevision == anim_revision; }};
 #endif
     int32_t moving_speed {IsMoving() ? numeric_cast<int32_t>(GetMoving()->GetSpeed()) : 0};
     bool moving {IsMoving() && !_movingHeld};
@@ -657,11 +655,9 @@ void CritterHexView::RefreshUnmountedModel()
 
 void CritterHexView::ChangeDir(mdir dir)
 {
-    auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
-
     ChangeLookDir(dir);
 
-    if (IsDestroyed() || GetDir() != dir) {
+    if (GetDir() != dir) {
         return;
     }
 
@@ -674,7 +670,6 @@ void CritterHexView::ChangeLookDir(mdir dir)
         return;
     }
 
-    auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
     SetDir(dir);
 
 #if FO_ENABLE_3D
@@ -684,14 +679,14 @@ void CritterHexView::ChangeLookDir(mdir dir)
         if (!_model->HasBodyRotation()) {
             _model->SetMoveDir(dir, true);
 
-            if (IsDestroyed() || _model != model_holder.get() || GetDir() != dir) {
+            if (_model != model_holder.get() || GetDir() != dir) {
                 return;
             }
         }
 
         _model->SetLookDir(dir);
 
-        if (IsDestroyed() || _model != model_holder.get() || GetDir() != dir) {
+        if (_model != model_holder.get() || GetDir() != dir) {
             return;
         }
     }
@@ -704,7 +699,6 @@ void CritterHexView::ChangeMoveDir(mdir dir)
 {
 #if FO_ENABLE_3D
     if (_model) {
-        auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
         auto model_holder {_model->shared_from_this()};
 
         _model->SetMoveDir(dir, true);
@@ -718,8 +712,6 @@ void CritterHexView::ChangeMoveDir(mdir dir)
 
 void CritterHexView::Process()
 {
-    auto self_holder {ptr<CritterHexView> {this}.hold_ref()};
-
     if (IsFading()) {
         ProcessFading();
     }
@@ -820,17 +812,9 @@ void CritterHexView::Process()
 
         if (anim_complete) {
             NextAnim();
-
-            if (IsDestroyed()) {
-                return;
-            }
         }
 
         RefreshView();
-
-        if (IsDestroyed()) {
-            return;
-        }
     }
 }
 

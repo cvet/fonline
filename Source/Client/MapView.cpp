@@ -4440,8 +4440,6 @@ auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool che
 
 auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)>& gag_callback) const -> bool
 {
-    auto map_holder {ptr<MapView> {const_cast<MapView*>(this)}.hold_ref()};
-
     if (!_hexField->GetCellForReading(hex).MovableWithGag) {
         return false;
     }
@@ -4455,10 +4453,7 @@ auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)
             continue;
         }
 
-        bool allowed {gag_callback(item)};
-        FO_VERIFY_AND_THROW(!IsDestroyed(), "Client map was destroyed during pathfinding callback");
-
-        if (!allowed) {
+        if (!gag_callback(item)) {
             return false;
         }
 
