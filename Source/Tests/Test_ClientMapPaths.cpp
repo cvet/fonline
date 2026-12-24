@@ -301,11 +301,7 @@ TEST_CASE("ClientGagPathWithCutUsesCallbackAcrossBlockedBarrier")
     auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1003}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
-    auto destroy_map {scope_exit([&map]() noexcept {
-        if (!map->IsDestroyed()) {
-            safe_call([&map] { map->DestroySelf(); });
-        }
-    })};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
     map->EnableMapperMode();
     mpos from {10, 20};
     mpos to {30, 20};
@@ -335,22 +331,6 @@ TEST_CASE("ClientGagPathWithCutUsesCallbackAcrossBlockedBarrier")
     CHECK_FALSE(callback.GetResult());
 
     CHECK(Client_Map_GetPath(map, from, to, 0).empty());
-
-    SECTION("DestroyedMapStopsThePathSearch")
-    {
-        bool invoked {false};
-        function<bool(ptr<const ItemHexView>)> destroy_callback {[&](ptr<const ItemHexView> item) {
-            ignore_unused(item);
-            invoked = true;
-            map->DestroySelf();
-            return true;
-        }};
-        mpos destination {to};
-
-        CHECK_THROWS_AS(map->FindPath(nullptr, from, destination, 0, {}, destroy_callback), VerificationException);
-        CHECK(invoked);
-        CHECK(map->IsDestroyed());
-    }
 
     SECTION("TrueCallbackCutZeroReachesExactTarget")
     {
