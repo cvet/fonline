@@ -1832,9 +1832,6 @@ auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
         return false;
     }
 
-    auto map_holder {refcount_ptr<Map>::from_addref(this)};
-    ignore_unused(map_holder);
-
     vector<ident_t> removed_ids {GetRemovedStaticItemIds()};
     removed_ids.emplace_back(static_item_id);
     SetRemovedStaticItemIds(removed_ids);
