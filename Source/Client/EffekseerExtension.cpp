@@ -379,6 +379,7 @@ struct EffekseerParticleRuntimeSystem::Impl
     float32_t BakedBillboardRadius {};
     vec3 BaseOffset {};
     vec3 ExternalVelocity {};
+    ucolor Tint {255, 255, 255};
     bool HasBaseMatrix {};
     bool RebasePending {};
     mutable optional<ParticleBounds3D> LiveBounds {};
@@ -3216,6 +3217,11 @@ static void ApplyEffekseerExternalVelocity(ptr<EffekseerParticleRuntimeSystem::I
     system->Runtime->GetManager()->SetExternalVelocity(system->Handle, Effekseer::Vector3D {per_frame.x, per_frame.y, per_frame.z});
 }
 
+static void ApplyEffekseerTint(ptr<EffekseerParticleRuntimeSystem::Impl> system)
+{
+    system->Runtime->GetManager()->SetAllColor(system->Handle, Effekseer::Color {system->Tint.comp.r, system->Tint.comp.g, system->Tint.comp.b, system->Tint.comp.a});
+}
+
 static void RetireEffekseerHandle(ptr<EffekseerParticleRuntimeSystem::Impl> system)
 {
     FO_TRACE_ZONE(Particles);
@@ -3372,6 +3378,19 @@ void EffekseerParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
     }
 }
 
+void EffekseerParticleRuntimeSystem::SetTint(ucolor tint)
+{
+    if (_impl->Tint == tint) {
+        return;
+    }
+
+    _impl->Tint = tint;
+
+    if (_impl->Handle >= 0 && _impl->Runtime->GetManager()->Exists(_impl->Handle)) {
+        ApplyEffekseerTint(_impl);
+    }
+}
+
 void EffekseerParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
 {
     if (!std::isfinite(setup.LookDirectionAngle)) {
@@ -3471,6 +3490,7 @@ void EffekseerParticleRuntimeSystem::Respawn(optional<int32_t> seed)
     _impl->Runtime->GetManager()->SetAutoDrawing(_impl->Handle, false);
     _impl->Runtime->GetManager()->SetRandomSeed(_impl->Handle, resolved_seed);
     ApplyEffekseerExternalVelocity(_impl);
+    ApplyEffekseerTint(_impl);
     ApplyEffekseerRootMatrix(_impl);
 }
 

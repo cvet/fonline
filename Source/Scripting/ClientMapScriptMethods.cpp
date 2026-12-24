@@ -100,6 +100,7 @@ FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHold
 
     if (!no_light) {
         self->SetupSpriteLight(mspr, corner);
+        mspr->SetLitParticle(mapSpr->LitParticle);
     }
 
     if (!is_flat && !disable_egg) {

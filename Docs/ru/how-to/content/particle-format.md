@@ -5,7 +5,7 @@ locale: ru
 document_id: particle-format-guide
 permalink: /Docs/ru/how-to/content/particle-format.html
 ---
-<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"c72f8e23a3a7e8973d8cb9d8262598d00ce1d5e0271dbd3d30315681a7c0cf8e"} -->
+<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"d4a6c07186ddbd995b0dde0de6a05bbeeab5fbdb3094c868f01a3a6d65068c9e"} -->
 # Авторинг и runtime частиц
 
 FOnline предоставляет два опциональных backend частиц за единым
@@ -325,6 +325,13 @@ Non-finite callback geometry по-прежнему отклоняется runtim
 Спрайты SPARK могут использовать атласный или direct-scene route. Частицы на
 костях следуют atlas/direct-scene режиму модели, включая GUI-превью в атласе. Оба маршрута всё равно зависят от состояния эффекта, image resources,
 настроек камеры и draw order встраивающего проекта.
+
+Самостоятельный спрайт частиц, который рисуется прямо в сцену, при любом свете
+сохраняет авторские цвета. Это подходит огню, искрам и другим светящимся эффектам.
+Для снега, пыли, пара и дыма задайте `MapSpriteHolder.LitParticle` до вызова
+`Map.DrawMapSprite`: клиент умножит эффект на дневной цвет и свет его гекса так же,
+как освещает обычные спрайты. При `NoLight` авторские цвета сохраняются, даже если
+задан `LitParticle`. Backend применяет цвет через `ParticleRuntimeSystem::SetTint`.
 
 <a id="integration"></a>
 

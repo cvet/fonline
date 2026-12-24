@@ -120,7 +120,7 @@ void ParticleSprite::DrawToAtlas()
     _factory->DrawParticleToAtlas(this);
 }
 
-void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth) const
+void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth, ucolor tint) const
 {
     FO_TRACE_ZONE(Particles);
 
@@ -140,6 +140,7 @@ void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth) const
     }
 
     _particle->RefreshRenderTransform();
+    _particle->SetTint(tint);
     _particle->Draw();
 }
 

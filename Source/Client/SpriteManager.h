@@ -85,7 +85,7 @@ public:
     virtual void Play(hstring anim_name, bool looped, bool reversed) { ignore_unused(anim_name, looped, reversed); }
     virtual void Stop() { }
     virtual auto Update() -> bool { return false; }
-    virtual void DrawInScene(fpos32 scene_pos, float32_t depth) const { ignore_unused(scene_pos, depth); }
+    virtual void DrawInScene(fpos32 scene_pos, float32_t depth, ucolor tint) const { ignore_unused(scene_pos, depth, tint); }
 
 protected:
     void StartUpdate();
@@ -126,6 +126,7 @@ struct DirectDrawSprite
     nptr<const Sprite> Spr {};
     fpos32 ScenePos {};
     float32_t Depth {};
+    ucolor Tint {};
 };
 
 class SpriteManager final

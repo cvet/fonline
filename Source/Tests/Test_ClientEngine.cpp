@@ -131,9 +131,14 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override { Calls.emplace_back(position, depth); }
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
+        {
+            Calls.emplace_back(position, depth);
+            Tints.emplace_back(tint);
+        }
 
         mutable vector<pair<fpos32, float32_t>> Calls {};
+        mutable vector<ucolor> Tints {};
     };
 
     auto settings {MakeClientTestSettings()};
@@ -161,6 +166,31 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
         }
 
         REQUIRE(visual.Calls.size() == 3);
+    }
+
+    SECTION("DirectSceneTakesTheMapLightOnlyOnRequest")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto sprite {list.AddSprite(DrawOrderType::Particles, mpos {3, 3}, ipos32 {12, -17}, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        ucolor light {10, 20, 200};
+        ucolor night {40, 40, 60};
+        auto draw {[&] {
+            visual.Tints.clear();
+            client->SprMngr.DrawSprites(list, irect32 {0, 0, 320, 200}, 0, false, DrawOrderType::Particles, DrawOrderType::Particles, night, &effect);
+            REQUIRE(visual.Tints.size() == 1);
+            return visual.Tints.front();
+        }};
+
+        sprite->SetLight(&light, nullptr, nullptr);
+        CHECK(draw() == ucolor {255, 255, 255});
+
+        // Twice the night color plus the light, as the sprite shaders show an ordinary picture on the same hex
+        sprite->SetLitParticle(true);
+        CHECK(draw() == ucolor {100, 120, 255});
+
+        sprite->SetLight(nullptr, nullptr, nullptr);
+        CHECK(draw() == ucolor {80, 80, 120});
     }
 
     SECTION("StandingSpriteVerticesReceiveTheSameDepthAdjustment")
@@ -281,9 +311,9 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(depth);
+            ignore_unused(depth, tint);
             Calls.emplace_back(position);
         }
 
@@ -516,9 +546,9 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(position, depth);
+            ignore_unused(position, depth, tint);
             Calls++;
         }
 
@@ -536,9 +566,9 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
 
         auto IsDirectDraw() const -> bool override { return true; }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(position, depth);
+            ignore_unused(position, depth, tint);
             Calls++;
         }
 

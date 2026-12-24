@@ -861,6 +861,44 @@ TEST_CASE("Effekseer particle runtime repeats draw and seeded respawn packets", 
     CheckEffekseerDrawsEqual(first_draws, respawned_draws);
 }
 
+TEST_CASE("Particle facade tints every particle and survives a respawn", "[particle][effekseer-runtime]")
+{
+    EffekseerRuntimeTestRig rig {};
+    optional<ParticleSystem> created_system {rig.CreateManagedSystem()};
+    REQUIRE(created_system);
+
+    ParticleSystem& system {*created_system};
+    ParticleRuntimeSetup setup {MakeEffekseerIdentitySetup()};
+    system.Setup(setup.Projection, setup.World, setup.PositionOffset, setup.LookDirectionAngle, setup.ViewOffset, setup.TiltInProjection);
+
+    auto draw_first_color {[&rig, &system] {
+        rig.ClearDraws();
+        system.Draw();
+        vector<CapturedEffekseerDraw> draws {rig.GetDraws()};
+        REQUIRE_FALSE(draws.empty());
+        REQUIRE_FALSE(draws.front().Vertices.empty());
+        return draws.front().Vertices.front().Color;
+    }};
+
+    REQUIRE(system.Respawn(977));
+    system.Update();
+    ucolor authored {draw_first_color()};
+
+    system.SetTint(ucolor {128, 64, 255});
+    ucolor tinted {draw_first_color()};
+    CHECK(tinted.comp.r == Catch::Approx(authored.comp.r * 128 / 255).margin(1));
+    CHECK(tinted.comp.g == Catch::Approx(authored.comp.g * 64 / 255).margin(1));
+    CHECK(tinted.comp.b == authored.comp.b);
+    CHECK(tinted.comp.a == authored.comp.a);
+
+    REQUIRE(system.Respawn(977));
+    system.Update();
+    CHECK(draw_first_color() == tinted);
+
+    system.SetTint(ucolor {255, 255, 255});
+    CHECK(draw_first_color() == authored);
+}
+
 TEST_CASE("Particle facade reapplies scale to an active Effekseer runtime", "[particle][effekseer-runtime]")
 {
     EffekseerRuntimeTestRig rig {};

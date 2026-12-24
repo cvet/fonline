@@ -301,6 +301,11 @@ void MapSprite::SetMapProjected(bool map_projected) noexcept
     _mapProjected = map_projected;
 }
 
+void MapSprite::SetLitParticle(bool lit_particle) noexcept
+{
+    _litParticle = lit_particle;
+}
+
 void MapSprite::SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept
 {
     _itemOwner = item;
@@ -483,6 +488,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_depthOffset = 0;
     mspr->_angle = 0;
     mspr->_mapProjected = false;
+    mspr->_litParticle = false;
     mspr->_drawEffect = effect;
     mspr->_drawEffectOverride = nullptr;
     mspr->_validCallback = callback;

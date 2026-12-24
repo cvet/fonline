@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"4a8c7342c822953e98f831efa0d5164ae747edac4324dbfbca048731f0ff7b3c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c149e0bbab347781e7a021f243f3715c6e63393e757bf9dbf45d5d92ea935562"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Добавлено
+
+- `MapSpriteHolder.LitParticle` освещает спрайт частиц, который рисуется прямо в сцену. Такие частицы при любом свете сохраняют авторские цвета, поэтому ночью снег, пыль и пар выглядели такими же светлыми, как днём. Если задать поле до вызова `Map.DrawMapSprite`, клиент умножит эффект на дневной цвет и свет его гекса так же, как освещает обычные спрайты. При `NoLight` авторские цвета сохраняются.
+
+### Миграция
+
+- Пересоберите клиент, Mapper и Particle Viewer, заново сгенерируйте скриптовые привязки и запеките клиентские скрипты. По умолчанию поле равно `false`, поэтому существующие эффекты выглядят как прежде.
+- Собственный backend частиц должен реализовать `ParticleRuntimeSystem::SetTint(ucolor)`: умножить на этот цвет все живые и будущие частицы; белый оставляет авторские цвета. Класс, производный от `Sprite` и переопределяющий `DrawInScene`, получает цвет третьим аргументом.
+
+## 2026.1.278-dev - 2026-12-25
 
 ### Добавлено
 

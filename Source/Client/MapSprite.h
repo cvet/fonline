@@ -109,6 +109,7 @@ public:
     [[nodiscard]] auto GetDrawEffectOverride() const noexcept -> nptr<RenderEffect> { return _drawEffectOverride ? *_drawEffectOverride : nullptr; }
     [[nodiscard]] auto GetAngle() const noexcept -> int16_t { return _angle; }
     [[nodiscard]] auto GetMapProjected() const noexcept -> bool { return _mapProjected; }
+    [[nodiscard]] auto IsLitParticle() const noexcept -> bool { return _litParticle; }
     [[nodiscard]] auto GetItemOwner() const noexcept -> nptr<ItemHexView> { return _itemOwner; }
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
     [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
@@ -132,6 +133,7 @@ public:
     void SetDepthOffset(float32_t depth_offset) noexcept;
     void SetAngle(int16_t angle) noexcept;
     void SetMapProjected(bool map_projected) noexcept;
+    void SetLitParticle(bool lit_particle) noexcept;
     void SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept;
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
     void SetClipX(int32_t left, int32_t right) noexcept;
@@ -184,6 +186,8 @@ private:
     float32_t _depthOffset {};
     int16_t _angle {};
     bool _mapProjected {};
+    // A sprite drawn directly into the scene keeps its authored colors unless it asks for the map light
+    bool _litParticle {};
     mutable nptr<RenderEffect*> _drawEffect {};
     // Borrowed HexView-owned explicit effect; it wins over the sprite resource effect and the owner's role effect
     mutable nptr<RenderEffect*> _drawEffectOverride {};
@@ -238,7 +242,7 @@ private:
 };
 
 // Script-configured holder for a client-local map sprite added by Map.DrawMapSprite and kept alive until invalidated or stopped
-///@ ExportRefType Client RefCounted HasFactory Export = Valid, SprId, Hex, ProtoId, Offset, Elevation, DepthOffset, IsFlat, NoLight, DrawOrder, DrawOrderSubLayer, Corner, DisableEgg, Color, IsTweakOffs, TweakOffset, IsTweakAlpha, TweakAlpha, Angle, MapProjected, StopDraw
+///@ ExportRefType Client RefCounted HasFactory Export = Valid, SprId, Hex, ProtoId, Offset, Elevation, DepthOffset, IsFlat, NoLight, DrawOrder, DrawOrderSubLayer, Corner, DisableEgg, Color, IsTweakOffs, TweakOffset, IsTweakAlpha, TweakAlpha, Angle, MapProjected, LitParticle, StopDraw
 class MapSpriteHolder : public refcounted<MapSpriteHolder>
 {
 public:
@@ -293,6 +297,8 @@ public:
     int16_t Angle {};
     // Requests map-projected rendering when the sprite is attached
     bool MapProjected {};
+    // Tints a particle sprite with the light of its hex unless NoLight is set; otherwise particles keep their authored colors in any light
+    bool LitParticle {};
     nptr<MapSprite> MSpr {};
 };
 

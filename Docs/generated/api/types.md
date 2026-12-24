@@ -3071,6 +3071,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a"></a>
 - [`symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a)
 
+<a id="symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84"></a>
+- [`symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84)
+
 <a id="symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27"></a>
 - [`symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27)
 

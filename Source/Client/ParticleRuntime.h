@@ -92,6 +92,8 @@ public:
 
     virtual void RebaseWorldParticles(vec3 delta) noexcept;
     virtual void SetExternalVelocity(vec3 velocity) = 0;
+    // Multiplies the color of every particle; white keeps the authored colors
+    virtual void SetTint(ucolor tint) = 0;
     virtual void Setup(const ParticleRuntimeSetup& setup) = 0;
     virtual auto Prewarm() -> float32_t = 0;
     virtual void Respawn(optional<int32_t> seed) = 0;

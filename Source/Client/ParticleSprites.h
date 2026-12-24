@@ -38,7 +38,7 @@ public:
     void Stop() override;
     auto Update() -> bool override;
     void DrawToAtlas();
-    void DrawInScene(fpos32 scene_pos, float32_t depth) const override;
+    void DrawInScene(fpos32 scene_pos, float32_t depth, ucolor tint) const override;
 
 private:
     void ApplyAtlasSetup() const;

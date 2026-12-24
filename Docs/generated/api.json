@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2669,
-      "inventory_sha256": "98c343b1c8556ecf08d82b80e51697ac961cef47f6c4ece44ef45620f861142a",
+      "symbol_count": 2670,
+      "inventory_sha256": "65199443104c1fc721f7bad9d8842c8cadf15429e97aa9faa12e3dc40229d3e3",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,7 +68,7 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2669,
+    "symbol_count": 2670,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 60,
@@ -77,7 +77,7 @@
       "method": 1111,
       "migration-rule": 26,
       "property": 127,
-      "ref-field": 43,
+      "ref-field": 44,
       "ref-method": 30,
       "ref-type": 7,
       "setting": 340,
@@ -85,17 +85,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2668,
+      "experimental": 2669,
       "internal": 1
     },
     "explicit_contract_declaration_count": 21,
-    "explicit_contract_symbol_count": 2669,
+    "explicit_contract_symbol_count": 2670,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2668,
+      "experimental": 2669,
       "internal": 1
     },
-    "described_symbol_count": 2669,
+    "described_symbol_count": 2670,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -48693,7 +48693,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1010
+        "line": 1011
       },
       "contract": {
         "explicit": true,
@@ -48755,7 +48755,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1024
+        "line": 1025
       },
       "contract": {
         "explicit": true,
@@ -48817,7 +48817,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 715
+        "line": 716
       },
       "contract": {
         "explicit": true,
@@ -48879,7 +48879,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 766
+        "line": 767
       },
       "contract": {
         "explicit": true,
@@ -48927,7 +48927,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 873
+        "line": 874
       },
       "contract": {
         "explicit": true,
@@ -48975,7 +48975,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1061
+        "line": 1062
       },
       "contract": {
         "explicit": true,
@@ -49030,7 +49030,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 140
+        "line": 141
       },
       "contract": {
         "explicit": true,
@@ -49187,7 +49187,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 337
+        "line": 338
       },
       "contract": {
         "explicit": true,
@@ -49235,7 +49235,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 889
+        "line": 890
       },
       "contract": {
         "explicit": true,
@@ -49290,7 +49290,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 373
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -49352,7 +49352,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 349
+        "line": 350
       },
       "contract": {
         "explicit": true,
@@ -49407,7 +49407,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 417
+        "line": 418
       },
       "contract": {
         "explicit": true,
@@ -49462,7 +49462,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 397
+        "line": 398
       },
       "contract": {
         "explicit": true,
@@ -49510,7 +49510,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 435
+        "line": 436
       },
       "contract": {
         "explicit": true,
@@ -49565,7 +49565,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 902
+        "line": 903
       },
       "contract": {
         "explicit": true,
@@ -49620,7 +49620,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 492
+        "line": 493
       },
       "contract": {
         "explicit": true,
@@ -49696,7 +49696,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 473
+        "line": 474
       },
       "contract": {
         "explicit": true,
@@ -49758,7 +49758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 454
+        "line": 455
       },
       "contract": {
         "explicit": true,
@@ -49813,7 +49813,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 508
+        "line": 509
       },
       "contract": {
         "explicit": true,
@@ -49903,7 +49903,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 919
+        "line": 920
       },
       "contract": {
         "explicit": true,
@@ -49958,7 +49958,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 833
+        "line": 834
       },
       "contract": {
         "explicit": true,
@@ -50020,7 +50020,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 826
+        "line": 827
       },
       "contract": {
         "explicit": true,
@@ -50075,7 +50075,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1054
+        "line": 1055
       },
       "contract": {
         "explicit": true,
@@ -50123,7 +50123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 524
+        "line": 525
       },
       "contract": {
         "explicit": true,
@@ -50192,7 +50192,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 796
+        "line": 797
       },
       "contract": {
         "explicit": true,
@@ -50240,7 +50240,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 783
+        "line": 784
       },
       "contract": {
         "explicit": true,
@@ -50288,7 +50288,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 807
+        "line": 808
       },
       "contract": {
         "explicit": true,
@@ -50336,7 +50336,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1098
+        "line": 1099
       },
       "contract": {
         "explicit": true,
@@ -50376,7 +50376,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 241
+        "line": 242
       },
       "contract": {
         "explicit": true,
@@ -50424,7 +50424,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 880
+        "line": 881
       },
       "contract": {
         "explicit": true,
@@ -50472,7 +50472,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 934
+        "line": 935
       },
       "contract": {
         "explicit": true,
@@ -50534,7 +50534,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 283
+        "line": 284
       },
       "contract": {
         "explicit": true,
@@ -50582,7 +50582,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 300
+        "line": 301
       },
       "contract": {
         "explicit": true,
@@ -50622,7 +50622,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 317
+        "line": 318
       },
       "contract": {
         "explicit": true,
@@ -50670,7 +50670,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 540
+        "line": 541
       },
       "contract": {
         "explicit": true,
@@ -50732,7 +50732,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 603
+        "line": 604
       },
       "contract": {
         "explicit": true,
@@ -50801,7 +50801,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 579
+        "line": 580
       },
       "contract": {
         "explicit": true,
@@ -50863,7 +50863,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 637
+        "line": 638
       },
       "contract": {
         "explicit": true,
@@ -50925,7 +50925,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 672
+        "line": 673
       },
       "contract": {
         "explicit": true,
@@ -50987,7 +50987,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1085
+        "line": 1086
       },
       "contract": {
         "explicit": true,
@@ -51035,7 +51035,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 192
+        "line": 193
       },
       "contract": {
         "explicit": true,
@@ -51075,7 +51075,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 945
+        "line": 946
       },
       "contract": {
         "explicit": true,
@@ -51115,7 +51115,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 258
+        "line": 259
       },
       "contract": {
         "explicit": true,
@@ -51170,7 +51170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 220
+        "line": 221
       },
       "contract": {
         "explicit": true,
@@ -51210,7 +51210,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 722
+        "line": 723
       },
       "contract": {
         "explicit": true,
@@ -51290,7 +51290,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 977
+        "line": 978
       },
       "contract": {
         "explicit": true,
@@ -51338,7 +51338,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 988
+        "line": 989
       },
       "contract": {
         "explicit": true,
@@ -51386,7 +51386,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 927
+        "line": 928
       },
       "contract": {
         "explicit": true,
@@ -51434,7 +51434,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 966
+        "line": 967
       },
       "contract": {
         "explicit": true,
@@ -51482,7 +51482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 999
+        "line": 1000
       },
       "contract": {
         "explicit": true,
@@ -51530,7 +51530,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 206
+        "line": 207
       },
       "contract": {
         "explicit": true,
@@ -51570,7 +51570,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 164
+        "line": 165
       },
       "contract": {
         "explicit": true,
@@ -51646,7 +51646,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 157
+        "line": 158
       },
       "contract": {
         "explicit": true,
@@ -51708,7 +51708,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 729
+        "line": 730
       },
       "contract": {
         "explicit": true,
@@ -51763,7 +51763,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 741
+        "line": 742
       },
       "contract": {
         "explicit": true,
@@ -51825,7 +51825,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 696
+        "line": 697
       },
       "contract": {
         "explicit": true,
@@ -51894,7 +51894,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 178
+        "line": 179
       },
       "contract": {
         "explicit": true,
@@ -51934,7 +51934,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 759
+        "line": 760
       },
       "contract": {
         "explicit": true,
@@ -51974,7 +51974,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1042
+        "line": 1043
       },
       "contract": {
         "explicit": true,
@@ -52029,7 +52029,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 185
+        "line": 186
       },
       "contract": {
         "explicit": true,
@@ -52098,7 +52098,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 234
+        "line": 235
       },
       "contract": {
         "explicit": true,
@@ -52146,7 +52146,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 1078
+        "line": 1079
       },
       "contract": {
         "explicit": true,
@@ -52194,7 +52194,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 199
+        "line": 200
       },
       "contract": {
         "explicit": true,
@@ -52242,7 +52242,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 213
+        "line": 214
       },
       "contract": {
         "explicit": true,
@@ -52290,7 +52290,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 840
+        "line": 841
       },
       "contract": {
         "explicit": true,
@@ -52366,7 +52366,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 847
+        "line": 848
       },
       "contract": {
         "explicit": true,
@@ -52421,7 +52421,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 227
+        "line": 228
       },
       "contract": {
         "explicit": true,
@@ -52469,7 +52469,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ClientMapScriptMethods.cpp",
-        "line": 171
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -99017,7 +99017,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99051,7 +99051,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99085,7 +99085,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99119,7 +99119,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99153,7 +99153,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99187,7 +99187,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99221,7 +99221,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99255,7 +99255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99289,7 +99289,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99323,7 +99323,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99357,7 +99357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99391,7 +99391,41 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.ref-type.client.MapSpriteHolder",
+      "type": "bool",
+      "mutability": "mutable"
+    },
+    {
+      "id": "script.ref-field.client.MapSpriteHolder.LitParticle",
+      "family_id": "script.ref-field.client.MapSpriteHolder.LitParticle",
+      "kind": "ref-field",
+      "name": "LitParticle",
+      "runtime_sides": [
+        "client",
+        "mapper"
+      ],
+      "receiver": "MapSpriteHolder",
+      "signature": "bool MapSpriteHolder.LitParticle",
+      "description": "Tints a particle sprite with the light of its hex unless NoLight is set; otherwise particles keep their authored colors in any light",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Client/MapSprite.h",
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99425,7 +99459,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99459,7 +99493,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99493,7 +99527,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99527,7 +99561,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99561,7 +99595,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99595,7 +99629,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99629,7 +99663,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99663,7 +99697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -99972,7 +100006,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
@@ -101245,6 +101279,8 @@
         ",",
         "MapProjected",
         ",",
+        "LitParticle",
+        ",",
         "StopDraw"
       ],
       "stability": "experimental",
@@ -101253,7 +101289,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 241
+        "line": 245
       },
       "contract": {
         "explicit": true,
