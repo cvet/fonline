@@ -38,6 +38,7 @@ final target names.
 - `Source/Applications/ServerHeadlessApp.cpp`
 - `Source/Applications/ServerServiceApp.cpp`
 - `Source/Applications/TestingApp.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `BuildTools/cmake/stages/Applications.cmake`
 - `BuildTools/cmake/helpers/Build.cmake`
 
@@ -45,7 +46,8 @@ final target names.
 
 - `Source/Applications/ClientApp.cpp` - client executable host entry point.
 - `Source/Applications/ClientLib.cpp` - client runtime library entry point used
-  by host/runtime split workflows.
+  by host/runtime split workflows. It shares the frame and the cleanup of the
+  client with `ClientApp.cpp` through `Source/Client/ClientMainLoop.cpp`.
 - `Source/Applications/ServerApp.cpp` - standard server application entry
   point.
 - `Source/Applications/ServerDaemonApp.cpp` - daemon-style server variant.
@@ -94,9 +96,10 @@ Applications that construct a `ClientEngine` call the project-provided
 `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
 immediately before client construction:
 
-- `ClientApp.cpp` (embedded client runtime) and `ClientLib.cpp` (loadable client
-  runtime library) call it for the standalone client with `clientIndex = 1` and
-  `embedded = false`.
+- `ClientFrame()` in `Source/Client/ClientMainLoop.cpp`, the frame of both the
+  embedded client runtime (`ClientApp.cpp`) and the loadable client runtime
+  library (`ClientLib.cpp`), calls it for the standalone client with
+  `clientIndex = 1` and `embedded = false`.
 - `ServerApp.cpp` calls it for each GUI embedded client after copying app
   settings into a client-owned `GlobalSettings` and setting its
   `Agent.EmbeddedIndex`.
@@ -148,6 +151,7 @@ Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started wit
 ## Which entry point should I inspect?
 
 - Client startup or host/runtime behavior: `ClientApp.cpp`, `ClientLib.cpp`,
+  `ClientMainLoop.cpp`,
   [Client Updater](../explanation/runtime/client-updater.md).
 - Server lifecycle: `ServerApp.cpp` and server variants,
   [Server Runtime](../explanation/runtime/server.md).

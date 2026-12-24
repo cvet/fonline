@@ -7,12 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6c2d130b4c1187c2ff70e4ee9e292bf18971bd1b6d36adfd1adc8bd11411eba3"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fa4cd4a65b0999fc662b4f8d09919d92eea1d9b114c5ea883cb401e51413ae84"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-23
+## Current - 2026-12-24
 
 ### Добавлено
 
@@ -37,6 +37,38 @@ permalink: /Docs/ru/reference/changelog.html
 - Native-код, который создаёт `ResourceManager`, сохраняет свои аргументы; планировщик и декодер следуют за аргументом метаданных (`ResourceManager(resources, sprites, metadata, scheduler)`). Код, который создаёт `SpriteManager`, передаёт новым последним аргументом планировщик или `nullptr`. Ни один существующий API не удалён и не переименован.
 - При включённом `Client.Multithreading` список карты рисуется участками, поэтому методы `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` и `GetDrawEffectOr` native-наследника `Sprite` может вызвать worker, в том числе дважды одновременно для одного спрайта. Наследник, который меняет в них собственное состояние, защищает его; см. [участки спрайтов карты](../explanation/runtime/client-multithreading.md#участки-спрайтов-карты).
 - Собственный `DataSource`, файлы которого могут одновременно открывать несколько потоков, переопределяет `CanReadConcurrently()`; без этого его спрайты загружаются на потоке приложения. Код, который переиндексирует ресурсы работающего клиента, вызывает `ResourceManager::ReindexResources()` вместо `FileSystem::ReindexDataSources()`.
+
+## 2026.1.261-dev - 2026-12-23
+
+### Изменено
+
+- `Application` сам начинает и завершает каждый кадр. `RunMainLoop(frame)` вызывает функцию кадра между этими шагами напрямую, без обёрток. Функция обязана быть `noexcept`, это проверяет компилятор, в том числе в `WebRelated::StartMainLoop()`. Ошибка в начале или конце кадра теперь завершает процесс и в Mapper, и в viewers; раньше они сообщали о ней и продолжали работу.
+- После запроса выхода `Application` останавливает цикл и на iOS, и в Web, а `RunMainLoop(frame, finish)` на любой платформе один раз вызывает необязательную функцию `finish`. Раньше цикл останавливал и очищал данные только Web-клиент; теперь очистку выполняет и iOS-клиент, а Mapper и viewers прекращают кадры.
+- Окно сервера и headless-сервер со встроенными клиентами тоже работают через `RunMainLoop(frame)`, поэтому их частоту задают `Render.FixedFPS`, `Render.Sleep` и `Game.SetFrameRateCap(fps)`. Раньше собственного ограничения у обоих циклов не было.
+- Web-клиент создаёт приложение в `main`, как и остальные Web-приложения, и больше не ждёт постоянные данные в отдельном стартовом кадре. Их ещё до `main` загружает `preRun` hook, который подключён к каждому Web target. См. [отладку Web](../how-to/platforms/web-debugging.md#persistent-data).
+- У встроенного клиента и загружаемой библиотеки client runtime теперь один общий кадр и одна очистка — `ClientFrame()` и `CleanupClient()` из `Source/Client/ClientMainLoop.cpp`, а не по копии у каждого. Исключение при остановке клиента больше не завершает процесс, если клиент работает из библиотеки. Сообщения об обновлении у обоих начинаются в журнале с `Client runtime:`, а не с `Client runtime embedded:` и `Client runtime DLL:`.
+
+### Удалено
+
+- Публичные `Application::BeginFrame()` и `Application::EndFrame()`. Теперь они приватные.
+- `ClientRuntimeHostResult::LoadedBuildHash`: это поле никто не читал.
+
+### Миграция
+
+- Меняется только нативный код со своим главным циклом или функцией кадра; ищите `BeginFrame(`, `EndFrame(`, `RunMainLoop(` и `StartMainLoop(`. Каждое затронутое место покажет компилятор: это вызов приватного метода или функция кадра, которая не приводится к `void (*)() noexcept`. Объявите функцию кадра `noexcept`, обработайте исключения внутри и уберите её вызовы `BeginFrame()`/`EndFrame()`. Собственный цикл становится функцией кадра для `GetApp()->RunMainLoop(frame)`. Очистка, которая нужна после выхода на iOS и в Web, переходит во второй аргумент; эта функция тоже `noexcept`.
+- Проект, которому нужны окно сервера или headless-сервер со встроенными клиентами без ограничения частоты, задаёт для них `Render.FixedFPS = 0`, `Render.VSync = False` и `Render.Sleep = -1`. Инструмент, который ищет в журнале клиента сообщения об обновлении, ищет новый префикс.
+- Страница, которая не подключает `BuildTools/web/persistent-data.js` через `SetupApplicationTarget`, сама загружает файлы браузера до `main`.
+- Пересоберите нативные targets. Сигнатуры скриптов, настройки, сохранения, сеть, ABI client runtime и формат пакетов не менялись.
+
+## 2026.1.260-dev - 2026-12-23
+
+### Исправлено
+
+- Комментарий над `WebExitImpl` занимает одну строку, поэтому проверка комментариев в native-коде принимает его рядом с пометкой для форматирования. Пустая строка между ними не попала в `2026.1.259-dev`, и проверка по-прежнему насчитывала три строки.
+
+### Миграция
+
+- Менять проект не нужно: изменился только комментарий.
 
 ## 2026.1.259-dev - 2026-12-23
 

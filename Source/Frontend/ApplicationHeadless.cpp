@@ -412,12 +412,26 @@ auto Application::GetFrameRateCap() const -> int32_t
     return _frameBalancer.GetFixedFps();
 }
 
-auto Application::RunMainLoop(void (*frame)()) -> bool
+auto Application::RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept) -> bool
 {
-    while (!IsQuitRequested()) {
-        _frameBalancer.StartLoop();
-        frame();
-        _frameBalancer.EndLoop();
+    try {
+        while (!IsQuitRequested()) {
+            _frameBalancer.StartLoop();
+            BeginFrame();
+            frame();
+            EndFrame();
+            _frameBalancer.EndLoop();
+        }
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
+    if (finish != nullptr) {
+        finish();
     }
 
     return true;
@@ -428,7 +442,7 @@ auto Application::IsHeadless() const noexcept -> bool
     return true;
 }
 
-auto Application::IsQuitRequested() const -> bool
+auto Application::IsQuitRequested() const noexcept -> bool
 {
     return _quit || IsQuitSignalReceived();
 }

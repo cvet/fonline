@@ -12,7 +12,6 @@
 #include "Client.h"
 #include "GeometryViewer.h"
 #include "Settings.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP
 #include "SDL3/SDL_main.h"
@@ -69,17 +68,11 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void GeometryViewerEntry()
+static void GeometryViewerEntry() noexcept
 {
     FO_TRACE_ZONE(App);
 
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
     try {
-        GetApp()->BeginFrame();
-
         if (!Data->Engine) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
@@ -108,19 +101,11 @@ static void GeometryViewerEntry()
             catch (const std::exception& ex) {
                 exceptions::report_and_continue(ex);
                 GetApp()->RequestQuit();
-                GetApp()->EndFrame();
                 return;
             }
         }
 
-        try {
-            DrawViewerFrame();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-
-        GetApp()->EndFrame();
+        DrawViewerFrame();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);

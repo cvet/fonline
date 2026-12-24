@@ -22,9 +22,7 @@
 
 #if FO_WEB
 // clang-format off
-
-// Node ends the process here; a page has no process, so its runtime only stops accepting calls and its error handler
-// is told that the trap that follows is a deliberate exit
+// Only Node can end the process; a page stops accepting calls and marks the trap that follows as a deliberate exit
 EM_JS(void, WebExitImpl, (int code), {
     if (typeof process === 'object' && process.versions && process.versions.node) {
         process.exit(code);
