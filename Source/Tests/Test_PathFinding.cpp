@@ -1254,7 +1254,7 @@ TEST_CASE("PathFinding::AStar")
         // A free hex beside a critter on the straight way is far cheaper than the critter's detour price, so straightening
         // must not cut through it, for a single hex and for a hull that also takes the hexes around its centre
         for (int32_t multihex {0}; multihex <= 1; multihex++) {
-            const mpos critter_hex {30, 30};
+            mpos critter_hex {30, 30};
             auto settings {MakeClearSettings(mpos {25, 30}, mpos {35, 30})};
             settings.MapSize = msize {60, 60};
             settings.FreeMovement = true;

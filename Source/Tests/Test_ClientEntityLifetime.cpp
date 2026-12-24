@@ -112,7 +112,7 @@ TEST_CASE("ClientRemoteCallsRequireConnectedSession")
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
+    hstring call {client->Hashes.to_hashed_string("DisconnectedProbe")};
 
     CHECK_FALSE(client->IsConnected());
     CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
@@ -186,7 +186,7 @@ TEST_CASE("ClientBinaryCompatibilityPrecedesPlayerSession")
     client->Disconnect();
 
     if (compatible) {
-        auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
+        hstring call {client->Hashes.to_hashed_string("DisconnectedProbe")};
         CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
         CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
@@ -606,7 +606,7 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
     CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
 
     // Authored multi-item equipment slots have the same peer-preservation rule
-    const auto multi_slot {static_cast<CritterItemSlot>(2)};
+    auto multi_slot {static_cast<CritterItemSlot>(2)};
     first->SetCritterSlot(multi_slot);
     critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, multi_slot);
     CHECK(first->GetCritterSlot() == multi_slot);
@@ -894,13 +894,13 @@ TEST_CASE("ClientMaximumSizeMapLoadsWithoutMapSizedWork")
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("MaximumSizeMap"), client->GetPropertyRegistrar("Map"))};
-    auto side {numeric_cast<mcoord_t>(std::min<int32_t>(GameSettings::MAX_MAP_SIZE, 128000))};
-    auto far_coord {numeric_cast<mcoord_t>(side - 200)};
+    mcoord_t side {numeric_cast<mcoord_t>(std::min<int32_t>(GameSettings::MAX_MAP_SIZE, 128000))};
+    mcoord_t far_coord {numeric_cast<mcoord_t>(side - 200)};
     proto->SetSize(msize {side, side});
     proto->SetWorkHex(mpos {far_coord, far_coord});
 
     size_t initial_memory {platform::get_process_private_memory_usage()};
-    auto start_time {nanotime::now()};
+    nanotime start_time {nanotime::now()};
     auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, proto, isize32 {320, 200})};
     auto destroy_map {scope_exit([&map]() noexcept {
         safe_call([&map] {
@@ -956,7 +956,7 @@ TEST_CASE("ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps")
     REQUIRE(static_cast<bool>(item_registrar));
     vector<uint8_t> content_map {};
     {
-        auto writer {data_writer(content_map)};
+        data_writer writer {content_map};
         writer.write<uint32_t>(BAKED_MAP_FILE_MAGIC);
         writer.write<uint32_t>(BAKED_MAP_FILE_VERSION);
         writer.write<uint32_t>(uint32_t {1});
@@ -1003,7 +1003,7 @@ TEST_CASE("ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps")
     auto id_offset {[](mpos dest_hex) -> int64_t { return (int64_t {1} << 50) + int64_t {dest_hex.x} * 1000000 + int64_t {dest_hex.y} * 1000; }};
 
     hstring content_pid {client->Hashes.to_hashed_string("ClientContentMap")};
-    const mpos dest_hex {320, 256};
+    mpos dest_hex {320, 256};
     ident_t blocker_id {ident_t {(int64_t {1} << 50) + 320256031}};
     ident_t far_id {ident_t {(int64_t {1} << 50) + 320256032}};
 
@@ -1886,7 +1886,7 @@ TEST_CASE("ClientStaticItemKeepsAuthoredDir")
     REQUIRE(static_cast<bool>(item_registrar));
     vector<uint8_t> content_map {};
     {
-        auto writer {data_writer(content_map)};
+        data_writer writer {content_map};
         writer.write<uint32_t>(BAKED_MAP_FILE_MAGIC);
         writer.write<uint32_t>(BAKED_MAP_FILE_VERSION);
         writer.write<uint32_t>(uint32_t {1});

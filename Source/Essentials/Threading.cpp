@@ -431,7 +431,7 @@ auto run_thread(string_view task_name, function<void()> task) -> thread
     // Shared with the body below, which fills the slot at entry and clears it at exit, so `get_id()`
     // reports an id only while the task actually runs
     auto running_thread_id {safe_alloc::make_shared<std::atomic<std::thread::id>>()};
-    auto handle {thread {promise->get_future(), running_thread_id}};
+    thread handle {promise->get_future(), running_thread_id};
 
     submit_run_thread(task_name, [body = std::move(task), promise = std::move(promise), running_thread_id = std::move(running_thread_id)]() mutable {
         running_thread_id->store(std::this_thread::get_id(), std::memory_order_release);

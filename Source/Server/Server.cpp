@@ -3703,7 +3703,7 @@ void ServerEngine::Process_SendLanguage(ptr<ServerConnection> connection)
 {
     ServerConnection::InBufAccessor in_buf {connection};
 
-    auto lang_name {in_buf->Read<string>()};
+    string lang_name {in_buf->Read<string>()};
 
     in_buf.Unlock();
 

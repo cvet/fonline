@@ -14,6 +14,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-24
 
+### Fixed
+
+- `native_source_audit.py explicit-local-types` and `local-variables` skip a local that is brace-initialized from a lambda, as they already skipped `auto name = [] ...`. `clang-query` 20 crashes when it dumps such a lambda with a `catch (...)` handler, so one local ended the whole audit without a result. The body of the lambda is still audited.
+- 28 locals in Engine sources and tests that the audit did not reach before name their type or drop a redundant `const`.
+- Two test files no longer move the same local in several Catch2 sections or name a local after moving it, which `use-after-move` reported. Test behavior is unchanged.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. A project that runs these audits over its own sources may see findings in files where the tool used to crash.
+
+## 2026.1.263-dev - 2026-12-24
+
 ### Added
 
 - `FO_FUZZING` generates `<dev-name>_Fuzzing`, a libFuzzer application for the parsers of external data: network message framing and typed reads, UDP packets, the secure channel, configuration files and the text form of property values. The `RunFuzzing` target and `BuildTools/run_fuzzing.py` run every target and keep the corpus; `validate.sh fuzzing` and the `fuzzing` job of `validate.yml` do it under AddressSanitizer and UBSan. The option needs Clang on a non-Windows host.
