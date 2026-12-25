@@ -3313,16 +3313,12 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
         EntityMngr.MakePersistent(cr, true, true);
     }
 
-    cr->MarkAsDestroying();
-
-    {
-        cr->_persistUnloadEvent = true;
-        auto restore_persistence {scope_exit([cr]() mutable noexcept { cr->_persistUnloadEvent = false; })};
-
-        OnCritterUnload.Fire(cr);
-    }
-
+    cr->MarkAsUnloading();
+    OnCritterUnload.Fire(cr);
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+
+    // From here the teardown clears the position and links of the critter, and its record must keep them
+    cr->MarkAsDestroying();
 
     refcount_nptr<Map> map {};
 
@@ -5279,16 +5275,9 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
             return;
         }
 
-        if (server_entity->IsDestroyed()) {
+        // An unloading entity keeps its record, so what scripts change in it is still saved
+        if (server_entity->IsDestroying() && !server_entity->IsUnloading()) {
             return;
-        }
-        if (server_entity->IsDestroying()) {
-            auto critter {server_entity.dyn_cast<Critter>()};
-
-            // Only the unload callback changes a retained record; native teardown must not overwrite its position
-            if (!critter || !critter->_persistUnloadEvent) {
-                return;
-            }
         }
 
         entry_id = server_entity->GetId();

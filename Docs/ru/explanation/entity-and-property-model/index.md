@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"61738e9c0310313fe2d36e44666a132cebeb19f4e528e39e16de4858a5307a79"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"811fdbd48732f389dc5822763c676626c08a7c4816f2d430fad4fc3fc40d5c61"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -80,7 +80,7 @@ Getter не резервирует перенос и не заменяет nativ
 - идентичность и тип: `GetName()`, `GetId()`, `IsGlobal()`, `GetTypeName()`, `GetTypeNamePlural()`;
 - доступ к свойствам: `GetProperties()`, `GetPropertiesForEdit()`, `GetValueAsInt()`, `GetValueAsAny()`, `SetValueAsInt()`, `SetValueAsAny()`;
 - raw snapshots данных: `StoreData()`, `RestoreData()`, `SetValueFromData()` (безусловное применение полученного по сети значения);
-- состояние жизненного цикла: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`;
+- состояние жизненного цикла: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`, а у серверных сущностей ещё `IsUnloading()` и `MarkAsUnloading()`;
 - граф владения: `AddInnerEntity()`, `RemoveInnerEntity()`, `ClearInnerEntities()`;
 - отправку событий: `SubscribeEvent()`, `UnsubscribeEvent()`, `FireEvent()`.
 

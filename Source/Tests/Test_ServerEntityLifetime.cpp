@@ -1158,11 +1158,12 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
     REQUIRE(saved_before.Contains("MapId"));
     REQUIRE(saved_before.Contains("Hex") == position_stored);
     bool callback_called {false};
+    bool teardown_called {false};
 
     {
         Entity::EventCallbackData callback {};
         callback.Callback = [&cr, &callback_called](FuncCallData&) {
-            callback_called = cr->IsDestroying() && !cr->IsDestroyed();
+            callback_called = cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
             cr->SetLookDistance(42);
             cr->SetHideSprite(false);
             return Entity::EventResult::ContinueChain;
@@ -1171,11 +1172,25 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
         server->OnCritterUnload.Subscribe(std::move(callback));
         auto unsubscribe {scope_exit([&server, &callback_called]() noexcept { server->OnCritterUnload.Unsubscribe(reinterpret_cast<uintptr_t>(&callback_called)); })};
 
+        // Leaving the map belongs to the teardown, which no longer changes the record
+        Entity::EventCallbackData teardown_callback {};
+        teardown_callback.Callback = [&cr, &teardown_called](FuncCallData&) {
+            teardown_called = !cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
+            cr->SetLookDistance(77);
+            return Entity::EventResult::ContinueChain;
+        };
+        teardown_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&teardown_called);
+        server->OnMapCritterOut.Subscribe(std::move(teardown_callback));
+        auto unsubscribe_teardown {scope_exit([&server, &teardown_called]() noexcept { server->OnMapCritterOut.Unsubscribe(reinterpret_cast<uintptr_t>(&teardown_called)); })};
+
+        CHECK_FALSE(cr->IsUnloading());
         REQUIRE_NOTHROW(server->UnloadCritter(cr));
     }
 
     CHECK(callback_called);
+    CHECK(teardown_called);
     CHECK(cr->IsDestroyed());
+    CHECK_FALSE(cr->IsUnloading());
     CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetCritter(cr_id)));
 
     auto saved_after {server->DbStorage.Get(collection, cr_id)};
@@ -1216,7 +1231,7 @@ TEST_CASE("ServerCritterFinishDoesNotPersistChangesOrRecreateRecords", "[server]
 
     Entity::EventCallbackData callback {};
     callback.Callback = [&server, &cr, &callback_called, &retained_value, collection, cr_id](FuncCallData&) {
-        callback_called = cr->IsDestroying() && !cr->IsDestroyed();
+        callback_called = cr->IsDestroying() && !cr->IsUnloading() && !cr->IsDestroyed();
         cr->SetLookDistance(99);
         auto doc {server->DbStorage.Get(collection, cr_id)};
         retained_value = doc["LookDistance"].AsInt64();

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"6f126cbfeb34ff72ede32fc0f309e2b9cb57e20758503f2766037d147936c118"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"4210bb8cbd74f8bf5a0b55bf2770c089a5249a88e63a652a27f81b17b683ba45"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -247,12 +247,14 @@ Callback выполняется при заблокированных map transf
 ### Персистентность при выгрузке криттера
 
 `ServerEngine::UnloadCritter` требует отсоединить криттера от его игрока
-и помечает тело уничтожаемым перед `Game.OnCritterUnload`. Синхронные
-изменения собственных persistent properties криттера в пределах этого
-события записываются в сохранённую запись БД и переживают последующую
-загрузку. Разрешение принадлежит экземпляру криттера под его entity cover,
-заканчивается при возврате из события и не распространяется на другую
-уничтожаемую сущность или продолжение после приостановки.
+и вызывает `ServerEntity::MarkAsUnloading()` перед `Game.OnCritterUnload`.
+Выгрузка — это состояние жизненного цикла любой серверной сущности, которая
+покидает память и сохраняет свою запись: `IsDestroying` уже равен `true`,
+поэтому действуют все проверки, запрещающие начинать с ней новую работу, но
+изменения её собственных persistent properties по-прежнему записываются в БД
+и переживают последующую загрузку. `MarkAsDestroying()` завершает это
+состояние сразу после возврата из события, поэтому продолжение после
+приостановки ничего не сохраняет.
 
 Нативное удаление с карты и остальные этапы выгрузки не сохраняют свои
 временные изменения свойств: поля карты и гекса в БД остаются такими,

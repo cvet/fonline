@@ -160,8 +160,6 @@ public:
     FO_ENTITY_EVENT(OnItemOnMapChanged, ptr<Item> /*item*/);
 
 private:
-    friend class ServerEngine;
-
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
     auto GetBroadcastRecipients(nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
     void RefreshMapMoveDestinations();
@@ -196,7 +194,6 @@ private:
     unordered_set<ident_t> _visibleItems {};
     shared_ptr<OffMapGroup> _offMapGroup {};
     int32_t _lockMapTransfers {};
-    bool _persistUnloadEvent {};
     EntityLock _ownedLock {};
 };
 

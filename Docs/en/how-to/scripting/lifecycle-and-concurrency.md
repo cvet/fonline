@@ -245,12 +245,13 @@ The callback runs with map transfers locked. Limit it to normalizing the critter
 ### Persistence during critter unload
 
 `ServerEngine::UnloadCritter` requires the critter to be detached from its
-player and marks it destroying before `Game.OnCritterUnload`. Synchronous
-changes to that critter's own persistent properties during this exact event
-are written to its retained database record and survive a later load. This
-permission belongs to the critter instance under its entity cover, ends when
-the event returns, and does not apply to another destroying entity or to a
-continuation after suspension.
+player and calls `ServerEntity::MarkAsUnloading()` before
+`Game.OnCritterUnload`. Unloading is a lifecycle state of any server entity
+that leaves memory and keeps its record: `IsDestroying` is already true, so
+every guard against new work on the entity applies, but changes to its own
+persistent properties are still written to the database and survive a later
+load. `MarkAsDestroying()` ends this state as soon as the event returns, so a
+continuation after suspension saves nothing.
 
 Native map removal and the rest of unload teardown do not save their temporary
 property changes: the stored map/hex fields remain those from before teardown.

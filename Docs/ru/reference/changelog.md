@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e9e5b6bb89bec502cad74a04023cc30832fa71721045f18c0e3c8f906a79eef1"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6ed7aceddccd604745813f3f9e6dc6069d9ca87d884b25a767d86b44f9a3f674"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -19,6 +19,7 @@ permalink: /Docs/ru/reference/changelog.html
 - `Critter.ReleaseExplicitPersistence(map)` отзывает только собственный запрос существа на сохранение. На постоянной карте существо по-прежнему сохраняется вместе с ней, на временной становится временным вместе со всем своим содержимым. Вызывающий код заранее покрывает существо, его текущую карту и сохраняемых потомков. Другая карта или потомок с собственным запросом приводит к отказу до любых изменений. Метод экспериментальный. См. [снятие явного запроса](../explanation/entity-and-property-model/index.md#снятие-явного-запроса-persistence-у-critter).
 - `DataBase::UpdateFields` сохраняет несколько полей записи одним изменением. Так сервер записывает поля, которые миграция свойств изменила у сущности, игрока или глобальных данных, и прерванное сохранение больше не оставляет запись перенесённой наполовину.
 - `Property::AddFirstPostSetter` регистрирует callback, который выполняется раньше всех остальных post-setter свойства независимо от порядка регистрации. `Properties::SetIdListDeferred` записывает список идентичностей движка и выполняет только этот callback, а `Properties::RunDeferredPostSetters` позже выполняет остальные.
+- `ServerEntity::MarkAsUnloading` и `ServerEntity::IsUnloading` описывают серверную сущность, которая покидает память, но сохраняет запись в базе данных. Она уже сообщает `IsDestroying`, но изменения её сохраняемых свойств записываются до вызова `MarkAsDestroying`. Это состояние использует `Game.UnloadCritter`. См. [выгрузку криттера](../how-to/scripting/lifecycle-and-concurrency.md#персистентность-при-выгрузке-криттера).
 - Экспортируемый метод может вернуть `vector<refcount_ptr<T>>` из сущностей, и они остаются живыми, пока скрипт не получит свой массив.
 - `TextPack::GetFallbackLanguage` возвращает язык, к которому откатывается запекаемый язык, а `BakeLanguages.fallback_chain` в `fo_formats.py` — всю цепочку.
 

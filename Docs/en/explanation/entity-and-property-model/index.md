@@ -80,7 +80,7 @@ Important accessors and mutation paths include:
 - identity/type: `GetName()`, `GetId()`, `IsGlobal()`, `GetTypeName()`, `GetTypeNamePlural()`;
 - property access: `GetProperties()`, `GetPropertiesForEdit()`, `GetValueAsInt()`, `GetValueAsAny()`, `SetValueAsInt()`, `SetValueAsAny()`;
 - raw data snapshots: `StoreData()`, `RestoreData()`, `SetValueFromData()`;
-- lifecycle state: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`;
+- lifecycle state: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`, and for server entities `IsUnloading()`, `MarkAsUnloading()`;
 - ownership graph: `AddInnerEntity()`, `RemoveInnerEntity()`, `ClearInnerEntities()`;
 - event dispatch: `SubscribeEvent()`, `UnsubscribeEvent()`, `FireEvent()`.
 
