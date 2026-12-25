@@ -339,8 +339,7 @@ void MapSprite::SetBodyStrip(int32_t left, int32_t right, mpos sort_hex)
     _clipX = pair<int32_t, int32_t> {left, right};
     _bodyStrip = true;
     _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, GeometryHelper::GetHexScreenRow(sort_hex), sort_hex, _subLayer);
-    _owner->_needSort = true;
-    _owner->_orderBroken = true;
+    _owner->MarkDisplaced(this);
 }
 
 void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift)
@@ -358,8 +357,7 @@ void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t la
 
     _clipY = pair<int32_t, int32_t> {top, bottom};
     _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row, _hex, _subLayer);
-    _owner->_needSort = true;
-    _owner->_orderBroken = true;
+    _owner->MarkDisplaced(this);
 }
 
 void MapSprite::SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept
@@ -502,15 +500,18 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     _activeSprites.emplace_back(std::move(mspr));
     _needSort = true;
 
-    if (!_orderBroken && _activeSprites.size() >= 2) {
-        auto tail {_activeSprites.back().as_ptr()};
+    auto tail {_activeSprites.back().as_ptr()};
 
-        if (tail->_drawOrderPos < _activeSprites[_activeSprites.size() - 2]->_drawOrderPos) {
-            _orderBroken = true;
+    // A sprite that continues the sorted order is already in its place
+    if (_activeSprites.size() >= 2) {
+        auto prev {_activeSprites[_activeSprites.size() - 2].as_ptr()};
+
+        if (prev->_displaced || IsDrawnBefore(*tail, *prev)) {
+            MarkDisplaced(tail);
         }
     }
 
-    return _activeSprites.back();
+    return tail;
 }
 
 void MapSpriteList::InvalidateAll() noexcept
@@ -531,8 +532,9 @@ void MapSpriteList::Clear() noexcept
     InvalidateAll();
     decltype(_activeSprites) {}.swap(_activeSprites);
     decltype(_spritesPool) {}.swap(_spritesPool);
+    decltype(_displacedSprites) {}.swap(_displacedSprites);
     _needSort = false;
-    _orderBroken = false;
+    _displacedCount = 0;
     _drawOrderRangeBegin = {};
 }
 
@@ -541,6 +543,11 @@ void MapSpriteList::Invalidate(ptr<MapSprite> mspr) noexcept
     FO_STRONG_ASSERT(mspr->_owner, "Map sprite has no owner", mspr->_index);
     mspr->Reset();
 
+    if (mspr->_displaced) {
+        mspr->_displaced = false;
+        _displacedCount--;
+    }
+
     uint32_t index {mspr->_index};
     _spritesPool.emplace_back(std::move(_activeSprites[index]));
     _needSort = true;
@@ -548,10 +555,29 @@ void MapSpriteList::Invalidate(ptr<MapSprite> mspr) noexcept
     if (index < static_cast<uint32_t>(_activeSprites.size() - 1)) [[likely]] {
         _activeSprites[index] = std::move(_activeSprites.back());
         _activeSprites[index]->_index = index;
-        _orderBroken = true;
+        MarkDisplaced(_activeSprites[index]);
     }
 
     _activeSprites.pop_back();
+}
+
+auto MapSpriteList::IsDrawnBefore(const MapSprite& mspr, const MapSprite& other) noexcept -> bool
+{
+    if (mspr._drawOrderPos == other._drawOrderPos) [[unlikely]] {
+        return mspr._globalPos < other._globalPos;
+    }
+
+    return mspr._drawOrderPos < other._drawOrderPos;
+}
+
+void MapSpriteList::MarkDisplaced(ptr<MapSprite> mspr) noexcept
+{
+    _needSort = true;
+
+    if (!mspr->_displaced) {
+        mspr->_displaced = true;
+        _displacedCount++;
+    }
 }
 
 void MapSpriteList::SortIfNeeded() noexcept
@@ -568,20 +594,18 @@ void MapSpriteList::Sort() noexcept
 {
     FO_TRACE_ZONE(Map);
 
-    if (_orderBroken) {
-        std::ranges::sort(_activeSprites, [](auto&& mspr1, auto&& mspr2) -> bool {
-            if (mspr1->_drawOrderPos == mspr2->_drawOrderPos) [[unlikely]] {
-                return mspr1->_globalPos < mspr2->_globalPos;
-            }
-
-            return mspr1->_drawOrderPos < mspr2->_drawOrderPos;
-        });
+    if (_displacedCount > _activeSprites.size() / SPRITES_MERGE_DIVIDER) {
+        std::ranges::sort(_activeSprites, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); });
+    }
+    else if (_displacedCount != 0) {
+        MergeDisplacedSprites();
     }
 
     uint32_t index {0};
 
     for (auto& mspr : _activeSprites) {
         mspr->_index = index++;
+        mspr->_displaced = false;
     }
 
     uint32_t pos {0};
@@ -597,7 +621,44 @@ void MapSpriteList::Sort() noexcept
     _drawOrderRangeBegin[DrawOrderRangeSize - 1] = numeric_cast<uint32_t>(_activeSprites.size());
 
     _needSort = false;
-    _orderBroken = false;
+    _displacedCount = 0;
+}
+
+void MapSpriteList::MergeDisplacedSprites() noexcept
+{
+    FO_TRACE_ZONE(Map);
+
+    // The sprites that kept their places are still in order among themselves
+    size_t kept_count {0};
+
+    for (size_t i {0}; i < _activeSprites.size(); i++) {
+        if (_activeSprites[i]->_displaced) {
+            _displacedSprites.emplace_back(std::move(_activeSprites[i]));
+            continue;
+        }
+        if (kept_count != i) {
+            _activeSprites[kept_count] = std::move(_activeSprites[i]);
+        }
+
+        kept_count++;
+    }
+
+    std::ranges::sort(_displacedSprites, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); });
+
+    // Filled from the back, so the gap before the unplaced sprites never closes over the kept ones
+    auto kept_begin {_activeSprites.begin()};
+    auto kept_end {kept_begin + numeric_cast<ptrdiff_t>(kept_count)};
+    auto free_end {_activeSprites.end()};
+
+    while (!_displacedSprites.empty()) {
+        auto mspr {std::move(_displacedSprites.back())};
+        _displacedSprites.pop_back();
+
+        auto drawn_after {std::upper_bound(kept_begin, kept_end, mspr, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); })};
+        free_end = std::move_backward(drawn_after, kept_end, free_end);
+        kept_end = drawn_after;
+        *--free_end = std::move(mspr);
+    }
 }
 
 auto MapSpriteList::GetDrawOrderRange(DrawOrderType from, DrawOrderType to) const -> pair<uint32_t, uint32_t>

@@ -4035,7 +4035,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 35
+        "line": 37
       },
       "contract": {
         "explicit": true,
@@ -4071,7 +4071,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 45
+        "line": 47
       },
       "contract": {
         "explicit": true,
@@ -4107,7 +4107,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 37
+        "line": 39
       },
       "contract": {
         "explicit": true,
@@ -4143,7 +4143,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 39
+        "line": 41
       },
       "contract": {
         "explicit": true,
@@ -4179,7 +4179,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 38
+        "line": 40
       },
       "contract": {
         "explicit": true,
@@ -4215,7 +4215,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 30
+        "line": 32
       },
       "contract": {
         "explicit": true,
@@ -4251,7 +4251,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 42
+        "line": 44
       },
       "contract": {
         "explicit": true,
@@ -4287,7 +4287,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 43
+        "line": 45
       },
       "contract": {
         "explicit": true,
@@ -4323,7 +4323,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 31
+        "line": 33
       },
       "contract": {
         "explicit": true,
@@ -4359,7 +4359,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 44
+        "line": 46
       },
       "contract": {
         "explicit": true,
@@ -4395,7 +4395,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 56
+        "line": 58
       },
       "contract": {
         "explicit": true,
@@ -4431,7 +4431,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 34
+        "line": 36
       },
       "contract": {
         "explicit": true,
@@ -4467,7 +4467,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 41
+        "line": 43
       },
       "contract": {
         "explicit": true,
@@ -4503,7 +4503,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 47
+        "line": 49
       },
       "contract": {
         "explicit": true,
@@ -4539,7 +4539,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 46
+        "line": 48
       },
       "contract": {
         "explicit": true,
@@ -4575,7 +4575,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 33
+        "line": 35
       },
       "contract": {
         "explicit": true,
@@ -4611,7 +4611,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 49
+        "line": 51
       },
       "contract": {
         "explicit": true,
@@ -4647,7 +4647,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 50
+        "line": 52
       },
       "contract": {
         "explicit": true,
@@ -4683,7 +4683,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 51
+        "line": 53
       },
       "contract": {
         "explicit": true,
@@ -4719,7 +4719,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 52
+        "line": 54
       },
       "contract": {
         "explicit": true,
@@ -4755,7 +4755,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 53
+        "line": 55
       },
       "contract": {
         "explicit": true,
@@ -4791,7 +4791,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 54
+        "line": 56
       },
       "contract": {
         "explicit": true,
@@ -4827,7 +4827,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 25
+        "line": 27
       },
       "contract": {
         "explicit": true,
@@ -4863,7 +4863,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 26
+        "line": 28
       },
       "contract": {
         "explicit": true,
@@ -4899,7 +4899,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 27
+        "line": 29
       },
       "contract": {
         "explicit": true,
@@ -4935,7 +4935,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 28
+        "line": 30
       },
       "contract": {
         "explicit": true,
@@ -4971,7 +4971,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 29
+        "line": 31
       },
       "contract": {
         "explicit": true,
@@ -5655,7 +5655,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 64
+        "line": 66
       },
       "contract": {
         "explicit": true,
@@ -5691,7 +5691,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 65
+        "line": 67
       },
       "contract": {
         "explicit": true,
@@ -5727,7 +5727,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 67
+        "line": 69
       },
       "contract": {
         "explicit": true,
@@ -5763,7 +5763,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 68
+        "line": 70
       },
       "contract": {
         "explicit": true,
@@ -5799,7 +5799,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 66
+        "line": 68
       },
       "contract": {
         "explicit": true,
@@ -5835,7 +5835,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 63
+        "line": 65
       },
       "contract": {
         "explicit": true,
@@ -27428,7 +27428,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 21
+        "line": 23
       },
       "contract": {
         "explicit": true,
@@ -27496,7 +27496,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 60
+        "line": 62
       },
       "contract": {
         "explicit": true,
@@ -99017,7 +99017,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99051,7 +99051,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99085,7 +99085,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99119,7 +99119,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99153,7 +99153,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99187,7 +99187,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99221,7 +99221,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99255,7 +99255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99289,7 +99289,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99323,7 +99323,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99357,7 +99357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99391,7 +99391,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99425,7 +99425,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99459,7 +99459,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99493,7 +99493,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99527,7 +99527,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99561,7 +99561,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99595,7 +99595,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99629,7 +99629,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99663,7 +99663,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -99697,7 +99697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -100006,7 +100006,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -101289,7 +101289,7 @@
       "examples": [],
       "source": {
         "path": "Source/Client/MapSprite.h",
-        "line": 245
+        "line": 253
       },
       "contract": {
         "explicit": true,

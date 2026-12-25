@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Changed
+
+- When a few map sprites are added, moved to another hex or removed, the client puts only those sprites into their places in the draw order. It used to sort all sprites of the map again in every such frame, so any moving picture or short particle effect cost as much as a full sort. The draw order itself does not change.
+
+### Migration
+
+No project migration is required: scripts, resources and saved data are unaffected. Rebuild the client, Mapper and tools that draw a map.
+
+## 2026.1.279-dev - 2026-12-25
+
 ### Added
 
 - `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.

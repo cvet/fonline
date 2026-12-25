@@ -10,6 +10,8 @@
 FO_BEGIN_NAMESPACE
 
 constexpr auto SPRITES_POOL_GROW_SIZE {2000};
+// Displaced sprites are merged back while at most one sprite in this many is displaced, otherwise the whole list is sorted
+constexpr auto SPRITES_MERGE_DIVIDER {4};
 
 class RenderEffect;
 class Sprite;
@@ -153,6 +155,8 @@ private:
     uint64_t _drawOrderPos {};
     uint32_t _globalPos {};
     uint32_t _index {};
+    // Stands out of the sorted order until the owner list sorts again
+    bool _displaced {};
     DrawOrderType _drawOrder {};
     bool _hidden {};
     nptr<bool> _validCallback {};
@@ -227,16 +231,20 @@ public:
 
 private:
     static auto MakeStandingDrawOrderPos(DrawOrderType draw_order, int32_t screen_row, mpos hex, int8_t sub_layer) noexcept -> uint64_t;
+    static auto IsDrawnBefore(const MapSprite& mspr, const MapSprite& other) noexcept -> bool;
 
     void GrowPool() noexcept;
+    void MarkDisplaced(ptr<MapSprite> mspr) noexcept;
     void Sort() noexcept;
+    void MergeDisplacedSprites() noexcept;
     void Invalidate(ptr<MapSprite> mspr) noexcept;
 
     vector<unique_ptr<MapSprite>> _activeSprites {};
     vector<unique_ptr<MapSprite>> _spritesPool {};
+    vector<unique_ptr<MapSprite>> _displacedSprites {};
     uint32_t _globalCounter {};
     bool _needSort {};
-    bool _orderBroken {};
+    size_t _displacedCount {};
     static constexpr size_t DrawOrderRangeSize {static_cast<size_t>(DrawOrderType::Last) + 2};
     array<uint32_t, DrawOrderRangeSize> _drawOrderRangeBegin {};
 };
