@@ -369,7 +369,7 @@ To add a target, write a function that takes `const_span<uint8_t>` in `FuzzingAp
 When `FO_CODE_COVERAGE` is enabled, `BuildTools/cmake/stages/Init.cmake` selects the backend from the compiler:
 
 - MSVC / clang-cl: MSVC-style coverage output;
-- Clang: LLVM profile/coverage mapping;
+- Clang: LLVM profile/coverage mapping, only for own targets: vendored libraries are not instrumented;
 - GCC: GCC/lcov-style coverage flags.
 
 `BuildTools/cmake/stages/Applications.cmake` wires coverage command targets through `BuildTools/codecoverage.py`:

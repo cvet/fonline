@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d557d83882142046a6480a4835184a8c78fd33652b49de44b13184c25e8d292b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"3f226c74651248fc6351e11d0d07e314be188a81f48b4c05f9508dc2d86afabd"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-24
+## Current - 2026-12-25
+
+### Исправлено
+
+- Сборка `Debug` с управляемыми скриптами компилируется Clang 21 и новее. Вспомогательная функция, которую использует только отчёт о превышении времени в других конфигурациях, теперь помечена соответственно, и предупреждение `-Wunneeded-internal-declaration` больше не останавливает сборку.
+- Отчёт о покрытии строится с Clang 20 и новее. Сторонние библиотеки больше не инструментируются: эти компиляторы записывают для FreeType карту покрытия, которую `llvm-cov` не может прочитать, и он отвергал весь исполняемый файл с ошибкой `truncated coverage data`. Сторонние исходники и раньше не входили в отчёт, поэтому его содержание не меняется.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.269-dev - 2026-12-24
 
 ### Исправлено
 
