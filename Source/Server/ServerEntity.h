@@ -49,6 +49,11 @@ public:
         return GetParentRaw().dyn_cast<const T>();
     }
 
+    // Unloading is the teardown step that keeps the database record: IsDestroying already holds, but property changes
+    // are still saved until MarkAsDestroying
+    using Entity::IsUnloading;
+    using Entity::MarkAsUnloading;
+
     // Unchecked parent accessor — for the lock machinery only
     [[nodiscard]] refcount_nptr<ServerEntity> GetParentRaw() const noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
 

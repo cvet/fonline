@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"bfc34c61fc41eec2cd03032ab1c55a226b3473c5b230fd2b5eda48a65f9243b1"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"d6be1253ef0469ece2a36bd1262acc9e0eee0aa5aaf5668754c1942a28229f3e"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -22,6 +22,8 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 Удалённые вызовы не являются событиями движка, обычными вызовами функций или функциями «запрос-ответ». Они возвращают `void`; ответ оформляется как другой явно объявленный удалённый вызов.
 
 Исходящий клиентский RPC требует завершённого handshake Engine, включая вход до аутентификации учётной записи. До handshake/после отключения `ClientEngine::HandleOutboundRemoteCall` выбрасывает `VerificationException` (`Remote call requires an established client connection`, имя вызова) до записи в буфер; вызов не ждёт и не повторяется в другой сессии. AngelScript получает исключение скрипта; Managed — `NativeCallException : InvalidOperationException`.
+
+Исходящий RPC проверяет размер payload до начала frame. При ошибке записи нового frame незавершённый frame отбрасывается, а готовые сообщения сохраняются; уже начатый frame остаётся нетронутым при отказе начать следующий.
 
 ## Проверенные пути исходного кода
 

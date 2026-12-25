@@ -84,6 +84,31 @@ def test_patch_rejects_missing_or_ambiguous_anchor_without_writing(runtime: Path
     assert source.read_text(encoding="utf-8") == contents
 
 
+@pytest.mark.parametrize("broken", ["marker_only", "wrong_option", "missing_condition", "duplicate_marker", "detached_block", "missing_marker"])
+def test_existing_marker_requires_complete_unambiguous_patch(runtime: Path, broken: str) -> None:
+    source = runtime / "src/native/external/zlib-ng.cmake"
+    buildtools.patch_runtime_browser_zlib_dispatch(runtime)
+    valid = source.read_text(encoding="utf-8")
+    marker = '(FOnline Patch) Browser zlib dispatch avoids LLVM PIC call miscompilation'
+    anchor = 'FetchContent_MakeAvailable(fetchzlibng)\n'
+    if broken == "marker_only":
+        damaged = anchor + '# ' + marker + '\n'
+    elif broken == "wrong_option":
+        damaged = valid.replace('COMPILE_OPTIONS -O0)', 'COMPILE_OPTIONS -O3)')
+    elif broken == "missing_condition":
+        damaged = valid.replace('if(CLR_CMAKE_TARGET_BROWSER)', 'if(TRUE)')
+    elif broken == "duplicate_marker":
+        damaged = valid + '# ' + marker + '\n'
+    elif broken == "detached_block":
+        damaged = valid.replace(anchor, anchor + '# unrelated line\n')
+    else:
+        damaged = valid.replace('# ' + marker + '\n', '')
+    source.write_text(damaged, encoding="utf-8")
+    with pytest.raises(SystemExit, match="verify browser zlib dispatch"):
+        buildtools.patch_runtime_browser_zlib_dispatch(runtime)
+    assert source.read_text(encoding="utf-8") == damaged
+
+
 @pytest.mark.skipif(not all(shutil.which(tool) for tool in ("cmake", "ninja", "clang", "llvm-ar", "llvm-objdump")),
                     reason="CMake, Ninja and LLVM with WebAssembly support are required")
 def test_patched_cmake_compiles_dispatch_with_valid_call_relocations(runtime: Path, record_testsuite_property) -> None:

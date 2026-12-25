@@ -78,6 +78,7 @@ public:
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
+    void UpdateFields(hstring collection_name, const DataBaseKey& id, const AnyData::Document& changes);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
     void WaitCommitChanges();
@@ -150,6 +151,7 @@ public:
     auto TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool;
     auto CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool;
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
+    void UpdateFields(hstring collection_name, const DataBaseKey& id, const AnyData::Document& changes);
     void Delete(hstring collection_name, const DataBaseKey& id);
     void StartCommitChanges();
     void WaitCommitChanges();
@@ -204,10 +206,11 @@ private:
     };
 
     void InsertInner(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) FO_TSA_REQUIRES(_mutationLocker);
-    void UpdateInner(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value) FO_TSA_REQUIRES(_mutationLocker);
+    void UpdateInner(hstring collection_name, const DataBaseKey& id, AnyData::Document changes) FO_TSA_REQUIRES(_mutationLocker);
     void ScheduleCommit();
-    void CommitNextChange() noexcept;
+    auto CommitNextChange() noexcept -> bool;
     void CommitThreadEntry() noexcept;
+    void MarkBackendFailed() const;
     void FinishRecoveryLogCleanup();
     void RegisterDbRequests(size_t request_count) const;
     auto ResolveCollectionName(string_view collection_name) const -> hstring;
@@ -218,8 +221,8 @@ private:
     mutex _mutationLocker FO_TSA_ACQUIRED_BEFORE(_stateLocker) {};
     mutable mutex _stateLocker {};
     thread _commitThread {};
-    std::condition_variable_any _commitThreadSignal {};
-    std::condition_variable_any _commitThreadDoneSignal {};
+    mutable std::condition_variable_any _commitThreadSignal {};
+    mutable std::condition_variable_any _commitThreadDoneSignal {};
     bool _commitThreadStopRequested FO_TSA_GUARDED_BY(_stateLocker) {};
     bool _commitThreadActive FO_TSA_GUARDED_BY(_stateLocker) {};
     bool _snapshotInProgress FO_TSA_GUARDED_BY(_stateLocker) {};

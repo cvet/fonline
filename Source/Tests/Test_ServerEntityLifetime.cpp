@@ -772,10 +772,10 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
     }
 }
 
-class AttachmentTeardownConnection final : public NetworkServerConnection
+class AttachmentTestConnection final : public NetworkServerConnection
 {
 public:
-    explicit AttachmentTeardownConnection(ptr<ServerNetworkSettings> settings) :
+    explicit AttachmentTestConnection(ptr<ServerNetworkSettings> settings) :
         NetworkServerConnection(settings),
         _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
     {
@@ -784,15 +784,22 @@ public:
         _clientChannel.TakeHandshakeOutput(offer);
         ReceiveCallback(offer);
     }
-    AttachmentTeardownConnection(const AttachmentTeardownConnection&) = delete;
-    AttachmentTeardownConnection(AttachmentTeardownConnection&&) noexcept = delete;
-    auto operator=(const AttachmentTeardownConnection&) = delete;
-    auto operator=(AttachmentTeardownConnection&&) noexcept = delete;
-    ~AttachmentTeardownConnection() override = default;
+    AttachmentTestConnection(const AttachmentTestConnection&) = delete;
+    AttachmentTestConnection(AttachmentTestConnection&&) noexcept = delete;
+    auto operator=(const AttachmentTestConnection&) = delete;
+    auto operator=(AttachmentTestConnection&&) noexcept = delete;
+    ~AttachmentTestConnection() override = default;
 
     [[nodiscard]] auto GetAttachmentCount() const noexcept -> size_t { return _attachmentCount.load(std::memory_order_relaxed); }
 
     void ResetAttachmentCount() noexcept { _attachmentCount.store(0, std::memory_order_relaxed); }
+
+    [[nodiscard]] auto TakeAddCritterMessages() -> vector<vector<uint8_t>>
+    {
+        scoped_lock locker {_channelLocker};
+
+        return std::exchange(_addCritterMessages, {});
+    }
 
 protected:
     void DispatchImpl() override
@@ -823,6 +830,9 @@ protected:
             if (message == NetMessage::CritterAttachments) {
                 _attachmentCount.fetch_add(1, std::memory_order_relaxed);
             }
+            else if (message == NetMessage::AddCritter) {
+                _addCritterMessages.emplace_back(plain_data.begin() + numeric_cast<ptrdiff_t>(offset), plain_data.begin() + numeric_cast<ptrdiff_t>(offset + message_size));
+            }
 
             offset += message_size;
         }
@@ -833,6 +843,7 @@ protected:
 private:
     mutex _channelLocker {};
     SecureChannel _clientChannel FO_TSA_GUARDED_BY(_channelLocker);
+    vector<vector<uint8_t>> _addCritterMessages FO_TSA_GUARDED_BY(_channelLocker) {};
     std::atomic<size_t> _attachmentCount {};
 };
 
@@ -855,7 +866,7 @@ TEST_CASE("CritterAttachmentTeardown", "[server][entity][attachments]")
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
 
     auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
-    auto test_connection {safe_alloc::make_shared<AttachmentTeardownConnection>(server->Settings)};
+    auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
     auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
     not_logged_in_player->SetName("AttachmentTeardown");
     not_logged_in_player->SetLastControlledCritterId(ident_t {1});
@@ -955,6 +966,103 @@ TEST_CASE("CritterAttachmentTeardown", "[server][entity][attachments]")
     CHECK(native_reports.load(std::memory_order_relaxed) == 0);
 }
 
+// A reconnecting player receives its seated critter only through AddCritter, so the message must carry the attach master
+// that client movement control resolves; a later CritterAttachments update is not guaranteed
+TEST_CASE("AddCritterCarriesAttachmentState", "[server][entity][attachments]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE_FALSE(server->IsStartingError());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
+    auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
+    not_logged_in_player->SetName("AddCritterAttachment");
+    not_logged_in_player->SetLastControlledCritterId(ident_t {1});
+    auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
+    auto master {server->CreateCritter(fn("LifetimeCritter"), false).hold_ref()};
+    auto peer {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
+    auto ctx {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 3> cover {player, master, peer};
+    ctx->SyncEntities(cover);
+    peer->AttachToCritter(master);
+    server->SwitchPlayerCritter(player, peer);
+    test_connection->Dispatch();
+    (void)test_connection->TakeAddCritterMessages();
+
+    player->Send_AddCritter(peer);
+    player->Send_AddCritter(master);
+    test_connection->Dispatch();
+
+    struct SentAttachment
+    {
+        ident_t CritterId {};
+        bool IsAttached {};
+        ident_t AttachMaster {};
+        vector<ident_t> AttachedCritters {};
+    };
+
+    vector<SentAttachment> sent {};
+    vector<vector<uint8_t>> props_data {};
+
+    for (const vector<uint8_t>& message : test_connection->TakeAddCritterMessages()) {
+        NetInBuffer input {128};
+        input.AddData(message);
+        REQUIRE(input.NeedProcess());
+        REQUIRE(input.ReadMsg() == NetMessage::AddCritter);
+
+        SentAttachment& entry {sent.emplace_back()};
+        entry.CritterId = input.Read<ident_t>();
+        (void)input.Read<hstring>(server->Hashes);
+        (void)input.Read<mpos>();
+        (void)input.Read<decltype(peer->GetHexOffset())>();
+        (void)input.Read<mdir>();
+        (void)input.Read<bool>();
+        (void)input.Read<bool>();
+        input.ReadPropsData(props_data);
+        REQUIRE(input.Read<uint16_t>() == 0);
+        REQUIRE(input.Read<uint32_t>() == 0);
+        (void)input.Read<CritterVisibilityMode>();
+        entry.IsAttached = input.Read<bool>();
+        entry.AttachMaster = input.Read<ident_t>();
+        auto attached_count {input.Read<uint16_t>()};
+
+        for (uint16_t i {0}; i < attached_count; i++) {
+            entry.AttachedCritters.emplace_back(input.Read<ident_t>());
+        }
+
+        CHECK_FALSE(input.Read<bool>());
+    }
+
+    REQUIRE(sent.size() == 2);
+    CHECK(sent[0].CritterId == peer->GetId());
+    CHECK(sent[0].IsAttached);
+    CHECK(sent[0].AttachMaster == master->GetId());
+    CHECK(sent[0].AttachedCritters.empty());
+    CHECK(sent[1].CritterId == master->GetId());
+    CHECK_FALSE(sent[1].IsAttached);
+    CHECK(sent[1].AttachMaster == ident_t {});
+    CHECK(sent[1].AttachedCritters == vector<ident_t> {peer->GetId()});
+
+    server->SwitchPlayerCritter(player, nullptr);
+    peer->DetachFromCritter();
+    peer->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(peer);
+    server->CrMngr.DestroyCritter(master);
+}
+
 // A native owner may outlive Shutdown and be released from another thread, but never outlive the engine itself:
 // every entity borrows the engine's registrars, protos and interned hashes, so ~ServerEngine asserts the count
 TEST_CASE("ServerEntityOwnersReleasedAfterShutdownOnAnotherThread", "[server][entity][lifetime]")
@@ -1021,6 +1129,195 @@ TEST_CASE("ServerGeneratedWorldDrawsEntityIdsAboveTheConfiguredStart", "[server]
 
     CHECK(cr->GetId().underlying_value() > settings.Server.EntityStartId);
     CHECK(server->GetLastEntityId().underlying_value() >= cr->GetId().underlying_value());
+}
+
+TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifetime][persistence]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("LifetimeLocation"), vector<hstring> {fn("LifetimeMap")})};
+    auto map {loc->GetMapByIndex(0)};
+    REQUIRE(static_cast<bool>(map));
+
+    auto cr {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
+    cr->SetLookDistance(12);
+    cr->SetHideSprite(true);
+    server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+    server->EntityMngr.MakePersistent(cr, true, true);
+    ident_t cr_id {cr->GetId()};
+    hstring collection {fn("Critters")};
+    auto saved_before {server->DbStorage.Get(collection, cr_id)};
+    constexpr bool position_stored {FO_PERSISTENT_CRITTER_POSITION != 0};
+    REQUIRE(saved_before.Contains("MapId"));
+    REQUIRE(saved_before.Contains("Hex") == position_stored);
+    bool callback_called {false};
+    bool teardown_called {false};
+
+    {
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&cr, &callback_called](FuncCallData&) {
+            callback_called = cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
+            cr->SetLookDistance(42);
+            cr->SetHideSprite(false);
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&callback_called);
+        server->OnCritterUnload.Subscribe(std::move(callback));
+        auto unsubscribe {scope_exit([&server, &callback_called]() noexcept { server->OnCritterUnload.Unsubscribe(reinterpret_cast<uintptr_t>(&callback_called)); })};
+
+        // Leaving the map belongs to the teardown, which no longer changes the record
+        Entity::EventCallbackData teardown_callback {};
+        teardown_callback.Callback = [&cr, &teardown_called](FuncCallData&) {
+            teardown_called = !cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
+            cr->SetLookDistance(77);
+            return Entity::EventResult::ContinueChain;
+        };
+        teardown_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&teardown_called);
+        server->OnMapCritterOut.Subscribe(std::move(teardown_callback));
+        auto unsubscribe_teardown {scope_exit([&server, &teardown_called]() noexcept { server->OnMapCritterOut.Unsubscribe(reinterpret_cast<uintptr_t>(&teardown_called)); })};
+
+        CHECK_FALSE(cr->IsUnloading());
+        REQUIRE_NOTHROW(server->UnloadCritter(cr));
+    }
+
+    CHECK(callback_called);
+    CHECK(teardown_called);
+    CHECK(cr->IsDestroyed());
+    CHECK_FALSE(cr->IsUnloading());
+    CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetCritter(cr_id)));
+
+    auto saved_after {server->DbStorage.Get(collection, cr_id)};
+    CHECK(saved_after["MapId"] == saved_before["MapId"]);
+    CHECK(saved_after.Contains("Hex") == position_stored);
+
+    if constexpr (position_stored) {
+        CHECK(saved_after["Hex"] == saved_before["Hex"]);
+    }
+
+    auto loaded_cr {server->LoadCritter(cr_id, true)};
+    CHECK(loaded_cr->GetId() == cr_id);
+    CHECK(loaded_cr->GetLookDistance() == 42);
+    CHECK_FALSE(loaded_cr->GetHideSprite());
+
+    server->UnloadCritter(loaded_cr);
+    server->DestroyUnloadedCritter(cr_id);
+    server->MapMngr.DestroyLocation(loc);
+}
+
+TEST_CASE("ServerCritterFinishDoesNotPersistChangesOrRecreateRecords", "[server][entity][lifetime][persistence]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring collection {server->Hashes.to_hashed_string("Critters")};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref()};
+    cr->SetLookDistance(12);
+    server->EntityMngr.MakePersistent(cr, true, true);
+    ident_t cr_id {cr->GetId()};
+    bool callback_called {false};
+    int64_t retained_value {-1};
+
+    Entity::EventCallbackData callback {};
+    callback.Callback = [&server, &cr, &callback_called, &retained_value, collection, cr_id](FuncCallData&) {
+        callback_called = cr->IsDestroying() && !cr->IsUnloading() && !cr->IsDestroyed();
+        cr->SetLookDistance(99);
+        auto doc {server->DbStorage.Get(collection, cr_id)};
+        retained_value = doc["LookDistance"].AsInt64();
+        return Entity::EventResult::ContinueChain;
+    };
+    callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&callback_called);
+    server->OnCritterFinish.Subscribe(std::move(callback));
+    auto unsubscribe {scope_exit([&server, &callback_called]() noexcept { server->OnCritterFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&callback_called)); })};
+
+    REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(cr));
+    CHECK(callback_called);
+    CHECK(retained_value == 12);
+    CHECK(cr->GetLookDistance() == 99);
+    CHECK(cr->IsDestroyed());
+    CHECK(server->DbStorage.Get(collection, cr_id).Empty());
+    server->DbStorage.WaitCommitChanges();
+    CHECK(server->DbStorage.Get(collection, cr_id).Empty());
+}
+
+TEST_CASE("ServerCritterAttachmentsDetachDuringFinish", "[server][entity][lifetime]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring proto {server->Hashes.to_hashed_string("LifetimeCritter")};
+    auto master {server->CreateCritter(proto, false).hold_ref()};
+    auto attached {server->CreateCritter(proto, false).hold_ref()};
+    REQUIRE_NOTHROW(attached->AttachToCritter(master));
+    REQUIRE(attached->GetIsAttached());
+    REQUIRE(master->HasAttachedCritters());
+
+    SECTION("DestroyAttachedCritter")
+    {
+        bool finish_called {false};
+        bool detached {false};
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&attached, &finish_called, &detached](FuncCallData&) {
+            finish_called = attached->IsDestroying() && !attached->IsDestroyed();
+            attached->DetachFromCritter();
+            detached = !attached->GetIsAttached();
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&finish_called);
+        server->OnCritterFinish.Subscribe(std::move(callback));
+        auto unsubscribe {scope_exit([&server, &finish_called]() noexcept { server->OnCritterFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&finish_called)); })};
+
+        REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(attached));
+        CHECK(finish_called);
+        CHECK(detached);
+        CHECK(attached->IsDestroyed());
+        CHECK_FALSE(master->HasAttachedCritters());
+    }
+    SECTION("DestroyMasterCritter")
+    {
+        bool finish_called {false};
+        bool detached {false};
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&master, &attached, &finish_called, &detached](FuncCallData&) {
+            finish_called = master->IsDestroying() && !master->IsDestroyed();
+            attached->DetachFromCritter();
+            detached = !attached->GetIsAttached();
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&finish_called);
+        server->OnCritterFinish.Subscribe(std::move(callback));
+        auto unsubscribe {scope_exit([&server, &finish_called]() noexcept { server->OnCritterFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&finish_called)); })};
+
+        REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(master));
+        CHECK(finish_called);
+        CHECK(detached);
+        CHECK(master->IsDestroyed());
+        CHECK_FALSE(attached->GetIsAttached());
+        CHECK_FALSE(attached->GetAttachMaster());
+    }
+
+    if (!attached->IsDestroyed()) {
+        server->CrMngr.DestroyCritter(attached);
+    }
+    if (!master->IsDestroyed()) {
+        server->CrMngr.DestroyCritter(master);
+    }
 }
 
 TEST_CASE("ServerEntityOwnersReleaseBeforeShutdown", "[server][entity][lifetime]")

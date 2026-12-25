@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"e52e2b141b112d8adf367ecd46d0139171872e20224fafe83653bd11f562463a"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"07c9ad287d796f39954bb7754076b65e8c6a220b7b8681638c5869439b9bcad6"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -137,6 +137,10 @@ Workspace/web-debug/<ProjectDevName>-Client-<Config>-Web/
 Web packaging поддерживает только target `Client`, только architecture `wasm` и требует ресурсы; `NoRes` отклоняется. Packager копирует JavaScript/WebAssembly, патчит embedded resources, effective config и packaged build name в wasm, помещает настроенный каталог client resources в preload и удаляет этот распакованный каталог после создания `Resources.data`.
 
 Managed Web использует интерпретатор Mono и Engine glue JavaScript для scheduling/entropy. Проверяйте в браузере Web-target assembly и подготовленный runtime, startup, callbacks/await и teardown; host `dotnet build` не квалифицирует Wasm payload. См. [Скрипты Managed C#](../scripting/managed-csharp.md).
+
+Подготовка runtime ограничивает настройку оптимизации размера для browser компиляцией C и C++ и не передаёт Windows host-компилятору параметры исключений и RTTI, предназначенные для Clang. При изменении этого source patch меняется маркер кэша browser runtime, поэтому подготовленная сборка со старыми параметрами пересобирается.
+
+Компоновка приложений через Ninja и Makefile зависит от архивов managed runtime и маркера готовности, поэтому замена runtime запускает повторную компоновку. Visual Studio отслеживает архивы как входы компоновщика и при изменении подготовленного runtime компилирует сгенерированный для конфигурации файл маркера, также запуская повторную компоновку.
 
 `Web.LoadingImage` разрешается относительно главного `.fomain`, и packaging завершается ошибкой, если настроенный файл отсутствует. По умолчанию `Web.BackgroundColor` равен `rgb(0, 0, 0)`. Считайте output directory сгенерированным и неизменяемым: изменяйте owning template/config и пересобирайте, а не правьте release files вручную.
 

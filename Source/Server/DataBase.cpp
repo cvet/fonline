@@ -152,6 +152,12 @@ void DataBase::Update(hstring collection_name, const DataBaseKey& id, string_vie
     _impl->Update(collection_name, id, key, value);
 }
 
+void DataBase::UpdateFields(hstring collection_name, const DataBaseKey& id, const AnyData::Document& changes)
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->UpdateFields(collection_name, id, changes);
+}
+
 auto DataBase::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -525,6 +531,11 @@ auto DataBaseImpl::GetAllDocumentIds(hstring collection_name) const -> vector<Da
             committed_before = it != _committedKeyChanges.end() ? it->second : 0;
         }
 
+        // A failed backend lacks the changes that were moved from the queue to the pending log
+        if (!InValidState()) {
+            throw DataBaseException("Database backend is in failed state");
+        }
+
         auto ids {GetAllRecordIds(collection_name)};
 
         for (auto& id : ids) {
@@ -589,10 +600,6 @@ auto DataBaseImpl::GetDocument(hstring collection_name, const DataBaseKey& id) c
 auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<AnyData::Document>
 {
     FO_TRACE_ZONE(Database);
-
-    if (!InValidState()) {
-        throw DataBaseException("Database backend is in failed state");
-    }
 
     vector<AnyData::Document> docs {vector<AnyData::Document>(ids.size())};
 
@@ -662,6 +669,11 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
             }
         }
 
+        // A failed backend lacks the changes that were moved from the queue to the pending log
+        if (!InValidState()) {
+            throw DataBaseException("Database backend is in failed state");
+        }
+
         vector<AnyData::Document> records {};
 
         try {
@@ -669,7 +681,7 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
         }
         catch (const std::exception& ex) {
             exceptions::report_and_continue(ex);
-            _backendFailed = true;
+            MarkBackendFailed();
             throw DataBaseException("Database backend failed to get document", ex.what());
         }
 
@@ -799,7 +811,9 @@ auto DataBaseImpl::CompareExchange(hstring collection_name, const DataBaseKey& i
         return false;
     }
 
-    UpdateInner(collection_name, id, key, desired);
+    AnyData::Document changes {};
+    changes.Assign(string(key), desired.Copy());
+    UpdateInner(collection_name, id, std::move(changes));
     return true;
 }
 
@@ -832,14 +846,30 @@ void DataBaseImpl::InsertInner(hstring collection_name, const DataBaseKey& id, c
 
 void DataBaseImpl::Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value)
 {
+    AnyData::Document changes {};
+    changes.Assign(string(key), value.Copy());
+
     scoped_lock mutation_locker {_mutationLocker};
 
-    UpdateInner(collection_name, id, key, value);
+    UpdateInner(collection_name, id, std::move(changes));
 }
 
-void DataBaseImpl::UpdateInner(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value)
+void DataBaseImpl::UpdateFields(hstring collection_name, const DataBaseKey& id, const AnyData::Document& changes)
 {
-    ValidateFiniteAnyValue(value);
+    FO_TRACE_ZONE(Database);
+
+    if (changes.Empty()) {
+        throw DataBaseException("Cannot update with empty document");
+    }
+
+    scoped_lock mutation_locker {_mutationLocker};
+
+    UpdateInner(collection_name, id, changes.Copy());
+}
+
+void DataBaseImpl::UpdateInner(hstring collection_name, const DataBaseKey& id, AnyData::Document changes)
+{
+    ValidateFiniteAnyDocument(changes);
     ValidateCollectionKey(collection_name, id);
 
     {
@@ -853,7 +883,7 @@ void DataBaseImpl::UpdateInner(hstring collection_name, const DataBaseKey& id, s
         op->Type = CommitOperationType::Update;
         op->CollectionName = collection_name;
         op->RecordId = id;
-        op->Doc.Assign(string(key), value.Copy());
+        op->Doc = std::move(changes);
         _pendingCommitOperations.emplace_back(std::move(op));
     }
 
@@ -1195,9 +1225,7 @@ void DataBaseImpl::CommitThreadEntry() noexcept
             }
 
             if (stop_requested) {
-                while (has_changes) {
-                    CommitNextChange();
-
+                while (has_changes && CommitNextChange()) {
                     scoped_lock locker {_stateLocker};
 
                     has_changes = !_pendingCommitOperations.empty();
@@ -1220,7 +1248,9 @@ void DataBaseImpl::CommitThreadEntry() noexcept
                 }
             }
             else if (has_changes) {
-                CommitNextChange();
+                if (!CommitNextChange()) {
+                    break;
+                }
             }
             else if (_backendFailed) {
                 coarse_sleep(FAILED_BACKEND_POLL_INTERVAL);
@@ -1234,7 +1264,8 @@ void DataBaseImpl::CommitThreadEntry() noexcept
     _commitThreadDoneSignal.notify_all();
 }
 
-void DataBaseImpl::CommitNextChange() noexcept
+// Returns false when a panic left the change queued, so another attempt cannot save it either
+auto DataBaseImpl::CommitNextChange() noexcept -> bool
 {
     FO_TRACE_ZONE(Database);
 
@@ -1244,13 +1275,16 @@ void DataBaseImpl::CommitNextChange() noexcept
         scoped_lock locker {_stateLocker};
 
         if (_pendingCommitOperations.empty()) {
-            return;
+            return true;
         }
 
         op = _pendingCommitOperations.front();
     }
 
-    if (!_backendFailed) {
+    bool saved {false};
+
+    // Without the oplog a change is always written: a failed read alone must not lead to the panic below
+    if (!_backendFailed || !_opLogEnabled) {
         try {
             auto storage_record_id {EncodeBackendDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
 
@@ -1265,19 +1299,21 @@ void DataBaseImpl::CommitNextChange() noexcept
                 DeleteRecord(op->CollectionName, storage_record_id);
                 break;
             }
+
+            saved = true;
         }
         catch (const std::exception& ex) {
             exceptions::report_and_continue(ex);
-            _backendFailed = true;
+            MarkBackendFailed();
             _reconnectRetryTime = nanotime::now() + _reconnectRetryPeriod;
         }
     }
 
-    if (_backendFailed) {
+    if (!saved) {
         try {
             if (!_opLogEnabled) {
                 StartPanic("Database backend write failed and oplog is disabled, can't recover");
-                return;
+                return false;
             }
 
             // Cleanup can fail after retiring pending commands; finish it before reusing that file
@@ -1308,7 +1344,7 @@ void DataBaseImpl::CommitNextChange() noexcept
 
             if (!_pendingChangesLog->Append(log_data)) {
                 StartPanic("Append failed during commit failure handling");
-                return;
+                return false;
             }
             if (_pendingChangesLog->GetTextSize() >= _pendingChangesPanicThreshold) {
                 StartPanic("Oplog file exceeds configured panic threshold");
@@ -1319,7 +1355,7 @@ void DataBaseImpl::CommitNextChange() noexcept
         catch (const std::exception& ex) {
             exceptions::report_and_continue(ex);
             StartPanic("Exception during commit failure handling");
-            return;
+            return false;
         }
     }
 
@@ -1342,12 +1378,38 @@ void DataBaseImpl::CommitNextChange() noexcept
             _committedKeyChanges[op->CollectionName]++;
         }
 
-        _pendingCommitOperations.pop_front();
+        // The queue could have been cleared and filled again during the write
+        if (!_pendingCommitOperations.empty() && _pendingCommitOperations.front() == op) {
+            _pendingCommitOperations.pop_front();
+        }
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
         StartPanic("Exception during post-commit bookkeeping");
+        return false;
     }
+
+    return true;
+}
+
+// Wakes the commit waiters, and an active commit thread too: idle, it would reconnect only after the next write.
+// With commits inactive it could only panic, so it is left asleep
+void DataBaseImpl::MarkBackendFailed() const
+{
+    bool commit_thread_active {false};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        _backendFailed = true;
+        commit_thread_active = _commitThreadActive;
+    }
+
+    if (commit_thread_active) {
+        _commitThreadSignal.notify_one();
+    }
+
+    _commitThreadDoneSignal.notify_all();
 }
 
 void DataBaseImpl::RegisterDbRequests(size_t request_count) const

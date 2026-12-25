@@ -645,7 +645,7 @@ FO_SCRIPT_API int32_t Client_Map_GetPathLength(ptr<MapView> self, mpos fromHex, 
     }
 
     if (GeometryHelper::GetDistance(fromHex, toHex) <= 1) {
-        return cut > 0 ? 0 : 1;
+        return fromHex == toHex || cut > 0 ? 0 : 1;
     }
 
     mpos to_hex {toHex};

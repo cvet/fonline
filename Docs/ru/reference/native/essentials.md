@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"8f55e5cc0390bfa9fc215e3064ad8d67d653a1453b708d8b144b29b03090deab"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"967cb8ce85becfbff12d9ea261f567e921a56d9edaaec3962ae56a3209c5dc29"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -442,6 +442,8 @@ standard stream копируется через `make_stream_string`,
 
 ### Файловая система, сжатие, сокеты и рабочие потоки
 
+Перегрузка `fs::file_size` с выходным кодом ошибки сообщает, почему размер неизвестен, поэтому вызывающий код отличает отсутствующий файл от пути, который не удалось проверить.
+
 `DiskFileSystem.*` владеет низкоуровневым доступом к диску. `fs::disk_read_file` удерживает descriptor и длину, `read_at` делает ограниченное позиционное чтение; region constructor открывает несжатый `.fores` внутри APK без копирования. `fs::disk_write_file` исключает конкурирующих writers, дописывает или обрезает незафиксированный хвост и flush-ит через `fsync`/`_commit`; после неудачного открытия, записи, изменения размера или flush метод `is_out_of_space()` отличает заполненный том или исчерпанную квоту от любой другой ошибки. `fs::disk_directory_lock` сериализует изменение ресурсов без lock file (`flock` в POSIX, named mutex в Windows); в отличие от mutex, повторный flock на тот же каталог не является reentrant даже в одном процессе. `fs::rename_durable` сохраняет rename, а `fs::sync_parent` — directory entry; `fs::available_space` помогает проверить место без preallocation возобновляемой загрузки. `fs::is_contained_relative_path` отвергает rooted path, `..`, colon, NUL и неверный UTF-8 до соединения с writable root. `fs::make_writable_path` помещает относительный path под user root. Для преобразования UTF-8 в `std::filesystem::path` используйте `fs::make_path`, обратно — `fs::path_to_string`: `path.string()` в Windows проходит через ANSI code page и может упасть на кириллическом профиле. Вышележащий mount описан в [конфигурации и источниках данных](../settings/configuration-and-data-sources.md). `Compressor.*` владеет сжатием, `NetSockets.*` — низкоуровневыми сокетами, `WorkThread.*` — фоновыми workers.
 
 `utf8::is_valid` отвергает кодовые точки вне диапазона Unicode, суррогаты (`U+D800–U+DFFF`) и U+FFFD, зарезервированный как маркер ошибки декодера. `strvex::is_valid_utf8` (доступный и через `strex`) декодирует всю последовательность байтов и применяет ту же проверку, отвергая также повреждённые, overlong и усечённые кодировки. Корректная кодировка UTF-8 символа U+FFFD по-прежнему отвергается. Встроенный NUL остаётся допустимым текстом; файловые пути отвергают его отдельно.
@@ -547,8 +549,6 @@ Windows-путь замены при открытом читателе резе�
 - Cross-platform random sequences: `Source/Essentials/RandomGenerator.*`; coarse/precise waits: `Threading.*`.
 - Байты файлов и низкоуровневая сборка writable path на диске: `Source/Essentials/DiskFileSystem.*`; смонтированные ресурсы движка и overlays установленного клиента: [Конфигурация и источники данных](../settings/configuration-and-data-sources.md).
 - Socket primitives: `Source/Essentials/NetSockets.*`; protocol, command и network runtime: [Сеть](../../explanation/authority-and-networking/).
-
-
 
 `fs::try_lock_file(path)` возвращает перемещаемый `fs::exclusive_file_lock`
 с `owns_lock()` и идемпотентным `reset()`. Открывает или создаёт файл без

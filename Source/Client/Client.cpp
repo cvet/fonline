@@ -205,7 +205,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
                     continue;
                 }
 
-                prop->AddPostSetter(wrap_post_setter(callback));
+                prop->AddPostSetter(wrap_post_setter(callback), true);
             }
         }};
 
@@ -231,7 +231,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
             auto prop {registrar->GetPropertyByIndex(prop_index)};
             FO_VERIFY_AND_THROW(prop, "Missing property by index");
-            prop->AddPostSetter(std::move(callback));
+            prop->AddPostSetter(std::move(callback), true);
         }};
 
         set_callback(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), MapView::RemovedStaticItemIds_RegIndex, wrap_post_setter(&ClientEngine::OnSetMapRemovedStaticItems));
@@ -864,11 +864,7 @@ void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
     FO_VERIFY_AND_THROW(audience == RemoteCallAudience::Owner, "Client remote calls go to the server only", name);
     FO_VERIFY_AND_THROW(_conn.IsConnected(), "Remote call requires an established client connection", name);
 
-    _conn.OutBuf->StartMsg(NetMessage::RemoteCall);
-    _conn.OutBuf->Write<hstring>(name);
-    _conn.OutBuf->Write<int32_t>(numeric_cast<int32_t>(data.size()));
-    _conn.OutBuf->Push(data);
-    _conn.OutBuf->EndMsg();
+    _conn.QueueRemoteCall(name, data.data(), data.size());
 }
 
 // The server delivers the texts of its own collections in the language this client reads

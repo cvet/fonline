@@ -9,6 +9,31 @@ FO_BEGIN_NAMESPACE
 
 using namespace LocationAndEntityMgmtTests;
 
+TEST_CASE("EngineOwnedIdListsRefusePostSetters", "[entity][scripting]")
+{
+    MAKE_LEM_SERVER();
+
+    array<pair<string_view, string_view>, 8> lists {{
+        {"Location", "MapIds"},
+        {"Location", "CoverageLocItemsIds"},
+        {"Map", "CritterIds"},
+        {"Map", "ItemIds"},
+        {"Map", "RemovedStaticItemIds"},
+        {"Critter", "ItemIds"},
+        {"Critter", "CoverageItemsIds"},
+        {"Item", "InnerItemIds"},
+    }};
+
+    for (const auto& [type_name, prop_name] : lists) {
+        CAPTURE(type_name, prop_name);
+        auto registrar {server->GetPropertyRegistrar(type_name)};
+        REQUIRE(registrar);
+        auto prop {registrar->FindProperty(prop_name)};
+        REQUIRE(prop);
+        CHECK_THROWS_WITH(prop->AddPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("does not accept post-setters"));
+    }
+}
+
 TEST_CASE("LoadUnloadCritter")
 {
     MAKE_LEM_SERVER();

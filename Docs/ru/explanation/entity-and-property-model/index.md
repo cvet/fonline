@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"172295899a19840e7f96da3b17c153fe41641113716b14ce2688ee4abd7d4fbb"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"01c8331a9a6c58be0b5554fd2283f10fdbbd5373bcd8f2a4d4c6afae53cb23bb"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -80,7 +80,7 @@ Getter не резервирует перенос и не заменяет nativ
 - идентичность и тип: `GetName()`, `GetId()`, `IsGlobal()`, `GetTypeName()`, `GetTypeNamePlural()`;
 - доступ к свойствам: `GetProperties()`, `GetPropertiesForEdit()`, `GetValueAsInt()`, `GetValueAsAny()`, `SetValueAsInt()`, `SetValueAsAny()`;
 - raw snapshots данных: `StoreData()`, `RestoreData()`, `SetValueFromData()` (безусловное применение полученного по сети значения);
-- состояние жизненного цикла: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`;
+- состояние жизненного цикла: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`, а у серверных сущностей ещё `IsUnloading()` и `MarkAsUnloading()`;
 - граф владения: `AddInnerEntity()`, `RemoveInnerEntity()`, `ClearInnerEntities()`;
 - отправку событий: `SubscribeEvent()`, `UnsubscribeEvent()`, `FireEvent()`.
 
@@ -118,7 +118,7 @@ Item ownership resolvers являются эталонным шаблоном: �
 
 Сгенерированные классы-обёртки являются тонким слоем над `Properties`; фактическое хранение, сведения о типах, флаги синхронизации и сохранения, callback и решения о сериализации принадлежат `Property`, `Properties` и `PropertyRegistrar`.
 
-Серверные AngelScript getters свойств копируют raw-данные невиртуальных свойств через `Properties::CopyRawData()` перед преобразованием в скриптовые значения. `Properties` блокирует только окно копирования или записи raw-буфера; setter и post-setter callback выполняются вне блокировки хранилища, чтобы отправка событий, смена родителя и уничтожение не наследовали блокировку буфера свойств.
+Серверные AngelScript getters свойств копируют raw-данные невиртуальных свойств через `Properties::CopyRawData()` перед преобразованием в скриптовые значения. У `Properties` нет собственной блокировки: все чтения и записи хранилища, включая массовое восстановление и заимствованные raw-data spans, упорядочивает cover сущности-владельца. Setter и post-setter callback выполняются под тем же cover.
 
 Свойства движка (`CoreProperty`) принимают только post-setters: движок записывает их вместе с производным состоянием движка, поэтому `Property::AddSetter` их отклоняет, а любая скриптовая реакция видит зафиксированное состояние. Свойства, объявленные проектом, сохраняют преобразующие setters.
 
@@ -140,6 +140,8 @@ NaN и infinity являются ошибкой, а не значениями д
 
 Повторная запись того же значения скриптом ничего не делает. `Properties::SetValue` выполняет validation/clamping, сравнивает сохранённые bytes и при равенстве возвращается до setters, post-setters, persistence и client sync. Оба scripting backend и `SetAsInt`/`SetAsAny` идут этим путём; повторное присваивание не может вызвать callback или resend. `SetValueFromData` безусловно применяет полученное по сети значение. У virtual property нет сохранённого значения для сравнения. Native typed writes для string/`any_t` и vectors также не сравнивают равенство; raw payload сравнивается побайтно, а native floating-point typed write использует `is_float_equal`.
 
+Post-setters выполняются от последней регистрации к первой.
+
 `Properties::SetValueFromData` принимает флаг `report_callback_errors`. По умолчанию он `false`: исключение из setter-а или post-setter-а уходит вызывающему, а следующие callback-и не выполняются. С `true` об исключении сообщается, значение сохраняется, остальные callback-и выполняются. Клиент передаёт `true` для свойства, полученного от сервера: сообщение уже прочитано целиком, а значением владеет сервер. Поэтому сбойный обработчик скрипта теряет только собственную реакцию, а не соединение и не чужие обработчики. Данные, которые не подходят свойству, отклоняются исключением при любом значении флага, и клиент закрывает соединение.
 
 Компоненты группируют поля с точкой в существующем владельце, включая Critter и Location. См. [компоненты свойств](../../how-to/content/prototype-format.md#компоненты-свойств): маркеры, Managed-проверка наличия, наследование и миграция сохраняемых имён.
@@ -160,6 +162,7 @@ NaN и infinity являются ошибкой, а не значениями д
 - `ModifiableByClient` и `ModifiableByAnyClient` разрешают изменения, пришедшие от клиента.
 - `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable` и `Temporary` влияют на хранение, callback, persistence и скриптовые контракты.
 - `NoDataBase` оставляет `Persistent`-свойство вне базы данных сервера, пока текст и файлы карт его по-прежнему содержат; флаг тега `CritterPosition` у `Hex`, `HexOffset`, `Elevation` и `Dir` существа выбирает его по опции сборки `FO_PERSISTENT_CRITTER_POSITION`.
+- `NoPostSetter` запрещает post-set callback: `Property::AddPostSetter` бросает `Property does not accept post-setters`, поэтому скрипты любого backend не могут подписаться на такое свойство. Свои callback, например сохранение и синхронизацию, движок добавляет с аргументом `ignore_restriction`. Флаг стоит на списках ID, которые движок записывает посреди собственных изменений: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя.
 - `Min` и `Max` задают включительный clamp range числового scalar или plain numeric array.
 
 При изменении метаданных свойств одновременно обновляйте runtime- и script/nullability-документацию, если изменение затрагивает видимые скриптам сигнатуры. См. [Nullability.md](../../../Nullability.md).
@@ -247,6 +250,44 @@ Holder lock предоставляет инициатор публикации. 
 `StartTimeEvent()` отклоняет и destroyed, и destroying entities, поэтому finish или cancellation callback не могут повторно запланировать работу после начала уничтожения сущности.
 
 Внешний dispatcher может измерять запланированную задержку по часам, которые идут не так, как engine frame clock, например когда `DeltaTimeCap` ограничивает время кадра при работе под debugger или без сети. `TimeEventManager::FireAndAdvance()` повторно сверяет сохранённый engine-clock `FireTime` перед вызовом script; при раннем пробуждении dispatcher получает оставшуюся задержку, а callback остаётся запланированным.
+
+## Снятие явного запроса persistence у critter
+
+`Critter.ReleaseExplicitPersistence(Map map)` снимает явный запрос persistence
+у critter с учётом его фактической текущей карты. Caller заранее покрывает
+critter, переданную карту и всех persistent children. Метод проверяет, что карта
+является текущим parent, `MapId` совпадает и карта содержит именно этот critter.
+Он не приобретает недостающее cover, не перемещает сущность и не использует
+fallback на глобальную карту.
+
+На persistent-карте метод очищает только `ExplicitlyPersistent` у critter.
+Тело и инвентарь сохраняют существующие записи базы данных и идентичности;
+самостоятельные explicit-запросы потомков не меняются. На временной карте снятие
+запроса использует существующую рекурсивную демоцию. Потомок с собственным
+explicit-запросом запрещает такую демоцию до любых изменений. Семантика других
+holder и `MakePersistent` остаётся прежней.
+
+Возвращаемый тип — `void`: обычный возврат означает, что запрос снят либо уже
+отсутствовал. Повторный вызов проверяет тот же граф сущностей и больше ничего
+не меняет. Отказ по предусловию при неверной карте, отсутствии карты, неполном
+cover или независимо persistent-потомке сохраняет флаги, membership и записи
+базы данных.
+Проверка предусловий предшествует записи флага. Обычные setter и post-setter
+callback свойства сохраняются. После этой границы метод повторно проверяет
+lifetime, cover, точное membership карты и самостоятельный intent потомков
+до демоции. Callback может уничтожить или переместить сущность; последующее
+исключение сигнализирует, что снятие не завершилось штатно, и сохраняет
+корректное состояние, созданное callback. Это существующая lifecycle-гарантия
+`Basic`, а не rollback. Только отказ по предусловию гарантирует отсутствие
+изменений. Принадлежность запроса проверяет caller: Engine не определяет,
+какая игровая подсистема его приобрела.
+
+`CritterExplicitPersistenceRelease` в `Source/Tests/Test_EntityLifecycle.cpp`
+проверяет реальное присутствие записей в базе данных и условия отказа.
+`CritterExplicitPersistenceReleaseSurvivesHolderRestart` использует файловый
+JSON holder в двух экземплярах сервера и проверяет исходные ID тела и предмета.
+Отдельный `UnloadCritter` — другая операция: critter с одной лишь унаследованной
+persistence получает явный запрос до того, как покинет карту.
 
 ## Связи сериализации
 

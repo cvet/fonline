@@ -63,37 +63,39 @@ protected:
         auto dir_path {std::filesystem::path {fs::make_path(strex(_storageDir).combine_path(collection_name))}};
         auto dir_iterator {std::filesystem::directory_iterator(dir_path, ec)};
 
-        if (!ec) {
-            for (const auto& dir_entry : dir_iterator) {
-                if (dir_entry.is_directory()) {
-                    continue;
+        if (ec) {
+            throw DataBaseException("DbJson can't list a collection directory", fs::path_to_string(dir_path), ec.message());
+        }
+
+        for (const auto& dir_entry : dir_iterator) {
+            if (dir_entry.is_directory()) {
+                continue;
+            }
+
+            auto path_str {dir_entry.path().filename().u8string()};
+            string path {string(path_str.begin(), path_str.end())};
+
+            if (strex(path).get_file_extension() != ResourceExtensions::Json) {
+                continue;
+            }
+
+            string key_str {strvex(path).extract_file_name().erase_file_extension().str()};
+
+            if (key_type == DataBaseKeyType::IntId) {
+                if (!strvex(key_str).is_number()) {
+                    throw DataBaseException("DbJson invalid numeric key format", key_str);
                 }
 
-                auto path_str {dir_entry.path().filename().u8string()};
-                string path {string(path_str.begin(), path_str.end())};
+                int64_t id_value {strvex(key_str).to_int64()};
 
-                if (strex(path).get_file_extension() != ResourceExtensions::Json) {
-                    continue;
+                if (id_value <= 0) {
+                    throw DataBaseException("DbJson invalid numeric key value", key_str);
                 }
 
-                string key_str {strvex(path).extract_file_name().erase_file_extension().str()};
-
-                if (key_type == DataBaseKeyType::IntId) {
-                    if (!strvex(key_str).is_number()) {
-                        throw DataBaseException("DbJson invalid numeric key format", key_str);
-                    }
-
-                    int64_t id_value {strvex(key_str).to_int64()};
-
-                    if (id_value <= 0) {
-                        throw DataBaseException("DbJson invalid numeric key value", key_str);
-                    }
-
-                    ids.emplace_back(ident_t {id_value});
-                }
-                else {
-                    ids.emplace_back(key_str);
-                }
+                ids.emplace_back(ident_t {id_value});
+            }
+            else {
+                ids.emplace_back(key_str);
             }
         }
 

@@ -2218,7 +2218,27 @@ FO_SCRIPT_API void Client_Game_RemoveCacheEntry(ptr<ClientEngine> client, string
     client->Cache.RemoveEntry(name);
 }
 
-// Replaces the cached user configuration with key/value lines serialized as `key = value`
+static void SaveUserConfig(ptr<ClientEngine> client, string_view text)
+{
+    auto cache_path {client->Settings->GetLocalConfigCachePath()};
+    const_span<uint8_t> data {make_nptr(text.data()).reinterpret_as<const uint8_t>().get(), text.size()};
+    bool saved {false};
+
+    if (cache_path.has_value()) {
+        CacheStorage cache {*cache_path};
+        saved = cache.SetDataChecked(LOCAL_CONFIG_NAME, data);
+    }
+    else {
+        saved = client->Cache.SetDataChecked(LOCAL_CONFIG_NAME, data);
+    }
+
+    if (!saved) {
+        throw SettingsException("Can't write user configuration");
+    }
+}
+
+// Replaces the cached user configuration with key/value lines serialized as `key = value`.
+// Reports a write failure to the caller
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_map<string, string> keyValues)
 {
@@ -2228,10 +2248,11 @@ FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_
         cfg_user += strex("{} = {}\n", key, value);
     }
 
-    client->Cache.SetString(LOCAL_CONFIG_NAME, cfg_user);
+    SaveUserConfig(client, cfg_user);
 }
 
-// Replaces the cached user configuration with consecutive key/value pairs serialized as `key = value`, ignoring an unmatched final element
+// Replaces the cached user configuration with consecutive key/value pairs serialized as `key = value`, ignoring an unmatched final element.
+// Reports a write failure to the caller
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues)
 {
@@ -2241,7 +2262,7 @@ FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_
         cfg_user += strex("{} = {}\n", keyValues[i], keyValues[i + 1]);
     }
 
-    client->Cache.SetString(LOCAL_CONFIG_NAME, cfg_user);
+    SaveUserConfig(client, cfg_user);
 }
 
 // Moves the native input backend's mouse cursor to the supplied client position

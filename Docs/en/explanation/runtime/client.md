@@ -162,6 +162,8 @@ Primary view types:
 - `ItemHexView` — item placed on a map hex, with map flags, sprite placement, blockers, and lighting implications.
 - custom client entities — created by `CreateCustomEntityView()` when a synced custom entity entry arrives.
 
+`ItemHexView::RefreshAnim()` prepares the replacement sprite before switching the animation owner and display pointer. If sprite setup throws, the previous animation remains selected; changes already made by a loader, shared sprite, or property setter are not rolled back. `Test_ClientEntityLifetime.cpp` exercises failed phase, direction and playback setup followed by a successful refresh.
+
 `ClientEngine::RegisterEntity()` and `ClientEngine::UnregisterEntity()` maintain the id-to-entity lookup used by network handlers and scripts. `Source/Tests/Test_ClientEngine.cpp` validates that client entities can be registered and removed from the lookup.
 
 `Item.Ownership` is not synchronized. Item snapshots received outside an owned
@@ -241,6 +243,8 @@ animation-specific speed (`AnimSpeed`) to the body/action controller, while `Ref
 movement-speed scaling to the movement controller's track. When both are active, the movement controller advances with
 the model base/link/global speed only; it must not inherit the current body action's `AnimSpeed`, otherwise fast actions
 such as use/pick-up make the leg cycle run too quickly while the critter is moving.
+
+Movement animation selection retains its current initialization callback until it returns. If the callback replaces or clears itself, or a nested selection starts a newer request, the older selection is discarded before its output is applied.
 
 An animation name prefixed with `~` plays the source clip in reverse: playback time `t` samples the clip at
 `duration - fmod(t, duration)`, so an exact loop boundary restarts at the clip end. If interpolation is disabled, the
@@ -452,6 +456,8 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 ### Map unload and native storage lifetime
 
 `ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
+
+Pathfinding asks the gag callback about a snapshot of the cell's items and skips an item that an earlier callback destroyed or moved out of the cell. After the last callback the live cell decides: a new solid obstacle blocks it, and a gag item the callback was not asked about raises an error. The search also raises an error when a callback unloads the map. Callback side effects are not rolled back.
 
 All three manager-owned map targets are retired at unload, and failed construction releases any already-created targets. Queued draws are flushed before teardown and matching cached indoor-mask borrows are cleared before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite-cache eviction also deletes empty atlas pages and their targets while preserving live allocations. Model mesh/animation definitions remain a separate resource-identity cache, not owners of retired maps.
 

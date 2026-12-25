@@ -125,6 +125,8 @@ private:
     bool _movingHeld {};
 
     nanotime _animStartTime {};
+    uint64_t _animRevision {};
+    uint64_t _viewRevision {};
     CritterAnim _idle2dAnim {};
     vector<CritterAnim> _animSequence {};
     optional<CritterAnim> _curAnim {};

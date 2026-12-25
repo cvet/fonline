@@ -131,7 +131,7 @@ auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
     return _loadedModels.back();
 }
 
-auto ModelManager::CreateModel(string_view name) -> unique_nptr<ModelInstance>
+auto ModelManager::CreateModel(string_view name) -> shared_ptr<ModelInstance>
 {
     FO_TRACE_ZONE(Model);
 

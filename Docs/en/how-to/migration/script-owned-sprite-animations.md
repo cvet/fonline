@@ -77,6 +77,8 @@ For 2D, `Freeze` selects rounded `lerp(0, frameCount-1, normalizedPosition)` at 
 
 Replace native `Sprite::GetTime/SetTime` with `GetPhase/SetPhase`, `Game.SetSpriteTime` with `Game.SetSpritePhase`, and `Item.SetAnimTime` with `Item.SetAnimPhase`. No aliases or new script getter exist. Port derived sprite overrides; leave ModelInstance, VideoClip and ParticleSystem clocks unchanged. Scalar types/order and no-op cases are unchanged. Sprite phase follows the weighted timeline; zero-duration sheets retain manual frame selection. Regenerate bindings/metadata and rebuild native extensions and all affected script roles together.
 
+For an item on a map, `Item.SetAnimPhase` requires a finite phase even before its sprite is initialized. A rejected value does not replace the item's saved animation phase. The method remains a no-op for an item outside the map view.
+
 Move the former `Render.WalkAnimBaseSpeed`, `Render.RunAnimStartSpeed`, and `Render.RunAnimBaseSpeed` to project settings if preserving that policy. Set `Animation.PreviewStateAnim` and `Animation.PreviewActionAnim` explicitly for Mapper, AnimationViewer and canonical model bounds. Both engine defaults are zero. Bounds select the configured pair, falling back to available bounds when that clip is absent; no unarmed/idle heuristic remains. Rebake model metadata after changing the pair. Native ModelInstance animation callbacks now receive context, moving speed and all playback outputs; `GetMovingContext()` replaces the former `GetMovingAnim()`.
 
 The current idle/movement selection and a queued action retain independent playback

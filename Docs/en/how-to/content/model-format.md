@@ -469,7 +469,7 @@ to compensate for the movement of the emitter in world space.
 
 An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Modes 1 through 3 load it automatically, modes 0 and 4 never read it. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
-When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.101 requires matching runtime tools and a fresh bake.
+When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.102 requires matching runtime tools and a fresh bake.
 
 ### Effects
 

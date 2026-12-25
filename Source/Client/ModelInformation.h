@@ -170,7 +170,7 @@ private:
     auto CalculateHierarchyBounds() const -> optional<ModelBounds3D>;
     auto GetAnimationIndex(CritterStateAnim& state_anim, CritterActionAnim& action_anim, nptr<float32_t> speed) -> int32_t;
     auto GetAnimationIndexEx(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<float32_t> speed) const -> int32_t;
-    auto CreateInstance() -> unique_ptr<ModelInstance>;
+    auto CreateInstance() -> shared_ptr<ModelInstance>;
 
     ptr<ModelManager> _modelMngr;
     string _fileName {};

@@ -67,6 +67,8 @@ From a configured build directory:
 cmake --build . --config RelWithDebInfo --target RunUnitTests
 ```
 
+After the main suite, `RunUnitTests` runs the hidden database panic and recovery cases in separate processes with a 45-second limit per case. Direct executable and coverage runs do not include these hidden cases automatically.
+
 Pass Catch2 arguments directly to the executable under `Binaries/Tests-*`:
 
 - Windows: `Binaries/Tests-Windows-win64/<ProjectDevName>_UnitTests.exe`

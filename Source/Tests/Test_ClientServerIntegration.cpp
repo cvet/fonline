@@ -3,11 +3,14 @@
 
 #include "Common.h"
 
+#include "CacheStorage.h"
 #include "Test_ClientServerIntegrationHelpers.h"
 
 FO_BEGIN_NAMESPACE
 
 using namespace TestClientServerIntegration;
+
+void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues);
 
 TEST_CASE("ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport")
 {
@@ -860,6 +863,41 @@ TEST_CASE("ClientShutdownDisconnectsActiveConnection")
     CHECK_FALSE(static_cast<bool>(client->GetCurPlayer()));
     CHECK(shutdown_disconnected_calls == 1);
     REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ClientReconnectsAfterDisconnectWithAnUnfinishedFrame")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { client->Shutdown(); });
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    REQUIRE(WaitForServerStart(server).empty());
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+    auto out {client->GetConnection()->OutBuf};
+    out->StartMsg(NetMessage::Ping);
+    out->Write<uint32_t>(123);
+    REQUIRE(out->IsMsgStarted());
+
+    client->Disconnect();
+    CHECK_FALSE(client->IsConnected());
+    CHECK(out->IsEmpty());
+    REQUIRE_FALSE(out->IsMsgStarted());
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+    CHECK(client->IsConnected());
 }
 
 TEST_CASE("ClientEndsAnEstablishedUdpSessionInsteadOfReconnectingOverTcp")
@@ -1930,6 +1968,174 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownload")
         CHECK_FALSE(fs::exists(temp_path));
         CHECK_FALSE(fs::exists(staged_path));
     }
+}
+
+TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[client][updater][settings]")
+{
+    enum class LocalConfigCase
+    {
+        MissingDestination,
+        ExistingDestination,
+        EmptyDestination,
+        InvalidSource,
+        EngineSettingsChange,
+        AbsoluteSource,
+    };
+
+    auto config_case {GENERATE(LocalConfigCase::MissingDestination, LocalConfigCase::ExistingDestination, LocalConfigCase::EmptyDestination, LocalConfigCase::InvalidSource, LocalConfigCase::EngineSettingsChange, LocalConfigCase::AbsoluteSource)};
+    CAPTURE(config_case);
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    string install {PrepareClientUpdaterBakeOutput()};
+    string published_root {MakeTempClientUpdaterBakeDir("settings-published")};
+    string published {strex(published_root).combine_path("Client").str()};
+    string writable {MakeTempClientUpdaterBakeDir("settings-writable")};
+    string old_cache_path {config_case == LocalConfigCase::AbsoluteSource ? MakeTempClientUpdaterBakeDir("settings-external-source") : string {"CacheA"}};
+    auto cleanup {scope_exit([&]() noexcept {
+        (void)fs::remove_dir_tree(install);
+        (void)fs::remove_dir_tree(published_root);
+        (void)fs::remove_dir_tree(writable);
+
+        if (config_case == LocalConfigCase::AbsoluteSource) {
+            (void)fs::remove_dir_tree(old_cache_path);
+        }
+    })};
+    REQUIRE(fs::create_directories(published));
+    REQUIRE(fs::create_directories(writable));
+
+    GlobalSettings client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.Common.CachePath, old_cache_path);
+    BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
+    auto pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n")};
+    client_settings.ApplyConfigFile(pack_config, "");
+    client_settings.ApplyWritableRoot(writable);
+    CacheStorage old_cache {fs::make_writable_path(writable, old_cache_path)};
+    CacheStorage new_cache {fs::make_writable_path(writable, "CacheB")};
+    string old_config {"Common.CachePath = CacheB\nClient.Language = ru18\nGame.Preference = kept\nGame.CliMode = local\n"};
+    old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
+    vector<string> profile_tokens {client_settings.Common.SecretSettingTokens};
+    char program[] {"settings_test"};
+    char cli_option[] {"--Game.CliMode"};
+    char cli_value[] {"command"};
+    char append_option[] {"--Common.SecretSettingTokens"};
+    char append_value[] {"+cli-probe"};
+    vector<CommandLineArg> args {program, cli_option, cli_value, append_option, append_value};
+    ApplyAppSettingsOverrides(client_settings, CommandLineArgs {args});
+    BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
+    REQUIRE(client_settings.GetCustomSetting("Game.Preference") == "kept");
+    REQUIRE(client_settings.GetCustomSetting("Game.CliMode") == "command");
+    REQUIRE(std::ranges::count(client_settings.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+    REQUIRE(client_settings.Common.CachePath == "CacheB");
+    GlobalSettings old_client_settings {false};
+    old_client_settings.CopyFrom(client_settings);
+    string preference {"kept"};
+
+    if (config_case == LocalConfigCase::ExistingDestination) {
+        new_cache.SetString(LOCAL_CONFIG_NAME, "Game.Preference = destination\n");
+        preference = "destination";
+    }
+    else if (config_case == LocalConfigCase::EmptyDestination) {
+        new_cache.SetString(LOCAL_CONFIG_NAME, "");
+        preference = "";
+    }
+
+    string next_profile {};
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#define SETTING(type, group, name, ...) \
+    if (SettingNames::group##_##name == SettingNames::Common_SecretSettingTokens) { \
+        BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, profile_tokens); \
+    } \
+    else if (config_case == LocalConfigCase::EngineSettingsChange && SettingNames::group##_##name == SettingNames::SpriteMesh_MaxTriangles) { \
+        next_profile += strex("SpriteMesh.MaxTriangles = {}\n", client_settings.SpriteMesh.MaxTriangles == 1 ? 2 : 1).str(); \
+    } \
+    else if (SettingNames::group##_##name != SettingNames::Common_UserWritablePath) { \
+        BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, client_settings.group.name); \
+    }
+#include "Settings.inc"
+    next_profile += "Game.Profile = updated\n[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n";
+
+    if (config_case == LocalConfigCase::InvalidSource) {
+        old_config = "Common.CachePath = CacheB\nSpriteMesh.MaxTriangles = not-a-number\n";
+        old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
+    }
+
+    auto metadata {BakerTests::MakeMetadataBlob({})};
+
+    for (const string& directory : {install, published}) {
+        ResourcePackWriter writer {strex(directory).combine_path("Metadata.fores").str()};
+        writer.AddFile("Metadata.fometa-client", metadata);
+        writer.AddFile("(Root).fomain-client", {reinterpret_cast<const uint8_t*>(next_profile.data()), next_profile.size()});
+        writer.Finish();
+    }
+
+    GlobalSettings server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
+    auto server_pack_config {ConfigFile("[ResourcePack]\nName = Metadata\nClientOnly = True\n")};
+    server_settings.ApplyConfigFile(server_pack_config, "");
+    BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept { safe_call([&] { server->Shutdown(); }); })};
+    string error {WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    REQUIRE(WaitForUpdaterResult(updater));
+    REQUIRE(client_settings.GetLocalConfigCachePath().has_value());
+    CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+
+    if (config_case == LocalConfigCase::InvalidSource) {
+        CHECK(updater.GetResult() == UpdaterResult::Failed);
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == "kept");
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, old_cache_path));
+        CHECK_FALSE(new_cache.HasEntry(LOCAL_CONFIG_NAME));
+        return;
+    }
+
+    if (config_case == LocalConfigCase::EngineSettingsChange) {
+        CHECK(updater.GetResult() == UpdaterResult::SettingsRestartRequired);
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == "kept");
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, old_cache_path));
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+    }
+    else {
+        REQUIRE(updater.GetResult() == UpdaterResult::ResourcesReady);
+        CHECK(client_settings.GetCustomSetting("Game.Profile") == "updated");
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == preference);
+        CHECK(client_settings.GetCustomSetting("Game.CliMode") == "command");
+        CHECK(std::ranges::count(client_settings.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, "CacheB"));
+    }
+
+    auto save_preference {[](GlobalSettings& settings, string_view value) {
+        auto client {TestClientServerIntegration::MakeClientEngine(settings)};
+        auto shutdown_client {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        vector<string> options {"Game.Preference", string(value)};
+        Client_Game_SetUserConfig(client, options);
+    }};
+
+    if (config_case == LocalConfigCase::MissingDestination) {
+        save_preference(client_settings, "edited");
+        CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == "Game.Preference = edited\n");
+        preference = "edited";
+    }
+    if (config_case == LocalConfigCase::MissingDestination || config_case == LocalConfigCase::AbsoluteSource) {
+        string new_config {new_cache.GetString(LOCAL_CONFIG_NAME)};
+        save_preference(old_client_settings, "late");
+        CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == "Game.Preference = late\n");
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == new_config);
+    }
+
+    GlobalSettings restarted {false};
+    restarted.SetupResourceConfig(next_profile);
+    restarted.ApplyWritableRoot(writable);
+    ApplyAppSettingsOverrides(restarted, CommandLineArgs {args});
+    CHECK(restarted.GetCustomSetting("Game.Preference") == preference);
+    CHECK(restarted.GetCustomSetting("Game.CliMode") == "command");
+    CHECK(std::ranges::count(restarted.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+    CHECK((restarted.SpriteMesh.MaxTriangles == client_settings.SpriteMesh.MaxTriangles) == (config_case != LocalConfigCase::EngineSettingsChange));
 }
 
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")

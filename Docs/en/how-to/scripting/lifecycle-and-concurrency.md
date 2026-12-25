@@ -204,13 +204,61 @@ A value-transforming property setter runs before storage: it receives the propos
 
 Engine properties accept post-set reactions only. The engine stores them together with derived engine state, such as a critter's hex and its map field, so registering a transforming setter for one throws `Engine property accepts post-setters only`. A reaction that needs the transition reads the new value in a post-set handler; project-declared properties keep transforming setters.
 
+The ID lists that the engine maintains accept no script callbacks at all: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry. The engine writes them in the middle of a move, a persistence change or a destruction, where a callback could move or destroy the same entities. A subscription throws `Property does not accept post-setters`. React to an event of the change instead, such as `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` or `Game.OnItemFinish`.
+
 Managed callbacks resolve component enum identifiers to exact dotted metadata names: `ItemProperty.Component_Value` selects `Component.Value`. Getters, transforming setters and sync/async post-set callbacks share this rule. Flat names retain underscores unchanged.
+
+### Persistence property callbacks
+
+`MakePersistent` changes `ExplicitlyPersistent` through the normal property
+setter before recursively updating the entity graph's persistence. A post-set
+reaction may destroy the root entity or its current map. The native owner retains
+the root across that callback, then checks its lifetime and validates current
+entity access before entering either recursive persistence pass. An ended root
+lifetime raises a lifecycle exception instead of continuing into the database
+pass and recreating deleted records.
+
+A request for an entity that is already being destroyed or unloaded, for example
+from `Game.OnCritterFinish` or `Game.OnCritterUnload`, is rejected before
+`ExplicitlyPersistent` changes. Change persistence before destroying or unloading
+the entity.
+
+A surviving relocation is not itself a failure. The operation can continue on
+the live entity under the caller's valid current cover; it does not acquire an
+omitted lock. This is a `Basic` exception guarantee: a failure does not roll back
+the property change or valid callback effects, including relocation or destruction.
+Recheck lifetime, current parent links and required cover before continuing or
+retrying; a retained handle is not proof that the original entity graph survived.
 
 ### Persistence preload boundary
 
 `Game.OnCritterPreLoad` is the server-side migration hook for an existing persisted critter. It fires once after the critter properties, inventory, and inner entities have been restored and the critter has been registered, but before map or off-map group entry, visibility processing, `OnCritterInit(critter, false)`, and `OnCritterLoad`. Newly created critters do not receive this event.
 
 The callback runs with map transfers locked. Limit it to normalizing the critter's own persisted properties and inventory: the rest of the world may still be only partially restored, and resolving, loading, or relocating other persisted entities is not supported at this phase. A handler may explicitly destroy the critter to drop a stale persisted graph. Throwing or stopping the event chain instead marks the load as failed and leaves the persisted record available for diagnosis. See [Server Runtime](../../explanation/runtime/server.md) for the full load order and player-bound behavior.
+
+### Persistence during critter unload
+
+`ServerEngine::UnloadCritter` requires the critter to be detached from its
+player and calls `ServerEntity::MarkAsUnloading()` before
+`Game.OnCritterUnload`. Unloading is a lifecycle state of any server entity
+that leaves memory and keeps its record: `IsDestroying` is already true, so
+every guard against new work on the entity applies, but changes to its own
+persistent properties are still written to the database and survive a later
+load. `MarkAsDestroying()` ends this state as soon as the event returns, so a
+continuation after suspension saves nothing.
+
+Native map removal and the rest of unload teardown do not save their temporary
+property changes: the stored map/hex fields remain those from before teardown.
+The ordinary load path still clears `MapId` before preload and starts through
+global-map entry; preserving the stored fields does not change that policy.
+Ordinary destruction and writes after `IsDestroyed` never update or recreate
+the record. Actual logout and actual critter unload remain separate events;
+the embedding game owns when an offline body is unloaded.
+
+Engine-owned `ServerCritterUnloadPersistsCallbackChanges` and
+`ServerCritterFinishDoesNotPersistChangesOrRecreateRecords` in
+`Source/Tests/Test_ServerEntityLifetime.cpp` cover the callback/teardown
+boundary, a write back to a default value, real reload and ordinary finish.
 
 ### Time events after a database reload
 
@@ -304,6 +352,35 @@ Server callbacks can run concurrently. The engine validates authoritative entity
 - `Game.SyncRelease()` releases both the entity cover and any singleton lock entries held by the current script execution scope.
 
 `Game.Sync(...)` carries `[[Async]]`, so the marker propagates through its direct script callers even when acquisition completes without suspending the AngelScript context.
+
+### Registry handles and filtered critter scans
+
+`Game.GetCritters(CritterFindType.Any)` snapshots registered critter handles without
+reading their mutable properties or acquiring entity cover. A returned handle is
+not permission for later reads or mutations. Acquire the complete required cover,
+then recheck lifetime, membership and the properties used by the operation after
+any acquisition that may suspend.
+
+The native export returns `vector<refcount_ptr<Critter>>`. Its snapshot owners stay
+in the native call frame until every result is inserted into the backend array;
+exceptional insertion releases the remaining native owners during unwinding.
+This preserves native storage while logical destruction remains possible. A
+returned handle may already represent a destroyed critter when acquisition starts.
+The backend's references and the caller's entity cover have separate lifetimes.
+
+The same native ownership boundary applies to all registry-backed overloads of
+`Game.GetMaps`, `Game.GetLocations`, `Game.GetAllItems` and
+`Game.GetOnlinePlayers`: their `vector<refcount_ptr<T>>` results retain each
+entity through backend array insertion. This ownership does not add entity cover
+or change the existing access requirements of their filters.
+
+Other `Game.GetCritters` filters and all `Game.GetAllNpc` overloads inspect mutable
+candidate state. The caller must already cover every critter in the registry
+snapshot, including candidates excluded by the player-ownership or prototype
+filter. Missing cover raises an ordinary script exception before a protected
+native property read; the scan never acquires a missing lock. For selective work,
+start with `Any`, acquire the intended entities explicitly, and filter only while
+their required cover is held.
 
 ### Native entry covers
 
@@ -412,7 +489,7 @@ Managed C# enters the same backend-neutral `ScriptSystem`, entity, property, eve
 - Server cover is declared and checked with `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]`, and `CoverReach`. Roslyn diagnostics `FOSYNC001` through `FOSYNC005` and `FOSYNC009` through `FOSYNC011` catch invalid targets, missing propagation, entry declarations, probed cover, covered collections, and cover that is not re-proved after `await`; `FOSYNC006` and `FOSYNC007` are retired because a lock scope is a ref struct and the compiler rejects holding it across `await`.
 - Cover normally does not survive `await`. Preserve it only through the explicit `[PreservesCover]` contract supported by the called operation; otherwise re-resolve mutable state and reacquire the complete cover after resumption.
 - Named invocation requires `[CallableByName]`. Administrative and internal named-call allowlists are separate boundaries; do not widen one to satisfy the other.
-- Delegates retained past a call are GC roots owned by the managed backend. Timer unsubscription needs the same delegate identity. Native reference objects retained by managed code must follow the generated `__AddRef` / `__Release` ownership contract.
+- Delegates retained past a call are GC roots owned by the managed backend. Timer unsubscription needs the same delegate identity. Ref-counted native wrappers automatically acquire or adopt a lease at the generated boundary. Retain the wrapper across calls and use `using` / `Dispose()` for deterministic release; `__AddRef` / `__Release` are private implementation details, not script ownership calls.
 
 The full generated-project, value-marshalling, runtime-isolation, packaging, platform, and migration details are in [Managed C# Scripting](managed-csharp.md). This section is intentionally the lifecycle crosswalk, not a second competing C# manual.
 
@@ -452,7 +529,7 @@ Code that runs inside a script call follows from this: script bodies, event hand
 - Revalidate what scripts can still change: inventory and map membership, ownership, slots and other properties. Native client code that continues after a script callback rechecks membership, not destruction, as `CritterView::ApplyAuthoritativeItemSlotMove` does.
 - A frame is the lifetime boundary. `Yield`, `await`, time events, delayed callbacks, and entities kept in fields, statics or caches across frames still need destroyed-handle handling.
 - The engine can invoke a property callback for an entity it is already tearing down. Such an entity reports `IsDestroying`, other entities of the same teardown may already be destroyed, and a callback that must not act on teardown checks it.
-- The Mapper editing API, such as `Game.DeleteEntity` and `Game.UnloadMap`, destroys synchronously. Mapper scripts and native code reachable from Mapper callbacks keep revalidating after those calls.
+- The Mapper editing API, such as `Game.DeleteEntity` and `Game.UnloadMap`, destroys synchronously. Mapper scripts revalidate the entities they hold after those calls. The client view code shared with the Mapper does not check for destruction, so do not delete a critter or unload its map from inside an animation or pathfinding callback of that critter or map; do it after the callback returns.
 
 A new client script API that removes entities follows the same contract: detach synchronously and destroy through `DeferTeardown`.
 

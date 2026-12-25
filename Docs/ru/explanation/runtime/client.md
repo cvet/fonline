@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"45ec8efc5d6c43a14b15e1ca0c37848c32c1fa0d224ea520c5a5f635e02280ca"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"dbfdea1b6b0b6d957d33c82ac30d944523dc2d2854d7cb3fb5c1bc7103fc17cd"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -162,6 +162,8 @@ permalink: /Docs/ru/explanation/runtime/client.html
 - `ItemHexView` - предмет на гексе карты с map flags, размещением sprite, blockers и влиянием на lighting.
 - custom client entities - создаются `CreateCustomEntityView()` при получении синхронизируемого custom entity entry.
 
+`ItemHexView::RefreshAnim()` подготавливает новый sprite до переключения владельца анимации и указателя отображения. При исключении настройки остаётся выбранной прежняя анимация; изменения, уже сделанные загрузчиком, общим sprite или property setter, не откатываются. `Test_ClientEntityLifetime.cpp` проверяет ошибки фазы, направления и запуска с последующим успешным обновлением.
+
 `ClientEngine::RegisterEntity()` и `ClientEngine::UnregisterEntity()` поддерживают lookup id-to-entity для network handlers и скриптов. `Source/Tests/Test_ClientEngine.cpp` проверяет регистрацию клиентских сущностей и их удаление из lookup.
 
 `Item.Ownership` не синхронизируется. Поэтому snapshots предметов, полученные
@@ -217,6 +219,8 @@ Script GUI widgets `ItemView` кешируют handles предметов, пр�
 Полный контракт загрузки и композиции `.fo3d`, включая source meshes, layers, root modifiers, child models, particles, transforms, materials, cuts и rendering controls, описан в [формате моделей](../../how-to/content/model-format.md).
 
 3D-модели персонажей используют отдельные controllers body/action и movement animations. `ModelInstance::PlayAnim()` применяет animation-specific speed (`AnimSpeed`) к controller тела и действия, а `RefreshMoveAnimation()` назначает gait и масштабирование movement speed track контроллера движения. Когда активны оба, movement controller продвигается только с base/link/global speed модели и не должен наследовать `AnimSpeed` текущего действия тела. Иначе быстрые действия вроде use/pick-up чрезмерно ускоряют цикл ног движущегося персонажа.
+
+Выбор анимации движения удерживает текущий callback инициализации до его возвращения. Если callback заменяет или очищает себя либо вложенный выбор запускает новый запрос, результат прежнего выбора отбрасывается до применения.
 
 Имя анимации с префиксом `~` проигрывает source clip в обратном направлении: playback time `t` выбирает clip в `duration - fmod(t, duration)`, поэтому точная граница loop начинает с конца clip. При отключённой интерполяции то же правило nearest key применяется к этому обратному source time.
 
@@ -380,6 +384,8 @@ C#; режимы ввода, включающие опцию, принадлеж
 ### Выгрузка карты и время жизни нативной памяти
 
 `ClientEngine::UnloadMap()` уничтожает предыдущий `MapView` до создания следующей карты, если смена карты не сохраняет его как покинутую карту (см. ниже). Скриптовый handle может удерживать оболочку уничтоженной сущности: Managed wrappers освобождают нативную ссылку при финализации, а явный handle может сохраняться в обоих backends. Поэтому cell grid, view/light buffers, коллекции сущностей, отложенные владельцы предметов, fog data и ёмкость scratch buffers освобождаются при выгрузке, а не при окончательном удалении объекта. `MapSpriteList::InvalidateAll()` сохраняет pool для перестройки камеры; окончательная очистка использует `Clear()`, отсоединяет sprite holders и освобождает pool.
+
+Поиск пути спрашивает gag callback о предметах из снимка клетки и пропускает предмет, который предыдущий callback уничтожил или переместил из неё. После последнего callback решает текущее состояние клетки: новое сплошное препятствие её блокирует, а gag-предмет, о котором callback не спрашивали, приводит к ошибке. Ошибкой завершается и поиск, во время которого callback выгрузил карту. Побочные эффекты callback не откатываются.
 
 При выгрузке удаляются все три принадлежащих manager render targets; ошибка конструктора также освобождает уже созданные targets. Очередь рисования сбрасывается до очистки, а совпадающие заимствования indoor mask в cached effects очищаются до удаления текстуры; см. [владение render targets](../rendering/#render-targets-и-клиентский-мост). После вытеснения sprite cache удаляются пустые atlas pages и их targets, но live allocations сохраняются. Model mesh/animation definitions остаются отдельным кэшем по resource identity, а не владельцами старых карт.
 

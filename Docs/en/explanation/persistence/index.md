@@ -40,6 +40,8 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 
 `GetMany(collection, ids)` reads several records of one collection through one backend `GetRecords()` request and returns documents aligned with the requested ids: a missing record produces an empty document and a repeated id repeats the same result. Each document follows the `Get()` contract, with pending commit operations overlaid; only a record committed during the batch read is fetched again. A commit stops being overlaid when its backend write completes and it leaves the pending queue. If that occurs after a read fetched the old record but before it checked the queue, the affected record is fetched again; unaffected records are not. `Get()` itself uses the same path for one id.
 
+A failed write moves its change from the queue to the pending log, where a read or a listing does not see it. Both therefore throw while the backend is failed, including when the failure happens after they started.
+
 Active readers share a record generation, with each backend request capturing its own expected generation. Commit advances it under the same lock that removes the pending operation. Another reader cannot replace an invalidated read's evidence of that commit. The tracking entry is removed only when its last reader leaves, so completed historical records do not accumulate. `DataBaseConditionalReadCannotBorrowAnotherReadersCommitMarker` pins the two-reader/commit ordering as well as CAS refusal of the old value.
 
 `GetAllIds(collection)` and its typed `GetAllIntIds()` / `GetAllStringIds()` variants enumerate backend keys with pending inserts and deletes overlaid in queue order, matching what `Get()` can read. A pending delete removes a listed key; a pending insert adds it. If an insert or delete for that collection commits while backend keys are being listed, the listing is retried. Updates do not change the key set. `DataBaseGetAllDocumentIdsAppliesPendingInsertsAndDeletes` and `DataBaseGetAllDocumentIdsRelistsKeysCommittedDuringListing` cover the overlay and concurrent commit.
@@ -109,8 +111,8 @@ Writes are represented as commit operations:
 `DataBaseImpl` queues pending commit operations and processes them through commit-thread machinery:
 
 - `StartCommitChanges()` schedules/starts commit processing;
-- `WaitCommitChanges()` waits for the commit thread to drain;
-- `ClearChanges()` clears pending state;
+- `WaitCommitChanges()` waits for the queue to drain, or returns early with an error in the log when the backend fails;
+- `ClearChanges()` clears pending state, except that the backend may still finish the change it is already writing;
 - `CommitNextChange()` applies one operation;
 - `CommitThreadEntry()` runs the background loop.
 
@@ -164,13 +166,15 @@ Relevant methods:
 - `StartPanic()`;
 - `TryReconnect()`.
 
+While commits are active, a failed read wakes the commit thread, so an idle database reconnects without waiting for the next write. `DataBase.ReconnectRetryPeriod` spaces out failed attempts. A panic releases the callers of `WaitCommitChanges()` and `CreateSnapshot()`. The changes still queued at that moment are not saved, and stopping the commit thread does not retry them.
+
 When changing commit durability, validate failed-write recovery and pending-log restoration, not only successful writes.
 
 ## Backend-specific notes
 
-- JSON backend: file/directory-oriented storage and string-key escaping suitable for filesystem paths.
+- JSON backend: file/directory-oriented storage and string-key escaping suitable for filesystem paths. A listing throws when it cannot open the directory of the collection.
 - SQLite backend: enabled only when the build has `FO_DATABASE_SQLITE`, which is server-only — clients link no embedded database. Every collection is a table inside one `Storage.sqlite` file, journalled in WAL mode, SQLite allocates through the engine memory system via `SQLITE_CONFIG_MALLOC`, and `CreateSnapshot()` returns the serialized page image rather than copying the live files.
-- Mongo backend: enabled only when the build has `FO_DATABASE_MONGO`; only this provider owns the BSON conversion and allocator setup, in `DataBase-Mongo.cpp`.
+- Mongo backend: enabled only when the build has `FO_DATABASE_MONGO`; only this provider owns the BSON conversion and allocator setup, in `DataBase-Mongo.cpp`. A server error while a record is read for replay fails the recovery; it does not pass for a missing record.
 - Memory backend: useful for tests and non-durable runtime paths.
 
 `DocumentToBson()` and `BsonToDocument()` are private Mongo helpers. JSON uses ordinary JSON text and SQLite uses CBOR BLOBs through `DataBaseSerialization`. `GetDbKeyType()` reports whether a runtime key is integer- or string-backed.

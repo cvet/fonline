@@ -246,17 +246,23 @@ auto fs::last_write_time(string_view path) noexcept -> uint64_t
 
 auto fs::file_size(string_view path) noexcept -> optional<uint64_t>
 {
+    std::error_code ec {};
+    return fs::file_size(path, ec);
+}
+
+auto fs::file_size(string_view path, std::error_code& error) noexcept -> optional<uint64_t>
+{
     FO_TRACE_ZONE(FileSystem);
 
-    std::error_code ec {};
-    auto fs_path {fs_make_io_path(path, ec)};
+    error.clear();
+    auto fs_path {fs_make_io_path(path, error)};
 
-    if (ec) {
+    if (error) {
         return std::nullopt;
     }
 
-    uintmax_t size {std::filesystem::file_size(fs_path, ec)};
-    return !ec ? optional<uint64_t> {size} : std::nullopt;
+    uintmax_t size {std::filesystem::file_size(fs_path, error)};
+    return !error ? optional<uint64_t> {size} : std::nullopt;
 }
 
 auto fs::available_space(string_view path) noexcept -> optional<uint64_t>

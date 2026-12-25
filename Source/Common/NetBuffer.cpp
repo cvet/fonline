@@ -184,6 +184,22 @@ void NetOutBuffer::ChangeTexts(shared_ptr<const TextPack> texts)
     }
 }
 
+void NetOutBuffer::ResetBuf() noexcept
+{
+    NetBuffer::ResetBuf();
+
+    if (_hashDelivery) {
+        _hashDelivery->DiscardPending();
+    }
+
+    if (_textDelivery) {
+        _textDelivery->DiscardPending();
+    }
+
+    _msgStarted = false;
+    _startedBufPos = 0;
+}
+
 void NetOutBuffer::Push(nptr<const void> buf, size_t len)
 {
     if (len == 0) {
@@ -261,6 +277,7 @@ void NetOutBuffer::StartMsg(NetMessage msg)
 
     _msgStarted = true;
     _startedBufPos = _bufEndPos;
+    auto abort_on_error {scope_fail([this]() noexcept { AbortMsg(); })};
 
     Write(NETMSG_SIGNATURE);
 

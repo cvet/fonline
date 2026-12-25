@@ -280,11 +280,13 @@ protected:
 
         bson_t filter {};
         bson_init(&filter);
+        auto destroy_filter {scope_exit([&filter]() noexcept { bson_destroy(&filter); })};
 
         AppendMongoDbKey(&filter, id, collection_name);
 
         bson_t opts {};
         bson_init(&opts);
+        auto destroy_opts {scope_exit([&opts]() noexcept { bson_destroy(&opts); })};
 
         if (!bson_append_int32(&opts, "limit", 5, 1)) {
             throw DataBaseException("DbMongo bson_append_int32", collection_name, FormatMongoDbKey(id));
@@ -296,22 +298,22 @@ protected:
             throw DataBaseException("DbMongo mongoc_collection_find", collection_name, FormatMongoDbKey(id));
         }
 
+        auto destroy_cursor {scope_exit([&cursor]() noexcept { mongoc_cursor_destroy(cursor.get()); })};
         nptr<const bson_t> bson {};
 
         if (!mongoc_cursor_next(cursor.get(), bson.get_pp())) {
-            mongoc_cursor_destroy(cursor.get());
-            bson_destroy(&filter);
-            bson_destroy(&opts);
+            bson_error_t error {};
+
+            if (mongoc_cursor_error(cursor.get(), &error)) {
+                throw DataBaseException("DbMongo mongoc_cursor_error", collection_name, FormatMongoDbKey(id), error.message);
+            }
+
             return {};
         }
 
         FO_VERIFY_AND_THROW(bson, "Cursor returned a null document");
         AnyData::Document doc {};
         BsonToDocument(bson, doc, _escapeDot);
-
-        mongoc_cursor_destroy(cursor.get());
-        bson_destroy(&filter);
-        bson_destroy(&opts);
         return doc;
     }
 
@@ -412,6 +414,7 @@ protected:
 
         bson_t insert {};
         bson_init(&insert);
+        auto destroy_insert {scope_exit([&insert]() noexcept { bson_destroy(&insert); })};
 
         AppendMongoDbKey(&insert, id, collection_name);
 
@@ -422,8 +425,6 @@ protected:
         if (!mongoc_collection_insert(collection.get(), MONGOC_INSERT_NONE, &insert, nullptr, &error)) {
             throw DataBaseException("DbMongo mongoc_collection_insert", collection_name, id, error.message);
         }
-
-        bson_destroy(&insert);
     }
 
     void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
@@ -438,11 +439,13 @@ protected:
 
         bson_t selector {};
         bson_init(&selector);
+        auto destroy_selector {scope_exit([&selector]() noexcept { bson_destroy(&selector); })};
 
         AppendMongoDbKey(&selector, id, collection_name);
 
         bson_t update {};
         bson_init(&update);
+        auto destroy_update {scope_exit([&update]() noexcept { bson_destroy(&update); })};
 
         bson_t update_set {};
 
@@ -461,9 +464,6 @@ protected:
         if (!mongoc_collection_update_one(collection.get(), &selector, &update, nullptr, nullptr, &error)) {
             throw DataBaseException("DbMongo mongoc_collection_update_one", collection_name, id, error.message);
         }
-
-        bson_destroy(&selector);
-        bson_destroy(&update);
     }
 
     void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
@@ -476,6 +476,7 @@ protected:
 
         bson_t selector {};
         bson_init(&selector);
+        auto destroy_selector {scope_exit([&selector]() noexcept { bson_destroy(&selector); })};
 
         AppendMongoDbKey(&selector, id, collection_name);
 
@@ -484,8 +485,6 @@ protected:
         if (!mongoc_collection_delete_one(collection.get(), &selector, nullptr, nullptr, &error)) {
             throw DataBaseException("DbMongo mongoc_collection_delete_one", collection_name, id, error.message);
         }
-
-        bson_destroy(&selector);
     }
 
     auto TryReconnect() -> bool override
@@ -506,11 +505,9 @@ protected:
         bson_error_t error {};
         auto aligned_ping {std::assume_aligned<BSON_ALIGN_OF_PTR>(ping_ptr.get())};
         bool ok {mongoc_client_command_simple(_client.get(), "admin", aligned_ping, nullptr, &reply, &error)};
+        bson_destroy(&reply); // The driver initializes the reply on failure too
 
-        if (ok) {
-            bson_destroy(&reply);
-        }
-        else {
+        if (!ok) {
             logging::write("Mongo reconnect probe failed: {}", error.message);
         }
 

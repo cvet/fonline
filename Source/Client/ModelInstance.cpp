@@ -659,10 +659,10 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
                         }
 
                         if (!available) {
-                            auto create_child_model {[this, &link]() -> unique_ptr<ModelInstance> {
+                            auto create_child_model {[this, &link]() -> shared_ptr<ModelInstance> {
                                 auto model {_modelMngr->CreateModel(link.ChildName)};
                                 FO_VERIFY_AND_THROW(model, "Child model was not found for a model link", link.ChildName);
-                                return model.take_not_null();
+                                return model;
                             }};
 
                             // Link to main bone
@@ -887,7 +887,8 @@ void ModelInstance::RefreshMoveAnimation()
     FO_TRACE_ZONE(Model);
 
     // Every input of the selection changes only through a nested refresh, so a newer request supersedes this one
-    uint32_t request {++_moveAnimationRequest};
+    FO_STRONG_ASSERT(_moveAnimationRequest != std::numeric_limits<uint64_t>::max(), "Movement animation revision overflow");
+    uint64_t request {++_moveAnimationRequest};
 
     if (!_moveAnimController) {
         return;
@@ -946,11 +947,13 @@ void ModelInstance::RefreshMoveAnimation()
     float32_t normalized_time {0.0f};
     float32_t playback_speed {1.0f};
 
-    if (_animInitCallback) {
-        _animInitCallback(context, _movingSpeed, state_anim, action_anim, flags, normalized_time, playback_speed);
+    auto anim_init_callback {_animInitCallback};
+
+    if (anim_init_callback) {
+        (*anim_init_callback)(context, _movingSpeed, state_anim, action_anim, flags, normalized_time, playback_speed);
     }
 
-    if (_moveAnimationRequest != request) {
+    if (_moveAnimationRequest != request || _animInitCallback != anim_init_callback) {
         return;
     }
 
@@ -1070,7 +1073,12 @@ void ModelInstance::RefreshMoveAnimation()
 
 void ModelInstance::SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init)
 {
-    _animInitCallback = std::move(anim_init);
+    if (anim_init) {
+        _animInitCallback = safe_alloc::make_shared<function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)>>(std::move(anim_init));
+    }
+    else {
+        _animInitCallback.reset();
+    }
 }
 
 void ModelInstance::SetAnimationEventCallback(function<void(hstring, hstring)> anim_event)
@@ -1636,7 +1644,7 @@ auto ModelInstance::MountModel(hstring model_name, hstring seat_bone) -> ptr<Mod
         throw GenericException("Mounted model was not found", model_name);
     }
 
-    ptr<ModelInstance> mounted {_children.emplace_back(model.take_not_null())};
+    ptr<ModelInstance> mounted {_children.emplace_back(std::move(model)).as_ptr()};
     mounted->_parent = this;
     mounted->_parentJointIndex = seat->SeatJoint;
     mounted->_mounted = true;
@@ -1655,11 +1663,12 @@ void ModelInstance::UnmountModel(ptr<ModelInstance> mounted)
 {
     FO_TRACE_ZONE(Model);
 
-    auto it {std::ranges::find_if(_children, [mounted](const unique_ptr<ModelInstance>& child) { return child.as_ptr() == mounted; })};
+    auto it {std::ranges::find_if(_children, [mounted](const shared_ptr<ModelInstance>& child) { return child == mounted.get(); })};
     FO_VERIFY_AND_THROW(it != _children.end() && mounted->_mounted, "Model is not mounted on this model", _modelInfo->_fileName, mounted->_modelInfo->_fileName);
 
     InvalidateCombinedMeshes();
     std::erase_if(_modelParticles, [mounted](const ModelParticleSystem& particle) { return particle.Owner == mounted; });
+    mounted->_parent = nullptr;
     _children.erase(it);
 
     ptr<ModelInstance> root {GetRoot()};
@@ -1673,7 +1682,7 @@ auto ModelInstance::SetPreviewRider(hstring model_name, hstring seat_bone) -> np
     FO_TRACE_ZONE(Model);
 
     _fitPreviewRider = static_cast<bool>(model_name);
-    auto it {std::ranges::find_if(_children, [](const unique_ptr<ModelInstance>& child) { return child->_mounted; })};
+    auto it {std::ranges::find_if(_children, [](const shared_ptr<ModelInstance>& child) { return child->_mounted; })};
 
     if (it != _children.end()) {
         auto rider {it->as_ptr()};

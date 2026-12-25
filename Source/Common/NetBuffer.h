@@ -113,6 +113,7 @@ public:
     void NoteText(TextPackKey key);
     void ChangeTexts(shared_ptr<const TextPack> texts);
 
+    void ResetBuf() noexcept override;
     void SetMaxBufLen(size_t len) noexcept { _maxBufLen = len; }
     void Push(const_span<uint8_t> buf);
     void Push(nptr<const void> buf, size_t len);

@@ -300,8 +300,11 @@ void Property::AddSetter(PropertySetCallback setter) const
     _setters.emplace(_setters.begin(), std::move(setter));
 }
 
-void Property::AddPostSetter(PropertyPostSetCallback setter) const
+void Property::AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction) const
 {
+    // The engine writes such a property in the middle of its own change, where an outside reaction could not run safely
+    FO_VERIFY_AND_THROW(!_isNoPostSetter || ignore_restriction, "Property does not accept post-setters", GetName());
+
     _postSetters.emplace(_postSetters.begin(), std::move(setter));
 }
 
@@ -2685,6 +2688,10 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         else if (tokens[i] == "NoDataBase") {
             FO_VERIFY_AND_THROW(!prop->_isNoDataBase, "Property declaration contains duplicate NoDataBase tag", _typeName, prop->GetName(), i);
             prop->_isNoDataBase = true;
+        }
+        else if (tokens[i] == "NoPostSetter") {
+            FO_VERIFY_AND_THROW(!prop->_isNoPostSetter, "Property declaration contains duplicate NoPostSetter tag", _typeName, prop->GetName(), i);
+            prop->_isNoPostSetter = true;
         }
         else if (tokens[i] == "Virtual") {
             FO_VERIFY_AND_THROW(!prop->_isVirtual, "Property declaration contains duplicate Virtual tag", _typeName, prop->GetName(), i);

@@ -644,11 +644,11 @@ void Updater::FinishResourcesUpdate()
             auto checked {GlobalSettings(false)};
             checked.SetupResourceConfig(*content);
             checked.ApplyWritableRoot(_settings->Common.UserWritablePath);
-            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs());
+            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs(), _settings);
             checked.ApplyStartupOverrides(*_settings);
+            PreserveLocalConfig(*_settings, checked);
 
             if (_settings->HasEngineSettingsChanges(checked)) {
-                PreserveLocalConfig(*_settings, checked);
                 WebRelated::FlushPersistentData();
                 logging::write("Client updater: engine configuration changed, restart required before gameplay");
                 _result = UpdaterResult::SettingsRestartRequired;
@@ -662,6 +662,7 @@ void Updater::FinishResourcesUpdate()
             }
 
             _settings->ApplyGameSettings(checked);
+            _settings->SetLocalConfigCachePath(checked.GetLocalConfigCachePath().value());
             WebRelated::FlushPersistentData();
             logging::write("Client updater: game configuration refreshed before gameplay");
         }

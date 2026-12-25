@@ -882,7 +882,7 @@ auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fat
 auto GetApp() noexcept -> ptr<Application>;
 void ResetApp() noexcept;
 auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None) -> GlobalSettings;
-void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args);
+void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous = {});
 void InitApp(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None);
 void InitAppForTesting(AppInitFlags flags = AppInitFlags::None);
 auto GetExeLogFileName() -> string;

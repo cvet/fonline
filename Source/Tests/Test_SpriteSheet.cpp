@@ -862,6 +862,26 @@ TEST_CASE("SpriteSheetVariableTimelines", "[sprite]")
         CHECK_THROWS(sheet->GetFrameIndexAtPhase(std::numeric_limits<float64_t>::quiet_NaN()));
     }
 
+    SECTION("RejectsNonFinitePhaseWithoutChangingPlayback")
+    {
+        SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};
+        auto sheet {fixture.GetAssets().LoadSprite("Sheet.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
+        REQUIRE(sheet);
+        sheet->SetPhase(0.5f);
+        auto previous_sprite {sheet->GetCurrentSprite()};
+
+        for (float32_t invalid : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -std::numeric_limits<float32_t>::infinity()}) {
+            CHECK_THROWS(sheet->SetPhase(invalid));
+            CHECK(sheet->GetPhase() == Catch::Approx(0.5f));
+            CHECK(sheet->GetCurrentSprite() == previous_sprite);
+        }
+
+        CHECK_NOTHROW(sheet->SetPhase(-1.0f));
+        CHECK(sheet->GetPhase() == 0.0f);
+        CHECK_NOTHROW(sheet->SetPhase(2.0f));
+        CHECK(sheet->GetPhase() == 1.0f);
+    }
+
     SECTION("SwitchesUnequalDirectionCountsByPhase")
     {
         vector<vector<uint32_t>> timelines {vector<vector<uint32_t>>(numeric_cast<size_t>(GameSettings::MAP_DIR_COUNT), {100, 100})};

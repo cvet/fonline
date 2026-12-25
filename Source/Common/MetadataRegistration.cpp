@@ -174,8 +174,8 @@ static void RegisterDynamicMetadataEntityHolders(ptr<EngineMetadata> meta, const
         else {
             auto prop_registrar {meta->GetPropertyRegistrarForEdit(holder_entity)};
             ptr<const Property> prop {has_persistent ? //
-                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "CoreProperty"}) : //
-                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "CoreProperty"})};
+                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "NoPostSetter", "CoreProperty"}) : //
+                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "NoPostSetter", "CoreProperty"})};
             meta->RegisterEnumEntry(strex("{}Property", holder_entity), strex("{}Ids", entry), numeric_cast<int32_t>(prop->GetRegIndex()));
         }
     }

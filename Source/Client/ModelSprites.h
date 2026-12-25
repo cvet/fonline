@@ -45,7 +45,7 @@ class ModelSprite final : public AtlasSprite
     friend class ModelSpriteFactory;
 
 public:
-    explicit ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, unique_ptr<ModelInstance> model, AtlasType atlas_type);
+    explicit ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, shared_ptr<ModelInstance> model, AtlasType atlas_type);
     ModelSprite(const ModelSprite&) = delete;
     ModelSprite(ModelSprite&&) noexcept = default;
     auto operator=(const ModelSprite&) = delete;
@@ -90,7 +90,7 @@ private:
     void ApplyFrameCrop(isize32 frame_size, optional<ModelSpriteBounds> bounds);
 
     ptr<ModelSpriteFactory> _factory;
-    mutable unique_ptr<ModelInstance> _model;
+    mutable shared_ptr<ModelInstance> _model;
     AtlasType _atlasType {};
     isize32 _frameSize {};
     irect32 _cropRect {};

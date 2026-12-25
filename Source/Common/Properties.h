@@ -190,7 +190,7 @@ public:
 
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
-    void AddPostSetter(PropertyPostSetCallback setter) const;
+    void AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction = false) const;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
@@ -241,6 +241,7 @@ private:
     bool _isMutable {};
     bool _isPersistent {};
     bool _isNoDataBase {};
+    bool _isNoPostSetter {};
     bool _isSynced {};
     bool _isOwnerSync {};
     bool _isPublicSync {};

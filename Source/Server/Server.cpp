@@ -599,7 +599,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                 continue;
             }
 
-            prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
+            prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue), true);
         }
     }
 
@@ -621,7 +621,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                     continue;
                 }
 
-                prop->AddPostSetter(wrap_post_setter(callback));
+                prop->AddPostSetter(wrap_post_setter(callback), true);
             }
         }};
 
@@ -763,8 +763,8 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             AnyData::Document updates {};
             (void)PropertiesSerializer::MigrateDocument(GetProperties()->GetRegistrar(), globals_doc, &updates);
 
-            for (const auto& [key, value] : updates) {
-                DbStorage.Update(GameCollectionName, ident_t {1}, key, value);
+            if (!updates.Empty()) {
+                DbStorage.UpdateFields(GameCollectionName, ident_t {1}, updates);
             }
 
             if (!PropertiesSerializer::LoadFromDocument(GetPropertiesForEdit(), globals_doc, Hashes, *this)) {
@@ -3287,10 +3287,12 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
         EntityMngr.MakePersistent(cr, true, true);
     }
 
-    cr->MarkAsDestroying();
-
+    cr->MarkAsUnloading();
     OnCritterUnload.Fire(cr);
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+
+    // From here the teardown clears the position and links of the critter, and its record must keep them
+    cr->MarkAsDestroying();
 
     refcount_nptr<Map> map {};
 
@@ -3962,8 +3964,8 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         AnyData::Document updates {};
         (void)PropertiesSerializer::MigrateDocument(player->GetProperties()->GetRegistrar(), player_doc, &updates);
 
-        for (const auto& [key, value] : updates) {
-            DbStorage.Update(PlayersCollectionName, player_id, key, value);
+        if (!updates.Empty()) {
+            DbStorage.UpdateFields(PlayersCollectionName, player_id, updates);
         }
 
         if (!PropertiesSerializer::LoadFromDocument(player->GetPropertiesForEdit(), player_doc, Hashes, *this)) {
@@ -5238,7 +5240,8 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
             return;
         }
 
-        if (server_entity->IsDestroying() || server_entity->IsDestroyed()) {
+        // An unloading entity keeps its record, so what scripts change in it is still saved
+        if (server_entity->IsDestroying() && !server_entity->IsUnloading()) {
             return;
         }
 

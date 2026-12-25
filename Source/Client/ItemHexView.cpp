@@ -175,11 +175,13 @@ void ItemHexView::StopAnim()
 
 void ItemHexView::SetAnimPhase(float32_t normalized_phase)
 {
-    if (_anim) {
-        _anim->SetPhase(normalized_phase);
-    }
+    FO_VERIFY_AND_THROW(std::isfinite(normalized_phase), "Item animation phase must be finite");
 
     _animPhase = normalized_phase;
+
+    if (_anim) {
+        _anim->SetPhase(_animPhase);
+    }
 }
 
 void ItemHexView::SetAnimDir(mdir dir)
@@ -213,39 +215,38 @@ void ItemHexView::RefreshAnim()
 {
     bool is_anim_init {!_anim};
     auto pic_name {GetPicMap()};
+    shared_ptr<Sprite> anim {};
 
     if (pic_name) {
-        _anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites, GetDir());
-    }
-    else {
-        _anim = nullptr;
+        anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites, GetDir());
     }
 
-    if (_anim) {
+    if (anim) {
         if (_map->IsMapperMode()) {
-            _anim->Stop();
-            _anim->SetPhase(0.0f);
+            anim->Stop();
+            anim->SetPhase(0.0f);
         }
         else if (is_anim_init) {
-            _anim->SetSpeed(_animSpeed);
-            _anim->SetWeight(_animWeight);
-            _anim->PlayDefault();
+            anim->SetSpeed(_animSpeed);
+            anim->SetWeight(_animWeight);
+            anim->PlayDefault();
         }
         else {
-            _anim->SetSpeed(_animSpeed);
-            _anim->SetWeight(_animWeight);
-            _anim->SetPhase(_animPhase);
-            _anim->SetDirection(_animDir);
+            anim->SetSpeed(_animSpeed);
+            anim->SetWeight(_animWeight);
+            anim->SetPhase(_animPhase);
+            anim->SetDirection(_animDir);
 
             if (!_animStopped && _animLooped) {
-                _anim->Play(_animName, _animLooped, _animReversed);
+                anim->Play(_animName, _animLooped, _animReversed);
             }
         }
     }
     else {
-        _anim = _engine->ResMngr.GetItemDefaultSpr();
+        anim = _engine->ResMngr.GetItemDefaultSpr();
     }
 
+    std::swap(_anim, anim);
     _spr = _anim;
     RefreshOffs();
 }

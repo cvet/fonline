@@ -22488,6 +22488,126 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.261-dev, Changed.",
       "compatibility": "No signature, compatibility hash, script, save, network or package format changes; strict native-extension model consumers adopt the regenerated call sites.",
       "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.f2e9fa25d8fd2f60",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive experimental method Critter.ReleaseExplicitPersistence, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Regenerate the native glue and the managed API together with the Engine build. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added and Migration.",
+      "compatibility": "Existing scripts and persisted data keep their meaning; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.40a8cbd8c45b13e1",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "Advance the runtime compatibility marker from 0.0.101 to 0.0.102. The server script API gains a method and the baked prototype texts follow another inheritance rule, so binaries and resources of the two revisions must not be mixed.",
+      "migration": "Rebuild the server, the client, the mapper and the tools together and rebake all resources. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "compatibility": "Binaries and resources of 0.0.101 and 0.0.102 are not interchangeable. Stored data needs no conversion.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.e921fb7d85e64cc4",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Critter.ItemIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Critter.ItemIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.eaf4884da16263d2",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Item.InnerItemIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Item.InnerItemIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.19a89bb727adaaeb",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Location.MapIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Location.MapIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.d571553179ae7f9c",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Map.CritterIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Map.CritterIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.4a469fe7159d2355",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Map.ItemIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Map.ItemIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.0e05a848542aa9ad",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "classification": "breaking",
+      "rationale": "The engine writes Map.RemovedStaticItemIds in the middle of its own changes, where a script callback could move or destroy the same entities. The new NoPostSetter flag refuses such a subscription.",
+      "migration": "Replace a script callback of Map.RemovedStaticItemIds with an event of the change, such as Game.OnMapCritterIn or Game.OnItemInit. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Added, Changed and Migration.",
+      "compatibility": "Only a script that subscribes to this property is affected: the subscription throws during module initialization. Reading, synchronization and stored data do not change.",
+      "owner": "engine-runtime-and-scripting"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.129164efabc1c6b2",
+      "baseline_contract_sha256": "b763c5fa828f035170538665183a95adb3c9d22a53eb6efbe243c4674c0a0dd3",
+      "current_contract_sha256": "2a3df5212e4f7a459e01e60f3e08a75e6af07f1bc1e8e0226636ec964965f975",
+      "classification": "breaking",
+      "rationale": "The rule names the runtime compatibility marker of the build, which is now 0.0.102. The byte layout, the limits and flag 1 of LFMODMSH schema 1 do not change.",
+      "migration": "Rebake the model meshes together with all other resources. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "compatibility": "The mesh format is the one of 0.0.101; only the marker that builds and resources must share differs.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.90314009a3a7dbcd",
+      "baseline_contract_sha256": "5bd2c3dc7176aa1bde551074df8fb469f6956342592dc32e2917442fb420df69",
+      "current_contract_sha256": "b1b31cd0d1c9ed5f0deac554dcf3bc0fea23019431d0e58b9b2a4a51fe8244aa",
+      "classification": "breaking",
+      "rationale": "The baker inherited every text key per exact language, so a child that overrode only its base-language text still showed a parent's text in a dependent language. An own text now also drops the same key inherited in every language that falls back to its language. The rule covers $Text fields and bound raw entries, and fo_formats follows it.",
+      "migration": "Rebake resources and add the parent's wording to a child where it was intended. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed and Migration.",
+      "compatibility": "Only the baked texts of prototypes that define a key in a fallback language without the dependent one change. The source syntax, the pack format, script signatures and stored data do not change.",
+      "owner": "localization"
     }
   ]
 }

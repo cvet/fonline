@@ -168,6 +168,8 @@ void CritterHexView::MoveAttachedCritters()
 
 void CritterHexView::NextAnim()
 {
+    FO_STRONG_ASSERT(_animRevision != std::numeric_limits<uint64_t>::max(), "Critter animation revision overflow");
+    uint64_t revision {++_animRevision};
     _curAnim.reset();
 
     if (_animSequence.empty()) {
@@ -178,7 +180,11 @@ void CritterHexView::NextAnim()
 
     _curAnim = std::move(_animSequence.front());
     _animSequence.erase(_animSequence.begin());
-    auto discard_invalid_animation {scope_fail([this]() noexcept { _curAnim.reset(); })};
+    auto discard_invalid_animation {scope_fail([this, revision]() noexcept {
+        if (_animRevision == revision) {
+            _curAnim.reset();
+        }
+    })};
 
     int32_t moving_speed {IsMoving() ? numeric_cast<int32_t>(GetMoving()->GetSpeed()) : 0};
 
@@ -190,7 +196,14 @@ void CritterHexView::NextAnim()
     }
 #endif
 
-    PrepareAnim(*_curAnim, CritterAnimationContext::Action, moving_speed);
+    CritterAnim selection {*_curAnim};
+    PrepareAnim(selection, CritterAnimationContext::Action, moving_speed);
+
+    if (_animRevision != revision) {
+        return;
+    }
+
+    *_curAnim = std::move(selection);
 
 #if FO_ENABLE_3D
     if (_model) {
@@ -204,6 +217,10 @@ void CritterHexView::NextAnim()
     {
         auto frames {_engine->CritterFrames.GetCritterAnimFrames(GetModelName(), _curAnim->StateAnim, _curAnim->ActionAnim, GetDir())};
 
+        if (_animRevision != revision) {
+            return;
+        }
+
         if (!frames) {
             NextAnim();
             return;
@@ -214,7 +231,12 @@ void CritterHexView::NextAnim()
         UpdateAnimFrame(*_curAnim);
     }
 
-    _engine->OnCritterAnimationProcess.Fire(this, _curAnim->StateAnim, _curAnim->ActionAnim, _curAnim->ContextItem, false);
+    refcount_nptr<Entity> context_holder {_curAnim->ContextItem};
+    _engine->OnCritterAnimationProcess.Fire(this, _curAnim->StateAnim, _curAnim->ActionAnim, context_holder, false);
+
+    if (_animRevision != revision) {
+        return;
+    }
 
 #if FO_ENABLE_3D
     if (_model) {
@@ -224,6 +246,7 @@ void CritterHexView::NextAnim()
             anim_flags = combine_enum(anim_flags, ModelAnimFlags::Freeze);
         }
 
+        auto model_holder {_model->shared_from_this()};
         _model->PlayAnim(_curAnim->StateAnim, _curAnim->ActionAnim, GetModelLayersData(), _curAnim->NormalizedPosition, anim_flags, _curAnim->Speed);
     }
     else
@@ -259,6 +282,8 @@ void CritterHexView::AppendAnim(CritterStateAnim state_anim, CritterActionAnim a
 
 void CritterHexView::StopAnim()
 {
+    FO_STRONG_ASSERT(_animRevision != std::numeric_limits<uint64_t>::max(), "Critter animation revision overflow");
+    _animRevision++;
     _animSequence.clear();
     _curAnim.reset();
     RefreshView();
@@ -299,6 +324,20 @@ void CritterHexView::UpdateAnimFrame(CritterAnim& anim)
 
 void CritterHexView::RefreshView(bool no_smooth)
 {
+    FO_STRONG_ASSERT(_viewRevision != std::numeric_limits<uint64_t>::max(), "Critter view revision overflow");
+    uint64_t view_revision {++_viewRevision};
+    uint64_t anim_revision {_animRevision};
+#if FO_ENABLE_3D
+    shared_ptr<ModelInstance> model_holder {};
+
+    if (_model) {
+        model_holder = _model->shared_from_this();
+    }
+
+    auto is_current {[this, view_revision, anim_revision, &model_holder]() -> bool { return _viewRevision == view_revision && _animRevision == anim_revision && _model == model_holder.get(); }};
+#else
+    auto is_current {[this, view_revision, anim_revision]() -> bool { return _viewRevision == view_revision && _animRevision == anim_revision; }};
+#endif
     int32_t moving_speed {IsMoving() ? numeric_cast<int32_t>(GetMoving()->GetSpeed()) : 0};
     bool moving {IsMoving() && !_movingHeld};
     auto context {moving ? CritterAnimationContext::Moving : CritterAnimationContext::Default};
@@ -315,16 +354,28 @@ void CritterHexView::RefreshView(bool no_smooth)
     CritterAnim selection {};
     PrepareAnim(selection, context, moving_speed);
 
+    if (!is_current()) {
+        return;
+    }
+
 #if FO_ENABLE_3D
     if (_model) {
         bool frozen {is_enum_set(selection.Flags, CritterAnimationFlags::Freeze) || (_curAnim && is_enum_set(_curAnim->Flags, CritterAnimationFlags::Freeze))};
         _model->SetMovementState(!frozen, moving, moving_speed);
+
+        if (!is_current()) {
+            return;
+        }
 
         auto model_context {_model->GetMovingContext()};
 
         if (moving && !frozen && model_context != context) {
             selection = {};
             PrepareAnim(selection, model_context, moving_speed);
+
+            if (!is_current()) {
+                return;
+            }
         }
     }
 #endif
@@ -336,6 +387,10 @@ void CritterHexView::RefreshView(bool no_smooth)
 #if FO_ENABLE_3D
         if (_model) {
             _engine->OnCritterAnimationProcess.Fire(this, state_anim, action_anim, nullptr, true);
+
+            if (!is_current()) {
+                return;
+            }
 
             auto anim_flags {no_smooth ? ModelAnimFlags::NoSmooth : ModelAnimFlags::None};
 
@@ -351,6 +406,10 @@ void CritterHexView::RefreshView(bool no_smooth)
             ignore_unused(no_smooth);
 
             auto frames {_engine->CritterFrames.GetCritterAnimFrames(GetModelName(), state_anim, action_anim, GetDir())};
+
+            if (!is_current()) {
+                return;
+            }
 
             if (!frames) {
                 frames = _engine->ResMngr.GetCritterDummyFrames();
@@ -368,6 +427,10 @@ void CritterHexView::RefreshView(bool no_smooth)
                 _animStartTime = _engine->GameTime.GetFrameTime();
 
                 _engine->OnCritterAnimationProcess.Fire(this, state_anim, action_anim, nullptr, true);
+
+                if (!is_current()) {
+                    return;
+                }
 
                 UpdateAnimFrame(selection);
                 frame_index = selection.FrameIndex;
@@ -476,6 +539,11 @@ void CritterHexView::RefreshModel()
     }
 
     RestoreMountedRiders();
+
+    // The current action was chosen for the previous model, and this one may have no frames for it
+    if (_curAnim.has_value()) {
+        NextAnim();
+    }
 }
 
 void CritterHexView::MountCritter(ptr<CritterHexView> rider, hstring seat_bone)
@@ -588,6 +656,11 @@ void CritterHexView::RefreshUnmountedModel()
 void CritterHexView::ChangeDir(mdir dir)
 {
     ChangeLookDir(dir);
+
+    if (GetDir() != dir) {
+        return;
+    }
+
     ChangeMoveDir(dir);
 }
 
@@ -601,11 +674,21 @@ void CritterHexView::ChangeLookDir(mdir dir)
 
 #if FO_ENABLE_3D
     if (_model) {
+        auto model_holder {_model->shared_from_this()};
+
         if (!_model->HasBodyRotation()) {
             _model->SetMoveDir(dir, true);
+
+            if (_model != model_holder.get() || GetDir() != dir) {
+                return;
+            }
         }
 
         _model->SetLookDir(dir);
+
+        if (_model != model_holder.get() || GetDir() != dir) {
+            return;
+        }
     }
 #endif
 
@@ -616,6 +699,8 @@ void CritterHexView::ChangeMoveDir(mdir dir)
 {
 #if FO_ENABLE_3D
     if (_model) {
+        auto model_holder {_model->shared_from_this()};
+
         _model->SetMoveDir(dir, true);
     }
     else

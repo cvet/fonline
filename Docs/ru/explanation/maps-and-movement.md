@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"a1fba56d0061ace80bde8c8a8148b5325308439b5802c410892b4ea2f80ed176"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"de39eb16524beff76db95a586684d5e5ac9c780ad4951c6809d5c70f7f0d0aae"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -96,6 +96,9 @@ Engine владеет типами координат, алгоритмами п
 На текущем гексе и для заблокированной цели длина равна нулю; длина пути
 совпадает с числом возвращённых шагов. `Test_ClientMapPaths.cpp` проверяет эти
 скриптовые экспорты на настоящей клиентской карте и multihex-существе.
+
+Для перегрузки с координатами `GetPathLength(fromHex, toHex, cut)` тоже возвращает
+ноль, когда оба гекса совпадают, в том числе при нулевом или отрицательном `cut`.
 
 Для несоседних гексов клиентская перегрузка
 `Map.GetPath(fromHex, toHex, cut, gagCallback)` применяет `cut` и предикат gag в
@@ -406,7 +409,7 @@ cover сущностей или доступу к карте сверх нужн
 
 Механика:
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent`, без `Mutable`) — сохранённый список. Он и есть весь контракт: сохранение, синхронизация с клиентом и видимость из скриптов следуют из свойства.
+- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, без `Mutable`) — сохранённый список. Он и есть весь контракт: сохранение, синхронизация с клиентом и видимость из скриптов следуют из свойства.
 - `Map` выводит из него три кэша в `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: множество удалённых id, `vector` уцелевших статических предметов и override `StaticMap::Field` для каждого гекса, который покрывал удалённый предмет. Все три пусты, пока карта хранит все запечённые предметы, поэтому нетронутая карта читает общую сетку без лишней косвенности.
 - `Map::RemoveStaticItem()` владеет правилом append-only: отклоняет runtime static item, возвращает `false` для id, который уже есть в списке, а иначе добавляет id и сам пересобирает кэши.
 - `Map::GetStaticField()` возвращает override, когда он есть, иначе непустое поле [runtime static items](#содержимое-карт-во-время-работы) карты, иначе общую ячейку. Через него проходят все статические запросы (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) и оба запроса блокировки, поэтому удалённый предмет исчезает из движения, стрельбы, триггеров и поиска одинаково.

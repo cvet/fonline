@@ -62,7 +62,7 @@ void ModelSpriteHitMask::Refresh(ptr<const RenderTexture> texture, ipos32 pos, i
     _readback.reset();
 }
 
-ModelSprite::ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, unique_ptr<ModelInstance> model, AtlasType atlas_type) :
+ModelSprite::ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, shared_ptr<ModelInstance> model, AtlasType atlas_type) :
     AtlasSprite(spr_mngr, {}, {}, {}, {}, {}, {}),
     _factory {factory},
     _model {std::move(model)},
@@ -339,8 +339,7 @@ auto ModelSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> share
 
     model->PrepareFrameLayout();
     isize32 draw_size {model->GetDrawSize()};
-    auto model_owner {model.take_not_null()};
-    auto model_spr {safe_alloc::make_shared<ModelSprite>(_sprMngr, this, std::move(model_owner), atlas_type)};
+    auto model_spr {safe_alloc::make_shared<ModelSprite>(_sprMngr, this, std::move(model), atlas_type)};
     model_spr->ApplyFrameCrop(draw_size, model_spr->_model->GetSpriteBounds());
 
     return model_spr;

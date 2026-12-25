@@ -184,25 +184,57 @@ auto ReadResourceConfig(const FileSystem& resources, bool required) -> optional<
     return content;
 }
 
+static auto GetLocalConfigDir(const GlobalSettings& settings) -> string
+{
+    if (settings.GetLocalConfigCachePath().has_value()) {
+        return *settings.GetLocalConfigCachePath();
+    }
+
+    return fs::make_writable_path(settings.Common.UserWritablePath, settings.Common.CachePath);
+}
+
+auto ReadLocalConfig(const GlobalSettings& settings) -> optional<string>
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    string cache_dir {GetLocalConfigDir(settings)};
+
+    if (fs::exists(cache_dir) && !fs::is_dir(cache_dir)) {
+        throw SettingsException("Local configuration cache is not a directory", cache_dir);
+    }
+
+    auto cache {CacheStorage(cache_dir)};
+    auto config {cache.GetDataBounded(LOCAL_CONFIG_NAME, std::numeric_limits<size_t>::max())};
+
+    if (config.Status == CacheStorageReadStatus::Missing) {
+        return std::nullopt;
+    }
+    if (config.Status != CacheStorageReadStatus::Success) {
+        throw SettingsException("Can't read local configuration", cache_dir);
+    }
+
+    return string {config.Data.begin(), config.Data.end()};
+}
+
 void PreserveLocalConfig(const GlobalSettings& previous, const GlobalSettings& updated)
 {
     FO_TRACE_ZONE(FileSystem);
 
-    string old_path {fs::make_writable_path(previous.Common.UserWritablePath, previous.Common.CachePath)};
-    string new_path {fs::make_writable_path(updated.Common.UserWritablePath, updated.Common.CachePath)};
-
-    if (old_path == new_path || !fs::is_dir(old_path)) {
+    if (ReadLocalConfig(updated)) {
         return;
     }
 
-    auto old_cache {CacheStorage(old_path)};
-    auto new_cache {CacheStorage(new_path)};
+    auto content {ReadLocalConfig(previous)};
 
-    if (old_cache.HasEntry(LOCAL_CONFIG_NAME) && !new_cache.HasEntry(LOCAL_CONFIG_NAME)) {
-        auto preferences {old_cache.GetData(LOCAL_CONFIG_NAME)};
-        bool copied {new_cache.SetDataChecked(LOCAL_CONFIG_NAME, preferences)};
-        FO_VERIFY_AND_THROW(copied, "Can't preserve local configuration", new_path);
+    if (!content) {
+        return;
     }
+
+    string cache_dir {GetLocalConfigDir(updated)};
+    auto cache {CacheStorage(cache_dir)};
+    const_span<uint8_t> data {make_nptr(content->data()).reinterpret_as<const uint8_t>().get(), content->size()};
+    bool preserved {cache.SetDataChecked(LOCAL_CONFIG_NAME, data)};
+    FO_VERIFY_AND_THROW(preserved, "Can't preserve local configuration", cache_dir);
 }
 
 auto SplitSettingPath(string_view setting_name) -> vector<string>
@@ -562,6 +594,7 @@ void GlobalSettings::CopyFrom(const GlobalSettings& other)
     _appliedSettings = other._appliedSettings;
     _packagedRuntimeName = other._packagedRuntimeName;
     _commandLineArgs = other._commandLineArgs;
+    _localConfigCachePath = other._localConfigCachePath;
     _startupOverrides = other._startupOverrides;
     _settingValues = other._settingValues;
     _resourceConfigContent = other._resourceConfigContent;
@@ -708,6 +741,11 @@ auto GlobalSettings::GetCommandLineArgs() const -> CommandLineArgs
     return CommandLineArgs {arg_pointers};
 }
 
+void GlobalSettings::SetLocalConfigCachePath(string path)
+{
+    _localConfigCachePath = std::move(path);
+}
+
 auto GlobalSettings::HasEngineSettingsChanges(const GlobalSettings& other) const -> bool
 {
     if (_packagedRuntimeName != other._packagedRuntimeName || GetResourcePackDeclarations() != other.GetResourcePackDeclarations()) {
@@ -827,15 +865,21 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
     bool append {!setting_value.empty() && setting_value[0] == '+'};
     string_view value {append ? string_view(setting_value).substr(1) : setting_value};
 
-    auto resolved_value {ResolveSettingValue(setting_name, setting_value, config_dir, _bakingMode)};
+    auto resolved_value {ResolveSettingValue(setting_name, string(value), config_dir, _bakingMode)};
 
     if (resolved_value) {
         value = *resolved_value;
     }
 
 #define SET_SETTING(sett, full_name) \
-    SetEntry(sett, value, append); \
-    _settingValues[full_name] = strex("{}", sett).str(); \
+    { \
+        auto candidate {sett}; \
+        SetEntry(candidate, value, append); \
+        string formatted {strex("{}", candidate).str()}; \
+        static_assert(std::is_nothrow_move_assignable_v<decltype(candidate)>); \
+        _settingValues.insert_or_assign(full_name, std::move(formatted)); \
+        sett = std::move(candidate); \
+    } \
     break
 #define SETTING(type, group, name, ...) \
     case const_hash(SettingNames::group##_##name.data()): \

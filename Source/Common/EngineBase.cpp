@@ -273,8 +273,8 @@ void EngineMetadata::RegsiterEntityHolderEntry(string_view holder_type, string_v
 
     auto registrar {GetPropertyRegistrarForEdit(holder_type)};
     ptr<const Property> prop {persistent ? //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "CoreProperty"}) : //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "CoreProperty"})};
+            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "NoPostSetter", "CoreProperty"}) : //
+            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "NoPostSetter", "CoreProperty"})};
     RegisterEnumEntry(strex("{}Property", holder_type), strex("{}Ids", entry), numeric_cast<int32_t>(prop->GetRegIndex()));
 
     it->second->HolderEntries.emplace(Hashes.to_hashed_string(entry), EntityTypeDesc::HolderEntryDesc {.TargetType = Hashes.to_hashed_string(target_type), .Sync = sync, .Persistent = persistent});

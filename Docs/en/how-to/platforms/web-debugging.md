@@ -138,6 +138,10 @@ Web packaging supports only the `Client` target, only the `wasm` architecture, a
 
 Managed Web uses the Mono interpreter and Engine JavaScript scheduling/entropy glue. Prove the Web-target assembly and prepared runtime, startup, callbacks/awaits, and teardown in the browser; a host `dotnet build` does not qualify the Wasm payload. See [Managed C# Scripting](../scripting/managed-csharp.md).
 
+Runtime preparation scopes the browser size-optimization option to C and C++ compilation and omits Clang-only exception and RTTI switches from the Windows host compiler. The browser runtime cache marker changes with this source patch, so a prepared tree built with older flags is rebuilt.
+
+Ninja and Makefile application links depend on the managed runtime archives and ready marker, so replacing a runtime schedules a fresh link. Visual Studio tracks the archives as linker inputs and compiles a generated per-configuration marker source when runtime preparation changes, scheduling a fresh link as well.
+
 `Web.LoadingImage` is resolved relative to the main `.fomain` and packaging fails when the configured file is missing. `Web.BackgroundColor` defaults to `rgb(0, 0, 0)`. Treat the output directory as generated and immutable: change the owning template/config and rebuild instead of hand-editing release files.
 
 For release declarations, use the checked package grammar and [Packaging and Release](../release/packaging.md). A package declaration still needs a fresh bake, matching build hash, complete artifact, provenance, and browser acceptance.

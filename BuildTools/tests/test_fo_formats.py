@@ -716,6 +716,80 @@ def test_migration_resolves_identity_before_duplicate_detection():
     assert prototypes.prototypes[('Item', 'New')].authored_name == 'Old'
 
 
+FALLBACK_CHAIN_LANGUAGES = ('russ', 'engl', 'ru18:russ', 'en18:engl')
+
+
+def test_nearest_level_with_text_along_fallback_chain_supplies_value():
+    # NearestLevelWithTextAlongFallbackChainSuppliesValue
+    resolved, languages, texts = collect_texts(
+        '[ProtoCritter]\n$Name = Gunner\n$Text russ = Gunner ru\n$Text engl = Gunner en\n$Text ru18 = Gunner ru18\n'
+        '$Text russ Desc = Gunner desc ru\n$Text engl Desc = Gunner desc en\n$Text ru18 Desc = Gunner desc ru18\n$Text en18 Desc = Gunner desc en18\n'
+        '[ProtoCritter]\n$Name = Sapper\n$Parent = Gunner\n$Text russ Desc = Sapper desc ru\n$Text engl Desc = Sapper desc en\n'
+        '[ProtoCritter]\n$Name = GunnerClone\n$Parent = Gunner\n'
+        '[ProtoCritter]\n$Name = SapperRecruit\n$Parent = Sapper\n'
+        '[ProtoCritter]\n$Name = Veteran\n$Parent = Gunner\n$Text russ Desc = Veteran desc ru\n$Text ru18 Desc = Veteran desc ru18\n'
+        '[ProtoCritter]\n$Name = VeteranRecruit\n$Parent = Veteran\n'
+        '[ProtoCritter]\n$Name = Scout\n$Parent = Gunner\n$Text russ Desc = Scout desc ru\n',
+        {}, languages=FALLBACK_CHAIN_LANGUAGES)
+    assert texts.issues == []
+
+    # Before normalization the dependent languages lose the inherited key instead of keeping the farther value
+    sapper, _ = ff.prototype_text_entries(resolved[('Critter', 'Sapper')], texts, languages)
+    assert [(entry.key2, entry.text) for entry in sapper['ru18']] == [('', 'Gunner ru18')]
+    assert 'en18' not in sapper
+
+    packs, issues = ff.bake_prototype_text_packs(resolved, texts, languages)
+    assert issues == []
+
+    def text(language: str, name: str, key2: str = '') -> str:
+        return next(entry.text for entry in packs[language]['Critters'] if entry.key1 == name and entry.key2 == key2)
+
+    assert (text('ru18', 'Sapper', 'Desc'), text('en18', 'Sapper', 'Desc')) == ('Sapper desc ru', 'Sapper desc en')
+    assert (text('ru18', 'Sapper'), text('en18', 'Sapper')) == ('Gunner ru18', 'Gunner en')
+    assert (text('ru18', 'GunnerClone', 'Desc'), text('en18', 'GunnerClone', 'Desc')) == ('Gunner desc ru18', 'Gunner desc en18')
+    assert [text(language, 'SapperRecruit', 'Desc') for language in ('ru18', 'en18', 'russ')] == ['Sapper desc ru', 'Sapper desc en', 'Sapper desc ru']
+    assert (text('ru18', 'Veteran', 'Desc'), text('ru18', 'VeteranRecruit', 'Desc')) == ('Veteran desc ru18', 'Veteran desc ru18')
+    assert (text('engl', 'Veteran', 'Desc'), text('en18', 'Veteran', 'Desc')) == ('Veteran desc ru', 'Veteran desc ru')
+    assert [text(language, 'Scout', 'Desc') for language in ('engl', 'ru18', 'en18')] == ['Scout desc ru'] * 3
+
+
+def test_nearest_level_along_fallback_chain_covers_bound_raw_entries():
+    # NearestLevelAlongFallbackChainCoversRawTextEntries
+    resolved, languages, texts = collect_texts(
+        '[ProtoItem]\n$Name = FallbackBase\n'
+        '[ProtoItem]\n$Name = FallbackClone\n$Parent = FallbackBase\n'
+        '[ProtoItem]\n$Name = FallbackRawChild\n$Parent = FallbackBase\n'
+        '[ProtoItem]\n$Name = FallbackProtoChild\n$Parent = FallbackBase\n$Text russ Desc = Proto child desc ru\n'
+        '[ProtoItem]\n$Name = FallbackOverlayParent\n$Text russ Desc = Overlay parent desc ru\n$Text ru18 Desc = Overlay parent desc ru18\n'
+        '[ProtoItem]\n$Name = FallbackOverlayChild\n$Parent = FallbackOverlayParent\n',
+        {'Items.russ.fotxt': 'Item FallbackBase Desc = "Base desc ru"\nItem FallbackRawChild Desc = "Raw child desc ru"\n'
+                             'Item FallbackOverlayChild Desc = "Overlay child desc ru"\n',
+         'Items.ru18.fotxt': 'Item FallbackBase Desc = "Base desc ru18"\n'},
+        languages=FALLBACK_CHAIN_LANGUAGES)
+    assert texts.issues == []
+
+    packs, issues = ff.bake_prototype_text_packs(resolved, texts, languages)
+    assert issues == []
+
+    def text(language: str, name: str) -> str:
+        return next(entry.text for entry in packs[language]['Items'] if entry.key1 == name and entry.key2 == 'Desc')
+
+    # The parent's own overlay entry stays, and a child without own text inherits it
+    assert (text('ru18', 'FallbackBase'), text('ru18', 'FallbackClone')) == ('Base desc ru18', 'Base desc ru18')
+    # A child's base-language entry or $Text hides the parent's overlay entry of the same key
+    assert (text('ru18', 'FallbackRawChild'), text('en18', 'FallbackRawChild')) == ('Raw child desc ru', 'Raw child desc ru')
+    assert (text('ru18', 'FallbackProtoChild'), text('engl', 'FallbackProtoChild')) == ('Proto child desc ru', 'Proto child desc ru')
+    # A child's base-language entry hides the parent's overlay $Text as well
+    assert (text('ru18', 'FallbackOverlayParent'), text('ru18', 'FallbackOverlayChild')) == ('Overlay parent desc ru18', 'Overlay child desc ru')
+
+
+def test_fallback_chain():
+    languages = ff.parse_bake_languages(['russ', 'engl', 'ru18:russ', 'en18:engl'])
+    assert [languages.fallback_chain(language) for language in languages.languages] == [[], ['russ'], ['russ'], ['engl', 'russ']]
+    with pytest.raises(ff.FormatError, match='absent from BakeLanguages'):
+        languages.fallback_chain('span')
+
+
 @pytest.mark.parametrize(('value', 'expected'), [
     ('Line\\nBreak', 'Line\nBreak'),
     ('a\\rb', 'ab'),

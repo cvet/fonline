@@ -210,6 +210,26 @@ namespace
                 return type;
             }};
 
+            auto make_ident {[this]() {
+                StructLayoutDesc layout {};
+
+                auto& value_field {layout.Fields.emplace_back()};
+                value_field.Name = "value";
+                value_field.Type = _types.at("int64");
+                value_field.Offset = layout.Size;
+                layout.Size += value_field.Type.Size;
+
+                _layouts.emplace("ident", std::move(layout));
+
+                BaseTypeDesc type {};
+                type.Name = "ident";
+                type.StructLayout = make_nptr(&_layouts.at("ident"));
+                type.Size = type.StructLayout->Size;
+                type.IsStruct = true;
+                type.IsSimpleStruct = true;
+                return type;
+            }};
+
             auto make_route_snapshot {[this]() {
                 auto [registrar_it, inserted] {_ref_type_registrars.try_emplace("RouteSnapshot", "RouteSnapshotRefType", EngineSideKind::ServerSide, &_proto_hashes, this)};
                 FO_VERIFY_AND_THROW(inserted, "RouteSnapshot registrar already registered");
@@ -274,6 +294,7 @@ namespace
             _types.emplace("ProtoLocation", make_proto("ProtoLocation"));
             _types.emplace("Mode", make_mode());
             _types.emplace("Waypoint", make_waypoint());
+            _types.emplace("ident", make_ident());
             _types.emplace("RouteSnapshot", make_route_snapshot());
             _types.emplace("RouteEnvelope", make_route_envelope());
 
@@ -3038,6 +3059,34 @@ TEST_CASE("PropertiesTextRoundTrip")
 
     CHECK(restored.GetValue<vector<string>>(tags_prop) == vector<string> {"alpha", "beta", ""});
     CHECK(restored.GetValue<vector<int32_t>>(values_prop) == vector<int32_t> {10, 20, 30});
+}
+
+TEST_CASE("PropertiesRefusePostSettersByFlag")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"NoPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto list {registrar.RegisterProperty({"Server", "ident[]", "ChildIds", "Persistent", "NoPostSetter", "CoreProperty"})};
+    auto open_list {registrar.RegisterProperty({"Server", "ident[]", "OtherIds", "Persistent", "CoreProperty"})};
+
+    Properties props {&registrar};
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    int32_t engine_calls {0};
+    int32_t other_calls {0};
+    list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { engine_calls++; }, true);
+    CHECK_THROWS_WITH(list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; }), Catch::Matchers::ContainsSubstring("does not accept post-setters"));
+    open_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; });
+
+    props.SetValue(list, vector<ident_t> {ident_t {5}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 0);
+
+    props.SetValue(open_list, vector<ident_t> {ident_t {6}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 1);
+
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Server", "ident[]", "TwiceIds", "NoPostSetter", "NoPostSetter", "CoreProperty"}), Catch::Matchers::ContainsSubstring("duplicate NoPostSetter"));
 }
 
 TEST_CASE("PropertiesApplyFromTextErrorsAndSkips")

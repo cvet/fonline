@@ -1,5 +1,25 @@
 # Documentation Verification Report
 
+## 2026-12-24 - Persistence, settings and client callback review
+
+Reviewed `cf15431547b0f1bfcc660722277edd1fd99096fe..89b6ddc0f32dec32851d2bfe076735d8eccfb696` together with
+the corrections made during the review.
+
+The persistence guide keeps the journal and recovery contract of 248-dev. It
+adds the behavior of reads during a backend failure, the wake-up of an idle
+commit thread and the release of waiters by a panic. The entity model and
+lifecycle guides describe that a change of persistence finishes before the
+callbacks of the changed child lists run. The settings and updater guides
+describe one local-configuration path for every platform. The client and
+animation guides cover callbacks that replace or stop the running step.
+
+Both changelogs have one dated entry with a migration section. The marker
+advances to 0.0.102: client, server, tools and resources must be rebuilt
+together. Stored data needs no conversion. The API, text-format and reference
+pages were regenerated. The contract check found seven changes across 17
+domains and the four dispositions they require. Documentation preparation and
+validation passed for 482 Markdown entries. The rendered site was not built.
+
 ## 2026-12-22 - Test and CI updates under the local renderer
 
 Reviewed `95cfa473944d320e878c67a5b12aafdfd37be3ea..62e81a67bc6f34c2df67f7e488e17bcdf99c5486`.

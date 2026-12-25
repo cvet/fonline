@@ -707,6 +707,25 @@ macro(AddCoreStaticLibrary target sourceList)
 	endif()
 endmacro()
 
+function(TrackManagedRuntimeLinkInputs target)
+	if(FO_MANAGED_SCRIPTING AND FO_MANAGED_RUNTIME_ARCHIVES)
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${FO_MANAGED_RUNTIME_ARCHIVES})
+		if(FO_DOTNET_DIR AND FO_MONO_READY_MARKER)
+			set(runtime_marker "${FO_DOTNET_DIR}/${FO_MONO_READY_MARKER}")
+			set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${runtime_marker}")
+			if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+				set(marker_source "${CMAKE_CURRENT_BINARY_DIR}/ManagedLinkMarkers/${target}/$<CONFIG>/marker.c")
+				file(GENERATE OUTPUT "${marker_source}" CONTENT "typedef int fo_managed_runtime_link_marker;\n")
+				add_custom_command(OUTPUT "${marker_source}"
+					COMMAND ${CMAKE_COMMAND} -E touch "${marker_source}"
+					DEPENDS "${runtime_marker}"
+					VERBATIM)
+				target_sources(${target} PRIVATE "${marker_source}")
+			endif()
+		endif()
+	endif()
+endfunction()
+
 macro(SetupApplicationTarget target)
 	set(options WRITE_BUILD_HASH)
 	set(oneValueArgs OUTPUT_NAME TESTING_APP HEADLESS_APP NATIVE_SCRIPT_ROLE)
@@ -765,6 +784,8 @@ macro(SetupApplicationTarget target)
 	if(APP_TARGET_LINK_LIBS)
 		TargetLinkLibraries(${target} ${APP_TARGET_LINK_LIBS})
 	endif()
+
+	TrackManagedRuntimeLinkInputs(${target})
 
 	if(APP_TARGET_WRITE_BUILD_HASH)
 		WriteBuildHash(${target})

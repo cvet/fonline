@@ -79,7 +79,7 @@ struct ModelSpritePose
     vector<mat44> World {};
 };
 
-class ModelInstance final
+class ModelInstance final : public enable_shared_from_this<ModelInstance>
 {
     friend class ModelManager;
     friend class ModelInformation;
@@ -298,7 +298,7 @@ private:
     bool _allowMeshGeneration {};
     vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
     vector<ptr<const ModelSeverData>> _allSevers {};
-    function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> _animInitCallback {};
+    shared_ptr<function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)>> _animInitCallback {};
     function<void(hstring, hstring)> _animEventCallback {};
     bool _movementEnabled {};
     bool _isMoving {};
@@ -309,7 +309,7 @@ private:
     int32_t _curMoveTrack {};
     int32_t _movingSpeed {};
     CritterAnimationContext _movingContext {};
-    uint32_t _moveAnimationRequest {};
+    uint64_t _moveAnimationRequest {};
     float32_t _playbackSpeed {1.0f};
     float32_t _normalizedTime {};
     ModelAnimFlags _playbackFlags {};
@@ -324,7 +324,7 @@ private:
     bool _spriteBoundsPoseReady {};
 
     // Derived animations
-    vector<unique_ptr<ModelInstance>> _children {};
+    vector<shared_ptr<ModelInstance>> _children {};
     nptr<ModelInstance> _parent {};
     uint32_t _parentJointIndex {std::numeric_limits<uint32_t>::max()};
     mat44 _parentMatrix {};

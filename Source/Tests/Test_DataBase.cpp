@@ -32,8 +32,8 @@ namespace
     class TestDataBase final : public DataBaseImpl
     {
     public:
-        explicit TestDataBase(DataBaseSettings& db_settings, DataBaseStringKeyEscaping string_key_escaping = DataBaseStringKeyEscaping::Raw) :
-            DataBaseImpl(SettingsPtr(db_settings), nullptr),
+        explicit TestDataBase(DataBaseSettings& db_settings, DataBaseStringKeyEscaping string_key_escaping = DataBaseStringKeyEscaping::Raw, DataBasePanicCallback panic_callback = nullptr) :
+            DataBaseImpl(SettingsPtr(db_settings), std::move(panic_callback)),
             _stringKeyEscaping {string_key_escaping}
         {
             // _hashes (member) must outlive _collectionKeyTypes/_collectionNames in the base class,
@@ -160,11 +160,11 @@ namespace
             _failBackendWrites = enabled;
         }
 
-        void WaitUntilCommitOperationWrittenToOpLog()
+        void WaitUntilCommitOperationWrittenToOpLog(size_t count = 1)
         {
             unique_lock locker {_mirrorLocker};
 
-            _mirrorCv.wait(locker, [this]() FO_TSA_REQUIRES(_mirrorLocker) { return _pendingChangesMirrored; });
+            _mirrorCv.wait(locker, [this, count]() FO_TSA_REQUIRES(_mirrorLocker) { return _mirroredOperations >= count; });
         }
 
         void WaitUntilPendingChangesRestored()
@@ -293,7 +293,7 @@ namespace
             {
                 scoped_lock locker {_mirrorLocker};
 
-                _pendingChangesMirrored = true;
+                _mirroredOperations++;
             }
 
             _mirrorCv.notify_all();
@@ -484,7 +484,7 @@ namespace
         bool _blockedWriteEnabled FO_TSA_GUARDED_BY(_blockedWriteLocker) {};
         bool _blockedWriteEntered FO_TSA_GUARDED_BY(_blockedWriteLocker) {};
         DataBaseKey _blockedWriteId FO_TSA_GUARDED_BY(_blockedWriteLocker) {ident_t {}};
-        bool _pendingChangesMirrored FO_TSA_GUARDED_BY(_mirrorLocker) {};
+        size_t _mirroredOperations FO_TSA_GUARDED_BY(_mirrorLocker) {};
         bool _pendingChangesRestored FO_TSA_GUARDED_BY(_restoreLocker) {};
         bool _strictRecordSemantics FO_TSA_GUARDED_BY(_collectionsLocker) {};
         bool _failBackendWrites FO_TSA_GUARDED_BY(_collectionsLocker) {};
@@ -604,6 +604,29 @@ namespace
         *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 20;
         *FixedSettingForOverride(settings.DataBase.PanicOpLogSizeThreshold) = 1024 * 1024;
         *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = 1;
+    }
+
+    // A panic starts a timer that ends the process, so a test that meets one must not live to see it fire
+    void DisableRecovery(GlobalSettings& settings)
+    {
+        *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = false;
+        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    }
+
+    template<typename Predicate>
+    auto WaitUntil(const Predicate& predicate) -> bool
+    {
+        auto deadline {std::chrono::steady_clock::now() + std::chrono::seconds {30}};
+
+        while (!predicate()) {
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return false;
+            }
+
+            coarse_sleep(std::chrono::milliseconds {1});
+        }
+
+        return true;
     }
 
     void WriteRecoveryLogs(const ScopedRecoveryLogs& recovery_logs, string_view pending_content, string_view committed_content = {})
@@ -842,6 +865,37 @@ TEST_CASE("DataBaseRejectsNonFiniteFloatDocuments")
     AnyData::Dict nested {};
     nested.Emplace("value", std::numeric_limits<float64_t>::infinity());
     CHECK_THROWS_AS(db.Update(collection, ident_t {1003}, "nested", AnyData::Value {std::move(nested)}), DataBaseException);
+}
+
+TEST_CASE("DataBaseUpdateFieldsSavesOneChange")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"update-fields"};
+    ScopedCurrentPath current_path {*recovery_logs.Dir()};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t record_id {ident_t {1001}};
+
+    {
+        TestDataBase db {settings};
+        db.InitializeOpLogs();
+        db.PrimeRecord(collection, record_id, MakeDoc({{"value", 1}, {"marker", 0}, {"other", 7}}));
+        CHECK_THROWS_AS(db.UpdateFields(collection, record_id, AnyData::Document {}), DataBaseException);
+        db.UpdateFields(collection, record_id, MakeDoc({{"value", 2}, {"marker", 1}}));
+
+        auto pending_doc {db.GetDocument(collection, record_id)};
+        CHECK(pending_doc["value"].AsInt64() == 2);
+        CHECK(pending_doc["marker"].AsInt64() == 1);
+        CHECK(pending_doc["other"].AsInt64() == 7);
+
+        db.SetBackendWriteFailure();
+        db.StartCommitChanges();
+        db.WaitUntilCommitOperationWrittenToOpLog();
+    }
+
+    // Both fields are in one oplog command, so no interruption can separate them
+    CHECK(fs::read_file(recovery_logs.PendingPath()) == string {"update test_collection 1001 {\"marker\":1,\"value\":2}\n"});
 }
 
 TEST_CASE("DataBaseGetDocumentAppliesConcurrentPendingChange")
@@ -1591,6 +1645,32 @@ TEST_CASE("DataBaseConditionalReadSerializesRestoreAndQueueClear")
     CHECK(db.GetDocument(collection, id)["value"].AsInt64() == (restore ? 2 : 1));
 }
 
+TEST_CASE("DataBaseClearChangesDuringAWriteKeepsLaterChanges")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    TestDataBase db {settings};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t written_id {ident_t {1001}};
+    ident_t cleared_id {ident_t {1002}};
+    ident_t later_id {ident_t {1003}};
+    db.PrimeRecord(collection, written_id, MakeDoc({{"value", 1}}));
+    db.BlockRecordWrite(written_id);
+    db.Update(collection, written_id, "value", numeric_cast<int64_t>(2));
+    db.StartCommitChanges();
+    db.WaitUntilBlockedWriteEntered();
+
+    db.Insert(collection, cleared_id, MakeDoc({{"value", 1}}));
+    db.ClearChanges();
+    db.Insert(collection, later_id, MakeDoc({{"value", 1}}));
+    db.UnblockRecordWrite();
+    db.WaitCommitChanges();
+
+    CHECK(db.SnapshotRecord(collection, written_id)["value"].AsInt64() == 2);
+    CHECK(db.SnapshotRecord(collection, cleared_id).Empty());
+    CHECK_FALSE(db.SnapshotRecord(collection, later_id).Empty());
+}
+
 TEST_CASE("DataBaseSlowReadDoesNotBlockOtherReads")
 {
     GlobalSettings settings {false};
@@ -1908,6 +1988,60 @@ TEST_CASE("DataBaseWaitCommitChangesReturnsAfterSpillToOplog")
     CHECK(!pending_content->empty());
 }
 
+TEST_CASE("DataBaseBackendFailureWakesCommitWaiters")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"failure-wakes-waiters"};
+    ScopedCurrentPath current_path {*recovery_logs.Dir()};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t record_id {ident_t {1001}};
+
+    {
+        TestDataBase db {settings};
+        db.InitializeOpLogs();
+        db.PrimeRecord(collection, record_id, MakeDoc({{"value", 1}}));
+        db.BlockRecordWrite(record_id);
+        db.Update(collection, record_id, "value", numeric_cast<int64_t>(2));
+        db.StartCommitChanges();
+        db.WaitUntilBlockedWriteEntered();
+
+        std::atomic_bool wait_finished {};
+        std::atomic_bool snapshot_rejected {};
+
+        thread waiter {run_thread("CommitWaiter", [&] {
+            db.WaitCommitChanges();
+            wait_finished = true;
+        })};
+        thread snapshot_waiter {run_thread("SnapshotWaiter", [&] {
+            try {
+                (void)db.CreateSnapshot();
+            }
+            catch (const DataBaseException&) {
+                snapshot_rejected = true;
+            }
+        })};
+
+        // Both threads have to fall asleep before the failure
+        coarse_sleep(std::chrono::milliseconds {50});
+        CHECK_FALSE(wait_finished.load());
+
+        // The backend stays broken until they return, so it is not the recovery that wakes them
+        db.SetBackendWriteFailure();
+        db.UnblockRecordWrite();
+        CHECK(WaitUntil([&] { return wait_finished.load() && snapshot_rejected.load(); }));
+
+        db.SetBackendWriteFailure(false);
+        waiter.join();
+        snapshot_waiter.join();
+        db.WaitUntilPendingChangesRestored();
+        CHECK(db.SnapshotRecord(collection, record_id)["value"].AsInt64() == 2);
+    }
+
+    CheckRecoveryLogsCleared(recovery_logs);
+}
+
 TEST_CASE("DataBaseSupportsStringKeys")
 {
     GlobalSettings settings {false};
@@ -1979,6 +2113,51 @@ TEST_CASE("DataBaseGetAllDocumentIdsRelistsKeysCommittedDuringListing")
 
     auto ids {db.GetAllDocumentIds(collection)};
     CHECK(ids == vector<DataBaseKey> {DataBaseKey {ident_t {5}}});
+}
+
+TEST_CASE("DataBaseReadsDoNotMissChangesMovedToOplog")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"reads-during-failure"};
+    ScopedCurrentPath current_path {*recovery_logs.Dir()};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t deleted_id {ident_t {1001}};
+    ident_t inserted_id {ident_t {1002}};
+
+    TestDataBase db {settings};
+    db.InitializeOpLogs();
+    db.PrimeRecord(collection, deleted_id, MakeDoc({{"value", 1}}));
+    db.SetBackendWriteFailure();
+
+    // Both changes fail and leave the queue for the oplog while the backend is being read. The third one is written
+    // only after the first two have left the queue
+    auto move_changes_to_oplog {[&] {
+        db.Delete(collection, deleted_id);
+        db.Insert(collection, inserted_id, MakeDoc({{"value", 2}}));
+        db.Insert(collection, ident_t {1003}, MakeDoc({{"value", 3}}));
+        db.StartCommitChanges();
+        db.WaitUntilCommitOperationWrittenToOpLog(3);
+    }};
+
+    SECTION("Document")
+    {
+        db.SetOnGetRecord(move_changes_to_oplog);
+        CHECK_THROWS_AS(db.GetDocument(collection, deleted_id), DataBaseException);
+    }
+
+    SECTION("Listing")
+    {
+        db.SetOnGetAllRecordIds(move_changes_to_oplog);
+        CHECK_THROWS_AS(db.GetAllDocumentIds(collection), DataBaseException);
+        CHECK_THROWS_AS(db.GetAllDocumentIds(collection), DataBaseException);
+    }
+
+    db.SetBackendWriteFailure(false);
+    db.WaitUntilPendingChangesRestored();
+    CHECK(db.GetDocument(collection, deleted_id).Empty());
+    CHECK(db.GetAllDocumentIds(collection).size() == 2);
 }
 
 #if FO_DATABASE_JSON
@@ -2378,6 +2557,77 @@ TEST_CASE("DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactiv
     SUCCEED("Database shutdown after a failed read with inactive commits does not panic");
 }
 
+TEST_CASE("DataBaseStopsWithAChangeLeftByAPanic")
+{
+    GlobalSettings settings {false};
+    DisableRecovery(settings);
+    hash_storage hashes {};
+    std::atomic_int32_t panics {};
+
+    {
+        TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&panics] { panics++; }};
+        db.SetBackendWriteFailure();
+        db.Insert(hashes.to_hashed_string("test_collection"), ident_t {1001}, MakeDoc({{"value", 1}}));
+        db.StartCommitChanges();
+        REQUIRE(WaitUntil([&panics] { return panics.load() != 0; }));
+        CHECK_FALSE(db.InValidState());
+    }
+
+    // The database has stopped although the change could not be saved
+    CHECK(panics.load() == 1);
+}
+
+TEST_CASE("DataBaseIdleCommitThreadRecoversFromAReadFailure")
+{
+    GlobalSettings settings {false};
+    DisableRecovery(settings);
+    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = std::numeric_limits<int32_t>::max();
+    hash_storage hashes {};
+    std::atomic_bool panicked {};
+    TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&panicked] { panicked = true; }};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t record_id {ident_t {1001}};
+    db.PrimeRecord(collection, record_id, MakeDoc({{"value", 1}}));
+    db.StartCommitChanges();
+
+    // Nothing is queued, so only the failure itself can wake the sleeping committer
+    coarse_sleep(std::chrono::milliseconds {20});
+    db.SetOnGetRecord([] { throw DataBaseException("Test read failure"); });
+    REQUIRE_THROWS_AS(db.GetDocument(collection, record_id), DataBaseException);
+    REQUIRE(WaitUntil([&db] { return db.InValidState(); }));
+
+    // The next reconnect is far away, but a change without the oplog is written all the same
+    db.SetOnGetRecord([] { throw DataBaseException("Test read failure"); });
+    REQUIRE_THROWS_AS(db.GetDocument(collection, record_id), DataBaseException);
+    db.Update(collection, record_id, "value", numeric_cast<int64_t>(2));
+    CHECK(WaitUntil([&] { return db.SnapshotRecord(collection, record_id)["value"].AsInt64() == 2; }));
+    CHECK_FALSE(panicked.load());
+}
+
+TEST_CASE("DataBaseReadFailureDuringASuccessfulWriteIsNotAPanic")
+{
+    GlobalSettings settings {false};
+    DisableRecovery(settings);
+    hash_storage hashes {};
+    std::atomic_bool panicked {};
+    TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&panicked] { panicked = true; }};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    ident_t written_id {ident_t {1001}};
+    db.PrimeRecord(collection, written_id, MakeDoc({{"value", 1}}));
+    db.BlockRecordWrite(written_id);
+    db.Update(collection, written_id, "value", numeric_cast<int64_t>(2));
+    db.StartCommitChanges();
+    db.WaitUntilBlockedWriteEntered();
+
+    db.SetOnGetRecord([] { throw DataBaseException("Test read failure"); });
+    REQUIRE_THROWS_AS(db.GetDocument(collection, ident_t {1002}), DataBaseException);
+    db.UnblockRecordWrite();
+
+    CHECK(WaitUntil([&db] { return db.InValidState(); }));
+    CHECK_FALSE(panicked.load());
+    CHECK(db.SnapshotRecord(collection, written_id)["value"].AsInt64() == 2);
+}
+
 #if FO_DATABASE_JSON
 TEST_CASE("JsonDataBaseStorageFollowsTheWritableRoot")
 {
@@ -2476,6 +2726,7 @@ TEST_CASE("JsonDataBaseRoundTripsDocumentsAndIds")
     CHECK(json_content->find("\n  \"value\"") != string::npos);
 
     db.Update(collection, first_id, "value", numeric_cast<int64_t>(3));
+    db.UpdateFields(collection, first_id, MakeDoc({{"level", 4}, {"marker", 5}}));
     db.Delete(collection, second_id);
     db.WaitCommitChanges();
 
@@ -2483,6 +2734,8 @@ TEST_CASE("JsonDataBaseRoundTripsDocumentsAndIds")
     REQUIRE(!updated_doc.Empty());
     CHECK(updated_doc["value"].AsInt64() == 3);
     CHECK(updated_doc["other"].AsInt64() == 7);
+    CHECK(updated_doc["level"].AsInt64() == 4);
+    CHECK(updated_doc["marker"].AsInt64() == 5);
     CHECK_FALSE(db.Valid(collection, second_id));
 
     ids = db.GetAllIntIds(collection);
@@ -2511,6 +2764,10 @@ TEST_CASE("JsonDataBaseRejectsBrokenStorageFiles")
     REQUIRE_THROWS_AS(db.GetAllIds(collection), DataBaseException);
 
     REQUIRE(std::filesystem::remove(collection_dir / "0.json"));
+    REQUIRE(std::filesystem::remove(collection_dir));
+    REQUIRE_THROWS_AS(db.GetAllIds(collection), DataBaseException);
+
+    REQUIRE(std::filesystem::create_directory(collection_dir));
     REQUIRE(fs::write_file(fs::path_to_string(collection_dir / "1001.json"), "{"));
     REQUIRE_THROWS_AS(db.Get(collection, ident_t {1001}), DataBaseException);
 }
@@ -2549,6 +2806,7 @@ TEST_CASE("MemoryDataBaseRoundTripsDocumentsAndIds")
     CHECK(doc["other"].AsInt64() == 7);
 
     db.Update(collection, first_id, "value", numeric_cast<int64_t>(3));
+    db.UpdateFields(collection, first_id, MakeDoc({{"level", 4}, {"marker", 5}}));
     db.Delete(collection, second_id);
     db.WaitCommitChanges();
 
@@ -2556,6 +2814,8 @@ TEST_CASE("MemoryDataBaseRoundTripsDocumentsAndIds")
     REQUIRE(!doc.Empty());
     CHECK(doc["value"].AsInt64() == 3);
     CHECK(doc["other"].AsInt64() == 7);
+    CHECK(doc["level"].AsInt64() == 4);
+    CHECK(doc["marker"].AsInt64() == 5);
     CHECK_FALSE(db.Valid(collection, second_id));
     CHECK(db.Get(collection, second_id).Empty());
 
@@ -2718,6 +2978,7 @@ TEST_CASE("SQLiteDataBaseRoundTripsDocumentsAndIds")
     CHECK(doc["other"].AsInt64() == 7);
 
     db.Update(collection, first_id, "value", numeric_cast<int64_t>(3));
+    db.UpdateFields(collection, first_id, MakeDoc({{"level", 4}, {"marker", 5}}));
     db.Delete(collection, second_id);
     db.WaitCommitChanges();
 
@@ -2725,6 +2986,8 @@ TEST_CASE("SQLiteDataBaseRoundTripsDocumentsAndIds")
     REQUIRE(!doc.Empty());
     CHECK(doc["value"].AsInt64() == 3);
     CHECK(doc["other"].AsInt64() == 7);
+    CHECK(doc["level"].AsInt64() == 4);
+    CHECK(doc["marker"].AsInt64() == 5);
     CHECK_FALSE(db.Valid(collection, second_id));
     CHECK(db.Get(collection, second_id).Empty());
 

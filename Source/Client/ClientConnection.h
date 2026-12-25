@@ -61,6 +61,7 @@ public:
     void Process();
     void Disconnect();
     void FlushPendingData();
+    void QueueRemoteCall(hstring name, nptr<const uint8_t> data, size_t size);
     // After the deadline, only pings on an established session may pass the deferred messages
     void SetInboundDeadline(optional<nanotime> deadline) noexcept { _inboundDeadline = deadline; }
     // A server message stamped with the server's clock: how much later than the link usually takes it arrived

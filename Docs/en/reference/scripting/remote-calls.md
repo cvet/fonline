@@ -23,6 +23,8 @@ Remote calls are not engine events, ordinary function calls, or request/response
 
 Outbound client RPCs require the completed Engine handshake, including login before account authentication. Before handshake/after disconnect, `ClientEngine::HandleOutboundRemoteCall` throws `VerificationException` (`Remote call requires an established client connection`, call name) before buffering; calls neither wait nor replay in another session. AngelScript receives a script exception; Managed receives `NativeCallException : InvalidOperationException`.
 
+An outbound RPC validates its payload length before starting a frame. If writing the new frame fails, it discards that unfinished frame while retaining completed messages; an already active frame remains untouched when another start is rejected.
+
 ## Source paths inspected
 
 - `Source/Tools/MetadataBaker.cpp`

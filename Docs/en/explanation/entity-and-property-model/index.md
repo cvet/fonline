@@ -80,7 +80,7 @@ Important accessors and mutation paths include:
 - identity/type: `GetName()`, `GetId()`, `IsGlobal()`, `GetTypeName()`, `GetTypeNamePlural()`;
 - property access: `GetProperties()`, `GetPropertiesForEdit()`, `GetValueAsInt()`, `GetValueAsAny()`, `SetValueAsInt()`, `SetValueAsAny()`;
 - raw data snapshots: `StoreData()`, `RestoreData()`, `SetValueFromData()`;
-- lifecycle state: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`;
+- lifecycle state: `IsDestroying()`, `IsDestroyed()`, `MarkAsDestroying()`, `MarkAsDestroyed()`, and for server entities `IsUnloading()`, `MarkAsUnloading()`;
 - ownership graph: `AddInnerEntity()`, `RemoveInnerEntity()`, `ClearInnerEntities()`;
 - event dispatch: `SubscribeEvent()`, `UnsubscribeEvent()`, `FireEvent()`.
 
@@ -118,7 +118,7 @@ The item ownership resolvers are the reference pattern: paths that continue the 
 
 The generated wrapper classes are thin over `Properties`; the real storage, type information, sync/persistence flags, callbacks, and serialization decisions live in `Property`, `Properties`, and `PropertyRegistrar`.
 
-Server-side AngelScript property getters copy non-virtual raw property data through `Properties::CopyRawData()` before converting it to script values. `Properties` serializes only the raw buffer copy/write window; property setter and post-setter callbacks run outside that storage lock so event dispatch, reparenting, and destruction do not inherit a property-buffer lock.
+Server-side AngelScript property getters copy non-virtual raw property data through `Properties::CopyRawData()` before converting it to script values. `Properties` has no lock of its own: the cover of the owning entity serializes every read and write of its storage, including bulk restore and borrowed raw-data spans. Property setter and post-setter callbacks run under the same cover.
 
 Engine properties (`CoreProperty`) accept post-setters only: the engine stores them together with derived engine state, so `Property::AddSetter` rejects them and every script reaction observes the committed state. Project-declared properties keep value-transforming setters.
 
@@ -140,6 +140,8 @@ Property raw data storage is naturally aligned: the storage blob and `PropertyRa
 
 An unchanged script property assignment is a no-op. `Properties::SetValue` validates/clamps, compares stored bytes, then returns before setters, post-setters, persistence, or client sync if equal. Both scripting backends and `SetAsInt`/`SetAsAny` use this path; reassigning cannot force a callback or resend. `SetValueFromData` instead applies a received network value unconditionally. Virtual properties have no stored value to compare. Native typed writes of string/`any_t` and vectors also do not make this equality comparison; raw payload comparison is bytewise, while native floating-point typed writes use `is_float_equal`.
 
+Post-setters run from the newest registration to the oldest.
+
 `Properties::SetValueFromData` takes a `report_callback_errors` flag. It is `false` by default: an exception from a setter or post-setter reaches the caller and the callbacks after it do not run. With `true` the exception is reported, the value is stored and the remaining callbacks run. The client passes `true` for a property received from the server, because the message has been read whole and the server owns the value: a faulty script handler costs its own reaction, not the connection or the other handlers. Data that does not fit the property is refused with an exception either way, and the client then closes the connection.
 
 Components group qualified properties on the same owner, including Critter and Location. See [property components](../../how-to/content/prototype-format.md#property-components) for marker semantics, managed presence checks, inheritance and stored-name migrations.
@@ -160,6 +162,7 @@ Property flags are load-bearing:
 - `ModifiableByClient` and `ModifiableByAnyClient` gate client-originated changes.
 - `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable`, and `Temporary` influence storage, callbacks, persistence, and script contracts.
 - `NoDataBase` keeps a `Persistent` property out of the server database while text and map files still carry it; the tag flag `CritterPosition` on critter `Hex`, `HexOffset`, `Elevation` and `Dir` selects it by the `FO_PERSISTENT_CRITTER_POSITION` build option.
+- `NoPostSetter` refuses post-set callbacks: `Property::AddPostSetter` throws `Property does not accept post-setters`, so scripts of every backend cannot subscribe to such a property. The engine adds its own callbacks, such as saving and synchronization, by passing `ignore_restriction`. The flag marks the ID lists that the engine writes in the middle of its own changes: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry.
 - `Min` and `Max` declare the inclusive clamp range for a numeric scalar or plain numeric array.
 
 When changing property metadata, update runtime docs and script/nullability docs together if the change affects script-visible signatures. See [Nullability.md](../../../Nullability.md).
@@ -247,6 +250,44 @@ Only a callback with an explicit result decides the chain: it stops it by return
 `StartTimeEvent()` rejects both destroyed and destroying entities, so finish or cancellation callbacks cannot re-arm work after entity teardown has started.
 
 External dispatchers may measure a scheduled delay with a clock that advances differently from the engine frame clock, for example while `DeltaTimeCap` clamps a debugger or no-networking run. `TimeEventManager::FireAndAdvance()` rechecks the stored engine-clock `FireTime` before invoking script; an early dispatcher wake returns the remaining delay and keeps the callback pending.
+
+## Releasing explicit critter persistence
+
+`Critter.ReleaseExplicitPersistence(Map map)` releases a critter's explicit
+persistence request while respecting its actual current map. The caller covers
+the critter, the supplied map and every persistent child before the call. The
+method validates that the supplied map is the current parent, that `MapId`
+matches, and that the map contains this exact critter. It does not acquire
+missing cover, relocate an entity or use a global-map fallback.
+
+On a persistent current map, the method clears only the critter's
+`ExplicitlyPersistent` flag. The body and its inventory keep their existing
+database records and identities; independent explicit descendant requests remain
+unchanged. On a temporary map, releasing the request uses the existing recursive
+demotion path. A descendant with its own explicit request rejects that demotion
+before any mutation. Other holder and `MakePersistent` semantics are unchanged.
+
+The return type is `void`: normal return means the request was released or was
+already absent. An already-released call validates the same entity graph and
+otherwise changes nothing. Precondition rejections for a wrong map, unmapped
+critter, missing cover or independent persistent descendant preserve flags,
+membership and database records.
+Precondition validation precedes the flag write. The ordinary property setter
+and post-setter callbacks remain active. After that callback boundary, the method
+revalidates lifetime, cover, exact map membership and independent descendant
+intent before demotion. A callback may destroy or relocate the entity; a later
+exception signals that release did not complete nominally and leaves the valid
+state produced by that callback. This is the existing lifecycle `Basic`
+guarantee, not rollback. Only precondition rejection promises unchanged state.
+Ownership of the request remains the caller's responsibility: the Engine does
+not identify which gameplay subsystem acquired it.
+
+`CritterExplicitPersistenceRelease` in `Source/Tests/Test_EntityLifecycle.cpp`
+checks real database membership and rejection controls.
+`CritterExplicitPersistenceReleaseSurvivesHolderRestart` uses a file-backed JSON
+holder across two server instances and checks the original body and item IDs.
+An individual `UnloadCritter` is a different operation: it makes a critter with
+only inherited persistence explicitly persistent before the critter leaves the map.
 
 ## Serialization relationships
 

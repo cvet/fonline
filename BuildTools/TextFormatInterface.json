@@ -457,7 +457,7 @@
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "const string& fallback_language",
+            "string_view fallback_language {GetFallbackLanguage(bake_languages, language)};",
             "// Add packs that are in the base language pack but not in this pack",
             "text_pack.FixStr(it->second);"
           ]
@@ -616,8 +616,8 @@
     {
       "id": "text-format.proto.inheritance",
       "name": "Inherited text",
-      "requirement": "Own texts of the parents, from $Text fields and bound raw entries alike, apply recursively before the child's own texts; an own text replaces every inherited variant of the same language, Key2, and Key3.",
-      "rationale": "A child inherits missing exact text keys while its own exact key replaces the inherited value, whichever source declares either of them.",
+      "requirement": "Own texts of the parents, from $Text fields and bound raw entries alike, apply recursively before the child's own texts; an own text replaces every inherited variant of the same language, Key2, and Key3, and also drops the same Key2 and Key3 inherited in every language whose configured fallback chain passes through its language.",
+      "rationale": "A child inherits missing exact text keys while its own exact key replaces the inherited value, whichever source declares either of them, and the nearest prototype that defines a key in a language or along its fallback chain supplies the value, the language itself winning within one prototype, so a child's own base text is not masked by a parent's text in a dependent language.",
       "stability": "experimental",
       "source": [
         {
@@ -626,13 +626,23 @@
             "fill_parent_recursive(parent_name, it_parent->second);",
             "insert_own_texts(parent_pid);",
             "insert_own_texts(pid);",
+            "dependent_languages[string(fallback)].emplace_back(language);",
+            "proto_texts.erase(ProtoTextKey {dependent, key2, key3});",
             "proto_texts[text_key] = own_text.Values;"
+          ]
+        },
+        {
+          "path": "Source/Common/TextPack.cpp",
+          "anchors": [
+            "auto TextPack::GetFallbackLanguage(const BakeLanguageConfig& bake_languages, string_view language) -> string_view"
           ]
         },
         {
           "path": "Source/Tests/Test_ProtoTextBaker.cpp",
           "anchors": [
-            "RawTextInheritsAlongPrototypeParents"
+            "RawTextInheritsAlongPrototypeParents",
+            "NearestLevelWithTextAlongFallbackChainSuppliesValue",
+            "NearestLevelAlongFallbackChainCoversRawTextEntries"
           ]
         }
       ]

@@ -19,6 +19,25 @@ public:
     [[nodiscard]] auto GetBackendIndex() const noexcept -> int32_t override { return 0; }
 };
 
+class EntityResultAccessor final : public DataAccessor
+{
+public:
+    EntityResultAccessor(function<void()> before_insert, function<void(ptr<void>)> insert) :
+        _beforeInsert {std::move(before_insert)},
+        _insert {std::move(insert)}
+    {
+    }
+
+    [[nodiscard]] auto GetBackendIndex() const noexcept -> int32_t override { return 0; }
+
+    void ClearArray(ptr<void>) const override { _beforeInsert(); }
+    void AddArrayElement(ptr<void>, ptr<void> value) const override { _insert(value); }
+
+private:
+    function<void()> _beforeInsert;
+    function<void(ptr<void>)> _insert;
+};
+
 #if FO_ANGELSCRIPT_SCRIPTING
 // Forward the real script resource, installing a native module initializer on its starter thread
 class StartupProbeDataSource final : public DataSource
@@ -192,6 +211,10 @@ TEST_CASE("ServerShutdownDoesNotDeadlockWithLateStartupSimulationControl")
     CHECK(server->GetSessionState() == ServerSessionState::Stopped);
 }
 #endif
+
+vector<refcount_ptr<Critter>> Server_Game_GetCritters(ptr<ServerEngine> server, CritterFindType findType);
+vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server);
+vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, hstring pid);
 
 TEST_CASE("ServerResourcesFollowPackagedSetting")
 {
@@ -3663,6 +3686,213 @@ TEST_CASE("EngineLeavesUnconfiguredGameSettingsEmpty")
     CHECK(server->GetGameSettings().contains("TestSettings.Int64Value"));
     CHECK(server->GetGameSetting("TestSettings.Int32Value").Name == "int32");
     CHECK(server->GetGameSetting("TestSettings.BoolValue").Name == "bool");
+}
+
+TEST_CASE("ServerCritterRegistryScanCover")
+{
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto setup_ctx {server->RequireCurrentSyncContext()};
+    hstring pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    REQUIRE(server->EntityMngr.GetCritters().empty());
+
+    auto player {server->CreateCritter(pid, true).hold_ref()};
+    auto npc {server->CreateCritter(pid, false).hold_ref()};
+    auto other_npc {server->CreateCritter(pid, false).hold_ref()};
+    vector<ptr<ServerEntity>> actors {player.get(), npc.get(), other_npc.get()};
+    auto cleanup {scope_exit([&]() noexcept {
+        safe_call([&] {
+            setup_ctx->SyncEntities(actors);
+            server->CrMngr.DestroyCritter(other_npc);
+            server->CrMngr.DestroyCritter(npc);
+            server->CrMngr.DestroyCritter(player);
+        });
+    })};
+    REQUIRE(player->GetControlledByPlayer());
+    REQUIRE_FALSE(npc->GetControlledByPlayer());
+    REQUIRE_FALSE(other_npc->GetControlledByPlayer());
+    setup_ctx->Release();
+    REQUIRE(setup_ctx->IsEmpty());
+    REQUIRE_FALSE(IsEntityAccessValid(npc, false));
+
+    auto contains {[](const vector<refcount_ptr<Critter>>& values, ptr<Critter> expected) { return std::ranges::any_of(values, [expected](const refcount_ptr<Critter>& value) { return value == expected; }); }};
+
+    SECTION("RawAnyReturnsUncoveredHandlesWithoutAcquiring")
+    {
+        server->RunScriptContext([&] {
+            auto ctx {server->RequireCurrentSyncContext()};
+            REQUIRE(ctx->IsEmpty());
+            REQUIRE_FALSE(IsEntityAccessValid(npc, false));
+
+            vector<refcount_ptr<Critter>> values {Server_Game_GetCritters(server, CritterFindType::Any)};
+            CHECK(values.size() == 3);
+            CHECK(contains(values, player.get()));
+            CHECK(contains(values, npc.get()));
+            CHECK(contains(values, other_npc.get()));
+            CHECK(ctx->IsEmpty());
+            CHECK_FALSE(IsEntityAccessValid(npc, false));
+            CHECK_THROWS_AS(ValidateEntityAccess(npc), ScriptException);
+        });
+    }
+
+    SECTION("UncoveredFilteredScansThrowBeforeNoexceptReads")
+    {
+        server->RunScriptContext([&] {
+            auto ctx {server->RequireCurrentSyncContext()};
+            REQUIRE(ctx->IsEmpty());
+
+            CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::NonPlayers), ScriptException);
+            CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::Players), ScriptException);
+            CHECK_THROWS_AS(server->CrMngr.GetNonPlayerCritters(), ScriptException);
+            CHECK_THROWS_AS(server->CrMngr.GetPlayerCritters(), ScriptException);
+            CHECK_THROWS_AS(Server_Game_GetAllNpc(server), ScriptException);
+            CHECK_THROWS_AS(Server_Game_GetAllNpc(server, pid), ScriptException);
+            CHECK(ctx->IsEmpty());
+            CHECK_FALSE(IsEntityAccessValid(npc, false));
+        });
+    }
+
+    SECTION("CoveredPlayerDoesNotAuthorizeReadingForeignNpcCandidate")
+    {
+        server->RunScriptContext([&] {
+            auto ctx {server->RequireCurrentSyncContext()};
+            ctx->SyncEntity(player);
+            REQUIRE(IsEntityAccessValid(player, false));
+            REQUIRE_FALSE(IsEntityAccessValid(npc, false));
+            vector<ptr<ServerEntity>> before {ctx->GetHeldEntities()};
+
+            CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::Players), ScriptException);
+            CHECK_THROWS_AS(server->CrMngr.GetNonPlayerCritters(), ScriptException);
+            CHECK_THROWS_AS(server->CrMngr.GetPlayerCritters(), ScriptException);
+            CHECK(ctx->GetHeldEntities() == before);
+            CHECK_FALSE(IsEntityAccessValid(npc, false));
+
+            vector<refcount_ptr<Critter>> values {Server_Game_GetCritters(server, CritterFindType::Any)};
+            CHECK(values.size() == 3);
+            CHECK(ctx->GetHeldEntities() == before);
+            CHECK_FALSE(IsEntityAccessValid(npc, false));
+        });
+    }
+
+    SECTION("CoveredFiltersPreservePlayerAndNonPlayerMeaning")
+    {
+        server->RunScriptContext([&] {
+            auto ctx {server->RequireCurrentSyncContext()};
+            ctx->SyncEntities(actors);
+            vector<ptr<ServerEntity>> before {ctx->GetHeldEntities()};
+
+            vector<refcount_ptr<Critter>> any {Server_Game_GetCritters(server, CritterFindType::Any)};
+            CHECK(any.size() == 3);
+            vector<refcount_ptr<Critter>> players {Server_Game_GetCritters(server, CritterFindType::Players)};
+            CHECK(players.size() == 1);
+            CHECK(contains(players, player.get()));
+            vector<refcount_ptr<Critter>> npcs {Server_Game_GetCritters(server, CritterFindType::NonPlayers)};
+            CHECK(npcs.size() == 2);
+            CHECK(contains(npcs, npc.get()));
+            CHECK(contains(npcs, other_npc.get()));
+            CHECK_FALSE(contains(npcs, player.get()));
+
+            vector<refcount_ptr<Critter>> manager_npcs {server->CrMngr.GetNonPlayerCritters()};
+            CHECK(manager_npcs.size() == 2);
+            vector<refcount_ptr<Critter>> manager_players {server->CrMngr.GetPlayerCritters()};
+            REQUIRE(manager_players.size() == 1);
+            CHECK(manager_players[0] == player);
+            CHECK(Server_Game_GetAllNpc(server).size() == 2);
+            CHECK(Server_Game_GetAllNpc(server, pid).size() == 2);
+            CHECK(ctx->GetHeldEntities() == before);
+        });
+    }
+}
+
+TEST_CASE("ServerCritterRegistryResultRetainsOwnersThroughMarshalling")
+{
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto ctx {server->RequireCurrentSyncContext()};
+    hstring pid {server->Hashes.to_hashed_string("UnitTestRat")};
+    auto cr {server->CreateCritter(pid, false)};
+    auto observer {cr.hold_ref()};
+    ctx->Release();
+    REQUIRE(ctx->IsEmpty());
+
+    bool fail_insert {false};
+
+    SECTION("BackendRetainsTheResult")
+    {
+    }
+    SECTION("ExceptionalInsertionReleasesNativeOwners")
+    {
+        fail_insert = true;
+    }
+
+    int32_t before_insert_refs {0};
+    size_t clear_count {0};
+    size_t insert_count {0};
+    vector<refcount_ptr<Critter>> script_results {};
+    EntityResultAccessor accessor {
+        [&] {
+            CHECK(ctx->IsEmpty());
+            clear_count++;
+            ctx->SyncEntity(cr);
+            server->CrMngr.DestroyCritter(cr);
+            ctx->Release();
+            CHECK(server->EntityMngr.GetCritters().empty());
+        },
+        [&](ptr<void> value) {
+            insert_count++;
+            before_insert_refs = observer->GetRefCount();
+
+            // The observer makes the missing native hold measurable without dereferencing freed storage
+            CHECK(before_insert_refs == 2);
+            nptr<Entity> element {NativeDataProvider::ReadTypedHandleSlot<Entity>(value)};
+            REQUIRE(element == observer.get());
+            CHECK(element->IsDestroyed());
+
+            if (fail_insert) {
+                throw ScriptException("Interrupted critter array insertion");
+            }
+
+            script_results.emplace_back(cr.hold_ref());
+        },
+    };
+    nptr<Entity> receiver {server.get()};
+    CritterFindType filter {CritterFindType::Any};
+    array<ptr<void>, 2> arguments {make_ptr(&receiver).void_cast(), make_ptr(&filter).void_cast()};
+    FuncCallData call {.Accessor = &accessor, .ArgsData = arguments, .RetData = make_ptr(&script_results).void_cast()};
+
+    if (fail_insert) {
+        CHECK_THROWS_AS(NativeDataCaller::NativeCall<&Server_Game_GetCritters>(call), ScriptException);
+        CHECK(script_results.empty());
+        CHECK(observer->GetRefCount() == 1);
+    }
+    else {
+        NativeDataCaller::NativeCall<&Server_Game_GetCritters>(call);
+        REQUIRE(script_results.size() == 1);
+        ptr<Entity> result {script_results.front()};
+        ptr<Entity> expected {observer};
+        CHECK(result == expected);
+        CHECK(observer->GetRefCount() == 2);
+        script_results.clear();
+        CHECK(observer->GetRefCount() == 1);
+    }
+
+    CHECK(clear_count == 1);
+    CHECK(insert_count == 1);
+    CHECK(ctx->IsEmpty());
 }
 
 TEST_CASE("ServerItemCreationAnyPropertiesRespectMutability")

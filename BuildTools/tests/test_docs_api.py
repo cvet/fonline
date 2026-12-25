@@ -433,8 +433,8 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 19)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2667)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 20)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2668)
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
@@ -452,7 +452,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2666, "internal": 1},
+            {"experimental": 2667, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -474,6 +474,11 @@ class DocumentationApiModelTests(unittest.TestCase):
             {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.83-dev"},
             view_refresh_ids,
         )
+        persistence_id = "script.method.server.Critter.ReleaseExplicitPersistence"
+        persistence_symbol = next(symbol for symbol in experimental_symbols if symbol["id"] == persistence_id)
+        self.assertEqual(persistence_symbol["since"], "2026.1.271-dev")
+        self.assertEqual(persistence_symbol["contract"]["selector"], persistence_id)
+        self.assertIn("preserving inherited persistence", persistence_symbol["description"])
         attachment_id = "script.method.client.Critter.GetAttachedCritterIds"
         mouse_grab_id = "script.method.client.Game.SetMouseGrab"
         preview_id = "script.method.client.Game.DrawMountedCritter3d"
@@ -500,7 +505,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {attachment_id, mouse_grab_id, preview_id}))
+                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id}))
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
@@ -547,7 +552,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, mouse_grab_id, preview_id}))
+                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

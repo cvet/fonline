@@ -928,7 +928,7 @@ auto ModelInformation::CalculateHierarchyBounds() const -> optional<ModelBounds3
     return CalculateGuardedModelBounds(*bounds);
 }
 
-auto ModelInformation::CreateInstance() -> unique_ptr<ModelInstance>
+auto ModelInformation::CreateInstance() -> shared_ptr<ModelInstance>
 {
     FO_TRACE_ZONE(Model);
 
@@ -940,7 +940,7 @@ auto ModelInformation::CreateInstance() -> unique_ptr<ModelInstance>
     FO_VERIFY_AND_THROW(!_animController || _animationRuntimeRig, "Animated model has no animation runtime rig", _fileName);
     FO_VERIFY_AND_THROW(!_animController || _animIndexes.size() == numeric_cast<size_t>(_animController->GetAnimationsCount()), "Animation controller metadata count differs from its state/action index", _fileName, _animIndexes.size(), _animController ? _animController->GetAnimationsCount() : 0);
 
-    auto model {safe_alloc::make_unique<ModelInstance>(_modelMngr, this)};
+    auto model {safe_alloc::make_shared<ModelInstance>(_modelMngr, this)};
 
     if (_animationRuntimeRig) {
         model->_animationRuntimePose = safe_alloc::make_unique<ModelAnimationRuntimePose>(_animationRuntimeRig);

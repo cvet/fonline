@@ -301,6 +301,10 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         fpos32 initial_position {camera_position()};
         map->ScrollToHex(mpos {12, 12}, {}, 10000, true);
         CHECK(map->IsAutoScrolling());
+        CHECK(map->GetManualScrollSpeed() == client->Settings->Hex.ScrollSpeed);
+
+        // Ten frames of at most ten 10 ms steps cover 100 px on any machine, short of the edge that clamps the wider screen
+        map->SetManualScrollSpeed(100);
         map->SetManualScroll(ScrollDirection::Right);
 
         for (int32_t frame {0}; frame < 10; frame++) {
@@ -321,7 +325,6 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         }
 
         CHECK(camera_position() == scrolled_position);
-        CHECK(map->GetManualScrollSpeed() == client->Settings->Hex.ScrollSpeed);
 
         map->SetManualScrollSpeed(0);
         map->SetManualScroll(ScrollDirection::Right);

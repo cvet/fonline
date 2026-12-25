@@ -263,12 +263,20 @@ auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData&
     return had_exception ? EventResult::StopChain : EventResult::ContinueChain;
 }
 
+void Entity::MarkAsUnloading() noexcept
+{
+    FO_VERIFY_AND_CONTINUE(!IsDestroying(), "Entity is already marked as destroying before MarkAsUnloading", GetName(), GetTypeName(), GetId());
+    FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsUnloading", GetName(), GetTypeName(), GetId());
+
+    _lifecycleState.store(LifecycleState::Unloading, std::memory_order_release);
+}
+
 void Entity::MarkAsDestroying() noexcept
 {
-    FO_VERIFY_AND_CONTINUE(!IsDestroying(), "Entity is already marked as destroying", GetName(), GetTypeName(), GetId());
+    FO_VERIFY_AND_CONTINUE(!IsDestroying() || IsUnloading(), "Entity is already marked as destroying", GetName(), GetTypeName(), GetId());
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsDestroying", GetName(), GetTypeName(), GetId());
 
-    _isDestroying.store(true, std::memory_order_release);
+    _lifecycleState.store(LifecycleState::Destroying, std::memory_order_release);
 }
 
 void Entity::MarkAsDestroyed() noexcept
@@ -278,8 +286,7 @@ void Entity::MarkAsDestroyed() noexcept
     UnsubscribeAllEvents();
     ClearAllTimeEvents();
 
-    _isDestroying.store(true, std::memory_order_release);
-    _isDestroyed.store(true, std::memory_order_release);
+    _lifecycleState.store(LifecycleState::Destroyed, std::memory_order_release);
 }
 
 auto Entity::StoreData(bool with_protected) const -> Properties::StoredData

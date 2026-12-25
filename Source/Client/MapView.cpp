@@ -4440,16 +4440,37 @@ auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool che
 
 auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)>& gag_callback) const -> bool
 {
+    if (!_hexField->GetCellForReading(hex).MovableWithGag) {
+        return false;
+    }
+
+    // A callback may add, move or remove items, so it walks a snapshot while the live cell decides the result
+    auto items {copy_hold_ref(vector<ptr<ItemHexView>> {_hexField->GetCellForReading(hex).Items})};
+    unordered_set<ptr<ItemHexView>> allowed_items {};
+
+    for (ptr<ItemHexView> item : items) {
+        if (!vec_exists(_hexField->GetCellForReading(hex).Items, item) || !item->GetIsGag()) {
+            continue;
+        }
+
+        if (!gag_callback(item)) {
+            return false;
+        }
+
+        allowed_items.emplace(item);
+    }
+
     const auto& field {_hexField->GetCellForReading(hex)};
 
+    if (!field.MoveBlocked) {
+        return true;
+    }
     if (!field.MovableWithGag) {
         return false;
     }
 
-    for (ptr<const ItemHexView> item : field.Items) {
-        if (item->GetIsGag() && !gag_callback(item)) {
-            return false;
-        }
+    for (ptr<ItemHexView> item : field.Items) {
+        FO_VERIFY_AND_THROW(!item->GetIsGag() || allowed_items.contains(item), "Client map gained an unchecked pathfinding obstacle during callback");
     }
 
     return true;

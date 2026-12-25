@@ -690,6 +690,17 @@ TEST_CASE("TextPack")
         CHECK(bake_languages.Fallbacks == map<string, string> {{"en18", "engl"}, {"ru18", "russ"}});
     }
 
+    SECTION("GetFallbackLanguageFollowsDeclaredParentThenBaseLanguage")
+    {
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(vector<string> {"russ", "engl", "ru18:russ", "en18:engl"})};
+
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "russ").empty());
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "engl") == "russ");
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "ru18") == "russ");
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "en18") == "engl");
+        CHECK_THROWS(TextPack::GetFallbackLanguage(bake_languages, "span"));
+    }
+
     SECTION("ParseBakeLanguagesRejectsInvalidDeclarations")
     {
         CHECK_THROWS(TextPack::ParseBakeLanguages(vector<string> {}));

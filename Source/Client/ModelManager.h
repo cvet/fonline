@@ -58,7 +58,7 @@ public:
     [[nodiscard]] auto GetBoneHashedString(string_view name) const -> hstring;
     [[nodiscard]] auto GetParticleMngr() -> ptr<ParticleManager> { return &_particleMngr; }
 
-    auto CreateModel(string_view name) -> unique_nptr<ModelInstance>;
+    auto CreateModel(string_view name) -> shared_ptr<ModelInstance>;
     void PreloadModel(string_view name);
 
 private:

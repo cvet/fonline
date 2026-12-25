@@ -93,7 +93,8 @@ Important constant: `NETMSG_SIGNATURE = 0x011E9422`, the marker at the start of 
 - write arithmetic/enums/plain property types through typed `Write()`;
 - write strings and hashed strings;
 - write property data blocks with `WritePropsData()`;
-- frame messages with `StartMsg()`/`EndMsg()`; `AbortMsg()` discards only the unfinished tail.
+- frame messages with `StartMsg()`/`EndMsg()`; `AbortMsg()` discards only the unfinished tail. A failed header write aborts the new frame without changing earlier frames; a rejected second start leaves the active frame intact.
+- reset the output with `ResetBuf()`, clearing the bytes and cancelling an unfinished frame.
 
 `ServerConnection::WriteMsg()` owns one message under the output lock. Serialization or finalization failure aborts it before unlocking; completed queued messages survive, and the next message can be written. Dispatch remains after unlocking.
 
@@ -659,7 +660,7 @@ exercises server-initiated swaps and predicted echoes over the real connection.
 
 ## Off-map attachment delivery
 
-`AddCritter` and `CritterAttachments` both carry the attached flag, the master ID and the full list of attached IDs, in that order. The client sets `AttachMaster` before `IsAttached` so attachment callbacks can resolve the master when an already attached rider enters view. The master may enter view later. Map transfer temporarily detaches riders, sends initial world data and restores the links. The restored master's snapshot must then reach the receiving clients.
+`AddCritter` and `CritterAttachments` both carry the attached flag, the master ID and the full list of attached IDs, in that order. The client sets `AttachMaster` before `IsAttached` so attachment callbacks can resolve the master when an already attached rider enters view. A player who logs in or reconnects while attached, for example seated in a vehicle, therefore resolves the master for movement control without a later update; `AddCritterCarriesAttachmentState` in `Source/Tests/Test_ServerEntityLifetime.cpp` checks the snapshot. The master may enter view later. Map transfer temporarily detaches riders, sends initial world data and restores the links. The restored master's snapshot must then reach the receiving clients.
 
 When the transfer leaves the current map, `MapManager::Transfer` detaches the riders silently, removes the master from the view and only then announces the riders. A client therefore sees the master finishing before `IsAttached` drops and can tell a departing seat from a dismount: `CritterHexView` keeps the rider mounted on a fading master. If the transfer is interrupted after the detach, the announcement still goes out on exit, together with the master's own snapshot when it stayed in place. A transfer inside one map announces the detach at once.
 
@@ -669,4 +670,4 @@ The off-map path uses `Player.Send_Attachments` with its internal recipient guar
 
 A bounded map viewer receives no off-map attachment updates. `ReturnFromViewMap` restores the controlled critter; the project then covers its group and calls `SendOffMapGroupInfo`. That call adds the other members before sending everyone's current attachment state, restoring changes made during the view without another mutation. Generic initial info retains its existing cover and leaves group fan-out to scripts. Managed `Sync.LockPlayerCritterInitialInfoGraph` prepares the complete return graph.
 
-Wire and save formats are unchanged. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.
+Off-map delivery changes no wire or save format. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.

@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/smart-pointers.html
 ---
 
 # Умные указатели
-<!-- docs-translation: {"document_id":"smart-pointers","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/smart-pointers.md","source_sha256":"621ae67c9b00516a5817f28ad96d7f4245f4ed0a82d3bd7f339c8731d8e2e004"} -->
+<!-- docs-translation: {"document_id":"smart-pointers","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/smart-pointers.md","source_sha256":"0c4a873aded4418e9fedd6cf184bccc6cfef564921e910ab49d4404d97428320"} -->
 > Документация движка. Эта страница определяет словарь native C++-указателей
 > из `Source/Essentials/SmartPointers.h`: владение, nullability, правила
 > миграции и требования к проверке.
@@ -244,6 +244,13 @@ Member casts: `shared_ptr<U>::dyn_cast<T>()` разделяет control block и
 `unique_del_nptr<T>` тоже принадлежат движку, а
 `unique_del_nptr<T>::get_deleter()` открывает deleter для проверяемой передачи.
 
+`reset` и присваивание `shared_ptr` сначала устанавливают пустое или новое
+состояние, затем освобождают прежнюю strong reference. Поэтому вызванный при
+освобождении деструктор может реентерабельно прочитать или изменить владельца,
+не получая указатель на уничтожаемый объект. Копирующее и перемещающее
+присваивание по-прежнему получают новую reference до освобождения старого
+объекта, в том числе если источник находится внутри него.
+
 Состояние class/struct не должно хранить C++ reference members (`T& _member`
 или `const T& _member`). Параметры constructor и короткие local alias могут
 оставаться reference. Обязательная stored borrowed dependency хранится в
@@ -393,7 +400,7 @@ refcount_ptr<Entity> adopted = refcount_ptr<Entity>::from_adopted_ref(raw_entity
 ## Граница script binding (`FO_SCRIPT_API`)
 
 Binding `///@ ExportMethod` создаёт `BuildTools/codegen.py`, и каждый
-script-visible handle в generated ABI использует `ptr<T>` / `nptr<T>`, включая
+script-visible scalar handle в generated ABI использует `ptr<T>` / `nptr<T>`, включая
 `///@ ExportEvent`, `FO_ENTITY_EVENT`, `///@ ExportRefType` и
 `///@ EngineHook`. Codegen запрещает bare raw handle pointers, а
 `NativeDataProvider` / `NativeDataCaller` содержат static assert.
@@ -405,6 +412,12 @@ script-visible handle в generated ABI использует `ptr<T>` / `nptr<T>`
   `readonly_vector<ptr<T>>` / `readonly_vector<nptr<T>>`. Только metadata
   AngelScript сводит element к raw handle, сохраняя registered signature и
   compatibility hash; generated extern и `NativeCall` сохраняют C++ wrapper.
+- Метод export может вернуть владеющий snapshot сущностей как `vector<refcount_ptr<T>>`.
+  `NativeCallImpl` удерживает vector до конца `ReturnArg`, который передаёт заимствованный
+  слот `Entity` каждой вставке в backend; обычный и аварийный выход освобождают native holds.
+  Тип script array и compatibility hash сохраняются. Владеющие scalar returns,
+  входные контейнеры владельцев и returns `readonly_vector<refcount_ptr<T>>`
+  запрещены; это исключение не предоставляет entity cover.
 - Методы `///@ ExportRefType` используют wrapper для return и generated
   `ptr<RefType>` receiver; script metadata и compatibility hash не меняются.
 - Регистрация AngelScript не меняется, поэтому миграция `.fos`, bytecode или

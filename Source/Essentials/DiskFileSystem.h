@@ -55,6 +55,7 @@ namespace fs
     [[nodiscard]] auto create_directories(string_view dir) noexcept -> bool;
     [[nodiscard]] auto last_write_time(string_view path) noexcept -> uint64_t;
     [[nodiscard]] auto file_size(string_view path) noexcept -> optional<uint64_t>;
+    [[nodiscard]] auto file_size(string_view path, std::error_code& error) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto available_space(string_view path) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto hash_file(string_view path) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto hash_data(const_span<uint8_t> data) noexcept -> uint64_t;

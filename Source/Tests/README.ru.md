@@ -5,7 +5,7 @@ permalink: /Source/Tests/README.ru.html
 locale: ru
 document_id: unit-tests-readme
 ---
-<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"b940deb6fcdf7672b6bc8978e48b747bb4a2b58c1f51bda5ef2456d00e53cfe8"} -->
+<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"6ac7306af34c5cb6f91f4c34c3d7bd7ed6e01cb7beb493fe362573bd371c54dd"} -->
 # Модульные тесты
 
 Детерминированные тесты движка; карта, проверки и покрытие ведутся в разделе [Тестирование](../../Docs/ru/contributing/testing/).
@@ -64,6 +64,8 @@ python BuildTools/docs_inventory.py --check
 ```bash
 cmake --build . --config RelWithDebInfo --target RunUnitTests
 ```
+
+После основного набора `RunUnitTests` запускает скрытые тесты panic и восстановления базы в отдельных процессах с ограничением 45 секунд на каждый. Прямой запуск executable и coverage не включают эти тесты автоматически.
 
 Передавайте аргументы Catch2 напрямую исполняемому файлу в `Binaries/Tests-*`:
 
