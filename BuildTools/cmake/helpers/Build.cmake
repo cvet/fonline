@@ -95,6 +95,11 @@ function(DisableLibWarnings)
 			# two's-complement target the engine builds for, and the encoder reaches it on the first Ogg bake. The
 			# shift-exponent check stays on everywhere, and our own code is unaffected by this exclusion
 			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>,$<CONFIG:San_Undefined,San_Address_Undefined>>:-fno-sanitize=function$<COMMA>alignment$<COMMA>pointer-overflow$<COMMA>shift-base>
+			#
+			# Coverage reports exclude vendored sources, so they are not instrumented. Besides the cost, one unreadable mapping
+			# makes llvm-cov reject the whole binary: Clang 20 and newer write such a mapping for FreeType's ftbase.c
+			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<BOOL:${FO_CODE_COVERAGE}>,$<CXX_COMPILER_ID:Clang,AppleClang>,$<NOT:$<BOOL:${MSVC}>>>:-fno-profile-instr-generate
+				-fno-coverage-mapping>
 			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CXX_COMPILER_ID:MSVC>>:/W0>)
 	endforeach()
 endfunction()

@@ -438,7 +438,7 @@ static auto InvokeManagedScript(ptr<const ManagedScriptBackend> backend, MonoMet
 static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend, MonoObject* delegate_obj, string_view context);
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback);
 static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, const function<MonoObject*()>& get_entry);
-static auto DescribeManagedScriptEntry(ptr<ManagedScriptBackend> backend, const function<MonoObject*()>& get_entry) -> string;
+[[maybe_unused]] static auto DescribeManagedScriptEntry(ptr<ManagedScriptBackend> backend, const function<MonoObject*()>& get_entry) -> string;
 static void NativeReportException(MonoString* summary, MonoString* native_error, MonoArray* frames) noexcept;
 static auto MakeManagedNativeError(const std::exception& ex) -> MonoString*;
 template<typename Body>

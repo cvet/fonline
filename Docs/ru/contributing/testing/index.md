@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"3fd261400319abe44272aeba5b4f525a7bdebb0c7747ae09a3075678578ff071"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"d8249949b85f4a21afd47d21d61739b14b8de49bb410878791e6a47372c6393f"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -465,7 +465,8 @@ Engine/BuildTools/validate.sh fuzzing
 При `FO_CODE_COVERAGE` backend выбирается компилятором:
 
 - MSVC и clang-cl используют MSVC-style output;
-- Clang использует LLVM profile/coverage mapping;
+- Clang использует LLVM profile/coverage mapping только для собственных целей: сторонние библиотеки не
+  инструментируются;
 - GCC использует GCC/lcov flags.
 
 `Applications.cmake` подключает через `BuildTools/codecoverage.py` targets

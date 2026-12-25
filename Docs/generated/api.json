@@ -75547,7 +75547,7 @@
       "description": "Releases this critter's explicit persistence request while preserving inherited persistence",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.270-dev",
+      "since": "2026.1.271-dev",
       "deprecated": null,
       "examples": [],
       "source": {

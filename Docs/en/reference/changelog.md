@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-24
+## Current - 2026-12-25
 
 ### Added
 
@@ -65,6 +65,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Handle the exception of `Game.SetUserConfig` where a failed write must not interrupt the script, and check the scripts that expect `Map.GetPathLength` to return 1 for one and the same hex.
 - A prepared browser runtime is rebuilt once, because its ready marker changed.
 - Stored data needs no conversion.
+
+## 2026.1.270-dev - 2026-12-25
+
+### Fixed
+
+- A `Debug` build of the managed scripting backend compiles with Clang 21 and newer. A helper that only the overrun report of other configurations uses is now marked as such, so `-Wunneeded-internal-declaration` no longer stops the build.
+- The coverage report works with Clang 20 and newer. Vendored libraries are no longer instrumented: these compilers write a coverage mapping for FreeType that `llvm-cov` cannot read, and it rejected the whole binary with `truncated coverage data`. Reports already excluded vendored sources, so their contents do not change.
+
+### Migration
+
+- No project migration is required.
 
 ## 2026.1.269-dev - 2026-12-24
 
