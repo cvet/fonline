@@ -1517,7 +1517,7 @@ TEST_CASE("ResourcePreparationActualStaticMapPreservesPixelsOrderAndFailurePrefi
             }
             else {
                 map->StartStaticDataLoading();
-                CHECK_THROWS_MATCHES(map->ContinueStaticDataLoading(std::nullopt), DataReadingException, Catch::Matchers::Predicate<DataReadingException>([](const DataReadingException& ex) { return ex.message() == "Unexpected end of buffer"; }));
+                CHECK_THROWS_MATCHES(map->ContinueStaticDataLoading(std::nullopt), DataReadingException, Catch::Matchers::Predicate<DataReadingException>([](const DataReadingException& error) { return error.message() == "Unexpected end of buffer"; }));
             }
 
             auto first = map->GetItem(ident_t {101});
