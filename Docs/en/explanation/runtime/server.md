@@ -207,7 +207,7 @@ alive through fatal error reporting. Removing logging callbacks can flush pendin
 repeat summaries into that buffer. A failure while flushing is reported before the
 original startup or frame error terminates the process.
 
-`InitGameLogicJob()` calls `EntityManager::InitEntityIdBoundary()` as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore retains its exact stored boundary. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
+`InitGameLogicJob()` calls `EntityManager::InitEntityIdBoundary()` as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore retains its exact stored boundary. [Servers sharing one database](../persistence/index.md#servers-sharing-one-database) keep separate id ranges and global records. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
 
 [Release Operations](../../how-to/release/operations.md) turns these startup/error/shutdown states, log markers, and optional health-file output into a deployment readiness and rollback procedure. It does not make process existence or an open listener equivalent to readiness.
 

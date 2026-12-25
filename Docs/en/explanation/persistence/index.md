@@ -69,6 +69,24 @@ The exchange protects the field, not the rest of the data. Each process must sti
 
 Server scripts call `Game.DbCompareExchangeStoredString(collection, id, key, expected, desired)` with an integer or string id. The call blocks until the storage answers, so keep it out of frequent paths.
 
+### Servers sharing one database
+
+Several server processes may use one Mongo or SQLite database when each owns a separate part of it. Three settings separate them:
+
+| Setting | Meaning |
+| --- | --- |
+| `Server.GameRecordId` | Record of the `Game` collection that holds the global properties and the inner entities of `Game`. Default `1`. |
+| `Server.EntityIdFloor` | Lowest entity id of the server. Default `0`. |
+| `Server.EntityIdLimit` | Exclusive upper bound of its entity ids. `0` leaves the range open. |
+
+Give every process its own `GameRecordId` and a range that does not overlap the others. Set `Server.EntityStartId` inside the range. Startup fails with `ServerInitException` when `GameRecordId` is not positive or `EntityStartId` lies outside the range. The record id and the range must not change after the server has stored data.
+
+A server allocates ids only inside its range and throws when the range is exhausted. It loads persistent locations only inside the range, so each process restores its own world. An entity of another range that a script loads by id keeps that id and does not move the allocation.
+
+On startup a server reads the other `Game` records and takes the latest stored synchronized time. A world therefore never reads a time written by another world as the future at the moment it starts. History record ids start above `EntityIdFloor`. A snapshot restore skips both steps.
+
+The settings separate identities only. Database collections stay shared. The project decides which process writes each record, for example with the [exchange above](#exchange-between-server-processes).
+
 ## Collections and keys
 
 The database layer stores `AnyData::Document` values in named collections.

@@ -17,6 +17,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Added
 
 - `DataBase::CompareExchangeStored` and `Game.DbCompareExchangeStoredString` replace one string field directly in the storage. Several server processes sharing a Mongo or SQLite database agree on one winner. The exchange waits for all earlier writes of its process and never enters the operation log. See [persistence](../explanation/persistence/index.md#exchange-between-server-processes).
+- `Server.GameRecordId`, `Server.EntityIdFloor` and `Server.EntityIdLimit` let several server processes share one database: each keeps its own global record and entity id range and restores only its own persistent locations. At startup a server takes the latest synchronized time of all global records. See [servers sharing one database](../explanation/persistence/index.md#servers-sharing-one-database).
 
 ### Changed
 

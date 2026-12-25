@@ -442,6 +442,7 @@ private:
 
     void OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop);
+    void AlignWithOtherGameRecords();
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);
@@ -519,6 +520,7 @@ private:
     std::atomic<uint64_t> _completedServerStatsJobs {};
     std::atomic<uint64_t> _revisionCounter {};
 
+    ident_t _gameRecordId {1};
     synctime _persistedSyncTimeMark {};
     static constexpr auto SyncTimePersistLead {std::chrono::seconds {10}};
 

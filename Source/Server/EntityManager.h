@@ -146,6 +146,7 @@ private:
 
     ident_t ReserveRegistrationId(ptr<const ServerEntity> entity) FO_TSA_EXCLUDES(_registryLock);
     void ReserveEntityIdRange() FO_TSA_EXCLUDES(_registryLock);
+    [[nodiscard]] auto IsOwnEntityId(int64_t id_num) const noexcept -> bool;
     void CaptureFreshEntity(ptr<ServerEntity> entity) FO_TSA_REQUIRES(_registryLock);
     void RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id) FO_TSA_REQUIRES(_registryLock);
     void UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db) FO_TSA_REQUIRES(_registryLock);
@@ -162,6 +163,8 @@ private:
     unordered_map<ident_t, refcount_ptr<ServerEntity>> _allEntities FO_TSA_GUARDED_BY(_registryLock) {};
 
     mutex _entityIdLock {};
+    int64_t _entityIdFloor {};
+    int64_t _entityIdLimit {};
     int64_t _lastEntityId FO_TSA_GUARDED_BY(_entityIdLock) {};
     int64_t _persistedEntityId FO_TSA_GUARDED_BY(_entityIdLock) {};
 

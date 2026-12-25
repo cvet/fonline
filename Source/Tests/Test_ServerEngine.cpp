@@ -1620,6 +1620,89 @@ TEST_CASE("ServerReloadsAPersistedWorldFromDisk")
         ignore_unused(critter_id);
     }
 }
+
+TEST_CASE("ServersSharingADatabaseKeepSeparateWorlds")
+{
+    auto storage_dir {std::filesystem::temp_directory_path() / std::format("fo_engine_shared_storage_test_{}", std::chrono::steady_clock::now().time_since_epoch().count())};
+    std::filesystem::create_directories(storage_dir);
+
+    auto cleanup_storage {scope_exit([storage_dir]() noexcept {
+        safe_call([storage_dir] {
+            std::error_code ignored {};
+            std::filesystem::remove_all(storage_dir, ignored);
+        });
+    })};
+
+    string storage_option {strex("JSON {}", storage_dir.generic_string()).str()};
+    constexpr int64_t second_range_start {int64_t {1} << 40};
+
+    ident_t first_location_id {};
+    ident_t second_location_id {};
+    synctime first_time {};
+
+    for (int32_t attempt {0}; attempt < 3; attempt++) {
+        INFO(attempt);
+        bool is_second {attempt == 1};
+
+        auto settings {MakeServerTestSettings()};
+        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+
+        if (is_second) {
+            BakerTests::OverrideSetting(settings.Server.GameRecordId, int64_t {2});
+            BakerTests::OverrideSetting(settings.Server.EntityStartId, second_range_start);
+            BakerTests::OverrideSetting(settings.Server.EntityIdFloor, second_range_start);
+        }
+        else {
+            BakerTests::OverrideSetting(settings.Server.EntityIdLimit, second_range_start);
+        }
+
+        auto server {ServerEngineTests::MakeServerEngine(settings)};
+        string startup_error {ServerEngineTests::WaitForServerStart(server)};
+        INFO(startup_error);
+        REQUIRE(startup_error.empty());
+
+        auto shutdown {scope_exit([&server]() noexcept {
+            safe_call([&server] {
+                if (server->IsStarted()) {
+                    server->Shutdown();
+                }
+            });
+        })};
+
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+        if (attempt == 0) {
+            auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"))};
+            server->EntityMngr.MakePersistent(location, true, true);
+            first_location_id = location->GetId();
+            CHECK(first_location_id.underlying_value() < second_range_start);
+            first_time = server->GameTime.GetSynchronizedTime();
+        }
+        else if (attempt == 1) {
+            CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetLocation(first_location_id)));
+            CHECK(server->GameTime.GetSynchronizedTime() >= first_time);
+
+            auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"))};
+            server->EntityMngr.MakePersistent(location, true, true);
+            second_location_id = location->GetId();
+            CHECK(second_location_id.underlying_value() > second_range_start);
+        }
+        else {
+            CHECK(static_cast<bool>(server->EntityMngr.GetLocation(first_location_id)));
+            CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetLocation(second_location_id)));
+            CHECK(server->GetLastEntityId().underlying_value() < second_range_start);
+        }
+    }
+}
+
+TEST_CASE("ServerRefusesAnEntityStartOutsideItsIdRange")
+{
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.EntityIdLimit, settings.Server.EntityStartId);
+
+    CheckServerStartupFailsSafely(settings);
+}
 TEST_CASE("ServerShutdownPreservesPersistentCustomEntityTreesAcrossRestarts")
 {
     auto storage_dir {std::filesystem::temp_directory_path() / std::format("fo_custom_shutdown_{}", std::chrono::steady_clock::now().time_since_epoch().count())};

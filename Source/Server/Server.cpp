@@ -234,7 +234,7 @@ void ServerEngine::FlushExactSyncTime()
     _persistedSyncTimeMark = GameTime.GetSynchronizedTime();
     ptr<const Property> prop {GetPropertySynchronizedTime()};
     auto value {AnyData::Value {numeric_cast<int64_t>(_persistedSyncTimeMark.milliseconds())}};
-    DbStorage.Update(GameCollectionName, ident_t {1}, prop->GetName(), value);
+    DbStorage.Update(GameCollectionName, _gameRecordId, prop->GetName(), value);
 }
 
 void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body)
@@ -539,6 +539,21 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
         register_collection(Hashes.to_hashed_string(collection_name), key_type);
     }};
 
+    int64_t game_record_id {Settings->Server.GameRecordId};
+    int64_t entity_id_start {Settings->Server.EntityStartId};
+    int64_t entity_id_floor {Settings->Server.EntityIdFloor};
+    int64_t entity_id_limit {Settings->Server.EntityIdLimit};
+
+    if (game_record_id <= 0) {
+        throw ServerInitException("Server.GameRecordId must be positive", game_record_id);
+    }
+    if (entity_id_floor < 0 || entity_id_start < entity_id_floor || (entity_id_limit != 0 && entity_id_start >= entity_id_limit)) {
+        throw ServerInitException("Server.EntityStartId is outside the server entity id range", entity_id_start, entity_id_floor, entity_id_limit);
+    }
+
+    // Fixed for the process lifetime: a later settings override must not move the global state to another record
+    _gameRecordId = ident_t {game_record_id};
+
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
 
@@ -752,12 +767,12 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
     try {
         // Globals
-        auto globals_doc {DbStorage.Get(GameCollectionName, ident_t {1})};
+        auto globals_doc {DbStorage.Get(GameCollectionName, _gameRecordId)};
 
         if (globals_doc.Empty()) {
             AnyData::Document doc {};
             doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string("Globals"));
-            DbStorage.Insert(GameCollectionName, ident_t {1}, doc);
+            DbStorage.Insert(GameCollectionName, _gameRecordId, doc);
             SetSynchronizedTime(synctime(std::chrono::milliseconds {1}));
         }
         else {
@@ -765,7 +780,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             (void)PropertiesSerializer::MigrateDocument(GetProperties()->GetRegistrar(), globals_doc, &updates);
 
             for (const auto& [key, value] : updates) {
-                DbStorage.Update(GameCollectionName, ident_t {1}, key, value);
+                DbStorage.Update(GameCollectionName, _gameRecordId, key, value);
             }
 
             if (!PropertiesSerializer::LoadFromDocument(GetPropertiesForEdit(), globals_doc, Hashes, *this)) {
@@ -783,6 +798,11 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             if (GetLastEntityId() != _restoreSnapshot->State.LastEntityId) {
                 throw ServerInitException("Snapshot entity id boundary does not match its database payload", GetLastEntityId(), _restoreSnapshot->State.LastEntityId);
             }
+        }
+
+        // A restored snapshot keeps the exact clock and counters of the database it replaced
+        if (!_restoreSnapshot) {
+            AlignWithOtherGameRecords();
         }
 
         // Before any script can create an entity: a generated world, like a restored one, must never hand out
@@ -5283,7 +5303,7 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
         }
     }
     else {
-        entry_id = ident_t {1};
+        entry_id = _gameRecordId;
     }
 
     auto value {PropertiesSerializer::SavePropertyToValue(entity->GetProperties(), prop, Hashes, *this)};
@@ -5318,6 +5338,37 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
     }
 }
 
+// Servers sharing a database keep one clock and separate history ids, so neither reads the other's stored times as future
+void ServerEngine::AlignWithOtherGameRecords()
+{
+    ptr<const Property> time_prop {GetPropertySynchronizedTime()};
+    string time_key {time_prop->GetName()};
+    synctime latest_time {GetSynchronizedTime()};
+
+    for (ident_t record_id : DbStorage.GetAllIntIds(GameCollectionName)) {
+        if (record_id == _gameRecordId) {
+            continue;
+        }
+
+        auto record_doc {DbStorage.Get(GameCollectionName, record_id)};
+
+        if (record_doc.Contains(time_key)) {
+            synctime record_time {std::chrono::milliseconds {record_doc[time_key].AsInt64()}};
+            latest_time = std::max(latest_time, record_time);
+        }
+    }
+
+    if (latest_time != GetSynchronizedTime()) {
+        SetSynchronizedTime(latest_time);
+    }
+
+    int64_t entity_id_floor {Settings->Server.EntityIdFloor};
+
+    if (GetHistoryRecordsId().underlying_value() < entity_id_floor) {
+        SetHistoryRecordsId(ident_t {entity_id_floor});
+    }
+}
+
 void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop)
 {
     // Throttles DB writes by persisting `live + lead`, so the stored value carries headroom and the next write
@@ -5328,7 +5379,7 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
     if (!GameTime.IsTimeSynchronized()) {
         // Init / external pin path: persist the exact property value
         auto value {PropertiesSerializer::SavePropertyToValue(entity->GetProperties(), prop, Hashes, *this)};
-        DbStorage.Update(entity->GetTypeName(), ident_t {1}, prop->GetName(), value);
+        DbStorage.Update(entity->GetTypeName(), _gameRecordId, prop->GetName(), value);
         return;
     }
 
@@ -5340,7 +5391,7 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
 
     _persistedSyncTimeMark = time + SyncTimePersistLead;
     auto ahead_value {AnyData::Value {numeric_cast<int64_t>(_persistedSyncTimeMark.milliseconds())}};
-    DbStorage.Update(entity->GetTypeName(), ident_t {1}, prop->GetName(), ahead_value);
+    DbStorage.Update(entity->GetTypeName(), _gameRecordId, prop->GetName(), ahead_value);
 }
 
 void ServerEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)

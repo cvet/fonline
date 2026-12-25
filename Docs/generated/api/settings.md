@@ -1064,6 +1064,12 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-server-dbstorage-5aad9842dd"></a>
 - [`symbol-setting-server-server-dbstorage-5aad9842dd`](../../en/reference/script-api/settings.md#symbol-setting-server-server-dbstorage-5aad9842dd)
 
+<a id="symbol-setting-server-server-entityidfloor-3425226bc5"></a>
+- [`symbol-setting-server-server-entityidfloor-3425226bc5`](../../en/reference/script-api/settings.md#symbol-setting-server-server-entityidfloor-3425226bc5)
+
+<a id="symbol-setting-server-server-entityidlimit-2379f19181"></a>
+- [`symbol-setting-server-server-entityidlimit-2379f19181`](../../en/reference/script-api/settings.md#symbol-setting-server-server-entityidlimit-2379f19181)
+
 <a id="symbol-setting-server-server-entityidreservebatch-edb3b4f598"></a>
 - [`symbol-setting-server-server-entityidreservebatch-edb3b4f598`](../../en/reference/script-api/settings.md#symbol-setting-server-server-entityidreservebatch-edb3b4f598)
 
@@ -1072,6 +1078,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-server-frametimeperiodns-4e98bfca0f"></a>
 - [`symbol-setting-server-server-frametimeperiodns-4e98bfca0f`](../../en/reference/script-api/settings.md#symbol-setting-server-server-frametimeperiodns-4e98bfca0f)
+
+<a id="symbol-setting-server-server-gamerecordid-f51e0865a2"></a>
+- [`symbol-setting-server-server-gamerecordid-f51e0865a2`](../../en/reference/script-api/settings.md#symbol-setting-server-server-gamerecordid-f51e0865a2)
 
 <a id="symbol-setting-server-server-healthfileperiodms-92825ab823"></a>
 - [`symbol-setting-server-server-healthfileperiodms-92825ab823`](../../en/reference/script-api/settings.md#symbol-setting-server-server-healthfileperiodms-92825ab823)

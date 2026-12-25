@@ -303,6 +303,8 @@ void EntityManager::InitEntityIdBoundary()
 {
     int64_t last {_engine->GetLastEntityId().underlying_value()};
     int64_t start {_engine->Settings->Server.EntityStartId};
+    int64_t floor {_engine->Settings->Server.EntityIdFloor};
+    int64_t limit {_engine->Settings->Server.EntityIdLimit};
 
     scoped_lock lock {_registryLock};
 
@@ -312,8 +314,14 @@ void EntityManager::InitEntityIdBoundary()
 
     // A snapshot carries the exact boundary its world stopped at and validates it against the payload
     // before this runs, so raising it to the configured floor would break the continuity it promises
-    _lastEntityId = _engine->IsRestoredFromSnapshot() ? last : std::max(last, start);
-    _persistedEntityId = _lastEntityId;
+    int64_t boundary {_engine->IsRestoredFromSnapshot() ? last : std::max(last, start)};
+
+    FO_VERIFY_AND_THROW(limit == 0 || boundary < limit, "Stored entity id boundary is above the server entity id limit", boundary, limit);
+
+    _entityIdFloor = floor;
+    _entityIdLimit = limit;
+    _lastEntityId = boundary;
+    _persistedEntityId = boundary;
 }
 
 // Runs single-threaded during init and calls back into the engine, which re-locks the registry
@@ -337,6 +345,11 @@ void EntityManager::LoadEntities() FO_TSA_NO_ANALYSIS
     auto loc_ids {_engine->DbStorage.GetAllIntIds(_locationCollectionName)};
 
     for (auto loc_id : loc_ids) {
+        // Locations of another server sharing this database are its world, not ours
+        if (!IsOwnEntityId(loc_id.underlying_value())) {
+            continue;
+        }
+
         LoadLocation(loc_id, is_error);
     }
 
@@ -1642,7 +1655,13 @@ void EntityManager::ReserveEntityIdRange()
             return;
         }
 
+        FO_VERIFY_AND_THROW(_entityIdLimit == 0 || _lastEntityId < _entityIdLimit - 1, "Server entity id range is exhausted", _lastEntityId, _entityIdLimit);
+
         boundary = _lastEntityId + batch;
+
+        if (_entityIdLimit != 0) {
+            boundary = std::min(boundary, _entityIdLimit - 1);
+        }
     }
 
     // The boundary is stored before any id of its range is handed out
@@ -1651,6 +1670,11 @@ void EntityManager::ReserveEntityIdRange()
     scoped_lock lock {_entityIdLock};
 
     _persistedEntityId = boundary;
+}
+
+auto EntityManager::IsOwnEntityId(int64_t id_num) const noexcept -> bool
+{
+    return id_num >= _entityIdFloor && (_entityIdLimit == 0 || id_num < _entityIdLimit);
 }
 
 void EntityManager::CaptureFreshEntity(ptr<ServerEntity> entity)
@@ -1676,7 +1700,10 @@ void EntityManager::RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id)
 
         scoped_lock id_lock {_entityIdLock};
 
-        _lastEntityId = std::max(_lastEntityId, id_num);
+        // An entity of another server's range must not move this server's allocation into it
+        if (IsOwnEntityId(id_num)) {
+            _lastEntityId = std::max(_lastEntityId, id_num);
+        }
     }
 
     const auto [it, inserted] {_allEntities.emplace(entity->GetId(), entity.hold_ref())};

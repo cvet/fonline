@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"097dd0d516cd0cd4598502b8b59f0ac5b5475b592d4e2457bbd63f7a553a35d8"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e968035782cc9f25d4e49ad2dbe8ac9162cf3ae4ee2cf605b0f81e5bd6db8316"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -17,6 +17,7 @@ permalink: /Docs/ru/reference/changelog.html
 ### Добавлено
 
 - `DataBase::CompareExchangeStored` и `Game.DbCompareExchangeStoredString` заменяют одно строковое поле прямо в хранилище. Несколько серверных процессов с общей базой Mongo или SQLite получают одного победителя. Обмен ждёт записи всех предыдущих изменений своего процесса и не попадает в журнал операций. См. [хранение данных](../explanation/persistence/index.md#обмен-между-серверными-процессами).
+- `Server.GameRecordId`, `Server.EntityIdFloor` и `Server.EntityIdLimit` позволяют нескольким серверным процессам работать с одной базой: у каждого своя глобальная запись и свой диапазон id сущностей, и он восстанавливает только свои постоянные локации. При запуске сервер берёт самое позднее синхронизированное время всех глобальных записей. См. [серверы с общей базой](../explanation/persistence/index.md#серверы-с-общей-базой).
 
 ### Изменено
 

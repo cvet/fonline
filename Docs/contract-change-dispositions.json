@@ -22596,6 +22596,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added, Removed and Migration.",
       "compatibility": "Strict inventory consumers need the new digest and matching binaries. The additions do not change existing callers, wire frames, persisted data or the compatibility marker.",
       "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1070804ab6506e46",
+      "baseline_contract_sha256": "089d88dea89268b5f303cce36bd68bde44ec6fca03f49b7b004aeeb5b7f4eb65",
+      "current_contract_sha256": "670aa627eb1b5dfa3537c714a45257a43283976520020056058b004b69b34f62",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2665 to 2668 symbols. Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit let server processes share one database with separate global records and entity id ranges.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. A single server needs no configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, section Added.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep the current record, entity ids and persisted data. Wire frames and the compatibility marker 0 0 99 are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.495819941e46e17f",
+      "baseline_contract_sha256": "4db7f44070e19d442246433a9fca6991a8fbdf845660274e09a08ce0a439a09f",
+      "current_contract_sha256": "670aa627eb1b5dfa3537c714a45257a43283976520020056058b004b69b34f62",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2662 to 2668 symbols. Game.OnPlayerBeforeReconnect and Game.DbCompareExchangeStoredString arrive together with Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit for server processes sharing one database.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. A single server needs no configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, section Added.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep the current record, entity ids and persisted data. Wire frames and the compatibility marker 0 0 99 are unchanged.",
+      "owner": "server-runtime"
     }
   ]
 }

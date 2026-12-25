@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2665,
-      "inventory_sha256": "fdd408417b67d56fe24d9d75a5200eccdc9708a52d80878cc67a8584beebd842",
+      "symbol_count": 2668,
+      "inventory_sha256": "584da9d8d29bc1bf1d7d64ed5ef71b53bb1189c325bba3a6c324c43b6d51553f",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,7 +68,7 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2665,
+    "symbol_count": 2668,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 60,
@@ -80,22 +80,22 @@
       "ref-field": 43,
       "ref-method": 30,
       "ref-type": 7,
-      "setting": 338,
+      "setting": 341,
       "value-field": 69,
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2664,
+      "experimental": 2667,
       "internal": 1
     },
     "explicit_contract_declaration_count": 18,
-    "explicit_contract_symbol_count": 2665,
+    "explicit_contract_symbol_count": 2668,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2664,
+      "experimental": 2667,
       "internal": 1
     },
-    "described_symbol_count": 2665,
+    "described_symbol_count": 2668,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -116959,6 +116959,86 @@
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
+      "id": "setting.server.Server.EntityIdFloor",
+      "family_id": "setting.server.Server.EntityIdFloor",
+      "kind": "setting",
+      "name": "Server.EntityIdFloor",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "int64 Server.EntityIdFloor = 0",
+      "description": "Lowest entity id this server owns: locations below it belong to another server of the shared database and are not loaded",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 426
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "int64",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "0"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.server.Server.EntityIdLimit",
+      "family_id": "setting.server.Server.EntityIdLimit",
+      "kind": "setting",
+      "name": "Server.EntityIdLimit",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "int64 Server.EntityIdLimit = 0",
+      "description": "Exclusive upper bound of the entity ids this server allocates and loads locations from; 0 leaves the range open",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 426
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "int64",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "0"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
       "id": "setting.server.Server.EntityIdReserveBatch",
       "family_id": "setting.server.Server.EntityIdReserveBatch",
       "kind": "setting",
@@ -117074,6 +117154,46 @@
       "mutability": "read-only",
       "default_values": [
         "900"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.server.Server.GameRecordId",
+      "family_id": "setting.server.Server.GameRecordId",
+      "kind": "setting",
+      "name": "Server.GameRecordId",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "int64 Server.GameRecordId = 1",
+      "description": "Record of the Game collection that holds this server's global state; servers sharing a database need distinct records",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 426
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "int64",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "1"
       ],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"

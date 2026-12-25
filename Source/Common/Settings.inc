@@ -440,6 +440,9 @@ SETTING(bool, Server, WriteHealthFile, false); // If true, health file is writte
 SETTING(string, Server, ProtoMapGridType, "Dynamic"); // Shared prototype field storage: Static, Chunked or Dynamic
 SETTING(string, Server, MapInstanceGridType, "Dynamic"); // Runtime map field storage: Static, Chunked or Dynamic
 SETTING(int64_t, Server, EntityStartId, 10000000001); // Entity start ID
+SETTING(int64_t, Server, EntityIdFloor, 0); // Lowest entity id this server owns: locations below it belong to another server of the shared database and are not loaded
+SETTING(int64_t, Server, EntityIdLimit, 0); // Exclusive upper bound of the entity ids this server allocates and loads locations from; 0 leaves the range open
+SETTING(int64_t, Server, GameRecordId, 1); // Record of the Game collection that holds this server's global state; servers sharing a database need distinct records
 SETTING(int64_t, Server, EntityIdReserveBatch, 1000); // Entity IDs reserved per persisted-counter bump, so a new entity does not force a DB write of the last-id marker every time
 SETTING(int32_t, Server, SyncPeriodMs, 10); // Sync-point job period in milliseconds (100 FPS by default)
 SETTING(int32_t, Server, FrameTimePeriodNs, 900); // Frame-time update job period in nanoseconds

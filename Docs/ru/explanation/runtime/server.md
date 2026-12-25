@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"fa285d985e1d1d31d50d8113e83ec22ad3dc6b47f896fdc3dd8f8311846e75ec"} -->
+<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"631ed884f43c16259706b37c13ddbee5a33137a9dc3a75dbcd4a853adddbdfc6"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться вне карты в своей внекартовой группе. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
@@ -208,7 +208,7 @@ Handler удалённого вызова, бросивший исключени
 поступить сводка повторённых сообщений. Ошибка при её записи выводится перед
 исходной ошибкой запуска или кадра, по которой процесс завершается.
 
-`InitGameLogicJob()` вызывает `EntityManager::InitEntityIdBoundary()` сразу после загрузки globals document, до `OnInit` и до генерации либо восстановления мира. В generated world следующий id выбирается выше `max(stored LastEntityId, Server.EntityStartId)`; явный snapshot restore сохраняет точную stored boundary. `Server.EntityStartId` должен быть выше каждого map-authored id, потому что static и runtime items используют один client item index, а collision id заменит авторскую декорацию.
+`InitGameLogicJob()` вызывает `EntityManager::InitEntityIdBoundary()` сразу после загрузки globals document, до `OnInit` и до генерации либо восстановления мира. В generated world следующий id выбирается выше `max(stored LastEntityId, Server.EntityStartId)`; явный snapshot restore сохраняет точную stored boundary. [Серверы с общей базой](../persistence/index.md#серверы-с-общей-базой) имеют раздельные диапазоны id и глобальные записи. `Server.EntityStartId` должен быть выше каждого map-authored id, потому что static и runtime items используют один client item index, а collision id заменит авторскую декорацию.
 
 [Release Operations](../../how-to/release/operations.md) превращает эти состояния запуска, ошибки и остановки, маркеры журналов и необязательный файл состояния в процедуру проверки готовности развёртывания и отката. Само существование процесса или открытого слушателя не считается готовностью.
 

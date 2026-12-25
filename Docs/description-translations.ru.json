@@ -11250,9 +11250,21 @@
           "source_sha256": "3d958f0ce097b31e3ca850bab3a4a636bdb7fe5af270a438b009c9ade7fff843",
           "translation": "Число ID сущностей, резервируемых при каждом увеличении сохраняемого счетчика, чтобы создание каждой сущности не требовало записи маркера последнего ID в базу данных"
         },
+        "/symbols/@id=setting.server.Server.EntityIdFloor/description": {
+          "source_sha256": "d5ac85a6dd7c64c554f3c2ddfa7a1cdec68318e7ff60fcaa7f185f7b710dbbd5",
+          "translation": "Наименьший id сущности этого сервера: локации ниже него принадлежат другому серверу общей базы и не загружаются"
+        },
+        "/symbols/@id=setting.server.Server.EntityIdLimit/description": {
+          "source_sha256": "277b0b56bf3bda684136f65c5a65909d2cb294ea0884ba6a0c45951d2c117e81",
+          "translation": "Верхняя граница id сущностей, которые сервер выдаёт и из которых загружает локации, не включая саму границу; 0 оставляет диапазон открытым"
+        },
         "/symbols/@id=setting.server.Server.EntityStartId/description": {
           "source_sha256": "50b79c4e96d6befe77bb00c5fa1c0cc86a114eb5e44fd428ca6192e2ec2de5e1",
           "translation": "Начальный ID сущности"
+        },
+        "/symbols/@id=setting.server.Server.GameRecordId/description": {
+          "source_sha256": "9d2bef74203d95c5dc6d0fcf941f85b0abe05723a8bea5a643e395326bd41638",
+          "translation": "Запись коллекции Game с глобальным состоянием этого сервера; серверам с общей базой нужны разные записи"
         },
         "/symbols/@id=setting.server.Server.FrameTimePeriodNs/description": {
           "source_sha256": "b3d1da8b9372e257bf3cc19c78490f7c140463f4e9bd1149e6ca043efae2abb4",
