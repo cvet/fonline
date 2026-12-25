@@ -22488,6 +22488,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.261-dev, Changed.",
       "compatibility": "No signature, compatibility hash, script, save, network or package format changes; strict native-extension model consumers adopt the regenerated call sites.",
       "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.0ab5ce8b84b7f180",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "b468800748d819b303830840ad67b62112fa387758a8f07e5709cf2868478b9f",
+      "classification": "breaking",
+      "rationale": "The native inventory gains the additive Render.NativeSceneResolution setting and the client methods Game.GetWindowSize, Game.GetDisplayContentScale and a second Game.SetResolution overload, so SymbolCount and InventorySha256 move.",
+      "migration": "Initialize Render.NativeSceneResolution in the main profile. Use False to keep drawing the scene at the logical resolution. See Docs/en/explanation/rendering/index.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.264-dev, Added and Migration.",
+      "compatibility": "The native-codegen inventory and generated metadata change. Regenerate project bindings and rebuild the client, server and tools together. No save, network or resource format changes.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.fd24590a3b62ab53",
+      "baseline_contract_sha256": "0fa303da45f531fd09f9369adc19cb9a0ed20f33c735878dbbc11b89e8a3dbdc",
+      "current_contract_sha256": "b468800748d819b303830840ad67b62112fa387758a8f07e5709cf2868478b9f",
+      "classification": "breaking",
+      "rationale": "Game.SetResolution gained an overload with separate logical screen and window sizes, so the identifier of the original method now carries a signature suffix. The method itself, its parameters and its result are unchanged.",
+      "migration": "Not required for scripts: existing SetResolution(width, height) calls compile and behave as before. Consumers of the API model that store the unsuffixed identifier read the suffixed one.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.264-dev, Added.",
+      "compatibility": "No script, save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "rendering"
+    },
+    {
+      "domain": "font-format",
+      "change_id": "font-format-change.modified.ec11f8024436570b",
+      "baseline_contract_sha256": "1a07938a320220e5dd1782d8ab7c2ba33cf4707fb1ce57e6d61fcd064cc1cea4",
+      "current_contract_sha256": "d2d2b44ab9dafc54575da3f646c05ab13c9f79ebe5d9d06d97c798b9f7e942c6",
+      "classification": "breaking",
+      "rationale": "A font now keeps an additional glyph sheet for a target that has more pixels than logical units, and a full sheet falls back to the layout glyphs there instead of failing. The rule for layout glyphs keeps its meaning and names this exception.",
+      "migration": "Not required for authored fonts. A font with embedded bitmap strikes can add outlines that repeat the drawing, see Docs/en/how-to/content/font-format.md, so enlarged text keeps its design.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.264-dev, Added and Changed.",
+      "compatibility": "Font files, bindings and text layout are unchanged. The extra sheets exist only in the running client while Render.NativeSceneResolution is on and the window is larger than the logical screen.",
+      "owner": "client-rendering"
     }
   ]
 }

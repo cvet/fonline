@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"63f7cd035e785bc1278a5e61c5b411ac213859641d91f021a5ee5c7b5daaea93"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"abb9dffd7ea11e0cf5afa31f1ce30259aee292d2e3ec1f68cb5721fe483456ae"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -352,7 +352,7 @@ uniform buffer-ами. Переназначенный модуль сохран�
 | Блок | Форма GLSL | Producer/значение |
 |---|---|---|
 | `ProjBuf` | `mat4 ProjMatrix` | текущая 2D- или 3D-проекция |
-| `MainTexBuf` | `vec4 MainTexSize` | ширина, высота, обратная ширина/высота |
+| `MainTexBuf` | `vec4 MainTexSize` | ширина, высота, обратная ширина/высота в пикселях текстуры: при включённом `Render.NativeSceneResolution` у текстуры сцены и offscreen target их больше, чем логических единиц |
 | `EggBuf` | `vec4 EggData[3]` | две egg mask и параметр перехода |
 | `SpriteBorderBuf` | `vec4 SpriteBorder` | UV-прямоугольник спрайта в атласе |
 | `ParticleSamplingBuf` | `vec4 ParticleSampling` | параметры выборки частиц, ограничения атласа, искажения и ориентации фона для отдельной отрисовки |

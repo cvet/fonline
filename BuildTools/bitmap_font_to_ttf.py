@@ -13,10 +13,18 @@ The engine renders text only from TrueType faces. This tool keeps a pixel-art fo
   the traced silhouettes, used by renderers without colour support.
 - A no-op `prep` program stops FreeType from auto-hinting the face, which distorts outlines traced from a pixel design.
 
+A single-colour font can be drawn by hand for several sizes and carry hand-made outlines:
+
+- `--strike SOURCE`, repeatable, adds a bitmap font drawn for another size as one more strike. Its line step names the
+  size; it may cover only some of the glyphs of the main source, and FreeType draws the others from their outlines.
+- `--outlines FACE` takes the outlines from another TrueType or OpenType face, scaled to this one, instead of tracing
+  them. Glyphs the face does not have are still traced.
+
 The output is byte-identical between runs. Requires fontTools, Pillow, numpy and potracer.
 
 Usage:
-    python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular] [--check]
+    python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular]
+        [--strike OTHER_SIZE.fofnt ...] [--outlines FACE.ttf] [--check]
 
 `--check` converts in memory and fails when OUTPUT is missing or differs, instead of writing it.
 
@@ -37,10 +45,11 @@ import potrace
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
-from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
+from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
-from fontTools.ttLib import newTable
+from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables.E_B_D_T_ import ebdt_bitmap_format_1
 from fontTools.ttLib.tables.E_B_L_C_ import SbitLineMetrics, SmallGlyphMetrics, Strike, eblc_index_sub_table_1
 from fontTools.ttLib.tables.ttProgram import Program
@@ -149,6 +158,22 @@ def read_bitmap_font(path):
     return read_bmfont(path) if path.suffix.lower() == ".fnt" else read_fofnt(path)
 
 
+def read_outlines(path):
+    """The outlines of a face by codepoint, as pen recordings in its own units, and its units per em."""
+    face = TTFont(path)
+    glyph_set = face.getGlyphSet()
+    outlines = {}
+
+    for codepoint, name in face.getBestCmap().items():
+        recording = DecomposingRecordingPen(glyph_set)
+        glyph_set[name].draw(recording)
+
+        if recording.value:
+            outlines[codepoint] = recording
+
+    return outlines, face["head"].unitsPerEm
+
+
 def ink_colors(font):
     colors = set()
 
@@ -157,6 +182,19 @@ def ink_colors(font):
             colors.update((r, g, b) for r, g, b, a in glyph.pixels.getdata() if a != 0)
 
     return colors
+
+
+def has_color(font):
+    return not font.grey and not ink_colors(font) <= {NEUTRAL_GREY}
+
+
+def native_size(font):
+    native = font.line_height + font.line_gap
+
+    if native <= 0 or native > 255:
+        raise ValueError(f"native size {native} px is out of the 1..255 range a bitmap strike can carry")
+
+    return native
 
 
 def baseline_rows(font):
@@ -325,17 +363,57 @@ def strike_bitmap(glyph, ascent, font):
     return bitmap
 
 
-def build_ttf(font, family, style):
-    native = font.line_height + font.line_gap
+def drawn_sizes(font, strikes):
+    """Every hand-drawn size of a single-colour font, smallest first."""
+    sizes = {native_size(font): font}
 
-    if native <= 0 or native > 255:
-        raise ValueError(f"native size {native} px is out of the 1..255 range a bitmap strike can carry")
+    for extra in strikes:
+        size = native_size(extra)
+        unknown = sorted(set(extra.glyphs) - set(font.glyphs) - SKIPPED_CODEPOINTS)
 
+        if has_color(font) or has_color(extra):
+            raise ValueError(f"the {size} px strike needs a single-colour font: a colour font carries no strikes")
+        if size in sizes:
+            raise ValueError(f"two sources draw the {size} px size")
+        if unknown:
+            raise ValueError(f"the {size} px strike draws glyphs the main source does not have: "
+                             + ", ".join(f"U+{codepoint:04X}" for codepoint in unknown))
+
+        sizes[size] = extra
+
+    return dict(sorted(sizes.items()))
+
+
+def build_strike(font, size, cmap, ttf):
+    """One drawn size: its bitmaps by glyph name and the location record that lists them."""
+    ascent = baseline_rows(font)
+    names = {cmap[codepoint]: codepoint for codepoint in sorted(font.glyphs) if codepoint in cmap}
+    bitmaps = {name: strike_bitmap(font.glyphs[codepoint], ascent, ttf) for name, codepoint in names.items()}
+
+    strike = Strike()
+    table = strike.bitmapSizeTable
+    table.hori = line_metrics(ascent, font.line_height - ascent)
+    table.vert = line_metrics(ascent, font.line_height - ascent)
+    table.colorRef, table.ppemX, table.ppemY, table.bitDepth, table.flags = 0, size, size, 8, 1
+    glyph_ids = [ttf.getGlyphID(name) for name in names]
+    table.startGlyphIndex, table.endGlyphIndex = glyph_ids[0], glyph_ids[-1]
+
+    index_table = eblc_index_sub_table_1(None, ttf)
+    index_table.indexFormat, index_table.imageFormat = 1, 1
+    index_table.names = list(names)
+    strike.indexSubTables = [index_table]
+    return bitmaps, strike
+
+
+def build_ttf(font, family, style, strikes=(), outlines=None):
+    native = native_size(font)
     ascent = baseline_rows(font)
     descent = font.line_height - ascent
     units_per_em = native * PIXEL
-    colors = ink_colors(font)
-    is_color = not font.grey and not colors <= {NEUTRAL_GREY}
+    is_color = has_color(font)
+    sizes = drawn_sizes(font, strikes)
+    drawn_outlines, outline_units = outlines or ({}, units_per_em)
+    outline_scale = units_per_em / outline_units
 
     glyph_order = [".notdef"]
     glyphs = {}
@@ -344,7 +422,6 @@ def build_ttf(font, family, style):
     draw_rectangles([(PIXEL // 2, 0, advances[".notdef"] - PIXEL // 2, ascent * PIXEL)], notdef)
     glyphs[".notdef"] = notdef.glyph()
     cmap = {}
-    sources = {}
     layers = {}
 
     for codepoint in sorted(font.glyphs):
@@ -356,13 +433,17 @@ def build_ttf(font, family, style):
         pen = TTGlyphPen(None)
 
         if glyph.pixels is not None:
-            draw_contours(trace_contours(glyph, ascent), Cu2QuPen(pen, max_err=CURVE_MAX_ERROR))
+            curve_pen = Cu2QuPen(pen, max_err=CURVE_MAX_ERROR)
+
+            if codepoint in drawn_outlines:
+                drawn_outlines[codepoint].replay(TransformPen(curve_pen, (outline_scale, 0, 0, outline_scale, 0, 0)))
+            else:
+                draw_contours(trace_contours(glyph, ascent), curve_pen)
 
         glyph_order.append(name)
         glyphs[name] = pen.glyph()
         advances[name] = glyph.advance * PIXEL
         cmap[codepoint] = name
-        sources[name] = glyph
 
         if is_color and glyph.pixels is not None:
             layers[name] = color_layers(glyph, ascent)
@@ -424,21 +505,16 @@ def build_ttf(font, family, style):
     else:
         ebdt = newTable("EBDT")
         ebdt.version = 2.0
-        strike_glyphs = glyph_order[1:]
-        ebdt.strikeData = [{name: strike_bitmap(sources[name], ascent, builder.font) for name in strike_glyphs}]
+        ebdt.strikeData = []
         eblc = newTable("EBLC")
         eblc.version = 2.0
-        strike = Strike()
-        size = strike.bitmapSizeTable
-        size.hori = line_metrics(ascent, descent)
-        size.vert = line_metrics(ascent, descent)
-        size.colorRef, size.ppemX, size.ppemY, size.bitDepth, size.flags = 0, native, native, 8, 1
-        size.startGlyphIndex, size.endGlyphIndex = 1, len(glyph_order) - 1
-        index_table = eblc_index_sub_table_1(None, builder.font)
-        index_table.indexFormat, index_table.imageFormat = 1, 1
-        index_table.names = strike_glyphs
-        strike.indexSubTables = [index_table]
-        eblc.strikes = [strike]
+        eblc.strikes = []
+
+        for size, source in sizes.items():
+            bitmaps, strike = build_strike(source, size, cmap, builder.font)
+            ebdt.strikeData.append(bitmaps)
+            eblc.strikes.append(strike)
+
         builder.font["EBDT"] = ebdt
         builder.font["EBLC"] = eblc
 
@@ -449,13 +525,15 @@ def build_ttf(font, family, style):
     buffer = io.BytesIO()
     builder.font.save(buffer)
     summary = {"native": native, "ascent": ascent, "descent": descent, "lineGap": font.line_gap,
-               "glyphs": len(cmap), "colors": len(palette)}
+               "glyphs": len(cmap), "colors": len(palette), "sizes": list(sizes)}
     return buffer.getvalue(), summary
 
 
-def convert(source, output, family, style, check):
-    data, summary = build_ttf(read_bitmap_font(source), family, style)
-    kind = f"{summary['colors']} colours" if summary["colors"] else "8-bit strike"
+def convert(source, output, family, style, check, strikes=(), outlines=None):
+    data, summary = build_ttf(read_bitmap_font(source), family, style, [read_bitmap_font(strike) for strike in strikes],
+                              read_outlines(outlines) if outlines is not None else None)
+    kind = (f"{summary['colors']} colours" if summary["colors"]
+            else "8-bit strikes at " + ", ".join(map(str, summary["sizes"])) + " px")
     description = (f"{output}: {summary['glyphs']} glyphs, native {summary['native']} px "
                    f"(ascent {summary['ascent']}, descent {summary['descent']}, gap {summary['lineGap']}), {kind}")
 
@@ -479,10 +557,15 @@ def main(argv=None):
     parser.add_argument("output", type=Path, help="TrueType face to write")
     parser.add_argument("--family", required=True, help="font family name written into the face")
     parser.add_argument("--style", default="Regular")
+    parser.add_argument("--strike", type=Path, action="append", default=[], metavar="SOURCE",
+                        help="single-colour bitmap font that draws the same glyphs for another size; repeatable")
+    parser.add_argument("--outlines", type=Path, metavar="FACE",
+                        help="TrueType or OpenType face whose outlines replace the traced ones")
     parser.add_argument("--check", action="store_true", help="fail when OUTPUT differs from a fresh conversion")
     arguments = parser.parse_args(argv)
 
-    return 0 if convert(arguments.source, arguments.output, arguments.family, arguments.style, arguments.check) else 1
+    return 0 if convert(arguments.source, arguments.output, arguments.family, arguments.style, arguments.check,
+                        arguments.strike, arguments.outlines) else 1
 
 
 if __name__ == "__main__":

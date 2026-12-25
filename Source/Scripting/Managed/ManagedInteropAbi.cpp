@@ -481,7 +481,8 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
     for (const auto& [setting_name, setting_type] : meta.GetGameSettings()) {
         ManagedAbiSettingEntry entry {};
         entry.Name = setting_name;
-        entry.Kind = ManagedAbiKindFromBaseType(*setting_type);
+        // The typed bridge copies a value of the managed enum's own width, which its underlying type describes
+        entry.Kind = ManagedAbiKindFromBaseType(setting_type->EnumUnderlyingType ? *setting_type->EnumUnderlyingType : *setting_type);
         entry.UsesTypedBridge = entry.Kind != ManagedAbiValueKind::Unsupported;
         settings.emplace(setting_name, std::move(entry));
     }

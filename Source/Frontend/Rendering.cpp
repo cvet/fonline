@@ -23,7 +23,8 @@ RenderTexture::RenderTexture(isize32 size, bool linear_filtered, bool with_depth
     Size {size},
     SizeData {numeric_cast<float32_t>(size.width), numeric_cast<float32_t>(size.height), 1.0f / numeric_cast<float32_t>(size.width), 1.0f / numeric_cast<float32_t>(size.height)},
     LinearFiltered {linear_filtered},
-    WithDepth {with_depth}
+    WithDepth {with_depth},
+    LogicalSize {size}
 {
     FO_VERIFY_AND_THROW(Size.width > 0, "Size width must be positive", Size.width);
     FO_VERIFY_AND_THROW(Size.height > 0, "Size height must be positive", Size.height);

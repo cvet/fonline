@@ -2016,6 +2016,271 @@ TEST_CASE("SpriteManagerTextureCopiesSubmitOneQuadPerCopy")
     }
 }
 
+TEST_CASE("SpriteManagerSceneFollowsTheWindowPixels")
+{
+    auto settings {MakeClientTestSettings()};
+    bool native_resolution {GENERATE(false, true)};
+    BakerTests::OverrideSetting(settings.Render.NativeSceneResolution, native_resolution);
+
+    // The window belongs to the process, so later tests get it back as it was
+    ptr<IAppWindow> window {&GetApp()->MainWindow};
+    isize32 saved_screen_size {window->GetScreenSize()};
+    isize32 saved_window_size {window->GetSize()};
+    ipos32 saved_window_pos {window->GetPosition()};
+    auto restore_window {scope_exit([=]() mutable noexcept {
+        safe_call([&] {
+            window->SetScreenSize(saved_screen_size);
+            window->SetSize(saved_window_size);
+            window->SetPosition(saved_window_pos);
+            window->SetScreenScale({1.0f, 1.0f});
+        });
+    })};
+
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto& sprites {client->SprMngr};
+
+    auto draw_scene {[&sprites] {
+        sprites.BeginScene();
+        sprites.EndScene();
+    }};
+
+    // Every case gives the scene the pixels its aspect-fitted window rectangle has, and never fewer than logical ones
+    struct SceneCase
+    {
+        isize32 Screen {};
+        isize32 Window {};
+        isize32 ScenePixels {};
+    };
+
+    for (const SceneCase& scene_case : {
+             SceneCase {.Screen = {320, 200}, .Window = {320, 200}, .ScenePixels = {320, 200}},
+             SceneCase {.Screen = {320, 200}, .Window = {640, 400}, .ScenePixels = {640, 400}},
+             SceneCase {.Screen = {320, 200}, .Window = {800, 400}, .ScenePixels = {640, 400}},
+             SceneCase {.Screen = {320, 200}, .Window = {480, 600}, .ScenePixels = {480, 300}},
+             SceneCase {.Screen = {640, 400}, .Window = {320, 200}, .ScenePixels = {640, 400}},
+         }) {
+        INFO("screen " << scene_case.Screen.width << "x" << scene_case.Screen.height << ", window " << scene_case.Window.width << "x" << scene_case.Window.height);
+
+        sprites.SetResolution(scene_case.Screen, scene_case.Window);
+        draw_scene();
+
+        auto scene {sprites.GetMainRenderTarget()};
+        REQUIRE(scene);
+        CHECK(sprites.GetScreenSize() == scene_case.Screen);
+        CHECK(sprites.GetWindowSize() == scene_case.Window);
+        CHECK(scene->GetSize() == scene_case.Screen);
+        CHECK(scene->GetTexture()->LogicalSize == scene_case.Screen);
+        CHECK(scene->GetTexture()->Size == (native_resolution ? scene_case.ScenePixels : scene_case.Screen));
+        CHECK(is_float_equal(sprites.GetScenePixelScale(), numeric_cast<float32_t>(scene->GetTexture()->Size.width) / numeric_cast<float32_t>(scene_case.Screen.width)));
+    }
+
+    // A window that changes its size alone is followed by the next scene
+    sprites.SetResolution({320, 200}, {320, 200});
+    window->SetSize({960, 600});
+    draw_scene();
+    CHECK(is_float_equal(sprites.GetScenePixelScale(), native_resolution ? 3.0f : 1.0f));
+}
+
+TEST_CASE("SpriteManagerKeepsWindowedSizeOverFullscreen")
+{
+    auto settings {MakeClientTestSettings()};
+    ptr<IAppWindow> window {&GetApp()->MainWindow};
+    isize32 saved_screen_size {window->GetScreenSize()};
+    isize32 saved_window_size {window->GetSize()};
+    ipos32 saved_window_pos {window->GetPosition()};
+    auto restore_window {scope_exit([=]() mutable noexcept {
+        safe_call([&] {
+            window->ToggleFullscreen(false);
+            window->SetScreenSize(saved_screen_size);
+            window->SetSize(saved_window_size);
+            window->SetPosition(saved_window_pos);
+            window->SetScreenScale({1.0f, 1.0f});
+        });
+    })};
+
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto& sprites {client->SprMngr};
+
+    sprites.SetResolution({320, 200}, {640, 400});
+    window->SetPosition({500, 500});
+
+    // A new screen size for the same window leaves the window itself alone
+    int32_t resize_requests {};
+    EventUnsubscriber resize_subscription {};
+    resize_subscription += (*window->GetOnWindowSizeChanged()) += [&resize_requests]() FO_DEFERRED { resize_requests++; };
+    sprites.SetResolution({640, 400}, {640, 400});
+    CHECK(sprites.GetScreenSize() == isize32 {640, 400});
+    CHECK(window->GetPosition() == ipos32 {500, 500});
+    CHECK(resize_requests == 0);
+    sprites.SetResolution({320, 200}, {640, 400});
+
+    sprites.ToggleFullscreen();
+    REQUIRE(sprites.IsFullscreen());
+
+    // The fullscreen window keeps its size, while the new windowed size waits and stays centered on the old window
+    sprites.SetResolution({400, 300}, {800, 600});
+    CHECK(sprites.GetScreenSize() == isize32 {400, 300});
+    CHECK(window->GetSize() == isize32 {640, 400});
+    CHECK(window->GetPosition() == ipos32 {500, 500});
+
+    sprites.ToggleFullscreen();
+    CHECK_FALSE(sprites.IsFullscreen());
+    CHECK(window->GetSize() == isize32 {800, 600});
+    CHECK(window->GetPosition() == ipos32 {420, 400});
+}
+
+TEST_CASE("SpriteManagerDrawsScaledTargetsInLogicalUnits")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto& sprites {client->SprMngr};
+    auto& targets {sprites.GetRtMngr()};
+    RecordingQuadEffect effect {};
+
+    auto target {targets.CreateRenderTarget(false, {100, 60}, true, 1.5f)};
+    auto source {targets.CreateRenderTarget(false, {40, 20}, true, 2.0f)};
+    CHECK(target->GetTexture()->Size == isize32 {150, 90});
+    CHECK(source->GetTexture()->Size == isize32 {80, 40});
+
+    targets.PushRenderTarget(target);
+    auto cleanup {scope_exit([&]() noexcept {
+        safe_call([&] {
+            targets.PopRenderTarget();
+            targets.DeleteRenderTarget(source);
+            targets.DeleteRenderTarget(target);
+        });
+    })};
+
+    CHECK(is_float_equal(sprites.GetTargetPixelScale(), 1.5f));
+
+    // Corner bounds of one drawn quad
+    auto bounds_of {[&effect](size_t draw, size_t quad) -> frect32 {
+        REQUIRE(draw < effect.Draws.size());
+        REQUIRE((quad + 1) * 4 <= effect.Draws[draw].Vertices.size());
+        auto corners {const_span<Vertex2D> {effect.Draws[draw].Vertices}.subspan(quad * 4, 4)};
+        auto [left, right] {std::ranges::minmax(corners, {}, &Vertex2D::PosX)};
+        auto [top, bottom] {std::ranges::minmax(corners, {}, &Vertex2D::PosY)};
+        return {left.PosX, top.PosY, right.PosX - left.PosX, bottom.PosY - top.PosY};
+    }};
+    auto check_bounds {[](const frect32& actual, const frect32& expected) {
+        CHECK(is_float_equal(actual.x, expected.x));
+        CHECK(is_float_equal(actual.y, expected.y));
+        CHECK(is_float_equal(actual.width, expected.width));
+        CHECK(is_float_equal(actual.height, expected.height));
+    }};
+
+    SECTION("ATextureCopyAddressesBothTargetsByTheirLogicalSize")
+    {
+        frect32 region_from {10.0f, 5.0f, 20.0f, 10.0f};
+        irect32 region_to {30, 10, 20, 10};
+        sprites.DrawTexture(source->GetTexture(), false, &region_from, &region_to, &effect);
+        sprites.DrawTexture(source->GetTexture(), false, nullptr, nullptr, &effect);
+
+        REQUIRE(effect.Draws.size() == 2);
+        check_bounds(bounds_of(0, 0), {30.0f, 10.0f, 20.0f, 10.0f});
+        check_bounds(bounds_of(1, 0), {0.0f, 0.0f, 100.0f, 60.0f});
+
+        auto [left, right] {std::ranges::minmax(effect.Draws[0].Vertices, {}, &Vertex2D::TexU)};
+        CHECK(is_float_equal(left.TexU, 0.25f));
+        CHECK(is_float_equal(right.TexU, 0.75f));
+    }
+
+    SECTION("LinesAndPointsCoverWholeTargetPixelsAtTheirLogicalThickness")
+    {
+        ucolor color {10, 20, 30, 255};
+        array<PrimitivePoint, 4> lines {
+            PrimitivePoint {.PointPos = {10, 20}, .PointColor = color},
+            PrimitivePoint {.PointPos = {30, 20}, .PointColor = color},
+            PrimitivePoint {.PointPos = {41, 40}, .PointColor = color},
+            PrimitivePoint {.PointPos = {41, 10}, .PointColor = color},
+        };
+        // One unit is one and a half pixels here, which rounds to two whole pixels
+        constexpr float32_t THICKNESS {2.0f / 1.5f};
+
+        sprites.DrawPoints(lines, RenderPrimitiveType::LineList, nullptr, &effect);
+        REQUIRE(effect.Draws.size() == 1);
+        CHECK(effect.Draws[0].Vertices.size() == 8);
+        CHECK(effect.Draws[0].Indices == vector<vindex_t> {0, 1, 3, 1, 2, 3, 4, 5, 7, 5, 6, 7});
+        CHECK(std::ranges::all_of(effect.Draws[0].Vertices, [color](const Vertex2D& vertex) { return vertex.Color == color; }));
+        check_bounds(bounds_of(0, 0), {10.0f, 20.0f, 20.0f, THICKNESS});
+        // The vertical line starts at row 61.5 of the target, snapped to a whole one, and runs up from its own pixel
+        check_bounds(bounds_of(0, 1), {62.0f / 1.5f, 10.0f + THICKNESS, THICKNESS, 30.0f});
+
+        sprites.DrawPoints(lines, RenderPrimitiveType::LineStrip, nullptr, &effect);
+        REQUIRE(effect.Draws.size() == 2);
+        CHECK(effect.Draws[1].Vertices.size() == 12);
+
+        sprites.DrawPoints(const_span<PrimitivePoint> {lines}.first(1), RenderPrimitiveType::PointList, nullptr, &effect);
+        REQUIRE(effect.Draws.size() == 3);
+        check_bounds(bounds_of(2, 0), {10.0f, 20.0f, THICKNESS, THICKNESS});
+    }
+
+    SECTION("NeighbouringLinesTouchAtAnyFractionalScale")
+    {
+        for (float32_t pixel_scale : {1.1f, 1.3043f, 1.7978f, 2.3f, 3.0f}) {
+            INFO("pixel scale " << pixel_scale);
+            auto fractional {targets.CreateRenderTarget(false, {100, 60}, true, pixel_scale)};
+            targets.PushRenderTarget(fractional);
+
+            vector<PrimitivePoint> lines {};
+
+            for (int32_t y {0}; y < 40; y++) {
+                lines.emplace_back(PrimitivePoint {.PointPos = {10, y}});
+                lines.emplace_back(PrimitivePoint {.PointPos = {30, y}});
+            }
+
+            effect.Draws.clear();
+            sprites.DrawPoints(lines, RenderPrimitiveType::LineList, nullptr, &effect);
+            REQUIRE(effect.Draws.size() == 1);
+
+            int32_t line_height {iround<int32_t>(bounds_of(0, 0).height * pixel_scale)};
+            CHECK(line_height == iround<int32_t>(std::ceil(pixel_scale)));
+
+            for (size_t quad {0}; quad + 1 < 40; quad++) {
+                frect32 line {bounds_of(0, quad)};
+                CHECK((line.y + line.height) * pixel_scale > bounds_of(0, quad + 1).y * pixel_scale - 0.01f);
+                CHECK(iround<int32_t>(line.height * pixel_scale) == line_height);
+            }
+
+            targets.PopRenderTarget();
+            targets.DeleteRenderTarget(fractional);
+        }
+    }
+
+    SECTION("ALongLineListIsSplitWithinTheIndexRange")
+    {
+        vector<PrimitivePoint> points {5000, PrimitivePoint {.PointPos = {1, 1}}};
+        sprites.DrawPoints(points, RenderPrimitiveType::PointList, nullptr, &effect);
+
+        size_t vertex_count {0};
+
+        for (const RecordedQuadDraw& draw : effect.Draws) {
+            vertex_count += draw.Vertices.size();
+        }
+
+        CHECK(effect.Draws.size() == 2);
+        CHECK(vertex_count == points.size() * 4);
+    }
+
+    SECTION("AnUnscaledTargetKeepsDevicePrimitives")
+    {
+        auto plain {targets.CreateRenderTarget(false, {100, 60}, true)};
+        targets.PushRenderTarget(plain);
+
+        array<PrimitivePoint, 2> line {PrimitivePoint {.PointPos = {10, 20}}, PrimitivePoint {.PointPos = {30, 20}}};
+        sprites.DrawPoints(line, RenderPrimitiveType::LineList, nullptr, &effect);
+
+        targets.PopRenderTarget();
+        targets.DeleteRenderTarget(plain);
+
+        REQUIRE(effect.Draws.size() == 1);
+        CHECK(effect.Draws[0].Vertices.size() == 2);
+    }
+}
+
 TEST_CASE("SpriteManagerDrawsAnUnblendedSpriteAndRestoresItsEffect")
 {
     // A target that a consumer blends itself needs the sprite's own alpha, so the sprite replaces the target's pixels instead of blending over them

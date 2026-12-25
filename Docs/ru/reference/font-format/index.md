@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"d76a503e10bc075668062a56049e8650dee15e7458001e8fb1d016dcd56970ef"} -->
+<!-- docs-translation: {"document_id":"generated-font-format-index","locale":"ru","source_path":"Docs/en/reference/font-format/index.md","source_sha256":"bbcf3c239d903d92cc2f4063e11f1481773c9eb47a0b97054db1dfdfcba79a5e"} -->
 
 # Сгенерированный справочник форматов шрифтов
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | TrueType-лица — единственный runtime-формат текста, а поведение компоновки клиента поддерживается, но остаётся экспериментальным; выбор шрифтов, покрытие глифов, типографику, слоты GUI и визуальную приёмку определяют встраивающие проекты. |
 | Исходный манифест | [BuildTools/FontFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/FontFormatInterface.json) |
-| Дайджест контракта | <code>902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3</code> |
+| Дайджест контракта | <code>67581088eac43de312a8d06461b0339e8c70f94d9524e62004fc16f3826b4700</code> |
 | Runtime-лица | <code>.ttf</code> |
 | Шрифт по умолчанию | <code>Fonts/FOnline-Regular.ttf</code>, <code>10</code> px, <code>Embedded</code> |
 | Ёмкость встроенных данных по умолчанию | <code>400000</code> |
@@ -33,9 +33,9 @@ generated: true
 | --- | --- | --- |
 | [Форматы](formats.md) | 3 | Runtime-форматы лиц, источники конвертера и поставляемые лица. |
 | [Привязка](binding.md) | 10 | Привязка лиц, шрифт по умолчанию, слоты, атлас и ёмкость Embedded. |
-| [Авторинг](authoring.md) | 7 | Конвертер bitmap-шрифтов, его результат и проверка актуальности. |
+| [Авторинг](authoring.md) | 9 | Конвертер bitmap-шрифтов, его результат и проверка актуальности. |
 | [Компоновка](layout.md) | 10 | TextFormat, перенос, выравнивание, измерение и fallback глифов. |
-| [Отрисовка](rendering.md) | 9 | Ячейки глифов, цвета, обводка, эффекты, теги цвета и кеш. |
+| [Отрисовка](rendering.md) | 10 | Ячейки глифов, цвета, обводка, эффекты, теги цвета и кеш. |
 | [Проверка](validation.md) | 6 | Режимы отказа и исполняемые gate проверки. |
 
 ## Граница ответственности

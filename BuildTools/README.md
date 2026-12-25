@@ -688,11 +688,16 @@ text descriptor with its image, or a binary BMFont v3 `.fnt` with one page) into
   bound at that size reproduces the bitmap's layout; a native size outside 1..255 is rejected;
 - a single-color font embeds the bitmap as an 8-bit `EBDT`/`EBLC` strike at the native size, drawn pixel for pixel by
   FreeType, and carries outlines traced from the glyph coverage (potrace) for every other size;
+- `--strike SOURCE`, repeatable, adds a bitmap font drawn for another size as one more strike, named by its line step; it
+  may omit glyphs of the main source, and a glyph the main source lacks, a repeated size or a color font is rejected;
+- `--outlines FACE` takes the outlines from another TrueType or OpenType face, scaled to the units of this one, and
+  traces only the glyphs that face lacks;
 - a multi-color font becomes `COLR` v0 layers over a `CPAL` palette, one layer per distinct pixel color;
 - a no-op `prep` program keeps FreeType from auto-hinting the face, and the output is byte-identical between runs.
 
 ```bash
-python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular] [--check]
+python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular]
+    [--strike OTHER_SIZE.fofnt ...] [--outlines FACE.ttf] [--check]
 ```
 
 `--check` converts in memory and fails when `OUTPUT` is missing or differs from a fresh conversion. The original

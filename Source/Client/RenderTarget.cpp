@@ -8,9 +8,10 @@
 
 FO_BEGIN_NAMESPACE
 
-RenderTarget::RenderTarget(isize32 size, unique_ptr<RenderTexture> texture) :
+RenderTarget::RenderTarget(isize32 size, float32_t pixel_scale, unique_ptr<RenderTexture> texture) :
     _texture {std::move(texture)},
-    _size {size}
+    _size {size},
+    _pixelScale {pixel_scale}
 {
 }
 
@@ -44,30 +45,32 @@ auto RenderTargetManager::GetCurrentRenderTarget() const -> nptr<const RenderTar
     return _rtStack.back();
 }
 
-auto RenderTargetManager::CreateRenderTarget(bool with_depth, isize32 size, bool linear_filtered) -> ptr<RenderTarget>
+auto RenderTargetManager::CreateRenderTarget(bool with_depth, isize32 size, bool linear_filtered, float32_t pixel_scale) -> ptr<RenderTarget>
 {
     FO_TRACE_ZONE(Render);
 
     FO_VERIFY_AND_THROW(size.width >= 0, "Size width is negative", size.width);
     FO_VERIFY_AND_THROW(size.height >= 0, "Size height is negative", size.height);
     FO_VERIFY_AND_THROW(size.width <= AppRender::MAX_ATLAS_WIDTH && size.height <= AppRender::MAX_ATLAS_HEIGHT, "Render target exceeds the device texture limit", size.width, size.height, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
+    FO_VERIFY_AND_THROW(pixel_scale > 0.0f, "Render target pixel scale must be positive", pixel_scale);
 
     _flush();
 
-    auto rt {safe_alloc::make_unique<RenderTarget>(size, CreateRenderTargetTexture(size, linear_filtered, with_depth))};
+    auto rt {safe_alloc::make_unique<RenderTarget>(size, pixel_scale, CreateRenderTargetTexture(size, pixel_scale, linear_filtered, with_depth))};
 
     _rtAll.push_back(std::move(rt));
     return _rtAll.back();
 }
 
-void RenderTargetManager::ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size)
+void RenderTargetManager::ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size, float32_t pixel_scale)
 {
     FO_TRACE_ZONE(Render);
 
     FO_VERIFY_AND_THROW(size.width >= 0, "Size width is negative", size.width);
     FO_VERIFY_AND_THROW(size.height >= 0, "Size height is negative", size.height);
+    FO_VERIFY_AND_THROW(pixel_scale > 0.0f, "Render target pixel scale must be positive", pixel_scale);
 
-    if (rt->_size == size) {
+    if (rt->_size == size && is_float_equal(rt->_pixelScale, pixel_scale)) {
         return;
     }
 
@@ -76,18 +79,24 @@ void RenderTargetManager::ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size)
     bool linear_filtered {rt->_texture->LinearFiltered};
     bool with_depth {rt->_texture->WithDepth};
 
-    rt->_texture = CreateRenderTargetTexture(size, linear_filtered, with_depth);
+    rt->_texture = CreateRenderTargetTexture(size, pixel_scale, linear_filtered, with_depth);
     rt->_size = size;
+    rt->_pixelScale = pixel_scale;
 }
 
-auto RenderTargetManager::CreateRenderTargetTexture(isize32 size, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>
+auto RenderTargetManager::CreateRenderTargetTexture(isize32 size, float32_t pixel_scale, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>
 {
-    isize32 tex_size {size};
-    tex_size.width = std::max(tex_size.width, 1);
-    tex_size.height = std::max(tex_size.height, 1);
+    isize32 logical_size {std::max(size.width, 1), std::max(size.height, 1)};
+    isize32 tex_size {logical_size};
+
+    if (!is_float_equal(pixel_scale, 1.0f)) {
+        tex_size.width = std::max(iround<int32_t>(numeric_cast<float32_t>(logical_size.width) * pixel_scale), 1);
+        tex_size.height = std::max(iround<int32_t>(numeric_cast<float32_t>(logical_size.height) * pixel_scale), 1);
+    }
 
     auto texture {_render->CreateTexture(tex_size, linear_filtered, with_depth)};
     texture->FlippedHeight = _render->IsRenderTargetFlipped();
+    texture->LogicalSize = logical_size;
 
     auto prev_tex {_render->GetRenderTarget()};
     auto restore_target {scope_fail([&]() noexcept { safe_call([&] { _render->SetRenderTarget(prev_tex); }); })};

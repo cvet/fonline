@@ -20,7 +20,8 @@ public:
     static auto MakeProbeMetadata(string_view target) -> vector<uint8_t>
     {
         return target == "server" ? BakerTests::MakeMetadataBlob({
-                                        {"Setting", {{"PackagedProbe.Value", "int64"}}},
+                                        {"Enum", {{"PackagedProbeMode", "uint8", "Off", "0", "High", "200"}}},
+                                        {"Setting", {{"PackagedProbe.Value", "int64"}, {"PackagedProbe.Mode", "PackagedProbeMode"}}},
                                         {"Property",
                                             {
                                                 {"Critter", "Server", "string", "RuntimeStoredText", "Mutable"},
@@ -139,6 +140,15 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     settings.CopyFrom(complete_snapshot);
     REQUIRE(server->CallFunc(name("ReadPackagedSetting"), packaged_value));
     CHECK(packaged_value == 0);
+
+    // The managed enum is one byte wide, and so is the value the typed bridge copies into it
+    int32_t packaged_mode {-1};
+    REQUIRE(server->CallFunc(name("ReadPackagedMode"), packaged_mode));
+    CHECK(packaged_mode == 0);
+    settings.SetRuntimeSetting("PackagedProbe.Mode", "200");
+    REQUIRE(server->CallFunc(name("ReadPackagedMode"), packaged_mode));
+    CHECK(packaged_mode == 200);
+    settings.CopyFrom(complete_snapshot);
 
     int32_t init_calls {0};
     REQUIRE(server->CallFunc(name("GetInitCalls"), init_calls));

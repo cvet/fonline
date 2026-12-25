@@ -23,6 +23,12 @@ Continue with the [canonical reference](../../en/reference/font-format/authoring
 <a id="entry-font-format-authoring-single-color-0af62a9423"></a>
 - [`entry-font-format-authoring-single-color-0af62a9423`](../../en/reference/font-format/authoring.md#entry-font-format-authoring-single-color-0af62a9423)
 
+<a id="entry-font-format-authoring-extra-strikes-45fe73157a"></a>
+- [`entry-font-format-authoring-extra-strikes-45fe73157a`](../../en/reference/font-format/authoring.md#entry-font-format-authoring-extra-strikes-45fe73157a)
+
+<a id="entry-font-format-authoring-authored-outlines-4bed7e2d4d"></a>
+- [`entry-font-format-authoring-authored-outlines-4bed7e2d4d`](../../en/reference/font-format/authoring.md#entry-font-format-authoring-authored-outlines-4bed7e2d4d)
+
 <a id="entry-font-format-authoring-multi-color-d867c9c701"></a>
 - [`entry-font-format-authoring-multi-color-d867c9c701`](../../en/reference/font-format/authoring.md#entry-font-format-authoring-multi-color-d867c9c701)
 

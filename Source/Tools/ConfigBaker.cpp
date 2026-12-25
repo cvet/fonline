@@ -26,7 +26,8 @@ template<typename T>
 static auto IsConfigBakerIntegerValueInRange(int64_t value) -> bool;
 static auto IsConfigBakerIntegerValueInRange(const BaseTypeDesc& type, int64_t value) -> bool;
 template<typename EngineType>
-static auto IsConfigBakerGameSettingZero(const BaseTypeDesc& type, string_view value, const EngineType& enum_metadata) -> bool;
+static auto ResolveConfigBakerEnumLiteral(const BaseTypeDesc& type, string_view value, const EngineType& enum_metadata) -> string;
+static auto IsConfigBakerGameSettingZero(const BaseTypeDesc& type, string_view value) -> bool;
 
 ConfigBaker::ConfigBaker(shared_ptr<BakingContext> ctx) :
     ConfigBaker(std::move(ctx), NAME)
@@ -166,12 +167,12 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
                 else if (is_game_setting && (!client_only || write_to_client) && !IsConfigBakerRuntimeDirective(value)) {
                     const auto& game_setting_type {is_client_game_setting ? client_engine.GetGameSetting(key) : server_engine.GetGameSetting(key)};
 
-                    if (is_client_game_setting) {
-                        is_zero = IsConfigBakerGameSettingZero(game_setting_type, value, client_engine);
+                    // A running application reads an enum setting as a number and has no names to resolve
+                    if (game_setting_type.IsEnum) {
+                        output_value = is_client_game_setting ? ResolveConfigBakerEnumLiteral(game_setting_type, value, client_engine) : ResolveConfigBakerEnumLiteral(game_setting_type, value, server_engine);
                     }
-                    else {
-                        is_zero = IsConfigBakerGameSettingZero(game_setting_type, value, server_engine);
-                    }
+
+                    is_zero = IsConfigBakerGameSettingZero(game_setting_type, output_value);
 
                     if (!is_zero && game_setting_type.IsBool) {
                         output_value = "1";
@@ -497,7 +498,29 @@ static auto IsConfigBakerIntegerValueInRange(const BaseTypeDesc& type, int64_t v
 }
 
 template<typename EngineType>
-static auto IsConfigBakerGameSettingZero(const BaseTypeDesc& type, string_view value, const EngineType& enum_metadata) -> bool
+static auto ResolveConfigBakerEnumLiteral(const BaseTypeDesc& type, string_view value, const EngineType& enum_metadata) -> string
+{
+    FO_VERIFY_AND_THROW(type.EnumUnderlyingType, "Game setting enum has no underlying type", type.Name);
+
+    // Numeric-looking enum text must be validated as a literal, not resolved as a member name
+    if (value.empty() || IsConfigBakerIntegerLiteralCandidate(value)) {
+        return string(value);
+    }
+
+    bool failed {false};
+    int32_t enum_value {value.find("::") != string_view::npos ? enum_metadata.ResolveEnumValue(value, &failed) : enum_metadata.ResolveEnumValue(type.Name, value, &failed)};
+
+    if (failed) {
+        throw ConfigBakerException("Invalid game setting enum value", type.Name, value);
+    }
+    if (!IsConfigBakerIntegerValueInRange(*type.EnumUnderlyingType, numeric_cast<int64_t>(enum_value))) {
+        throw ConfigBakerException("Game setting enum value is outside its underlying type range", type.Name, value, enum_value);
+    }
+
+    return strex("{}", enum_value).str();
+}
+
+static auto IsConfigBakerGameSettingZero(const BaseTypeDesc& type, string_view value) -> bool
 {
     if (value.empty()) {
         return true;
@@ -512,24 +535,8 @@ static auto IsConfigBakerGameSettingZero(const BaseTypeDesc& type, string_view v
     }
     if (type.IsEnum) {
         FO_VERIFY_AND_THROW(type.EnumUnderlyingType, "Game setting enum has no underlying type", type.Name);
-        const auto& underlying_type {*type.EnumUnderlyingType};
 
-        // Numeric-looking enum text must be validated as a literal, not resolved as a member name
-        if (IsConfigBakerIntegerLiteralCandidate(value)) {
-            return IsConfigBakerIntegerZero(underlying_type, value);
-        }
-
-        bool failed {false};
-        int32_t enum_value {value.find("::") != string_view::npos ? enum_metadata.ResolveEnumValue(value, &failed) : enum_metadata.ResolveEnumValue(type.Name, value, &failed)};
-
-        if (failed) {
-            throw ConfigBakerException("Invalid game setting enum value", type.Name, value);
-        }
-        if (!IsConfigBakerIntegerValueInRange(underlying_type, numeric_cast<int64_t>(enum_value))) {
-            throw ConfigBakerException("Game setting enum value is outside its underlying type range", type.Name, value, enum_value);
-        }
-
-        return enum_value == 0;
+        return IsConfigBakerIntegerZero(*type.EnumUnderlyingType, value);
     }
     if (type.IsFloat) {
         float64_t float_value {AnyData::ParseValue(string(value), false, false, AnyData::ValueType::Float64).AsDouble()};

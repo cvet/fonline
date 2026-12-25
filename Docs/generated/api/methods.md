@@ -429,6 +429,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-getcritters-e79de6b56cb9f3b3-358aa1386b"></a>
 - [`symbol-script-method-client-game-getcritters-e79de6b56cb9f3b3-358aa1386b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getcritters-e79de6b56cb9f3b3-358aa1386b)
 
+<a id="symbol-script-method-client-game-getdisplaycontentscale-2e9916a23c"></a>
+- [`symbol-script-method-client-game-getdisplaycontentscale-2e9916a23c`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getdisplaycontentscale-2e9916a23c)
+
 <a id="symbol-script-method-client-game-getdisplaymodes-1b3ead475f"></a>
 - [`symbol-script-method-client-game-getdisplaymodes-1b3ead475f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getdisplaymodes-1b3ead475f)
 
@@ -518,6 +521,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-gettextlines-3951f21ad5"></a>
 - [`symbol-script-method-client-game-gettextlines-3951f21ad5`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-gettextlines-3951f21ad5)
+
+<a id="symbol-script-method-client-game-getwindowsize-f739ed6d0b"></a>
+- [`symbol-script-method-client-game-getwindowsize-f739ed6d0b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getwindowsize-f739ed6d0b)
 
 <a id="symbol-script-method-client-game-haschosen-14524c3868"></a>
 - [`symbol-script-method-client-game-haschosen-14524c3868`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-haschosen-14524c3868)
@@ -699,8 +705,11 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-setparticlewind-13e9a4bb95"></a>
 - [`symbol-script-method-client-game-setparticlewind-13e9a4bb95`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setparticlewind-13e9a4bb95)
 
-<a id="symbol-script-method-client-game-setresolution-ec49cc757a"></a>
-- [`symbol-script-method-client-game-setresolution-ec49cc757a`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setresolution-ec49cc757a)
+<a id="symbol-script-method-client-game-setresolution-0f359778ac407aad-5eeb96a427"></a>
+- [`symbol-script-method-client-game-setresolution-0f359778ac407aad-5eeb96a427`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setresolution-0f359778ac407aad-5eeb96a427)
+
+<a id="symbol-script-method-client-game-setresolution-dbefeca6910a2c41-f0a3939a92"></a>
+- [`symbol-script-method-client-game-setresolution-dbefeca6910a2c41-f0a3939a92`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setresolution-dbefeca6910a2c41-f0a3939a92)
 
 <a id="symbol-script-method-client-game-setscreenkeyboard-bfc416ab93"></a>
 - [`symbol-script-method-client-game-setscreenkeyboard-bfc416ab93`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setscreenkeyboard-bfc416ab93)

@@ -244,6 +244,19 @@ static auto IsReportedErrorFatalForProcess() -> bool
     return !IsAppInitialized() || GetApp()->Settings.Common.FatalOnReportedError;
 }
 
+auto CalculateWindowScreenSize(isize32 window_pixels, float32_t pixel_density, fsize32 screen_scale) -> isize32
+{
+    FO_VERIFY_AND_THROW(pixel_density > 0.0f, "Window pixel density must be positive", pixel_density);
+    FO_VERIFY_AND_THROW(screen_scale.width > 0.0f && screen_scale.height > 0.0f, "Window screen scale must be positive", screen_scale);
+
+    // A window of any size keeps at least one logical unit, while a collapsed one stays empty
+    auto calculate_side {[pixel_density](int32_t pixels, float32_t scale) -> int32_t { //
+        return std::max(iround<int32_t>(numeric_cast<float32_t>(pixels) / pixel_density / scale), std::min(pixels, 1));
+    }};
+
+    return {calculate_side(window_pixels.width, screen_scale.width), calculate_side(window_pixels.height, screen_scale.height)};
+}
+
 auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fatal_error, optional<bool> running_dialog_setting) -> bool
 {
     if (fatal_error || !running_dialog_setting.has_value()) {

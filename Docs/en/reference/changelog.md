@@ -16,6 +16,33 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- `Render.NativeSceneResolution` draws the scene at the pixel size of a window larger than the logical screen instead of stretching the finished picture, so TrueType text and lines stay sharp at any interface scale. Text keeps its layout and takes its letters from the outlines of the face at that scale. The setting is off by default. See [Scene pixel scale](../explanation/rendering/index.md#scene-pixel-scale) and [Scaled targets](../how-to/content/font-format.md#scaled-targets).
+- `Game.SetResolution(isize screenSize, isize windowSize)` sets the logical screen and the native window independently, so a script can scale the interface. A window resized by the user keeps the ratio. The existing `Game.SetResolution(width, height)` keeps both sizes equal as before.
+- `Game.GetWindowSize()` returns the size of the client window in the units `Game.SetResolution` takes.
+- `Game.GetDisplayContentScale()` returns the scale the system applies to the display of the client window, or `0` when it is unknown.
+- `bitmap_font_to_ttf.py --strike` adds a bitmap font drawn for another size to the same face, and `--outlines` takes the outlines from another face instead of tracing the pixels. See [Converting bitmap fonts](../how-to/content/font-format.md#converting-bitmap-fonts).
+
+### Changed
+
+- `Fonts/FOnline-Regular.ttf`, the default font, is drawn by hand at 9, 10, 11, 12, 13 and 14 pixels instead of 10 alone, and its outlines are redrawn for larger sizes. At 10 pixels the letters of the original drawing are unchanged, while accented Latin, Greek and the remaining Cyrillic letters, which were a scaled-down substitute, are drawn in its style. Line metrics are the same at every size.
+- `Game.SetResolution` no longer asks the system to resize a window that already has the requested size, so a maximized window stays maximized.
+- `RenderTarget` separates its logical size from its pixels: `RenderTargetManager::CreateRenderTarget` and `ResizeRenderTarget` take an optional pixel scale, and `RenderTexture::LogicalSize` tells the backends which size to project. A target without a scale behaves as before.
+
+### Fixed
+
+- C# scripts can read a script setting of an enum type. The value took the width of a 32-bit number while the enum had its own, so the first read failed with `Managed setting value size mismatch`. The config baker now writes such a setting as a number, because a running application has no names to resolve; the profile keeps the name.
+
+### Migration
+
+- Letter widths of the default font differ at 9 and 11-14 pixels, and in the redrawn letters at 10. Check the texts that were fitted to those sizes.
+- Initialize `Render.NativeSceneResolution` in the main profile: `False` keeps the previous picture. Without the key the config baker reports `Uninitialized server setting Render.NativeSceneResolution` and stops. `True` raises fill rate and video memory use in proportion to the window's pixels, so measure it on the weakest supported GPU first.
+- Native code that called `SpriteManager::SetScreenSize(size)` and `SpriteManager::SetWindowSize(size)` no longer compiles; call `SpriteManager::SetResolution(screen_size, window_size)` once, with equal sizes for the previous result, or with `GetWindowSize()` as the second argument to change the logical screen alone. It leaves the size of a virtual window to its host, which calls `IAppWindow::SetSize()`. A class that implements `IAppWindow` must add `GetDisplayContentScale()`, `GetPixelDensity()` and `SetScreenScale()`. Code that constructs `RenderTarget` directly passes the pixel scale as its second argument, `1.0f` for the previous behaviour. Native code that reads `RenderTexture::Size` of a scene or offscreen target as logical units must read `RenderTarget::GetSize()`; the two are equal while the setting is off. Scripts, save files and network messages need no changes.
+- Rebake the project profiles. Save files, network messages and resource formats are unchanged.
+
+## 2026.1.263-dev - 2026-12-24
+
+### Added
+
 - `FO_FUZZING` generates `<dev-name>_Fuzzing`, a libFuzzer application for the parsers of external data: network message framing and typed reads, UDP packets, the secure channel, configuration files and the text form of property values. The `RunFuzzing` target and `BuildTools/run_fuzzing.py` run every target and keep the corpus; `validate.sh fuzzing` and the `fuzzing` job of `validate.yml` do it under AddressSanitizer and UBSan. The option needs Clang on a non-Windows host.
 - `native_safety_audit.py lock-annotations` rejects a mutex that no `FO_TSA_*` attribute names and every `std::` mutex or lock outside Essentials and the native script SDK.
 - `Debug*` and sanitizer builds, except `San_Thread`, check the order of `fo::` locks at run time (`FO_LOCK_ORDER_CHECK`). The first acquisition that closes a cycle stops the process with the stack of the opposite acquisition, and so does a repeated lock of a non-recursive mutex.

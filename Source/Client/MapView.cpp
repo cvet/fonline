@@ -74,7 +74,7 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     }
 
     if (!_engine->Settings->View.DisableLighting || !_engine->Settings->View.DisableFog) {
-        isize32 rt_light_size {_engine->Settings->View.MapDirectDraw ? GetApp()->MainWindow.GetSize() : map_rt_size};
+        isize32 rt_light_size {_engine->Settings->View.MapDirectDraw ? _engine->SprMngr.GetScreenSize() : map_rt_size};
         _rtLight = _engine->SprMngr.GetRtMngr().CreateRenderTarget(false, rt_light_size, true);
     }
 
@@ -4648,12 +4648,12 @@ void MapView::OnScreenSizeChanged()
     FO_TRACE_ZONE(Map);
 
     if (_engine->Settings->View.MapDirectDraw) {
-        isize32 window_size {GetApp()->MainWindow.GetSize()};
+        isize32 screen_size {_engine->SprMngr.GetScreenSize()};
 
-        SetScreenSize(window_size);
+        SetScreenSize(screen_size);
 
         if (_rtLight) {
-            _engine->SprMngr.GetRtMngr().ResizeRenderTarget(_rtLight, window_size);
+            _engine->SprMngr.GetRtMngr().ResizeRenderTarget(_rtLight, screen_size);
         }
     }
 

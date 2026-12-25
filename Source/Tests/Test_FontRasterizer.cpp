@@ -54,6 +54,19 @@ TEST_CASE("FontRasterizerReadsTheFixtureFontExactly")
         CHECK(glyph.Size.height == 14);
     }
 
+    SECTION("AnAdvanceStretchesTheOutlineSideways")
+    {
+        uint32_t glyph_index {face->GetGlyphIndex(uint32_t {'A'})};
+        RasterizedGlyph stretched {face->RenderGlyph(glyph_index, 24.0f)};
+        CHECK(stretched.Size == isize32 {20, 14});
+        CHECK(stretched.Bearing == ipos32 {2, 14});
+        CHECK(stretched.Advance == 24);
+
+        // The next glyph comes out at its own width again
+        CHECK(face->RenderGlyph(glyph_index).Size == isize32 {10, 14});
+        CHECK(face->RenderGlyph(face->GetGlyphIndex(uint32_t {' '}), 9.0f).Advance == 9);
+    }
+
     SECTION("SpaceIsAnEmptyBitmapWithAnAdvance")
     {
         RasterizedGlyph glyph = face->RenderGlyph(face->GetGlyphIndex(uint32_t {' '}));
@@ -156,7 +169,7 @@ TEST_CASE("FontRasterizerAutoHintAndSyntheticBold")
     {
         auto font_data = MakeFontData(FontTests::MainFont);
         auto plain_face = rasterizer.OpenFace(font_data, 20, FontFaceHinting::None, true);
-        auto bold_face = rasterizer.OpenFace(font_data, 20, FontFaceHinting::None, true, false, true);
+        auto bold_face = rasterizer.OpenFace(font_data, 20, FontFaceHinting::None, true, false, 1);
         RasterizedGlyph plain = plain_face->RenderGlyph(plain_face->GetGlyphIndex(uint32_t {'A'}));
         RasterizedGlyph bold = bold_face->RenderGlyph(bold_face->GetGlyphIndex(uint32_t {'A'}));
         CHECK(bold.Size == isize32 {plain.Size.width + 1, plain.Size.height});
@@ -200,7 +213,7 @@ TEST_CASE("FontRasterizerKeepsTheColorsOfAColoredFace")
     SECTION("TheRenderingOptionsOfOneColorGlyphsDoNotApply")
     {
         auto plain_face = rasterizer.OpenFace(font_data, 13, FontFaceHinting::None, false);
-        auto option_face = rasterizer.OpenFace(font_data, 13, FontFaceHinting::Normal, true, true, true);
+        auto option_face = rasterizer.OpenFace(font_data, 13, FontFaceHinting::Normal, true, true, 1);
         RasterizedGlyph plain = plain_face->RenderGlyph(plain_face->GetGlyphIndex(uint32_t {'A'}));
         RasterizedGlyph optioned = option_face->RenderGlyph(option_face->GetGlyphIndex(uint32_t {'A'}));
         CHECK(plain.Size == optioned.Size);

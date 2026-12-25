@@ -487,6 +487,16 @@ auto AppWindow::GetDisplaySize() const -> isize32
     return {};
 }
 
+auto AppWindow::GetDisplayContentScale() const -> float32_t
+{
+    return 0.0f;
+}
+
+auto AppWindow::GetPixelDensity() const -> float32_t
+{
+    return 1.0f;
+}
+
 auto AppWindow::GetDisplayModes() const -> vector<isize32>
 {
     return {};
@@ -502,6 +512,13 @@ void AppWindow::SetSize(isize32 size)
 
     ResolveWindowStub()->Size = size;
     _onWindowSizeChangedDispatcher();
+}
+
+void AppWindow::SetScreenScale(fsize32 scale)
+{
+    FO_VERIFY_AND_THROW(scale.width > 0.0f && scale.height > 0.0f, "Window screen scale must be positive", scale);
+
+    _screenScale = scale;
 }
 
 auto AppWindow::GetScreenSize() const -> isize32

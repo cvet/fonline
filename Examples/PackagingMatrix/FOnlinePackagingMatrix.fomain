@@ -214,6 +214,7 @@ Render.EggEllipseWidthExt = 0
 Render.EggEllipseHeightExt = 0
 Render.EggTransparencyTransitionFactor = 0.9f
 Render.AtlasLinearFiltration = False
+Render.NativeSceneResolution = False
 Render.DefaultParticleDrawWidth = 128
 Render.DefaultParticleDrawHeight = 128
 Render.ParticleWindResponses =

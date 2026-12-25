@@ -20,6 +20,9 @@ public static class ManagedRuntimeProbe
 #if SERVER
     [CallableFromNative]
     internal static long ReadPackagedSetting() => Settings.PackagedProbe.Value;
+
+    [CallableFromNative]
+    internal static int ReadPackagedMode() => (int)Settings.PackagedProbe.Mode;
 #endif
 
     [CallableFromNative]

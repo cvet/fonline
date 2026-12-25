@@ -162,12 +162,15 @@ public:
         _input {settings}
     {
         _state.Size = {settings->View.ScreenWidth, settings->View.ScreenHeight};
+        _screenSize = _state.Size;
     }
 
     [[nodiscard]] auto GetSize() const -> isize32 override { return _state.Size; }
     [[nodiscard]] auto GetDisplaySize() const -> isize32 override { return {}; }
+    [[nodiscard]] auto GetDisplayContentScale() const -> float32_t override { return 0.0f; }
+    [[nodiscard]] auto GetPixelDensity() const -> float32_t override { return 1.0f; }
     [[nodiscard]] auto GetDisplayModes() const -> vector<isize32> override { return {}; }
-    [[nodiscard]] auto GetScreenSize() const -> isize32 override { return _state.Size; }
+    [[nodiscard]] auto GetScreenSize() const -> isize32 override { return _screenSize; }
     [[nodiscard]] auto GetPosition() const -> ipos32 override { return _state.Position; }
     [[nodiscard]] auto IsFocused() const -> bool override { return !_state.Minimized; }
     [[nodiscard]] auto IsFullscreen() const -> bool override { return _state.Fullscreen; }
@@ -190,10 +193,12 @@ public:
         }
     }
 
+    void SetScreenScale(fsize32 scale) override { ignore_unused(scale); }
+
     void SetScreenSize(isize32 size) override
     {
-        if (_state.Size != size) {
-            _state.Size = size;
+        if (_screenSize != size) {
+            _screenSize = size;
             _onScreenSizeChangedDispatcher();
         }
     }
@@ -222,6 +227,7 @@ public:
 
 private:
     HeadlessWindowStub _state {};
+    isize32 _screenSize {};
     StubAppRender _render;
     StubAppInput _input;
     StubAppAudio _audio {};

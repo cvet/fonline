@@ -568,9 +568,43 @@
           "anchors": [
             "ebdt_bitmap_format_1",
             "eblc_index_sub_table_1",
-            "size.bitDepth",
+            "table.bitDepth",
             "trace_contours",
             "NOOP_PREP"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font-format.authoring.extra-strikes",
+      "name": "Strikes for other sizes",
+      "stability": "experimental",
+      "requirement": "Pass a bitmap font drawn for another size with --strike SOURCE, once per size; its line height plus line gap names the size, it may leave out glyphs of the main source, and a glyph the main source lacks, a repeated size, or a color font on either side is rejected.",
+      "rationale": "One face then draws every authored size pixel for pixel, while its metrics, character map, and outlines still come from the main source.",
+      "source": [
+        {
+          "path": "BuildTools/bitmap_font_to_ttf.py",
+          "anchors": [
+            "\"--strike\"",
+            "def drawn_sizes",
+            "def build_strike",
+            "does not have"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font-format.authoring.authored-outlines",
+      "name": "Authored outlines",
+      "stability": "experimental",
+      "requirement": "Pass a face with --outlines FACE to take its outlines, scaled to the units of the converted face, instead of tracing the bitmap; glyphs the face lacks are still traced.",
+      "rationale": "Traced pixels look soft and uneven when enlarged, and a target with more pixels than logical units draws text from the outlines.",
+      "source": [
+        {
+          "path": "BuildTools/bitmap_font_to_ttf.py",
+          "anchors": [
+            "\"--outlines\"",
+            "def read_outlines"
           ]
         }
       ]
@@ -589,7 +623,7 @@
             "buildCPAL",
             "def color_layers",
             "NEUTRAL_GREY = (128, 128, 128)",
-            "is_color = not font.grey"
+            "is_color = has_color(font)"
           ]
         }
       ]
@@ -985,9 +1019,26 @@
         {
           "path": "Source/Client/FontManager.cpp",
           "anchors": [
-            "void FontManager::EnsureLetters",
+            "auto FontManager::EnsureLetters",
             "AddTrueTypeLetters",
             "substitute_missing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font-format.rendering.scaled-targets",
+      "name": "Scaled targets",
+      "stability": "experimental",
+      "requirement": "Give a face shown with Render.NativeSceneResolution outlines that look right when enlarged; on a target with more pixels than logical units a text keeps the layout of its bound size, and its letters are rasterized again from the outlines, antialiased and without embedded strikes.",
+      "rationale": "MakeScaledFont builds a second font for the scale of the target and stretches every glyph to the advance of its layout letter; a text that does not fit one sheet is drawn with the glyphs of the bound size.",
+      "source": [
+        {
+          "path": "Source/Client/FontManager.cpp",
+          "anchors": [
+            "auto FontManager::MakeScaledFont",
+            "auto FontManager::PrepareGlyphFont",
+            "options.Monochrome = false"
           ]
         }
       ]
@@ -996,7 +1047,7 @@
       "id": "font-format.rendering.truetype-sheet",
       "name": "Glyph sheet per font",
       "stability": "experimental",
-      "requirement": "Plan for one glyph sheet per font, plus one for the outlined variant, capped at 2048 by 2048 pixels; a full sheet doubles and is uploaded as a new atlas sprite.",
+      "requirement": "Plan for one glyph sheet per font, plus one for the outlined variant, and as many again while text is drawn on a scaled target; each sheet is capped at 2048 by 2048 pixels, and a full one doubles and is uploaded as a new atlas sprite.",
       "rationale": "Cells are packed in shelves with a transparent gap, and the sheet is replaced rather than patched when it grows.",
       "source": [
         {
@@ -1155,17 +1206,17 @@
     }
   ],
   "summary": {
-    "entry_count": 45,
+    "entry_count": 48,
     "format_count": 3,
     "binding_rule_count": 10,
-    "authoring_rule_count": 7,
+    "authoring_rule_count": 9,
     "layout_rule_count": 10,
-    "rendering_rule_count": 9,
+    "rendering_rule_count": 10,
     "validation_rule_count": 6,
     "entries_by_stability": {
-      "experimental": 44,
+      "experimental": 47,
       "internal": 1
     }
   },
-  "contract_digest": "902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3"
+  "contract_digest": "67581088eac43de312a8d06461b0339e8c70f94d9524e62004fc16f3826b4700"
 }

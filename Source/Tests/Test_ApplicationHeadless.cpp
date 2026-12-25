@@ -416,6 +416,35 @@ TEST_CASE("HeadlessApplicationAudioAndInputSurfaces")
     }
 }
 
+TEST_CASE("WindowResizeKeepsItsScreenScale")
+{
+    // A window that reports the size it was just given gets the same logical screen back on both axes
+    struct ResolutionCase
+    {
+        isize32 Screen {};
+        isize32 Window {};
+    };
+
+    for (const ResolutionCase& resolution : {
+             ResolutionCase {.Screen = {1280, 800}, .Window = {1280, 800}},
+             ResolutionCase {.Screen = {1472, 828}, .Window = {1920, 1080}},
+             ResolutionCase {.Screen = {1024, 768}, .Window = {1920, 1080}},
+             ResolutionCase {.Screen = {320, 200}, .Window = {480, 600}},
+         }) {
+        fsize32 screen_scale {fsize32(resolution.Window) / fsize32(resolution.Screen)};
+        CHECK(CalculateWindowScreenSize(resolution.Window, 1.0f, screen_scale) == resolution.Screen);
+
+        // Two pixels per window unit change what the window reports and not the logical screen
+        CHECK(CalculateWindowScreenSize(resolution.Window * 2, 2.0f, screen_scale) == resolution.Screen);
+    }
+
+    CHECK(CalculateWindowScreenSize({2560, 1600}, 1.0f, {2.0f, 2.0f}) == isize32 {1280, 800});
+    CHECK(CalculateWindowScreenSize({1, 900}, 1.0f, {3.0f, 3.0f}) == isize32 {1, 300});
+    CHECK(CalculateWindowScreenSize({}, 1.0f, {3.0f, 3.0f}) == isize32 {});
+    CHECK_THROWS(CalculateWindowScreenSize({640, 480}, 0.0f, {1.0f, 1.0f}));
+    CHECK_THROWS(CalculateWindowScreenSize({640, 480}, 1.0f, {0.0f, 1.0f}));
+}
+
 TEST_CASE("StubAppWindowServesAsAnEmbedderFrontend")
 {
     // The stub frontend is engine surface an embedding project plugs in through GetAppWindowStub; nothing
@@ -441,8 +470,15 @@ TEST_CASE("StubAppWindowServesAsAnEmbedderFrontend")
         window->SetSize(isize32 {640, 480});
         CHECK(window->GetSize() == isize32 {640, 480});
 
+        // The logical screen is independent of the window, as it is in a real frontend
         window->SetScreenSize(isize32 {800, 600});
         CHECK(window->GetScreenSize() == isize32 {800, 600});
+        CHECK(window->GetSize() == isize32 {640, 480});
+
+        // Without a display there is no content scale to report
+        CHECK(is_float_equal(window->GetDisplayContentScale(), 0.0f));
+        CHECK(is_float_equal(window->GetPixelDensity(), 1.0f));
+        CHECK_NOTHROW(window->SetScreenScale({1.5f, 1.5f}));
 
         window->SetPosition(ipos32 {10, 20});
         CHECK(window->GetPosition() == ipos32 {10, 20});

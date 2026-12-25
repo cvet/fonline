@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"45ec8efc5d6c43a14b15e1ca0c37848c32c1fa0d224ea520c5a5f635e02280ca"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"c30fc3c89efb8b8cec099215eb4e6075eed3a2daf317d61cebece6c397f59d2d"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -442,7 +442,7 @@ Sprite mesh geometry не зависит от pixel-exact hit mask. `FillAtlas` 
 
 Client и Mapper привязывают шрифт движка по умолчанию `Fonts/FOnline-Regular.ttf` (размер 10 пикселей, пакет Embedded) к `FontType::Default` в своих конструкторах, а updater привязывает его тоже, поэтому голый исполняемый файл рисует текст до запуска любого скрипта; скрипт, привязывающий слот, заменяет его. Все metrics, включая advances, offsets, line height и space width, округляются до integers привязанного размера в пикселях. Runtime text pipeline (`Game.GetTextInfo(...)`, `Game.GetTextLines(...)`, `Game.DrawText(...)`) всегда работает в обычных integer pixel coordinates: font ведёт себя одинаково при любом размере в пикселях, без fractional glyph positions. Привязывайте слот в размере, который нужен тексту; масштаба при bind нет.
 
-`Game.BindFont(font, faces, pixelSize, options, preloadRanges)` привязывает слот к TrueType-лицам, которые `FontRasterizer` (FreeType) растеризует при первом использовании в один лист глифов на font; повторная привязка пересобирает font и освобождает старый лист, а кэшированный текст вызывающий перекомпоновывает сам. Контракт fallback, метрик и пределов принадлежит [руководству по шрифтам](../../how-to/content/font-format.md#truetype-шрифты).
+`Game.BindFont(font, faces, pixelSize, options, preloadRanges)` привязывает слот к TrueType-лицам, которые `FontRasterizer` (FreeType) растеризует при первом использовании в один лист глифов на font; повторная привязка пересобирает font и освобождает старый лист, а кэшированный текст вызывающий перекомпоновывает сам. Target, у которого пикселей больше, чем логических единиц, получает собственные листы, растеризованные по контурам под его масштаб, а компоновка остаётся прежней (см. [Масштабированные targets](../../how-to/content/font-format.md#масштабированные-targets)). Контракт fallback, метрик и пределов принадлежит [руководству по шрифтам](../../how-to/content/font-format.md#truetype-шрифты).
 
 ## Ввод и hooks для скриптов
 

@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"858446839501b90eb17ee3dcebea65581e8a0f294c71978ce87481928b9360d1"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"de51a677961bfc671131dbbd261bac53a0e99149c8e2d3e1ab6232e0d373492e"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -862,11 +862,17 @@ python3 BuildTools/generate_test_fonts.py
   лицо, привязанное в этом размере, воспроизводит компоновку bitmap; родной размер вне диапазона 1..255 отклоняется;
 - одноцветный шрифт встраивает bitmap как 8-битный страйк `EBDT`/`EBLC` в родном размере, который FreeType рисует
   пиксель в пиксель, и несёт контуры, трассированные по покрытию глифов (potrace), для всех остальных размеров;
+- `--strike SOURCE`, повторяемый, добавляет bitmap-шрифт, нарисованный для другого размера, ещё одним страйком; размер
+  задаёт его шаг строки. Часть глифов основного источника в нём можно пропустить, а глиф, которого нет в основном
+  источнике, повтор размера и многоцветный шрифт отклоняются;
+- `--outlines FACE` берёт контуры из другого лица TrueType или OpenType, приведённые к единицам этого лица, и
+  трассирует только глифы, которых в том лице нет;
 - многоцветный шрифт становится слоями `COLR` v0 поверх палитры `CPAL`, по одному слою на каждый различный цвет пикселя;
 - пустая программа `prep` не даёт FreeType автоматически хинтовать лицо, а результат побайтово одинаков между запусками.
 
 ```bash
-python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular] [--check]
+python3 BuildTools/bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" [--style Regular]
+    [--strike OTHER_SIZE.fofnt ...] [--outlines FACE.ttf] [--check]
 ```
 
 `--check` преобразует в памяти и завершается ошибкой, если `OUTPUT` отсутствует или отличается от свежего

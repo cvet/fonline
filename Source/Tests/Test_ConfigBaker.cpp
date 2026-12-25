@@ -226,12 +226,12 @@ TEST_CASE("ConfigBaker")
         string server_config {rig.GetOutputText("(Root).fomain-server")};
         string client_config {rig.GetOutputText("(Root).fomain-client")};
 
-        CHECK(server_config.find("Game.BareOne=One\n") != string::npos);
-        CHECK(server_config.find("Game.QualifiedMax=ProbeMode::Max\n") != string::npos);
+        CHECK(server_config.find("Game.BareOne=1\n") != string::npos);
+        CHECK(server_config.find("Game.QualifiedMax=255\n") != string::npos);
         CHECK(server_config.find("Game.NumericUndeclared=200\n") != string::npos);
         CHECK(server_config.find("Game.NumericHex=0x10\n") != string::npos);
-        CHECK(server_config.find("Game.SignedMin=Min\n") != string::npos);
-        CHECK(server_config.find("Game.SignedQualifiedMax=ProbeSigned::Max\n") != string::npos);
+        CHECK(server_config.find("Game.SignedMin=-128\n") != string::npos);
+        CHECK(server_config.find("Game.SignedQualifiedMax=127\n") != string::npos);
         CHECK(server_config.find("Game.SignedNumeric=-1\n") != string::npos);
         CHECK(client_config.find("Game.NumericUndeclared=200\n") != string::npos);
 

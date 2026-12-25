@@ -952,8 +952,8 @@ void Direct3D_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         vp_oy = 0;
         vp_width = d3d_tex->Size.width;
         vp_height = d3d_tex->Size.height;
-        screen_width = vp_width;
-        screen_height = vp_height;
+        screen_width = d3d_tex->LogicalSize.width;
+        screen_height = d3d_tex->LogicalSize.height;
     }
     else {
         float32_t back_buf_aspect {checked_div(numeric_cast<float32_t>(_ctx->BackBufSize.width), numeric_cast<float32_t>(_ctx->BackBufSize.height))};

@@ -60,6 +60,7 @@ auto FontManager::GetFont(FontType font) const -> ptr<const FontData>
 void FontManager::ClearFonts()
 {
     _allFonts.clear();
+    _scaledFonts.clear();
     _fontFiles.clear();
     _formatCache.clear();
 }
@@ -80,6 +81,10 @@ void FontManager::StoreFont(int32_t index, FontData&& font_data)
     // A TrueType sheet is built in memory and uploaded already finished
     _allFonts[numeric_cast<size_t>(index)].emplace(std::move(font_data));
     _formatCache.clear();
+
+    if (index < numeric_cast<int32_t>(_scaledFonts.size())) {
+        _scaledFonts[numeric_cast<size_t>(index)].reset();
+    }
 }
 
 void FontManager::BindDefaultFont(bool skip_if_loaded)
@@ -126,6 +131,37 @@ void FontManager::BindTrueTypeFont(FontType font, const vector<string>& face_pat
     FO_VERIFY_AND_THROW(options.OutlineWidth >= 0 && options.OutlineWidth <= TRUETYPE_MAX_OUTLINE_WIDTH, "TrueType font outline width is out of range", options.OutlineWidth);
     FO_VERIFY_AND_THROW(preload_ranges.size() % 2 == 0, "Preload ranges must come in first and last codepoint pairs", preload_ranges.size());
 
+    // Collect the preload letters before any face is opened, so a malformed range fails cheaply
+    vector<uint32_t> preload_letters {uint32_t {' '}};
+
+    for (size_t i = 0; i < preload_ranges.size(); i += 2) {
+        int32_t first = preload_ranges[i];
+        int32_t last = preload_ranges[i + 1];
+        FO_VERIFY_AND_THROW(first > 0 && first <= last && last <= 0x10FFFF, "Preload range must be an ordered pair of Unicode codepoints", first, last);
+        FO_VERIFY_AND_THROW(numeric_cast<int32_t>(preload_letters.size()) + (last - first) < TRUETYPE_MAX_PRELOAD_LETTERS, "Preload ranges cover too many letters", preload_ranges.size());
+
+        for (int32_t letter = first; letter <= last; letter++) {
+            preload_letters.emplace_back(numeric_cast<uint32_t>(letter));
+        }
+    }
+
+    FontData font_data {MakeTrueTypeFont(face_paths, pixel_size, options, atlas_type)};
+
+    if (!AddTrueTypeLetters(font_data, preload_letters, false)) {
+        throw FontManagerException("TrueType glyph sheet is too small for the preloaded letters", face_paths.front(), pixel_size);
+    }
+
+    auto space_it = font_data.Letters.find(uint32_t {' '});
+    FO_VERIFY_AND_THROW(space_it != font_data.Letters.end(), "No face of a TrueType font has the space letter", face_paths.front());
+    font_data.SpaceWidth = space_it->second.XAdvance;
+
+    StoreFont(index, std::move(font_data));
+}
+
+auto FontManager::MakeTrueTypeFont(const vector<string>& face_paths, int32_t pixel_size, FontOptions options, AtlasType atlas_type, float32_t glyph_scale) -> FontData
+{
+    FO_TRACE_ZONE(Gui);
+
     FontFaceHinting hinting {};
 
     switch (options.Hinting) {
@@ -142,31 +178,22 @@ void FontManager::BindTrueTypeFont(FontType font, const vector<string>& face_pat
         throw FontManagerException("Unknown TrueType font hinting", static_cast<int32_t>(options.Hinting));
     }
 
-    // Collect the preload letters before any face is opened, so a malformed range fails cheaply
-    vector<uint32_t> preload_letters {uint32_t {' '}};
-
-    for (size_t i = 0; i < preload_ranges.size(); i += 2) {
-        int32_t first = preload_ranges[i];
-        int32_t last = preload_ranges[i + 1];
-        FO_VERIFY_AND_THROW(first > 0 && first <= last && last <= 0x10FFFF, "Preload range must be an ordered pair of Unicode codepoints", first, last);
-        FO_VERIFY_AND_THROW(numeric_cast<int32_t>(preload_letters.size()) + (last - first) < TRUETYPE_MAX_PRELOAD_LETTERS, "Preload ranges cover too many letters", preload_ranges.size());
-
-        for (int32_t letter = first; letter <= last; letter++) {
-            preload_letters.emplace_back(numeric_cast<uint32_t>(letter));
-        }
-    }
-
     if (!_rasterizer) {
         _rasterizer = safe_alloc::make_unique<FontRasterizer>();
     }
 
     auto sheet = safe_alloc::make_unique<FontData::TrueTypeSheet>();
+    sheet->FacePaths = face_paths;
+    sheet->PixelSize = pixel_size;
+    sheet->GlyphScale = glyph_scale;
     sheet->Options = options;
     sheet->Atlas = atlas_type;
     sheet->CellPadding = std::max(options.OutlineWidth, 1);
 
+    int32_t embolden_width {options.Embolden ? std::max(iround<int32_t>(glyph_scale), 1) : 0};
+
     for (const string& face_path : face_paths) {
-        sheet->Faces.emplace_back(_rasterizer->OpenFace(ReadFontFile(face_path), pixel_size, hinting, options.Monochrome, options.ForceAutoHint, options.Embolden));
+        sheet->Faces.emplace_back(_rasterizer->OpenFace(ReadFontFile(face_path), pixel_size, hinting, options.Monochrome, options.ForceAutoHint, embolden_width));
     }
 
     FontFaceMetrics metrics = sheet->Faces.front()->GetMetrics();
@@ -190,13 +217,76 @@ void FontManager::BindTrueTypeFont(FontType font, const vector<string>& face_pat
     FO_VERIFY_AND_THROW(font_data.LineHeight > 0 && font_data.LineHeight + font_data.YAdvance > 0, "TrueType font line step must be positive", font_data.LineHeight, font_data.YAdvance);
     font_data.TrueType = std::move(sheet);
 
-    AddTrueTypeLetters(font_data, preload_letters, false);
+    return font_data;
+}
 
-    auto space_it = font_data.Letters.find(uint32_t {' '});
-    FO_VERIFY_AND_THROW(space_it != font_data.Letters.end(), "No face of a TrueType font has the space letter", face_paths.front());
-    font_data.SpaceWidth = space_it->second.XAdvance;
+auto FontManager::MakeScaledFont(const FontData& layout_font, float32_t pixel_scale) -> FontData
+{
+    FO_VERIFY_AND_THROW(layout_font.TrueType, "Only a TrueType font can be rasterized at another scale");
 
-    StoreFont(index, std::move(font_data));
+    const auto& sheet {*layout_font.TrueType};
+    float32_t base_size {numeric_cast<float32_t>(sheet.PixelSize)};
+
+    // The layers of a colored glyph meet without seams only at whole multiples of the size they were drawn for, so
+    // such a font takes the next multiple and the sampler shrinks it
+    float32_t glyph_scale {sheet.Faces.front()->IsColored() ? std::ceil(pixel_scale) : pixel_scale};
+    glyph_scale = std::min(glyph_scale, numeric_cast<float32_t>(TRUETYPE_MAX_PIXEL_SIZE) / base_size);
+    int32_t pixel_size {std::clamp(iround<int32_t>(base_size * glyph_scale), 1, TRUETYPE_MAX_PIXEL_SIZE)};
+
+    // Every glyph is stretched to the room of its layout letter. Hinting on the horizontal axis would widen it past
+    // that room, and strokes of a fractional width need antialiasing
+    FontOptions options {sheet.Options};
+    options.Hinting = options.Hinting == FontHinting::Unhinted ? FontHinting::Unhinted : FontHinting::Light;
+    options.Monochrome = false;
+    // Rounded up, the outline of a letter would cover the edge of the previous one
+    options.OutlineWidth = std::min(iround<int32_t>(std::floor(numeric_cast<float32_t>(options.OutlineWidth) * glyph_scale)), TRUETYPE_MAX_OUTLINE_WIDTH);
+    // Lines are placed by the layout font
+    options.LineSpacing = 0;
+
+    return MakeTrueTypeFont(sheet.FacePaths, pixel_size, options, sheet.Atlas, glyph_scale);
+}
+
+auto FontManager::PrepareGlyphFont(FontType font, float32_t pixel_scale, string_view str) -> ptr<const FontData>
+{
+    auto base_font {GetFont(font)};
+
+    if (pixel_scale <= 1.0f || !base_font->TrueType) {
+        return base_font;
+    }
+
+    if (!is_float_equal(_scaledFontsPixelScale, pixel_scale)) {
+        // Text queued this frame still samples the glyphs released here
+        _sprMngr->Flush();
+        _scaledFonts.clear();
+        _scaledFontsPixelScale = pixel_scale;
+    }
+
+    size_t index {static_cast<size_t>(font)};
+
+    if (index >= _scaledFonts.size()) {
+        _scaledFonts.resize(index + 1);
+    }
+
+    auto& scaled_font {_scaledFonts[index]};
+
+    if (!scaled_font) {
+        scaled_font.emplace(MakeScaledFont(*base_font, pixel_scale));
+    }
+
+    if (!EnsureLetters(*scaled_font, str, base_font)) {
+        // Larger glyphs fill the sheet sooner than the layout font does, so start over from the text on screen
+        FontData fresh_font {MakeScaledFont(*base_font, pixel_scale)};
+
+        // A text that alone needs more than one sheet is drawn with the layout glyphs, stretched by the target
+        if (!EnsureLetters(fresh_font, str, base_font)) {
+            return base_font;
+        }
+
+        _sprMngr->Flush();
+        scaled_font.emplace(std::move(fresh_font));
+    }
+
+    return &*scaled_font;
 }
 
 void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
@@ -714,7 +804,10 @@ auto FontManager::GetOrFormat(TextFormat format, FontType font, irect32 rect, uc
 
     FO_VERIFY_AND_THROW(_allFonts[static_cast<size_t>(font)], "Requested font is not loaded");
     FontData& font_data {*_allFonts[static_cast<size_t>(font)]};
-    EnsureLetters(font_data, str);
+
+    if (!EnsureLetters(font_data, str)) {
+        throw FontManagerException("TrueType glyph sheet is full", static_cast<int32_t>(font), font_data.Letters.size());
+    }
 
     auto fi {safe_alloc::make_unique<FontFormatInfo>()};
     fi->CurFont = &font_data;
@@ -750,7 +843,11 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
     int32_t curx {rect.x + fi->CurX};
     int32_t cury {rect.y + fi->CurY};
     int32_t curstr {0};
-    const auto& texture {is_enum_set(flags, FontFlag::Bordered) && font->FontTexBordered ? font->FontTexBordered : font->FontTex};
+    float32_t pixel_scale {_sprMngr->GetTargetPixelScale()};
+    auto glyph_font {PrepareGlyphFont(format.Font, pixel_scale, format_str)};
+    bool scaled_glyphs {glyph_font != font};
+    float32_t glyph_scale {scaled_glyphs ? glyph_font->TrueType->GlyphScale : 1.0f};
+    const auto& texture {is_enum_set(flags, FontFlag::Bordered) && glyph_font->FontTexBordered ? glyph_font->FontTexBordered : glyph_font->FontTex};
 
     if (!is_enum_set(flags, FontFlag::NoColorize)) {
         for (int32_t i {color_offset}; i >= 0; i--) {
@@ -842,12 +939,29 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
             curx += GetKerning(*font, prev_letter, l);
             prev_letter = &l;
 
+            ptr<const FontData::Letter> glyph {&l};
             float32_t x {numeric_cast<float32_t>(curx - l.Offset.x - 1)};
             float32_t y {numeric_cast<float32_t>(cury - l.Offset.y - 1)};
             float32_t w {numeric_cast<float32_t>(l.Size.width + 2)};
             float32_t h {numeric_cast<float32_t>(l.Size.height + 2)};
 
-            const frect32& texture_uv {is_enum_set(flags, FontFlag::Bordered) ? l.TexBorderedPos : l.TexPos};
+            if (scaled_glyphs) {
+                auto glyph_it {glyph_font->Letters.find(letter)};
+                FO_VERIFY_AND_THROW(glyph_it != glyph_font->Letters.end(), "Scaled font lacks a letter of the laid out text", letter, pixel_scale);
+                glyph = &glyph_it->second;
+
+                // The pen and the baseline stand on whole target pixels, so pixels of a glyph rasterized for the
+                // target map one to one
+                int32_t pen_x {iround<int32_t>(numeric_cast<float32_t>(curx) * pixel_scale)};
+                int32_t baseline_y {iround<int32_t>(numeric_cast<float32_t>(cury + font->TrueType->Ascender) * pixel_scale)};
+
+                x = numeric_cast<float32_t>(pen_x) / pixel_scale - numeric_cast<float32_t>(glyph->Offset.x + 1) / glyph_scale;
+                y = numeric_cast<float32_t>(baseline_y) / pixel_scale - numeric_cast<float32_t>(glyph_font->TrueType->Ascender + glyph->Offset.y + 1) / glyph_scale;
+                w = numeric_cast<float32_t>(glyph->Size.width + 2) / glyph_scale;
+                h = numeric_cast<float32_t>(glyph->Size.height + 2) / glyph_scale;
+            }
+
+            const frect32& texture_uv {is_enum_set(flags, FontFlag::Bordered) ? glyph->TexBorderedPos : glyph->TexPos};
             float32_t x1 {texture_uv.x};
             float32_t y1 {texture_uv.y};
             float32_t x2 {texture_uv.x + texture_uv.width};
@@ -1034,10 +1148,10 @@ auto FontManager::ReadFontFile(string_view path) -> shared_ptr<const vector<uint
     return data;
 }
 
-void FontManager::EnsureLetters(FontData& font, string_view str)
+auto FontManager::EnsureLetters(FontData& font, string_view str, nptr<const FontData> layout_font) -> bool
 {
     if (!font.TrueType) {
-        return;
+        return true;
     }
 
     vector<uint32_t> missing_letters;
@@ -1059,12 +1173,10 @@ void FontManager::EnsureLetters(FontData& font, string_view str)
         missing_letters.emplace_back(letter);
     }
 
-    if (!missing_letters.empty()) {
-        AddTrueTypeLetters(font, missing_letters, true);
-    }
+    return missing_letters.empty() || AddTrueTypeLetters(font, missing_letters, true, layout_font);
 }
 
-void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& letters, bool substitute_missing)
+auto FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& letters, bool substitute_missing, nptr<const FontData> layout_font) -> bool
 {
     FO_TRACE_ZONE(Gui);
 
@@ -1074,7 +1186,7 @@ void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& let
     bool had_missing_letter = sheet.MissingLetter.has_value();
 
     // A letter must never outlive a failed batch without its pixels in the atlas
-    auto discard_on_fail = scope_fail([&font, &sheet, &added_letters, had_missing_letter]() noexcept {
+    auto discard_letters = [&font, &sheet, &added_letters, had_missing_letter]() noexcept {
         for (uint32_t letter : added_letters) {
             font.Letters.erase(letter);
         }
@@ -1082,7 +1194,19 @@ void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& let
         if (!had_missing_letter) {
             sheet.MissingLetter.reset();
         }
-    });
+    };
+    auto discard_on_fail = scope_fail([&discard_letters]() noexcept { discard_letters(); });
+
+    // Sheet pixels a letter may take, or zero for a font that lays its text out itself
+    auto get_letter_room {[&sheet, layout_font](uint32_t letter) -> float32_t {
+        if (!layout_font) {
+            return 0.0f;
+        }
+
+        auto it {layout_font->Letters.find(letter)};
+        FO_VERIFY_AND_THROW(it != layout_font->Letters.end(), "Layout font lacks a letter of the text it laid out", letter);
+        return numeric_cast<float32_t>(it->second.XAdvance) * sheet.GlyphScale;
+    }};
 
     for (uint32_t letter : letters) {
         if (font.Letters.contains(letter)) {
@@ -1093,13 +1217,24 @@ void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& let
 
         if (face_it != sheet.Faces.end()) {
             int32_t face_index = numeric_cast<int32_t>(std::distance(sheet.Faces.begin(), face_it));
-            FontData::Letter rasterized = RasterizeTrueTypeLetter(font, face_index, (*face_it)->GetGlyphIndex(letter), new_cells);
-            font.Letters.emplace(letter, rasterized);
+            optional<FontData::Letter> rasterized {RasterizeTrueTypeLetter(font, face_index, (*face_it)->GetGlyphIndex(letter), get_letter_room(letter), new_cells)};
+
+            if (!rasterized) {
+                discard_letters();
+                return false;
+            }
+
+            font.Letters.emplace(letter, *rasterized);
         }
         else if (substitute_missing) {
             // Every letter no face carries shares one cell with the first face's missing-glyph box
             if (!sheet.MissingLetter) {
-                sheet.MissingLetter = RasterizeTrueTypeLetter(font, 0, 0, new_cells);
+                sheet.MissingLetter = RasterizeTrueTypeLetter(font, 0, 0, get_letter_room(letter), new_cells);
+
+                if (!sheet.MissingLetter) {
+                    discard_letters();
+                    return false;
+                }
             }
 
             font.Letters.emplace(letter, *sheet.MissingLetter);
@@ -1112,13 +1247,13 @@ void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& let
     }
 
     if (added_letters.empty()) {
-        return;
+        return true;
     }
 
     // A sheet that grew since its last upload, in this batch or in a failed one, goes up whole
     if (!font.ImageNormal || font.ImageNormal->GetSize() != sheet.Size) {
         UploadTrueTypeSheet(font);
-        return;
+        return true;
     }
 
     for (irect32 cell : new_cells) {
@@ -1127,16 +1262,24 @@ void FontManager::AddTrueTypeLetters(FontData& font, const vector<uint32_t>& let
     for (uint32_t letter : added_letters) {
         UpdateLetterTexPos(font, font.Letters[letter]);
     }
+
+    return true;
 }
 
-auto FontManager::RasterizeTrueTypeLetter(FontData& font, int32_t face_index, uint32_t glyph_index, vector<irect32>& new_cells) -> FontData::Letter
+auto FontManager::RasterizeTrueTypeLetter(FontData& font, int32_t face_index, uint32_t glyph_index, float32_t advance, vector<irect32>& new_cells) -> optional<FontData::Letter>
 {
     auto& sheet = *font.TrueType;
-    RasterizedGlyph glyph = sheet.Faces[numeric_cast<size_t>(face_index)]->RenderGlyph(glyph_index);
+    RasterizedGlyph glyph = sheet.Faces[numeric_cast<size_t>(face_index)]->RenderGlyph(glyph_index, advance);
 
     int32_t padding = sheet.CellPadding;
     isize32 cell_size = {glyph.Size.width + padding * 2, glyph.Size.height + padding * 2};
-    ipos32 cell_pos = ReserveSheetCell(sheet, cell_size);
+    optional<ipos32> reserved_pos {ReserveSheetCell(sheet, cell_size)};
+
+    if (!reserved_pos) {
+        return std::nullopt;
+    }
+
+    ipos32 cell_pos {*reserved_pos};
     size_t sheet_width = numeric_cast<size_t>(sheet.Size.width);
 
     auto coverage_at = [&glyph, padding](int32_t cell_x, int32_t cell_y) -> int32_t {
@@ -1208,7 +1351,7 @@ auto FontManager::RasterizeTrueTypeLetter(FontData& font, int32_t face_index, ui
     return letter;
 }
 
-auto FontManager::ReserveSheetCell(FontData::TrueTypeSheet& sheet, isize32 cell_size) -> ipos32
+auto FontManager::ReserveSheetCell(FontData::TrueTypeSheet& sheet, isize32 cell_size) -> optional<ipos32>
 {
     while (true) {
         bool fits_shelf = sheet.ShelfPos.x + cell_size.width <= sheet.Size.width;
@@ -1230,7 +1373,7 @@ auto FontManager::ReserveSheetCell(FontData::TrueTypeSheet& sheet, isize32 cell_
         isize32 new_size = sheet.Size.height < sheet.Size.width ? isize32 {sheet.Size.width, sheet.Size.height * 2} : isize32 {sheet.Size.width * 2, sheet.Size.height};
 
         if (new_size.width > TRUETYPE_SHEET_MAX_SIDE || new_size.height > TRUETYPE_SHEET_MAX_SIDE) {
-            throw FontManagerException("TrueType glyph sheet is full", sheet.Size, cell_size);
+            return std::nullopt;
         }
 
         auto grow = [&sheet, new_size](vector<ucolor>& pixels) {

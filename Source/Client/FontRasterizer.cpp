@@ -7,6 +7,7 @@
 #include FT_FREETYPE_H
 #include FT_MODULE_H
 #include FT_BITMAP_H
+#include FT_OUTLINE_H
 
 FO_BEGIN_NAMESPACE
 
@@ -26,7 +27,7 @@ struct FontFace::Impl
     mutable nptr<FT_FaceRec_> Face {};
     int32_t LoadFlags {};
     FT_Render_Mode RenderMode {};
-    bool Embolden {};
+    int32_t EmboldenWidth {};
     bool Colored {};
 };
 
@@ -67,12 +68,13 @@ FontRasterizer::FontRasterizer()
 
 FontRasterizer::~FontRasterizer() = default;
 
-auto FontRasterizer::OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32_t pixel_size, FontFaceHinting hinting, bool monochrome, bool force_auto_hint, bool embolden) -> unique_ptr<FontFace>
+auto FontRasterizer::OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32_t pixel_size, FontFaceHinting hinting, bool monochrome, bool force_auto_hint, int32_t embolden_width) -> unique_ptr<FontFace>
 {
     FO_TRACE_ZONE(Gui);
 
     FO_VERIFY_AND_THROW(!font_data->empty(), "Font file must not be empty");
     FO_VERIFY_AND_THROW(pixel_size > 0, "Font pixel size must be positive", pixel_size);
+    FO_VERIFY_AND_THROW(embolden_width >= 0, "Font embolden width must not be negative", embolden_width);
 
     auto impl = safe_alloc::make_unique<FontFace::Impl>();
     impl->Library = _library;
@@ -131,7 +133,7 @@ auto FontRasterizer::OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32
     }
 
     impl->RenderMode = monochrome ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL;
-    impl->Embolden = embolden;
+    impl->EmboldenWidth = embolden_width;
 
     return safe_alloc::make_unique<FontFace>(std::move(impl));
 }
@@ -180,18 +182,28 @@ auto FontFace::GetKerning(uint32_t left_glyph, uint32_t right_glyph) const -> in
     return RoundFreeTypePixels(kerning.x);
 }
 
-auto FontFace::RenderGlyph(uint32_t glyph_index) -> RasterizedGlyph
+auto FontFace::RenderGlyph(uint32_t glyph_index, float32_t advance) -> RasterizedGlyph
 {
     FO_TRACE_ZONE(Gui);
 
     auto face = make_ptr(_impl->Face.get());
-    FT_Error error = FT_Load_Glyph(face.get(), glyph_index, _impl->LoadFlags);
+    bool stretch {advance > 0.0f && !_impl->Colored};
+    // Only an outline can be stretched, so an embedded bitmap strike of the same size is passed over
+    FT_Error error = FT_Load_Glyph(face.get(), glyph_index, stretch ? _impl->LoadFlags | FT_LOAD_NO_BITMAP : _impl->LoadFlags);
 
     if (error != 0) {
         throw FontRasterizerException("FreeType could not load a glyph", glyph_index, GetFreeTypeErrorText(error));
     }
 
     auto slot = make_ptr(face->glyph);
+
+    if (stretch && slot->linearHoriAdvance > 0) {
+        // The synthetic bold widens the finished bitmap, so the outline leaves that room free
+        float32_t outline_advance {std::max(advance - numeric_cast<float32_t>(_impl->EmboldenWidth), 1.0f)};
+        float32_t own_advance {numeric_cast<float32_t>(slot->linearHoriAdvance) / 65536.0f};
+        FT_Matrix stretch_matrix {.xx = numeric_cast<FT_Fixed>(iround<int32_t>(outline_advance / own_advance * 65536.0f)), .xy = 0, .yx = 0, .yy = 0x10000};
+        FT_Outline_Transform(&slot->outline, &stretch_matrix);
+    }
 
     if (slot->format != FT_GLYPH_FORMAT_BITMAP) {
         error = FT_Render_Glyph(slot.get(), _impl->RenderMode);
@@ -201,8 +213,8 @@ auto FontFace::RenderGlyph(uint32_t glyph_index) -> RasterizedGlyph
         }
     }
 
-    if (_impl->Embolden && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
-        error = FT_Bitmap_Embolden(_impl->Library->Handle.get(), &slot->bitmap, 64, 0);
+    if (_impl->EmboldenWidth != 0 && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
+        error = FT_Bitmap_Embolden(_impl->Library->Handle.get(), &slot->bitmap, numeric_cast<FT_Pos>(_impl->EmboldenWidth) * 64, 0);
 
         if (error != 0) {
             throw FontRasterizerException("FreeType could not embolden a glyph", glyph_index, GetFreeTypeErrorText(error));
@@ -212,7 +224,7 @@ auto FontFace::RenderGlyph(uint32_t glyph_index) -> RasterizedGlyph
     RasterizedGlyph glyph;
     glyph.Size = {numeric_cast<int32_t>(slot->bitmap.width), numeric_cast<int32_t>(slot->bitmap.rows)};
     glyph.Bearing = {numeric_cast<int32_t>(slot->bitmap_left), numeric_cast<int32_t>(slot->bitmap_top)};
-    glyph.Advance = RoundFreeTypePixels(slot->advance.x) + (_impl->Embolden ? 1 : 0);
+    glyph.Advance = stretch ? iround<int32_t>(advance) : RoundFreeTypePixels(slot->advance.x) + _impl->EmboldenWidth;
     CopyGlyphCoverage(slot->bitmap, glyph);
 
     if (slot->bitmap.pixel_mode == FT_PIXEL_MODE_BGRA) {

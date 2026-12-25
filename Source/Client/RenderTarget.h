@@ -17,11 +17,12 @@ class RenderTarget
     friend class RenderTargetManager;
 
 public:
-    RenderTarget(isize32 size, unique_ptr<RenderTexture> texture);
+    RenderTarget(isize32 size, float32_t pixel_scale, unique_ptr<RenderTexture> texture);
 
     [[nodiscard]] auto GetTexture() const noexcept -> ptr<const RenderTexture> { return _texture; }
     [[nodiscard]] auto GetTexture() noexcept -> ptr<RenderTexture> { return _texture; }
     [[nodiscard]] auto GetSize() const noexcept -> isize32 { return _size; }
+    [[nodiscard]] auto GetPixelScale() const noexcept -> float32_t { return _pixelScale; }
     [[nodiscard]] auto GetCustomDrawEffect() const noexcept -> nptr<RenderEffect> { return _customDrawEffect; }
 
     void SetCustomDrawEffect(nptr<RenderEffect> effect) const noexcept { _customDrawEffect = effect; }
@@ -29,6 +30,7 @@ public:
 private:
     unique_ptr<RenderTexture> _texture;
     isize32 _size;
+    float32_t _pixelScale;
     mutable nptr<RenderEffect> _customDrawEffect {};
 };
 
@@ -49,12 +51,13 @@ public:
     [[nodiscard]] auto GetCurrentRenderTarget() -> nptr<RenderTarget>;
     [[nodiscard]] auto GetRenderTargetCount() const noexcept -> size_t { return _rtAll.size(); }
 
-    auto CreateRenderTarget(bool with_depth, isize32 size, bool linear_filtered) -> ptr<RenderTarget>;
+    // Pixel scale is texture pixels per unit of size: drawing keeps addressing the target in size units
+    auto CreateRenderTarget(bool with_depth, isize32 size, bool linear_filtered, float32_t pixel_scale = 1.0f) -> ptr<RenderTarget>;
     void PushRenderTarget(ptr<RenderTarget> rt);
     void PopRenderTarget();
     void ClearCurrentRenderTarget(ucolor color, bool with_depth = false);
     void DeleteRenderTarget(nptr<RenderTarget> rt);
-    void ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size);
+    void ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size, float32_t pixel_scale = 1.0f);
 
     void ClearStack();
     // The writable root comes from the caller: this manager holds render settings, which say nothing
@@ -62,7 +65,7 @@ public:
     void DumpTextures(string_view writable_root) const;
 
 private:
-    auto CreateRenderTargetTexture(isize32 size, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>;
+    auto CreateRenderTargetTexture(isize32 size, float32_t pixel_scale, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>;
 
     ptr<IAppRender> _render;
     FlushCallback _flush;

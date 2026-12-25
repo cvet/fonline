@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"c990749ca2c763f37901d6335049f5da407ee1850c67a768454a1e9aaa6bac29"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"71e0e9490596df19aa7ce473bf40913d4dc2253d6cabbb9c9baba2351e0e6b0f"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -288,11 +288,15 @@ instance: render resources и settings встроенного клиента н�
 Оба метода заново определяют дисплей окна при каждом вызове, поэтому список
 можно обновить после переноса окна на другой монитор. Единицы размеров совпадают
 с шириной и высотой режима SDL и существующими настройками монитора.
+`GetDisplayContentScale()` возвращает масштаб, который система применяет к этому
+дисплею, где `1` означает обычный размер. Значение говорит, насколько крупным
+пользователь хочет видеть содержимое, и само по себе ничего не меняет.
 
 Клиентский API Managed предоставляет те же сведения через
-`Game.GetDisplaySize()` и `Game.GetDisplayModes()`. Виртуальные окна запрашивают
-дисплей главного окна хоста. Null-renderer, headless и stub возвращают пустой
-размер или список; ошибка нативного запроса даёт тот же результат. Вызывающий
+`Game.GetDisplaySize()`, `Game.GetDisplayModes()` и
+`Game.GetDisplayContentScale()`. Виртуальные окна запрашивают дисплей главного
+окна хоста. Null-renderer, headless и stub возвращают пустой размер или список и
+нулевой масштаб; ошибка нативного запроса даёт тот же результат. Вызывающий
 код отвечает за минимальные и максимальные границы, стандартный список при
 отсутствии данных и сохранение текущего логического разрешения. Запросы следуют
 потоковому контракту нативного оконного frontend и не меняют окно, логическое
@@ -915,14 +919,15 @@ rotation/projection; setup-time positive и draw-time negative offsets
 
 Рендеринг использует два разных размера:
 
-- **Logical screen size** — `Settings.View.ScreenWidth/ScreenHeight`. В этой системе координат игра рисует `_rtMain`, projection и GUI/ImGui.
+- **Логический размер экрана** — `Game.ScreenSize`. Начальное значение дают `Settings.View.ScreenWidth/ScreenHeight`; при смене размера эти настройки не перезаписываются. В этой системе координат работают проекция, GUI/ImGui, координаты мыши и скрипты.
 - **Backbuffer size** — реальный output surface: pixels OS window, monitor fullscreen или virtual render texture embedded client.
 
-Игра всегда рисует `_rtMain` в logical size. Финальный blit при
-`Renderer::SetRenderTarget(nullptr)` растягивает его в backbuffer **с сохранением
-aspect ratio**, центрируя и добавляя bars только при разных aspect. При равных
-размерах это 1:1. `_rtMain` изменяется по `GetScreenSize()` на
-screen-size-changed event. Events семантически разделены:
+Игра всегда рисует в главный render target `_rtMain` (`SpriteManager`) в
+логических координатах. Финальный blit при `Renderer::SetRenderTarget(nullptr)`
+вписывает его в backbuffer **с сохранением пропорций**, центрирует и добавляет
+полосы, только если пропорции разные. При равных размерах это копия 1:1.
+`_rtMain` создаётся заново, когда меняется логический размер или
+[масштаб пикселей](#масштаб-пикселей-сцены). Events семантически разделены:
 `OnScreenSizeChanged` — logical size, `OnWindowSizeChanged` — physical/host size.
 
 При запросе захвата мыши в главном окне SDL удерживает курсор в видимой области отрисовки в обоих режимах окна. Приложение выполняет запросы захвата сразу. Смена размера окна, логической области или масштаба дисплея и возврат фокуса планируют обновление при следующей обработке ввода. Обновление пересчитывает границы из пикселей буфера вывода в координаты окна SDL и сбрасывает прямоугольник, когда область отрисовки заполняет окно или захват снимается.
@@ -930,37 +935,80 @@ screen-size-changed event. Events семантически разделены:
 Script offscreen surfaces (`Game.ActivateOffscreenSurface` /
 `Game.PresentOffscreenSurface`) также работают в logical coordinates, потому
 что scripts рисуют их при active `_rtMain`. Pooled targets создаются по
-`SpriteManager::GetScreenSize()` и resize-ятся до reuse; иначе GUI effects могут
+`SpriteManager::GetScreenSize()` и `SpriteManager::GetScenePixelScale()` и
+получают новый размер до повторного использования, если изменилось любое из
+значений; иначе GUI effects могут
 обрезать content после увеличения resolution. Active scissor stack применяется
 при flush и к offscreen surfaces, поэтому cropped GUI subtree сохраняет viewport
 boundary внутри эффекта.
 
+### Масштаб пикселей сцены
+
+По умолчанию в `_rtMain` столько же пикселей, сколько логических единиц, и
+финальный blit растягивает готовую картинку. При
+`Render.NativeSceneResolution = True` окно, которое больше логического экрана,
+получает сцену в собственных пикселях. *Масштаб пикселей сцены* равен меньшему из
+двух отношений окна к экрану, не бывает ниже `1` и не выводит сцену за предельный
+размер текстуры устройства; его возвращает `SpriteManager::GetScenePixelScale()`. Координаты, которые видят скрипты и GUI,
+настройка не меняет.
+
+`RenderTarget` хранит оба размера. `GetSize()` — логический размер для проекции,
+scissor и прямоугольников отрисовки. `GetPixelScale()` — число пикселей текстуры
+на логическую единицу, а `RenderTexture::Size` — получившийся размер в пикселях.
+Backends берут viewport из `RenderTexture::Size`, а проекцию из
+`RenderTexture::LogicalSize`. Код, который создаёт target для полноэкранного
+эффекта, передаёт `GetScenePixelScale()` в `CreateRenderTarget`; без масштаба
+target получает один пиксель на единицу. Targets карты, света и масок остаются с
+одним пикселем на единицу, потому что плотность пикселей у графики карты
+фиксирована.
+
+Что становится чётче, а что нет:
+
+- `FontManager::EnsureLetters` заново растеризует буквы текста под `GetTargetPixelScale()`, когда этот текст впервые рисуется в таком масштабе. Раскладка, перенос строк и измерение по-прежнему берут метрики привязанного размера, а каждый увеличенный глиф растягивается до продвижения своей буквы в раскладке, поэтому блок текста занимает один и тот же логический прямоугольник при любом масштабе. Текст, увеличенные буквы которого не помещаются на один лист, рисуется глифами привязанного размера, а target их растягивает. См. [Масштабированные targets](../../how-to/content/font-format.md#масштабированные-targets).
+- Линии и точки `DrawPoints` превращаются в прямоугольники толщиной в одну логическую единицу с округлением вверх до целых пикселей target, потому что графические API рисуют линии толщиной в один пиксель.
+- Спрайты атласа увеличиваются фильтром атласа. Предел задаёт исходная графика.
+- `CaptureScreen` и снимок экрана в Mapper читают текстуру target, поэтому изображение получается в пикселях сцены.
+- Эффект, который читает текстуру сцены или offscreen target, видит её пиксели: `MainTexSize` равен `RenderTexture::Size`, поэтому ядро или узор, заданные в текселях, с ростом масштаба становятся мельче.
+
+Расход fill rate и видеопамяти растёт пропорционально числу пикселей окна.
+
 ### Windowed
 
-Window pixels и logical size поддерживаются равными. Событие
-`SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` вне fullscreen записывает
-`Settings.ScreenWidth/Height`, вызывает `OnWindowSizeChanged`, а
-`OnScreenSizeChanged` — только при реальном изменении settings.
-`Game.SetResolution(w, h)` сначала меняет logical size, затем OS window, если
-клиент не fullscreen и не virtual; последующее OS event не вызывает повторный
-GUI/map refresh того же logical resolution.
+`Game.SetResolution(width, height)` держит размер окна в пикселях равным
+логическому размеру экрана. `Game.SetResolution(screenSize, windowSize)` задаёт их
+независимо: окно 1920×1080 с экраном 1280×720 показывает интерфейс в полтора раза
+крупнее. Это отношение окно сохраняет по каждой оси (`IAppWindow::SetScreenScale`),
+пока пользователь тянет его за край. `Game.GetWindowSize()` возвращает размер окна в
+тех же единицах, которые принимает `SetResolution`, поэтому скрипт, меняющий только
+логический экран, передаёт его обратно без изменений. Эти единицы — пиксели; лишь на
+дисплее высокой плотности `IAppWindow::GetPixelDensity()` больше `1`.
+
+Событие `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` вне fullscreen вычисляет логический
+размер как новый размер окна, делённый на отношение каждой оси, вызывает
+`OnWindowSizeChanged`, а `OnScreenSizeChanged` — только если логический размер
+действительно изменился. `SpriteManager::SetResolution` сначала меняет логический
+размер, затем окно, если клиент не fullscreen и не virtual; последующее событие
+окна не обновляет GUI и карту повторно ради того же логического размера.
 
 ### Fullscreen (borderless desktop)
 
 `SDL_SetWindowFullscreenMode(window, nullptr)` держит framebuffer равным monitor
 size. Fullscreen resolution означает **logical render size**:
-`Game.SetResolution` меняет logical size, а blit aspect-fits его в monitor.
+`Game.SetResolution` меняет logical size, а blit вписывает его в монитор с
+сохранением пропорций. При `Render.NativeSceneResolution` сцена уже нарисована в
+пикселях монитора, поэтому меньший логический размер означает более крупный
+интерфейс, а не размытую картинку.
 Startup/toggle/pixel-size events fullscreen обновляют renderer/backbuffer, но не
-перезаписывают `Settings.ScreenWidth/Height` и не вызывают
+перезаписывают логический размер и не вызывают
 `OnScreenSizeChanged`, иначе выбранное logical resolution схлопнулось бы к
 monitor size. `AppWindow::ToggleFullscreen()` помечает transition до SDL call,
 потому что queued event может прийти при старых flags. Bars ожидаемы только при
 разном aspect.
 
 `SDL_SetWindowSize` не действует в fullscreen/maximized. Поэтому native client
-сохраняет выбранный size как pending windowed size. При выходе из fullscreen
-`SpriteManager::ToggleFullscreen()` применяет его и заново центрирует окно с
-учётом accumulated resolution delta.
+сохраняет последний запрошенный размер окна как pending windowed size. При выходе
+из fullscreen `SpriteManager::ToggleFullscreen()` применяет его и заново центрирует
+окно с учётом накопленного изменения размера окна.
 
 ### Embedded clients в multi-client host (virtual windows)
 
@@ -969,25 +1017,26 @@ monitor size. `AppWindow::ToggleFullscreen()` помечает transition до S
 `GlobalSettings` и virtual `AppWindow`:
 
 - physical virtual size (`_virtualSize`, `GetSize()`) отделён от logical resolution (`_virtualScreenSize`, `GetScreenSize()`);
-- game render идёт в `_rtMain` logical size, затем aspect-fit в `_virtualRenderTex` physical size;
+- game render идёт в `_rtMain` в логических координатах, затем aspect-fit в `_virtualRenderTex` physical size;
 - host aspect-fit/center-ит virtual texture в display rect и обратным тем же mapping переводит input, поэтому black bars не искажают local mouse coordinates.
 
-Resolution change обновляет settings **владеющего engine**, не host. Virtual
-`SetScreenSize` хранит logical value в `_virtualScreenSize`, а
-`SpriteManager::SetScreenSize` отражает его в собственные
-`Settings.ScreenWidth/Height` до handlers. `SetResolution` не вызывает
-`SetWindowSize` для virtual window и не меняет `_virtualSize`; host layout и
-render texture не resize-ятся. В standalone один engine, поэтому settings
-engine и `App->Settings` совпадают.
+Смена разрешения относится к окну **владеющего engine**, а не host: virtual
+`SetScreenSize` хранит логический размер в `_virtualScreenSize`.
+`SpriteManager::SetResolution` не использует размер окна для virtual window и не
+меняет `_virtualSize`, поэтому host layout и render texture сохраняют размер. При
+`Render.NativeSceneResolution` масштаб пикселей сцены embedded client следует за
+`_virtualSize`. Реальное окно standalone-клиента хранит логический размер в
+состоянии экрана приложения.
 
 GUI re-center выполняется через `OnScreenSizeChanged` →
 `Gui::Callback_OnResolutionChanged()`, заново layout-ящий screens по
-`Settings.View.ScreenWidth/Height`; `Anchor: None` центрируется по parent/screen.
-Таким образом, `_rtMain` задаёт pixels, а settings — layout coordinates.
+`Game.ScreenSize`; `Anchor: None` центрируется по parent/screen. `SpriteManager`
+подписан на то же событие раньше, поэтому к вызову обработчика GUI `_rtMain` уже
+имеет новый размер.
 
 Local-map viewport при фактическом logical size change сразу recenter-ится на
 chosen critter. `MapView` берёт logical client size, а не physical backbuffer;
-fullscreen scaling остаётся финальному blit.
+масштабирование под окно остаётся масштабу пикселей сцены и финальному blit.
 
 ## Effects и shader data
 

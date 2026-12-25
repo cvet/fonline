@@ -150,8 +150,13 @@ public:
     [[nodiscard]] auto GetRender() noexcept -> IAppRender& { return *_render; }
     [[nodiscard]] auto GetRender() const noexcept -> const IAppRender& { return *_render; }
     [[nodiscard]] auto GetInput() noexcept -> ptr<IAppInput> { return _input; }
+    // Window size in the units SetResolution takes, which are its pixels except on a high-density display
     [[nodiscard]] auto GetWindowSize() const -> isize32;
     [[nodiscard]] auto GetScreenSize() const -> isize32;
+    // Scene pixels per logical screen unit, above one only with Render.NativeSceneResolution on a larger window
+    [[nodiscard]] auto GetScenePixelScale() const noexcept -> float32_t { return _rtMain ? _rtMain->GetPixelScale() : 1.0f; }
+    // Pixels per drawing unit of the target the next draw goes to
+    [[nodiscard]] auto GetTargetPixelScale() const -> float32_t;
     [[nodiscard]] auto IsFullscreen() const -> bool;
     [[nodiscard]] auto IsAlwaysOnTop() const noexcept -> bool { return _alwaysOnTop; }
     [[nodiscard]] auto IsDrawWireframe() const noexcept -> bool { return _drawWireframe; }
@@ -166,8 +171,8 @@ public:
     auto AcquireSceneBackground() -> nptr<const RenderTexture>;
     auto Random(int32_t min_value, int32_t max_value) -> int32_t;
 
-    void SetWindowSize(isize32 size);
-    void SetScreenSize(isize32 size);
+    // Screen size is the logical drawing area; a virtual window ignores the window size, which belongs to its host
+    void SetResolution(isize32 screen_size, isize32 window_size);
     void ToggleFullscreen();
     void SetMousePosition(ipos32 pos);
     void MinimizeWindow();
@@ -220,8 +225,10 @@ private:
     auto ApplyColorBrightness(ucolor color) const -> ucolor;
     auto CheckEggAppearence(TransparentEggSlot slot, ptr<const MapSprite> mspr) const -> bool;
     auto MakeAspectFitRect(isize32 source_size, isize32 target_size) const -> irect32;
+    auto CalculateScenePixelScale() const -> float32_t;
 
     void FlushBatch();
+    void DrawWidePrimitives(const_span<PrimitivePoint> points, RenderPrimitiveType prim, nptr<const irect32> draw_area, ptr<RenderEffect> effect, float32_t pixel_scale);
     void RefreshScissor();
     void EnableScissor();
     void DisableScissor();
@@ -261,6 +268,7 @@ private:
     EggSlot _eggSlots[EGG_SLOT_COUNT] {};
 
     ipos32 _windowSizeDiff {};
+    isize32 _windowedSize {};
     optional<isize32> _pendingWindowedSize {};
 
     EventObserver<> _onBeginScene {};

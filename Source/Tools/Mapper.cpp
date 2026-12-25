@@ -6190,8 +6190,7 @@ void MapperEngine::DrawSettingsWindowImGui()
             return;
         }
 
-        SprMngr.SetScreenSize(resolution);
-        SprMngr.SetWindowSize(resolution);
+        SprMngr.SetResolution(resolution, resolution);
         UpdateLocalConfigValue(Cache, "ScreenWidth", strex("{}", resolution.width));
         UpdateLocalConfigValue(Cache, "ScreenHeight", strex("{}", resolution.height));
         AddMess(strex("Resolution changed to {}x{}", resolution.width, resolution.height));

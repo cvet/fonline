@@ -54,7 +54,8 @@ public:
     // A colored face draws every glyph with its own colors, always antialiased and never hinted
     [[nodiscard]] auto IsColored() const noexcept -> bool;
 
-    auto RenderGlyph(uint32_t glyph_index) -> RasterizedGlyph;
+    // A positive advance stretches the outline horizontally until the pen moves by it; a colored glyph is never stretched
+    auto RenderGlyph(uint32_t glyph_index, float32_t advance = 0.0f) -> RasterizedGlyph;
 
 private:
     struct Impl;
@@ -78,7 +79,7 @@ public:
     ~FontRasterizer();
 
     // The face reads the font file in place, so it keeps the data alive for as long as it lives
-    auto OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32_t pixel_size, FontFaceHinting hinting, bool monochrome, bool force_auto_hint = false, bool embolden = false) -> unique_ptr<FontFace>;
+    auto OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32_t pixel_size, FontFaceHinting hinting, bool monochrome, bool force_auto_hint = false, int32_t embolden_width = 0) -> unique_ptr<FontFace>;
 
 private:
     shared_ptr<Library> _library;

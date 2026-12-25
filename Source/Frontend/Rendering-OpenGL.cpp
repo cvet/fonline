@@ -215,6 +215,7 @@ struct OpenGL_Renderer::Context
     bool BaseFrameBufObjBinded {};
     isize32 BaseFrameBufSize {};
     isize32 TargetSize {};
+    int32_t TargetPixelHeight {};
     mat44 ProjMatrix {};
     float32_t OrthoNear {ORTHO_DEPTH_DEFAULT_NEAR};
     float32_t OrthoFar {ORTHO_DEPTH_DEFAULT_FAR};
@@ -665,6 +666,7 @@ OpenGL_Renderer::~OpenGL_Renderer()
     _ctx->BaseFrameBufObjBinded = false;
     _ctx->BaseFrameBufSize = {};
     _ctx->TargetSize = {};
+    _ctx->TargetPixelHeight = {};
     _ctx->ProjMatrix = {};
     _ctx->ViewPortRect = {};
     _ctx->CurrentRenderTarget = nullptr;
@@ -1024,6 +1026,7 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
     int32_t vp_height {};
     int32_t screen_width {};
     int32_t screen_height {};
+    int32_t target_pixel_height {};
 
     if (tex) {
         auto opengl_tex {tex.dyn_cast<OpenGL_Texture>()};
@@ -1035,8 +1038,9 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         vp_oy = 0;
         vp_width = opengl_tex->Size.width;
         vp_height = opengl_tex->Size.height;
-        screen_width = vp_width;
-        screen_height = vp_height;
+        screen_width = opengl_tex->LogicalSize.width;
+        screen_height = opengl_tex->LogicalSize.height;
+        target_pixel_height = opengl_tex->Size.height;
     }
     else {
         GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
@@ -1053,6 +1057,7 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         vp_height = fit_height;
         screen_width = _ctx->Screen->Size.width;
         screen_height = _ctx->Screen->Size.height;
+        target_pixel_height = _ctx->BaseFrameBufSize.height;
     }
 
     _ctx->ViewPortRect = irect32 {vp_ox, vp_oy, vp_width, vp_height};
@@ -1061,6 +1066,7 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
     _ctx->ProjMatrix = CreateOrthoMatrix(0.0f, numeric_cast<float32_t>(screen_width), numeric_cast<float32_t>(screen_height), 0.0f, _ctx->OrthoNear, _ctx->OrthoFar);
 
     _ctx->TargetSize = {screen_width, screen_height};
+    _ctx->TargetPixelHeight = target_pixel_height;
     _ctx->CurrentRenderTarget = tex;
     _ctx->CurrentRenderTargetValid = true;
 }
@@ -1132,7 +1138,7 @@ void OpenGL_Renderer::EnableScissor(irect32 rect)
     }
 
     GL(glEnable(GL_SCISSOR_TEST));
-    GL(glScissor(l, _ctx->TargetSize.height - b, r - l, b - t));
+    GL(glScissor(l, _ctx->TargetPixelHeight - b, r - l, b - t));
 }
 
 void OpenGL_Renderer::DisableScissor()

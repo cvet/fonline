@@ -30,5 +30,8 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-font-format-rendering-truetype-on-demand-d1616567d5"></a>
 - [`entry-font-format-rendering-truetype-on-demand-d1616567d5`](../../en/reference/font-format/rendering.md#entry-font-format-rendering-truetype-on-demand-d1616567d5)
 
+<a id="entry-font-format-rendering-scaled-targets-02dab9566f"></a>
+- [`entry-font-format-rendering-scaled-targets-02dab9566f`](../../en/reference/font-format/rendering.md#entry-font-format-rendering-scaled-targets-02dab9566f)
+
 <a id="entry-font-format-rendering-truetype-sheet-b605c6e52c"></a>
 - [`entry-font-format-rendering-truetype-sheet-b605c6e52c`](../../en/reference/font-format/rendering.md#entry-font-format-rendering-truetype-sheet-b605c6e52c)

@@ -4974,6 +4974,10 @@
           "source_sha256": "ce78a0f5bed371cc23d50966a370bbab0c08b007419fc2dd678e2c531b23fa8a",
           "translation": "Возвращает существ текущей локальной карты или группы вне карты, чей идентификатор прототипа совпадает с переданным прототипом и которые удовлетворяют заданному фильтру CritterFindType."
         },
+        "/symbols/@id=script.method.client.Game.GetDisplayContentScale/description": {
+          "source_sha256": "d29dc87801425207045dfe7cc33e7c948f34075347b0bff2876ee6375f9d331d",
+          "translation": "Возвращает масштаб содержимого, который система применяет к дисплею с окном клиента; 1 — без масштабирования, 0 — данные недоступны."
+        },
         "/symbols/@id=script.method.client.Game.GetDisplayModes/description": {
           "source_sha256": "cb53c66a9189868ed1a767ff537ab67bc8b356805b516172e2938c78f4d95239",
           "translation": "Возвращает уникальные размеры полноэкранных режимов в пикселях для дисплея с окном клиента или пустой список, если данные недоступны."
@@ -5093,6 +5097,10 @@
         "/symbols/@id=script.method.client.Game.GetTextLines/description": {
           "source_sha256": "9803a8f71a3c2a3ae2b427675a3ae4828afb202baa16a226edfe0b53581440ff",
           "translation": "Возвращает число полных строк выбранного шрифта, помещающихся в прямоугольник положительного размера, либо ноль для неположительных измерений."
+        },
+        "/symbols/@id=script.method.client.Game.GetWindowSize/description": {
+          "source_sha256": "37c8665581d703215d5d8081540e594eda6ff0abd174bf9e8c2f480ac63beb65",
+          "translation": "Возвращает размер окна клиента в единицах, которые принимает SetResolution: это пиксели окна, кроме дисплеев с высокой плотностью."
         },
         "/symbols/@id=script.method.client.Game.HasChosen/description": {
           "source_sha256": "b5dab3e169c7bf78b0d1bb387c132907073dcbbf11711ba90e4f19a810941244",
@@ -5334,7 +5342,11 @@
           "source_sha256": "fee1a7c4f9a40d9d3d3832be1bd1290422ce35d4eed37ca9ea433e6d39afbe9b",
           "translation": "Задаёт ветер, который сносит уже выпущенные в мир частицы эффектов из Render.ParticleWindResponses, в мировых единицах карты в секунду: +X — вправо по экрану, +Y — вверх, +Z — к камере; неконечная компонента вызывает исключение"
         },
-        "/symbols/@id=script.method.client.Game.SetResolution/description": {
+        "/symbols/@id=script.method.client.Game.SetResolution%230f359778ac407aad/description": {
+          "source_sha256": "e39f30b812c7c5e197de15883bd812f803da692f8ce364414b968fa9bdce5d96",
+          "translation": "Изменяет логический размер экрана и, для невиртуального окна, размер нативного окна клиента независимо друг от друга, поэтому на единицу интерфейса может приходиться больше одного пикселя окна."
+        },
+        "/symbols/@id=script.method.client.Game.SetResolution%23dbefeca6910a2c41/description": {
           "source_sha256": "df262ecc00279a5c5681d422f3970701c8473bd74596620828f58aea8f4ebca6",
           "translation": "Изменяет логический размер экрана и, для невиртуального окна, размер нативного окна клиента на заданные значения."
         },
@@ -11074,6 +11086,10 @@
           "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
           "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         },
+        "/symbols/@id=setting.common.Render.NativeSceneResolution/description": {
+          "source_sha256": "67f6bcd13310bedceaf220f7aa1b36273d68ba2896a4b8d4ed7163e3649137c6",
+          "translation": "Если true, сцена рисуется в пикселях окна, когда окно больше логического экрана, а не растягивается после отрисовки"
+        },
         "/symbols/@id=setting.common.Render.ModelShadowBlur/description": {
           "source_sha256": "80ca6191f4e7f44774f9a5eb0d8fcb2dd550e8cbf8337610e819b5548cffe89d",
           "translation": "Радиус размытия проекционной тени 3D-модели в логических пикселях спрайта; 0 сохраняет тень с жёстким краем"
@@ -13251,6 +13267,18 @@
     },
     "font-format": {
       "entries": {
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/name": {
+          "source_sha256": "e334449fdb818efbfb54cdb4c17b6ff1f798837c046b3638e09f1d11b081898d",
+          "translation": "Созданные контуры"
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/rationale": {
+          "source_sha256": "94c238dabe7421df97bbb75c4bda99d808ce9f1cd608433a7adb14f31ad0262c",
+          "translation": "Трассированные пиксели при увеличении выглядят мягкими и неровными, а target, у которого пикселей больше, чем логических единиц, рисует текст по контурам."
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/requirement": {
+          "source_sha256": "d378f74caa1f35dbfc381209a6c2ca199c85a21980d345357413323415645655",
+          "translation": "Передайте лицо ключом --outlines FACE, чтобы взять его контуры, приведённые к единицам преобразуемого лица, вместо трассировки bitmap; глифы, которых в том лице нет, по-прежнему трассируются."
+        },
         "/authoring_rules/@id=font-format.authoring.check/name": {
           "source_sha256": "8c7424b6ca37ce0d53e7d034090877602341342c2ea7479082317e88eb73acbf",
           "translation": "Проверка актуальности"
@@ -13274,6 +13302,18 @@
         "/authoring_rules/@id=font-format.authoring.converter/requirement": {
           "source_sha256": "b35caab78b2d27ca8328800617065ca91657ef6980d38806f30bbf37457bbcaa",
           "translation": "Преобразуйте созданный bitmap-шрифт командой python BuildTools/bitmap_font_to_ttf.py SOURCE OUTPUT.ttf --family NAME; ему нужны fontTools, Pillow, numpy и potracer, а runtime и документационные gate не требуют ни одного из них."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/name": {
+          "source_sha256": "fd2cd5ee455fab93278321242d5bf9cb185cf48384d73849119d4262e715651d",
+          "translation": "Страйки для других размеров"
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/rationale": {
+          "source_sha256": "b25ad7b9d68a64cc544cb112b5589f982c02af9e391e0bcef98cde18aa13c9fb",
+          "translation": "Одно лицо рисует пиксель в пиксель каждый созданный размер, а метрики, таблицу символов и контуры по-прежнему берёт из основного источника."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/requirement": {
+          "source_sha256": "4d3eb025ae8527edf5cc2ff00a5e771ece48c561ad06f2f3f25fb9e3eccbdd94",
+          "translation": "Передайте bitmap-шрифт, нарисованный для другого размера, ключом --strike SOURCE, по одному разу на размер; размер задают высота строки и её промежуток, часть глифов основного источника можно пропустить, а глиф, которого нет в основном источнике, повтор размера и многоцветный шрифт с любой стороны отклоняются."
         },
         "/authoring_rules/@id=font-format.authoring.multi-color/name": {
           "source_sha256": "b9ccd9f67f278e333c08298aa4c262bced0628ce4594cc0a8ab270185e7591e4",
@@ -13747,6 +13787,18 @@
           "source_sha256": "35eab207e69cf3cfca6017a9576f861fc51f4f64db503881a5d31a49869c66d5",
           "translation": "Ожидайте, что каждая ячейка глифа содержит букву и прозрачную границу шириной не менее одного пикселя, которая растёт до ширины обводки у шрифта с обводкой; рисуемый квад — прямоугольник буквы, увеличенный на один пиксель."
         },
+        "/rendering_rules/@id=font-format.rendering.scaled-targets/name": {
+          "source_sha256": "f1ea8b02807d77ffd22b4d0815d887b542665742ac622058be66be8191f5cfa2",
+          "translation": "Масштабированные targets"
+        },
+        "/rendering_rules/@id=font-format.rendering.scaled-targets/rationale": {
+          "source_sha256": "2d2ccaf38b0ec24f7d31f2a2d6e270f959dab10e76e0a93a611bfce75b816897",
+          "translation": "MakeScaledFont строит второй шрифт под масштаб target и растягивает каждый глиф до advance буквы в компоновке; текст, который не помещается на один лист, рисуется глифами привязанного размера."
+        },
+        "/rendering_rules/@id=font-format.rendering.scaled-targets/requirement": {
+          "source_sha256": "7ea01d2a51d82a966c873b2d8bb81fc8312df4c4abfb8dfc132bbefb8dbc5af4",
+          "translation": "Дайте лицу, которое показывается с Render.NativeSceneResolution, контуры, хорошо выглядящие при увеличении; на target, у которого пикселей больше, чем логических единиц, текст сохраняет компоновку привязанного размера, а его буквы заново растеризуются по контурам, со сглаживанием и без встроенных страйков."
+        },
         "/rendering_rules/@id=font-format.rendering.truetype-on-demand/name": {
           "source_sha256": "042858f251a4d3a33939d76d8462f9daefb3c0ec4b45ab8c4cc41440109db360",
           "translation": "Буквы растеризуются при первом использовании"
@@ -13768,8 +13820,8 @@
           "translation": "Ячейки укладываются полками с прозрачным зазором, а лист при росте заменяется целиком, а не дополняется."
         },
         "/rendering_rules/@id=font-format.rendering.truetype-sheet/requirement": {
-          "source_sha256": "e026c46da13bbf3beeb2717cae917fa3d45a993d1e778353f55a18974023dde0",
-          "translation": "Закладывайте один лист глифов на шрифт и ещё один для варианта с контуром, не больше 2048 на 2048 пикселей; заполненный лист удваивается и загружается как новый спрайт атласа."
+          "source_sha256": "5092c057759d1451b5a70de7332fa378a5093e8f7fcfbacbea7fef6605ddb2cd",
+          "translation": "Рассчитывайте на один лист глифов на шрифт, ещё один для варианта с обводкой и ещё столько же, пока текст рисуется на масштабированный target; каждый лист ограничен 2048 на 2048 пикселями, а заполненный удваивается и загружается новым спрайтом атласа."
         },
         "/scope/excluded": {
           "source_sha256": "2564994bdb7799980f6ebbb7523aa9195abb665000909130bdc4154fdd88e000",

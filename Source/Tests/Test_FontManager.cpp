@@ -12,6 +12,7 @@
 #include "ResourceManager.h"
 #include "SpriteManager.h"
 #include "Test_BakerHelpers.h"
+#include "Test_ClientEngineHelpers.h"
 #include "Test_FontFixtures.h"
 
 FO_BEGIN_NAMESPACE
@@ -44,6 +45,7 @@ public:
 
     [[nodiscard]] auto GetFonts() -> FontManager& { return _fonts; }
     [[nodiscard]] auto GetAssets() -> ResourceManager& { return _assets; }
+    [[nodiscard]] auto GetSprites() -> SpriteManager& { return _sprites; }
     [[nodiscard]] auto GetTextWidth(string_view text) -> int32_t;
 
     void Bind(const vector<string>& faces, int32_t pixel_size, FontOptions options = {}, const vector<int32_t>& preload_ranges = {});
@@ -232,6 +234,158 @@ TEST_CASE("FontManagerBindsAColoredFace")
         // The fixture would throw on a sheet without room for the bordered copy of every preloaded letter
         CHECK_NOTHROW(rig.Bind({string(ColorFontPath)}, 20, outlined, {0x20, 0x7E}));
         CHECK(rig.GetTextWidth("A") == 12);
+    }
+}
+
+TEST_CASE("FontManagerRasterizesGlyphsForTheTargetPixels")
+{
+    ClientEngineTests::RecordingQuadEffect effect {};
+    TrueTypeFontRig rig;
+    FontManager& fonts {rig.GetFonts()};
+    SpriteManager& sprites {rig.GetSprites()};
+    auto& targets {sprites.GetRtMngr()};
+
+    // Draws a text on a target of the scale and returns the recorded quads
+    auto draw_text {[&](float32_t pixel_scale, string_view text, irect32 rect = {11, 7, 300, 100}) -> ClientEngineTests::RecordedQuadDraw {
+        effect.Draws.clear();
+
+        auto target {targets.CreateRenderTarget(false, {400, 200}, true, pixel_scale)};
+        targets.PushRenderTarget(target);
+
+        TextFormat format;
+        format.Font = FontType::Default;
+        fonts.DrawText(rect, text, ucolor {255, 255, 255}, format);
+        sprites.Flush();
+
+        targets.PopRenderTarget();
+        targets.DeleteRenderTarget(target);
+
+        REQUIRE(effect.Draws.size() == 1);
+        return effect.Draws.front();
+    }};
+
+    SECTION("AGlyphPixelMapsToOneTargetPixel")
+    {
+        rig.Bind({string(MainFontPath)}, 20, MakeUnhintedOptions());
+        fonts.SetFontEffect(FontType::Default, &effect);
+
+        float32_t pixel_scale {GENERATE(1.0f, 1.25f, 1.5f, 2.0f, 3.0f)};
+        INFO("pixel scale " << pixel_scale);
+        auto draw {draw_text(pixel_scale, "AWA")};
+        REQUIRE(draw.Vertices.size() == 12);
+        REQUIRE(draw.CustomTexture);
+
+        for (size_t quad {0}; quad < 3; quad++) {
+            const Vertex2D& bottom_left {draw.Vertices[quad * 4]};
+            const Vertex2D& top_right {draw.Vertices[quad * 4 + 2]};
+            float32_t pixels_width {(top_right.PosX - bottom_left.PosX) * pixel_scale};
+            float32_t pixels_height {(bottom_left.PosY - top_right.PosY) * pixel_scale};
+            float32_t texels_width {(top_right.TexU - bottom_left.TexU) * numeric_cast<float32_t>(draw.CustomTexture->Size.width)};
+            float32_t texels_height {(bottom_left.TexV - top_right.TexV) * numeric_cast<float32_t>(draw.CustomTexture->Size.height)};
+
+            CHECK(std::abs(pixels_width - texels_width) < 0.01f);
+            CHECK(std::abs(pixels_height - texels_height) < 0.01f);
+            CHECK(std::abs(bottom_left.PosX * pixel_scale - std::round(bottom_left.PosX * pixel_scale)) < 0.01f);
+            CHECK(std::abs(top_right.PosY * pixel_scale - std::round(top_right.PosY * pixel_scale)) < 0.01f);
+        }
+
+        // Letters stand where the unscaled layout puts them: A is 12 units wide and W is 18
+        CHECK(std::abs(draw.Vertices[8].PosX - draw.Vertices[0].PosX - 30.0f) <= 1.0f / pixel_scale);
+        CHECK(rig.GetTextWidth("AWA") == 42);
+        CHECK(fonts.GetLineHeight(FontType::Default) == 20);
+    }
+
+    SECTION("AHintedPixelFontKeepsItsProportions")
+    {
+        FontOptions options {};
+        options.Hinting = FontHinting::Normal;
+        options.Monochrome = true;
+        options.OutlineWidth = 1;
+        rig.Bind({string(MainFontPath)}, 9, options);
+        fonts.SetFontEffect(FontType::Default, &effect);
+
+        float32_t pixel_scale {GENERATE(1.2f, 1.3043f, 1.5f, 1.7978f, 2.6966f)};
+        INFO("pixel scale " << pixel_scale);
+        auto layout {draw_text(1.0f, "AWpV")};
+        auto scaled {draw_text(pixel_scale, "AWpV")};
+        REQUIRE(layout.Vertices.size() == 16);
+        REQUIRE(scaled.Vertices.size() == 16);
+
+        // A glyph and its padding may take one more pixel on each side for the antialiased edges, and half a pixel is the placement
+        for (size_t quad {0}; quad < 4; quad++) {
+            float32_t layout_width {layout.Vertices[quad * 4 + 2].PosX - layout.Vertices[quad * 4].PosX};
+            float32_t scaled_width {scaled.Vertices[quad * 4 + 2].PosX - scaled.Vertices[quad * 4].PosX};
+            CHECK(std::abs(scaled_width - layout_width) <= 2.0f);
+            CHECK(std::abs(scaled.Vertices[quad * 4].PosX - layout.Vertices[quad * 4].PosX) <= 1.5f);
+        }
+    }
+
+    SECTION("AColoredFaceIsRasterizedAtAWholeMultiple")
+    {
+        rig.Bind({string(ColorFontPath)}, 20);
+        fonts.SetFontEffect(FontType::Default, &effect);
+        auto layout {draw_text(1.0f, "A")};
+        auto scaled {draw_text(1.3f, "A")};
+        REQUIRE(scaled.Vertices.size() == 4);
+        REQUIRE(scaled.CustomTexture);
+
+        // Twice the texels cover the same place on the layout, whatever the target scale is
+        float32_t width {scaled.Vertices[2].PosX - scaled.Vertices[0].PosX};
+        float32_t texels_width {(scaled.Vertices[2].TexU - scaled.Vertices[0].TexU) * numeric_cast<float32_t>(scaled.CustomTexture->Size.width)};
+        CHECK(std::abs(texels_width - width * 2.0f) < 0.01f);
+        CHECK(std::abs(width - (layout.Vertices[2].PosX - layout.Vertices[0].PosX)) < 1.01f);
+    }
+
+    SECTION("ATextLargerThanAScaledSheetFallsBackToTheLayoutGlyphs")
+    {
+        rig.Bind({string(MainFontPath)}, 40, MakeUnhintedOptions());
+        fonts.SetFontEffect(FontType::Default, &effect);
+
+        string text {};
+
+        for (uint32_t index {0}; index < FontTests::BulkLetterCount; index++) {
+            char encoded[4] {};
+            size_t encoded_len {utf8::encode(FontTests::BulkFirstLetter + index, encoded)};
+            text.append(encoded, encoded_len);
+        }
+
+        irect32 one_line {0, 0, 50000, 100};
+        auto layout {draw_text(1.0f, text, one_line)};
+        auto scaled {draw_text(6.0f, text, one_line)};
+        CHECK(layout.Vertices.size() == numeric_cast<size_t>(FontTests::BulkLetterCount) * 4);
+        CHECK(layout.Vertices.size() == scaled.Vertices.size());
+        CHECK(layout.CustomTexture == scaled.CustomTexture);
+    }
+
+    SECTION("RebindingAFontReplacesItsScaledGlyphs")
+    {
+        rig.Bind({string(MainFontPath)}, 20, MakeUnhintedOptions());
+        fonts.SetFontEffect(FontType::Default, &effect);
+        auto small {draw_text(2.0f, "W")};
+
+        rig.Bind({string(MainFontPath)}, 40, MakeUnhintedOptions());
+        fonts.SetFontEffect(FontType::Default, &effect);
+        auto large {draw_text(2.0f, "W")};
+
+        CHECK(large.Vertices[2].PosX - large.Vertices[0].PosX > (small.Vertices[2].PosX - small.Vertices[0].PosX) * 1.5f);
+    }
+
+    SECTION("AFullScaledSheetStartsOverFromTheTextOnScreen")
+    {
+        // The layout sheet holds every bulk letter, while the same letters at four times the size cannot share one
+        rig.Bind({string(MainFontPath)}, 40, MakeUnhintedOptions());
+        fonts.SetFontEffect(FontType::Default, &effect);
+
+        size_t drawn_letters {0};
+
+        for (uint32_t index {0}; index < FontTests::BulkLetterCount; index++) {
+            char encoded[4] {};
+            size_t encoded_len {utf8::encode(FontTests::BulkFirstLetter + index, encoded)};
+            drawn_letters += draw_text(4.0f, string_view {encoded, encoded_len}).Vertices.size() / 4;
+        }
+
+        CHECK(drawn_letters == FontTests::BulkLetterCount);
+        CHECK(draw_text(4.0f, "A").Vertices.size() == 4);
     }
 }
 

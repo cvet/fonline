@@ -250,6 +250,7 @@ SETTING(int32_t, Render, EggEllipseWidthExt, 0); // Transparency egg ellipse ext
 SETTING(int32_t, Render, EggEllipseHeightExt, 0); // Transparency egg ellipse extra height in pixels added to logical sprite/view height
 SETTING(float32_t, Render, EggTransparencyTransitionFactor, 0.9f); // Fraction of egg mask kept fully transparent before linear fade to opaque
 SETTING(bool, Render, AtlasLinearFiltration, false); // If true, atlas linear filtration is enabled
+SETTING(bool, Render, NativeSceneResolution, false); // If true, the scene is drawn at the window's pixel size when that exceeds the logical screen size, instead of being stretched after drawing
 SETTING(int32_t, Render, DefaultParticleDrawWidth, 128); // Default particle draw width
 SETTING(int32_t, Render, DefaultParticleDrawHeight, 128); // Default particle draw height
 SETTING(vector<string>, Render, ParticleWindResponses); // Particle effects drifted by the particle wind as 'path,response' entries; response is the finite non-negative share of the wind velocity, unlisted effects ignore the wind

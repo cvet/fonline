@@ -153,6 +153,20 @@ FO_SCRIPT_API isize32 Client_Game_GetDisplaySize(ptr<ClientEngine> client)
     return client->SprMngr.GetWindow()->GetDisplaySize();
 }
 
+// Returns the client window size in the units SetResolution takes, which are window pixels except on a high-density display
+///@ ExportMethod
+FO_SCRIPT_API isize32 Client_Game_GetWindowSize(ptr<ClientEngine> client)
+{
+    return client->SprMngr.GetWindowSize();
+}
+
+// Returns the content scale the system applies to the display containing the client window, where 1 is unscaled, or zero when unavailable
+///@ ExportMethod
+FO_SCRIPT_API float32_t Client_Game_GetDisplayContentScale(ptr<ClientEngine> client)
+{
+    return client->SprMngr.GetWindow()->GetDisplayContentScale();
+}
+
 // Returns distinct pixel dimensions of fullscreen modes for the display containing the client window, or an empty list when unavailable
 ///@ ExportMethod
 FO_SCRIPT_API vector<isize32> Client_Game_GetDisplayModes(ptr<ClientEngine> client)
@@ -496,11 +510,21 @@ FO_SCRIPT_API void Client_Game_DumpAtlases(ptr<ClientEngine> client)
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetResolution(ptr<ClientEngine> client, int32_t width, int32_t height)
 {
-    client->SprMngr.SetScreenSize({width, height});
+    client->SprMngr.SetResolution({width, height}, {width, height});
+}
 
-    if (!client->SprMngr.GetWindow()->IsVirtual()) {
-        client->SprMngr.SetWindowSize({width, height});
+// Changes the logical screen size and, for a non-virtual window, the native client window size independently, so the interface can be larger than one window pixel per unit
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetResolution(ptr<ClientEngine> client, isize32 screenSize, isize32 windowSize)
+{
+    if (screenSize.width <= 0 || screenSize.height <= 0) {
+        throw ScriptException("Screen size must be positive", screenSize);
     }
+    if (windowSize.width <= 0 || windowSize.height <= 0) {
+        throw ScriptException("Window size must be positive", windowSize);
+    }
+
+    client->SprMngr.SetResolution(screenSize, windowSize);
 }
 
 // Reports whether the client window currently stays above other windows
@@ -1987,17 +2011,18 @@ FO_SCRIPT_API void Client_Game_ActivateOffscreenSurface(ptr<ClientEngine> client
     }
 
     isize32 surface_size {client->SprMngr.GetScreenSize()};
+    float32_t pixel_scale {client->SprMngr.GetScenePixelScale()};
 
     if (client->OffscreenSurfaces.empty()) {
-        auto rt {client->SprMngr.GetRtMngr().CreateRenderTarget(false, surface_size, false)};
+        auto rt {client->SprMngr.GetRtMngr().CreateRenderTarget(false, surface_size, false, pixel_scale)};
 
         client->OffscreenSurfaces.emplace_back(rt);
     }
 
     auto rt {client->OffscreenSurfaces.back()};
 
-    if (rt->GetSize() != surface_size) {
-        client->SprMngr.GetRtMngr().ResizeRenderTarget(rt, surface_size);
+    if (rt->GetSize() != surface_size || !is_float_equal(rt->GetPixelScale(), pixel_scale)) {
+        client->SprMngr.GetRtMngr().ResizeRenderTarget(rt, surface_size, pixel_scale);
         forceClear = true;
     }
 

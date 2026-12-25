@@ -342,7 +342,7 @@ sizes to the native structures and rejects unknown blocks.
 | Block | GLSL shape | Producer/meaning |
 |---|---|---|
 | `ProjBuf` | `mat4 ProjMatrix` | current 2D or 3D projection |
-| `MainTexBuf` | `vec4 MainTexSize` | width, height, reciprocal width/height |
+| `MainTexBuf` | `vec4 MainTexSize` | width, height, reciprocal width/height, in pixels of the texture: a scene or offscreen texture has more of them than logical units when `Render.NativeSceneResolution` is on |
 | `EggBuf` | `vec4 EggData[3]` | two egg masks plus transition parameter |
 | `SpriteBorderBuf` | `vec4 SpriteBorder` | sprite atlas UV rectangle |
 | `ParticleSamplingBuf` | `vec4 ParticleSampling` | per-draw particle sampling, atlas-clamp, distortion, and background-orientation controls |

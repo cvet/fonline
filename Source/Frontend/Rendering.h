@@ -226,6 +226,8 @@ public:
     const bool WithDepth;
 
     bool FlippedHeight {};
+    // Units a render target is drawn and copied in; more pixels than units make the target supersampled
+    isize32 LogicalSize;
 
 protected:
     RenderTexture(isize32 size, bool linear_filtered, bool with_depth);

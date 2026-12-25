@@ -902,6 +902,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18"></a>
 - [`symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18`](../../en/reference/script-api/settings.md#symbol-setting-common-render-modelspritemaxtexturewidth-2433ab8d18)
 
+<a id="symbol-setting-common-render-nativesceneresolution-c26bbff6af"></a>
+- [`symbol-setting-common-render-nativesceneresolution-c26bbff6af`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nativesceneresolution-c26bbff6af)
+
 <a id="symbol-setting-common-render-nullrenderer-aed71ab0c9"></a>
 - [`symbol-setting-common-render-nullrenderer-aed71ab0c9`](../../en/reference/script-api/settings.md#symbol-setting-common-render-nullrenderer-aed71ab0c9)
 

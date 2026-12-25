@@ -468,6 +468,9 @@ public:
 
     [[nodiscard]] virtual auto GetSize() const -> isize32 = 0;
     [[nodiscard]] virtual auto GetDisplaySize() const -> isize32 = 0;
+    [[nodiscard]] virtual auto GetDisplayContentScale() const -> float32_t = 0;
+    // Pixels GetSize reports per unit SetSize takes, above one only on a high-density display
+    [[nodiscard]] virtual auto GetPixelDensity() const -> float32_t = 0;
     [[nodiscard]] virtual auto GetDisplayModes() const -> vector<isize32> = 0;
     [[nodiscard]] virtual auto GetScreenSize() const -> isize32 = 0;
     [[nodiscard]] virtual auto GetPosition() const -> ipos32 = 0;
@@ -484,6 +487,8 @@ public:
 
     virtual void GrabInput(bool enable) = 0;
     virtual void SetSize(isize32 size) = 0;
+    // SetSize units per logical screen unit on each axis, kept when the user resizes a windowed window
+    virtual void SetScreenScale(fsize32 scale) = 0;
     virtual void SetScreenSize(isize32 size) = 0;
     virtual void SetPosition(ipos32 pos) = 0;
     virtual void Minimize() = 0;
@@ -511,6 +516,8 @@ class AppWindow final : public IAppWindow
 public:
     [[nodiscard]] auto GetSize() const -> isize32 override;
     [[nodiscard]] auto GetDisplaySize() const -> isize32 override;
+    [[nodiscard]] auto GetDisplayContentScale() const -> float32_t override;
+    [[nodiscard]] auto GetPixelDensity() const -> float32_t override;
     [[nodiscard]] auto GetDisplayModes() const -> vector<isize32> override;
     [[nodiscard]] auto GetScreenSize() const -> isize32 override;
     [[nodiscard]] auto GetPosition() const -> ipos32 override;
@@ -530,6 +537,7 @@ public:
 
     void GrabInput(bool enable) override;
     void SetSize(isize32 size) override;
+    void SetScreenScale(fsize32 scale) override;
     void SetScreenSize(isize32 size) override;
     void SetPosition(ipos32 pos) override;
     void Minimize() override;
@@ -557,6 +565,7 @@ private:
     bool _grabbed {};
     bool _isVirtual {};
     string _title {};
+    fsize32 _screenScale {1.0f, 1.0f};
     isize32 _virtualSize {};
     isize32 _virtualScreenSize {};
     ipos32 _virtualPosition {};
@@ -889,6 +898,8 @@ auto GetExeLogFileName() -> string;
 auto GetExePreviousLogFileName() -> string;
 auto ResolveWritableRoot(CommandLineArgs args) -> string;
 auto GetAppWindowStub(GlobalSettings& settings) -> unique_ptr<IAppWindow>;
+// Logical screen of a windowed window the user resized, by the scale the last resolution change left on it
+auto CalculateWindowScreenSize(isize32 window_pixels, float32_t pixel_density, fsize32 screen_scale) -> isize32;
 auto IsQuitSignalReceived() noexcept -> bool;
 
 FO_END_NAMESPACE

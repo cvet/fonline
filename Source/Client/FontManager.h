@@ -144,6 +144,10 @@ private:
         struct TrueTypeSheet
         {
             vector<unique_ptr<FontFace>> Faces {};
+            vector<string> FacePaths {};
+            int32_t PixelSize {};
+            // Sheet pixels per layout unit, above one only in a font that supplies pixels for a scaled target
+            float32_t GlyphScale {1.0f};
             FontOptions Options {};
             AtlasType Atlas {};
             int32_t Ascender {};
@@ -199,10 +203,16 @@ private:
     auto GetOrFormat(TextFormat format, FontType font, irect32 rect, ucolor color, FormatMode mode, string_view str) -> ptr<const FontFormatInfo>;
 
     auto ReadFontFile(string_view path) -> shared_ptr<const vector<uint8_t>>;
-    void EnsureLetters(FontData& font, string_view str);
-    void AddTrueTypeLetters(FontData& font, const vector<uint32_t>& letters, bool substitute_missing);
-    auto RasterizeTrueTypeLetter(FontData& font, int32_t face_index, uint32_t glyph_index, vector<irect32>& new_cells) -> FontData::Letter;
-    auto ReserveSheetCell(FontData::TrueTypeSheet& sheet, isize32 cell_size) -> ipos32;
+    auto MakeTrueTypeFont(const vector<string>& face_paths, int32_t pixel_size, FontOptions options, AtlasType atlas_type, float32_t glyph_scale = 1.0f) -> FontData;
+    auto MakeScaledFont(const FontData& layout_font, float32_t pixel_scale) -> FontData;
+    // Font whose glyphs are drawn at the pixel scale; it only supplies pixels, the slot's own font keeps the layout
+    auto PrepareGlyphFont(FontType font, float32_t pixel_scale, string_view str) -> ptr<const FontData>;
+    // Both return false, leaving the font as it was, when the glyph sheet has no room for the letters. Letters of a
+    // scaled font are stretched to the room their layout font gives them
+    auto EnsureLetters(FontData& font, string_view str, nptr<const FontData> layout_font = nullptr) -> bool;
+    auto AddTrueTypeLetters(FontData& font, const vector<uint32_t>& letters, bool substitute_missing, nptr<const FontData> layout_font = nullptr) -> bool;
+    auto RasterizeTrueTypeLetter(FontData& font, int32_t face_index, uint32_t glyph_index, float32_t advance, vector<irect32>& new_cells) -> optional<FontData::Letter>;
+    auto ReserveSheetCell(FontData::TrueTypeSheet& sheet, isize32 cell_size) -> optional<ipos32>;
     void UploadTrueTypeSheet(FontData& font);
     void UploadTrueTypeCell(FontData& font, irect32 cell);
     static void UpdateLetterTexPos(const FontData& font, FontData::Letter& letter);
@@ -214,6 +224,8 @@ private:
     unique_nptr<FontRasterizer> _rasterizer {};
     unordered_map<string, shared_ptr<const vector<uint8_t>>> _fontFiles {};
     vector<optional<FontData>> _allFonts {};
+    vector<optional<FontData>> _scaledFonts {};
+    float32_t _scaledFontsPixelScale {1.0f};
     uint64_t _frameIndex {1};
     mutable unordered_map<uint64_t, unique_ptr<FontFormatInfo>> _formatCache {};
 };

@@ -1347,6 +1347,10 @@ namespace ClientEngineTest
         // Resolution changes reach the process-global app window, so the caller restores it afterwards
         Game.SetResolution(800, 600);
 
+        if (Game.GetWindowSize() != isize(800, 600)) {
+            return -2;
+        }
+
         return 0;
     }
 

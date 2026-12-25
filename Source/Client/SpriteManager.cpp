@@ -13,6 +13,11 @@ static constexpr ucolor SPRITE_MESH_WIREFRAME_COLOR {255, 0, 255, 255};
 static constexpr float32_t MAP_LAYER_DEPTH_BIAS_PIXEL_BUDGET {0.5f};
 static constexpr size_t MAP_LAYER_DEPTH_BIAS_STEPS {static_cast<size_t>(DrawOrderType::Last) + 1};
 static constexpr float32_t MAP_LAYER_DEPTH_BIAS {MAP_LAYER_DEPTH_BIAS_PIXEL_BUDGET / numeric_cast<float32_t>(MAP_LAYER_DEPTH_BIAS_STEPS)};
+// Keeps the four vertices of every quad within a 16-bit index
+static constexpr size_t WIDE_PRIMITIVE_QUADS_PER_DRAW {4096};
+// Scale excess over a whole number that comes from rounding a window or target size
+static constexpr float32_t PIXEL_SCALE_TOLERANCE {0.01f};
+static constexpr array<size_t, 6> QUAD_CORNERS {0, 1, 3, 1, 2, 3};
 
 // Shared rotation and map-projected flattening around the bitmap rectangle center
 struct MapSpriteTransform
@@ -27,6 +32,7 @@ struct MapSpriteTransform
 
 static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, float32_t center_x, float32_t center_y, float32_t map_camera_angle) -> MapSpriteTransform;
 static void ApplyMapSpriteTransform(float32_t& pos_x, float32_t& pos_y, const MapSpriteTransform& transform);
+static void FillPrimitiveVertex(Vertex2D& vertex, const PrimitivePoint& point, nptr<const irect32> draw_area);
 
 Sprite::Sprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset) :
     _sprMngr {spr_mngr},
@@ -90,18 +96,15 @@ SpriteManager::SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> windo
 
     _alwaysOnTop = _settings->Render.AlwaysOnTop;
     _drawWireframe = _settings->Render.DrawWireframe;
-
-    isize32 screen_size {_window->GetScreenSize()};
+    _windowedSize = _window->GetScreenSize();
 
 #if !FO_DIRECT_SPRITES_DRAW
-    _rtMain = _rtMngr.CreateRenderTarget(false, screen_size, true);
+    _rtMain = _rtMngr.CreateRenderTarget(false, _window->GetScreenSize(), true, CalculateScenePixelScale());
 #endif
 
     _eventUnsubscriber += (*_window->GetOnScreenSizeChanged()) += [this]() FO_DEFERRED {
-        isize32 new_screen_size {_window->GetScreenSize()};
-
         if (_rtMain) {
-            _rtMngr.ResizeRenderTarget(_rtMain, new_screen_size);
+            _rtMngr.ResizeRenderTarget(_rtMain, _window->GetScreenSize(), CalculateScenePixelScale());
         }
     };
 }
@@ -120,18 +123,9 @@ void SpriteManager::UnsubscribeWindowEvents() noexcept
 
 auto SpriteManager::GetWindowSize() const -> isize32
 {
-    return _window->GetSize();
-}
+    fsize32 size {fsize32(_window->GetSize()) / _window->GetPixelDensity()};
 
-void SpriteManager::SetWindowSize(isize32 size)
-{
-    if (IsFullscreen() && !_window->IsVirtual()) {
-        _pendingWindowedSize = size;
-        return;
-    }
-
-    _pendingWindowedSize.reset();
-    _window->SetSize(size);
+    return {iround<int32_t>(size.width), iround<int32_t>(size.height)};
 }
 
 auto SpriteManager::GetScreenSize() const -> isize32
@@ -139,30 +133,80 @@ auto SpriteManager::GetScreenSize() const -> isize32
     return _window->GetScreenSize();
 }
 
-void SpriteManager::SetScreenSize(isize32 size)
+auto SpriteManager::GetTargetPixelScale() const -> float32_t
 {
-    isize32 current_screen_size {GetScreenSize()};
-    int32_t diff_w {size.width - current_screen_size.width};
-    int32_t diff_h {size.height - current_screen_size.height};
+    nptr<const RenderTarget> current_rt {_rtMngr.GetCurrentRenderTarget()};
 
-    if (!_window->IsVirtual()) {
-        if (!IsFullscreen()) {
-            ipos32 window_pos {_window->GetPosition()};
-
-            _window->SetPosition({window_pos.x - diff_w / 2, window_pos.y - diff_h / 2});
-        }
-        else {
-            _windowSizeDiff.x += diff_w / 2;
-            _windowSizeDiff.y += diff_h / 2;
-        }
+    if (!current_rt) {
+        return 1.0f;
     }
 
-    _window->SetScreenSize(size);
+    return current_rt->GetPixelScale();
+}
+
+auto SpriteManager::CalculateScenePixelScale() const -> float32_t
+{
+    if (!_settings->Render.NativeSceneResolution) {
+        return 1.0f;
+    }
+
+    isize32 screen_size {_window->GetScreenSize()};
+    irect32 fit_rect {MakeAspectFitRect(screen_size, _window->GetSize())};
+
+    if (fit_rect.width <= screen_size.width || fit_rect.height <= screen_size.height) {
+        return 1.0f;
+    }
+
+    // The longer side keeps the rounding error of the other one below half a pixel, so the scene matches the viewport
+    float32_t screen_width {numeric_cast<float32_t>(screen_size.width)};
+    float32_t screen_height {numeric_cast<float32_t>(screen_size.height)};
+    float32_t window_scale {screen_size.width >= screen_size.height ? numeric_cast<float32_t>(fit_rect.width) / screen_width : numeric_cast<float32_t>(fit_rect.height) / screen_height};
+    float32_t device_scale {std::min(numeric_cast<float32_t>(AppRender::MAX_ATLAS_WIDTH) / screen_width, numeric_cast<float32_t>(AppRender::MAX_ATLAS_HEIGHT) / screen_height)};
+
+    return std::max(std::min(window_scale, device_scale), 1.0f);
+}
+
+void SpriteManager::SetResolution(isize32 screen_size, isize32 window_size)
+{
+    bool is_virtual {_window->IsVirtual()};
+    bool is_fullscreen {IsFullscreen()};
+
+    // The window grows around its center; a fullscreen one takes the new size and place when it becomes windowed again
+    if (!is_virtual) {
+        isize32 prev_size {is_fullscreen ? _pendingWindowedSize.value_or(_windowedSize) : GetWindowSize()};
+        ipos32 shift {(window_size.width - prev_size.width) / 2, (window_size.height - prev_size.height) / 2};
+
+        if (is_fullscreen) {
+            _windowSizeDiff += shift;
+        }
+        else if (shift != ipos32 {}) {
+            _window->SetPosition(_window->GetPosition() - shift);
+        }
+
+        _window->SetScreenScale(fsize32(window_size) / fsize32(screen_size));
+    }
+
+    _window->SetScreenSize(screen_size);
+
+    if (!is_virtual) {
+        if (is_fullscreen) {
+            _pendingWindowedSize = window_size;
+        }
+        else {
+            _pendingWindowedSize.reset();
+
+            // A maximized window would remember a request for its current size and restore to it
+            if (window_size != GetWindowSize()) {
+                _window->SetSize(window_size);
+            }
+        }
+    }
 }
 
 void SpriteManager::ToggleFullscreen()
 {
     if (!IsFullscreen()) {
+        _windowedSize = GetWindowSize();
         _window->ToggleFullscreen(true);
     }
     else {
@@ -230,6 +274,8 @@ void SpriteManager::BeginScene()
     })};
 
     if (_rtMain) {
+        // The window may have changed its pixel size without changing the logical screen
+        _rtMngr.ResizeRenderTarget(_rtMain, _window->GetScreenSize(), CalculateScenePixelScale());
         _rtMngr.PushRenderTarget(_rtMain);
         main_rt_pushed = true;
         _rtMngr.ClearCurrentRenderTarget(ucolor::clear);
@@ -258,7 +304,7 @@ void SpriteManager::EndScene()
         _rtMngr.PopRenderTarget();
 
         if (_window->IsVirtual()) {
-            irect32 region_to {MakeAspectFitRect(_rtMain->GetTexture()->Size, _window->GetSize())};
+            irect32 region_to {MakeAspectFitRect(_rtMain->GetSize(), _window->GetSize())};
             DrawRenderTarget(_rtMain, false, nullptr, &region_to);
         }
         else {
@@ -323,11 +369,11 @@ void SpriteManager::DrawTextureCopies(ptr<const RenderTexture> tex, bool alpha_b
     Flush();
 
     const_span<ptr<RenderTarget>> rt_stack {_rtMngr.GetRenderTargetStack()};
-    int32_t width_from_i {tex->Size.width};
-    int32_t height_from_i {tex->Size.height};
+    int32_t width_from_i {tex->LogicalSize.width};
+    int32_t height_from_i {tex->LogicalSize.height};
     isize32 screen_size {GetScreenSize()};
-    int32_t width_to_i {rt_stack.empty() ? screen_size.width : rt_stack.back()->GetTexture()->Size.width};
-    int32_t height_to_i {rt_stack.empty() ? screen_size.height : rt_stack.back()->GetTexture()->Size.height};
+    int32_t width_to_i {rt_stack.empty() ? screen_size.width : rt_stack.back()->GetTexture()->LogicalSize.width};
+    int32_t height_to_i {rt_stack.empty() ? screen_size.height : rt_stack.back()->GetTexture()->LogicalSize.height};
     float32_t width_from_f {numeric_cast<float32_t>(width_from_i)};
     float32_t height_from_f {numeric_cast<float32_t>(height_from_i)};
     float32_t height_to_f {numeric_cast<float32_t>(height_to_i)};
@@ -427,15 +473,15 @@ auto SpriteManager::AcquireSceneBackground() -> nptr<const RenderTexture>
         return nullptr;
     }
 
-    if (_sceneBackgroundValid && _rtSceneBackground && _rtSceneBackground->GetSize() == current_rt->GetSize()) {
+    if (_sceneBackgroundValid && _rtSceneBackground && _rtSceneBackground->GetTexture()->Size == current_rt->GetTexture()->Size && _rtSceneBackground->GetSize() == current_rt->GetSize()) {
         return _rtSceneBackground->GetTexture();
     }
 
     if (!_rtSceneBackground) {
-        _rtSceneBackground = _rtMngr.CreateRenderTarget(false, current_rt->GetSize(), true);
+        _rtSceneBackground = _rtMngr.CreateRenderTarget(false, current_rt->GetSize(), true, current_rt->GetPixelScale());
     }
-    else if (_rtSceneBackground->GetSize() != current_rt->GetSize()) {
-        _rtMngr.ResizeRenderTarget(_rtSceneBackground, current_rt->GetSize());
+    else {
+        _rtMngr.ResizeRenderTarget(_rtSceneBackground, current_rt->GetSize(), current_rt->GetPixelScale());
     }
 
     // Reading the target that is currently bound is not allowed, so the scene is copied out of it first. The copy is a
@@ -1365,6 +1411,12 @@ void SpriteManager::DrawPoints(const_span<PrimitivePoint> points, RenderPrimitiv
         break;
     }
 
+    // The device draws lines and points one target pixel wide, which is thinner than a unit of a supersampled target
+    if (float32_t pixel_scale {GetTargetPixelScale()}; pixel_scale > 1.0f && prim != RenderPrimitiveType::TriangleList && prim != RenderPrimitiveType::TriangleStrip) {
+        DrawWidePrimitives(points, prim, draw_area, effect, pixel_scale);
+        return;
+    }
+
     auto& vbuf {_primitiveDrawBuf->Vertices};
     size_t& vpos {_primitiveDrawBuf->VertCount};
     auto& ibuf {_primitiveDrawBuf->Indices};
@@ -1378,31 +1430,8 @@ void SpriteManager::DrawPoints(const_span<PrimitivePoint> points, RenderPrimitiv
     vpos = count;
     ipos = count;
 
-    fpos32 draw_area_offset {draw_area ? fpos32 {numeric_cast<float32_t>(draw_area->x), numeric_cast<float32_t>(draw_area->y)} : fpos32 {}};
-
     for (size_t i {0}; i < count; i++) {
-        const auto& point {points[i]};
-        ipos32 pos {point.PointPos};
-
-        if (point.PointOffset) {
-            pos += *point.PointOffset;
-        }
-        if (draw_area) {
-            pos -= ipos32(draw_area->x, draw_area->y);
-        }
-
-        vbuf[i].PosX = numeric_cast<float32_t>(pos.x);
-        vbuf[i].PosY = numeric_cast<float32_t>(pos.y);
-        vbuf[i].PosZ = point.PointPosZ;
-        vbuf[i].Color = point.PPointColor ? *point.PPointColor : point.PointColor;
-
-        // TexU/TexV = caller's PrimitivePoint::TexUV + draw_area top-left
-        vbuf[i].TexU = point.TexUV.x + draw_area_offset.x;
-        vbuf[i].TexV = point.TexUV.y + draw_area_offset.y;
-        // Free-form per-vertex data forwarded verbatim to location 3 (InTexEggCoord)
-        vbuf[i].EggFlags[0] = point.EggData.x;
-        vbuf[i].EggFlags[1] = point.EggData.y;
-
+        FillPrimitiveVertex(vbuf[i], points[i], draw_area);
         ibuf[i] = numeric_cast<vindex_t>(i);
     }
 
@@ -1413,6 +1442,119 @@ void SpriteManager::DrawPoints(const_span<PrimitivePoint> points, RenderPrimitiv
     scope_exit disable_scissor {[this]() noexcept { safe_call([this] { DisableScissor(); }); }};
 
     effect->DrawBuffer(_primitiveDrawBuf, 0, count);
+}
+
+void SpriteManager::DrawWidePrimitives(const_span<PrimitivePoint> points, RenderPrimitiveType prim, nptr<const irect32> draw_area, ptr<RenderEffect> effect, float32_t pixel_scale)
+{
+    FO_TRACE_ZONE(Render);
+
+    bool is_point {prim == RenderPrimitiveType::PointList};
+    size_t points_step {prim == RenderPrimitiveType::LineList ? size_t {2} : size_t {1}};
+    size_t quads_count {prim == RenderPrimitiveType::LineStrip ? points.size() - 1 : points.size() / points_step};
+
+    // Every quad edge lands on a whole target pixel, so equal lines come out equally thick at a fractional scale.
+    // Rounded down, that thickness would leave a gap between lines of neighbouring units
+    float32_t thickness {std::max(std::ceil(pixel_scale - PIXEL_SCALE_TOLERANCE), 1.0f) / pixel_scale};
+    auto snap {[pixel_scale](float32_t value) -> float32_t { return std::round(value * pixel_scale) / pixel_scale; }};
+
+    auto& vbuf {_primitiveDrawBuf->Vertices};
+    auto& ibuf {_primitiveDrawBuf->Indices};
+
+    EnableScissor();
+    scope_exit disable_scissor {[this]() noexcept { safe_call([this] { DisableScissor(); }); }};
+
+    for (size_t first_quad {0}; first_quad < quads_count; first_quad += WIDE_PRIMITIVE_QUADS_PER_DRAW) {
+        size_t batch_count {std::min(quads_count - first_quad, WIDE_PRIMITIVE_QUADS_PER_DRAW)};
+
+        _primitiveDrawBuf->VertCount = 0;
+        _primitiveDrawBuf->IndCount = 0;
+        _primitiveDrawBuf->CheckAllocBuf(batch_count * 4, batch_count * 6);
+
+        for (size_t i {0}; i < batch_count; i++) {
+            size_t point_index {(first_quad + i) * points_step};
+            size_t vpos {i * 4};
+            size_t ipos {i * 6};
+
+            // Corners go around the quad: both sides of the line start, then both sides of its end
+            Vertex2D begin {};
+            Vertex2D end {};
+            FillPrimitiveVertex(begin, points[point_index], draw_area);
+            FillPrimitiveVertex(end, points[is_point ? point_index : point_index + 1], draw_area);
+
+            begin.PosX = snap(begin.PosX);
+            begin.PosY = snap(begin.PosY);
+            end.PosX = snap(end.PosX);
+            end.PosY = snap(end.PosY);
+
+            float32_t dx {end.PosX - begin.PosX};
+            float32_t dy {end.PosY - begin.PosY};
+            bool x_major {std::abs(dx) >= std::abs(dy)};
+
+            // A line owns the pixel it starts from and not the one it ends at, whichever way it runs
+            if (is_point) {
+                end.PosX += thickness;
+            }
+            else if (x_major && dx < 0.0f) {
+                begin.PosX += thickness;
+                end.PosX += thickness;
+            }
+            else if (!x_major && dy < 0.0f) {
+                begin.PosY += thickness;
+                end.PosY += thickness;
+            }
+
+            vbuf[vpos + 0] = begin;
+            vbuf[vpos + 1] = begin;
+            vbuf[vpos + 2] = end;
+            vbuf[vpos + 3] = end;
+
+            if (x_major) {
+                vbuf[vpos + 1].PosY += thickness;
+                vbuf[vpos + 2].PosY += thickness;
+            }
+            else {
+                vbuf[vpos + 1].PosX += thickness;
+                vbuf[vpos + 2].PosX += thickness;
+            }
+
+            for (size_t k {0}; k < QUAD_CORNERS.size(); k++) {
+                ibuf[ipos + k] = numeric_cast<vindex_t>(vpos + QUAD_CORNERS[k]);
+            }
+        }
+
+        _primitiveDrawBuf->VertCount = batch_count * 4;
+        _primitiveDrawBuf->IndCount = batch_count * 6;
+        _primitiveDrawBuf->PrimType = RenderPrimitiveType::TriangleList;
+        _primitiveDrawBuf->Upload(effect->GetUsage(), batch_count * 4, batch_count * 6);
+
+        effect->DrawBuffer(_primitiveDrawBuf, 0, batch_count * 6);
+    }
+}
+
+static void FillPrimitiveVertex(Vertex2D& vertex, const PrimitivePoint& point, nptr<const irect32> draw_area)
+{
+    ipos32 pos {point.PointPos};
+    fpos32 draw_area_offset {};
+
+    if (point.PointOffset) {
+        pos += *point.PointOffset;
+    }
+    if (draw_area) {
+        pos -= ipos32(draw_area->x, draw_area->y);
+        draw_area_offset = {numeric_cast<float32_t>(draw_area->x), numeric_cast<float32_t>(draw_area->y)};
+    }
+
+    vertex.PosX = numeric_cast<float32_t>(pos.x);
+    vertex.PosY = numeric_cast<float32_t>(pos.y);
+    vertex.PosZ = point.PointPosZ;
+    vertex.Color = point.PPointColor ? *point.PPointColor : point.PointColor;
+
+    // TexU/TexV = caller's PrimitivePoint::TexUV + draw_area top-left
+    vertex.TexU = point.TexUV.x + draw_area_offset.x;
+    vertex.TexV = point.TexUV.y + draw_area_offset.y;
+    // Free-form per-vertex data forwarded verbatim to location 3 (InTexEggCoord)
+    vertex.EggFlags[0] = point.EggData.x;
+    vertex.EggFlags[1] = point.EggData.y;
 }
 
 void SpriteManager::DrawSpriteWithEffect(ptr<const Sprite> spr, ipos32 pos, ucolor color, ptr<RenderEffect> effect, int32_t padding)
