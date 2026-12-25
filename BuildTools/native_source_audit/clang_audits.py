@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from native_source_audit import clang_support as clang
-from native_source_audit import explicit_local_types, local_variables, raw_pointer_ast
+from native_source_audit import entity_lifetime, explicit_local_types, local_variables, raw_pointer_ast
 from native_source_audit.common import (EXIT_OK, EXIT_USAGE, AuditContext, Finding, finish_audit, normalize_code,
                                         relative_or_absolute)
 
@@ -23,6 +23,7 @@ DISPLAY_NAMES = {
     SMART_POINTER_AST: 'SmartPointerAstAudit',
     LOCAL_VARIABLES: 'LocalVariableAudit',
     EXPLICIT_LOCAL_TYPES: 'ExplicitLocalTypesAudit',
+    entity_lifetime.NAME: 'EntityLifetimeAudit',
 }
 
 
@@ -32,6 +33,8 @@ def run(args: argparse.Namespace, context: AuditContext) -> int:
     try:
         if args.audit == EXPLICIT_LOCAL_TYPES and args.apply_report is not None:
             return apply_reviewed_report(args, context, name)
+        if args.audit == entity_lifetime.NAME:
+            return run_entity_lifetime(args, context, name)
 
         return dispatch(args, context, name)
     except clang.ToolMissing as ex:
@@ -68,6 +71,50 @@ def dispatch(args: argparse.Namespace, context: AuditContext, name: str) -> int:
         return run_local_variables(args, context, name, database_dir, source_pattern, jobs, batch_size)
 
     return run_explicit_local_types(args, context, name, database_dir, source_pattern, jobs, batch_size)
+
+
+def run_entity_lifetime(args: argparse.Namespace, context: AuditContext, name: str) -> int:
+    if args.self_check and args.mode == 'apply':
+        raise RuntimeError('--self-check cannot be combined with --mode apply')
+
+    configured = args.compilation_database if args.compilation_database is not None else context.config.get('compilation_database')
+
+    if configured is None:
+        raise clang.ToolMissing('no compile commands; pass --compilation-database or set compilation_database in the configuration')
+
+    entity_lifetime.require_bindings()
+    analysis = entity_lifetime.analyze(
+        context, database=relative_or_absolute(Path(configured), context.root), libclang=entity_lifetime.find_libclang(args.libclang),
+        unit_pattern=args.unit_pattern, jobs=args.jobs, timeout=args.timeout,
+    )
+    fail_on = 'error' if args.mode == 'check' else 'none'
+
+    if args.mode == 'apply':
+        added, removed = entity_lifetime.apply_marks(analysis, lambda display: context.root / display)
+        print(f'{name}: added {entity_lifetime.MARK}: {added}, removed: {removed}')
+        return EXIT_OK
+
+    def read_lines(display: str) -> list[str]:
+        return (context.root / display).read_text(encoding='utf-8-sig', errors='replace').splitlines()
+
+    # A baseline row about a file this run did not read is neither used nor stale
+    context.excludes.extend(analysis.unread)
+    entity_lifetime.check(analysis, read_lines)
+
+    for finding in analysis.suppressed:
+        print(f'{finding.path}:{finding.line}: suppressed: {finding.message}')
+
+    exit_code, _remaining = finish_audit(args, context, name, len(analysis.units), analysis.findings, fail_on)
+
+    if not args.self_check:
+        return exit_code
+
+    total, findings = entity_lifetime.self_check(analysis.program, read_lines)
+    print(f'{name}: checks after script launches: {total}, removal unnoticed: {len(findings)}')
+    args.audit = entity_lifetime.SELF_CHECK_NAME
+    args.report, args.emit_baseline = (path and path.with_stem(f'{path.stem}-self-check') for path in (args.report, args.emit_baseline))
+    self_check_code, _remaining = finish_audit(args, context, f'{name} self-check', len(analysis.units), findings, fail_on)
+    return max(exit_code, self_check_code)
 
 
 def run_local_variables(args: argparse.Namespace, context: AuditContext, name: str, database_dir: Path, source_pattern: str,

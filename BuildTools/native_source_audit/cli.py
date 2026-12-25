@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from native_source_audit import allocator, clang_audits, smart_pointer
+from native_source_audit import allocator, clang_audits, entity_lifetime, smart_pointer
 from native_source_audit.common import (EXIT_USAGE, AuditContext, AuditUsageError, build_context, finish_audit,
                                         relative_or_absolute)
 
@@ -80,6 +80,22 @@ def make_parser() -> argparse.ArgumentParser:
     explicit_parser.add_argument('--also-redundant-local-const', action='store_true', help='Run the redundant-local-const matcher in the same AST pass.')
     explicit_parser.add_argument('--json', type=Path, help='Write the full candidate report as JSON.')
     explicit_parser.add_argument('--apply-report', type=Path, help='Apply a previously reviewed JSON report without running clang-query (requires --mode apply).')
+
+    lifetime_parser = commands.add_parser(
+        entity_lifetime.NAME,
+        help='Prove that server code does not use entities that scripts may have destroyed (libclang).',
+        description='Parse the sources that handle server entities with libclang and report entities used after a call that can run scripts without a new IsDestroyed() check.',
+    )
+    add_common_arguments(lifetime_parser)
+    lifetime_parser.add_argument('--compilation-database', type=Path, help='Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).')
+    lifetime_parser.add_argument('--libclang', help='libclang shared library (default: FO_LIBCLANG, then the installed LLVM).')
+    lifetime_parser.add_argument('--require-tooling', action='store_true', help='Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.')
+    lifetime_parser.add_argument('--mode', choices=('check', 'report', 'apply'), default='check',
+                                 help='check fails on findings; report never fails; apply writes and removes FO_RUNS_SCRIPTS.')
+    lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the existing destruction checks one at a time and report the ones whose removal goes unnoticed; its --report and --emit-baseline files get the suffix -self-check.')
+    lifetime_parser.add_argument('--unit-pattern', help='Only read files whose display path matches this regex; the declared marks stand in for the other files.')
+    lifetime_parser.add_argument('--jobs', type=int, default=4, help='Files parsed in parallel, up to 700 MB each (default: 4).')
+    lifetime_parser.add_argument('--timeout', type=int, default=900, help='Seconds allowed per file (default: 900).')
 
     return parser
 

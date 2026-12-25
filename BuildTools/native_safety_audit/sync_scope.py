@@ -1141,7 +1141,7 @@ def mask_deferred_lambda_bodies(function: Function, rules: SyncRules = ENGINE_RU
     lambda_re = re.compile(
         r"\[[^\]\n]*\]\s*"
         r"(?:\([^{};]*\)\s*)?"
-        r"(?:mutable\s*)?(?:noexcept(?:\s*\([^)]*\))?\s*)?"
+        r"(?:mutable\s*)?(?:noexcept(?:\s*\([^)]*\))?\s*)?(?:FO_DEFERRED\s*)?"
         r"(?:->[^{;]+\s*)?\{"
     )
     search_offset = 0

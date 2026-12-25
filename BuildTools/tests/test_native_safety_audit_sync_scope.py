@@ -1602,6 +1602,7 @@ void ServerEngine::OnTimeEventSchedule(ptr<SyncContext> ctx)
 {
     FO_TRACE_ZONE(Threading);
 
+    Submit([ctx]() mutable FO_DEFERRED -> std::optional<timespan> { return TopLevelJob(ctx); });
     Submit([ctx]() { TopLevelJob(ctx); });
 }
 """,
