@@ -34,7 +34,7 @@ static_assert(offsetof(ModelMeshVertexData, BlendWeights) == offsetof(Vertex3D, 
 static_assert(offsetof(ModelMeshVertexData, BlendIndices) == offsetof(Vertex3D, BlendIndices));
 static_assert(offsetof(ModelMeshVertexData, Color) == offsetof(Vertex3D, Color));
 
-ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe) :
+ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe, nptr<WorkScheduler> scheduler) :
     _settings {settings},
     _resources {resources},
     _engineMetadata {engine_metadata},
@@ -43,7 +43,8 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     _gameTime {game_time},
     _animNameResolver {anim_name_resolver},
     _textureLoader {std::move(tex_loader)},
-    _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(particle_tex_loader), std::move(draw_wireframe))
+    _workScheduler {scheduler},
+    _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(particle_tex_loader), std::move(draw_wireframe), nullptr, scheduler)
 {
     FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= MODEL_QUALITY_FIXED && settings->Render.ModelQuality <= MODEL_QUALITY_PERFORMANCE, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
     _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Render.Animation3dSmoothTime, 1)};

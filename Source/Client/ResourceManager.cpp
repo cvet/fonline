@@ -11,13 +11,20 @@ FO_BEGIN_NAMESPACE
 
 static constexpr timespan DUMMY_ANIMATION_FRAME_DURATION {std::chrono::milliseconds {100}};
 
-ResourceManager::ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr, nptr<const EngineMetadata> metadata) :
+ResourceManager::ResourceManager(ptr<FileSystem> resources, ptr<SpriteManager> spr_mngr, nptr<const EngineMetadata> metadata, nptr<WorkScheduler> work_scheduler, ResourcePreparation::Decoder resource_decoder) :
     _resources {resources},
     _sprMngr {spr_mngr},
-    _metadata {metadata}
+    _metadata {metadata},
+    _workScheduler {work_scheduler},
+    _resourceDecoder {std::move(resource_decoder)}
 {
     _eventUnsubscriber += (*_sprMngr->GetOnBeginScene()) += [this]() FO_DEFERRED { UpdateFactories(); };
     _eventUnsubscriber += (*_sprMngr->GetWindow()->GetOnLowMemory()) += [this]() FO_DEFERRED { CleanupSpriteCache(); };
+}
+
+ResourceManager::~ResourceManager()
+{
+    ShutdownResourcePreparation();
 }
 
 void ResourceManager::UnsubscribeEvents() noexcept
@@ -34,6 +41,8 @@ void ResourceManager::UpdateFactories()
 
 void ResourceManager::RegisterSpriteFactory(unique_ptr<SpriteFactory> factory)
 {
+    DiscardPreparedSpriteResources();
+
     for (const auto& ext : factory->GetExtensions()) {
         _spriteFactoryMap.insert_or_assign(ext, factory);
     }
@@ -104,6 +113,162 @@ auto ResourceManager::GetItemDefaultSpr() -> shared_ptr<Sprite>
 auto ResourceManager::GetCritterDummyFrames() -> ptr<const SpriteSheet>
 {
     return _critterDummyAnimFrames;
+}
+
+auto ResourceManager::CanPrepareSpriteResources() const -> bool
+{
+    return !_resourcePreparationStopped && _workScheduler && _workScheduler->IsParallel();
+}
+
+auto ResourceManager::GetResourcePreparationDiagnostics() const -> ResourcePreparation::Diagnostics
+{
+    return _resourcePreparation ? _resourcePreparation->GetDiagnostics() : ResourcePreparation::Diagnostics {};
+}
+
+auto ResourceManager::PrepareSprite(hstring path, AtlasType atlas_type, bool as_quad) -> SpritePreparation
+{
+    FO_TRACE_ZONE(Render);
+
+    if (!CanPrepareSpriteResources() || !path) {
+        return SpritePreparation::Unavailable;
+    }
+
+    if (!as_quad && _copyableSpriteCache.count({path, atlas_type, -1}) != 0) {
+        return SpritePreparation::Ready;
+    }
+
+    if (!as_quad && _nonFoundSprites.count(path) != 0) {
+        return SpritePreparation::Unavailable;
+    }
+
+    // A sprite with geometry decodes only its requested direction on the owner thread, so a whole-file preparation would never be consumed
+    if (!as_quad && _metadata && _metadata->GetSpriteGeometry(path)) {
+        return SpritePreparation::Unavailable;
+    }
+
+    if (as_quad) {
+        if (!GetSpriteFactory(typeid(DefaultSpriteFactory))) {
+            return SpritePreparation::Unavailable;
+        }
+    }
+    else {
+        auto factory = _spriteFactoryMap.find(strex(path).get_file_extension());
+
+        if (factory == _spriteFactoryMap.end()) {
+            return SpritePreparation::Unavailable;
+        }
+
+        const auto& sprite_factory = *factory->second;
+
+        if (typeid(sprite_factory) != typeid(DefaultSpriteFactory)) {
+            return SpritePreparation::Unavailable;
+        }
+    }
+
+    if (!_resourcePreparation) {
+        _resourcePreparation = safe_alloc::make_unique<ResourcePreparation>(_workScheduler, ResourcePreparation::Limits {}, std::move(_resourceDecoder));
+    }
+
+    ResourcePreparation::Key key {MakePreparationKey(path, atlas_type, as_quad)};
+
+    if (uint64_t ticket = _resourcePreparation->FindRequest(key); ticket != 0) {
+        switch (_resourcePreparation->Poll(ticket)) {
+        case ResourcePreparation::Completion::Pending:
+            return SpritePreparation::Pending;
+        case ResourcePreparation::Completion::BudgetDeclined:
+            // The request stays until the load takes it, otherwise every repeated call would read the file again
+            return SpritePreparation::Unavailable;
+        default:
+            return SpritePreparation::Ready;
+        }
+    }
+
+    auto header = _resources->ReadFileHeader(path.as_str());
+
+    if (!header || !header.GetDataSource()->CanReadConcurrently()) {
+        return SpritePreparation::Unavailable;
+    }
+
+    auto result = _resourcePreparation->Request(std::move(key), std::move(header), _sprMngr->GetHitThreshold());
+
+    if (result.Status == ResourcePreparation::Admission::Accepted) {
+        return SpritePreparation::Pending;
+    }
+
+    return result.Status == ResourcePreparation::Admission::Full ? SpritePreparation::Busy : SpritePreparation::Unavailable;
+}
+
+auto ResourceManager::FinishSpritePreparation(hstring path, AtlasType atlas_type, nanotime deadline, bool as_quad) -> bool
+{
+    if (!_resourcePreparation) {
+        return true;
+    }
+
+    uint64_t ticket = _resourcePreparation->FindRequest(MakePreparationKey(path, atlas_type, as_quad));
+    return ticket == 0 || _resourcePreparation->Finish(ticket, deadline);
+}
+
+void ResourceManager::CancelSpritePreparation(hstring path, AtlasType atlas_type, bool as_quad)
+{
+    if (!_resourcePreparation) {
+        return;
+    }
+
+    if (uint64_t ticket = _resourcePreparation->FindRequest(MakePreparationKey(path, atlas_type, as_quad)); ticket != 0) {
+        _resourcePreparation->Release(ticket);
+    }
+}
+
+auto ResourceManager::MakePreparationKey(hstring path, AtlasType atlas_type, bool as_quad) const -> ResourcePreparation::Key
+{
+    return {string(path.as_str()), as_quad ? ResourcePreparation::Kind::Quad : ResourcePreparation::Kind::Sprite, static_cast<uint32_t>(atlas_type), _resourceGeneration, _resourceEpoch};
+}
+
+auto ResourceManager::ConsumePreparedSpriteResource(hstring path, AtlasType atlas_type, bool as_quad, const function<void(SpriteResourceData&&)>& publish) -> bool
+{
+    if (!_resourcePreparation || _resourcePreparationStopped) {
+        return false;
+    }
+
+    ResourcePreparation::Key key {MakePreparationKey(path, atlas_type, as_quad)};
+    uint64_t ticket = _resourcePreparation->FindRequest(key);
+    return ticket != 0 && _resourcePreparation->Consume(ticket, publish);
+}
+
+void ResourceManager::DrainPreparedSpriteResources()
+{
+    if (_resourcePreparation) {
+        _resourcePreparation->Drain();
+    }
+}
+
+void ResourceManager::DiscardPreparedSpriteResources()
+{
+    FO_VERIFY_AND_THROW(_resourceEpoch != std::numeric_limits<uint64_t>::max(), "Sprite preparation epoch exhausted");
+    _resourceEpoch++;
+
+    if (_resourcePreparation) {
+        _resourcePreparation->CancelAll();
+    }
+}
+
+void ResourceManager::AdvanceResourcePreparationGeneration()
+{
+    FO_VERIFY_AND_THROW(_resourceGeneration != std::numeric_limits<uint64_t>::max(), "Sprite preparation generation exhausted");
+    uint64_t generation = _resourceGeneration++;
+
+    if (_resourcePreparation) {
+        _resourcePreparation->CancelGeneration(generation);
+    }
+}
+
+void ResourceManager::ShutdownResourcePreparation()
+{
+    _resourcePreparationStopped = true;
+
+    if (_resourcePreparation) {
+        _resourcePreparation->Shutdown();
+    }
 }
 
 auto ResourceManager::LoadSprite(string_view path, AtlasType atlas_type, bool no_warn_if_not_exists) -> shared_ptr<Sprite>
@@ -198,7 +363,9 @@ void ResourceManager::InvalidateSpriteResource(string_view path)
 {
     FO_TRACE_ZONE(Render);
 
-    hstring hashed_path {_sprMngr->ToHashedString(path)};
+    DiscardPreparedSpriteResources();
+
+    hstring hashed_path = _sprMngr->ToHashedString(path);
     _nonFoundSprites.erase(hashed_path);
 
     for (auto it {_copyableSpriteCache.begin()}; it != _copyableSpriteCache.end();) {
@@ -215,6 +382,14 @@ void ResourceManager::InvalidateSpriteResource(string_view path)
     }
 }
 
+auto ResourceManager::ReindexResources() -> bool
+{
+    DiscardPreparedSpriteResources();
+    DrainPreparedSpriteResources();
+
+    return _resources->ReindexDataSources();
+}
+
 void ResourceManager::RetryFailedSpriteLoads()
 {
     for (auto& sprite_factory : _spriteFactories) {
@@ -224,9 +399,15 @@ void ResourceManager::RetryFailedSpriteLoads()
 
 void ResourceManager::CleanupSpriteCache()
 {
+    DiscardPreparedSpriteResources();
+    TrimSpriteCache();
+}
+
+void ResourceManager::TrimSpriteCache()
+{
     FO_TRACE_ZONE(Render);
 
-    for (size_t i {0}; i != _spriteFactories.size(); ++i) {
+    for (size_t i = 0; i != _spriteFactories.size(); ++i) {
         _spriteFactories[i]->ClenupCache();
     }
 

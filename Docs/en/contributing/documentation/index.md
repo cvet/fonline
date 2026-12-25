@@ -202,40 +202,40 @@ Use this page when adding, verifying, or reorganizing engine docs. It is the mai
 Engine docs should explain reusable engine behavior:
 
 - source layout and architecture;
-- application and build-tool entry points;
+- application/build-tool entry points;
 - runtime/entity/network/persistence/client/server/frontend behavior;
-- scripting, generated metadata, nullability, and native method exports;
-- bakers, mapper, editor, and reusable tool mechanics;
+- scripting, generated metadata, nullability, native method exports;
+- bakers, mapper, editor, reusable tool mechanics;
 - platform build/debug flows;
-- tests and validation routing.
+- tests, validation routing.
 
 Embedding-project docs should own:
 
-- concrete game content, balance, quests, text, maps, factions, and release policy;
-- game-specific scripts and native extensions;
+- concrete game content, balance, quests, text, maps, factions, release policy;
+- game-specific scripts, native extensions;
 - exact binary names/presets unless explicitly shown as examples;
-- product-specific generated outputs and downstream pipelines.
+- product-specific generated outputs, downstream pipelines.
 
-Engine docs must not depend on embedding-project scripts, tests, tools, CI jobs, or generated artifacts as normative validation for engine behavior. If a reusable validation helper is important enough to cite from an engine doc, keep that helper in the engine repository. If a project-specific helper is useful, cite it from that project's docs instead.
+Engine docs must not treat embedding-project scripts, tests, tools, CI jobs, or generated artifacts as normative engine validation. If a reusable validation helper is important enough to cite from an engine doc, keep it in the engine repository; cite a project-specific helper from that project's docs instead.
 
 Engine documentation now lives in `Engine/Docs/`. Do not maintain parallel engine-owned explanations in an embedding project's docs; route project docs back to the engine page and keep only project-specific wrappers, commands, and policy there.
 
-Engine Markdown links must resolve inside the engine checkout. Do not use parent-project paths even for non-normative examples: use a stable HTTPS link to a tagged public example repository, or describe the project-owned responsibility in plain prose until such an example exists.
+Engine Markdown links must resolve inside the engine checkout. Never use parent-project paths, even for non-normative examples: use a stable HTTPS link to a tagged public example repository, or describe the project-owned responsibility in plain prose until one exists.
 
-Every maintained Markdown entry is classified in `Docs/documentation-manifest.json`. The manifest owns its stable ID, audience, Diataxis kind, visibility, translation scope, domain owner, lifecycle state, migration destination, and source paths. The same manifest owns the rolling/current version channel, deferred release-snapshot policy, canonical and planned locales, explicit README locale pairs, and route migration strategy. A documentation change that adds, moves, retires, retargets, or translates a page must update the manifest in the same change.
+`Docs/documentation-manifest.json` classifies every maintained Markdown entry and owns its stable ID, audience, Diataxis kind, visibility, translation scope, domain owner, lifecycle state, migration destination, and source paths. It also owns the rolling/current version channel, deferred release-snapshot policy, canonical/planned locales, explicit README locale pairs, and route migration strategy. Update it in the same change when a page is added, moved, retired, retargeted, or translated.
 
 ### Owners and review requirements
 
-The manifest also owns one review contract for every domain owner. A documentation change needs the primary owner named by the page or structured contract, the evidence listed for that owner, and every co-review triggered by the affected boundary. `localization` owns documentation locale parity and native-language review; `content-data` still owns Engine text-format behavior and authored-data mechanics. Build/release, runtime, scripting, content, frontend, networking, tooling, platform, quality, localization, and documentation review are separate responsibilities even when one maintainer currently fills several roles.
+Each domain owner has a manifest-owned review contract. Changes need the primary owner named by the page or structured contract, that owner's listed evidence, and every boundary-triggered co-review. `localization` owns documentation locale parity and native-language review; `content-data` owns Engine text-format behavior and authored-data mechanics. Build/release, runtime, scripting, content, frontend, networking, tooling, platform, quality, localization, and documentation review remain separate responsibilities even when one maintainer fills several roles.
 
-[External Project Evidence And Promotion Inventory](https://github.com/cvet/fonline/blob/master/Docs/generated/external-project-evidence/index.md) is the checked internal discovery ledger for Last Frontier and TLA. Its records must name an exact snapshot source, disposition, priority, Engine or project target, primary owner, required reviews, and promotion gate. External projects never become normative merely because a record exists: a `promoted` claim is re-derived from Engine source/tests, `boundary-owned` keeps the concrete implementation outside Engine, `promotion-candidate` names missing reusable artifacts, and `project-owned` forbids an invented Engine contract. Update and source-verify this ledger when either project's evidence changes a promotion decision or reveals a new reusable concern; the ledger itself is excluded from the public site and AI delivery.
+[External Project Evidence And Promotion Inventory](https://github.com/cvet/fonline/blob/master/Docs/generated/external-project-evidence/index.md) is the checked internal Last Frontier/TLA discovery ledger. Records require an exact snapshot source, disposition, priority, Engine or project target, primary owner, required reviews, and promotion gate. They never make external projects normative: `promoted` claims are re-derived from Engine source/tests; `boundary-owned` keeps concrete implementation outside Engine; `promotion-candidate` names missing reusable artifacts; `project-owned` forbids invented Engine contracts. Update and source-verify the ledger when either project's evidence changes a promotion decision or reveals a new reusable concern. It is excluded from the public site and AI delivery.
 
-Every master update, including documentation-only work, also follows the [mandatory Engine update contract](../../how-to/release/versioning.md#every-master-update): version progression, dated bilingual change/migration notes, preserved semantics and complete generated delivery. Run `BuildTools/docs_engine_version.py` against the actual baseline before authorized integration.
+Every master update, even documentation-only work, also follows the [mandatory Engine update contract](../../how-to/release/versioning.md#every-master-update): version progression, dated bilingual change/migration notes, preserved semantics, and complete generated delivery. Run `BuildTools/docs_engine_version.py` against the actual baseline before authorized integration.
 
 ## Standard doc slice workflow
 
-1. Pick a coherent slice from the [documentation backlog](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationBacklog.md).
-2. Inspect the source paths named in the backlog and any related tests/build files.
+1. Pick a coherent slice from the documentation backlog.
+2. Inspect the backlog's source paths and related tests/build files.
 3. Write or update the owning doc with `Source paths inspected`.
 4. Prefer source relationships and ownership boundaries over long API trivia.
 5. Add a validation checklist to deep subsystem docs.
@@ -245,32 +245,32 @@ Every master update, including documentation-only work, also follows the [mandat
 8. Update the [documentation index](../../index.md) when a new user-facing page is added.
 9. Promote backlog status only after semantic source review, not just link checks.
 10. Add a dated section to the [verification report](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationVerificationReport.md) with scope, sources, fixes, and checks.
-11. Run `python BuildTools/docs_validate.py` and keep staging empty unless the owner explicitly asks to stage/commit.
+11. Run `python BuildTools/docs_validate.py`; keep staging empty unless the owner explicitly asks to stage/commit.
 
 ### Moving a public document
 
-Do not treat a file rename as sufficient route migration:
+A file rename alone is not route migration:
 
 1. Keep the stable document ID on the new canonical page.
-2. Move the canonical content to the manifest-owned English target and add the matching Russian target only when its reviewed translation exists.
-3. Retain the old Markdown path as a short durable pointer to the canonical page so GitHub and Jekyll both preserve the legacy URL.
-4. Mark the old record as a replacement/route alias and make the new record the one non-`replace` owner of the target.
+2. Move canonical content to the manifest-owned English target; add the matching Russian target only when its reviewed translation exists.
+3. Retain the old Markdown path as a short durable pointer to the canonical page so GitHub and Jekyll preserve the legacy URL.
+4. Mark the old record as a replacement/route alias; make the new record the one non-`replace` owner of the target.
 5. Regenerate `docs-manifest.json#/routing`; the old route must appear in `legacy_redirects` and resolve to the expected canonical document ID.
-6. Update navigation/search only for the canonical page. A legacy pointer is not a second searchable owner.
-7. Require `locale: en` / `locale: ru` front matter on the new pair, verify the stable-ID language switch, and prove that each locale index returns only its own canonical routes.
-8. Run the focused localization, site, AI-delivery, standalone validation, Jekyll artifact, and browser locale-interaction checks before removing any temporary migration state.
+6. Update navigation/search only for the canonical page; a legacy pointer is not a second searchable owner.
+7. Require `locale: en` / `locale: ru` front matter on the new pair, verify the stable-ID language switch, and prove each locale index returns only its own canonical routes.
+8. Before removing temporary migration state, run focused localization, site, AI-delivery, standalone validation, Jekyll artifact, and browser locale-interaction checks.
 
-The current route remains canonical until this complete change lands. A planned path in the route catalog does not authorize deleting the old file.
+The current route stays canonical until this complete change lands; a planned route-catalog path does not authorize deleting the old file.
 
 ## Revision update reconciliation
 
-Pulling or changing the engine revision is a documentation event, not only a Git operation. Every incoming commit is a candidate contract change even when it already contains documentation. The maintainer performing the update owns the reconciliation in the same worktree.
+Changing the Engine revision also changes documentation. Every incoming commit is a candidate contract change even when documented already. The updating maintainer owns reconciliation in the same worktree.
 
 Before updating:
 
 1. Record the current engine SHA and target branch/ref.
-2. Preserve a dirty worktree with a named stash or separate worktree, including untracked generated documentation, and retain that safety copy until validation passes.
-3. Preserve the current generated JSON model under ignored `Workspace/` when it is not available from a committed baseline.
+2. Preserve the dirty worktree, including untracked generated docs, in a named stash or separate worktree until validation passes.
+3. Save the current generated JSON model under ignored `Workspace/` if no committed baseline provides it.
 
 Rebase unpublished commits onto the fetched base, including on branches with an upstream.
 Keep already-pushed tips as ancestors; merge only diverged published histories.
@@ -284,17 +284,17 @@ git diff --name-status <old-engine-sha>..<new-engine-sha>
 git diff --stat <old-engine-sha>..<new-engine-sha>
 ```
 
-Then reconcile each changed surface:
+Reconcile each changed surface:
 
-1. Read the incoming source and tests, not only commit subjects or incoming prose.
-2. Find the owning page through the [documentation index](../../index.md) and the `sources` fields in the [documentation manifest](../../../documentation-manifest.json).
-3. Keep useful incoming documentation, but correct stale paths, project dependencies, unsupported claims, or missing validation evidence immediately.
-4. Update the owning page and cross-links in the same worktree. An embedding-project workaround or test is not normative engine proof; reusable proof belongs under this repository.
-5. Record the exact SHA range, contract changes, generated delta, affected docs, and checks in the [verification report](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationVerificationReport.md).
+1. Read incoming source/tests, not only commit subjects or incoming prose.
+2. Find the owning page via the documentation index and the documentation manifest's `sources` fields.
+3. Retain useful incoming docs; immediately correct stale paths, project dependencies, unsupported claims, or missing validation evidence.
+4. Update owning pages/cross-links in the same worktree. Embedding-project workarounds/tests are not normative Engine proof; reusable proof belongs in this repository.
+5. Record the exact SHA range, contract changes, generated delta, affected docs, and checks in the verification report.
 
 Generated-surface triggers:
 
-| Incoming change | Required reconciliation |
+| Incoming change | Reconciliation |
 |---|---|
 | `BuildTools/codegen.py`, native metadata annotations, `Source/Scripting/`, or `Source/Common/Settings.inc` | Regenerate `Docs/generated/api.json` and native Markdown pages; use `docs_api_diff.py` for symbol details and include the model in the aggregate contract diff. |
 | `BuildTools/cmake/ProjectInterface.json` or the project-facing CMake option/stage/helper implementation | Regenerate/check `Docs/generated/cmake.json`, canonical English pages under `Docs/en/reference/cmake/`, and legacy route pointers under `Docs/generated/cmake/`; update the reviewed Russian mirror and its source hash in the same change. Run `validate_project_interface.cmake`, the focused CMake documentation test, localization checks, and site validation. Add newly public declarations to the manifest rather than documenting implementation-only helpers. For project library roles/linking, update [ProjectDependencies.md](../../../ProjectDependencies.md), its focused test, the minimal fixture, and an affected embedding-project configure/build. |
@@ -318,54 +318,54 @@ Generated-surface triggers:
 | Emscripten pin/preparation, Web CMake flags, Web package/shell/server, canvas/clipboard/IDBFS/main-loop behavior, WebSocket selection, Web native-updater capability, support label, hosting/security contract, or project Web evidence | Update [Web Build, Packaging, and Browser Debugging](../../how-to/platforms/web-debugging.md), plus Packaging, Security, Support Matrix, Networking, or Client Updater when their boundary changed; run `test_docs_web_debugging.py`, package/security/support tests, the affected Web build, a fresh bake/package, HTTP artifact/header inspection, and applicable browser/release acceptance rows. Build-only evidence must not be promoted to browser or production-deployment qualification. |
 | Android platform/ABI mappings, SDK/NDK/API pins, package settings, Gradle/manifest/SDL templates, `FOnlineActivity`, resource staging, ADB endpoint/install/launch/log behavior, Android native-updater capability, support labels, or project Android evidence | Update [Android Build, Packaging, and Device Debugging](../../how-to/platforms/android-debugging.md), plus Packaging, Security, Support Matrix, or Client Updater when their boundary changed; run `test_docs_android_debugging.py`, package/security/support tests, the affected Android native build, a fresh bake and Gradle assembly, APK inspection, install/update, cold/warm launch, and applicable device acceptance rows. Build-only evidence must not be promoted to APK, device, release, or store qualification. |
 | `GlobalSettings` substitution/precedence/save/draw/log behavior, `Common.SecretSettingTokens`, `ConfigBaker`, package signing fields or host directive resolution, the Android Gradle signing template, or workflow credential boundaries | Update [Security and Secrets](../../how-to/release/security-and-secrets.md), [Project Configuration](../../how-to/build/project-configuration.md), and affected release/platform docs; run `test_package_security.py`, `test_docs_security_and_secrets.py`, settings unit tests when native behavior changed, and the affected package lane. Inspect baked configs, generated package trees, logs, archives, caches, and manifests with synthetic values only; re-audit project secret provisioning, rotation, and incident routing without copying credentials into evidence. |
-| `DataBase.*`, `Server.DbStorage`, `DataBase.*` settings, JSON/SQLite/Mongo/Memory storage, commit drain, recovery oplog, panic/reconnect, persisted startup/shutdown, migration compatibility, or project backup/restore procedure | Update [Persistence](../../explanation/persistence/), [Backup and Recovery](../../how-to/release/backup-and-recovery.md), and affected release/upgrade/security docs; run `test_docs_backup_recovery.py`, database unit tests, and the affected backend/project restore lane. Re-prove the complete durable set, consistency method, oplog behavior, isolated semantic restore, RPO/RTO evidence, and old/new binary compatibility without checking provider credentials or production data into the Engine. |
-| `Examples/PublicRepositories.json`, `Examples/PublicRepositoryTemplate`, `Examples/MinimalProject`, public example ownership/lifecycle/remote visibility/pins, source-staging exclusions/materialization, common fixed settings required by the minimal config, or a compatibility boundary consumed by examples | Update [Public Example Repositories](../../how-to/build/public-example-repositories.md), regenerate/check the public-example model with `docs_examples.py`, run its focused tests, rematerialize the affected candidate from a clean remotely fetchable exact Engine commit, and validate each affected source-staged or published repository in pinned and current modes. Keep private remote state separate from source readiness, and do not publish or update external links until its owner-gated exit gate is green. |
-| `BuildTools/buildtools.py` validation profiles, required workflow platform matrices, platform detection, application construction, runtime smoke evidence, or uploaded validation artifacts | Update `BuildTools/SupportMatrix.json` and the [Support Matrix](../../reference/platforms/support-matrix.md), regenerate/check its model/page with `docs_support_matrix.py`, run the affected validation target, and keep build, smoke, package-fixture, source-capable, and project-qualified claims separate. |
-| `BuildTools/gameplay_test_runner.py`, its manifest schema, `Examples/GameplayTestHarness`, or an Engine example's process smoke | Update [Gameplay and Integration Testing](../../how-to/testing/gameplay-and-integration.md), `HelperCliInterface.json` when CLI syntax/ownership changes, and the affected example manifest; run `test_gameplay_test_runner.py`, `test_docs_gameplay_testing.py`, helper-CLI generation/tests, and at least one real baked headless server/client smoke. Keep project script registries, fixtures, content assertions, ports, backends, platform labs, and thresholds in the embedding project. |
-| `Profiling_*` configurations, `FO_TRACE_ENABLED`/`FO_TRACE_CATEGORIES`/`TRACY_*` wiring, `TracyVersion.hpp`, native/script zones, frame marks, plots, log messages, thread names, or allocation tracking | Update [Profiling](../../how-to/quality/profiling.md), run `test_docs_profiling.py`, build the affected on-demand/total profile, and record one isolated client or server capture as appropriate. A Tracy update also requires matching capture/export tools and one capture on each runtime side before changing protocol/version claims. |
-| Canonical English human prose, locale targets, glossary terms, or an existing Russian translation | Update the paired Russian page, retain identical fenced code, refresh only after review, regenerate `docs-manifest.json#/translation_status` with `docs_localization.py`, then regenerate both locale search indexes and the route/navigation model with `docs_site.py`. Run focused parity, site, artifact, and browser locale-interaction tests. Complete manifest enforcement rejects every missing or stale page pair. |
-| Reader-facing prose in any generated contract model, `Docs/description-translations.ru.json`, or a Russian generated reference | Keep canonical JSON and stable IDs unchanged, update the stable-locator translation and its exact source hash, regenerate the owning model/pages, then regenerate `Docs/generated/description-translation-status.json` with `docs_description_translations.py`. Run its focused test plus the owning generator test. Missing records remain explicit until semantic enforcement becomes `complete`; unknown, stale, position-based, type-changing, or code-changing records are defects. |
-| `BuildTools/DocumentationDiagrams.json`, a diagram-owning document, diagram source provenance, caption/alt text, or shared diagram CSS | Update the source manifest and owning prose together, regenerate/check `Docs/generated/diagrams.json` plus `Docs/assets/diagrams/*.svg` with `docs_diagrams.py`, run `test_docs_diagrams.py`, rebuild Jekyll, and inspect the retained desktop/mobile diagram screenshots. Do not edit generated SVG by hand or use a diagram as the only representation of a required procedure. |
-| `BuildTools/DocumentationScreenshots.json`, Mapper/SPARK/viewer UI, a capture fixture, screenshot-owning prose, image bytes, capture environment, or listed source provenance | Rebuild the exact recorded fixture, reproduce the interaction at the recorded viewport/backend, recapture without cosmetic edits, update the source manifest and owning alt/caption together, regenerate/check `Docs/generated/screenshots.json`, run `test_docs_screenshots.py`, rebuild Jekyll, and inspect the decoded desktop/mobile page. Never update only a hash to bless an unexplained visual difference. |
-| A fenced block in public/current/human Markdown or `BuildTools/SnippetPolicy.json` | Declare a supported language, update [Documentation Snippet Validation](snippets.md) when policy changes, regenerate/check `Docs/generated/snippets.json`, run `test_docs_snippets.py` plus `docs_snippets.py --check --external`, and run the semantic compile/bake/smoke owner for every claimed outcome. Untyped/ignored fences are not allowed. |
+| `DataBase.*`, `Server.DbStorage`, `DataBase.*` settings, JSON/SQLite/Mongo/Memory storage, commit drain, recovery oplog, panic/reconnect, persisted startup/shutdown, migration compatibility, or project backup/restore procedure | Update [Persistence](../../explanation/persistence/), [Backup and Recovery](../../how-to/release/backup-and-recovery.md), and affected release/upgrade/security docs; run `test_docs_backup_recovery.py`, database unit tests, and affected backend/project restore lane. Re-prove complete durable set, consistency method, oplog behavior, isolated semantic restore, RPO/RTO evidence, and old/new binary compatibility without checking provider credentials or production data into the Engine. |
+| `Examples/PublicRepositories.json`, `Examples/PublicRepositoryTemplate`, `Examples/MinimalProject`, public example ownership/lifecycle/remote visibility/pins, source-staging exclusions/materialization, common fixed settings required by the minimal config, or a compatibility boundary consumed by examples | Update [Public Example Repositories](../../how-to/build/public-example-repositories.md); regenerate/check public-example model with `docs_examples.py`; run its focused tests; rematerialize the affected candidate from a clean remotely fetchable exact Engine commit; validate each affected source-staged or published repository in pinned and current modes. Keep private remote state separate from source readiness; do not publish or update external links until its owner-gated exit gate is green. |
+| `BuildTools/buildtools.py` validation profiles, required workflow platform matrices, platform detection, application construction, runtime smoke evidence, or uploaded validation artifacts | Update `BuildTools/SupportMatrix.json` and the [Support Matrix](../../reference/platforms/support-matrix.md); regenerate/check its model/page with `docs_support_matrix.py`; run the affected validation target; keep build, smoke, package-fixture, source-capable, and project-qualified claims separate. |
+| `BuildTools/gameplay_test_runner.py`, its manifest schema, `Examples/GameplayTestHarness`, or an Engine example's process smoke | Update [Gameplay and Integration Testing](../../how-to/testing/gameplay-and-integration.md), `HelperCliInterface.json` when CLI syntax/ownership changes, and affected example manifest; run `test_gameplay_test_runner.py`, `test_docs_gameplay_testing.py`, helper-CLI generation/tests, and at least one real baked headless server/client smoke. Keep project script registries, fixtures, content assertions, ports, backends, platform labs, and thresholds in the embedding project. |
+| `Profiling_*` configurations, `FO_TRACE_ENABLED`/`FO_TRACE_CATEGORIES`/`TRACY_*` wiring, `TracyVersion.hpp`, native/script zones, frame marks, plots, log messages, thread names, or allocation tracking | Update [Profiling](../../how-to/quality/profiling.md); run `test_docs_profiling.py`; build the affected on-demand/total profile; record one isolated client or server capture as appropriate. A Tracy update also requires matching capture/export tools and one capture on each runtime side before changing protocol/version claims. |
+| Canonical English human prose, locale targets, glossary terms, or an existing Russian translation | Update the paired Russian page; retain identical fenced code; refresh only after review; regenerate `docs-manifest.json#/translation_status` with `docs_localization.py`; then regenerate both locale search indexes and the route/navigation model with `docs_site.py`. Run focused parity, site, artifact, and browser locale-interaction tests. Complete manifest enforcement rejects every missing or stale page pair. |
+| Reader-facing prose in any generated contract model, `Docs/description-translations.ru.json`, or a Russian generated reference | Keep canonical JSON and stable IDs unchanged; update the stable-locator translation and its exact source hash; regenerate the owning model/pages; then regenerate `Docs/generated/description-translation-status.json` with `docs_description_translations.py`. Run its focused test plus the owning generator test. Missing records remain explicit until semantic enforcement becomes `complete`; unknown, stale, position-based, type-changing, or code-changing records are defects. |
+| `BuildTools/DocumentationDiagrams.json`, a diagram-owning document, diagram source provenance, caption/alt text, or shared diagram CSS | Update the source manifest and owning prose together; regenerate/check `Docs/generated/diagrams.json` plus `Docs/assets/diagrams/*.svg` with `docs_diagrams.py`; run `test_docs_diagrams.py`; rebuild Jekyll; inspect retained desktop/mobile diagram screenshots. Never edit generated SVG by hand or use a diagram as the only representation of a required procedure. |
+| `BuildTools/DocumentationScreenshots.json`, Mapper/SPARK/viewer UI, a capture fixture, screenshot-owning prose, image bytes, capture environment, or listed source provenance | Rebuild the exact recorded fixture; reproduce the interaction at the recorded viewport/backend; recapture without cosmetic edits; update the source manifest and owning alt/caption together; regenerate/check `Docs/generated/screenshots.json`; run `test_docs_screenshots.py`; rebuild Jekyll; inspect the decoded desktop/mobile page. Never update only a hash to bless an unexplained visual difference. |
+| A fenced block in public/current/human Markdown or `BuildTools/SnippetPolicy.json` | Declare a supported language; update [Documentation Snippet Validation](snippets.md) when policy changes; regenerate/check `Docs/generated/snippets.json`; run `test_docs_snippets.py` plus `docs_snippets.py --check --external`; run the semantic compile/bake/smoke owner for every claimed outcome. Untyped/ignored fences are not allowed. |
 | Export methods, native test files, or settings declarations | Regenerate/check `Docs/generated/source-inventory.json`. |
 | Any inventoried Markdown, its visibility/state/owner/target/sources, publication URL, versioning policy, locale policy, or canonical generated model path | Update `Docs/documentation-manifest.json` as needed, regenerate/check snippets first when fenced content/scope changed, site delivery next, AI evaluation after search when affected, then root `llms.txt`, `llms-full.txt`, and `docs-manifest.json` with `docs_ai_delivery.py`. A context-budget failure requires an explicit manifest/policy review, never truncation. |
 | Any public Markdown title/path/state/target, README locale pair, `site_delivery` navigation/routing/search/browser policy, Jekyll include/exclude rule, layout, or site asset | Regenerate/check `Docs/Site/Data/docs-site.json`, both locale search indexes, and `docs-manifest.json#/routing` with `docs_site.py`; run the focused source/layout/artifact/browser tests, `docs_site_artifact.py`, and the pinned `docs-browser` audit against the same completed `Workspace/DocumentationSite` tree. Route collisions, missing rendered pages/endpoints, wrong `html lang`, broken language pairs, cross-locale search results, browser runtime/resource failures, WCAG violations, keyboard/focus regressions, page overflow, or ambiguous replacement owners require an explicit policy fix, never silent document removal or a lowered gate. Search indexes have no byte-size limit and must retain every eligible document. |
 | `Docs/ai-evaluation.json`, a task-owning stable ID, an answer-evidence heading/term, compact-search tokenization/ranking, or the current source ref | Update [AI Documentation Evaluation](ai-evaluation.md), regenerate/check `Docs/generated/ai-evaluation-report.json` with `docs_ai_eval.py` after `docs_site.py`, run its focused test, and record model-family findings separately. Never add irrelevant keywords or lower a threshold merely to make a rank green. |
 | Metadata baker or remote-call format/runtime | Update [Remote Calls](../../reference/scripting/remote-calls.md); an embedding project must rebake both sides and regenerate its project-owned remote-call catalog. |
-| Module init, callback attributes, `Yield`, server script scheduling/synchronization, mutable-global policy, or entity callback teardown | Update [Script Lifecycle and Concurrency](../../how-to/scripting/lifecycle-and-concurrency.md), run `test_docs_script_lifecycle.py`, and run the narrow source/runtime tests named by the guide. |
-| `.fos` module ordering, side macros, namespace/file ownership, CoreScripts formatting, mutable globals, attributed calls, generated-script discipline, or refactoring guidance | Update [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md) and its Russian mirror, run `test_docs_angelscript_style.py`, use the owning formatter, compile every affected side warning-free, and execute the narrowest behavior/contract test. Keep game comment language, domain vocabulary, generated formats, migrations, and gameplay acceptance in the embedding project. |
-| `ModelInfoBaker`, `.fo3d` animation tokens, model mesh clip durations, state/action aliases, `ModelAnimationInfo.foinfo`, metadata registration, or duration script methods | Update [Model Animation](../../how-to/content/model-animation.md), run `test_docs_model_animation.py`, regenerate/check the native API/reference and aggregate diff when exports changed, run focused model-baker/common-script tests, and rebake an affected embedding project. |
-| `ImageImport::FrameShot::Motion`, baked sprite offsets, `SpriteSheet`, movement interpolation consumed by rendering, or `CritterHexView` walk/run phase and anchor behavior | Update [Sprite Root Motion](../../how-to/content/sprite-root-motion.md), run `test_docs_sprite_root_motion.py` plus focused image-baker tests, rebake affected sprite assets, and validate straight movement, turns, and stop/start in a visible client scene. |
+| Module init, callback attributes, `Yield`, server script scheduling/synchronization, mutable-global policy, or entity callback teardown | Update [Script Lifecycle and Concurrency](../../how-to/scripting/lifecycle-and-concurrency.md); run `test_docs_script_lifecycle.py`; run the narrow source/runtime tests named by the guide. |
+| `.fos` module ordering, side macros, namespace/file ownership, CoreScripts formatting, mutable globals, attributed calls, generated-script discipline, or refactoring guidance | Update [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md) and its Russian mirror; run `test_docs_angelscript_style.py`; use the owning formatter; compile every affected side warning-free; execute the narrowest behavior/contract test. Keep game comment language, domain vocabulary, generated formats, migrations, and gameplay acceptance in the embedding project. |
+| `ModelInfoBaker`, `.fo3d` animation tokens, model mesh clip durations, state/action aliases, `ModelAnimationInfo.foinfo`, metadata registration, or duration script methods | Update Model Animation; run `test_docs_model_animation.py`; regenerate/check native API/reference and aggregate diff when exports changed; run focused model-baker/common-script tests; rebake an affected embedding project. |
+| `ImageImport::FrameShot::Motion`, baked sprite offsets, `SpriteSheet`, movement interpolation consumed by rendering, or `CritterHexView` walk/run phase and anchor behavior | Update [Sprite Root Motion](../../how-to/content/sprite-root-motion.md); run `test_docs_sprite_root_motion.py` plus focused image-baker tests; rebake affected sprite assets; validate straight movement, turns, and stop/start in a visible client scene. |
 | Build, package, platform, runtime, persistence, networking, or pointer/nullability behavior | Update the owning source-grounded page and run the narrow behavior/test path named there. |
 
-After every generated-surface trigger, run `docs_contract_diff.py` against the preserved old models or the intended Git base. A zero native API delta does not dispose CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video changes.
+After every generated-surface trigger, run `docs_contract_diff.py` against preserved old models or the intended Git base. A zero native API delta does not dispose CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, or video changes.
 
-The update is not complete while a generator reports stale output, incoming behavior has no owning documentation disposition, conflict markers remain, or the safety stash is the only copy of unresolved work. Drop the safety stash only after final checks and an empty staged area are confirmed.
+The update is incomplete while a generator reports stale output, incoming behavior lacks an owning documentation disposition, conflict markers remain, or the safety stash is the only copy of unresolved work. Drop it only after final checks and an empty staged area are confirmed.
 
 ## Backlog status meanings
 
-- `planned` вЂ” topic is identified but not researched yet.
-- `researching` вЂ” source inspection is in progress.
-- `drafted` вЂ” a first doc exists, but semantic validation is incomplete.
-- `verified` вЂ” the page was checked against current source and post-edit mechanical checks passed.
+- `planned` — topic identified, not researched.
+- `researching` — source inspection underway.
+- `drafted` — first doc exists; semantic validation incomplete.
+- `verified` — page checked against current source; post-edit mechanical checks passed.
 
-Do not leave chat-only progress as the source of truth. If a slice is complete or blocked, record it in the backlog/report.
+Chat-only progress is not the source of truth; record a complete or blocked slice in the backlog/report.
 
 ## Link and path validation
 
 At minimum, validate:
 
-- manifest coverage, ownership metadata, and declared source paths;
+- manifest coverage, ownership metadata, declared source paths;
 - Markdown links and anchors across every inventoried doc;
-- resolved local links remain inside the engine root;
+- resolved local links stay inside the engine root;
 - Backticked source/build/doc paths that should exist in the engine checkout.
 - Stale alternate-layout terms known from older snapshots.
 - Test inventory coverage when editing [Testing](../testing/).
 - `git diff --check`.
 - staged area and working-tree status.
 
-Run the complete standalone gate from the engine root. Test discovery prevents a newly added `test_docs_*.py` file from being silently omitted from the local procedure:
+Run the complete standalone gate from the engine root; discovery prevents a newly added `test_docs_*.py` file from being silently omitted locally:
 
 ```bash
 python -m unittest discover -s BuildTools/tests -p "test_docs_*.py"
@@ -381,40 +381,40 @@ python BuildTools/docs_snippets.py --check --external
 python BuildTools/docs_validate.py
 ```
 
-The `Validate documentation` and `Parse documentation snippets` jobs in `.github/workflows/validate.yml` are the authoritative CI expansion: they run each focused test and generator check explicitly, then classify contract changes against the base revision. Keep those jobs and this aggregate local route behaviorally equivalent. They do not require an embedding project or native build.
+The `Validate documentation` and `Parse documentation snippets` jobs in `.github/workflows/validate.yml` are the authoritative CI expansion: they run each focused test and generator check explicitly, then classify contract changes against the base revision. Keep those jobs and this aggregate local route behaviorally equivalent; they need no embedding project or native build.
 
-Changes that affect rendered output must also follow the [site publication guide](site-publication.md). Run `python BuildTools/docs_site_build.py`, `python BuildTools/docs_site_artifact.py --site-dir Workspace/DocumentationSite`, and the pinned browser audit when the Ruby/Bundler/Node environment is available; every pull request also receives a GitHub Pages-compatible `Workspace/DocumentationSite` artifact plus static and browser validation reports from the `Build documentation site` job.
+Rendered-output changes must also follow the site publication guide. With Ruby/Bundler/Node available, run `python BuildTools/docs_site_build.py`, `python BuildTools/docs_site_artifact.py --site-dir Workspace/DocumentationSite`, and the pinned browser audit; every pull request also receives a GitHub Pages-compatible `Workspace/DocumentationSite` artifact plus static and browser validation reports from the `Build documentation site` job.
 
-Planned future docs should be written as plain prose unless the checker intentionally exempts them; do not backtick/link missing docs as if they already exist.
+Planned future docs should be plain prose unless the checker explicitly exempts them; do not backtick/link missing docs as if they exist.
 
 ## Source-grounded writing conventions
 
 - Start with purpose and reader routing.
 - Include `Source paths inspected` for subsystem pages.
-- Route to sibling docs instead of duplicating deep details.
-- Use exact file paths for source ownership.
-- Use tagged public example URLs for cross-project evidence; never make a local embedding-project checkout part of an engine procedure.
-- Avoid promising unsupported workflows; say what the current source/test/build wiring supports.
-- Update related docs when a change moves ownership between pages.
+- Route to sibling docs rather than duplicate deep details.
+- Use exact source-ownership paths.
+- Use tagged public example URLs for cross-project evidence; never make a local embedding checkout part of an engine procedure.
+- Avoid promising unsupported workflows; state what current source/test/build wiring supports.
+- Update related docs when ownership moves between pages.
 
 ## AI maintainer notes
 
-[AGENTS.md](../../../../AGENTS.md) is the AI-maintainer entry point. It routes AI agents to human docs and records repository conventions such as not committing/pushing without explicit instruction. Keep it concise and navigational; put detailed human-readable procedures in `Docs/`. Root `llms.txt`, `llms-full.txt`, and `docs-manifest.json` are generated retrieval routes for external agents; `Docs/Site/Data/docs-site.json`, both locale search indexes, and `docs-manifest.json#/routing` are the matching human navigation/search/routing projection. All six must stay derived from the same manifest/corpus.
+[AGENTS.md](../../../../AGENTS.md), the AI-maintainer entry point, routes to human docs and records conventions, including no commit/push without explicit instruction. Keep it concise and navigational; detailed human procedures belong in `Docs/`. Root `llms.txt`, `llms-full.txt`, and `docs-manifest.json` are generated external-agent retrieval routes; `Docs/Site/Data/docs-site.json`, both locale search indexes, and `docs-manifest.json#/routing` form the matching human navigation/search/routing projection. All six must derive from the same manifest/corpus.
 
-If a future AI agent continues this roadmap, it should re-anchor from git status, the backlog, and the verification report before editing. Context from chat is secondary to the repository state.
+A future AI agent continuing this roadmap should re-anchor from git status, backlog, and verification report before editing; chat context is secondary to repository state.
 
-Maintain instructions as durable, actionable rules and routes, not incident logs or
-copies of every subsystem procedure. When refactoring `AGENTS.md`, map the former
-sections to surviving owners, preserve incoming heading anchors, and check the
-client's instruction-discovery budget. Read a task's owning contracts explicitly;
-do not assume a nested guide was injected. Contextualized owner corrections may
-motivate a rule, but old transcripts and worker reports never grant new authority.
-Source establishes implemented behavior; owner requirements define intended behavior.
-Keep raw private audit evidence in the task workspace, outside published docs.
+Keep instructions durable and actionable: rules/routes rather than incident logs or
+copies of every subsystem procedure. On `AGENTS.md` refactoring, map old sections to
+surviving owners, preserve incoming heading anchors, and check the client's
+instruction-discovery budget. Read owning task contracts explicitly; never assume
+a nested guide was injected. Contextualized owner corrections may motivate rules;
+old transcripts and worker reports never grant authority. Source establishes
+implemented behavior; owner requirements define intended behavior. Keep raw private
+audit evidence in the task workspace, outside published docs.
 
 ## Validation checklist
 
-1. New docs are classified in `Docs/documentation-manifest.json` and linked from the [documentation index](../../index.md) and, if relevant, [AGENTS.md](../../../../AGENTS.md).
+1. Classify new docs in `Docs/documentation-manifest.json`; link them from documentation index and, when relevant, AGENTS.md.
 2. Backlog status matches actual source validation state.
 3. Verification report records every promoted slice.
 4. API changes have a base-revision report and every required public disposition passes [Contract Change Management](../contract-change-management.md).
@@ -422,4 +422,4 @@ Keep raw private audit evidence in the task workspace, outside published docs.
 6. `python BuildTools/tests/test_docs_validate.py` and `python BuildTools/docs_validate.py` pass.
 7. Link/path/test/stale-term checks pass after report updates.
 8. `git diff --cached --name-only` is empty unless staging was explicitly requested.
-9. Final report names changed files and confirms no commit/push happened unless requested.
+9. The final report names changed files and confirms no commit/push unless requested.

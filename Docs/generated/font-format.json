@@ -976,6 +976,31 @@
       ]
     },
     {
+      "id": "font-format.rendering.batch-layout",
+      "name": "Measurement and draw batch preparation",
+      "stability": "experimental",
+      "requirement": "Prepare equally sized text/color lists with common bounds and format; draw each entry with its returned extent and the same color and format on the application thread.",
+      "rationale": "Distinct cold misses rasterize their missing letters on the owner, then run read-only CPU layout in two phases, while cache publication, recency, brightness and draw order remain owner-thread work; warm caches submit no jobs.",
+      "source": [
+        {
+          "path": "Source/Client/FontManager.cpp",
+          "anchors": [
+            "PrepareTextLayouts",
+            "PrepareFormats",
+            "TextMeasureLayout",
+            "TextDrawLayout"
+          ]
+        },
+        {
+          "path": "Source/Scripting/ClientGlobalScriptMethods.cpp",
+          "anchors": [
+            "Client_Game_PrepareTextLayouts",
+            "Client_Game_CanPrepareTextLayoutsInParallel"
+          ]
+        }
+      ]
+    },
+    {
       "id": "font-format.rendering.truetype-on-demand",
       "name": "Letters rasterize on first use",
       "stability": "experimental",
@@ -1155,17 +1180,17 @@
     }
   ],
   "summary": {
-    "entry_count": 45,
+    "entry_count": 46,
     "format_count": 3,
     "binding_rule_count": 10,
     "authoring_rule_count": 7,
     "layout_rule_count": 10,
-    "rendering_rule_count": 9,
+    "rendering_rule_count": 10,
     "validation_rule_count": 6,
     "entries_by_stability": {
-      "experimental": 44,
+      "experimental": 45,
       "internal": 1
     }
   },
-  "contract_digest": "902e394837913447b77b02d46090b4fc4b86101124021990967fbed9ec900ee3"
+  "contract_digest": "f9c6f7c772652ccb5bef21ad24ec6937c60ecc2961cfff729f97ce0a676c4b48"
 }

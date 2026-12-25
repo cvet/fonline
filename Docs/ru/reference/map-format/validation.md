@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-map-format-validation","locale":"ru","source_path":"Docs/en/reference/map-format/validation.md","source_sha256":"490a72d38d2f3bae1798bc7185f8025ca40abbf7469c276ebc5308e16d57265d"} -->
+<!-- docs-translation: {"document_id":"generated-map-format-validation","locale":"ru","source_path":"Docs/en/reference/map-format/validation.md","source_sha256":"97898a2c62283af807866b38caad2dfaab9fcbb10088aa9a0a1b2fcaa42bfde3"} -->
 
 # Правила валидации карт
 
@@ -36,6 +36,7 @@ generated: true
 | <a id="entry-map-format-rule-multihex-mesh-74e1ef58a8"></a><code>map-format.rule.multihex-mesh</code> | Сериализация multihex-сетки | MultihexMesh обязан содержать пары координат x/y; Mapper нормализует его в пары с продолжением обратной косой чертой. | Нечётное число координат вызывает ошибку сериализации Mapper. | [Source/Client/MapView.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/MapView.cpp) |
 | <a id="entry-map-format-rule-multihex-lines-runtime-abb0599412"></a><code>map-format.rule.multihex-lines-runtime</code> | Runtime-контур multihex-линий | Считайте линии предмета частью полного runtime-контура вокруг его якоря и каждой допустимой ячейки MultihexMesh; это собственный MultihexLines предмета либо, если его нет, линии угла геометрии спрайта, обслуживающего его Dir. | Серверная материализация статических и динамических предметов индексирует каждую развёрнутую ячейку линии на тот же предмет через ItemFootprint и пересчитывает его флаги блокировки и взаимодействия. | [Source/Server/Map.cpp](https://github.com/cvet/fonline/blob/master/Source/Server/Map.cpp) |
 | <a id="entry-map-format-rule-error-aggregation-356613e4d0"></a><code>map-format.rule.error-aggregation</code> | Агрегация ошибок | Считайте любую накопленную ошибку загрузки сущности или проверки свойства или ресурса ошибкой запекания карты. | Диагностика отдельных сущностей записывается до того, как MapLoader или MapBaker выбросит общую ошибку. | [Source/Tools/MapBaker.cpp](https://github.com/cvet/fonline/blob/master/Source/Tools/MapBaker.cpp) |
+| <a id="entry-map-format-rule-client-resource-preparation-793d833886"></a><code>map-format.rule.client-resource-preparation</code> | Подготовка ресурсов статики клиента | Читайте статические записи в ограниченную очередь до создания предметов, запрашивайте спрайт каждой записи очереди по её пассивным свойствам, а предметы создавайте и публикуйте с начала очереди в порядке источника. Пропускайте удалённые ID до восстановления свойств. Об ошибке повреждённой записи сообщайте только после создания предметов до неё. | Загрузка без workers читает каждую запись прямо перед созданием её предмета. Шаг, остановленный по сроку, в том числе пока worker ещё готовит следующий спрайт, оставляет очередь и подготовку следующему шагу; завершённая или прерванная ошибкой загрузка их отбрасывает. Подготовка не меняет baked format, действующий PicMap, factory overrides и опубликованный до ошибки prefix. | [Source/Client/MapView.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/MapView.cpp) |
 
 ## Последовательность авторской валидации
 

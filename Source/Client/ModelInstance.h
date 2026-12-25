@@ -116,6 +116,7 @@ public:
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
     [[nodiscard]] auto GetShadowBlur() const noexcept -> float32_t;
     [[nodiscard]] auto GetSpriteBounds() const -> optional<ModelSpriteBounds>;
+    [[nodiscard]] auto PredictSpriteBounds() const -> optional<ModelSpriteBounds>;
     [[nodiscard]] auto GetDrawRect() const noexcept -> irect32 { return _drawRect; }
     [[nodiscard]] auto GetFramePivot() const noexcept -> ipos32 { return _framePivot; }
     [[nodiscard]] auto GetViewRect() const -> irect32;
@@ -125,6 +126,7 @@ public:
     [[nodiscard]] auto GetBoneSpritePos(hstring bone_name) const -> optional<ipos32>;
     [[nodiscard]] auto GetBoneSpriteAxes(hstring bone_name) const -> optional<ModelAxisTips>;
     [[nodiscard]] auto GetAttachPoints() const -> vector<ModelAttachPoint>;
+    [[nodiscard]] auto GetParticleCpuUpdateDiagnostics() const -> CpuUpdateDiagnostics;
     [[nodiscard]] auto GetAnimDuration() const -> timespan;
     [[nodiscard]] auto GetAnimDuration(CritterStateAnim state_anim, CritterActionAnim action_anim) -> timespan;
     [[nodiscard]] auto HasBodyRotation() const { return !!_moveAnimController; }
@@ -137,6 +139,7 @@ public:
 
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
     void PrepareFrameLayout();
+    auto TakeFrameLayoutReset() noexcept -> bool;
     void RequestRedraw() noexcept;
     void ScheduleSprite(int32_t quality, bool refresh) noexcept;
     void ApplySpriteQuality();
@@ -152,6 +155,9 @@ public:
     void SetSpeed(float32_t speed);
     void EnableShadow(bool enabled);
     void PoseSpriteFrame(bool advance_animation);
+    void PrepareSpriteFramePose(bool advance_animation);
+    void EvaluateFramePose();
+    void FinalizeFramePose();
     void DrawSpriteFrame(ModelSpritePasses passes = ModelSpritePasses::All);
     void AddMoveOffset(ipos32 offset);
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
@@ -204,7 +210,8 @@ private:
     auto ProjectWorldToSpritePos(vec3 world_pos) const -> optional<ipos32>;
     auto ProjectWorldAxesToSprite(const mat44& world) const -> optional<ModelAxisTips>;
     void CollectAttachPoints(ptr<const ModelInstance> projector, int32_t parent_index, vector<ModelAttachPoint>& points) const;
-    auto CollectActiveAnimationBounds() const -> ModelBounds3D;
+    auto CalculateSpriteBounds(bool posed, bool live_particles) const -> optional<ModelSpriteBounds>;
+    auto CollectActiveAnimationBounds(bool posed) const -> ModelBounds3D;
     auto UnprojectPoint(vec3 win_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto GetSpeed() const -> float32_t;
     auto GetMovementSpeed() const -> float32_t;
@@ -226,12 +233,17 @@ private:
     void ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot);
     void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     auto TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool;
-    void ProcessAnimation(timespan elapsed, ipos32 pos);
+    void PrepareAnimationPose(timespan elapsed, ipos32 pos);
+    void EvaluateAnimationPose();
+    void FinalizeAnimationPose();
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
     auto IsSpriteShadowEnabled() const noexcept -> bool;
     auto HasParticlesInTree() const noexcept -> bool;
+    [[nodiscard]] auto SetupParticle(ModelParticleSystem& model_particle) -> bool;
+    auto TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> size_t;
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
+    void PrepareFramePose(bool advance_animation);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
     void BuildRestWorldMatrices();
@@ -271,6 +283,19 @@ private:
     bool _worldPoseReady {};
     array<vector<uint8_t>, 2> _animationBodyJointMasks {};
     array<vector<uint8_t>, 2> _animationMovementJointMasks {};
+    // Pose inputs the owner settles before an evaluation and the results the finalize phase still needs. They live
+    // on the instance rather than on the stack because the three phases can be separated by a worker batch
+    array<ModelAnimationRuntimePose::TrackInput, 2> _poseBodyTracks {};
+    array<ModelAnimationRuntimePose::TrackInput, 2> _poseMovementTracks {};
+    array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS> _poseProceduralRotations {};
+    size_t _poseProceduralRotationCount {};
+    timespan _poseElapsed {};
+    timespan _posePrevTrackPos {};
+    int32_t _poseBodyEventTrack {-1};
+    int32_t _poseBodyEventAnim {-1};
+    int32_t _poseMoveEventTrack {-1};
+    int32_t _poseMoveEventAnim {-1};
+    timespan _posePrevMoveTrackPos {};
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};
@@ -321,6 +346,7 @@ private:
     vec3 _moveOffset {};
     bool _forceDraw {};
     bool _frameLayoutDirty {};
+    bool _frameLayoutReset {};
     bool _spriteBoundsPoseReady {};
 
     // Derived animations

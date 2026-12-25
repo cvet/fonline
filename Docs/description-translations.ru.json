@@ -4806,6 +4806,10 @@
           "source_sha256": "2c7eaa32739a8077a235441994bc41c3e61d80d53b4789f4b4248d8a86d0979d",
           "translation": "Возвращает накопительный счётчик отправленных соединением байтов, суженный до uint32."
         },
+        "/symbols/@id=script.method.client.Game.CanPrepareTextLayoutsInParallel/description": {
+          "source_sha256": "b8c2b13fd6a798f45842f089ef0e38a7d28dd53542989b390c651f5ac2c52292",
+          "translation": "Сообщает, доступна ли подготовка компоновки текста на CPU workers; небольшие пакеты и прогретые кэши могут выполняться без заданий"
+        },
         "/symbols/@id=script.method.client.Game.CaptureScreenshot/description": {
           "source_sha256": "41811467f6fd9689b362863fb57dd533d280b76d87e002574bca9225275e2096",
           "translation": "Возвращает последний завершённый кадр как компактный RGB PNG в байтах; при положительном maxSide уменьшает изображение."
@@ -5225,6 +5229,10 @@
         "/symbols/@id=script.method.client.Game.Preload3dFiles/description": {
           "source_sha256": "fe46a4adb23f82a640acc2070619d7ee4d8499ce551939afefb29ec675d6efeb",
           "translation": "Предварительно загружает каждую именованную модель через менеджер 3D-моделей; выбрасывает исключение, если недоступны 3D-подсистема или фабрика спрайтов моделей."
+        },
+        "/symbols/@id=script.method.client.Game.PrepareTextLayouts/description": {
+          "source_sha256": "d8eda7481136da4c47df73847425b35eaf949b469563974ff07638d86a4b925f",
+          "translation": "Измеряет пакет текстов и готовит компоновку рисования в измеренных размерах с переданными цветами; результаты сохраняют порядок входов"
         },
         "/symbols/@id=script.method.client.Game.PresentOffscreenSurface%232119d712f785fe8c/description": {
           "source_sha256": "e3ed0a1199d5a189d15b7104a330043da54bf192bd143ad13a6d088aba87a7ab",
@@ -7526,10 +7534,6 @@
           "source_sha256": "e202e3c1f74890405d8bd48a9dbd80751b8a28b283a1caea92018cce9182809a",
           "translation": "Возвращает, видит ли существо этого существа; для себя — true"
         },
-        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
-          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
-          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
-        },
         "/symbols/@id=script.method.server.Critter.MakeControllable/description": {
           "source_sha256": "5481a3e2f42b378c12209bfa1c5b08340aae4bc7e2b120d8b4e24a84d008a40c",
           "translation": "Помечает или снимает пометку управляемости существа игроком, отвязывая игрока при отключении"
@@ -7609,6 +7613,10 @@
         "/symbols/@id=script.method.server.Critter.TransferToMap%23dc3840f5d203dd4b/description": {
           "source_sha256": "de72385516e35cf6449c3401e8b030bd069d0d876777f59f239a836650000565",
           "translation": "Переносит существо с заданным направлением точно на указанный гекс или с поиском места в радиусе двух; для другой карты нужна покрытая location этой карты"
+        },
+        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
+          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
+          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
         },
         "/symbols/@id=script.method.server.Critter.TransferToOffMapGroup/description": {
           "source_sha256": "70da1da22db5b307d78298360316166f2732633fc50e97c9d7ba12d32b37516b",
@@ -9842,6 +9850,18 @@
           "source_sha256": "242deb77254f90fe07879d04e2b13c92bee685e77664531a000c13b3a04e3336",
           "translation": "Число пропускаемых строк: по умолчанию сверху, а при установленном AlignBottom — снизу."
         },
+        "/symbols/@id=script.value-field.TextLayoutResult.Height/description": {
+          "source_sha256": "94256db6f1e166bff467729b5d15c3c2ba219f3faadccc0ebbc1f1524223afe7",
+          "translation": "Измеренная высота текста, используемая для подготовки компоновки рисования"
+        },
+        "/symbols/@id=script.value-field.TextLayoutResult.Lines/description": {
+          "source_sha256": "ea80faddf5d9c350ac131699bc7d88381df547f1291ae9da8b7762a6d87c5f9b",
+          "translation": "Число видимых строк в прямоугольнике измерения"
+        },
+        "/symbols/@id=script.value-field.TextLayoutResult.Width/description": {
+          "source_sha256": "17c8e8e8e4c2f0fd2b9a9b7546377b7e6b5af182477fd726771fe8a0124e9456",
+          "translation": "Измеренная ширина текста, используемая для подготовки компоновки рисования"
+        },
         "/symbols/@id=script.value-field.TextPackKey.Collection/description": {
           "source_sha256": "9228be538ddfbf1af7480856f9be889ba4fb4a78df7f06c2c6dc5d815bac9d4d",
           "translation": "Коллекция текстового пакета, в которой разрешается ключ."
@@ -10002,6 +10022,10 @@
           "source_sha256": "84dba9b3cf1288a173c4ea39036c6fbcc13c136549396e59b7a945fe52d0a292",
           "translation": "Набор параметров форматирования текста: слот шрифта, битовая маска FontFlag и счетчик пропуска строк.\n`SkipLines` по умолчанию пропускает строки сверху; при установленном FontFlag::AlignBottom строки пропускаются снизу (с конца)."
         },
+        "/symbols/@id=script.value-type.TextLayoutResult/description": {
+          "source_sha256": "a3711f87e8683f78e965db1045d75a1db1189a817a32ca798dbec76abb5bc9dc",
+          "translation": "Измеренные размеры и число видимых строк одного элемента подготовленного пакета компоновки текста."
+        },
         "/symbols/@id=script.value-type.TextPackKey/description": {
           "source_sha256": "aad5bf3b7c68dc0751e2667623cfc0f43b8a0cf4e00146018cc77b91fe0e58bf",
           "translation": "Ключ поиска текста, состоящий из имени коллекции и не более трёх хешированных компонентов ключа."
@@ -10153,6 +10177,22 @@
         "/symbols/@id=setting.client.Client.MoveCatchUpSmoothMaxMs/description": {
           "source_sha256": "37ba2ed5744ae7a728bd08899c08550fdc1c94776b53c68715f2067a6ca35d48",
           "translation": "Наибольшее опоздание в миллисекундах, догоняемое плавно; оставшаяся часть более позднего плана пропускается сразу"
+        },
+        "/symbols/@id=setting.client.Client.Multithreading/description": {
+          "source_sha256": "dbd58395b351da90bcdcb8dd44ddef17fdfa33a69ea022fb1f30743ce72d6826",
+          "translation": "Если true, допустимая CPU-работа каждого кадра распределяется между потоками, число которых движок выбирает по машине при запуске; false оставляет её на потоке приложения, а сборка без поддержки потоков (Web) всегда работает последовательно. Не зависит от потоков audio, logging и managed runtime"
+        },
+        "/symbols/@id=setting.client.Client.MultithreadingHeadroomMinCores/description": {
+          "source_sha256": "f311bf367d583cb1f7fc763d94aad4c880d237d4d9ce46d798d61c2a3e38c030",
+          "translation": "Если true, допустимая CPU-работа каждого кадра распределяется между потоками, число которых движок выбирает по машине при запуске; false оставляет её на потоке приложения, а сборка без поддержки потоков (Web) всегда работает последовательно. Не зависит от потоков audio, logging и managed runtime"
+        },
+        "/symbols/@id=setting.client.Client.MultithreadingMaxMobileWorkers/description": {
+          "source_sha256": "785811e1b359b82baf178894111ccbb3663908568f35ca704fe7cb88ecd6fe57",
+          "translation": "Если true, допустимая CPU-работа каждого кадра распределяется между потоками, число которых движок выбирает по машине при запуске; false оставляет её на потоке приложения, а сборка без поддержки потоков (Web) всегда работает последовательно. Не зависит от потоков audio, logging и managed runtime"
+        },
+        "/symbols/@id=setting.client.Client.MultithreadingMaxWorkers/description": {
+          "source_sha256": "001a82f1dd82fbb98fcd3beefee2238f34e6fcd279556c93685204480a24ad4f",
+          "translation": "Если true, допустимая CPU-работа каждого кадра распределяется между потоками, число которых движок выбирает по машине при запуске; false оставляет её на потоке приложения, а сборка без поддержки потоков (Web) всегда работает последовательно. Не зависит от потоков audio, logging и managed runtime"
         },
         "/symbols/@id=setting.client.Client.UpdaterInfoDelay/description": {
           "source_sha256": "8f04e4c40399a8205fb57107f09e40a61620a15a9ebd1c90d8805ad505abd2b4",
@@ -10610,13 +10650,13 @@
           "source_sha256": "f6c416bd17d29f1a813c4eae79e270cccb6d9f9030937919e9fc15f3cb63f4fb",
           "translation": "Каталог клиентских runtime binaries по платформам, раздаваемых updater"
         },
-        "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
-          "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
-          "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
-        },
         "/symbols/@id=setting.common.Common.ResourcesPath/description": {
           "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
           "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
+        },
+        "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
+          "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
+          "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
         },
         "/symbols/@id=setting.common.Common.SecretSettingTokens/description": {
           "source_sha256": "ca17dee98cb802f600af5284a3246be7593fd24b68225b87aba3097859a3f4d9",
@@ -10761,10 +10801,6 @@
         "/symbols/@id=setting.common.ManagedScript.InteropProbeOnStart/description": {
           "source_sha256": "ab2b12288bf1f7676f37a14f3cd866bcd19c880461436d0958baa3f3bc7822e5",
           "translation": "Если true, после запуска скриптов один раз проверяется каждый доступный runtime transport native-to-managed с отдельной строкой INTEROP-TRANSPORT на каждую проверку; это квалифицирует клиент, где test suite не запускается, например браузер или устройство."
-        },
-        "/symbols/@id=setting.common.ManagedScript.InterpreterOnly/description": {
-          "source_sha256": "53b937d406cc085c21c6a0628c9c900c12cfa2a7e3cf1f763e17bc310e165875",
-          "translation": "Если true, управляемые скрипты выполняются интерпретатором Mono, хотя на платформе есть JIT: так на desktop измеряется цель, где доступен только интерпретатор, например Web; режим для всего процесса задаёт первый script backend."
         },
         "/symbols/@id=setting.common.ManagedScript.MsBuild/description": {
           "source_sha256": "b58d126e674f2f05d81720694ba4a8eb61369ab01e915594ca5286c7ce24eb51",
@@ -11058,10 +11094,6 @@
           "source_sha256": "a31591f03abd2219b7ebf275cbd8e54bbbeafa5f5c2930cc85edb13d02e7fe58",
           "translation": "Максимальное абсолютное возвышение спрайта в пикселях для размера диапазона глубины сцены вида карты; меньшее значение повышает точность depth buffer и уменьшает z-fighting, но спрайты за пределами диапазона будут отсечены по глубине"
         },
-        "/symbols/@id=setting.common.Render.ModelDisableShadows/description": {
-          "source_sha256": "4b447482a0f82b65dd587af183925d628f40736fdf3d1c2db14824dba591c50d",
-          "translation": "Если true, модели не рисуют проекционные тени и не резервируют под них место в кадре; для отладки и замеров производительности"
-        },
         "/symbols/@id=setting.common.Render.ModelLayerProperties/description": {
           "source_sha256": "302d5b6ca22125573a8adc656ab97f76881744f2682191134c2fac3bbc04e371",
           "translation": "Свойства существа, передаваемые слоям модели, в виде пар \"<PropertyName>=<LayerIndex>\"; инструменты используют их для экипировки прототипа так же, как игра"
@@ -11069,10 +11101,6 @@
         "/symbols/@id=setting.common.Render.ModelProjFactor/description": {
           "source_sha256": "f9100beea6b6c023062cff5911a1cb657bad994c0bed840984519014002d7a3b",
           "translation": "Число экранных пикселей на единицу 3D-мира (1 единица = 1 гекс = 1 м); масштабирует 3D-модели и частицы в сцене"
-        },
-        "/symbols/@id=setting.common.Render.ModelQuality/description": {
-          "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
-          "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         },
         "/symbols/@id=setting.common.Render.ModelShadowBlur/description": {
           "source_sha256": "80ca6191f4e7f44774f9a5eb0d8fcb2dd550e8cbf8337610e819b5548cffe89d",
@@ -11089,6 +11117,10 @@
         "/symbols/@id=setting.common.Render.NullRenderer/description": {
           "source_sha256": "5fa4323150c42ed136c2e451204ff83952651661633de8674dc03b16e5fbb922",
           "translation": "Если true, используется null renderer"
+        },
+        "/symbols/@id=setting.common.Render.ParallelSpriteUpdateMinCount/description": {
+          "source_sha256": "e949d9b0347a75278ad7243d475d747ad14a5d56eb06a6d4900f4af148df6b9e",
+          "translation": "Минимальное число спрайтов с подготовленной CPU-работой в кадре, при котором Client.Multithreading распределяет работу; меньший пакет обходится дороже, чем экономит"
         },
         "/symbols/@id=setting.common.Render.ParticleWindResponses/description": {
           "source_sha256": "51d445ab0f2b5b0e313bf9a0eed125d0f4b0421f2029c6be8d09a9bc02b7f914",
@@ -11437,6 +11469,18 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
+        },
+        "/symbols/@id=setting.common.ManagedScript.InterpreterOnly/description": {
+          "source_sha256": "53b937d406cc085c21c6a0628c9c900c12cfa2a7e3cf1f763e17bc310e165875",
+          "translation": "Если true, управляемые скрипты выполняются интерпретатором Mono, хотя на платформе есть JIT: так на desktop измеряется цель, где доступен только интерпретатор, например Web; режим для всего процесса задаёт первый script backend."
+        },
+        "/symbols/@id=setting.common.Render.ModelDisableShadows/description": {
+          "source_sha256": "4b447482a0f82b65dd587af183925d628f40736fdf3d1c2db14824dba591c50d",
+          "translation": "Если true, модели не рисуют проекционные тени и не резервируют под них место в кадре; для отладки и замеров производительности"
+        },
+        "/symbols/@id=setting.common.Render.ModelQuality/description": {
+          "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
+          "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         }
       }
     },
@@ -13662,6 +13706,18 @@
         "/outputs/font_slots/@name=Default/description": {
           "source_sha256": "1540de2e20060c310daa1e3f4faa6abf72dbce39df7189d3394189193d69420b",
           "translation": "Встроенный стандартный слот шрифта, используемый, когда не выбран проектный слот."
+        },
+        "/rendering_rules/@id=font-format.rendering.batch-layout/name": {
+          "source_sha256": "fcc4b3964002096bb38c4ce7a3e6d2386ccf0c8e6fac38f58334e7947d664107",
+          "translation": "Пакетная подготовка измерения и компоновки рисования"
+        },
+        "/rendering_rules/@id=font-format.rendering.batch-layout/rationale": {
+          "source_sha256": "ef22eeb0cd74cd58fc63a89d8cc371aeba452ba84af1c083c0904657866967e6",
+          "translation": "Новые уникальные промахи кэша сначала растеризуют недостающие буквы на потоке владельца, затем выполняют только читающую CPU-компоновку в два этапа; публикация кэша, его актуальность, brightness и порядок рисования остаются работой владельца, прогретый кэш не создаёт jobs."
+        },
+        "/rendering_rules/@id=font-format.rendering.batch-layout/requirement": {
+          "source_sha256": "19e56620fb3f3b3b88d528b5b60a7bd81cd5bea1d0e1898dc7562ec527017974",
+          "translation": "Передавайте списки текстов и цветов одинакового размера с общими bounds и format; рисуйте каждый элемент на потоке приложения в возвращённых размерах с теми же цветом и форматом."
         },
         "/rendering_rules/@id=font-format.rendering.bordered-variant/name": {
           "source_sha256": "9e9b772912ae2314ac308f57917c0ff0e500080c5dede531a4e29e53a2662a53",
@@ -16051,6 +16107,32 @@
           "source_sha256": "527089e6b41fff1e8e13b6eec67f6fc178b792c38357b0b89a9f94c18b207a60",
           "translation": "Основанный на исходниках контракт импорта изображений FOnline, композиции FOFRM, полигональных sprite meshes, baked container, client sprites, atlas, cache и валидации."
         },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
+          "preserve_source": true,
+          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
+          "translation": "DirAngle"
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
+          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
+          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
+          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
+          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
+          "preserve_source": true,
+          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
+          "translation": "GeometryBox"
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
+          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
+          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
+          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
+          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
+        },
         "/descriptor_fields/@id=image-format.field.canvas-offset/name": {
           "source_sha256": "458a5bcbf8551b104ac71550119141fd8934df0c4a7bb530fa9b037819231115",
           "translation": "Параметр CanvasOffset"
@@ -16110,19 +16192,6 @@
         "/descriptor_fields/@id=image-format.field.crop/requirement": {
           "source_sha256": "4b09bcdd141945ece94a3523326484635d1c835c089afd3fce4419e66384c860",
           "translation": "Обрезать каждый входной кадр до grid: неотрицательное начало, положительный размер, область целиком внутри исходника."
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
-          "preserve_source": true,
-          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
-          "translation": "DirAngle"
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
-          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
-          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
-          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
-          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
         },
         "/descriptor_fields/@id=image-format.field.direction-section/name": {
           "preserve_source": true,
@@ -16344,19 +16413,6 @@
         "/descriptor_fields/@id=image-format.field.frame-sizes/requirement": {
           "source_sha256": "51510c50e92a3f2e2d8a1d69b8bcb3f23dd7954523add7fd0ced75533d471d4b",
           "translation": "FrameSizes задаёт локальную AnyData-пару целых W H в1..65535 на исходную ссылку до разворачивания. Размер применяется каждому дочернему кадру и заменяет корневой Size; список не наследуется. Пустые/неверные значения, число пар и отсутствие ссылок запрещены. Source считается одной ссылкой, включая именованные переопределения."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
-          "preserve_source": true,
-          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
-          "translation": "GeometryBox"
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
-          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
-          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
-          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
-          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
         },
         "/descriptor_fields/@id=image-format.field.grid/name": {
           "source_sha256": "0d7d12ac624c66e687f98a68ce621c8a44531d5da1db7d0005aa215e2f1d964f",
@@ -16680,6 +16736,18 @@
           "source_sha256": "ed8331ef654a2cbc3b0b435b8cde8021e90c1ee0269c00f73fb87452a097ac3b",
           "translation": "Копируемые спрайты кэшируются по hashed path, AtlasType и индексу выпеченного направления спрайта с геометрией (-1 для целого спрайта); каждая загрузка, включая первую, возвращает MakeCopy. Clock и таблицы кадров SpriteSheet независимы; AtlasSprite сохраняет общие atlas pixels/geometry."
         },
+        "/runtime_rules/@id=image-format.runtime.cpu-preparation/name": {
+          "source_sha256": "46e949d4f5a37a7bc7f181faaed30fca89c2309612599fda398b9ef20633479d",
+          "translation": "Ограниченная CPU-подготовка"
+        },
+        "/runtime_rules/@id=image-format.runtime.cpu-preparation/rationale": {
+          "source_sha256": "b4b03a048652ae3c66f5dd2b554f7a136d006c84de6c51bd3d8b6c2a9cfa061b",
+          "translation": "Резерв 32 слотов и 64 МиБ input/decoded/control берётся из заголовка файла и после завершения запроса уменьшается до измеренных данных. Он использует квалифицированный default decoder и исключает удержанные diagnostic exception payloads, произвольные decoder captures, allocator/transient/decompression/GPU storage и process RSS. Отклонённый запрос загружается напрямую, а потребление завершает незаконченный запрос вместо повторного чтения."
+        },
+        "/runtime_rules/@id=image-format.runtime.cpu-preparation/requirement": {
+          "source_sha256": "f26b1123c324749a2029057a4309e69abf394432c7449e33347463de0136cc34",
+          "translation": "При доступных workers worker может открыть, распаковать и декодировать файл спрайта, который нашёл и принял владелец, из источника данных, разрешающего одновременное чтение; normal или quad публикует только владелец. Сохраняйте exact factory dispatch, исходные исключения, отзыв поколения/epoch и lifetime active/publishing reservation."
+        },
         "/runtime_rules/@id=image-format.runtime.decode/name": {
           "source_sha256": "18293e09282a72becf15f8649d1ab208653aa83adce644eacddc72443c573c41",
           "translation": "Декодирование baked container"
@@ -16804,8 +16872,8 @@
           "translation": "Полные таблицы направлений"
         },
         "/validation_rules/@id=image-format.validation.fofrm-directions/rationale": {
-          "source_sha256": "992d122158c2bf374e68dae21c14f8e7d62eaab8a46557b8930a646f8a4bae20",
-          "translation": "Каждый direction sheet разделяет один frame-count и timing header."
+          "source_sha256": "35dfbe558801b8da6a5bbbd8b70d04a2bb48ede901dbc4cff635007b23e76db8",
+          "translation": "Каждое итоговое направление имеет собственное число кадров и временную шкалу; композиция с индексами по-прежнему требует полного набора направлений активной геометрии."
         },
         "/validation_rules/@id=image-format.validation.fofrm-directions/requirement": {
           "source_sha256": "9b8a9f4bf933b19a9380201312f1136cd7d27c76b2e821b0e24b76ac2c380910",
@@ -17540,6 +17608,18 @@
           "source_sha256": "5b6244805d5f3af4243cc6936a8a4a6e94ac8cab28818df99b435db6e1a91fa6",
           "translation": "Значения Hex существ и предметов MapHex обязаны находиться внутри ProtoMap Size до runtime-загрузки."
         },
+        "/rules/@id=map-format.rule.client-resource-preparation/description": {
+          "source_sha256": "193659d65b36b3c567c49e3c147eb2400b190e0c8b5e6bea9f3dc310e2544923",
+          "translation": "Загрузка без workers читает каждую запись прямо перед созданием её предмета. Шаг, остановленный по сроку, в том числе пока worker ещё готовит следующий спрайт, оставляет очередь и подготовку следующему шагу; завершённая или прерванная ошибкой загрузка их отбрасывает. Подготовка не меняет baked format, действующий PicMap, factory overrides и опубликованный до ошибки prefix."
+        },
+        "/rules/@id=map-format.rule.client-resource-preparation/name": {
+          "source_sha256": "0bf880c7401815c13767eedcf26b49fa7a8f4fd2dc1e2fd8de61a73e14e4dd8b",
+          "translation": "Подготовка ресурсов статики клиента"
+        },
+        "/rules/@id=map-format.rule.client-resource-preparation/requirement": {
+          "source_sha256": "491c778d911a6c8cd621e30faf9d63a343c1c2d532be907164035a4fd9e1ed30",
+          "translation": "Читайте статические записи в ограниченную очередь до создания предметов, запрашивайте спрайт каждой записи очереди по её пассивным свойствам, а предметы создавайте и публикуйте с начала очереди в порядке источника. Пропускайте удалённые ID до восстановления свойств. Об ошибке повреждённой записи сообщайте только после создания предметов до неё."
+        },
         "/rules/@id=map-format.rule.closed-section-set/description": {
           "source_sha256": "1bdad5a1c6185f74ac3eb538be01e29ef981a2ec7f02904b7b7e3e32f6be3305",
           "translation": "[$Name/...] привязывается к предыдущему якорю. Явный владелец обязан именовать объявленную карту; контекстная вложенная секция перед первым якорем отклоняется."
@@ -18050,12 +18130,24 @@
           "translation": "Наследование parent material"
         },
         "/rules/@id=model-format.rule.parent-materials/rationale": {
-          "source_sha256": "7001ce884fb20387f880d3555b85cb25850d4b67a372b236086a4e14df9a777d",
-          "translation": "Дочерняя текстура наследует неизменяемый ресурс родителя и использует свою фазу экземпляра; эффекты сохраняют наследование текущего материала. У корневого описания нет родителя."
+          "source_sha256": "4c79f6e666142d87abd221b422d10d44563f679778c6f9a7a90fcfb8cebc0c48",
+          "translation": "Дочерняя модель наследует текущую статическую текстуру или эффект родителя в запрошенном слоте. У корневого описания нет родительского контекста."
         },
         "/rules/@id=model-format.rule.parent-materials/requirement": {
           "source_sha256": "20713077c8007f8f2213797475b0f73aac322c798da64063a880d789b70af959",
           "translation": "Используйте Parent или Parent_<mesh> только в attached child; parent mesh должен уже предоставлять нужный texture slot/effect."
+        },
+        "/rules/@id=model-format.rule.particle-cpu-order/name": {
+          "source_sha256": "a689fceb0453ff5aa2362b147740397f28d0ecdac81a74c1ea5144fdaabb1ae1",
+          "translation": "Порядок завершения CPU-обновления частиц"
+        },
+        "/rules/@id=model-format.rule.particle-cpu-order/rationale": {
+          "source_sha256": "bd1cccc562f24ced867e27a5942ca11c19a68de36c3f4ec4b17c909c306fde77",
+          "translation": "SPARK spans прикреплённых систем и внутренние Effekseer chunks используют общий клиентский scheduler; неподдерживаемые графы сохраняют прежний порядок на владельце."
+        },
+        "/rules/@id=model-format.rule.particle-cpu-order/requirement": {
+          "source_sha256": "7c81f3f31b6b53e46be192314d89dca55b8fbdf021a74722f9653c9911e20488",
+          "translation": "Завершайте дочерние модели до прикреплённых частиц. Подготавливайте преобразования суставов на владельце, используйте delta позы, дожидайтесь разрешённой CPU-работы частиц до обновления layout, animation callbacks и рисования; сохраняйте повторную подготовку layout с нулевым delta."
         },
         "/rules/@id=model-format.rule.reduced-indices/name": {
           "source_sha256": "f9152a6b8fec8f4a9b01492adf43efa75163513146c782290f3cb1293a84a7f4",
@@ -18866,8 +18958,8 @@
           "translation": "Создаёт детерминированный ZIP рядом с подготовленным каталогом цели."
         },
         "/payloads/@id=package.payload.Android/description": {
-          "source_sha256": "78d465bb698d6099a4f407c80138a52b60c98b0aad1e5cbaf57032dcf64967ba",
-          "translation": "Сгенерированный проект Gradle с libmain.so для каждого ABI и запечёнными ресурсами в assets приложения; управляемые сборки и подготовленная среда выполнения остаются в assets пакета ресурсов. Apk при необходимости выпускает соседний APK."
+          "source_sha256": "9df487f4795a6dd875941e46d3e2ad0044af999d75df5edb4f0239794bba0d56",
+          "translation": "Сгенерированный проект Gradle с libmain.so для каждого ABI и запечёнными ресурсами в assets приложения; управляемые сборки и подготовленная среда выполнения остаются в assets пакета ресурсов. Для метаданных требуется парный запечённый серверный конфиг; встроенные байты клиентского конфига не меняются. Apk при необходимости выпускает соседний APK."
         },
         "/payloads/@id=package.payload.Linux/description": {
           "source_sha256": "0870b2e5ef2892abfe0415f33ecb25db755e8ccdbda5fde29ef1d1a7ba687521",
@@ -19976,6 +20068,30 @@
         "/runtime_rules/@id=particle-format.runtime.bounds-semantics/requirement": {
           "source_sha256": "8f6031bcc99d4c4f2c0151f6629acefaeb4948d1dcbaef85e30909433ba6e6c1",
           "translation": "Считайте ParticleBounds3D.PositionMin/PositionMax мировыми позициями, преобразованными полной матрицей размещения, а BillboardRadius — ориентированным к камере запасом, преобразованным только масштабом размещения."
+        },
+        "/runtime_rules/@id=particle-format.runtime.cpu-stages/name": {
+          "source_sha256": "93b2a601083a592e0706b9ce6f30de38a597825192f5d8136c3115cec03bc83f",
+          "translation": "Необязательные CPU-этапы частиц"
+        },
+        "/runtime_rules/@id=particle-format.runtime.cpu-stages/rationale": {
+          "source_sha256": "e391bdeab0601b92c86f43864c7f7e53210d5e9a1ebbe9d5fd12f0b157f3cf50",
+          "translation": "Private contexts SPARK сохраняют случайные потоки конструкторов и систем; Effekseer сохраняет один manager и бюджет 16384 instances. Неизвестные графы, внешние callbacks и неготовые родители не допускаются на workers."
+        },
+        "/runtime_rules/@id=particle-format.runtime.cpu-stages/requirement": {
+          "source_sha256": "cd42a56ad862fba5ffb025d1ceacebe49e227b723f904e83a36863098991515a",
+          "translation": "Используйте существующий клиентский WorkScheduler для допущенных независимых SPARK systems или полезных Effekseer chunks одного generation. Создание, transforms, prewarm, общий lifecycle, child generation, рисование и публикация остаются на владельце; false, zero-worker и below-threshold маршруты остаются direct."
+        },
+        "/runtime_rules/@id=particle-format.runtime.effekseer-look-angle/name": {
+          "source_sha256": "765209c1ac9e1f4f18ee20a5803cd99f3f579f79ec802605501669f7fc7abbb8",
+          "translation": "Проверка угла взгляда в Effekseer"
+        },
+        "/runtime_rules/@id=particle-format.runtime.effekseer-look-angle/rationale": {
+          "source_sha256": "4a4179a77356eb181a7626833b1ec7d5fb481101581a129c64b17ed3e62bb488",
+          "translation": "Проверка одинакова при direct и parallel исполнении; поддерживаемые world transforms применяются независимо от подсказки."
+        },
+        "/runtime_rules/@id=particle-format.runtime.effekseer-look-angle/requirement": {
+          "source_sha256": "897c26d2aec6a226321b37db692c94f0df7e863e07e8fe017819972ea628ec23",
+          "translation": "Effekseer runtime setup отклоняет non-finite LookDirectionAngle. Model RunParticle сохраняет угол взгляда модели как подсказку, а World переносит полное преобразование ориентации кости."
         },
         "/runtime_rules/@id=particle-format.runtime.effekseer-placement/name": {
           "source_sha256": "c1022a8420438ee6f7d1ab164a4dea87915d42fb0722b52247c2476186f97d9b",

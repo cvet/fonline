@@ -119,6 +119,12 @@ Tracy lock wrappers. A CPU capture therefore must not be reported as GPU
 timing or lock-contention proof. Use renderer-specific tools or deliberately
 add scoped instrumentation when that evidence is required.
 
+Without `Script`: `Threading` batch text and join/predicate waits, `Render` sprite preparation, `Engine` scheduled
+callbacks, OnLoop and OnRenderIface. See
+[scopes and limits](../../explanation/runtime/client-multithreading.md#measuring-it).
+Inclusive unwrap retains starts, durations, threads and RunBatch text. Self-time removes children, so cannot
+prove containment. Named waits measure elapsed CPU-zone time, not lock events. Text formatting needs `Threading`.
+
 Plain C-library allocations made outside the Engine allocation wrappers are
 not automatically attributed to the Engine heap. See
 [Essentials](../../reference/native/essentials.md#memory-pointers-and-lifetime-utilities) before
@@ -367,6 +373,11 @@ restricted to game assemblies because a handler's first invocation pays for
 every runtime method it reaches. Call zones, by contrast, cover only registered
 game assemblies; generated wrappers and runtime-library frames are deliberately
 absent. An inlined method may therefore contribute time without a named zone.
+
+A `ManagedGcPause` zone covers the time from the request to stop the managed threads until they run again.
+It lies on the thread that collects, so a pause can also explain a gap on other script threads. Outside a
+capture the same measurement appears as `gc pause` in the
+[overrun lines](../../explanation/scripting-runtime/index.md#angelscript-runtime-path).
 
 Choose the capture mode for the question. `Profiling_OnDemand` starts recording
 after startup and normally contains neither `OnStart*` work nor most first-use

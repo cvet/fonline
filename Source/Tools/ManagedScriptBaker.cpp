@@ -1624,7 +1624,14 @@ auto ManagedScriptBaker::RunCommand(string_view command, string_view fail_messag
 {
     FO_TRACE_ZONE(Baking);
 
-    if (int32_t exit_code {RunBakerCommand(command)}; exit_code != 0) {
+    // The SDK needs named cultures independently of the embedded runtime's invariant mode
+#if FO_WINDOWS
+    string sdk_command {strex("set \"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0\" && {}", command).str()};
+#else
+    string sdk_command {strex("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0 {}", command).str()};
+#endif
+
+    if (int32_t exit_code {RunBakerCommand(sdk_command)}; exit_code != 0) {
         throw ManagedScriptBakerException(fail_message, exit_code);
     }
 }

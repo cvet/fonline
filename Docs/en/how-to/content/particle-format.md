@@ -318,6 +318,11 @@ may use either atlas or direct-scene rendering. Model-bone particles follow the
 model atlas/direct-scene route, including GUI atlas previews. Both routes still depend on the embedding project's
 effect state, image resources, camera settings, and draw order.
 
+Effekseer accepts any finite `ParticleRuntimeSetup::LookDirectionAngle` and
+rejects only a non-finite hint: the `Setup` world matrix already contains the
+complete bone pose, including the model facing, so the hint never rotates the
+pose a second time. CPU parallelism does not change this placement.
+
 Before prewarming model-bone particles, the root model prepares its frame layout
 and poses the whole hierarchy. It then prewarms emitters on the root and its
 descendants. World-space particles keep the position they had at birth.

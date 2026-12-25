@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"63f7cd035e785bc1278a5e61c5b411ac213859641d91f021a5ee5c7b5daaea93"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"45aea54e9b30857f58aca92bb9df755c9c7f572dc4f581c7041c4ea8e62c0ed3"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -360,6 +360,12 @@ uniform buffer-ами. Переназначенный модуль сохран�
 | `RandomValueBuf` | `vec4 RandomValue` | четыре значения кадра в диапазоне `[0,1]` |
 | `ScriptValueBuf` | `vec4 ScriptValue[MAX_SCRIPT_VALUES / 4]` | управляемые проектом float-слоты |
 | `CameraBuf` | `vec4 MapAnchorScreenPos; vec4 ChunkScreenAnchor` | аффинные UV-базисы мира/экрана |
+
+`EffectManager` обновляет `TimeBuf` и `RandomValueBuf` один раз за кадр.
+Все отрисовки одним эффектом в этом кадре должны видеть эти значения, включая
+последующие offscreen-презентации. Vulkan загружает их в каждый новый descriptor
+set и сохраняет payload до обновления владельцем; завершённая отрисовка
+не потребляет значения кадра.
 
 Для `CameraBuf` вычисляйте любой базис так:
 

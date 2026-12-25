@@ -464,6 +464,31 @@ The [migration guide](../migration/script-owned-sprite-animations.md) specifies 
 events, both backends, arrays, ownership, timing, failures, acceptance and rollout/rollback.
 
 
+## Bounded CPU resource preparation
+
+With effective client workers, `ResourceManager::PrepareSprite(path, atlas_type, as_quad)` asks for a sprite ahead of its load. The application thread finds the file and admits the request; a worker opens the file through its data source, unpacks it, decodes it with `ReadSpriteResource` and builds the hit masks of its frames for the `Render.SpriteHitValue` of the request. The publication takes the masks over and rebuilds them only if the setting has changed since. The worker receives a file header, owned storage and the decoder, never a hash resolver, factory, entity or renderer. False, zero-worker, Web and Mapper paths create no lane.
+
+| Result | Meaning for the caller |
+| --- | --- |
+| `Pending` | A worker is preparing the sprite. |
+| `Ready` | The sprite is decoded or already cached, so loading it reads no file. If the worker failed, the load rethrows its error. |
+| `Busy` | The lane is full for now; ask again later. |
+| `Unavailable` | The sprite loads directly: there are no workers, the file is missing or above the limits, the worker declined it, only the owner may read its source, another factory owns it, or its metadata declares sprite geometry. |
+
+Loading a requested sprite consumes its preparation instead of reading the file again: the owner runs a queued request itself and waits for a running one. `FinishSpritePreparation` does the same before the load, but waits only until a deadline and returns false while a worker still runs the request. `CancelSpritePreparation` revokes a request that nobody needs any more. A sprite with sprite geometry is never prepared, because it decodes only its requested direction and a whole-file preparation would never be consumed.
+
+A worker may open a file only when `DataSource::CanReadConcurrently()` returns true; the [data-source reference](../../reference/settings/configuration-and-data-sources.md#concurrent-reads) lists the sources. Reindex the resources of a running client through `ResourceManager::ReindexResources()`, which discards and drains preparation before a source changes under a worker.
+
+The provisional limits are 32 outstanding unique requests and 64 MiB of reserved input, decoded and control storage. One request takes at most 16 MiB of encoded bytes, 40 MiB of decoded storage and a 4 KiB path. Queued, active, completed and publishing requests occupy slots. Keys include path, normal/quad kind, atlas intent, map generation and resource epoch, and duplicates are coalesced before the file is looked up.
+
+A request reserves the encoded size from the file header, twice that size for pixels and mesh expansion, 64 KiB for direction and frame records, and its path, job and scheduler storage. A finished request keeps only the measured size of its decoded data, so the rest of its charge admits new requests. `Full` means that slots or bytes are taken now, and `BudgetDeclined` that the file can never fit. After opening the file a worker compares its real size with the header, walks its records with the allocation-free `EstimateSpriteResourceStorage` and measures the decoded result; a file past its reservation is declined and loads directly.
+
+The estimate walk skips the v4 effect path and charges direction/frame arrays from complete valid headers before skipping records; partial records retain that declared metadata. Six real decode/capacity controls covered small and large quads, cropped meshes, independent/shared directions and unequal timelines of the v3 layout on Linux/Clang20; the v4 layout and other platform/STL combinations still need current-format qualification. This is an accounted reservation on the qualified implementation, not a portable allocator or physical peak limit. Allocator overhead, transient implementation over-allocation, the data source's own decompression buffers, GPU publication, retained diagnostic exception payloads and arbitrary injected decoder captures are excluded. In particular a pathological exception may exceed the reservation. Other STL implementations require qualification before shipping; loading latency, process RSS and performance remain unqualified.
+
+The owner finds a missing file, so the ordinary loader reports it. A read or decode failure keeps its exception type and complete diagnostic and is rethrown only when the owner consumes the request. Only the exact built-in default factory is eligible: an overriding subclass retains its dispatch. Normal and quad loads share their original owner publication helpers, retaining independent sheet playback, shared frames and the quad route's direction/frame/cropped-image checks. Cancellation revokes publication immediately but retains active storage until CPU exit; a publishing callback retains its slot and reservation through return or unwind. The optional owning decoder dependency accepts only passive bytes/results and must be reentrant CPU work without owner captures. `ResourceManager` forwards its optional native constructor decoder into the lazy lane. A small persistent function field stores the default pointer inline, including on direct paths; this default storage creates no heap allocation, lane, queue or workers.
+
+Invalidation advances the global resource epoch before the existing path cache invalidation; `CleanupSpriteCache`, which also serves low memory, discards preparation too, while `TrimSpriteCache` frees only the unused sprites and atlases. Map unload cancels its generation before `OnMapUnload`. Explicit client shutdown closes and drains preparation before disconnect/events, and `ResourceManager` also drains during destruction before data sources, factories and rendering dependencies are torn down. The scheduler outlives it. See [static-map loading](map-format.md#client-static-resource-preparation) and [worker scheduling](../../explanation/runtime/client-multithreading.md).
+
 ## Read baked images on the server
 
 Server scripts can sample a baked image, for example a world-map mask, without a

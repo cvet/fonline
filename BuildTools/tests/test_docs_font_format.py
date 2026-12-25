@@ -43,7 +43,7 @@ class FontFormatDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(outputs["atlas_type"], "IfaceSprites")
         self.assertEqual(outputs["cache_invalidation_frames"], 3)
-        self.assertEqual(self.model["summary"]["entry_count"], 45)
+        self.assertEqual(self.model["summary"]["entry_count"], 46)
         self.assertNotIn("fofnt_fields", self.model)
         self.assertNotIn("bmfont_rules", self.model)
 

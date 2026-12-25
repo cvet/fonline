@@ -12,6 +12,7 @@
 #include "Settings.h"
 #include "TextureAtlas.h"
 #include "VisualParticles.h"
+#include "WorkScheduler.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -82,6 +83,8 @@ public:
     virtual void PlayDefault() { Play({}, true, false); }
     virtual void Play(hstring anim_name, bool looped, bool reversed) { ignore_unused(anim_name, looped, reversed); }
     virtual void Stop() { }
+    virtual auto PrepareUpdate() -> bool { return false; }
+    virtual void RunPreparedUpdate() { }
     virtual auto Update() -> bool { return false; }
     virtual void DrawInScene(fpos32 scene_pos, float32_t depth) const { ignore_unused(scene_pos, depth); }
 
@@ -122,6 +125,24 @@ struct DirectDrawSprite
     float32_t Depth {};
 };
 
+// The inputs every sprite of one map list draw shares
+struct MapSpriteDrawContext
+{
+    irect32 DrawArea {};
+    int32_t DepthOriginY {};
+    bool UseEgg {};
+    ucolor Color {};
+};
+
+// The geometry of one consecutive run of a map list, built apart so a worker can own it and appended in list order
+struct MapSpriteSpan
+{
+    unique_ptr<RenderDrawBuffer> DrawBuf;
+    vector<DipData> DipQueue {};
+    vector<DirectDrawSprite> DirectDrawSprites {};
+    size_t ReachedIndex {};
+};
+
 class SpriteManager final
 {
     friend class FontManager;
@@ -131,7 +152,7 @@ public:
     static constexpr size_t EGG_SLOT_COUNT {2};
 
     SpriteManager() = delete;
-    SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> window, ptr<GameTimer> game_time, ptr<EffectManager> effect_mngr, ptr<hash_resolver> hashes);
+    SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> window, ptr<GameTimer> game_time, ptr<EffectManager> effect_mngr, ptr<hash_resolver> hashes, nptr<WorkScheduler> work_scheduler);
     SpriteManager(const SpriteManager&) = delete;
     SpriteManager(SpriteManager&&) noexcept = delete;
     auto operator=(const SpriteManager&) = delete;
@@ -147,6 +168,7 @@ public:
     [[nodiscard]] auto GetEffectMngr() noexcept -> ptr<EffectManager> { return _effectMngr; }
     [[nodiscard]] auto GetTimer() const noexcept -> const GameTimer& { return *_gameTimer; }
     [[nodiscard]] auto GetWindow() noexcept -> ptr<IAppWindow> { return _window; }
+    [[nodiscard]] auto GetWorkScheduler() const noexcept -> nptr<WorkScheduler> { return _workScheduler; }
     [[nodiscard]] auto GetRender() noexcept -> IAppRender& { return *_render; }
     [[nodiscard]] auto GetRender() const noexcept -> const IAppRender& { return *_render; }
     [[nodiscard]] auto GetInput() noexcept -> ptr<IAppInput> { return _input; }
@@ -156,7 +178,8 @@ public:
     [[nodiscard]] auto IsAlwaysOnTop() const noexcept -> bool { return _alwaysOnTop; }
     [[nodiscard]] auto IsDrawWireframe() const noexcept -> bool { return _drawWireframe; }
     [[nodiscard]] auto IsWindowFocused() const -> bool;
-    [[nodiscard]] auto CheckHitTest(int32_t value) const -> bool { return value > _settings->Render.SpriteHitValue; }
+    [[nodiscard]] auto GetHitThreshold() const -> int32_t { return _settings->Render.SpriteHitValue; }
+    [[nodiscard]] auto CheckHitTest(int32_t value) const -> bool { return value > GetHitThreshold(); }
     [[nodiscard]] auto SpriteHitTest(ptr<const Sprite> spr, ipos32 pos) const -> bool;
     [[nodiscard]] auto IsEggTransp(ipos32 pos, ptr<const MapSprite> mspr) const -> bool;
     [[nodiscard]] auto GetMapSpriteDrawRect(ptr<const MapSprite> mspr, irect32 draw_area) const -> optional<irect32>;
@@ -221,6 +244,13 @@ private:
     auto CheckEggAppearence(TransparentEggSlot slot, ptr<const MapSprite> mspr) const -> bool;
     auto MakeAspectFitRect(isize32 source_size, isize32 target_size) const -> irect32;
 
+    void UpdateSprites();
+    auto TryUpdateParticleCpuSpan(size_t begin) -> size_t;
+    void PrepareSpriteCpuUpdates();
+    auto AppendMapSprite(ptr<const MapSprite> mspr, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, ptr<RenderDrawBuffer> dbuf, vector<DipData>& dip_queue, vector<DirectDrawSprite>& direct_draw_sprites) const -> size_t;
+    void AppendMapSprites(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect);
+    void AppendMapSpritesInSpans(const_span<unique_ptr<MapSprite>> sprites, const MapSpriteDrawContext& context, ptr<RenderEffect> default_effect, size_t span_count);
+    void AppendMapSpriteSpan(const MapSpriteSpan& span);
     void FlushBatch();
     void RefreshScissor();
     void EnableScissor();
@@ -237,8 +267,13 @@ private:
     ptr<IAppInput> _input;
     ptr<EffectManager> _effectMngr;
     ptr<hash_resolver> _hashResolver;
+    nptr<WorkScheduler> _workScheduler;
     random_generator _randomGenerator {};
     unordered_map<ptr<const Sprite>, weak_ptr<Sprite>> _updateSprites {};
+    // Rebuilt every BeginScene and kept alive for the whole update, so a sprite that Update starts updating cannot
+    // rehash the set being walked, and so the prepared CPU work has a stable index space for a batch
+    vector<shared_ptr<Sprite>> _liveUpdateSprites {};
+    vector<ptr<Sprite>> _preparedUpdateSprites {};
 
     nptr<RenderTarget> _rtMain {};
     nptr<RenderTarget> _rtSceneBackground {};
@@ -248,6 +283,7 @@ private:
 
     vector<DipData> _dipQueue {};
     vector<DirectDrawSprite> _directDrawSprites {};
+    vector<MapSpriteSpan> _mapSpriteSpans {};
     vector<Vertex2D> _spriteWireframeVertices {};
     unique_ptr<RenderDrawBuffer> _spritesDrawBuf;
     unique_ptr<RenderDrawBuffer> _primitiveDrawBuf;

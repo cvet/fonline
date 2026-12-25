@@ -31,7 +31,7 @@ def termination_probe(request, tmp_path_factory):
         "#include <chrono>", "#include <cstdint>", "#include <cstdio>", "#include <cstdlib>",
         "#include <cstring>", "#include <thread>",
         f"#define HAS_QUICK_EXIT {int(has_quick_exit)}",
-        "#define FO_WEB 0", "#define FO_MAC 0", "#define FO_IOS 0", f"#define FO_ANDROID {int(request.param == 'normal')}",
+        "#define FO_WEB 0", "#define FO_MAC 0", f"#define FO_IOS {int(request.param == 'normal')}", "#define FO_ANDROID 0",
         declaration, source[start:end],
     ]) + r"""
 void QuickHandler() { std::puts("QUICK_HANDLER"); std::fflush(stdout); }

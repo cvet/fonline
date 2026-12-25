@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"1cc9f3aed1caa0ab5617f4cc4c8cddc8093d5dc4fba3d67fae9dfd74c346bcba"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"5cfd04c2b19f469bb0ac9737f38f2225c41145acd1466b75c8a2b61c6460d151"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -127,6 +127,8 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 Диагностика превышений времени использует `AngelScript.OverrunReportTime` как независимый порог для двух измерений. `Script execution overrun` сообщает wall time за вычетом накопленного ожидания entity-lock в серверном контексте синхронизации, а `Script lock wait overrun` — саму составляющую contention. Оба сообщения содержат длительности исполнения, ожидания блокировок и полного wall time, поэтому вычислительно тяжёлая и ожидающая функции остаются раздельно искомыми и не теряют общую картину задержки. Не-серверные движки возвращают нулевое ожидание блокировок. Значение ноль по-прежнему отключает обе диагностики, а подключённый отладчик по-прежнему их подавляет.
 
 Managed entries используют соответствующий порог `ManagedScript.OverrunReportTime` и те же две формы сообщений. Оба backend подавляют эту диагностику, пока `BaseEngine::IsStartingUp()` возвращает true. Каждый Engine изначально находится в этом состоянии и ровно один раз вызывает `FinishStartingUp()`, когда начинает обслуживание: server — в конце `InitDoneJob`, client — в конце конструктора `ClientEngine`, а Mapper — в конце конструктора `MapperEngine`, поскольку продолжает инициализацию после общего client constructor. Setter и переход обратно в start-up отсутствуют; повторное завершение означает дублированный start path и бросает exception. Поэтому одноразовая загрузка shader, font, GUI, model и подобных ресурсов во время construction не выдаётся за responsiveness failure до того, как кто-либо вообще может ждать frame.
+
+Если во время managed entry сборщик Mono останавливал потоки скриптов, в строки добавляется `, gc pause: <длительность>`, а сводка несёт самую долгую такую паузу. Значение охватывает сборки, завершившиеся во время entry на любом потоке. Оно входит в полное время, а не добавляется к нему, и учитывает сборку во время ожидания entity-lock, поэтому пауза может превышать время исполнения.
 
 Первое превышение entry записывается сразу. Его повторы подсчитываются и попадают в лог одной строкой `Script overrun repeats: <entry> (repeats: <n> in <window>, execution overruns: <n>, lock wait overruns: <n>, execution: <max>, lock wait: <max>, total: <max>)`, когда закрывается их окно; окно начинается с одной минуты и удваивается после каждой сводки entry, которое продолжает превышать порог, до пятнадцати минут, а окно без повторов возвращает entry к немедленной записи. Сводка несёт максимумы учтённых повторов, поэтому строки вокруг entry, превышающего порог в каждом кадре, остаются читаемыми.
 

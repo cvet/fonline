@@ -5,6 +5,7 @@
 
 #include "AngelScriptScripting.h"
 #include "AnyData.h"
+#include "BakingTaskGuard.h"
 #include "ConfigFile.h"
 #include "EngineBase.h"
 #include "EntityProtos.h"
@@ -54,10 +55,12 @@ void ProtoBaker::BakeFiles(const FileCollection& files, string_view target_path)
     bool bake_client {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinClient), max_write_time)};
     bool bake_mapper {!_context->HasBakeChecker() || _context->CheckOutput(ResourceExtensions::MakePackOutputName(_context->GetPackName(), ResourceExtensions::FoproBinMapper), max_write_time)};
 
-    vector<std::future<void>> file_bakings {};
-
     // A type declared only for some sides keeps its rows in those sides' packs
     unordered_set<string> all_side_sections {GetAllSidesProtoSectionNames()};
+
+    // The guard follows every local the tasks capture, so unwinding joins them before those locals die
+    vector<std::future<void>> file_bakings {};
+    BakingTaskGuard baking_tasks {file_bakings};
 
     if (bake_server) {
         file_bakings.emplace_back(run_async(GetAsyncMode(), "BakeProto-Server", [&]() FO_DEFERRED {

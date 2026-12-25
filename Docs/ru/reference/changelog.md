@@ -7,12 +7,38 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d557d83882142046a6480a4835184a8c78fd33652b49de44b13184c25e8d292b"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"2b75a95192462321d880e8988c046434068d32b54ab3aacb662a8a34e4e38072"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-24
+## Current - 2026-12-25
+
+### Добавлено
+
+- Необязательные клиентские CPU workers. `Client.Multithreading` (по умолчанию `False`) даёт каждому `ClientEngine` `WorkScheduler`, число workers которого движок выводит из машины при запуске в пределах `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` и `Client.MultithreadingHeadroomMinCores`. Подходящая покадровая CPU-работа идёт на workers: вычисление поз моделей, расчёт изменившегося света и тумана, CPU-обновление частиц SPARK и Effekseer, геометрия спрайтов карты, компоновка текста, чтение и декодирование ресурсов спрайтов. Сущности, скрипты, ввод, отрисовка, публикация ресурсов и порядок отрисовки остаются на потоке приложения, а сборка, которая не может запускать потоки (Web), остаётся последовательной.
+- `Render.ParallelSpriteUpdateMinCount` задаёт наименьший покадровый пакет обновления спрайтов, который берут workers.
+- `Game.PrepareTextLayouts(texts, size, format, colors)` компонует список текстов с одним форматом одним пакетом и возвращает `TextLayoutResult` для каждого текста; `Game.CanPrepareTextLayoutsInParallel()` сообщает, может ли этот пакет использовать workers.
+- `ResourceManager::PrepareSprite` запрашивает у клиентских workers спрайт до его загрузки, `FinishSpritePreparation` завершает запрос в пределах срока, а `CancelSpritePreparation` отзывает его. Загрузка статики карты пользуется этим на каждом шаге, и native-расширения могут загружать свои изображения так же. `DataSource::CanReadConcurrently()` указывает источники, файлы которых разрешено открывать workers.
+- Строка превышения managed entry называет время, на которое сборщик Mono останавливал потоки скриптов (`gc pause`), а захват профилировщика показывает каждую паузу зоной `ManagedGcPause`.
+- [Необязательная многопоточность клиента](../explanation/runtime/client-multithreading.md) описывает контракт исполнения, подходящие стадии и выбор числа workers.
+
+### Изменено
+
+- `ResourceManager` принимает необязательные `WorkScheduler` и декодер ресурсов после метаданных движка, а `SpriteManager` — заимствованный `WorkScheduler`, который может быть пустым. Спрайт с геометрией спрайта по-прежнему декодирует только запрошенное направление на потоке приложения; подготовка целого файла на workers относится к остальным спрайтам.
+- Face FreeType сериализует свои запросы глифов, метрик и кернинга, а клиент растеризует недостающие буквы на потоке приложения до пакета компоновки, поэтому компоновка на workers только читает шрифты.
+- Baker дожидается своих асинхронных запеканий ресурсов и прототипов, прежде чем освободить их владельцев (`BakingTaskGuard`). Managed baker запускает компилятор SDK с `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0` независимо от invariant-режима встроенного runtime.
+- `test_process_termination.py` проверяет обычный выход по ветке iOS: Android завершается через `quick_exit`.
+
+### Миграция
+
+- Переконфигурируйте и пересоберите все native-роли, Baker и скриптовые bindings, затем перепеките ресурсы и метаданные вместе: новые настройки и скриптовые методы меняют сгенерированные метаданные. Маркер совместимости остаётся `0 0 101`, потому что клиентские настройки и методы не меняют ни одного сетевого сообщения, хранимого свойства или формата ресурсов.
+- `Client.Multithreading` по умолчанию выключен, последовательный путь не изменился; квалифицируйте каждую целевую платформу и нагрузку перед включением.
+- Native-код, который создаёт `ResourceManager`, сохраняет свои аргументы; планировщик и декодер следуют за аргументом метаданных (`ResourceManager(resources, sprites, metadata, scheduler)`). Код, который создаёт `SpriteManager`, передаёт новым последним аргументом планировщик или `nullptr`. Ни один существующий API не удалён и не переименован.
+- При включённом `Client.Multithreading` список карты рисуется участками, поэтому методы `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` и `GetDrawEffectOr` native-наследника `Sprite` может вызвать worker, в том числе дважды одновременно для одного спрайта. Наследник, который меняет в них собственное состояние, защищает его; см. [участки спрайтов карты](../explanation/runtime/client-multithreading.md#участки-спрайтов-карты).
+- Собственный `DataSource`, файлы которого могут одновременно открывать несколько потоков, переопределяет `CanReadConcurrently()`; без этого его спрайты загружаются на потоке приложения. Код, который переиндексирует ресурсы работающего клиента, вызывает `ResourceManager::ReindexResources()` вместо `FileSystem::ReindexDataSources()`.
+
+## 2026.1.269-dev - 2026-12-24
 
 ### Исправлено
 

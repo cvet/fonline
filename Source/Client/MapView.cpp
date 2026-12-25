@@ -14,14 +14,11 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr int32_t LIGHT_INTENSITY_MAX {100};
-static constexpr int32_t LIGHT_CAPACITY_MAX {100};
-static constexpr int32_t LIGHT_RAW_INTENSITY_MAX {10000};
-static constexpr int32_t LIGHT_HEX_COLOR_MAX {200};
-static constexpr int32_t LIGHT_COLOR_CHANNEL_MAX {255};
-static constexpr float32_t MAP_DEPTH_RANGE_MARGIN {1000.0f};
-static constexpr isize32 MAP_RENDER_TARGET_PADDING {GameSettings::MAP_HEX_WIDTH, GameSettings::MAP_HEX_LINE_HEIGHT * 2};
+static constexpr float32_t MAP_DEPTH_RANGE_MARGIN = 1000.0f;
+static constexpr isize32 MAP_RENDER_TARGET_PADDING = {GameSettings::MAP_HEX_WIDTH, GameSettings::MAP_HEX_LINE_HEIGHT * 2};
 static constexpr timespan LIGHT_TRANSITION_DURATION {std::chrono::milliseconds {200}};
+// Neighbouring records often share a sprite, so the records read ahead outnumber the preparations that run at once
+static constexpr size_t STATIC_RECORDS_AHEAD {64};
 
 // A map flush effect may displace its lookup (a screen shake, a heat warp) by a few percent of the view
 static constexpr int32_t MAP_COMPOSITE_MARGIN_DIVISOR {8};
@@ -161,6 +158,15 @@ void MapView::OnDestroySelf()
     decltype(_fastPids) {}.swap(_fastPids);
     decltype(_ignorePids) {}.swap(_ignorePids);
     decltype(_headerExtraFields) {}.swap(_headerExtraFields);
+
+    // A map can be left before its static items are all there
+    decltype(_staticRecords) {}.swap(_staticRecords);
+    decltype(_removedStaticItemIds) {}.swap(_removedStaticItemIds);
+    _staticDataReader.reset();
+    _staticDataFile = File {};
+    _staticReadError = nullptr;
+    _staticItemsLeft = 0;
+    _staticSpritesAsked = 0;
 
     DestroyRenderTargets();
 }
@@ -334,26 +340,88 @@ auto MapView::ContinueStaticDataLoading(optional<nanotime> deadline) -> bool
     FO_VERIFY_AND_THROW(_staticDataReader, "Static data is not loading");
 
     {
-        auto& reader {_staticDataReader.value()};
-
         _mapLoading = true;
         auto reset_loading {scope_exit([this]() noexcept { _mapLoading = false; })};
 
-        vector<uint8_t> props_data {};
+        bool more_steps {};
+        auto discard_sprites {scope_exit([&]() noexcept {
+            // Sprites prepared ahead outlive a step with a deadline, but not the loading itself
+            if (!more_steps && std::exchange(_staticSpritesPrepared, false)) {
+                _engine->ResMngr.DiscardPreparedSpriteResources();
+            }
+        })};
 
-        while (_staticItemsLeft != 0) {
+        // Workers prepare the sprites of the records ahead; without them each record is read right before its item is created
+        size_t records_ahead {_engine->ResMngr.CanPrepareSpriteResources() ? STATIC_RECORDS_AHEAD : 1};
+
+        while (true) {
+            ReadStaticItemRecords(records_ahead);
+
+            if (_staticRecords.empty()) {
+                break;
+            }
+
+            if (records_ahead > 1) {
+                PrepareStaticItemSprites();
+
+                // A sprite that a worker is still decoding goes to the next step instead of holding this one past its deadline
+                if (deadline && !_engine->ResMngr.FinishSpritePreparation(ItemProperties {_staticRecords.front().Props}.GetPicMap(), AtlasType::MapSprites, deadline.value())) {
+                    more_steps = true;
+                    return false;
+                }
+            }
+
+            StaticItemRecord record {std::move(_staticRecords.front())};
+            _staticRecords.pop_front();
+            _staticSpritesAsked -= std::min<size_t>(_staticSpritesAsked, 1);
+
+            auto static_item {safe_alloc::make_refcounted<ItemHexView>(this, record.Id, record.Proto, make_nptr(&record.Props))};
+            static_item->SetStatic(true);
+
+            AddItemInternal(static_item);
+
+            if (deadline && (_staticItemsLeft != 0 || !_staticRecords.empty()) && nanotime::now() >= deadline.value()) {
+                more_steps = true;
+                return false;
+            }
+        }
+
+        // The reader already stands after the broken record, so the next step goes on without it
+        if (_staticReadError) {
+            std::rethrow_exception(std::exchange(_staticReadError, nullptr));
+        }
+
+        _staticDataReader->verify_end();
+    }
+
+    _staticDataReader.reset();
+    _staticDataFile = File {};
+    _staticItemsLeft = 0;
+    _staticSpritesAsked = 0;
+    _removedStaticItemIds.clear();
+
+    EnsureRoofNums();
+    RebuildMapNow();
+    return true;
+}
+
+void MapView::ReadStaticItemRecords(size_t count)
+{
+    auto& reader {_staticDataReader.value()};
+    vector<uint8_t> props_data {};
+
+    while (_staticRecords.size() < count && _staticItemsLeft != 0 && !_staticReadError) {
+        try {
             _staticItemsLeft--;
 
             ident_t static_id {ident_t {reader.read<ident_t::underlying_type>()}};
-            auto item_pid_hash {reader.read<hstring::hash_t>()};
-            hstring item_pid {_engine->Hashes.resolve_hash(item_pid_hash)};
+            hstring item_pid {_engine->Hashes.resolve_hash(reader.read<hstring::hash_t>())};
 
             // A removed record still has to be walked past, because the entries are variable length and the
             // reader has no index to seek with
             auto item_proto {_engine->GetProtoItem(item_pid)};
             FO_VERIFY_AND_THROW(item_proto, "Missing required item prototype");
 
-            auto item_props {Properties(item_proto->GetProperties()->GetRegistrar())};
             auto props_data_size {reader.read<uint32_t>()};
             reader.verify_payload_count(props_data_size, sizeof(uint8_t));
             props_data.resize(props_data_size);
@@ -364,30 +432,37 @@ auto MapView::ContinueStaticDataLoading(optional<nanotime> deadline) -> bool
                 continue;
             }
 
+            Properties item_props {item_proto->GetProperties()->GetRegistrar()};
             item_props.RestoreAllData(props_data);
+            _staticRecords.emplace_back(StaticItemRecord {static_id, item_proto, std::move(item_props)});
+        }
+        catch (const std::exception& ex) {
+            // The records before the broken one still become items, and the loading reports the error once it gets there
+            ignore_unused(ex);
+            _staticReadError = std::current_exception();
+        }
+        catch (...) {
+            FO_UNKNOWN_EXCEPTION();
+        }
+    }
+}
 
-            auto item_props_ptr {make_nptr(&item_props)};
-            auto static_item {safe_alloc::make_refcounted<ItemHexView>(this, static_id, item_proto, item_props_ptr)};
-            static_item->SetStatic(true);
+void MapView::PrepareStaticItemSprites()
+{
+    while (_staticSpritesAsked < _staticRecords.size()) {
+        ItemProperties item_props {_staticRecords[_staticSpritesAsked].Props};
+        SpritePreparation preparation {_engine->ResMngr.PrepareSprite(item_props.GetPicMap(), AtlasType::MapSprites)};
 
-            AddItemInternal(static_item);
-
-            if (deadline && _staticItemsLeft != 0 && nanotime::now() >= deadline.value()) {
-                return false;
-            }
+        if (preparation == SpritePreparation::Busy) {
+            break;
         }
 
-        reader.verify_end();
+        if (preparation == SpritePreparation::Pending) {
+            _staticSpritesPrepared = true;
+        }
+
+        _staticSpritesAsked++;
     }
-
-    _staticDataReader.reset();
-    _staticDataFile = File {};
-    _staticItemsLeft = 0;
-    _removedStaticItemIds.clear();
-
-    EnsureRoofNums();
-    RebuildMapNow();
-    return true;
 }
 
 auto MapView::LoadRuntimeStaticItems(hstring map_pid, mpos dest_hex, int64_t id_offset) -> vector<ident_t>
@@ -1804,14 +1879,6 @@ void MapView::ProcessLighting()
         return;
     }
 
-    if (_needReapplyLights) {
-        _needReapplyLights = false;
-
-        for (auto&& [ls, count] : copy(_visibleLightSources)) {
-            ApplyLightFan(ls);
-        }
-    }
-
     _reapplyLightSourcesScratch.clear();
     _removeLightSourcesScratch.clear();
 
@@ -1826,14 +1893,14 @@ void MapView::ProcessLighting()
         if (ls->Finishing && ls->CurIntensity == 0) {
             _removeLightSourcesScratch.emplace_back(ls);
         }
-        else if (ls->CurIntensity != prev_intensity || ls->NeedReapply) {
+        else if (_needReapplyLights || ls->CurIntensity != prev_intensity || ls->NeedReapply) {
+            ls->NeedReapply = true;
             _reapplyLightSourcesScratch.emplace_back(ls);
         }
     }
 
-    for (ptr<LightSource> ls : _reapplyLightSourcesScratch) {
-        ApplyLightFan(ls);
-    }
+    ApplyLightFans(_reapplyLightSourcesScratch);
+    _needReapplyLights = false;
 
     for (ptr<LightSource> ls : _removeLightSourcesScratch) {
         FO_VERIFY_AND_THROW(_lightSources.count(ls->Id) != 0, "Client map light source removal is missing the source in the active light map", GetId(), ls->Id, _lightSources.size(), _removeLightSourcesScratch.size());
@@ -1914,9 +1981,23 @@ void MapView::UpdateHexLightSources(mpos hex)
 
     const auto& field {_hexField->GetCellForReading(hex)};
 
-    for (auto&& ls_pair : copy(field.LightSources)) {
-        ApplyLightFan(ls_pair.first);
+    if (!_engine->WorkSched.ShouldRunParallel(field.LightSources.size(), 8)) {
+        for (auto&& ls_pair : copy(field.LightSources)) {
+            ApplyLightFan(ls_pair.first);
+        }
+
+        return;
     }
+
+    vector<ptr<LightSource>> sources;
+    sources.reserve(field.LightSources.size());
+
+    for (ptr<LightSource> source : field.LightSources | std::views::keys) {
+        source->NeedReapply = true;
+        sources.emplace_back(source);
+    }
+
+    ApplyLightFans(sources);
 }
 
 void MapView::UpdateLightSource(ident_t id, mpos hex, ucolor color, int32_t distance, LightFlag flags, int32_t intensity, nptr<const ipos32> offset)
@@ -2005,112 +2086,114 @@ void MapView::CleanLightSourceOffsets(ident_t id)
     }
 }
 
+auto MapView::MakeLightCalculationInput(ptr<const LightSource> ls) const -> MapLightCalculationInput
+{
+    return {.MapSize = _mapSize, .Hex = ls->Hex, .Color = ls->Color, .Distance = ls->Distance, .Intensity = ls->Intensity, .CurIntensity = ls->CurIntensity, .Global = is_enum_set(ls->Flags, LightFlag::Global), .Inverse = is_enum_set(ls->Flags, LightFlag::Inverse), .StopDirections = numeric_cast<uint16_t>(static_cast<uint16_t>(ls->Flags) >> 2), .MapCapacity = GetMapDayLightCapacity(), .GlobalCapacity = GetGlobalDayLightCapacity()};
+}
+
+void MapView::ApplyLightFans(const_span<ptr<LightSource>> sources)
+{
+    FO_TRACE_ZONE(Map);
+
+    // Preliminary threshold: snapshot only a real batch, never the direct or small path
+    if (!_engine->WorkSched.ShouldRunParallel(sources.size(), 8)) {
+        for (ptr<LightSource> source : sources) {
+            ApplyLightFan(source);
+        }
+
+        return;
+    }
+
+    struct PreparedLight
+    {
+        MapLightCalculationInput Input {};
+        ipos32 Origin {};
+        isize32 Size {};
+        vector<MapLightObstacle> Obstacles {};
+    };
+
+    vector<PreparedLight> prepared(sources.size());
+    vector<MapLightCalculationResult> results(sources.size());
+
+    for (size_t i = 0; i < sources.size(); i++) {
+        auto& job = prepared[i];
+        job.Input = MakeLightCalculationInput(sources[i]);
+        FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(job.Input.Hex), "Light source origin is outside the map", job.Input.Hex, _mapSize);
+
+        // The square perimeter reaches twice the radius; include the adjacent-wall marks and trace rounding
+        int32_t radius = std::min(std::max(job.Input.Distance, 1), numeric_cast<int32_t>(std::max(_mapSize.width, _mapSize.height)));
+        int32_t margin = radius * 2 + 2;
+        job.Origin = {std::max(job.Input.Hex.x - margin, 0), std::max(job.Input.Hex.y - margin, 0)};
+        job.Size = {std::min(job.Input.Hex.x + margin + 1, numeric_cast<int32_t>(_mapSize.width)) - job.Origin.x, std::min(job.Input.Hex.y + margin + 1, numeric_cast<int32_t>(_mapSize.height)) - job.Origin.y};
+        job.Obstacles.resize(numeric_cast<size_t>(job.Size.width) * numeric_cast<size_t>(job.Size.height));
+
+        for (int32_t y = 0; y < job.Size.height; y++) {
+            for (int32_t x = 0; x < job.Size.width; x++) {
+                const auto& field = _hexField->GetCellForReading(_mapSize.from_raw_pos(job.Origin.x + x, job.Origin.y + y));
+                job.Obstacles[numeric_cast<size_t>(y * job.Size.width + x)] = {field.LightBlocked, field.HasWall, field.HasTransparentWall, field.Corner};
+            }
+        }
+    }
+
+    _engine->WorkSched.RunBatch("MapLightCalculation", prepared.size(), 2, [&prepared, &results](size_t index) {
+        const auto& job = prepared[index];
+        results[index] = CalculateMapLight(job.Input, {job.Origin, job.Size, job.Obstacles});
+    });
+
+    // No field, visible-source count or global count changes before the complete batch has joined
+    for (size_t i = 0; i < sources.size(); i++) {
+        ptr<LightSource> source = sources[i];
+        BeginLightFan(source);
+
+        for (const auto& mark : results[i].Marks) {
+            MarkLightColor(source, mark.Hex, mark.Color);
+        }
+
+        FinishLightFan(source, std::move(results[i]));
+    }
+}
+
 void MapView::ApplyLightFan(ptr<LightSource> ls)
 {
     FO_TRACE_ZONE(Map);
 
+    auto input = MakeLightCalculationInput(ls);
+    BeginLightFan(ls);
+    auto result = CalculateMapLightDirect(
+        input,
+        [this](mpos hex) {
+            const auto& field = _hexField->GetCellForReading(hex);
+            return MapLightObstacle {field.LightBlocked, field.HasWall, field.HasTransparentWall, field.Corner};
+        },
+        [this, ls](mpos hex, ucolor color) { MarkLightColor(ls, hex, color); });
+    FinishLightFan(ls, std::move(result));
+}
+
+void MapView::BeginLightFan(ptr<LightSource> ls)
+{
     if (ls->Applied) {
         CleanLightFan(ls);
     }
 
-    FO_VERIFY_AND_THROW(!ls->Applied, "Light source is already applied to the map view");
-
     ls->Applied = true;
-    ls->NeedReapply = false;
 
-    mpos center_hex {ls->Hex};
-    int32_t distance {std::max(1, ls->Distance)};
-    auto prev_fan_hexes {std::move(ls->FanHexes)};
-
+    // A throwing direct reader leaves the recorded marks cleanable and retries on the next frame
+    ls->NeedReapply = true;
     ls->MarkedHexes.clear();
-    ls->MarkedHexes.reserve(numeric_cast<size_t>(GeometryHelper::HexesInRadius(distance)));
+    ls->MarkedHexes.reserve(numeric_cast<size_t>(GeometryHelper::HexesInRadius(std::max(1, ls->Distance))));
     ls->FanHexes.clear();
-    ls->FanHexes.reserve(numeric_cast<size_t>(distance) * GameSettings::MAP_DIR_COUNT);
 
     if (is_enum_set(ls->Flags, LightFlag::Global)) {
         _globalLights++;
     }
+}
 
-    if (is_enum_set(ls->Flags, LightFlag::Global)) {
-        ls->Capacity = GetGlobalDayLightCapacity();
-    }
-    else if (ls->Intensity >= 0) {
-        ls->Capacity = GetMapDayLightCapacity();
-    }
-    else {
-        ls->Capacity = LIGHT_CAPACITY_MAX;
-    }
-
-    if (is_enum_set(ls->Flags, LightFlag::Inverse)) {
-        ls->Capacity = LIGHT_CAPACITY_MAX - ls->Capacity;
-    }
-
-    int32_t raw_intensity {std::clamp(ls->CurIntensity, 0, LIGHT_INTENSITY_MAX) * LIGHT_RAW_INTENSITY_MAX / LIGHT_INTENSITY_MAX};
-    int32_t clamped_capacity {std::clamp(ls->Capacity, 0, LIGHT_CAPACITY_MAX)};
-    int64_t scaled_center_alpha {numeric_cast<int64_t>(raw_intensity) * LIGHT_COLOR_CHANNEL_MAX * clamped_capacity};
-    uint8_t center_alpha {numeric_cast<uint8_t>(scaled_center_alpha / LIGHT_RAW_INTENSITY_MAX / LIGHT_CAPACITY_MAX)};
-
-    ls->CenterColor = ucolor {ls->Color, center_alpha};
-
-    MarkLight(ls, center_hex, raw_intensity);
-
-    ipos32 raw_traced_hex {center_hex.x, center_hex.y};
-    bool seek_start {true};
-    optional<mpos> last_traced_hex {};
-
-    // One spoke per hex direction, with LightFlag::StopDir0..StopDir7 carrying the blocked bits inside
-    // ls->Flags, so (StopDir0 << i) gates spoke i
-    for (int32_t i {0}, ii {GameSettings::MAP_DIR_COUNT}; i < ii; i++) {
-        mdir dir {hdir((i + 2) % GameSettings::MAP_DIR_COUNT)};
-
-        for (int32_t j {0}; j < distance; j++) {
-            if (seek_start) {
-                for (int32_t l {0}; l < distance; l++) {
-#if FO_GEOMETRY == 1
-                    GeometryHelper::MoveHexByDirUnsafe(raw_traced_hex, hdir::NorthEast);
-#elif FO_GEOMETRY == 2
-                    GeometryHelper::MoveHexByDirUnsafe(raw_traced_hex, hdir::North);
-#endif
-                }
-
-                seek_start = false;
-                j = -1;
-            }
-            else {
-                GeometryHelper::MoveHexByDirUnsafe(raw_traced_hex, dir);
-            }
-
-            mpos traced_hex {_mapSize.clamp_pos(raw_traced_hex)};
-
-            bool dir_disabled {is_enum_set(ls->Flags, static_cast<LightFlag>(static_cast<uint16_t>(LightFlag::StopDir0) << i))};
-            if (dir_disabled) {
-                traced_hex = center_hex;
-            }
-            else {
-                TraceLightLine(ls, center_hex, traced_hex, distance, raw_intensity);
-            }
-
-            if (!last_traced_hex.has_value() || traced_hex != last_traced_hex.value()) {
-                uint8_t traced_alpha {};
-                bool use_offsets {false};
-
-                if (ipos32 {traced_hex.x, traced_hex.y} != raw_traced_hex) {
-                    traced_alpha = numeric_cast<uint8_t>(lerp(numeric_cast<int32_t>(center_alpha), 0, numeric_cast<float32_t>(GeometryHelper::GetDistance(center_hex, traced_hex)) / numeric_cast<float32_t>(distance)));
-
-                    if (traced_hex == center_hex) {
-                        use_offsets = true;
-                    }
-                }
-                else {
-                    traced_alpha = 0;
-                    use_offsets = true;
-                }
-
-                ls->FanHexes.emplace_back(traced_hex, traced_alpha, use_offsets);
-                last_traced_hex = traced_hex;
-            }
-        }
-    }
+void MapView::FinishLightFan(ptr<LightSource> ls, MapLightCalculationResult&& result)
+{
+    ls->Capacity = result.Capacity;
+    ls->CenterColor = result.CenterColor;
+    ls->FanHexes = std::move(result.FanHexes);
+    ls->NeedReapply = false;
 
     if (!ls->FanHexes.empty()) {
         _needRebuildLightPrimitives = true;
@@ -2155,217 +2238,10 @@ void MapView::CleanLightFan(ptr<LightSource> ls)
     _visibleLightSources.erase(ls);
 }
 
-void MapView::TraceLightLine(ptr<LightSource> ls, mpos from_hex, mpos& to_hex, int32_t distance, int32_t raw_intensity)
+void MapView::MarkLightColor(ptr<LightSource> ls, mpos hex, ucolor light_color)
 {
-    const auto [base_sx, base_sy] {GeometryHelper::GetStepsCoords({from_hex.x, from_hex.y}, {to_hex.x, to_hex.y})};
-    float64_t sx1_f {numeric_cast<float64_t>(base_sx)};
-    float64_t sy1_f {numeric_cast<float64_t>(base_sy)};
-
-    // The ray position is taken from the step count relative to the source hex, so it neither accumulates rounding
-    // nor depends on where the light stands on the map
-    int64_t step {0};
-    int32_t curx1_i {numeric_cast<int32_t>(from_hex.x)};
-    int32_t cury1_i {numeric_cast<int32_t>(from_hex.y)};
-
-    int32_t cur_raw_intensity {raw_intensity};
-    int32_t raw_intensity_sub {raw_intensity / distance};
-
-    auto resolve_hex {[this](int32_t hx, int32_t hy) -> mpos { return _mapSize.from_raw_pos(hx, hy); }};
-
-    while (true) {
-        cur_raw_intensity -= raw_intensity_sub;
-        step++;
-
-        float64_t rel_x {sx1_f * numeric_cast<float64_t>(step)};
-        float64_t rel_y {sy1_f * numeric_cast<float64_t>(step)};
-        int32_t old_curx1_i {curx1_i};
-        int32_t old_cury1_i {cury1_i};
-
-        // Halves round up, as for the absolute position before
-        int32_t round_x {iround<int32_t>(rel_x)};
-
-        if (rel_x - numeric_cast<float64_t>(round_x) >= 0.5) {
-            round_x++;
-        }
-
-        int32_t round_y {iround<int32_t>(rel_y)};
-
-        if (rel_y - numeric_cast<float64_t>(round_y) >= 0.5) {
-            round_y++;
-        }
-
-        curx1_i = checked_add(numeric_cast<int32_t>(from_hex.x), round_x);
-        cury1_i = checked_add(numeric_cast<int32_t>(from_hex.y), round_y);
-
-        // Left&Right trace
-        int32_t ox {0};
-        int32_t oy {0};
-
-        if ((old_curx1_i % 2) != 0) {
-            if (old_curx1_i + 1 == curx1_i && old_cury1_i + 1 == cury1_i) {
-                ox = 1;
-                oy = 1;
-            }
-
-            if (old_curx1_i - 1 == curx1_i && old_cury1_i + 1 == cury1_i) {
-                ox = -1;
-                oy = 1;
-            }
-        }
-        else {
-            if (old_curx1_i - 1 == curx1_i && old_cury1_i - 1 == cury1_i) {
-                ox = -1;
-                oy = -1;
-            }
-
-            if (old_curx1_i + 1 == curx1_i && old_cury1_i - 1 == cury1_i) {
-                ox = 1;
-                oy = -1;
-            }
-        }
-
-        int32_t map_width {numeric_cast<int32_t>(_mapSize.width)};
-        int32_t map_height {numeric_cast<int32_t>(_mapSize.height)};
-
-        if (ox != 0) {
-            // Left side
-            ox = old_curx1_i + ox;
-
-            if (ox < 0 || ox >= map_width || _hexField->GetCellForReading(resolve_hex(ox, old_cury1_i)).LightBlocked) {
-                to_hex = resolve_hex(ox < 0 || ox >= map_width ? old_curx1_i : ox, old_cury1_i);
-                MarkLightEnd(ls, resolve_hex(old_curx1_i, old_cury1_i), to_hex, cur_raw_intensity);
-                break;
-            }
-
-            MarkLightStep(ls, resolve_hex(old_curx1_i, old_cury1_i), resolve_hex(ox, old_cury1_i), cur_raw_intensity);
-
-            // Right side
-            oy = old_cury1_i + oy;
-
-            if (oy < 0 || oy >= map_height || _hexField->GetCellForReading(resolve_hex(old_curx1_i, oy)).LightBlocked) {
-                to_hex = resolve_hex(old_curx1_i, oy < 0 || oy >= map_height ? old_cury1_i : oy);
-                MarkLightEnd(ls, resolve_hex(old_curx1_i, old_cury1_i), to_hex, cur_raw_intensity);
-                break;
-            }
-
-            MarkLightStep(ls, resolve_hex(old_curx1_i, old_cury1_i), resolve_hex(old_curx1_i, oy), cur_raw_intensity);
-        }
-
-        // Main trace
-        if (curx1_i < 0 || curx1_i >= map_width || cury1_i < 0 || cury1_i >= map_height || _hexField->GetCellForReading(resolve_hex(curx1_i, cury1_i)).LightBlocked) {
-            to_hex = resolve_hex(curx1_i < 0 || curx1_i >= map_width ? old_curx1_i : curx1_i, cury1_i < 0 || cury1_i >= map_height ? old_cury1_i : cury1_i);
-            MarkLightEnd(ls, resolve_hex(old_curx1_i, old_cury1_i), to_hex, cur_raw_intensity);
-            break;
-        }
-
-        MarkLightEnd(ls, resolve_hex(old_curx1_i, old_cury1_i), resolve_hex(curx1_i, cury1_i), cur_raw_intensity);
-
-        if (curx1_i == numeric_cast<int32_t>(to_hex.x) && cury1_i == numeric_cast<int32_t>(to_hex.y)) {
-            break;
-        }
-    }
-}
-
-void MapView::MarkLightStep(ptr<LightSource> ls, mpos from_hex, mpos to_hex, int32_t raw_intensity)
-{
-    const auto& field {_hexField->GetCellForReading(to_hex)};
-
-    if (field.HasTransparentWall) {
-        bool north_south {field.Corner == CornerType::NorthSouth || field.Corner == CornerType::North || field.Corner == CornerType::West};
-        hdir dir {GeometryHelper::GetHexDir(from_hex, to_hex)};
-
-        if (dir == hdir::NorthEast || (north_south && dir == hdir::East) || (!north_south && (dir == hdir::West || dir == hdir::NorthWest))) {
-            MarkLight(ls, to_hex, raw_intensity);
-        }
-    }
-    else {
-        MarkLight(ls, to_hex, raw_intensity);
-    }
-}
-
-void MapView::MarkLightEnd(ptr<LightSource> ls, mpos from_hex, mpos to_hex, int32_t raw_intensity)
-{
-    bool is_wall {false};
-    bool north_south {false};
-    const auto& field {_hexField->GetCellForReading(to_hex)};
-
-    if (field.HasWall) {
-        is_wall = true;
-
-        if (field.Corner == CornerType::NorthSouth || field.Corner == CornerType::North || field.Corner == CornerType::West) {
-            north_south = true;
-        }
-    }
-
-    hdir dir {GeometryHelper::GetHexDir(from_hex, to_hex)};
-
-    if (dir == hdir::NorthEast || (north_south && dir == hdir::East) || (!north_south && (dir == hdir::West || dir == hdir::NorthWest))) {
-        MarkLight(ls, to_hex, raw_intensity);
-
-        if (is_wall) {
-            if (north_south) {
-                if (to_hex.y > 0) {
-                    MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x, to_hex.y - 1), true, raw_intensity);
-                }
-                if (to_hex.y < _mapSize.height - 1) {
-                    MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x, to_hex.y + 1), true, raw_intensity);
-                }
-            }
-            else {
-                if (to_hex.x > 0) {
-                    MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x - 1, to_hex.y), false, raw_intensity);
-
-                    if (to_hex.y > 0) {
-                        MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x - 1, to_hex.y - 1), false, raw_intensity);
-                    }
-                    if (to_hex.y < _mapSize.height - 1) {
-                        MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x - 1, to_hex.y + 1), false, raw_intensity);
-                    }
-                }
-                if (to_hex.x < _mapSize.width - 1) {
-                    MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x + 1, to_hex.y), false, raw_intensity);
-
-                    if (to_hex.y > 0) {
-                        MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x + 1, to_hex.y - 1), false, raw_intensity);
-                    }
-                    if (to_hex.y < _mapSize.height - 1) {
-                        MarkLightEndNeighbor(ls, _mapSize.from_raw_pos(to_hex.x + 1, to_hex.y + 1), false, raw_intensity);
-                    }
-                }
-            }
-        }
-    }
-}
-
-void MapView::MarkLightEndNeighbor(ptr<LightSource> ls, mpos hex, bool north_south, int32_t raw_intensity)
-{
-    const auto& field {_hexField->GetCellForReading(hex)};
-
-    if (field.HasWall) {
-        auto corner {field.Corner};
-
-        if ((north_south && (corner == CornerType::NorthSouth || corner == CornerType::North || corner == CornerType::West)) || (!north_south && (corner == CornerType::EastWest || corner == CornerType::East)) || corner == CornerType::South) {
-            MarkLight(ls, hex, raw_intensity / 2);
-        }
-    }
-}
-
-void MapView::MarkLight(ptr<LightSource> ls, mpos hex, int32_t raw_intensity)
-{
-    int32_t clamped_raw_intensity {std::clamp(raw_intensity, 0, LIGHT_RAW_INTENSITY_MAX)};
-    int32_t clamped_capacity {std::clamp(ls->Capacity, 0, LIGHT_CAPACITY_MAX)};
-    int64_t scaled_light_value {numeric_cast<int64_t>(clamped_raw_intensity) * LIGHT_HEX_COLOR_MAX * clamped_capacity};
-    int32_t light_value {numeric_cast<int32_t>(scaled_light_value / LIGHT_RAW_INTENSITY_MAX / LIGHT_CAPACITY_MAX)};
-    int32_t scaled_light_value_r {light_value * numeric_cast<int32_t>(ls->CenterColor.comp.r) / LIGHT_COLOR_CHANNEL_MAX};
-    int32_t scaled_light_value_g {light_value * numeric_cast<int32_t>(ls->CenterColor.comp.g) / LIGHT_COLOR_CHANNEL_MAX};
-    int32_t scaled_light_value_b {light_value * numeric_cast<int32_t>(ls->CenterColor.comp.b) / LIGHT_COLOR_CHANNEL_MAX};
-    uint8_t light_value_r {numeric_cast<uint8_t>(std::clamp(scaled_light_value_r, 0, LIGHT_COLOR_CHANNEL_MAX))};
-    uint8_t light_value_g {numeric_cast<uint8_t>(std::clamp(scaled_light_value_g, 0, LIGHT_COLOR_CHANNEL_MAX))};
-    uint8_t light_value_b {numeric_cast<uint8_t>(std::clamp(scaled_light_value_b, 0, LIGHT_COLOR_CHANNEL_MAX))};
-    ucolor light_color {ucolor {light_value_r, light_value_g, light_value_b, 0}};
-
-    auto field {_hexField->GetCellForWriting(hex)};
-    auto it {field->LightSources.find(ls)};
+    auto field = _hexField->GetCellForWriting(hex);
+    auto it = field->LightSources.find(ls);
 
     if (it == field->LightSources.end()) {
         field->LightSources.emplace(ls, light_color);
@@ -3419,7 +3295,7 @@ void MapView::PrepareFogToDraw()
 
         fog->Shape.SetBaseDrawOffset(base_draw_offset);
         fog->Shape.SetDrawOffset(draw_offset);
-        fog->Shape.Prepare(fog_input);
+        fog->Shape.Prepare(fog_input, &_engine->WorkSched, [this](mpos hex) { return _hexField->GetCellForReading(hex).ShootBlocked; });
     }
 }
 

@@ -2059,4 +2059,84 @@ TEST_CASE("ResourceUsageOwnersKeepOnlyCurrentEffectPasses")
     CHECK(effect_dependencies.CollectResourceDependencies(rig.GetAllSourceFiles(), "Effects/Test.fofx") == vector<string> {"Effects/Test.fofx-1-info", "Effects/Test.fofx-1-vert-glsl"});
 }
 
+TEST_CASE("ResourceUsageRejectsEmptyPathSegmentsBeforePackaging")
+{
+    auto available = [](const ResourceOutput&) { return true; };
+
+    for (string_view path : {"Folder//Image.png", "Folder/Image.png/"}) {
+        CAPTURE(path);
+
+        ResourceUsage packs;
+        CHECK_THROWS_WITH(packs.RegisterPack(path), Catch::Matchers::ContainsSubstring("Noncanonical resource usage path"));
+
+        ResourceUsage outputs;
+        CHECK_THROWS_WITH(outputs.RegisterOutput("Art", path, "Image", BakingOutputKind::Resource), Catch::Matchers::ContainsSubstring("Noncanonical resource usage path"));
+
+        ResourceUsage references;
+        CHECK_THROWS_WITH(references.AddReference(path, "Fixture"), Catch::Matchers::ContainsSubstring("Noncanonical resource usage path"));
+
+        ResourceUsage dependencies;
+        dependencies.RegisterOutput("Art", "Root.fofrm", "Image", BakingOutputKind::Required);
+
+        auto invalid_dependency = [path](const ResourceOutput&) -> vector<string> { return {string {path}}; };
+        CHECK_THROWS_WITH(dependencies.CreateManifest("build", "config", true, available, invalid_dependency), Catch::Matchers::ContainsSubstring("Noncanonical resource usage path"));
+    }
+}
+
+TEST_CASE("ResourceUsagePreservesCanonicalPathsAndEmptyReferences")
+{
+    ResourceUsage usage;
+    usage.RegisterOutput("Art/Subpack", "Folder/Image With Space.png", "Image", BakingOutputKind::Required);
+    usage.AddReference({}, "Absent optional resource");
+    usage.AddReference("Folder/Image With Space.png", "Fixture");
+
+    auto available = [](const ResourceOutput&) { return true; };
+    auto dependencies = [](const ResourceOutput&) -> vector<string> { return {}; };
+    nlohmann::json manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+
+    CHECK(manifest.at("Packs").at("Art/Subpack") == nlohmann::json::array({"Folder/Image With Space.png"}));
+    CHECK(manifest.at("Reasons").at("Art/Subpack/Folder/Image With Space.png") == nlohmann::json::array({"Fixture", "Required output of Image"}));
+}
+
+TEST_CASE("ResourceUsageRejectsAmbiguousOutputIdentities")
+{
+    for (bool nested_first : {false, true}) {
+        CAPTURE(nested_first);
+
+        string_view first_pack = nested_first ? "Art/Subpack" : "Art";
+        string_view first_path = nested_first ? "Image.png" : "Subpack/Image.png";
+        string_view second_pack = nested_first ? "Art" : "Art/Subpack";
+        string_view second_path = nested_first ? "Subpack/Image.png" : "Image.png";
+
+        ResourceUsage usage;
+        usage.RegisterOutput(first_pack, first_path, "Image", BakingOutputKind::Resource);
+
+        CHECK_THROWS_WITH(usage.RegisterOutput(second_pack, second_path, "Image", BakingOutputKind::Required), Catch::Matchers::ContainsSubstring("Resource output path has multiple pack-relative identities"));
+
+        auto outputs = usage.GetOutputs();
+        REQUIRE(outputs.size() == 1);
+        CHECK(outputs.front().Pack == first_pack);
+        CHECK(outputs.front().Path == first_path);
+        CHECK(outputs.front().Kind == BakingOutputKind::Resource);
+
+        usage.AddReference(first_path, "Fixture");
+
+        auto available = [](const ResourceOutput&) { return true; };
+        auto dependencies = [](const ResourceOutput&) -> vector<string> { return {}; };
+        nlohmann::json manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+        CHECK(manifest.at("Packs").contains(first_pack));
+        CHECK_FALSE(manifest.at("Packs").contains(second_pack));
+        CHECK(manifest.at("Packs").at(first_pack) == nlohmann::json::array({first_path}));
+        CHECK(manifest.at("Reasons").at("Art/Subpack/Image.png") == nlohmann::json::array({"Fixture"}));
+
+        usage.RegisterOutput(first_pack, first_path, "Image", BakingOutputKind::Required);
+        usage.RegisterOutput(second_pack, "Different.png", "Image", BakingOutputKind::Required);
+
+        manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+        CHECK(manifest.at("Packs").at(first_pack) == nlohmann::json::array({first_path}));
+        CHECK(manifest.at("Packs").at(second_pack) == nlohmann::json::array({"Different.png"}));
+        CHECK(manifest.at("Reasons").at("Art/Subpack/Image.png") == nlohmann::json::array({"Fixture", "Required output of Image"}));
+    }
+}
+
 FO_END_NAMESPACE

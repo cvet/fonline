@@ -49,7 +49,7 @@ void exit_app(bool success) noexcept
     // noexcept frame on its way ends in terminate. A trap crosses every frame untouched
     WebExitImpl(code);
     __builtin_trap();
-#elif !FO_MAC && !FO_IOS && !FO_ANDROID
+#elif !FO_MAC && !FO_IOS
     std::quick_exit(code);
 #else
     std::exit(code);

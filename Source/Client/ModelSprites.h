@@ -64,6 +64,8 @@ public:
     void SetDirection(mdir dir) override;
     void Play(hstring anim_name, bool looped, bool reversed) override;
     void Stop() override;
+    auto PrepareUpdate() -> bool override;
+    void RunPreparedUpdate() override;
     auto Update() -> bool override;
     void SetSize(isize32 size);
     void DrawToAtlas();
@@ -95,6 +97,10 @@ private:
     isize32 _frameSize {};
     irect32 _cropRect {};
     optional<isize32> _requestedFrameSize {};
+    bool _frameUpdatePrepared {};
+    bool _frameAtlasDrawPending {};
+    bool _frameCpuPosePrepared {};
+    isize32 _preparedRenderFrameSize {};
     bool _boundedCropEstablished {};
     optional<ModelSpriteBoundsEnvelopeId> _cropEnvelopeId {};
 
@@ -121,6 +127,7 @@ public:
     void ClenupCache() override;
 
 private:
+    auto SettleModelFrame(ptr<ModelSprite> model_spr) -> isize32;
     // keep is a cached target the caller still reads, so making room for the new target never retires it
     auto AcquireIntermediateRenderTarget(isize32 size, nptr<const RenderTarget> keep = nullptr) -> ptr<RenderTarget>;
     void ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt);

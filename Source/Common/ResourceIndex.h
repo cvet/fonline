@@ -85,6 +85,7 @@ public:
     [[nodiscard]] auto OpenFile(string_view path, size_t& size, uint64_t& write_time) const -> unique_del_nptr<const uint8_t> override;
     [[nodiscard]] auto GetFileNames(string_view dir, bool recursive, string_view ext) const -> vector<string> override;
     [[nodiscard]] auto GetIndexSnapshot() const -> optional<vector<IndexedFile>> override;
+    [[nodiscard]] auto CanReadConcurrently() const -> bool override { return true; }
     [[nodiscard]] auto GetPackListHash() const noexcept -> uint64_t { return _header.PackListHash; }
 
 private:

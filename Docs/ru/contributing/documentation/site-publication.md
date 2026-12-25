@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-site-publication
 permalink: /Docs/ru/contributing/documentation/site-publication.html
 ---
-<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"aee10c4a11e1aa0f070ecdb323f9fa7a268f3f743c14d526fe464d4f9130951c"} -->
+<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"700b6a0581a7d74f095a8b6757881a39624088cc29d15233c1ba425746ef70bc"} -->
 # Публикация сайта документации
 
 > Документация движка. Эта страница определяет, как Markdown-корпус FOnline предварительно просматривается, проверяется и публикуется через существующий маршрут GitHub Pages.
@@ -384,3 +384,8 @@ dig +short fonline.ru A
 14. Отдельный русский screenshot при 200 процентах просмотрен; manual keyboard, production-domain 200 percent zoom и representative screen-reader checks записаны для release candidate; axe incomplete nodes review выполнен.
 15. Site, static report, browser report и screenshot artifacts привязаны к exact reviewed commit.
 16. Production source settings и DNS не менялись без явного administrator review.
+
+Два проверенных объединения добавляют по 32 768 байт ёмкости индекса. Последнее сохраняет полный объединённый русский корпус: до изменения он занимал 1 911 869 байт. Полнота документов, правила токенов и отказ при переполнении сохраняются.
+
+Результаты генерации диаграмм используют UTF-8 с LF на любом хосте. `docs_diagrams.py --check` сравнивает
+точные сохранённые байты с результатом рендера: смена переводов строк не проходит проверку, нарушая хеши SVG в каталоге.

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-image-format-index","locale":"ru","source_path":"Docs/en/reference/image-format/index.md","source_sha256":"fa95f6ef59e3a322d1544a2046cd433afc54db51e90d96ce810d10b75186228d"} -->
+<!-- docs-translation: {"document_id":"generated-image-format-index","locale":"ru","source_path":"Docs/en/reference/image-format/index.md","source_sha256":"54f4e7d1917e07e019a7a5360877bc59ae2432fdbf6a7e3da918fec47e79c0b5"} -->
 
 # Сгенерированный справочник форматов изображений
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт создаётся для закреплённой ревизии Engine. Проекты владеют каталогами ресурсов, лицензированием источников, визуальным стилем, политикой сжатия, приоритетом resource pack, подстановками анимаций, настройкой движения и видимой приёмкой. |
 | Исходный manifest | [BuildTools/ImageFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/ImageFormatInterface.json) |
-| Digest контракта | <code>f250bcbe29fb102263b29d1ddabd543333ab3bc21a5a85577edbb299a67f7145</code> |
+| Digest контракта | <code>3b2002238d3435d3f9b5ff0d020db9391a57dfc5b010fe02269c220ef9014185</code> |
 | Baker | <code>Image</code>, порядок 4 |
 | Запечённые pixels | <code>RGBA8</code> |
 | Сторона runtime | <code>client</code> |
@@ -33,7 +33,7 @@ generated: true
 | [FOFRM](fofrm.md) | 35 | Поля descriptor, aliases, направления, flattening и timing. |
 | [Параметры](options.md) | 4 | Selectors имени файла ART, SPR и BAM. |
 | [Запекание](baking.md) | 14 | Обнаружение, имена выходов, записи контейнера и отказы. |
-| [Runtime](runtime.md) | 9 | Покрытие factory, sprite sheets, загрузка в atlas и caches. |
+| [Runtime](runtime.md) | 10 | Покрытие factory, sprite sheets, загрузка в atlas и caches. |
 | [Проверка](validation.md) | 11 | Ограничения источников и исполняемые проверки. |
 
 ## Граница

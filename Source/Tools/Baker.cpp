@@ -6,6 +6,7 @@
 #include "AngelScriptBaker.h"
 #include "Application.h"
 #include "AudioBaker.h"
+#include "BakingTaskGuard.h"
 #include "ConfigBaker.h"
 #include "ConfigFile.h"
 #include "EffectBaker.h"
@@ -661,7 +662,8 @@ auto MasterBaker::PreparePackContexts(unordered_map<string, unique_ptr<DataSourc
     const auto& res_packs {_settings->GetResourcePacks()};
     async_launch_mode async_mode {_settings->Baking.SingleThreadBaking ? launch_deferred_only : launch_async_and_deferred};
 
-    vector<std::future<unique_ptr<PackBakeContext>>> prepare_res_bakings {};
+    vector<std::future<unique_ptr<PackBakeContext>>> prepare_res_bakings;
+    BakingTaskGuard prepare_tasks {prepare_res_bakings};
 
     for (const auto& res_pack : res_packs) {
         auto res_pack_ptr {make_ptr(&res_pack)};
@@ -938,6 +940,7 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
         ReportProgress("bake", bake_order, packs_done, pack_bake_contexts.size());
 
         vector<std::future<void>> res_bakings {};
+        BakingTaskGuard baking_tasks {res_bakings};
         string first_bake_error {};
         size_t errors {0};
 

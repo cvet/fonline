@@ -30,6 +30,10 @@ Continue with the [canonical English reference](en/reference/settings/configurat
 
 Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md).
 
+### Concurrent reads
+
+Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#concurrent-reads).
+
 ### Shared index over mounted sources
 
 Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#shared-index-over-mounted-sources).

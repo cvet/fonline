@@ -11,6 +11,225 @@ static auto ReadSpriteResourceDirections(const_span<uint8_t> data, optional<int3
 static void ReadSpriteDirection(FileReader& reader, uint8_t direction_index, bool keep_pixels, SpriteResourceDirectionData& direction, SpriteDirInfo& direction_info);
 static auto ReadSpriteFrameMesh(FileReader& reader, isize32 size) -> optional<SpriteMeshData>;
 
+static auto AddSpriteStorageBound(size_t& size, size_t count, size_t element_size, size_t limit) -> bool;
+static auto HasSpriteStorageBytes(const_span<uint8_t> data, size_t cursor, uint64_t size) -> bool;
+static auto ReadSpriteStorageUInt16(const_span<uint8_t> data, size_t& cursor) -> uint16_t;
+static auto ReadSpriteStorageUInt32(const_span<uint8_t> data, size_t& cursor) -> uint32_t;
+
+auto EstimateSpriteResourceStorage(const_span<uint8_t> data, size_t limit) -> optional<size_t>
+{
+    size_t metadata = sizeof(SpriteResourceData);
+
+    if (metadata > limit) {
+        return std::nullopt;
+    }
+
+    if (data.size() >= 3 && data[0] == SPRITE_RESOURCE_MAGIC && data[1] == SPRITE_RESOURCE_VERSION) {
+        uint8_t direction_count = data[2];
+
+        if (!AddSpriteStorageBound(metadata, direction_count, sizeof(SpriteResourceDirectionData) + sizeof(SpriteDirInfo), limit)) {
+            return std::nullopt;
+        }
+
+        size_t cursor = 3;
+
+        // The effect path precedes the directions; the final payload bound already charges its characters
+        bool effect_complete = HasSpriteStorageBytes(data, cursor, sizeof(uint16_t));
+
+        if (effect_complete) {
+            uint16_t effect_length = ReadSpriteStorageUInt16(data, cursor);
+            effect_complete = HasSpriteStorageBytes(data, cursor, effect_length);
+            cursor += effect_complete ? effect_length : 0;
+        }
+
+        for (uint8_t direction_index = 0; effect_complete && direction_index < direction_count; direction_index++) {
+            if (!HasSpriteStorageBytes(data, cursor, sizeof(uint16_t) + sizeof(uint32_t))) {
+                break;
+            }
+
+            uint16_t frame_count = ReadSpriteStorageUInt16(data, cursor);
+            uint32_t total_duration = ReadSpriteStorageUInt32(data, cursor);
+
+            if (frame_count == 0 || total_duration < frame_count) {
+                break;
+            }
+
+            // Declared frame arrays are charged before their records, since the decoder resizes them first
+            if (!AddSpriteStorageBound(metadata, frame_count, sizeof(SpriteResourceFrameData) + sizeof(SpriteFrameInfo), limit)) {
+                return std::nullopt;
+            }
+
+            uint64_t duration_sum = 0;
+            bool records_complete = true;
+
+            for (uint16_t frame_index = 0; frame_index < frame_count; frame_index++) {
+                if (!HasSpriteStorageBytes(data, cursor, sizeof(uint32_t) + sizeof(int32_t) * 2 + sizeof(int16_t) * 2 + sizeof(uint8_t))) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint32_t duration = ReadSpriteStorageUInt32(data, cursor);
+                duration_sum += duration;
+                cursor += sizeof(int32_t) * 2 + sizeof(int16_t) * 2;
+                uint8_t shared = data[cursor];
+                cursor += sizeof(uint8_t);
+
+                if (duration == 0 || shared > 1) {
+                    records_complete = false;
+                    break;
+                }
+
+                if (shared != 0) {
+                    if (!HasSpriteStorageBytes(data, cursor, sizeof(uint16_t))) {
+                        records_complete = false;
+                        break;
+                    }
+
+                    uint16_t shared_index = ReadSpriteStorageUInt16(data, cursor);
+
+                    if (shared_index >= frame_index) {
+                        records_complete = false;
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (!HasSpriteStorageBytes(data, cursor, sizeof(uint16_t) * 2)) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint16_t width = ReadSpriteStorageUInt16(data, cursor);
+                uint16_t height = ReadSpriteStorageUInt16(data, cursor);
+
+                if (width == 0 || height == 0) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint64_t pixel_bytes = numeric_cast<uint64_t>(width) * height * sizeof(ucolor);
+
+                if (!HasSpriteStorageBytes(data, cursor, pixel_bytes)) {
+                    records_complete = false;
+                    break;
+                }
+
+                cursor += numeric_cast<size_t>(pixel_bytes);
+
+                if (!HasSpriteStorageBytes(data, cursor, sizeof(uint8_t))) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint8_t mesh_kind = data[cursor];
+                cursor += sizeof(uint8_t);
+
+                if (mesh_kind == static_cast<uint8_t>(SpriteMeshKind::Quad) || mesh_kind == static_cast<uint8_t>(SpriteMeshKind::Empty)) {
+                    continue;
+                }
+
+                if (mesh_kind != static_cast<uint8_t>(SpriteMeshKind::Mesh)) {
+                    records_complete = false;
+                    break;
+                }
+
+                if (!HasSpriteStorageBytes(data, cursor, sizeof(uint16_t) + sizeof(uint32_t))) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint16_t vertex_count = ReadSpriteStorageUInt16(data, cursor);
+                uint32_t index_count = ReadSpriteStorageUInt32(data, cursor);
+
+                if (vertex_count < 3 || index_count < 3 || index_count % 3 != 0 || index_count > numeric_cast<uint32_t>(vertex_count) * 6u) {
+                    records_complete = false;
+                    break;
+                }
+
+                uint64_t mesh_payload = sizeof(uint16_t) * 2 + sizeof(int32_t) * 2 + numeric_cast<uint64_t>(vertex_count) * sizeof(uint16_t) * 2 + numeric_cast<uint64_t>(index_count) * sizeof(uint16_t);
+
+                if (!HasSpriteStorageBytes(data, cursor, mesh_payload)) {
+                    records_complete = false;
+                    break;
+                }
+
+                cursor += numeric_cast<size_t>(mesh_payload);
+            }
+
+            if (!records_complete || duration_sum != total_duration) {
+                break;
+            }
+        }
+    }
+
+    // RGBA and indices expand 1:1; uint16 mesh coordinates expand at most 2:1 into ipos32
+    if (metadata > limit || data.size() > (limit - metadata) / 2) {
+        return std::nullopt;
+    }
+
+    return metadata + data.size() * 2;
+}
+
+auto MeasureSpriteResourceStorage(const SpriteResourceData& resource, size_t limit) -> optional<size_t>
+{
+    size_t size = 0;
+    auto add = [&](size_t count, size_t element_size) {
+        if (count > (limit - size) / element_size) {
+            return false;
+        }
+
+        size += count * element_size;
+        return true;
+    };
+
+    if (!add(1, sizeof(SpriteResourceData)) || !add(resource.Effect.capacity(), sizeof(char)) || !add(resource.Directions.capacity(), sizeof(SpriteResourceDirectionData))) {
+        return std::nullopt;
+    }
+
+#if FO_ENABLE_3D
+    if (resource.Animation.Model.has_value()) {
+        return std::nullopt;
+    }
+#endif
+
+    if (resource.Animation.Sprite.has_value()) {
+        const auto& info = *resource.Animation.Sprite;
+
+        if (!add(info.Directions.capacity(), sizeof(SpriteDirInfo))) {
+            return std::nullopt;
+        }
+
+        for (const auto& direction : info.Directions) {
+            if (!add(direction.Frames.capacity(), sizeof(SpriteFrameInfo))) {
+                return std::nullopt;
+            }
+        }
+    }
+
+    for (const auto& direction : resource.Directions) {
+        if (!add(direction.Frames.capacity(), sizeof(SpriteResourceFrameData))) {
+            return std::nullopt;
+        }
+
+        for (const auto& frame : direction.Frames) {
+            if (!add(frame.Pixels.capacity(), sizeof(ucolor))) {
+                return std::nullopt;
+            }
+
+            if (frame.Mesh.has_value() && (!add(frame.Mesh->Vertices.capacity(), sizeof(ipos32)) || !add(frame.Mesh->Indices.capacity(), sizeof(uint16_t)))) {
+                return std::nullopt;
+            }
+
+            if (frame.HitMask.has_value() && !add(frame.HitMask->Pixels.capacity() / 8, sizeof(uint8_t))) {
+                return std::nullopt;
+            }
+        }
+    }
+
+    return size;
+}
+
 auto ReadSpriteResource(const_span<uint8_t> data) -> SpriteResourceData
 {
     FO_TRACE_ZONE(Render);
@@ -32,7 +251,7 @@ auto ExtractSpriteResourceFrameImage(SpriteResourceFrameData frame) -> SpriteRes
     FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Cannot extract image pixels from a shared sprite frame", frame.SharedFrameIndex.value_or(0));
 
     if (!frame.Mesh.has_value() || frame.Mesh->Indices.empty()) {
-        return SpriteResourceImageData {.Size = frame.Size, .Pixels = std::move(frame.Pixels)};
+        return SpriteResourceImageData {.Size = frame.Size, .Pixels = std::move(frame.Pixels), .HitMask = std::move(frame.HitMask)};
     }
 
     const SpriteMeshData& mesh {*frame.Mesh};
@@ -238,6 +457,66 @@ static auto ReadSpriteFrameMesh(FileReader& reader, isize32 size) -> optional<Sp
     }
 
     return optional<SpriteMeshData> {std::move(mesh)};
+}
+
+static auto AddSpriteStorageBound(size_t& size, size_t count, size_t element_size, size_t limit) -> bool
+{
+    if (size > limit || element_size == 0 || count > (limit - size) / element_size) {
+        return false;
+    }
+
+    size += count * element_size;
+    return true;
+}
+
+static auto HasSpriteStorageBytes(const_span<uint8_t> data, size_t cursor, uint64_t size) -> bool
+{
+    return cursor <= data.size() && size <= data.size() - cursor;
+}
+
+static auto ReadSpriteStorageUInt16(const_span<uint8_t> data, size_t& cursor) -> uint16_t
+{
+    uint16_t value = numeric_cast<uint16_t>(numeric_cast<uint32_t>(data[cursor]) | (numeric_cast<uint32_t>(data[cursor + 1]) << 8));
+    cursor += sizeof(uint16_t);
+    return value;
+}
+
+static auto ReadSpriteStorageUInt32(const_span<uint8_t> data, size_t& cursor) -> uint32_t
+{
+    uint32_t value = 0;
+
+    for (size_t byte_index = 0; byte_index < sizeof(uint32_t); byte_index++) {
+        value |= numeric_cast<uint32_t>(data[cursor + byte_index]) << (byte_index * 8);
+    }
+
+    cursor += sizeof(uint32_t);
+    return value;
+}
+
+auto MakeSpriteHitMask(const_span<ucolor> pixels, int32_t threshold) -> SpriteHitMask
+{
+    FO_TRACE_ZONE(Render);
+
+    SpriteHitMask mask {.Threshold = threshold, .Pixels = vector<bool>(pixels.size())};
+
+    for (size_t i {0}; i < pixels.size(); i++) {
+        mask.Pixels[i] = numeric_cast<int32_t>(pixels[i].comp.a) > threshold;
+    }
+
+    return mask;
+}
+
+void BuildSpriteHitMasks(SpriteResourceData& resource, int32_t threshold)
+{
+    FO_TRACE_ZONE(Render);
+
+    for (auto& direction : resource.Directions) {
+        for (auto& frame : direction.Frames) {
+            if (!frame.SharedFrameIndex.has_value()) {
+                frame.HitMask = MakeSpriteHitMask(frame.Pixels, threshold);
+            }
+        }
+    }
 }
 
 FO_END_NAMESPACE

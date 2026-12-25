@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"b9c61a0bb17e2fc2abbdc95130daff663c92fb0ece383610643386c61d97a828"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"5fddea19dad74431ab6d40a5e273f9337a357459afccf4fc868604b62c7dd05d"} -->
 # Документация движка FOnline
 
 [Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
@@ -222,5 +222,7 @@ FOnline. Она предназначена для разработчиков и�
 проекты могут давать привязанные к ревизии доказательства, но переиспользуемые
 helpers и регрессионные тесты, на которых основана гарантия Engine, должны
 находиться в этом репозитории.
+
+- [Многопоточность клиента](explanation/runtime/client-multithreading.md).
 
 Агенты с checkout начинают с [AGENTS.md](../../AGENTS.md) и исходных руководств; сборники для читателей сайта — необязательные результаты сборки.

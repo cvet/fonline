@@ -623,7 +623,7 @@
     {
       "name": "Android",
       "status": "implemented",
-      "description": "Generated Gradle project containing libmain.so per ABI and baked resources under app assets; managed assemblies and the prepared runtime remain in the resource-pack assets. Apk optionally emits a sibling APK.",
+      "description": "Generated Gradle project containing libmain.so per ABI and baked resources under app assets; managed assemblies and the prepared runtime remain in the resource-pack assets. Metadata requires the matching baked server config; embedded client config bytes stay unchanged. Apk optionally emits a sibling APK.",
       "id": "package.payload.Android"
     },
     {
@@ -995,5 +995,5 @@
     "artifact_pack_count": 9,
     "cli_argument_count": 21
   },
-  "contract_digest": "90f7c8382f43ab087f3970652380b0d3e54931d6c5052ad22a94d1f089cbbdb4"
+  "contract_digest": "bae2e0f857dabe870b28ea92b9ce5bfbf8e1fd76b88e107566b912cd4395c20b"
 }

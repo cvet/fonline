@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/quality/profiling.html
 ---
 
 # Профилирование
-<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"7de492c6f1c51210aafd059c58a2bd81c769d759b286249f8511ca81da3c25ab"} -->
+<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"9e0d259cd0ce38fec21ceda33dd0b6044a737b1b626662e371427ff5c1b6dc4a"} -->
 > Документация движка о переиспользуемой интеграции Tracy, границах захвата
 > и сопоставимых измерениях производительности. Рабочие сцены, оркестрация
 > процессов и критерии приемки конкретной игры принадлежат игровому проекту.
@@ -118,6 +118,13 @@ non-Tracy-сборка всё равно проверяет имя катего�
 wrappers. Поэтому CPU capture нельзя представлять как доказательство GPU timing
 или lock contention. Для таких вопросов используйте профильные инструменты
 renderer-а либо добавляйте узкую scoped-инструментацию.
+
+Без `Script`: `Threading` с текстом пакетов и join/predicate-wait, `Render` с подготовкой спрайтов, `Engine` с
+отложенными callbacks, OnLoop и OnRenderIface. См.
+[границы и ограничения](../../explanation/runtime/client-multithreading.md).
+Inclusive unwrap сохраняет начало, длительность, поток и текст RunBatch. Self-time исключает дочерние зоны,
+поэтому не доказывает вложенность. Именованное ожидание измеряет длительность CPU-зоны, а не lock events.
+Форматирование текста требует `Threading`.
 
 Обычные выделения памяти C-библиотеки вне allocator wrappers движка не
 атрибутируются heap движка автоматически. Перед трактовкой allocation capture
@@ -369,6 +376,11 @@ GameScripts.Audio.OnLoop
 зарегистрированные игровые assemblies; generated wrappers и frames runtime
 library намеренно отсутствуют. Поэтому inlined method может потреблять время
 без собственной именованной зоны.
+
+Зона `ManagedGcPause` охватывает время от запроса на остановку managed-потоков до их продолжения.
+Она лежит на потоке, который выполняет сборку, поэтому пауза может объяснить и разрыв на других
+потоках скриптов. Вне захвата то же измерение видно как `gc pause` в
+[строках превышений](../../explanation/scripting-runtime/index.md#путь-angelscript-runtime).
 
 Выбирайте режим capture по вопросу. `Profiling_OnDemand` начинает запись после
 startup и обычно не содержит ни работы `OnStart*`, ни большей части first-use

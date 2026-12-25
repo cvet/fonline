@@ -12,6 +12,9 @@
 #include "ModelInformation.h"
 #include "ModelManager.h"
 #include "Settings.h"
+#include "WorkScheduler.h"
+
+#include <glm/gtc/matrix_inverse.hpp>
 
 FO_BEGIN_NAMESPACE
 
@@ -443,6 +446,26 @@ auto ModelInstance::FindPoseJoint(hstring bone_name) const noexcept -> optional<
     }
 
     return std::nullopt;
+}
+
+auto ModelInstance::GetParticleCpuUpdateDiagnostics() const -> CpuUpdateDiagnostics
+{
+    CpuUpdateDiagnostics result;
+    auto accumulate = [&result](CpuUpdateDiagnostics value) {
+        result.OwnerKernelCalls += value.OwnerKernelCalls;
+        result.WorkerKernelCalls += value.WorkerKernelCalls;
+        result.UpdatedInstances += value.UpdatedInstances;
+    };
+
+    for (const auto& particle : _modelParticles) {
+        accumulate(particle.Particle->GetRuntimeSystem()->GetCpuUpdateDiagnostics());
+    }
+
+    for (const auto& child : _children) {
+        accumulate(child->GetParticleCpuUpdateDiagnostics());
+    }
+
+    return result;
 }
 
 void ModelInstance::RunParticle(string_view particle_name, hstring bone_name, vec3 move)
@@ -1140,6 +1163,19 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
 {
     FO_TRACE_ZONE(Model);
 
+    return CalculateSpriteBounds(_spriteBoundsPoseReady, true);
+}
+
+auto ModelInstance::PredictSpriteBounds() const -> optional<ModelSpriteBounds>
+{
+    FO_TRACE_ZONE(Model);
+
+    // Live particles still sit where the previous pose left them, so only the pose itself can account for them
+    return CalculateSpriteBounds(false, false);
+}
+
+auto ModelInstance::CalculateSpriteBounds(bool posed, bool live_particles) const -> optional<ModelSpriteBounds>
+{
     if (_frameSize.width <= 0 || _frameSize.height <= 0 || _frameSize.width % FRAME_SCALE != 0 || _frameSize.height % FRAME_SCALE != 0) {
         return std::nullopt;
     }
@@ -1148,8 +1184,8 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     int32_t frame_width {_frameSize.width / FRAME_SCALE};
     int32_t frame_height {_frameSize.height / FRAME_SCALE};
     ipos32 root_pos {_framePivot};
-    mat44 root_transformation {_spriteBoundsPoseReady ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
-    vec3 ground_pos {_spriteBoundsPoseReady ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
+    mat44 root_transformation {posed ? _parentMatrix : MakeRootTransformation(root_pos, const_numeric_cast<float32_t>(FRAME_SCALE))};
+    vec3 ground_pos {posed ? _groundPos : vec3 {root_transformation[3][0], root_transformation[3][1], root_transformation[3][2]}};
     bool include_shadow {IsSpriteShadowEnabled()};
     float32_t shadow_margin {GetModelShadowBlurMargin(GetShadowBlur())};
 
@@ -1264,7 +1300,10 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
     // The sprite frame must stay fixed while the model turns. The bake has already reduced both the root mesh and
     // every selectable model link to conservative 3D envelopes, so only their corners need the facing sweep here
     mat44 facing_prefix {glm::translate(mat44 {1.0f}, Convert2dTo3d(_framePivot)) * _matTransBase * _matRot};
-    mat44 facing_prefix_inverse {glm::inverse(facing_prefix)};
+    FO_STRONG_ASSERT(is_affine_clip_matrix(facing_prefix), "Model sprite facing prefix matrix is not affine", _modelInfo->_fileName);
+
+    // Preserve the exact homogeneous row required by the division-free orthographic projection
+    mat44 facing_prefix_inverse {glm::affineInverse(facing_prefix)};
     auto facing_delta_matrix {[&](float32_t degrees) -> mat44 { //
         return facing_prefix * glm::rotate(mat44 {1.0f}, degrees * DEG_TO_RAD_FLOAT, vec3 {0.0f, 1.0f, 0.0f}) * facing_prefix_inverse;
     }};
@@ -1328,13 +1367,13 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
         }
     }};
 
-    if (_spriteBoundsPoseReady) {
+    if (posed) {
         for (size_t mesh_index {0}; mesh_index < _actualCombinedMeshesCount; mesh_index++) {
             force_full_frame = force_full_frame || _combinedMeshes[mesh_index]->DrawEffect;
         }
     }
 
-    ModelBounds3D baked_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D baked_bounds {CollectActiveAnimationBounds(posed)};
 
     for (uint32_t corner_index {0}; corner_index < 8; corner_index++) {
         vec3 root_pos_3d {
@@ -1401,7 +1440,7 @@ auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
         return true;
     }};
 
-    if (!include_particle_bounds(this, include_particle_bounds) || !has_projected_point) {
+    if ((live_particles && !include_particle_bounds(this, include_particle_bounds)) || !has_projected_point) {
         return std::nullopt;
     }
 
@@ -1730,7 +1769,7 @@ void ModelInstance::FillAnimationTrackInputs(nptr<const ModelAnimationController
     }
 }
 
-void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
+void ModelInstance::PrepareAnimationPose(timespan elapsed, ipos32 pos)
 {
     FO_TRACE_ZONE(Model);
 
@@ -1751,28 +1790,30 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         _moveDirAngle = std::abs(turn) >= std::abs(diff) ? _targetMoveDirAngle : _moveDirAngle + turn;
     }
 
-    // Advance animation time
-    timespan prev_track_pos {};
+    // Advance animation time. The track positions and clips the events compare are kept on the instance, because the
+    // events themselves fire in the finalize phase, back on the owner
+    _poseElapsed = elapsed;
+    _posePrevTrackPos = {};
+    _poseBodyEventTrack = -1;
+    _poseBodyEventAnim = -1;
+    _poseMoveEventTrack = -1;
+    _poseMoveEventAnim = -1;
+    _posePrevMoveTrackPos = {};
     timespan new_track_pos {};
     bool looping {true};
-    int32_t body_event_track {-1};
-    int32_t body_event_anim {-1};
-    int32_t move_event_track {-1};
-    int32_t move_event_anim {-1};
-    timespan prev_move_pos {};
 
     if (_bodyAnimController && elapsed >= timespan::zero) {
-        prev_track_pos = _bodyAnimController->GetTrackPosition(_curTrack);
-        body_event_track = _curTrack;
-        body_event_anim = _bodyAnimController->GetTrackAnimation(_curTrack);
+        _posePrevTrackPos = _bodyAnimController->GetTrackPosition(_curTrack);
+        _poseBodyEventTrack = _curTrack;
+        _poseBodyEventAnim = _bodyAnimController->GetTrackAnimation(_curTrack);
 
         _bodyAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetSpeed()));
 
         if ((_isMoving || _turnAnimPlaying) && _moveAnimController) {
             if (_moveAnimController->GetTrackEnable(_curMoveTrack)) {
-                move_event_track = _curMoveTrack;
-                move_event_anim = _moveAnimController->GetTrackAnimation(_curMoveTrack);
-                prev_move_pos = _moveAnimController->GetTrackPosition(_curMoveTrack);
+                _poseMoveEventTrack = _curMoveTrack;
+                _poseMoveEventAnim = _moveAnimController->GetTrackAnimation(_curMoveTrack);
+                _posePrevMoveTrackPos = _moveAnimController->GetTrackPosition(_curMoveTrack);
             }
 
             _moveAnimController->AdvanceTimeline(ScaleModelAnimationTime(elapsed, GetMovementSpeed()));
@@ -1801,21 +1842,43 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
+    // Everything the evaluation reads is settled here, while the controllers, the animation resolver callbacks and
+    // the shared model information are still the owner own; the evaluation then touches only this pose buffers
+    if (_animationRuntimePose) {
+        _poseBodyTracks = {};
+        _poseMovementTracks = {};
+
+        if (_bodyAnimController) {
+            FillAnimationTrackInputs(&*_bodyAnimController, true, _animationBodyJointMasks, _poseBodyTracks);
+            FillAnimationTrackInputs(_moveAnimController ? make_nptr(&*_moveAnimController) : nullptr, _isMoving || _turnAnimPlaying, _animationMovementJointMasks, _poseMovementTracks);
+        }
+
+        _poseProceduralRotations = {};
+        _poseProceduralRotationCount = FillAnimationProceduralRotations(_poseProceduralRotations);
+    }
+
+    // The ground position travels down before the evaluation, because it comes from the root transformation and not
+    // from any posed joint
+    for (size_t i = 0; i != _children.size(); ++i) {
+        auto child = _children[i].as_ptr();
+
+        child->_groundPos = _groundPos;
+        child->PrepareAnimationPose(elapsed, pos);
+    }
+}
+
+void ModelInstance::EvaluateAnimationPose()
+{
+    FO_TRACE_ZONE(Model);
+
+    // Pure CPU work over this hierarchy own buffers and the immutable rig behind them: no controller, no callback,
+    // no particle, no manager and no GPU object is reached from here, which is what lets a worker run it
     bool apply_links {_parent && !_linkJoints.empty()};
 
     if (_animationRuntimePose) {
-        array<ModelAnimationRuntimePose::TrackInput, 2> body_tracks {};
-        array<ModelAnimationRuntimePose::TrackInput, 2> movement_tracks {};
+        _animationRuntimePose->Evaluate(_poseBodyTracks, _poseMovementTracks, _parentMatrix, const_span<ModelAnimationRuntimePose::ProceduralLocalRotation> {_poseProceduralRotations.data(), _poseProceduralRotationCount});
 
-        if (_bodyAnimController) {
-            FillAnimationTrackInputs(&*_bodyAnimController, true, _animationBodyJointMasks, body_tracks);
-            FillAnimationTrackInputs(_moveAnimController ? make_nptr(&*_moveAnimController) : nullptr, _isMoving || _turnAnimPlaying, _animationMovementJointMasks, movement_tracks);
-        }
-
-        array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS> procedural_rotations {};
-        size_t procedural_rotation_count {FillAnimationProceduralRotations(procedural_rotations)};
-        _animationRuntimePose->Evaluate(body_tracks, movement_tracks, _parentMatrix, const_span<ModelAnimationRuntimePose::ProceduralLocalRotation> {procedural_rotations.data(), procedural_rotation_count});
-
+        // The seat joints the limbs reach for belong to the parent, which this same evaluation has already posed
         if (_mounted) {
             ApplyMountIk();
         }
@@ -1879,7 +1942,6 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
     for (size_t i {0}; i != _children.size(); ++i) {
         auto child {_children[i].as_ptr()};
 
-        child->_groundPos = _groundPos;
         child->_parentMatrix = GetWorldMatrix(child->_parentJointIndex) * child->_matTransBase * child->_matRotBase * child->_matScaleBase;
 
         // A mounted model keeps the scale its own critter gives it
@@ -1888,15 +1950,122 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
-    // Move child animations
-    for (size_t i {0}; i != _children.size(); ++i) {
-        _children[i]->ProcessAnimation(elapsed, pos);
+    // A child reads the joint its parent has just posed, so one evaluation owns the whole hierarchy instead of one
+    // job per node
+    for (size_t i = 0; i != _children.size(); ++i) {
+        _children[i]->EvaluateAnimationPose();
+    }
+}
+
+auto ModelInstance::SetupParticle(ModelParticleSystem& model_particle) -> bool
+{
+    FO_VERIFY_AND_THROW(model_particle.Owner, "Model particle has no pose owner", model_particle.Id);
+
+    // A callback can replace a child or the atlas layout; its next pose supplies the new attachment transform
+    if (!_worldPoseReady || !model_particle.Owner->_worldPoseReady) {
+        RequestRedraw();
+        return false;
+    }
+
+    ptr<ModelInstance> root {GetRoot()};
+    const mat44& bone_world_matrix {model_particle.Owner->GetWorldMatrix(model_particle.JointIndex)};
+    float32_t rotation {model_particle.Id == 0 ? model_particle.Rot : model_particle.Rot + _lookDirAngle};
+
+    // Particles drift in the root's posed space, which carries the camera tilt and the atlas supersample
+    float32_t frame_scale {const_numeric_cast<float32_t>(FRAME_SCALE)};
+    mat44 wind_scale {glm::scale(mat44 {1.0f}, vec3 {frame_scale, frame_scale, frame_scale})};
+    model_particle.Particle->SetWindTransform(root->_matRot * wind_scale);
+
+    // The bone transform already includes camera tilt; applying it again makes frame sizing chase a growing box
+    model_particle.Particle->Setup(root->_frameProj, bone_world_matrix, model_particle.Move, rotation, root->_moveOffset, true);
+    return true;
+}
+
+auto ModelInstance::TryUpdateParticleCpuSpan(size_t begin, timespan elapsed) -> size_t
+{
+    size_t end {begin};
+
+    while (end < _modelParticles.size() && _modelParticles[end].Particle->CanUpdateCpu()) {
+        end++;
+    }
+
+    size_t count {end - begin};
+
+    if (!_modelMngr->_workScheduler->ShouldRunParallel(count, 2)) {
+        return 0;
+    }
+
+    struct ParticleUpdateJob
+    {
+        ptr<ModelParticleSystem> Attachment;
+        timespan Elapsed {};
+        CpuUpdateDiagnostics Result {};
+    };
+
+    vector<ParticleUpdateJob> jobs {};
+    jobs.reserve(count);
+    size_t particle_count {};
+    auto retire_on_failure {scope_fail([this, begin, end]() noexcept {
+        for (size_t index = begin; index < end; index++) {
+            _modelParticles[index].Particle->GetRuntimeSystem()->RetireCpuUpdate();
+        }
+    })};
+
+    for (size_t index = begin; index < end; index++) {
+        auto& attachment {_modelParticles[index]};
+
+        if (!SetupParticle(attachment)) {
+            continue;
+        }
+
+        // A newborn emits without inheriting time before its request; later atlas re-poses also keep a zero delta
+        timespan particle_elapsed {attachment.Initialized ? elapsed : timespan::zero};
+        (void)attachment.Particle->PrepareCpuUpdate(particle_elapsed);
+        jobs.emplace_back(ParticleUpdateJob {&attachment, particle_elapsed, {}});
+        particle_count += attachment.Particle->GetRuntimeSystem()->EstimateCpuUpdateParticles();
+    }
+
+    if (jobs.empty()) {
+        return count;
+    }
+
+    std::thread::id owner_thread {std::this_thread::get_id()};
+    _modelMngr->_workScheduler->RunBatch("ModelParticleCpuUpdate", jobs.size(), ChooseParticleChunkSize(jobs.size(), particle_count), [&jobs, owner_thread](size_t index) {
+        auto& job {jobs[index]};
+        job.Attachment->Particle->GetRuntimeSystem()->UpdateCpu(job.Elapsed.to_sec<float32_t>(), std::this_thread::get_id() != owner_thread, job.Result);
+    });
+
+    for (auto& job : jobs) {
+        job.Attachment->Particle->CommitCpuUpdate(job.Elapsed, job.Result);
+        job.Attachment->Initialized = true;
+    }
+
+    return count;
+}
+
+void ModelInstance::FinalizeAnimationPose()
+{
+    FO_TRACE_ZONE(Model);
+
+    // Children finalize first, exactly where the recursive traversal used to leave them
+    for (size_t i = 0; i != _children.size(); ++i) {
+        _children[i]->FinalizeAnimationPose();
     }
 
     // Placed only after the whole hierarchy is posed: a child-joint effect left one pose behind is a harmless lag
     // while drawing, but makes the frame-sizing loop chase a stale box and never converge
-    for (auto& model_particle : _modelParticles) {
-        UpdateModelParticle(model_particle, elapsed);
+    for (size_t index = 0; index < _modelParticles.size();) {
+        timespan elapsed {std::max(_poseElapsed, timespan::zero)};
+
+        if (elapsed > timespan::zero && _modelMngr->_workScheduler && _modelMngr->_workScheduler->IsParallel()) {
+            if (size_t count {TryUpdateParticleCpuSpan(index, elapsed)}; count != 0) {
+                index += count;
+                continue;
+            }
+        }
+
+        UpdateModelParticle(_modelParticles[index], elapsed);
+        index++;
     }
 
     for (auto it {_modelParticles.begin()}; it != _modelParticles.end();) {
@@ -1908,19 +2077,15 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
-    if (!_parent) {
-        RefreshConfigurationLayout();
-    }
-
     // Authored clip events. While the movement layer plays, a leg event comes from it, as the legs follow its pose
     if (_animEventCallback) {
-        bool movement_layer {move_event_anim != -1};
+        bool movement_layer {_poseMoveEventAnim != -1};
 
-        if (body_event_anim != -1) {
-            EmitAnimationEvents(*_bodyAnimController, body_event_track, body_event_anim, prev_track_pos, false, movement_layer);
+        if (_poseBodyEventAnim != -1) {
+            EmitAnimationEvents(*_bodyAnimController, _poseBodyEventTrack, _poseBodyEventAnim, _posePrevTrackPos, false, movement_layer);
         }
         if (movement_layer) {
-            EmitAnimationEvents(*_moveAnimController, move_event_track, move_event_anim, prev_move_pos, true, true);
+            EmitAnimationEvents(*_moveAnimController, _poseMoveEventTrack, _poseMoveEventAnim, _posePrevMoveTrackPos, true, true);
         }
     }
 
@@ -1988,25 +2153,9 @@ void ModelInstance::InitializePendingParticles()
 
 void ModelInstance::UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed)
 {
-    FO_VERIFY_AND_THROW(model_particle.Owner, "Model particle has no pose owner", model_particle.Id);
-
-    // A callback can replace a child or the atlas layout; its next pose supplies the new attachment transform
-    if (!_worldPoseReady || !model_particle.Owner->_worldPoseReady) {
-        RequestRedraw();
+    if (!SetupParticle(model_particle)) {
         return;
     }
-
-    ptr<ModelInstance> root {GetRoot()};
-    const mat44& bone_world_matrix {model_particle.Owner->GetWorldMatrix(model_particle.JointIndex)};
-    float32_t rotation {model_particle.Id == 0 ? model_particle.Rot : model_particle.Rot + _lookDirAngle};
-
-    // Particles drift in the root's posed space, which carries the camera tilt and the atlas supersample
-    float32_t frame_scale {const_numeric_cast<float32_t>(FRAME_SCALE)};
-    mat44 wind_scale {glm::scale(mat44 {1.0f}, vec3 {frame_scale, frame_scale, frame_scale})};
-    model_particle.Particle->SetWindTransform(root->_matRot * wind_scale);
-
-    // The bone transform already includes camera tilt; applying it again makes frame sizing chase a growing box
-    model_particle.Particle->Setup(root->_frameProj, bone_world_matrix, model_particle.Move, rotation, root->_moveOffset, true);
 
     // A newborn emits without inheriting time before its request; later atlas re-poses also keep a zero delta
     timespan particle_elapsed {model_particle.Initialized ? std::max(elapsed, timespan::zero) : timespan::zero};
@@ -2581,7 +2730,7 @@ void ModelInstance::RefreshFrameLayout()
     mat44 post_direction_transform {_matTransBase * _matRot};
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
     isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
-    ModelBounds3D draw_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D draw_bounds {CollectActiveAnimationBounds(_spriteBoundsPoseReady)};
     optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, IsSpriteShadowEnabled(), true, max_logical_frame, GetShadowBlur())};
     FO_STRONG_ASSERT(draw_layout, "Model sprite layout could not be calculated", _modelInfo->_fileName, draw_bounds.Min.x, draw_bounds.Min.y, draw_bounds.Min.z, draw_bounds.Max.x, draw_bounds.Max.y, draw_bounds.Max.z);
     isize32 layout_draw_size {draw_layout->DrawSize};
@@ -2613,6 +2762,12 @@ void ModelInstance::RefreshFrameLayout()
     _lightingDrawSize = lighting_draw_size;
     _framePivot = frame_pivot;
     _frameLayoutDirty = false;
+    _frameLayoutReset = true;
+}
+
+auto ModelInstance::TakeFrameLayoutReset() noexcept -> bool
+{
+    return std::exchange(_frameLayoutReset, false);
 }
 
 void ModelInstance::RefreshConfigurationLayout()
@@ -2623,7 +2778,7 @@ void ModelInstance::RefreshConfigurationLayout()
         return;
     }
 
-    ModelBounds3D current_model_bounds {CollectActiveAnimationBounds()};
+    ModelBounds3D current_model_bounds {CollectActiveAnimationBounds(false)};
 
     // The drawing frame must cover everything the configuration rasterizes, attachments included, and must not shrink
     // mid-animation - the frame-sizing pass would then chase a moving target - so it grows until the meshes change
@@ -2818,8 +2973,23 @@ auto ModelInstance::MatchSpritePose(ModelSpritePose& pose) const -> bool
 
 void ModelInstance::PoseSpriteFrame(bool advance_animation)
 {
+    PrepareSpriteFramePose(advance_animation);
+    EvaluateFramePose();
+    FinalizeFramePose();
+}
+
+void ModelInstance::PrepareSpriteFramePose(bool advance_animation)
+{
     // GetSpriteBounds derives the extent from the posed skeleton and the baked particle box rather than from pixels,
     // so the atlas path sizes the frame from this pose and draws only once, at the final size
+    PrepareFramePose(advance_animation);
+}
+
+// A frame pose runs in three phases so the middle one can be spread across worker threads: the owner settles
+// the inputs, a worker evaluates, the owner finishes. Run back to back, the three phases give the serial pose
+
+void ModelInstance::PrepareFramePose(bool advance_animation)
+{
     _spriteBoundsPoseReady = false;
 
     // The atlas frame-sizing loop re-poses the model several times to converge, and those re-poses must not step the
@@ -2842,7 +3012,20 @@ void ModelInstance::PoseSpriteFrame(bool advance_animation)
     _forceDraw = false;
 
     // Move animation
-    ProcessAnimation(elapsed, _framePivot);
+    PrepareAnimationPose(elapsed, _framePivot);
+}
+
+void ModelInstance::EvaluateFramePose()
+{
+    EvaluateAnimationPose();
+
+    // Reads the settled tracks, the seats posed above and immutable baked bounds, so it stays on the same worker
+    RefreshConfigurationLayout();
+}
+
+void ModelInstance::FinalizeFramePose()
+{
+    FinalizeAnimationPose();
 
     _spriteBoundsPoseReady = true;
 }
@@ -3126,7 +3309,7 @@ void ModelInstance::CollectAttachPoints(ptr<const ModelInstance> projector, int3
     }
 }
 
-auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
+auto ModelInstance::CollectActiveAnimationBounds(bool posed) const -> ModelBounds3D
 {
     optional<ModelBounds3D> active_bounds {};
     small_vector<int32_t, 4> active_clips {};
@@ -3161,7 +3344,7 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
 
     optional<mat44> root_inverse {};
 
-    if (_spriteBoundsPoseReady) {
+    if (posed) {
         mat44 inverse {glm::inverse(_parentMatrix)};
         ptr<const float32_t> values {glm::value_ptr(inverse)};
         bool finite {true};
@@ -3231,7 +3414,7 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
     // A mounted model has no baked link box: it brings the box of its own playing clips and links
     for (const auto& child : _children) {
         if (child->_mounted) {
-            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
+            bool mounted_included {IncludeTransformedModelBounds(active_bounds, child->CollectActiveAnimationBounds(child->_spriteBoundsPoseReady), GetMountedBoundsTransform(child.as_ptr(), root_inverse))};
             FO_STRONG_ASSERT(mounted_included, "Mounted model bounds are invalid", _modelInfo->_fileName, child->_modelInfo->_fileName);
         }
     }

@@ -48,7 +48,7 @@ public:
     using TextureLoader = copyable_function<pair<nptr<RenderTexture>, frect32>(string_view)>;
 
     ModelManager() = delete;
-    ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe);
+    ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe, nptr<WorkScheduler> scheduler = nullptr);
     ModelManager(const ModelManager&) = delete;
     ModelManager(ModelManager&&) noexcept = delete;
     auto operator=(const ModelManager&) = delete;
@@ -75,6 +75,7 @@ private:
     ptr<GameTimer> _gameTime;
     ptr<AnimationResolver> _animNameResolver;
     TextureLoader _textureLoader {};
+    nptr<WorkScheduler> _workScheduler;
     ParticleManager _particleMngr;
     set<hstring> _processedFiles {};
     vector<unique_ptr<ModelBone>> _loadedModels {};

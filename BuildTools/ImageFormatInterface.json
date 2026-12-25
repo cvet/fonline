@@ -1771,6 +1771,34 @@
   ],
   "runtime_rules": [
     {
+      "id": "image-format.runtime.cpu-preparation",
+      "name": "Bounded CPU preparation",
+      "stability": "internal",
+      "requirement": "With effective workers, a worker may open, unpack and decode a sprite file that the owner found and admitted, from a data source that allows concurrent reads, before owner-only normal or quad publication. Preserve exact factory dispatch, original exceptions, generation/epoch revocation and active/publishing reservation lifetime.",
+      "rationale": "The 32-slot and 64 MiB input/decoded/control reservation comes from the file header and shrinks to the measured data once a request finishes. It uses a qualified default decoder and excludes retained diagnostic exception payloads, arbitrary decoder captures, allocator/transient/decompression/GPU storage and process RSS. A declined request uses direct loading, and consumption finishes a pending one instead of reading twice.",
+      "source": [
+        {
+          "path": "Source/Client/ResourcePreparation.cpp",
+          "anchors": [
+            "TrimFinished",
+            "RunJob",
+            "job->Publishing = true",
+            "CancelGeneration",
+            "MeasureSpriteResourceStorage"
+          ]
+        },
+        {
+          "path": "Source/Client/ResourceManager.cpp",
+          "anchors": [
+            "ResourceManager::PrepareSprite",
+            "CanReadConcurrently",
+            "typeid(sprite_factory) != typeid(DefaultSpriteFactory)",
+            "ShutdownResourcePreparation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "image-format.runtime.factory-coverage",
       "name": "Default factory extension boundary",
       "stability": "experimental",
@@ -1952,7 +1980,7 @@
             "if (_meshData)",
             "for (uint16_t local_index : mesh.Indices)",
             "1px border for correct linear interpolation",
-            "hit_test_data[i] = _sprMngr->CheckHitTest"
+            "hit_mask = MakeSpriteHitMask(pixel_data"
           ]
         },
         {
@@ -2040,7 +2068,7 @@
       "name": "Complete direction tables",
       "stability": "experimental",
       "requirement": "Frame/Frames composition requires one unnamed sequence or the complete active-geometry indexed direction table; even a later section without direction1 fails before resolution. Source permits overrides of existing directions without repeated references. Final direction counts and durations may differ, but every timeline must be valid. DirAngle sections form their own table of any 1..255 ascending directions and skip this check.",
-      "rationale": "Every direction sheet shares one frame-count and timing header.",
+      "rationale": "Every final direction owns its frame count and timeline; indexed composition still requires the complete active-geometry direction table.",
       "source": [
         {
           "path": "Source/Tools/ImageRecipe.cpp",

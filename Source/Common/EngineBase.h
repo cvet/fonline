@@ -173,6 +173,7 @@ struct ScriptOverrunLogRecord
     timespan MaxExecution {};
     timespan MaxLockWait {};
     timespan MaxTotal {};
+    timespan MaxGcPause {};
     int32_t Repeats {};
     int32_t ExecutionOverruns {};
     int32_t LockWaitOverruns {};
@@ -225,9 +226,9 @@ public:
     void RegisterScriptOverrun(string_view entry, timespan execution, timespan lock_wait);
     auto TakeScriptOverruns() -> vector<ScriptOverrunRecord>;
 
-    // The first overrun of an entry is one line per kind at once; its repeats are counted and become one summary
-    // line when their window closes, so an entry that overruns every frame cannot bury the lines around it
-    void ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time);
+    // The first overrun of an entry is one line per kind at once; its repeats become one summary line per window, so
+    // an entry that overruns every frame cannot bury the lines around it. The pause may also fall into the lock wait
+    void ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time, timespan gc_pause = {});
     void FlushScriptOverrunLog();
 
     void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);

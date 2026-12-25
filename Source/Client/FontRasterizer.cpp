@@ -22,12 +22,14 @@ struct FontFace::Impl
     shared_ptr<FontRasterizer::Library> Library {};
     shared_ptr<const vector<uint8_t>> FontData {};
     unique_del_nptr<FT_FaceRec_> Handle {};
-    // FreeType takes a non-const face even for queries, so the const accessors call through this borrow
-    mutable nptr<FT_FaceRec_> Face {};
     int32_t LoadFlags {};
     FT_Render_Mode RenderMode {};
     bool Embolden {};
     bool Colored {};
+    // FreeType lets only one thread at a time use a face, and parallel text layout reads kerning from workers
+    mutable mutex FaceLocker {};
+    // FreeType takes a non-const face even for queries, so the const accessors call through this borrow
+    mutable nptr<FT_FaceRec_> Face FO_TSA_GUARDED_BY(FaceLocker) {};
 };
 
 static auto FreeTypeAlloc(FT_Memory memory, long size) noexcept -> void*;
@@ -91,7 +93,11 @@ auto FontRasterizer::OpenFace(shared_ptr<const vector<uint8_t>> font_data, int32
         }
     });
 
-    impl->Face = impl->Handle.get();
+    {
+        scoped_lock locker {impl->FaceLocker};
+        impl->Face = impl->Handle.get();
+    }
+
     auto face = make_ptr(impl->Handle.get());
 
     if (FT_Select_Charmap(face.get(), FT_ENCODING_UNICODE) != 0) {
@@ -145,11 +151,15 @@ FontFace::~FontFace() = default;
 
 auto FontFace::GetGlyphIndex(uint32_t codepoint) const -> uint32_t
 {
+    scoped_lock locker {_impl->FaceLocker};
+
     return numeric_cast<uint32_t>(FT_Get_Char_Index(_impl->Face.get(), numeric_cast<FT_ULong>(codepoint)));
 }
 
 auto FontFace::GetMetrics() const -> FontFaceMetrics
 {
+    scoped_lock locker {_impl->FaceLocker};
+
     const FT_Size_Metrics& size_metrics = _impl->Face->size->metrics;
 
     FontFaceMetrics metrics;
@@ -166,6 +176,8 @@ auto FontFace::IsColored() const noexcept -> bool
 
 auto FontFace::GetKerning(uint32_t left_glyph, uint32_t right_glyph) const -> int32_t
 {
+    scoped_lock locker {_impl->FaceLocker};
+
     if (left_glyph == 0 || right_glyph == 0 || !FT_HAS_KERNING(_impl->Face)) {
         return 0;
     }
@@ -183,6 +195,8 @@ auto FontFace::GetKerning(uint32_t left_glyph, uint32_t right_glyph) const -> in
 auto FontFace::RenderGlyph(uint32_t glyph_index) -> RasterizedGlyph
 {
     FO_TRACE_ZONE(Gui);
+
+    scoped_lock locker {_impl->FaceLocker};
 
     auto face = make_ptr(_impl->Face.get());
     FT_Error error = FT_Load_Glyph(face.get(), glyph_index, _impl->LoadFlags);

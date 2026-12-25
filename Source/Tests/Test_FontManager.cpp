@@ -90,7 +90,7 @@ TrueTypeFontRig::TrueTypeFontRig() :
     _resources {MakeFontResources()},
     _timer {&_settings},
     _effects {&_settings, &_resources, GetApp()->MainWindow.GetRender()},
-    _sprites {&_settings, &GetApp()->MainWindow, &_timer, &_effects, &_hashes},
+    _sprites {&_settings, &GetApp()->MainWindow, &_timer, &_effects, &_hashes, nullptr},
     _assets {&_resources, &_sprites, nullptr},
     _fonts {&_sprites, &_assets}
 {

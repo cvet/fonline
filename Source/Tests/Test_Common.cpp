@@ -188,6 +188,50 @@ TEST_CASE("ScriptOverrunLogReportsFirstAndSummarisesRepeats")
     CHECK(is_line(3, strex(strex::safe_format, "Script execution overrun: Entry (execution: {}, lock wait: {}, total: {})", later_execution, timespan {}, later_execution).str()));
 }
 
+TEST_CASE("ScriptOverrunLogNamesCollectorPauses")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FramePumpTestEngine engine {&settings, EngineSideKind::ClientSide};
+    vector<string> lines {};
+    string_view callback_key {"script-overrun-gc-test"};
+    logging::set_callback(callback_key, [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("PausedEntry (") != string_view::npos) {
+            lines.emplace_back(message);
+        }
+    });
+    auto restore_logger {scope_exit([callback_key]() noexcept { logging::set_callback(callback_key, {}); })};
+
+    timespan report_time {std::chrono::milliseconds {50}};
+    timespan execution {std::chrono::milliseconds {120}};
+    timespan short_pause {std::chrono::milliseconds {30}};
+    timespan long_pause {std::chrono::milliseconds {70}};
+
+    engine.ReportScriptOverrun("PausedEntry", execution, {}, execution, report_time, short_pause);
+    engine.ReportScriptOverrun("PausedEntry", execution, {}, execution, report_time, long_pause);
+    engine.ReportScriptOverrun("PausedEntry", execution, {}, execution, report_time);
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].find(strex("total: {}, gc pause: {})", execution, short_pause).str()) != string::npos);
+
+    // A summary keeps the longest pause of its window, and the next window starts without it
+    engine.FlushScriptOverrunLog();
+    REQUIRE(lines.size() == 2);
+    CHECK(lines[1].find(strex("gc pause: {})", long_pause).str()) != string::npos);
+
+    engine.ReportScriptOverrun("PausedEntry", execution, {}, execution, report_time);
+    engine.FlushScriptOverrunLog();
+    engine.FlushScriptOverrunLog();
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[2].find("gc pause") == string::npos);
+
+    // A pause can fall into the lock wait, whose line is then the only one of the entry
+    engine.FlushScriptOverrunLog();
+    engine.ReportScriptOverrun("PausedEntry", {}, execution, execution, report_time, short_pause);
+    REQUIRE(lines.size() == 4);
+    CHECK(lines[3].find("Script lock wait overrun") != string::npos);
+    CHECK(lines[3].find(strex("total: {}, gc pause: {})", execution, short_pause).str()) != string::npos);
+}
+
 TEST_CASE("ScriptOverrunLogReusesQuietSlotsAndDrainsAtShutdown")
 {
     GlobalSettings settings {false};

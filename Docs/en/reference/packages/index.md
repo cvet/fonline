@@ -32,7 +32,7 @@ Use this cross-contract sequence:
 | Support policy | No versioned package support line is declared; embedding projects must pin an engine revision. |
 | Manifest | [BuildTools/PackageInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PackageInterface.json) |
 | Packager | [BuildTools/package.py](https://github.com/cvet/fonline/blob/master/BuildTools/package.py) |
-| Contract digest | <code>90f7c8382f43ab087f3970652380b0d3e54931d6c5052ad22a94d1f089cbbdb4</code> |
+| Contract digest | <code>bae2e0f857dabe870b28ea92b9ce5bfbf8e1fd76b88e107566b912cd4395c20b</code> |
 
 ## Coverage
 

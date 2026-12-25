@@ -12,7 +12,33 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-24
+## Current - 2026-12-25
+
+### Added
+
+- Optional client CPU workers. `Client.Multithreading` (default `False`) gives each `ClientEngine` a `WorkScheduler` whose worker count the engine derives from the machine at startup, bounded by `Client.MultithreadingMaxWorkers`, `Client.MultithreadingMaxMobileWorkers` and `Client.MultithreadingHeadroomMinCores`. Eligible per-frame CPU work runs on the workers: model pose evaluation, dirty light and fog calculations, SPARK and Effekseer CPU particle updates, the geometry of map sprites, text layout, and reading and decoding of sprite resources. Entities, scripts, input, rendering, resource publication and draw order stay on the application thread, and a build that cannot start threads (Web) stays serial.
+- `Render.ParallelSpriteUpdateMinCount` sets the smallest per-frame batch of sprite updates that the workers take.
+- `Game.PrepareTextLayouts(texts, size, format, colors)` lays out a list of texts with one format in one batch and returns a `TextLayoutResult` per text; `Game.CanPrepareTextLayoutsInParallel()` reports whether that batch can use the workers.
+- `ResourceManager::PrepareSprite` asks the client workers for a sprite ahead of its load, `FinishSpritePreparation` completes the request within a deadline, and `CancelSpritePreparation` revokes it. Static-map loading uses it in every step, and native extensions can load their images the same way. `DataSource::CanReadConcurrently()` names the sources whose files workers may open.
+- A script overrun line of a Managed entry names the time the Mono collector kept the script threads stopped (`gc pause`), and profiling captures show each pause as a `ManagedGcPause` zone.
+- [Optional Client Multithreading](../explanation/runtime/client-multithreading.md) describes the execution contract, the eligible stages and the worker selection.
+
+### Changed
+
+- `ResourceManager` takes an optional `WorkScheduler` and resource decoder after the engine metadata, and `SpriteManager` takes a `WorkScheduler` borrow that may be null. A sprite with sprite geometry still decodes only its requested direction on the application thread; whole-file worker preparation applies to the other sprites.
+- A FreeType face serializes its glyph, metric and kerning queries, and the client rasterizes missing letters on the application thread before a layout batch, so worker layout only reads fonts.
+- The Baker waits for its asynchronous resource and prototype bakes before it releases their owners (`BakingTaskGuard`). The Managed baker runs the SDK compiler with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=0`, independently of the embedded runtime's invariant mode.
+- `test_process_termination.py` checks the ordinary exit through the iOS branch: Android ends through `quick_exit`.
+
+### Migration
+
+- Reconfigure and rebuild every native role, the Baker and the script bindings, then rebake resources and metadata together: the new settings and script methods change generated metadata. The compatibility marker stays `0 0 101`, because the client-only settings and methods change no network message, stored property or resource format.
+- `Client.Multithreading` stays off by default and the serial path is unchanged; qualify each target and workload before enabling it.
+- Native code that constructs `ResourceManager` keeps its arguments; a scheduler and a decoder follow the metadata argument (`ResourceManager(resources, sprites, metadata, scheduler)`). Code that constructs `SpriteManager` passes a scheduler or `nullptr` as its new last argument. No existing API is removed or renamed.
+- With `Client.Multithreading` on, a map list is drawn in runs, so a worker may call `FillData`, `GetBatchTexture`, `GetSize`, `GetOffset`, `IsDirectDraw` and `GetDrawEffectOr` of a native `Sprite` subclass, also twice at once for one sprite. A subclass that changes its own state there guards that state; see [runs of map sprites](../explanation/runtime/client-multithreading.md#runs-of-map-sprites).
+- A custom `DataSource` whose files several threads may open at once overrides `CanReadConcurrently()`; without the override its sprites load on the application thread. Code that reindexes the resources of a running client calls `ResourceManager::ReindexResources()` instead of `FileSystem::ReindexDataSources()`.
+
+## 2026.1.269-dev - 2026-12-24
 
 ### Fixed
 

@@ -88,6 +88,27 @@ struct FontOptions
 };
 static_assert(sizeof(FontOptions) == 16 && std::is_standard_layout_v<FontOptions>);
 
+struct TextLayoutRequest
+{
+    string Text {};
+    isize32 Size {};
+    TextFormat Format {};
+    ucolor Color {};
+};
+
+// Measured extent and visible line count for one entry in a prepared text-layout batch.
+// Width: Measured text width used to prepare the draw layout
+// Height: Measured text height used to prepare the draw layout
+// Lines: Number of visible lines in the measurement rectangle
+///@ ExportValueType Layout = int32-Width+int32-Height+int32-Lines
+struct TextLayoutResult
+{
+    int32_t Width {};
+    int32_t Height {};
+    int32_t Lines {};
+};
+static_assert(sizeof(TextLayoutResult) == 12 && std::is_standard_layout_v<TextLayoutResult>);
+
 class FontManager final
 {
 public:
@@ -99,12 +120,15 @@ public:
     auto operator=(FontManager&&) noexcept = delete;
     ~FontManager() = default;
 
+    [[nodiscard]] auto GetCachedLayoutCount() const -> size_t { return _formatCache.size(); }
     // Measuring may rasterize the TrueType glyphs a text needs for the first time, hence the non-const queries
     [[nodiscard]] auto GetLinesCount(isize32 size, string_view str, FontType num_font) -> int32_t;
     [[nodiscard]] auto GetLinesHeight(isize32 size, string_view str, FontType num_font) -> int32_t;
     [[nodiscard]] auto GetLineHeight(FontType num_font) const -> int32_t;
     [[nodiscard]] auto GetTextInfo(isize32 size, string_view str, TextFormat format, isize32& result_size, int32_t& lines) -> bool;
     [[nodiscard]] auto HaveLetter(FontType num_font, uint32_t letter) const -> bool;
+
+    auto PrepareTextLayouts(const_span<TextLayoutRequest> requests) -> vector<TextLayoutResult>;
 
     // Binds the engine's built-in font (FOnline-Regular, shipped in the Embedded pack) to the Default slot, so a bare client can
     // draw text before any project script runs; a project replaces it with its own faces through BindTrueTypeFont
@@ -193,6 +217,9 @@ private:
 
     void StoreFont(int32_t index, FontData&& font_data);
     void FormatText(FontFormatInfo& fi, FormatMode mode) const;
+    static auto GetFormatKey(TextFormat format, FontType font, irect32 rect, ucolor color, FormatMode mode, string_view str) -> uint64_t;
+    static auto MakeFormatInfo(TextFormat format, ptr<const FontData> font, irect32 rect, ucolor color, string_view str) -> unique_ptr<FontFormatInfo>;
+    auto PrepareFormats(const_span<TextLayoutRequest> requests, FormatMode mode) -> vector<nptr<const FontFormatInfo>>;
     static auto IsInlineColorHex(string_view value) -> bool;
     static auto ParseInlineColorTag(string_view str, size_t marker_pos, size_t& tag_end, ucolor& color, bool& reset) -> bool;
     static auto GetKerning(const FontData& font, nptr<const FontData::Letter> left, const FontData::Letter& right) -> int32_t;

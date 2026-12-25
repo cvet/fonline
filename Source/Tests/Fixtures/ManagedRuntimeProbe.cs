@@ -413,6 +413,50 @@ public static class ManagedRuntimeProbe
     }
 #endif
 
+#if CLIENT
+    [CallableFromNative]
+    internal static int CheckTextLayoutBatch()
+    {
+        BindUnitTestFont(20);
+        List<string> texts = new List<string> { "AV", "A\nV", "" };
+        List<ucolor> colors = new List<ucolor> { new ucolor(30, 40, 50, 120), default, default };
+        List<TextLayoutResult> results = Game.PrepareTextLayouts(texts, new isize(200, 500), default, colors);
+
+        // At 20 px the fixture advances A and V by 12 on a 20 px line
+        if (results.Count != 3 || results[0].Width != 24 || results[0].Height != 20 || results[0].Lines != 1 ||
+            results[1].Width != 12 || results[1].Height != 40 || results[1].Lines != 2 || results[2].Width != 0 ||
+            results[2].Height != 0 || results[2].Lines != 0 || Game.CanPrepareTextLayoutsInParallel()) {
+            return -1;
+        }
+
+        bool rejected = false;
+
+        try {
+            Game.PrepareTextLayouts(texts, new isize(200, 500), default, new List<ucolor>());
+        }
+        catch (Exception ex) {
+            rejected = ex.Message.Contains("Text layout batch requires one color per text", StringComparison.Ordinal);
+        }
+
+        if (!rejected) {
+            return -2;
+        }
+
+        // Rebinding at half the size drops the cached layouts
+        BindUnitTestFont(10);
+        results = Game.PrepareTextLayouts(texts, new isize(200, 500), default, colors);
+        return results[0].Width == 12 && results[0].Height == 10 && results[0].Lines == 1 ? 0 : -3;
+    }
+
+    // Unhinted outlines keep every fixture metric on the exact pixel its font units give
+    private static void BindUnitTestFont(int pixelSize)
+    {
+        FontOptions options = new FontOptions();
+        options.Hinting = FontHinting.Unhinted;
+        Game.BindFont(FontType.Default, new List<string> { "UnitTestFont.ttf" }, pixelSize, options, new List<int>());
+    }
+#endif
+
     [CallableFromNative]
     internal static int GetInitCalls() => InitCalls;
 

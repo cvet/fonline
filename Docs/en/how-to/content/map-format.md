@@ -200,6 +200,10 @@ dynamic items and server-only values reach a client with the synced data that ca
 
 Always regenerate and package both outputs after changing a map or a referenced prototype. Treat a one-sided stale result as invalid even when only one runtime role appears affected.
 
+## Client static resource preparation
+
+`MapView` reads the static records of the client map into a queue and creates and publishes items from its front in source order. With workers it keeps up to 64 records ahead and asks `ResourceManager::PrepareSprite` for the `PicMap` of each, including an inherited one; without them it reads each record right before its item. Removed static IDs are skipped before their properties are restored. A full preparation lane pauses the asking until the next item is created. A loading step that ends at its deadline leaves the queue and its preparations to the next step, while finished or failed loading discards them. A step also ends at its deadline while a worker still prepares the sprite of the next item, and may then create no item at all. A sprite that no worker has started yet, or that loads directly, is decoded inside the step even past the deadline. A broken record holds back the records after it: the ones before it become items, the step that gets there reports the error once, and the next step goes on after that record. Preparation never creates entities or changes the baked format, and a declined sprite loads directly; see [resource preparation](image-format.md#bounded-cpu-resource-preparation).
+
 ## Coordinates And Bounds
 
 `ProtoMap.Size` defines valid map coordinates. Every placed critter and every `MapHex` item must have a `Hex` inside that size. Server loading rejects out-of-range positions.

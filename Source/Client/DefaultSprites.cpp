@@ -798,15 +798,19 @@ auto DefaultSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> sha
 {
     FO_TRACE_ZONE(Render);
 
-    auto file {_resMngr->GetResources()->ReadFile(path)};
+    shared_ptr<Sprite> result;
+
+    if (_resMngr->ConsumePreparedSpriteResource(path, atlas_type, false, [&](SpriteResourceData&& resource) { result = PublishSprite(path, atlas_type, std::move(resource)); })) {
+        return result;
+    }
+
+    auto file = _resMngr->GetResources()->ReadFile(path);
 
     if (!file) {
         return nullptr;
     }
 
-    SpriteResourceData resource {ReadSpriteResource(file.GetDataSpan())};
-
-    return BuildSprite(path, atlas_type, resource);
+    return PublishSprite(path, atlas_type, ReadSpriteResource(file.GetDataSpan()));
 }
 
 auto DefaultSpriteFactory::LoadSpriteDirection(hstring path, AtlasType atlas_type, int32_t direction) -> shared_ptr<Sprite>
@@ -819,13 +823,13 @@ auto DefaultSpriteFactory::LoadSpriteDirection(hstring path, AtlasType atlas_typ
         return nullptr;
     }
 
-    SpriteResourceData resource {ReadSpriteResourceDirection(file.GetDataSpan(), direction)};
-
-    return BuildSprite(path, atlas_type, resource);
+    return PublishSprite(path, atlas_type, ReadSpriteResourceDirection(file.GetDataSpan(), direction));
 }
 
-auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, SpriteResourceData& resource) -> shared_ptr<Sprite>
+auto DefaultSpriteFactory::PublishSprite(hstring path, AtlasType atlas_type, SpriteResourceData resource) -> shared_ptr<Sprite>
 {
+    FO_TRACE_ZONE(Render);
+
     FO_VERIFY_AND_THROW(resource.Animation.Sprite.has_value(), "Sprite resource has no sprite animation info", path);
     nptr<RenderEffect> effect {LoadResourceEffect(path, resource.Effect)};
     const SpriteInfo& sprite_info {*resource.Animation.Sprite};
@@ -859,7 +863,7 @@ auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, Sprit
                 SpriteResourceFrameData& frame {direction.Frames[j]};
 
                 if (!frame.SharedFrameIndex.has_value()) {
-                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh))};
+                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), std::move(frame.HitMask))};
                     ipos32 offset {spr->GetOffset()};
                     dir_anim->SetFrame(numeric_cast<int32_t>(j), std::move(spr), offset, frame.NextOffset);
                 }
@@ -888,7 +892,7 @@ auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, Sprit
         SpriteResourceDirectionData& direction {resource.Directions.front()};
         SpriteResourceFrameData& frame {direction.Frames.front()};
         FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Single-frame sprite resource cannot contain a shared-frame reference");
-        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh));
+        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), std::move(frame.HitMask));
     }
 
     result->SetDrawEffect(effect);
@@ -899,13 +903,25 @@ auto DefaultSpriteFactory::LoadSpriteAsQuad(hstring path, AtlasType atlas_type) 
 {
     FO_TRACE_ZONE(Render);
 
-    auto file {_resMngr->GetResources()->ReadFile(path)};
+    shared_ptr<AtlasSprite> result;
+
+    if (_resMngr->ConsumePreparedSpriteResource(path, atlas_type, true, [&](SpriteResourceData&& resource) { result = PublishQuad(path, atlas_type, std::move(resource)); })) {
+        return result;
+    }
+
+    auto file = _resMngr->GetResources()->ReadFile(path);
 
     if (!file) {
         return nullptr;
     }
 
-    SpriteResourceData resource {ReadSpriteResource(file.GetDataSpan())};
+    return PublishQuad(path, atlas_type, ReadSpriteResource(file.GetDataSpan()));
+}
+
+auto DefaultSpriteFactory::PublishQuad(hstring path, AtlasType atlas_type, SpriteResourceData resource) -> shared_ptr<AtlasSprite>
+{
+    FO_TRACE_ZONE(Render);
+
     FO_VERIFY_AND_THROW(resource.Directions.size() == 1, "Image resource must contain exactly one direction", path, resource.Directions.size());
     SpriteResourceDirectionData& direction {resource.Directions.front()};
     FO_VERIFY_AND_THROW(direction.Frames.size() == 1, "Image resource must contain exactly one frame", path, direction.Frames.size());
@@ -914,7 +930,7 @@ auto DefaultSpriteFactory::LoadSpriteAsQuad(hstring path, AtlasType atlas_type) 
 
     nptr<RenderEffect> effect {LoadResourceEffect(path, resource.Effect)};
     SpriteResourceImageData image {ExtractSpriteResourceFrameImage(std::move(frame))};
-    auto result {FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt)};
+    auto result {FillAtlas(atlas_type, image.Size, {}, image.Pixels.data(), std::nullopt, std::move(image.HitMask))};
     result->SetDrawEffect(effect);
     return result;
 }
@@ -961,10 +977,10 @@ auto DefaultSpriteFactory::CreateQuadSprite(AtlasType atlas_type, isize32 size, 
     FO_VERIFY_AND_THROW(size.width > 0 && size.height > 0, "Generated sprite size must be positive", size);
     FO_VERIFY_AND_THROW(pixels.size() == numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height), "Generated sprite pixel count must match its size", size, pixels.size());
 
-    return FillAtlas(atlas_type, size, {}, pixels.data(), std::nullopt);
+    return FillAtlas(atlas_type, size, {}, pixels.data(), std::nullopt, std::nullopt);
 }
 
-auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data) -> shared_ptr<AtlasSprite>
+auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data, optional<SpriteHitMask> hit_mask) -> shared_ptr<AtlasSprite>
 {
     FO_TRACE_ZONE(Render);
 
@@ -1009,12 +1025,12 @@ auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 
         _borderBuf[numeric_cast<size_t>(size.height + 1)] = _borderBuf[numeric_cast<size_t>(size.height)];
         tex->UpdateTextureRegion({pos.x + size.width, pos.y - 1}, {1, size.height + 2}, border_pixels);
 
-        // Evaluate hit mask
-        hit_test_data.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height));
-
-        for (size_t i {0}, j {pixel_data.size()}; i < j; i++) {
-            hit_test_data[i] = _sprMngr->CheckHitTest(numeric_cast<int32_t>(pixel_data[i].comp.a));
+        if (!hit_mask.has_value() || hit_mask->Threshold != _sprMngr->GetHitThreshold()) {
+            hit_mask = MakeSpriteHitMask(pixel_data, _sprMngr->GetHitThreshold());
         }
+
+        FO_VERIFY_AND_THROW(hit_mask->Pixels.size() == pixel_data.size(), "Sprite hit mask must cover every pixel", size, hit_mask->Pixels.size());
+        hit_test_data = std::move(hit_mask->Pixels);
     }
 
     frect32 atlas_rect {};

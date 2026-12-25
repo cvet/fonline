@@ -104,6 +104,7 @@ auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout 
     return {numeric_cast<float32_t>(x), numeric_cast<float32_t>(y), numeric_cast<float32_t>(width), numeric_cast<float32_t>(height)};
 }
 
+// The updater screen draws before any client exists, so its sprite manager gets no work scheduler and stays serial
 Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _settings {settings},
     _conn(settings, ClientConnection::ResourceMode::Platform),
@@ -111,7 +112,7 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _binaryDir {GetClientBinaryDir(settings->Common.UserWritablePath)},
     _gameTime(settings),
     _effectMngr(settings, make_ptr(&_resources), window->GetRender()),
-    _sprMngr(settings, window, make_ptr(&_gameTime), make_ptr(&_effectMngr), make_ptr(&_hashStorage)),
+    _sprMngr(settings, window, make_ptr(&_gameTime), make_ptr(&_effectMngr), make_ptr(&_hashStorage), nullptr),
     _resMngr(make_ptr(&_resources), make_ptr(&_sprMngr), nullptr),
     _fontMngr(make_ptr(&_sprMngr), make_ptr(&_resMngr))
 {

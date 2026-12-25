@@ -37,12 +37,10 @@ FO_DISABLE_WARNINGS_PUSH()
 #include <mono/metadata/mono-debug.h>
 #include <mono/metadata/mono-gc.h>
 #include <mono/metadata/object.h>
+#include <mono/metadata/profiler.h>
 #include <mono/metadata/reflection.h>
 #include <mono/metadata/threads.h>
 #include <mono/utils/mono-publib.h>
-#if FO_TRACE_CATEGORY_ENABLED(Script)
-#include <mono/metadata/profiler.h>
-#endif
 FO_DISABLE_WARNINGS_POP()
 
 // The published embedding headers omit this exported API. The unbalanced pair permits a worker to stay
@@ -380,6 +378,18 @@ struct ManagedWrapperClassEntry;
 struct ManagedDynamicFieldAccessors;
 struct ManagedCallbackPlan;
 
+// How long the collector has kept the managed threads stopped since the runtime started. One thread at a time runs
+// a collection and writes both fields, and every script thread reads the total around its own calls
+struct ManagedGcPauseCounters
+{
+    std::atomic<int64_t> StopTime {};
+    std::atomic<int64_t> TotalNanoseconds {};
+#if FO_TRACE_CATEGORY_ENABLED(Script)
+    TracyCZoneCtx Zone {};
+#endif
+};
+static ManagedGcPauseCounters ManagedGcPauses {};
+
 #if FO_TRACE_CATEGORY_ENABLED(Script)
 // Where a script method shows up in a capture, resolved once and read on every call after. An entry never
 // leaves the table, so its source locations are persistent and Tracy interns the name and the file once
@@ -437,7 +447,9 @@ static auto GetBackendSettings(ptr<ManagedScriptBackend> backend) -> nptr<Global
 static auto InvokeManagedScript(ptr<const ManagedScriptBackend> backend, MonoMethod* method, MonoObject* obj, void** args, string_view context) -> MonoObject*;
 static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend, MonoObject* delegate_obj, string_view context);
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback);
-static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, const function<MonoObject*()>& get_entry);
+static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, timespan gc_pause, const function<MonoObject*()>& get_entry);
+static void InstallManagedGcPauseMeter();
+static void OnManagedGcEvent(MonoProfiler* prof, MonoProfilerGCEvent event, uint32_t generation, mono_bool is_serial) noexcept;
 static auto DescribeManagedScriptEntry(ptr<ManagedScriptBackend> backend, const function<MonoObject*()>& get_entry) -> string;
 static void NativeReportException(MonoString* summary, MonoString* native_error, MonoArray* frames) noexcept;
 static auto MakeManagedNativeError(const std::exception& ex) -> MonoString*;
@@ -1394,13 +1406,15 @@ static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEng
         return;
     }
 
+    int64_t gc_pause_before {ManagedGcPauses.TotalNanoseconds.load(std::memory_order_relaxed)};
     time_meter run_time {};
     timespan lock_wait_duration {engine->RunScriptContext(callback)};
-    ReportManagedScriptOverrun(backend, engine, run_time.get_duration(), lock_wait_duration, get_entry);
+    timespan gc_pause {std::chrono::nanoseconds {ManagedGcPauses.TotalNanoseconds.load(std::memory_order_relaxed) - gc_pause_before}};
+    ReportManagedScriptOverrun(backend, engine, run_time.get_duration(), lock_wait_duration, gc_pause, get_entry);
 }
 
 // The same two measurements AngelScriptContextManager::RunContext reports, so both backends read alike in a log
-static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, const function<MonoObject*()>& get_entry)
+static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, timespan gc_pause, const function<MonoObject*()>& get_entry)
 {
     timespan overrun_time {std::chrono::milliseconds(engine->Settings->ManagedScript.OverrunReportTime)};
 
@@ -1418,7 +1432,7 @@ static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<Ba
     if constexpr (!FO_DEBUG) {
         string entry_name {DescribeManagedScriptEntry(backend, get_entry)};
 
-        engine->ReportScriptOverrun(entry_name, execution_duration, lock_wait_duration, total_duration, overrun_time);
+        engine->ReportScriptOverrun(entry_name, execution_duration, lock_wait_duration, total_duration, overrun_time, gc_pause);
     }
 }
 
@@ -1758,6 +1772,38 @@ static auto IsManagedRuntimeInvokeWrapper(MonoMethod* method) -> bool
 {
     const char* name {method != nullptr ? mono_method_get_name(method) : nullptr};
     return name != nullptr && string_view {name}.starts_with("runtime_invoke");
+}
+
+static void InstallManagedGcPauseMeter()
+{
+    MonoProfilerHandle handle {mono_profiler_create(nullptr)};
+    FO_VERIFY_AND_THROW(handle != nullptr, "Managed profiler handle is null");
+
+    mono_profiler_set_gc_event_callback(handle, &OnManagedGcEvent);
+}
+
+// Both events come from the collecting thread while the managed threads still run, before the stop and after the
+// restart, so nothing here can wait for a lock that a stopped thread holds
+static void OnManagedGcEvent(MonoProfiler* prof, MonoProfilerGCEvent event, uint32_t generation, mono_bool is_serial) noexcept
+{
+    ignore_unused(prof, generation, is_serial);
+
+    if (event == MONO_GC_EVENT_PRE_STOP_WORLD_LOCKED) {
+        ManagedGcPauses.StopTime.store(nanotime::now().nanoseconds(), std::memory_order_relaxed);
+
+#if FO_TRACE_CATEGORY_ENABLED(Script)
+        static constexpr ___tracy_source_location_data gc_location {"ManagedGcPause", "OnManagedGcEvent", "ManagedScriptBackend.cpp", 0, 0};
+        ManagedGcPauses.Zone = ___tracy_emit_zone_begin(&gc_location, 1);
+#endif
+    }
+    else if (event == MONO_GC_EVENT_POST_START_WORLD) {
+#if FO_TRACE_CATEGORY_ENABLED(Script)
+        ___tracy_emit_zone_end(ManagedGcPauses.Zone);
+#endif
+
+        int64_t pause {nanotime::now().nanoseconds() - ManagedGcPauses.StopTime.load(std::memory_order_relaxed)};
+        ManagedGcPauses.TotalNanoseconds.fetch_add(pause, std::memory_order_relaxed);
+    }
 }
 
 #if FO_TRACE_CATEGORY_ENABLED(Script)
@@ -2999,7 +3045,7 @@ static auto NativeProbeCallbackTransport(void* backend_ptr, MonoObject* handler,
                 }
                 else {
                     time_meter run_time {};
-                    ReportManagedScriptOverrun(backend, engine, run_time.get_duration(), timespan::zero, get_entry);
+                    ReportManagedScriptOverrun(backend, engine, run_time.get_duration(), timespan::zero, timespan::zero, get_entry);
                 }
             }
         }
@@ -9298,6 +9344,8 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
                 }
 
                 stack_trace::set_script_provider("Managed", &CollectManagedScriptStackLayers);
+
+                InstallManagedGcPauseMeter();
 
 #if FO_TRACE_CATEGORY_ENABLED(Script)
                 // Before the game assemblies are loaded, because the filter decides a method's

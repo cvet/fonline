@@ -7,19 +7,14 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"3fd261400319abe44272aeba5b4f525a7bdebb0c7747ae09a3075678578ff071"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"706c41dfd619a312ef3120f718061a3b68a6a90e79e34138b918073e5f509cb1"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
 
 ## Назначение
 
-Используйте эту страницу, чтобы подобрать native-проверку для изменения движка
-или добавить Catch2-тест. Краткая точка входа находится в
-[Source/Tests/README.ru.md](../../../../Source/Tests/README.ru.md), а здесь
-поддерживается полная карта. Для детерминированных script/content/server/client
-процессов проекта продолжайте с
-[Gameplay и integration testing](../../how-to/testing/gameplay-and-integration.md).
+Выбирайте здесь native-проверки при изменениях движка или Catch2 suites. [Source/Tests/README.ru.md](../../../../Source/Tests/README.ru.md) — краткая точка входа; процессные тесты проекта описывает [Gameplay и integration testing](../../how-to/testing/gameplay-and-integration.md).
 
 ## Проверенные исходные пути
 
@@ -36,10 +31,7 @@ permalink: /Docs/ru/contributing/testing/
 
 ## Модель test runner
 
-`Source/Applications/TestingApp.cpp` является entry point тестового приложения.
-Он требует `FO_TESTING_APP`, вызывает `InitAppForTesting()`, выставляет
-`IsTestingInProgress` и передает выполнение в
-`Catch::Session().run(argc, argv)`.
+`Source/Applications/TestingApp.cpp` требует `FO_TESTING_APP`, вызывает `InitAppForTesting()`, устанавливает `IsTestingInProgress` и запускает `Catch::Session().run(argc, argv)`.
 
 Скрытую пробу `ApplicationConsoleInterrupt` запускает Windows-тест
 `BuildTools/tests/test_console_interrupt.py`. Задайте в `FONLINE_TEST_EXECUTABLE`
@@ -74,24 +66,20 @@ runtime-типы. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` требует
 `FO_ENABLE_3D` и работает с обоими скриптовыми бэкендами; проект только с 2D продолжает
 собирать и выполнять остальные client, atlas и hit-testing suites.
 
+Validation project также предоставляет явный target `RunFrameUniformProbe`
+в desktop-сборках с Baker, frontend и поддержкой unit tests. Он открывает скрытое
+окно Vulkan, запекает собственный shader и читает результат двух отрисовок за кадр
+на двух различных frame payload. Обе отрисовки должны видеть переданные значения
+времени и случайных чисел. Сборка запускается командой `cmake --build <validation-build> --config RelWithDebInfo --target RunFrameUniformProbe`.
+Эта аппаратная проверка отделена от headless Catch2 suite; она не выполняет
+игровой ввод и не подтверждает обычный GUI-маршрут или другой renderer.
+
 Заготовка входа client/server задаёт контролируемому персонажу `LookDistance`
 равным 20 до входа в мир. Проверки движения и синхронизации предметов на земле
 требуют такого радиуса, когда visibility hooks проекта проверяют расстояние:
 нулевое значение закономерно скрывает проверяемые предметы после движения.
 
-Отдельный `BuildTools/check_windows7_imports.py <binary> [...]` проверяет один
-или несколько PE-файлов, fail-closed обрабатывает поврежденный ввод и запрещает
-поддерживаемый список экспортов Windows 8+ из `kernel32`, `user32`, `dxgi`,
-`d3d11` (включая `CreateFile2` и `GetCurrentThreadStackLimits`), отсутствующие
-в Windows 7 библиотеки (`shcore.dll`, `combase.dll`, `d3d12.dll`, `dcomp.dll`,
-`d3dcompiler_47.dll`)
-и API-set contracts, кроме Universal CRT forwarders (`api-ms-win-crt-*`). Новый
-несовместимый экспорт добавляют в список одновременно с исправлением импорта.
-Статически связанные библиотеки, включая managed runtime, попадают в таблицу
-импортов итогового PE. Проектная CI-ветка Windows 7 должна проверять каждый
-связанный executable и DLL после линковки и до упаковки. Статическая проверка
-не доказывает работу на настоящей Windows 7 SP1; см.
-[Windows 7 compatibility lane](../../how-to/build/#контур-совместимости-с-windows-7).
+`BuildTools/check_windows7_imports.py <binary> [...]` fail-closed отклоняет нечитаемый/повреждённый PE-ввод. Запрещены известные Windows 8+ exports из `kernel32`, `user32`, `dxgi` и `d3d11` (включая `CreateFile2` и `GetCurrentThreadStackLimits`); отсутствующие в Windows 7 библиотеки (`shcore.dll`, `combase.dll`, `d3d12.dll`, `dcomp.dll`, `d3dcompiler_47.dll`); API-set contracts, кроме Universal CRT forwarders (`api-ms-win-crt-*`). Добавляйте новые exports вместе с исправлением imports. CI проверяет все связанные Win7 executable/DLL до packaging, включая static third-party/managed imports. Gate не доказывает Windows 7 SP1 runtime behavior; см. [compatibility lane](../../how-to/build/#контур-совместимости-с-windows-7).
 
 `Test_SpriteSheet.cpp` использует native resolver и stub frontend с любым
 scripting backend: первые/cache-hit копии, начальная геометрия, first/last
@@ -140,9 +128,9 @@ native completion, доказывая ожидание уже вошедшего
 Цель `RunResourceUsageIntegrationTests` запускает настоящий нативный Baker через
 `BuildTools/tests/check_resource_usage_pipeline.py`. При включённом `FO_UNIT_TESTS`,
 наличии цели Baker и нативной конфигурации она входит в зависимости `RunUnitTests`.
-Стандартный validation-project явно включает `FO_BUILD_BAKER`; регрессия CMake
-проверяет этот параметр, исполняя настоящий профиль с отключёнными побочными
-действиями стадий. Отдельные проекты-фикстуры CMake собирают `RunUnitTests`
+Профиль `unit-tests` явно включает `FO_UNIT_TESTS` и `FO_BUILD_BAKER`. Регрессии
+CMake передают настоящие аргументы профиля и используют setters из `Init.cmake`,
+проверяя явные переопределения и порядок пайплайна перед unit tests. Отдельные проекты-фикстуры CMake собирают `RunUnitTests`
 и проверяют, что команда пайплайна выполняется первой.
 
 Фикстура запекает настоящие метаданные, прототипы, FOFRM и лицо шрифта,
@@ -155,7 +143,8 @@ Packager должен перечитать manifest и обновить архи
 остаются в полной выпечке. Временные файлы принадлежат изолированной фикстуре
 и удаляются при выходе; вывод завершившегося с ошибкой Baker включается в диагностику.
 
-Прямому запуску нужны стандартная библиотека Python и существующий Baker:
+Прямому запуску нужны стандартная библиотека Python и соответствующий Baker.
+Для Baker с AngelScript добавьте `--angelscript`; CMake передаёт этот флаг сам:
 
 ```bash
 python3 BuildTools/tests/check_resource_usage_pipeline.py --baker /absolute/path/to/Project_Baker
@@ -249,7 +238,7 @@ entity cover под quiescence сервера. Это стоимость native 
 
 Джоба `buildtools-regressions` выполняет каждый файл `BuildTools/tests/test_*.py`, который не назван в группах выше: инструментарий managed, исходники runtime и платформ, упаковка и сборка, инструментарий документации. Ей нужны только `python3-pytest`, CMake, Ninja и SDK .NET; тест, для которого нет нужного инструмента, пропускает себя. Добавляйте новый файл теста в одну из её групп, чтобы workflow продолжал покрывать весь каталог.
 
-`Test_ClientEntityLifetime.cpp` проверяет повторную выгрузку карт с удерживаемыми handles, отложенных владельцев предметов, ошибку конструктора и очистку atlas с занятыми/пустыми pages. `Test_MapSprite.cpp` закрепляет отсоединение holders и повторное использование после `Clear()`; `Test_ResourceIndex.cpp` — передачу владения decoded vector. Предел памяти уничтоженных карт требует debug/profiling allocator statistics. Headless проверки владения не являются приёмкой памяти физического GPU, working-set trends или долгого сеанса с OOM на целевой платформе.
+`Test_ClientEntityLifetime.cpp` проверяет повторную выгрузку карт с удерживаемыми handles, отложенных владельцев предметов, ошибку конструктора и очистку atlas с занятыми/пустыми pages. `Test_MapSprite.cpp` закрепляет отсоединение holders и повторное использование после `Clear()`; `Test_ResourceIndex.cpp` — передачу владения decoded vector. Тесты Mapper edit/undo/redo удерживают выгруженные карты. Предел памяти уничтоженных карт требует debug/profiling allocator statistics. Headless проверки владения не являются приёмкой памяти физического GPU, working-set trends или долгого сеанса с OOM на целевой платформе.
 
 `MapViewItemHitTesting*` и `TransparentEgg*` проверяют native sprite picking и
 классификацию «яйца». `Test_MapViewHitTesting.cpp` содержит собственные прототипы,
@@ -301,11 +290,15 @@ diagnostic evidence, а cleanup ограничен artifacts с доказанн
 пользователя на одном хосте не делят пользовательские хранилища настроек
 инструментов, пишет его stdout и stderr в
 `<build-dir>/Testing/<ProjectDevName>_UnitTests-<config>.log` и считает запуск
-успешным, только если процесс завершился с кодом 0, а output содержит сводку
-Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Output уходит
-в log file, а не в консоль сборки, поэтому ожидаемые строки `error` из negative
-cases не превращаются в ошибки MSBuild. При ненулевом exit code скрипт выводит
-captured output перед остановкой, поэтому CI log называет failing test/assertion даже
+успешным, только если процесс завершился с кодом 0, а output содержит успешную
+сводку Catch2 (`All tests passed (...)` или строку итогов `test cases:`). Строка
+итогов с явными пропусками должна содержать хотя бы один прошедший тест и
+assertion, сумму тестов, равную прошедшим и пропущенным, и только прошедшие
+assertions; пропущенные тесты остаются непроверенными. Пустые, полностью
+пропущенные и несогласованные итоги отклоняются. Output уходит в log file, а не
+в консоль сборки, поэтому ожидаемые строки `error` из negative cases не
+превращаются в ошибки MSBuild. При ненулевом exit code скрипт выводит captured
+output перед остановкой, поэтому CI log называет failing test/assertion даже
 после удаления runner workspace и file log; при успехе он печатает строку сводки
 и путь к log. Положительная переменная окружения `FO_TEST_SHARD_COUNT` делит
 прогон на столько же шардов Catch2 (`--shard-count`/`--shard-index`) с одним общим
@@ -660,3 +653,9 @@ transport checks остаются assertions. На browser/device client зад�
 
 - [Profiling](../../how-to/quality/profiling.md) — Tracy build modes и captures.
 - [Нативная отладка, AngelScript и Managed C#](../../troubleshooting/debugging.md) для диагностики конкретного backend.
+
+`Test_WorkScheduler.cpp` проверяет выбор клиентских потоков, синхронные пакеты, передачу ошибок и порядок фаз спрайтов. `Test_SpriteDrawing.cpp` проверяет вершины, которые спрайты, области, mesh, глифы и отрисовка карты записывают в буфер; `Test_SpriteGeometry.cpp` — отдельный набор запечённой геометрии спрайтов. `Test_ModelAnimationPoseProcedural.cpp` проверяет битовую идентичность параллельных поз; `ModelPosePhasesMatchTheSinglePassPose` в `Test_ClientEngine.cpp` использует общие model fixtures и не требует конкретного backend. См. [многопоточность клиента](../../explanation/runtime/client-multithreading.md).
+
+`Test_ClientPoseBatchCost.cpp` добавляет отдельный эксперимент на запечённом rig; см. [контракт входов и доказательств](../../../../Source/Tests/README.ru.md#отдельное-измерение-стоимости-пакета-поз).
+
+Для потоков частиц обязателен явный [worker qualification gate](../../../../Source/Tests/README.ru.md#квалификация-worker-потоков-частиц).

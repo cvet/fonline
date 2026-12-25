@@ -12,6 +12,7 @@ class FileSystem;
 class IAppRender;
 class RenderDrawBuffer;
 class RenderTexture;
+class WorkScheduler;
 struct RenderSettings;
 
 using ParticleTextureLoader = copyable_function<pair<nptr<RenderTexture>, frect32>(string_view)>;
@@ -73,6 +74,14 @@ struct ParticleRuntimeServices
     ParticleSceneBackgroundProvider SceneBackgroundProvider {};
     ptr<RenderSettings> Settings;
     ParticleWireframeQuery DrawWireframe {};
+    nptr<WorkScheduler> Scheduler {};
+};
+
+struct CpuUpdateDiagnostics
+{
+    uint64_t OwnerKernelCalls {};
+    uint64_t WorkerKernelCalls {};
+    uint64_t UpdatedInstances {};
 };
 
 class ParticleRuntimeSystem
@@ -89,6 +98,15 @@ public:
     [[nodiscard]] virtual auto GetDrawInScene() const -> bool = 0;
     [[nodiscard]] virtual auto GetBakedBounds() const noexcept -> optional<ParticleBounds3D>;
     [[nodiscard]] virtual auto GetLiveBounds() const noexcept -> optional<ParticleBounds3D>;
+    [[nodiscard]] virtual auto GetCpuUpdateDiagnostics() const noexcept -> CpuUpdateDiagnostics;
+
+    // Only an isolated, audited backend opts into an outer owner-prepared CPU batch
+    [[nodiscard]] virtual auto CanUpdateCpu() const noexcept -> bool;
+    // How many particles the next isolated update works on, the measure of its cost
+    [[nodiscard]] virtual auto EstimateCpuUpdateParticles() const noexcept -> size_t;
+    virtual void UpdateCpu(float32_t delta_seconds, bool worker, CpuUpdateDiagnostics& result);
+    virtual void CommitCpuUpdate(const CpuUpdateDiagnostics& result) noexcept;
+    virtual void RetireCpuUpdate() noexcept;
 
     virtual void RebaseWorldParticles(vec3 delta) noexcept;
     virtual void SetExternalVelocity(vec3 velocity) = 0;
@@ -99,6 +117,9 @@ public:
     virtual void RefreshRenderTransform() = 0;
     virtual void Draw() = 0;
 };
+
+// How many of the systems of a CPU batch one chunk has to hold to be worth waking a worker
+auto ChooseParticleChunkSize(size_t system_count, size_t particle_count) -> size_t;
 
 class ParticleRuntimeBackend
 {
