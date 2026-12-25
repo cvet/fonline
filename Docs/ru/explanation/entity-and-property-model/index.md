@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"811fdbd48732f389dc5822763c676626c08a7c4816f2d430fad4fc3fc40d5c61"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"01c8331a9a6c58be0b5554fd2283f10fdbbd5373bcd8f2a4d4c6afae53cb23bb"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -140,9 +140,7 @@ NaN и infinity являются ошибкой, а не значениями д
 
 Повторная запись того же значения скриптом ничего не делает. `Properties::SetValue` выполняет validation/clamping, сравнивает сохранённые bytes и при равенстве возвращается до setters, post-setters, persistence и client sync. Оба scripting backend и `SetAsInt`/`SetAsAny` идут этим путём; повторное присваивание не может вызвать callback или resend. `SetValueFromData` безусловно применяет полученное по сети значение. У virtual property нет сохранённого значения для сравнения. Native typed writes для string/`any_t` и vectors также не сравнивают равенство; raw payload сравнивается побайтно, а native floating-point typed write использует `is_float_equal`.
 
-Post-setters выполняются от последней регистрации к первой. `Property::AddFirstPostSetter` ставит один callback впереди всех, когда бы они ни были зарегистрированы; вторая такая регистрация для того же свойства является ошибкой. Так сервер регистрирует сохранение индексов восстановления держателей, поэтому индекс попадает в очередь сохранения раньше, чем пользовательский callback сможет перенести дочерний объект.
-
-Смена persistence дерева сущностей может изменить индексы восстановления нескольких держателей. `Properties::SetIdListDeferred` записывает такой список и выполняет только его первый post-setter; `Properties::RunDeferredPostSetters` выполняет остальные. Менеджер сущностей вызывает второй метод после того, как всё дерево получило новую persistence, по одному разу для каждого изменённого списка. Поэтому callback видит завершённое изменение и может переместить или уничтожить любую из его сущностей. Исключение не отменяет изменение: callbacks остальных списков всё равно выполняются, а первая ошибка выбрасывается в конце. Уничтожаемая пользовательская сущность покидает список своего держателя таким же образом.
+Post-setters выполняются от последней регистрации к первой.
 
 `Properties::SetValueFromData` принимает флаг `report_callback_errors`. По умолчанию он `false`: исключение из setter-а или post-setter-а уходит вызывающему, а следующие callback-и не выполняются. С `true` об исключении сообщается, значение сохраняется, остальные callback-и выполняются. Клиент передаёт `true` для свойства, полученного от сервера: сообщение уже прочитано целиком, а значением владеет сервер. Поэтому сбойный обработчик скрипта теряет только собственную реакцию, а не соединение и не чужие обработчики. Данные, которые не подходят свойству, отклоняются исключением при любом значении флага, и клиент закрывает соединение.
 
@@ -164,6 +162,7 @@ Post-setters выполняются от последней регистраци
 - `ModifiableByClient` и `ModifiableByAnyClient` разрешают изменения, пришедшие от клиента.
 - `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable` и `Temporary` влияют на хранение, callback, persistence и скриптовые контракты.
 - `NoDataBase` оставляет `Persistent`-свойство вне базы данных сервера, пока текст и файлы карт его по-прежнему содержат; флаг тега `CritterPosition` у `Hex`, `HexOffset`, `Elevation` и `Dir` существа выбирает его по опции сборки `FO_PERSISTENT_CRITTER_POSITION`.
+- `NoPostSetter` запрещает post-set callback: `Property::AddPostSetter` бросает `Property does not accept post-setters`, поэтому скрипты любого backend не могут подписаться на такое свойство. Свои callback, например сохранение и синхронизацию, движок добавляет с аргументом `ignore_restriction`. Флаг стоит на списках ID, которые движок записывает посреди собственных изменений: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя.
 - `Min` и `Max` задают включительный clamp range числового scalar или plain numeric array.
 
 При изменении метаданных свойств одновременно обновляйте runtime- и script/nullability-документацию, если изменение затрагивает видимые скриптам сигнатуры. См. [Nullability.md](../../../Nullability.md).

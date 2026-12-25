@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"4210bb8cbd74f8bf5a0b55bf2770c089a5249a88e63a652a27f81b17b683ba45"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"b5fdf25c06dc4790e60268d2ff5b49a94798a9df088d03c0474f25cc87be8e2b"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -206,6 +206,8 @@ Time event остаётся зарегистрированным, пока вы�
 
 Свойства движка принимают только реакции после записи. Движок записывает их вместе с производным состоянием движка, например клетку существа вместе с полем карты, поэтому регистрация преобразующего setter для такого свойства бросает `Engine property accepts post-setters only`. Реакция, которой нужен переход, читает новое значение в post-set handler; свойства, объявленные проектом, сохраняют преобразующие setters.
 
+Списки ID, которые ведёт сам движок, не принимают скриптовых callback вовсе: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя. Движок записывает их посреди перемещения, смены персистентности или уничтожения, где callback мог бы переместить или уничтожить те же сущности. Подписка бросает `Property does not accept post-setters`. Реагируйте на событие самого изменения, например `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` или `Game.OnItemFinish`.
+
 Managed callbacks разрешают enum-идентификаторы компонентов в точные имена с точкой: `ItemProperty.Component_Value` выбирает `Component.Value`. Правило общее для getters, преобразующих setters и sync/async post-set callbacks. Подчёркивания плоских имён сохраняются.
 
 ### Callback свойств персистентности
@@ -221,14 +223,6 @@ Managed callbacks разрешают enum-идентификаторы комп�
 Явный запрос для сущности, которая уже уничтожается или выгружается, например из
 `Game.OnCritterFinish` или `Game.OnCritterUnload`, вызывает исключение до изменения
 `ExplicitlyPersistent`. Меняйте персистентность до уничтожения или выгрузки сущности.
-
-Проход меняет и списки дочерних объектов, по которым держатели их восстанавливают,
-например `Map.CritterIds`, `Critter.ItemIds` или список пользовательской записи
-держателя. Их callback выполняются после всего прохода, по одному разу на каждый
-изменённый список, поэтому видят завершённое изменение и могут переместить или
-уничтожить любую из его сущностей. Исключение в одном из них не отменяет изменение
-и не останавливает остальные: первое выбрасывается в конце, прочие попадают в лог.
-`Critter.ReleaseExplicitPersistence` соблюдает тот же порядок.
 
 Перемещение с сохранением живой сущности само по себе не является отказом. Операция
 может продолжиться для живой сущности под корректным текущим cover вызывающего;

@@ -300,18 +300,12 @@ void Property::AddSetter(PropertySetCallback setter) const
     _setters.emplace(_setters.begin(), std::move(setter));
 }
 
-void Property::AddPostSetter(PropertyPostSetCallback setter) const
+void Property::AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction) const
 {
-    // The newest registration runs earliest, but never ahead of the first post-setter
-    _postSetters.emplace(_postSetters.begin() + (_hasFirstPostSetter ? 1 : 0), std::move(setter));
-}
-
-void Property::AddFirstPostSetter(PropertyPostSetCallback setter) const
-{
-    FO_VERIFY_AND_THROW(!_hasFirstPostSetter, "First post-setter is already registered", GetName());
+    // The engine writes such a property in the middle of its own change, where an outside reaction could not run safely
+    FO_VERIFY_AND_THROW(!_isNoPostSetter || ignore_restriction, "Property does not accept post-setters", GetName());
 
     _postSetters.emplace(_postSetters.begin(), std::move(setter));
-    _hasFirstPostSetter = true;
 }
 
 Properties::Properties(ptr<const PropertyRegistrar> registrar, nptr<const Properties> base) noexcept :
@@ -1804,33 +1798,6 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
     }
 }
 
-void Properties::SetIdListDeferred(ptr<const Property> prop, const vector<ident_t>& ids)
-{
-    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
-    FO_VERIFY_AND_THROW(prop->IsCoreProperty() && prop->IsArray() && prop->GetBaseTypeName() == "ident", "Deferred post-setters require an engine list of identities", prop->GetName());
-
-    PropertyRawData prop_data {};
-
-    if (!ids.empty()) {
-        prop_data.Pass(ids.data(), ids.size() * sizeof(ident_t));
-    }
-
-    SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
-
-    if (prop->_hasFirstPostSetter) {
-        prop->_postSetters.front()(_entity, prop);
-    }
-}
-
-void Properties::RunDeferredPostSetters(ptr<const Property> prop)
-{
-    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
-
-    for (const auto& setter : prop->_postSetters | std::views::drop(prop->_hasFirstPostSetter ? 1 : 0)) {
-        setter(_entity, prop);
-    }
-}
-
 void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
     auto run_callback {[report_callback_errors](auto&& callback) {
@@ -2721,6 +2688,10 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         else if (tokens[i] == "NoDataBase") {
             FO_VERIFY_AND_THROW(!prop->_isNoDataBase, "Property declaration contains duplicate NoDataBase tag", _typeName, prop->GetName(), i);
             prop->_isNoDataBase = true;
+        }
+        else if (tokens[i] == "NoPostSetter") {
+            FO_VERIFY_AND_THROW(!prop->_isNoPostSetter, "Property declaration contains duplicate NoPostSetter tag", _typeName, prop->GetName(), i);
+            prop->_isNoPostSetter = true;
         }
         else if (tokens[i] == "Virtual") {
             FO_VERIFY_AND_THROW(!prop->_isVirtual, "Property declaration contains duplicate Virtual tag", _typeName, prop->GetName(), i);

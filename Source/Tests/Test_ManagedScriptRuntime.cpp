@@ -721,6 +721,16 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
     REQUIRE(register_valid(21, 6));
     exercise(21, 6, 700);
 
+    // Every form of a post-set callback is refused for a list that the engine owns
+    auto id_list {registrar->FindProperty("ItemIds")};
+    REQUIRE(id_list);
+
+    for (int32_t form : {1, 2, 3, 4}) {
+        INFO(strex("engine list form {}", form).str());
+        REQUIRE(register_callback.Call(0, form, id_list->GetRegIndex()));
+        CHECK(register_callback.GetResult().find("Property does not accept post-setters") != string::npos);
+    }
+
     // No registration or failed enum lookup may attach a callback to a neighbouring property
     for (size_t slot {0}; slot < property_names.size(); slot++) {
         INFO(property_names[slot]);

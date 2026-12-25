@@ -3061,89 +3061,32 @@ TEST_CASE("PropertiesTextRoundTrip")
     CHECK(restored.GetValue<vector<int32_t>>(values_prop) == vector<int32_t> {10, 20, 30});
 }
 
-TEST_CASE("PropertiesFirstPostSetterRunsBeforeOthers")
+TEST_CASE("PropertiesRefusePostSettersByFlag")
 {
     hash_storage hashes {};
     TestNameResolver resolver {};
-    PropertyRegistrar registrar {"FirstPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto prop {registrar.RegisterProperty({"Common", "int32[]", "Values", "Mutable", "Persistent", "PublicSync"})};
+    PropertyRegistrar registrar {"NoPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto list {registrar.RegisterProperty({"Server", "ident[]", "ChildIds", "Persistent", "NoPostSetter", "CoreProperty"})};
+    auto open_list {registrar.RegisterProperty({"Server", "ident[]", "OtherIds", "Persistent", "CoreProperty"})};
 
     Properties props {&registrar};
     props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
 
-    vector<int32_t> calls {};
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(1); });
-    prop->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(2); });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(3); });
-    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(4); });
+    int32_t engine_calls {0};
+    int32_t other_calls {0};
+    list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { engine_calls++; }, true);
+    CHECK_THROWS_WITH(list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; }), Catch::Matchers::ContainsSubstring("does not accept post-setters"));
+    open_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; });
 
-    // The marked callback leads every kind of write, and the others keep the newest registration first
-    props.SetValue(prop, vector<int32_t> {1});
-    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
+    props.SetValue(list, vector<ident_t> {ident_t {5}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 0);
 
-    vector<int32_t> values {2};
-    PropertyRawData raw_data {};
-    raw_data.Set(values.data(), values.size() * sizeof(int32_t));
+    props.SetValue(open_list, vector<ident_t> {ident_t {6}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 1);
 
-    calls.clear();
-    props.SetValue(prop, raw_data);
-    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
-
-    calls.clear();
-    props.SetValueFromData(prop, raw_data);
-    CHECK(calls == vector<int32_t> {2, 4, 3, 1});
-
-    CHECK_THROWS_WITH(prop->AddFirstPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("already registered"));
-}
-
-TEST_CASE("PropertiesDeferPostSettersOfAnIdList")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"IdListEntity", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto saved_list {registrar.RegisterProperty({"Server", "ident[]", "SavedIds", "Persistent", "CoreProperty"})};
-    auto temporary_list {registrar.RegisterProperty({"Server", "ident[]", "TemporaryIds", "CoreProperty"})};
-    auto project_list {registrar.RegisterProperty({"Server", "ident[]", "ProjectIds", "Mutable", "Persistent"})};
-    auto numbers {registrar.RegisterProperty({"Server", "int64[]", "Numbers", "CoreProperty"})};
-
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
-
-    vector<int32_t> calls {};
-    vector<ident_t> ids_of_first_call {};
-    saved_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(1); });
-    saved_list->AddFirstPostSetter([&](nptr<Entity>, ptr<const Property> prop) {
-        calls.emplace_back(2);
-        ids_of_first_call = props.GetValue<vector<ident_t>>(prop);
-    });
-    saved_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(3); });
-    temporary_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { calls.emplace_back(4); });
-
-    vector<ident_t> ids {ident_t {5}, ident_t {6}};
-    props.SetIdListDeferred(saved_list, ids);
-    CHECK(props.GetValue<vector<ident_t>>(saved_list) == ids);
-    CHECK(ids_of_first_call == ids);
-    CHECK(calls == vector<int32_t> {2});
-
-    props.RunDeferredPostSetters(saved_list);
-    CHECK(calls == vector<int32_t> {2, 3, 1});
-
-    calls.clear();
-    props.SetIdListDeferred(saved_list, {});
-    CHECK(props.GetValue<vector<ident_t>>(saved_list).empty());
-    CHECK(calls == vector<int32_t> {2});
-
-    // Without a first post-setter all of them wait
-    calls.clear();
-    props.SetIdListDeferred(temporary_list, ids);
-    CHECK(props.GetValue<vector<ident_t>>(temporary_list) == ids);
-    CHECK(calls.empty());
-
-    props.RunDeferredPostSetters(temporary_list);
-    CHECK(calls == vector<int32_t> {4});
-
-    CHECK_THROWS_WITH(props.SetIdListDeferred(project_list, ids), Catch::Matchers::ContainsSubstring("engine list of identities"));
-    CHECK_THROWS_WITH(props.SetIdListDeferred(numbers, ids), Catch::Matchers::ContainsSubstring("engine list of identities"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Server", "ident[]", "TwiceIds", "NoPostSetter", "NoPostSetter", "CoreProperty"}), Catch::Matchers::ContainsSubstring("duplicate NoPostSetter"));
 }
 
 TEST_CASE("PropertiesApplyFromTextErrorsAndSkips")

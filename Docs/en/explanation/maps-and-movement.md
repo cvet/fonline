@@ -437,7 +437,7 @@ Baked static items live in `StaticMap` (`Source/Server/StaticMap.h`), which `Map
 
 The mechanics:
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
+- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
 - `Map` derives three caches from it in `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: the removed-id set, a `vector` of the surviving static items, and a `StaticMap::Field` override for each hex a removed item covered. All three stay empty while the map keeps every baked item, so an untouched map reads the shared grid with no extra indirection.
 - `Map::RemoveStaticItem()` owns the append-only rule: it refuses a runtime static item, returns `false` for an id already in the list, and otherwise appends the id and rebuilds the caches itself.
 - `Map::GetStaticField()` returns the override when one exists, otherwise a non-empty field of the map's [runtime static items](#runtime-map-content), otherwise the shared cell. Every static query (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) and both blocking queries go through it, so a removed item is gone from movement, shooting, triggers, and lookup alike.
@@ -445,7 +445,7 @@ The mechanics:
 - `StaticMap::Field::ScrollBlocked` exists for this rebuild. The loader's scroll-block pass writes `MoveBlocked` with no owning item, so an override rebuilt purely from the surviving items would silently open the map border; the rebuild seeds `MoveBlocked` from `ScrollBlocked` first.
 - Baked static items carry the `ident_t` their map file authored, read with the map's content on first use (`MapManager::ReadStaticMap()`); runtime static items carry that id plus their load's `idOffset`. That id is what `GetStaticItem()` looks up and what the client's `ItemHexView` carries; the removal list records baked ids only.
 
-`EntityManager::CallInit(Map, bool)` builds the overlay once per map — that hook covers both a freshly created map and one restored from the database. At runtime the list changes only through `RemoveStaticItem()`, which rebuilds the overlay after appending the id. The engine refreshes the overlay and queues the value for a persistent map before other post-set callbacks run. If a later callback throws, the removal remains applied and is not rolled back.
+`EntityManager::CallInit(Map, bool)` builds the overlay once per map — that hook covers both a freshly created map and one restored from the database. At runtime the list changes only through `RemoveStaticItem()`, which rebuilds the overlay after appending the id.
 
 On the client there are exactly two paths, and the map view holds no state of its own for this. `ContinueStaticDataLoading()` skips an id in the removed list outright, so the item is never constructed, fielded, drawn, or indexed — the record is still walked past, because the baked entries are variable length and the reader has no index to seek with. `ClientEngine::OnSetMapRemovedStaticItems` calls `MapView::ApplyStaticItemRemovals()`, which destroys the now-removed views through the ordinary `DestroyItems()` path. There is no third path: nothing on the client ever rebuilds a static item on a loaded map.
 

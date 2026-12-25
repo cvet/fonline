@@ -125,17 +125,9 @@ public:
     void FlushExactEntityId();
 
 private:
-    // A holder list that a change of persistence has stored, while its callbacks wait for the end of the change
-    struct RestoreIndexChange
-    {
-        refcount_ptr<Entity> Holder;
-        ptr<const Property> Index;
-    };
-
-    void ChangePersistence(ptr<ServerEntity> entity, bool persistent);
-    void MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes);
-    void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes);
-    void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent, vector<RestoreIndexChange>& index_changes);
+    void MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
+    void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
+    void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent);
     auto GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>;
     void ForEachPersistentChildEntity(ptr<ServerEntity> entity, const function<void(ptr<ServerEntity> child)>& callback) const;
 

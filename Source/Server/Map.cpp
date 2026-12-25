@@ -1835,6 +1835,7 @@ auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
     vector<ident_t> removed_ids {GetRemovedStaticItemIds()};
     removed_ids.emplace_back(static_item_id);
     SetRemovedStaticItemIds(removed_ids);
+    RefreshRemovedStaticItems();
 
     return true;
 }

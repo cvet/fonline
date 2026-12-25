@@ -204,6 +204,8 @@ A value-transforming property setter runs before storage: it receives the propos
 
 Engine properties accept post-set reactions only. The engine stores them together with derived engine state, such as a critter's hex and its map field, so registering a transforming setter for one throws `Engine property accepts post-setters only`. A reaction that needs the transition reads the new value in a post-set handler; project-declared properties keep transforming setters.
 
+The ID lists that the engine maintains accept no script callbacks at all: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry. The engine writes them in the middle of a move, a persistence change or a destruction, where a callback could move or destroy the same entities. A subscription throws `Property does not accept post-setters`. React to an event of the change instead, such as `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` or `Game.OnItemFinish`.
+
 Managed callbacks resolve component enum identifiers to exact dotted metadata names: `ItemProperty.Component_Value` selects `Component.Value`. Getters, transforming setters and sync/async post-set callbacks share this rule. Flat names retain underscores unchanged.
 
 ### Persistence property callbacks
@@ -220,14 +222,6 @@ A request for an entity that is already being destroyed or unloaded, for example
 from `Game.OnCritterFinish` or `Game.OnCritterUnload`, is rejected before
 `ExplicitlyPersistent` changes. Change persistence before destroying or unloading
 the entity.
-
-The pass also changes the lists of children that holders restore, such as
-`Map.CritterIds`, `Critter.ItemIds` or the list of a custom holder entry. Their
-callbacks run after the whole pass, once per changed list, so they see the
-finished change and can move or destroy any of its entities. An exception in one
-of them does not undo the change or stop the others; the first one is raised at
-the end and the rest go to the log. `Critter.ReleaseExplicitPersistence` follows
-the same order.
 
 A surviving relocation is not itself a failure. The operation can continue on
 the live entity under the caller's valid current cover; it does not acquire an

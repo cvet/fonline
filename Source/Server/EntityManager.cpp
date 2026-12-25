@@ -1397,7 +1397,14 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
         ValidateEntityAccess(GetRestoreIndexHolder(entity));
     }
 
-    ChangePersistence(entity, persistent);
+    unordered_set<ptr<ServerEntity>> processed {};
+
+    if (persistent) {
+        MakePersistentRecursive(entity, processed);
+    }
+    else {
+        MakeNonPersistentRecursive(entity, processed);
+    }
 }
 
 void EntityManager::ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> map)
@@ -1473,53 +1480,12 @@ void EntityManager::ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> 
     validate_tree(cr);
 
     if (!inherited) {
-        ChangePersistence(cr, false);
+        unordered_set<ptr<ServerEntity>> processed {};
+        MakeNonPersistentRecursive(cr, processed);
     }
 }
 
-// Callbacks of the changed lists run after the whole tree: they see the finished change, may move or destroy any of
-// its entities, and their error can't leave the change half-done
-void EntityManager::ChangePersistence(ptr<ServerEntity> entity, bool persistent)
-{
-    FO_TRACE_ZONE(Entity);
-
-    unordered_set<ptr<ServerEntity>> processed {};
-    vector<RestoreIndexChange> index_changes {};
-
-    if (persistent) {
-        MakePersistentRecursive(entity, processed, index_changes);
-    }
-    else {
-        MakeNonPersistentRecursive(entity, processed, index_changes);
-    }
-
-    std::exception_ptr first_error {};
-
-    for (RestoreIndexChange& change : index_changes) {
-        if (change.Holder->IsDestroyed()) {
-            continue;
-        }
-
-        try {
-            ValidateEntityAccess(change.Holder);
-            change.Holder->GetPropertiesForEdit()->RunDeferredPostSetters(change.Index);
-        }
-        catch (const std::exception& ex) {
-            if (first_error) {
-                exceptions::report_and_continue(ex);
-            }
-            else {
-                first_error = std::current_exception();
-            }
-        }
-    }
-
-    if (first_error) {
-        std::rethrow_exception(first_error);
-    }
-}
-
-void EntityManager::MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes)
+void EntityManager::MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed)
 {
     if (processed.contains(entity)) {
         return;
@@ -1531,16 +1497,16 @@ void EntityManager::MakePersistentRecursive(ptr<ServerEntity> entity, unordered_
 
     // Children get their records before the holder that lists them, and a record exists before its listing,
     // so an interrupted promotion leaves unreferenced records rather than references to missing ones
-    ForEachPersistentChildEntity(entity, [this, &processed, &index_changes](ptr<ServerEntity> child) { MakePersistentRecursive(child, processed, index_changes); });
+    ForEachPersistentChildEntity(entity, [this, &processed](ptr<ServerEntity> child) { MakePersistentRecursive(child, processed); });
 
     if (!entity->IsPersistent()) {
         _engine->DbStorage.Insert(entity->GetTypeNamePlural(), entity->GetId(), StoreEntityDoc(entity));
         entity->SetPersistent(true);
-        UpdateHolderRestoreIndex(entity, true, index_changes);
+        UpdateHolderRestoreIndex(entity, true);
     }
 }
 
-void EntityManager::MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed, vector<RestoreIndexChange>& index_changes)
+void EntityManager::MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed)
 {
     if (processed.contains(entity)) {
         return;
@@ -1553,16 +1519,16 @@ void EntityManager::MakeNonPersistentRecursive(ptr<ServerEntity> entity, unorder
     // A listing is removed before its record and a holder before its children, so an interrupted demotion
     // leaves unreferenced records rather than references to missing ones
     if (entity->IsPersistent()) {
-        UpdateHolderRestoreIndex(entity, false, index_changes);
+        UpdateHolderRestoreIndex(entity, false);
         _engine->DbStorage.Delete(entity->GetTypeNamePlural(), entity->GetId());
         entity->SetPersistent(false);
     }
 
-    ForEachPersistentChildEntity(entity, [this, &processed, &index_changes](ptr<ServerEntity> child) { MakeNonPersistentRecursive(child, processed, index_changes); });
+    ForEachPersistentChildEntity(entity, [this, &processed](ptr<ServerEntity> child) { MakeNonPersistentRecursive(child, processed); });
 }
 
 // A restore index lists exactly the children that have their own records, so every change of membership is strict
-void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent, vector<RestoreIndexChange>& index_changes)
+void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1574,46 +1540,53 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
 
     ValidateEntityAccess(holder);
 
-    auto update_index {[&](ptr<const Property> index) {
-        auto holder_props {holder->GetPropertiesForEdit()};
-        auto ids {holder_props->GetValueFast<vector<ident_t>>(index)};
+    ident_t id {entity->GetId()};
 
+    auto update_ids {[id, persistent](vector<ident_t>& ids) {
         if (persistent) {
-            vec_add_unique_value(ids, entity->GetId());
+            vec_add_unique_value(ids, id);
         }
         else {
-            vec_remove_unique_value(ids, entity->GetId());
-        }
-
-        holder_props->SetIdListDeferred(index, ids);
-
-        if (std::ranges::none_of(index_changes, [&](const RestoreIndexChange& change) { return change.Holder == holder && change.Index == index; })) {
-            index_changes.emplace_back(RestoreIndexChange {.Holder = require_refcount_ptr(holder), .Index = index});
+            vec_remove_unique_value(ids, id);
         }
     }};
 
     if (auto custom_entity {entity.dyn_cast<CustomEntity>()}) {
-        update_index(_engine->GetEntityHolderIdsProp(holder, custom_entity->GetCustomHolderEntry()));
+        auto holder_prop {_engine->GetEntityHolderIdsProp(holder, custom_entity->GetCustomHolderEntry())};
+        auto holder_props {holder->GetPropertiesForEdit()};
+        auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
+        update_ids(inner_entity_ids);
+        holder_props->SetValue(holder_prop, inner_entity_ids);
     }
     else if (entity.dyn_cast<Item>()) {
         if (auto holder_map {holder.dyn_cast<Map>()}) {
-            update_index(holder_map->GetPropertyItemIds());
+            auto item_ids {holder_map->GetItemIds()};
+            update_ids(item_ids);
+            holder_map->SetItemIds(item_ids);
         }
         else if (auto holder_cr {holder.dyn_cast<Critter>()}) {
-            update_index(holder_cr->GetPropertyItemIds());
+            auto item_ids {holder_cr->GetItemIds()};
+            update_ids(item_ids);
+            holder_cr->SetItemIds(item_ids);
         }
         else if (auto container {holder.dyn_cast<Item>()}) {
-            update_index(container->GetPropertyInnerItemIds());
+            auto inner_item_ids {container->GetInnerItemIds()};
+            update_ids(inner_item_ids);
+            container->SetInnerItemIds(inner_item_ids);
         }
     }
     else if (entity.dyn_cast<Critter>()) {
         if (auto holder_map {holder.dyn_cast<Map>()}) {
-            update_index(holder_map->GetPropertyCritterIds());
+            auto cr_ids {holder_map->GetCritterIds()};
+            update_ids(cr_ids);
+            holder_map->SetCritterIds(cr_ids);
         }
     }
     else if (entity.dyn_cast<Map>()) {
         if (auto holder_loc {holder.dyn_cast<Location>()}) {
-            update_index(holder_loc->GetPropertyMapIds());
+            auto map_ids {holder_loc->GetMapIds()};
+            update_ids(map_ids);
+            holder_loc->SetMapIds(map_ids);
         }
     }
 }
@@ -2189,12 +2162,7 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
     entity->MarkAsDestroying();
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; entity->HasInnerEntities();) {
-        try {
-            DestroyInnerEntities(entity);
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
+        DestroyInnerEntities(entity);
 
         // Each pass must strictly reduce the entity's remaining inner entities; non-convergence is corruption
         size_t remaining_deps {entity->GetInnerEntitiesCount()};
@@ -2213,25 +2181,19 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
     holder->RemoveInnerEntity(entry, entity);
 
     bool persistent_entry {_engine->GetEntityType(holder->GetTypeName()).HolderEntries.at(entry).Persistent};
-    bool listed {!persistent_entry || entity->IsPersistent()};
-    auto holder_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
-    auto holder_props {holder->GetPropertiesForEdit()};
 
-    if (listed) {
+    if (!persistent_entry || entity->IsPersistent()) {
+        auto holder_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
+        auto holder_props {holder->GetPropertiesForEdit()};
         auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
         vec_remove_unique_value(inner_entity_ids, entity->GetId());
-        holder_props->SetIdListDeferred(holder_prop, inner_entity_ids);
+        holder_props->SetValue(holder_prop, inner_entity_ids);
     }
 
     _engine->TimeEventMngr.CancelAllForEntity(entity);
     entity->SetParent(nullptr);
     entity->MarkAsDestroyed();
     UnregisterCustomEntity(entity, true);
-
-    // Callbacks of the list come last, so their error can't leave the entity half-destroyed
-    if (listed) {
-        holder_props->RunDeferredPostSetters(holder_prop);
-    }
 }
 
 void EntityManager::ForEachCustomEntityView(ptr<CustomEntity> entity, const function<void(ptr<Player> player, bool owner)>& callback)

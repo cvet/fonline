@@ -599,33 +599,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                 continue;
             }
 
-            auto is_property {[&registrar, &prop](string_view type_name, uint16_t reg_index) -> bool { //
-                return registrar->GetTypeName().as_str() == type_name && prop->GetRegIndex() == reg_index;
-            }};
-            bool restore_index {is_property(Location::ENTITY_TYPE_NAME, Location::MapIds_RegIndex) || //
-                is_property(Map::ENTITY_TYPE_NAME, Map::CritterIds_RegIndex) || //
-                is_property(Map::ENTITY_TYPE_NAME, Map::ItemIds_RegIndex) || //
-                is_property(Critter::ENTITY_TYPE_NAME, Critter::ItemIds_RegIndex) || //
-                is_property(Item::ENTITY_TYPE_NAME, Item::InnerItemIds_RegIndex)};
-
-            if (!restore_index) {
-                for (const auto& [entry, holder_entry] : type_desc.HolderEntries) {
-                    if (holder_entry.Persistent && prop->GetName() == strex("{}Ids", entry.as_str()).str()) {
-                        restore_index = true;
-                        break;
-                    }
-                }
-            }
-
-            if (is_property(Map::ENTITY_TYPE_NAME, Map::RemovedStaticItemIds_RegIndex)) {
-                prop->AddFirstPostSetter(wrap_post_setter(&ServerEngine::OnSaveMapStaticRemovals));
-            }
-            else if (restore_index) {
-                prop->AddFirstPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
-            }
-            else {
-                prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue));
-            }
+            prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue), true);
         }
     }
 
@@ -647,7 +621,7 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                     continue;
                 }
 
-                prop->AddPostSetter(wrap_post_setter(callback));
+                prop->AddPostSetter(wrap_post_setter(callback), true);
             }
         }};
 
@@ -5253,15 +5227,6 @@ void ServerEngine::Process_Property(ptr<Player> player)
 
         entity->SetValueFromData(prop, prop_data);
     }
-}
-
-void ServerEngine::OnSaveMapStaticRemovals(ptr<Entity> entity, ptr<const Property> prop)
-{
-    auto map {entity.dyn_cast<Map>()};
-    FO_VERIFY_AND_THROW(map, "Missing map instance");
-
-    map->RefreshRemovedStaticItems();
-    OnSaveEntityValue(entity, prop);
 }
 
 void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> prop)

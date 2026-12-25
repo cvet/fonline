@@ -116,7 +116,7 @@ public:
     // Maps the legacy Item property name SubItemIds to InnerItemIds during Engine migration lookup
     ///@ MigrationRule Property Item Rename SubItemIds InnerItemIds
     // Persistent identifiers of the items directly contained by this item
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, InnerItemIds);
     // Sprite resource used to render the item on a map
     ///@ ExportProperty Common Mutable PublicSync Persistent Resource
@@ -284,7 +284,7 @@ public:
     ///@ ExportProperty Common Persistent CritterPosition
     FO_ENTITY_PROPERTY(mdir, Dir);
     // Persistent identifiers of the items directly held in the critter's inventory
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, ItemIds);
     // Sprite or 3D model resource used to present the critter
     ///@ ExportProperty Common Mutable PublicSync Persistent Resource
@@ -384,13 +384,13 @@ public:
     ///@ ExportProperty Server Persistent
     FO_ENTITY_PROPERTY(int32_t, LocMapIndex);
     // Persistent identifiers of the non-player critters owned by this map
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, CritterIds);
     // Persistent identifiers of the dynamic items placed directly on this map
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, ItemIds);
     // Identifiers of the baked static items this map instance has dropped; removal is one-way for the life of the instance
-    ///@ ExportProperty Common PublicSync Persistent
+    ///@ ExportProperty Common PublicSync Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, RemovedStaticItemIds);
     // Width and height of the map grid in hexes
     ///@ ExportProperty Common Persistent
@@ -448,7 +448,7 @@ public:
     ///@ ExportProperty Server Mutable Persistent ScriptFuncType = LocationInit
     FO_ENTITY_PROPERTY(hstring, InitScript);
     // Persistent identifiers of the maps owned by this location, in location-map order
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(vector<ident_t>, MapIds);
 };
 

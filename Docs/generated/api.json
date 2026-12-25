@@ -93918,6 +93918,7 @@
       "description": "Persistent identifiers of the items directly held in the critter's inventory",
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -95972,6 +95973,7 @@
       "description": "Persistent identifiers of the items directly contained by this item",
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -97326,6 +97328,7 @@
       "description": "Persistent identifiers of the maps owned by this location, in location-map order",
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -97364,6 +97367,7 @@
       "description": "Persistent identifiers of the non-player critters owned by this map",
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -97643,6 +97647,7 @@
       "description": "Persistent identifiers of the dynamic items placed directly on this map",
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -97914,6 +97919,7 @@
       "flags": [
         "PublicSync",
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "experimental",

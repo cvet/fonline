@@ -190,8 +190,7 @@ public:
 
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
-    void AddPostSetter(PropertyPostSetCallback setter) const;
-    void AddFirstPostSetter(PropertyPostSetCallback setter) const;
+    void AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction = false) const;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
@@ -203,7 +202,6 @@ private:
     mutable PropertyGetCallback _getter {};
     mutable vector<PropertySetCallback> _setters {};
     mutable vector<PropertyPostSetCallback> _postSetters {};
-    mutable bool _hasFirstPostSetter {};
     mutable string _migratorName {};
     mutable PropertyMigratorCallback _migrator {};
 
@@ -243,6 +241,7 @@ private:
     bool _isMutable {};
     bool _isPersistent {};
     bool _isNoDataBase {};
+    bool _isNoPostSetter {};
     bool _isSynced {};
     bool _isOwnerSync {};
     bool _isPublicSync {};
@@ -401,9 +400,6 @@ public:
     void SetValue(ptr<const Property> prop, const map<T, U>& new_value) = delete;
 
     void SetValue(ptr<const Property> prop, PropertyRawData& prop_data);
-    // Stores the list and runs only its first post-setter, so the caller can finish its own change before the others
-    void SetIdListDeferred(ptr<const Property> prop, const vector<ident_t>& ids);
-    void RunDeferredPostSetters(ptr<const Property> prop);
 
 private:
     auto ShouldUseOverlayEntryIndex(size_t entry_count) const noexcept -> bool;

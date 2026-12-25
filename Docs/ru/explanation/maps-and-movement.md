@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"84a53be2863ab9390b37c6ab59b514bcd1cfb25a8276df08a616b3592c2316d0"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"de39eb16524beff76db95a586684d5e5ac9c780ad4951c6809d5c70f7f0d0aae"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -409,7 +409,7 @@ cover сущностей или доступу к карте сверх нужн
 
 Механика:
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent`, без `Mutable`) — сохранённый список. Он и есть весь контракт: сохранение, синхронизация с клиентом и видимость из скриптов следуют из свойства.
+- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, без `Mutable`) — сохранённый список. Он и есть весь контракт: сохранение, синхронизация с клиентом и видимость из скриптов следуют из свойства.
 - `Map` выводит из него три кэша в `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: множество удалённых id, `vector` уцелевших статических предметов и override `StaticMap::Field` для каждого гекса, который покрывал удалённый предмет. Все три пусты, пока карта хранит все запечённые предметы, поэтому нетронутая карта читает общую сетку без лишней косвенности.
 - `Map::RemoveStaticItem()` владеет правилом append-only: отклоняет runtime static item, возвращает `false` для id, который уже есть в списке, а иначе добавляет id и сам пересобирает кэши.
 - `Map::GetStaticField()` возвращает override, когда он есть, иначе непустое поле [runtime static items](#содержимое-карт-во-время-работы) карты, иначе общую ячейку. Через него проходят все статические запросы (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) и оба запроса блокировки, поэтому удалённый предмет исчезает из движения, стрельбы, триггеров и поиска одинаково.
@@ -417,7 +417,7 @@ cover сущностей или доступу к карте сверх нужн
 - `StaticMap::Field::ScrollBlocked` существует ради этой пересборки. Проход загрузчика по scroll-блокировке пишет `MoveBlocked` без владеющего предмета, поэтому override, собранный только из уцелевших предметов, молча открыл бы границу карты; пересборка сначала засевает `MoveBlocked` из `ScrollBlocked`.
 - Запечённые статические предметы несут `ident_t`, записанный их файлом карты и прочитанный вместе с содержимым карты при первом использовании (`MapManager::ReadStaticMap()`); runtime static items несут этот id плюс `idOffset` своей загрузки. Именно этот id ищет `GetStaticItem()` и несёт клиентский `ItemHexView`; список удалений записывает только запечённые id.
 
-`EntityManager::CallInit(Map, bool)` строит overlay один раз на карту — этот хук покрывает и только что созданную карту, и восстановленную из базы. Во время работы список меняется только через `RemoveStaticItem()`, который пересобирает overlay после добавления id. Движок обновляет overlay и ставит сохранение значения постоянной карты в очередь до остальных post-set callbacks. Если последующий callback завершается исключением, удаление остаётся применённым и не откатывается.
+`EntityManager::CallInit(Map, bool)` строит overlay один раз на карту — этот хук покрывает и только что созданную карту, и восстановленную из базы. Во время работы список меняется только через `RemoveStaticItem()`, который пересобирает overlay после добавления id.
 
 На клиенте есть ровно два пути, и map view не хранит для этого собственного состояния. `ContinueStaticDataLoading()` сразу пропускает id из списка удалённых, поэтому предмет не создаётся, не попадает в поле, не рисуется и не индексируется — запись всё равно прочитывается насквозь, потому что запечённые записи переменной длины и у читателя нет индекса для перемотки. `ClientEngine::OnSetMapRemovedStaticItems` вызывает `MapView::ApplyStaticItemRemovals()`, который уничтожает ставшие лишними view обычным путём `DestroyItems()`. Третьего пути нет: ничто на клиенте не восстанавливает статический предмет на загруженной карте.
 

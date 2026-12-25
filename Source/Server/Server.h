@@ -433,7 +433,6 @@ private:
     void Process_Property(ptr<Player> player);
     void Process_RemoteCall(ptr<Player> player);
 
-    void OnSaveMapStaticRemovals(ptr<Entity> entity, ptr<const Property> prop);
     void OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop);
 

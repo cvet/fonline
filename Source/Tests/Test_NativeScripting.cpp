@@ -1346,6 +1346,8 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
     REQUIRE(score);
     REQUIRE(doubled);
     REQUIRE(engine_prop != manifest.Properties.end());
+    nptr<const NativeScriptManifestProperty> id_list {NativeScriptingTests::FindManifestProperty(manifest, "Game", "MementoIds")};
+    REQUIRE(id_list);
 
     NativeScriptHost host {&engine, &settings, manifest};
     ptr<const FONativeScriptHostApi> api {host.GetApi()};
@@ -1381,6 +1383,7 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
                                                      refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
                                                      refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
                                                      refuse([&] { NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, engine_prop->Id, [](const NativeApi::Entity& game, int32_t& value) { ignore_unused(game, value); }); });
+                                                     refuse([&] { NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, id_list->Id, [](const NativeApi::Entity& game) { ignore_unused(game); }); });
                                                  }};
     host.SetLibraryInitializing(false);
 
@@ -1409,10 +1412,11 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
 
     SECTION("A getter needs a free virtual property, an engine property takes no setter and callbacks join only at init")
     {
-        REQUIRE(refusals.size() == 3);
+        REQUIRE(refusals.size() == 4);
         CHECK(refusals[0].find("requires a virtual property") != string::npos);
         CHECK(refusals[1].find("already has a getter") != string::npos);
         CHECK(refusals[2].find("accepts post-setters only") != string::npos);
+        CHECK(refusals[3].find("does not accept post-setters") != string::npos);
         CHECK_THROWS_WITH(NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(library.GetState().get(), score->Id, [](const NativeApi::Entity& owner) { ignore_unused(owner); }), Catch::Matchers::ContainsSubstring("only while the library initializes"));
     }
 }

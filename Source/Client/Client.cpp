@@ -205,7 +205,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
                     continue;
                 }
 
-                prop->AddPostSetter(wrap_post_setter(callback));
+                prop->AddPostSetter(wrap_post_setter(callback), true);
             }
         }};
 
@@ -231,7 +231,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
             auto prop {registrar->GetPropertyByIndex(prop_index)};
             FO_VERIFY_AND_THROW(prop, "Missing property by index");
-            prop->AddPostSetter(std::move(callback));
+            prop->AddPostSetter(std::move(callback), true);
         }};
 
         set_callback(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), MapView::RemovedStaticItemIds_RegIndex, wrap_post_setter(&ClientEngine::OnSetMapRemovedStaticItems));
