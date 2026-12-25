@@ -64,6 +64,14 @@ struct ServerSnapshotEligibilityIssue
     size_t Count {};
 };
 
+// Who is told where a stopped critter stands
+enum class MovingStopNotice : uint8_t
+{
+    Everyone,
+    Observers, // Its own player already stands there
+    None, // Everyone reaches the end of the plan without help
+};
+
 // Exhaustive public lifecycle state for an authoritative server session
 enum class ServerSessionState : uint8_t
 {
@@ -217,7 +225,7 @@ public:
 
     void StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContext> moving, nptr<const Player> initiator, uint32_t plan_seq = 0, float32_t plan_distance_shift = 0.0f);
     void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
-    void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, function<void()> customSend = nullptr);
+    void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, MovingStopNotice notice = MovingStopNotice::Everyone);
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
     // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
     // formats nothing on the movement hot path

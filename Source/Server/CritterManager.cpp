@@ -281,7 +281,7 @@ void CritterManager::DestroyInventory(ptr<Critter> cr)
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->HasItems();) {
         ptr<Item> item {cr->GetInvItems().front()};
         ValidateEntityAccess(item);
-        _engine->ItemMngr.DestroyItem(item);
+        _engine->ItemMngr.DestroyHeldItem(item);
 
         size_t remaining_deps {cr->GetInvItems().size()};
         FO_STRONG_ASSERT(remaining_deps < prev_deps, "Critter inventory destruction made no progress", cr->GetId(), remaining_deps, prev_deps);

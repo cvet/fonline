@@ -3206,11 +3206,12 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
     bool is_error {false};
     ident_t stored_map_id {};
     auto cr {EntityMngr.LoadCritter(cr_id, for_player, map ? &stored_map_id : nullptr, is_error)};
-    bool invalid_map {!is_error && cr && map && (stored_map_id != target_map_id || !map->GetSize().is_valid_pos(cr->GetHex()))};
+    bool map_destroyed {map && map->IsDestroyed()};
+    bool invalid_map {!is_error && !map_destroyed && cr && map && (stored_map_id != target_map_id || !map->GetSize().is_valid_pos(cr->GetHex()))};
 
-    if (is_error || invalid_map) {
+    if (is_error || map_destroyed || invalid_map) {
         mpos loaded_hex {cr ? cr->GetHex() : mpos {}};
-        string_view failure_reason {is_error ? "Critter loading or preload failed" : stored_map_id != target_map_id ? "Stored map differs from target" : "Loaded position is outside target map bounds"};
+        string_view failure_reason {is_error ? "Critter loading or preload failed" : map_destroyed ? "Preload destroyed the target map" : stored_map_id != target_map_id ? "Stored map differs from target" : "Loaded position is outside target map bounds"};
 
         if (cr) {
             cr->MarkAsDestroying();
@@ -3449,7 +3450,7 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
     bool critter_controls_player {controlling_player == selected_player};
     bool critter_still_attached {player_controls_critter && critter_controls_player};
 
-    if (cr->IsDestroyed() || !critter_still_attached) {
+    if (player->IsDestroyed() || cr->IsDestroyed() || !critter_still_attached) {
         return;
     }
 
@@ -3458,6 +3459,10 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
         ValidateEntityAccess(cr);
         ValidateEntityAccess(prev_cr);
         OnPlayerCritterSwitched.Fire(player, cr, prev_cr);
+
+        if (player->IsDestroyed()) {
+            return;
+        }
 
         ValidateEntityAccess(player);
         ValidateEntityAccess(cr);
@@ -3861,6 +3866,11 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
             safe_call([&] { DbStorage.Delete(PlayersCollectionName, player->GetId()); });
         }
 
+        // A nested login that destroyed the player has already disconnected and unregistered it
+        if (player->IsDestroyed()) {
+            return;
+        }
+
         safe_call([&] { player->SetLoggedIn(false); });
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
 
@@ -3887,6 +3897,7 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
     ValidateEntityAccess(player);
 
     EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
+    FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player was destroyed during its login");
 
     if (login_result == Entity::EventResult::StopChain) {
         auto connection {player->GetConnection()};
@@ -3933,7 +3944,12 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
     bool destroy_not_logged_in_after_login {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
-        if (reconnect_swapped && player) {
+        // A nested login that destroyed the unlogged player has already disconnected and unregistered it
+        if (not_logged_in_player->IsDestroyed()) {
+            return;
+        }
+
+        if (reconnect_swapped && player && !player->IsDestroyed()) {
             safe_call([&] { player->SwapConnection(not_logged_in_player); });
         }
 
@@ -3988,7 +4004,9 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
 
         ValidateEntityAccess(player);
 
+        // The stored record restores into the same player object
         EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed during its login");
 
         if (login_result == Entity::EventResult::StopChain) {
             auto connection {player->GetConnection()};
@@ -4023,6 +4041,7 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         ValidateEntityAccess(not_logged_in_player);
 
         EventResult login_result {OnPlayerLogin.Fire(player, not_logged_in_player)};
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed during its reconnect");
 
         if (login_result == Entity::EventResult::StopChain) {
             auto connection {player->GetConnection()};
@@ -4039,6 +4058,7 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
 
         if (cr) {
             SendCritterInitialInfo(cr, nullptr);
+            FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed while its critter was being sent");
         }
 
         destroy_not_logged_in_after_login = true;
@@ -4076,6 +4096,11 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
     bool registered_player {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
+        // A nested login that destroyed the player has already disconnected and unregistered it
+        if (player->IsDestroyed()) {
+            return;
+        }
+
         safe_call([&] { player->SetLoggedIn(false); });
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
 
@@ -4095,6 +4120,7 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
     ValidateEntityAccess(player);
 
     EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
+    FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player was destroyed during its login");
 
     if (login_result == Entity::EventResult::StopChain) {
         auto connection {player->GetConnection()};
@@ -4421,6 +4447,10 @@ void ServerEngine::Process_Move(ptr<Player> player)
     nptr<const Player> initiator {player};
     StartCritterMoving(cr, std::move(server_moving), initiator, plan_seq, plan_distance_shift);
 
+    if (cr->IsDestroyed()) {
+        return;
+    }
+
     if (path_truncated) {
         player->Send_Moving(cr);
     }
@@ -4675,8 +4705,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
         return;
     }
 
-    nptr<const Player> ignore_player {player};
-    StopCritterMoving(cr, MovingState::Stopped, [ignore_player, cr]() mutable { cr->SendAndBroadcast(ignore_player, [cr](ptr<Player> p) { p->Send_Moving(cr); }); });
+    StopCritterMoving(cr, MovingState::Stopped, MovingStopNotice::Observers);
 }
 
 void ServerEngine::Process_MoveFinished(ptr<Player> player)
@@ -4824,7 +4853,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
     // Observers walk the same plan and reach its end by themselves, so a position broadcast is owed only when
     // the reconciled hex is not the one the plan ends on
     if (cr->GetHex() == reconciled_moving->GetEndHex()) {
-        StopCritterMoving(cr, MovingState::Success, [] { });
+        StopCritterMoving(cr, MovingState::Success, MovingStopNotice::None);
     }
     else {
         StopCritterMoving(cr, MovingState::Success);
@@ -5376,7 +5405,7 @@ void ServerEngine::OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop)
                 auto map {require_refcount_ptr(item->GetParent<Map>())};
 
                 if (item->CanSendItem(true)) {
-                    map->SendProperty(NetProperty::MapItem, prop, item);
+                    map->SendItemProperty(prop, item);
                 }
             }
         } break;
@@ -5697,7 +5726,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
             }
             else {
                 // Normal completion, skip sending of final position update
-                StopCritterMoving(cr, MovingState::Success, [] { });
+                StopCritterMoving(cr, MovingState::Success, MovingStopNotice::None);
             }
 
             return;
@@ -5776,7 +5805,7 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
                     if (!MoveCritterToStopHex(cr, map, path_hexes[i], validate_authority)) {
                         return false;
                     }
-                    if (cr->IsDestroyed() || map->IsDestroyed()) {
+                    if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
                         return false;
                     }
                 }
@@ -5786,7 +5815,7 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
                     if (!MoveCritterToStopHex(cr, map, path_hexes[i - 1], validate_authority)) {
                         return false;
                     }
-                    if (cr->IsDestroyed() || map->IsDestroyed()) {
+                    if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
                         return false;
                     }
                 }
@@ -5810,6 +5839,9 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
 
     EventResult dir_result {OnPlayerDirCritter.Fire(player, cr, checked_dir)};
 
+    if (player->IsDestroyed()) {
+        return false;
+    }
     if (player->GetConnection()->IsHardDisconnected() || player->GetConnection()->IsGracefulDisconnected()) {
         return false;
     }
@@ -5817,6 +5849,10 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
     nptr<Critter> expected_cr {cr};
 
     if (cr->IsDestroyed() || map->IsDestroyed() || cr->GetMovingRevision() != expected_moving_revision || !validate_authority()) {
+        return false;
+    }
+    // The authority event runs scripts too
+    if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
         return false;
     }
     if (cr->GetMapId() != map->GetId()) {
@@ -6133,7 +6169,7 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vec
     StartCritterMoving(cr, safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, steps, control_steps, GameTime.GetFrameTime(), offset_time, start_hex, cr->GetHexOffset(), end_hex_offset), initiator);
 }
 
-void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, function<void()> customSend)
+void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, MovingStopNotice notice)
 {
     FO_TRACE_ZONE(Map);
 
@@ -6150,7 +6186,7 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, functi
 
         ipos16 hex_offset {cr->GetHexOffset()};
 
-        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} off={},{} broadcast={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, hex_offset.x, hex_offset.y, customSend ? "custom" : "all").strv());
+        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} off={},{} broadcast={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, hex_offset.x, hex_offset.y, notice == MovingStopNotice::Everyone ? "all" : "custom").strv());
     }
 
     cr->StopMoving(reason);
@@ -6165,11 +6201,11 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, functi
         }
     }
 
-    if (customSend) {
-        customSend();
-    }
-    else {
+    if (notice == MovingStopNotice::Everyone) {
         cr->SendAndBroadcast_Moving();
+    }
+    else if (notice == MovingStopNotice::Observers) {
+        cr->SendAndBroadcast(cr->GetPlayer(), [cr](ptr<Player> p) { p->Send_Moving(cr); });
     }
 
     ValidateEntityAccess(cr);

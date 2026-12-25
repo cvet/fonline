@@ -452,6 +452,7 @@ auto EntityManager::LoadLocation(ident_t loc_id, bool& is_error) noexcept -> ref
 
         for (const auto& map_id : map_ids) {
             auto map {LoadMap(map_id, is_error)};
+            FO_VERIFY_AND_THROW(!loc->IsDestroyed(), "Pre-load handler destroyed the location being restored");
 
             if (map) {
                 FO_VERIFY_AND_THROW(map->GetLocId() == loc->GetId(), "Loaded map belongs to a different location");
@@ -483,6 +484,10 @@ auto EntityManager::LoadLocation(ident_t loc_id, bool& is_error) noexcept -> ref
         logging::write(logging::type::warning, "Failed during restore location content {} {}", loc_pid, loc_id);
         exceptions::report_and_continue(ex);
         is_error = true;
+    }
+
+    if (loc->IsDestroyed()) {
+        return nullptr;
     }
 
     return loc;
@@ -533,6 +538,7 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
 
         for (const auto& cr_id : cr_ids) {
             auto cr {LoadCritter(cr_id, false, nullptr, is_error)};
+            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Pre-load handler destroyed the map being restored");
 
             if (cr) {
                 cr->SetMapId(map->GetId());
@@ -587,6 +593,10 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
         logging::write(logging::type::warning, "Failed during restore map content {} {}", map_pid, map_id);
         exceptions::report_and_continue(ex);
         is_error = true;
+    }
+
+    if (map->IsDestroyed()) {
+        return nullptr;
     }
 
     return map;

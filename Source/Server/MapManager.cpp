@@ -669,7 +669,12 @@ void MapManager::DestroyMapContent(ptr<Map> map)
     ValidateEntityAccess(map);
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; map->HasCritters() || map->HasItems();) {
+        // Finish and leave events may destroy the next critter or item of the snapshot, or the map itself
         for (ptr<Critter> cr : copy_hold_ref(map->GetCritters())) {
+            if (cr->IsDestroyed()) {
+                continue;
+            }
+
             ValidateEntityAccess(cr);
 
             if (cr->GetControlledByPlayer()) {
@@ -681,11 +686,23 @@ void MapManager::DestroyMapContent(ptr<Map> map)
             else {
                 _engine->CrMngr.DestroyCritter(cr);
             }
+
+            if (map->IsDestroyed()) {
+                return;
+            }
         }
 
         for (ptr<Item> item : copy_hold_ref(map->GetItems())) {
+            if (item->IsDestroyed()) {
+                continue;
+            }
+
             ValidateEntityAccess(item);
-            _engine->ItemMngr.DestroyItem(item);
+            _engine->ItemMngr.DestroyHeldItem(item);
+
+            if (map->IsDestroyed()) {
+                return;
+            }
         }
 
         // Each pass must strictly reduce the map's remaining content; non-convergence is corruption
@@ -724,10 +741,16 @@ auto MapManager::CreateLocation(hstring proto_id, const_span<hstring> map_pids, 
             _engine->EntityMngr.RegisterMap(map);
             loc->AddMap(map);
             GenerateMapContent(map);
+
+            if (loc->IsDestroyed()) {
+                throw GenericException("Location destroyed during init");
+            }
         }
 
         for (ptr<Map> map : copy_hold_ref(loc->GetMaps())) {
-            _engine->EntityMngr.CallInit(map, true);
+            if (!map->IsDestroyed()) {
+                _engine->EntityMngr.CallInit(map, true);
+            }
         }
 
         if (!loc->IsDestroyed()) {
@@ -768,7 +791,7 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
         _engine->EntityMngr.CallInit(map, true);
     }
 
-    if (!map->IsDestroyed()) {
+    if (!map->IsDestroyed() && !loc->IsDestroyed()) {
         ValidateEntityAccess(loc);
         ValidateEntityAccess(map);
         loc->OnMapAdded.Fire(map);
@@ -871,6 +894,7 @@ void MapManager::DestroyLocation(ptr<Location> loc)
 
     for (ptr<Map> map : loc->GetMaps()) {
         EnsureEntitySynced(map);
+        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         DestroyMapInternal(map);
     }
 
@@ -1287,10 +1311,14 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             }
         }
 
+        if (cr->IsDestroying() || cr->IsDestroyed()) {
+            return;
+        }
+
         // An interrupted transfer leaves the master where it was, and its viewers still count the riders
         bool master_stayed {cr->GetMapId() == prev_map_id && (prev_map_id || cr->GetRawOffMapGroup())};
 
-        if (master_stayed && !cr->IsDestroying() && !cr->IsDestroyed()) {
+        if (master_stayed) {
             cr->SendAndBroadcast_Attachments();
         }
     }};
@@ -1478,6 +1506,11 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     // Transfer attached critters
     if (attached_critters.size() != 0) {
         for (ptr<Critter> attached_cr : attached_critters) {
+            // Without the target map the riders left in the list stay where they are
+            if (map && map->IsDestroyed()) {
+                break;
+            }
+
             if (!cr->IsDestroyed() && !attached_cr->IsDestroyed() && !attached_cr->GetIsAttached() && attached_cr->GetMapId() == prev_map_id) {
                 Transfer(attached_cr, map, cr->GetHex(), dir, std::nullopt, cr->GetId());
             }

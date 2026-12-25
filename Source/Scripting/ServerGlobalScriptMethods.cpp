@@ -609,6 +609,11 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
             continue;
         }
 
+        // The items left in the list stay with their holders
+        if (toCr->IsDestroying()) {
+            break;
+        }
+
         server->ItemMngr.MoveItem(item, toCr);
     }
 }
@@ -640,6 +645,11 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
             continue;
         }
 
+        // The items left in the list stay with their holders
+        if (toMap->IsDestroying()) {
+            break;
+        }
+
         server->ItemMngr.MoveItem(item, toMap, toHex, item->GetDir());
     }
 }
@@ -665,6 +675,11 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
 
         if (item->IsDestroyed()) {
             continue;
+        }
+
+        // The items left in the list stay with their holders
+        if (toCont->IsDestroying()) {
+            break;
         }
 
         server->ItemMngr.MoveItem(item, toCont, stackId);

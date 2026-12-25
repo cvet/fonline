@@ -128,6 +128,12 @@ auto ItemManager::CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid,
     auto item_holder {item.hold_ref()};
     ignore_unused(item_holder);
 
+    // Creation events may destroy the map, and the new item would then stay without a holder
+    if (map->IsDestroying()) {
+        DestroyItem(item);
+        throw ItemManagerException("Map was destroyed while its item was being created", pid);
+    }
+
     map->AddItem(item, hex, dir, nullptr);
 
     if (item->IsDestroyed() || map->IsDestroyed()) {
@@ -178,7 +184,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
                 // Inner item is covered through the captured container's chain; the recursive
                 // DestroyItem takes the inner item's own lock itself as its teardown capture
                 ValidateEntityAccess(inner);
-                DestroyItem(inner);
+                DestroyHeldItem(inner);
             }
 
             if (item->HasInnerEntities()) {
@@ -200,6 +206,18 @@ void ItemManager::DestroyItem(ptr<Item> item)
     item->SetParent(nullptr);
     item->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterItem(item, true);
+}
+
+void ItemManager::DestroyHeldItem(ptr<Item> item)
+{
+    FO_TRACE_ZONE(Entity);
+
+    if (!item->IsDestroying()) {
+        DestroyItem(item);
+    }
+    else if (item->GetOwnership() != ItemOwnership::Nowhere) {
+        RemoveItemHolder(item, GetItemHolder(item));
+    }
 }
 
 auto ItemManager::CloneItem(ptr<Item> source) -> ptr<Item>

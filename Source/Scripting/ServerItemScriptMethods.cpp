@@ -39,6 +39,17 @@ FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
     self->SetInitScript(initFunc);
 }
 
+// Creation events may destroy the container, and the new item would then stay without a holder
+static auto AddCreatedItemToContainer(ptr<Item> cont, ptr<Item> item, const any_t& stack_id) -> ptr<Item>
+{
+    if (cont->IsDestroying()) {
+        cont->GetEngine()->ItemMngr.DestroyItem(item);
+        throw ScriptException("Container was destroyed while its item was being created", cont->GetId());
+    }
+
+    return cont->AddItemToContainer(item, stack_id);
+}
+
 // Create an item from a prototype id and add it to a container
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId = any_t {})
@@ -50,8 +61,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hs
         throw ScriptException("Invalid proto", pid);
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(pid, nullptr)};
-    return self->AddItemToContainer(item, stackId);
+    return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(pid, nullptr), stackId);
 }
 
 // Create an item from a prototype descriptor and add it to a container
@@ -62,8 +72,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, pt
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr)};
-    return self->AddItemToContainer(item, stackId);
+    return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr), stackId);
 }
 
 // Return inner items of this container, optionally limited to a stack id
@@ -128,8 +137,13 @@ FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
         auto map {self->GetParent<Map>()};
         FO_VERIFY_AND_THROW(map, "Map ownership without a map instance");
         ValidateEntityAccess(map);
+
+        mpos hex {self->GetHex()};
         map->ChangeViewItem(self);
-        map->RecacheHexFlags(self->GetHex());
+
+        if (!map->IsDestroyed()) {
+            map->RecacheHexFlags(hex);
+        }
     }
 }
 

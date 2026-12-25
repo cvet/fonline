@@ -756,4 +756,5 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_NativeScripting.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp")
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerReentrantDestruction.cpp")

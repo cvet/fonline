@@ -35,6 +35,8 @@ public:
     auto CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>;
     auto CloneItem(ptr<Item> source) -> ptr<Item>;
     void DestroyItem(ptr<Item> item);
+    // For a holder that goes away: an item already being destroyed further up the stack only leaves the holder
+    void DestroyHeldItem(ptr<Item> item);
     auto MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>;
     auto MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>;
     auto MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack_id) -> nptr<Item>;

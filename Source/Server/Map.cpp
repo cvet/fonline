@@ -1120,65 +1120,64 @@ void Map::SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEnt
 
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
-    if (type == NetProperty::Map || type == NetProperty::Location) {
-        if (type == NetProperty::Map) {
-            auto map {entity.dyn_cast<Map>()};
-            FO_VERIFY_AND_THROW(map == this, "Map callback was invoked for a different map instance");
-        }
-        else {
-            auto loc {entity.dyn_cast<Location>()};
-            FO_VERIFY_AND_THROW(loc, "Missing location instance");
-            FO_VERIFY_AND_THROW(GetLocation() == loc, "Location callback was invoked for a map outside the location");
-        }
-
-        // Pure fan-out to every map critter's player plus the spectators (both resolved lock-free, pinned).
-        // Send_Property validates the subject (this map) and reads its data live; the map is in sync here
-        for (auto cr : _critters) {
-            if (auto player {cr->GetPlayerForSend()}) {
-                player->Send_Property(type, prop, entity);
-            }
-        }
-
-        for (auto player : GetSpectatorPlayersForSend()) {
-            player->Send_Property(type, prop, entity);
-        }
-    }
-    else if (type == NetProperty::MapItem) {
-        auto item {entity.dyn_cast<Item>()};
-        FO_VERIFY_AND_THROW(item, "Missing item instance");
-
-        FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
-        FO_VERIFY_AND_THROW(item->GetMapId() == GetId(), "Item belongs to a different map");
-        FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance");
-        auto map_holder {refcount_ptr<Map>::from_addref(this)};
-        auto item_holder {item.hold_ref()};
-        ignore_unused(map_holder);
-        ignore_unused(item_holder);
-
-        ident_t initial_item_map_id {item->GetMapId()};
-        mpos initial_item_hex {item->GetHex()};
-
-        for (auto cr : copy_hold_ref(_critters)) {
-            if (cr->CheckVisibleItem(item->GetId())) {
-                cr->Send_Property(type, prop, entity);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(item);
-                cr->OnItemOnMapChanged.Fire(item);
-
-                if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
-                    return;
-                }
-            }
-        }
-
-        RefreshAreaSpectators(item);
-
-        for (refcount_ptr<Player> player : GetSpectatorPlayersForSend(item->GetId(), item->GetHex())) {
-            player->Send_Property(type, prop, entity);
-        }
+    if (type == NetProperty::Map) {
+        auto map {entity.dyn_cast<Map>()};
+        FO_VERIFY_AND_THROW(map == this, "Map callback was invoked for a different map instance");
     }
     else {
-        FO_UNREACHABLE_PLACE();
+        FO_VERIFY_AND_THROW(type == NetProperty::Location, "Map fan-out supports only map and location properties");
+        auto loc {entity.dyn_cast<Location>()};
+        FO_VERIFY_AND_THROW(loc, "Missing location instance");
+        FO_VERIFY_AND_THROW(GetLocation() == loc, "Location callback was invoked for a map outside the location");
+    }
+
+    // Pure fan-out to every map critter's player plus the spectators (both resolved lock-free, pinned).
+    // Send_Property validates the subject (this map) and reads its data live; the map is in sync here
+    for (auto cr : _critters) {
+        if (auto player {cr->GetPlayerForSend()}) {
+            player->Send_Property(type, prop, entity);
+        }
+    }
+
+    for (auto player : GetSpectatorPlayersForSend()) {
+        player->Send_Property(type, prop, entity);
+    }
+}
+
+void Map::SendItemProperty(ptr<const Property> prop, ptr<Item> item)
+{
+    FO_TRACE_ZONE(Entity);
+
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
+
+    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
+    FO_VERIFY_AND_THROW(item->GetMapId() == GetId(), "Item belongs to a different map");
+    FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance");
+    auto map_holder {refcount_ptr<Map>::from_addref(this)};
+    auto item_holder {item.hold_ref()};
+    ignore_unused(map_holder);
+    ignore_unused(item_holder);
+
+    ident_t initial_item_map_id {item->GetMapId()};
+    mpos initial_item_hex {item->GetHex()};
+
+    for (auto cr : copy_hold_ref(_critters)) {
+        if (!cr->IsDestroyed() && cr->CheckVisibleItem(item->GetId())) {
+            cr->Send_Property(NetProperty::MapItem, prop, item);
+            ValidateEntityAccess(cr);
+            ValidateEntityAccess(item);
+            cr->OnItemOnMapChanged.Fire(item);
+
+            if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
+                return;
+            }
+        }
+    }
+
+    RefreshAreaSpectators(item);
+
+    for (refcount_ptr<Player> player : GetSpectatorPlayersForSend(item->GetId(), item->GetHex())) {
+        player->Send_Property(NetProperty::MapItem, prop, item);
     }
 }
 

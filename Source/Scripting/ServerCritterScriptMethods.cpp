@@ -406,6 +406,17 @@ FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, ptr<Item> item)
     return self->CheckVisibleItem(item->GetId());
 }
 
+// Creation events may destroy the critter, and the new item would then stay without a holder
+static auto AddCreatedItemToCritter(ptr<Critter> cr, ptr<Item> item) -> ptr<Item>
+{
+    if (cr->IsDestroying()) {
+        cr->GetEngine()->ItemMngr.DestroyItem(item);
+        throw ScriptException("Critter was destroyed while its item was being created", cr->GetId());
+    }
+
+    return cr->GetEngine()->CrMngr.AddItemToCritter(cr, item, true);
+}
+
 // Create an inventory item from a prototype id and attach it to a critter
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> self, hstring pid)
@@ -420,8 +431,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> se
         throw ScriptException("Invalid proto", pid);
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(pid, nullptr)};
-    return self->GetEngine()->CrMngr.AddItemToCritter(self, item, true);
+    return AddCreatedItemToCritter(self, self->GetEngine()->ItemMngr.CreateItem(pid, nullptr));
 }
 
 // Create an inventory item from a prototype descriptor and attach it to a critter
@@ -432,8 +442,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> se
         throw ScriptException("Cannot add an item to a critter that is being destroyed", self->GetId());
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr)};
-    return self->GetEngine()->CrMngr.AddItemToCritter(self, item, true);
+    return AddCreatedItemToCritter(self, self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr));
 }
 
 // Return an inventory item by id, or null when it is absent or the id is zero
@@ -871,7 +880,10 @@ FO_SCRIPT_API void Server_Critter_AttachToCritter(ptr<Critter> self, ptr<Critter
 
     self->AttachToCritter(cr);
     self->GetEngine()->MapMngr.ProcessVisibleCritters(self);
-    cr->MoveAttachedCritters();
+
+    if (!cr->IsDestroyed()) {
+        cr->MoveAttachedCritters();
+    }
 }
 
 // Detach this critter from its master and refresh visibility

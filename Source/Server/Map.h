@@ -113,6 +113,7 @@ public:
     void RemoveItem(ident_t item_id);
     void RefreshItemFootprint(ptr<Item> item);
     void SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEntity> entity);
+    void SendItemProperty(ptr<const Property> prop, ptr<Item> item);
     void ChangeViewItem(ptr<Item> item);
     void SetHexManualBlock(mpos hex, bool enable, bool full);
     void AddCritterToField(ptr<Critter> cr);

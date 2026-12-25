@@ -1248,6 +1248,59 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         server->MapMngr.DestroyLocation(loc);
     }
 
+    SECTION("CritterDestroyedByItsStartMovingEventEndsTheMoveRequest")
+    {
+        auto test_connection {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
+        auto player {CreateLoggedPlayer(server, test_connection, "DestroyedOnStart").hold_ref()};
+        auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+
+        auto cr {server->CreateCritter(fn("TestCritter"), true).hold_ref()};
+        mpos start_hex {20, 20};
+        server->MapMngr.TransferToMap(cr, map, start_hex, mdir {}, std::nullopt);
+        server->SwitchPlayerCritter(player, cr);
+
+        // A blocked hex shortens the plan, so the request still has an answer to send after the start
+        mpos blocker_hex {start_hex};
+
+        for (int32_t i {0}; i < 3; i++) {
+            REQUIRE(GeometryHelper::MoveHexByDir(blocker_hex, hdir::East, map->GetSize()));
+        }
+
+        map->SetHexManualBlock(blocker_hex, true, false);
+
+        std::atomic_int start_events {};
+        Entity::EventCallbackData start_moving {};
+        start_moving.SubscriptionPtr = reinterpret_cast<uintptr_t>(&start_events);
+        start_moving.Callback = [&](FuncCallData&) {
+            start_events.fetch_add(1);
+            server->SwitchPlayerCritter(player, nullptr);
+            cr->UnmarkIsForPlayer();
+            server->CrMngr.DestroyCritter(cr);
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnCritterStartMoving.Subscribe(std::move(start_moving));
+        auto unsubscribe {scope_exit([&]() noexcept { server->OnCritterStartMoving.Unsubscribe(reinterpret_cast<uintptr_t>(&start_events)); })};
+
+        vector<mdir> move_steps {vector<mdir>(6, mdir {hdir::East})};
+        SendCritterMove(test_connection, server, map->GetId(), cr->GetId(), uint16_t {100}, start_hex, move_steps, nanotime::now().milliseconds());
+
+        REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&start_events] { return start_events.load() != 0; }));
+
+        auto ctx {server->RequireCurrentSyncContext()};
+        small_vector<ptr<ServerEntity>, 3> sync_entities {player, map, loc};
+        ctx->SyncEntities(sync_entities);
+
+        CHECK(start_events.load() == 1);
+        CHECK(cr->IsDestroyed());
+        REQUIRE_FALSE(player->IsDestroyed());
+        CHECK_FALSE(player->GetConnection()->IsHardDisconnected());
+        CHECK_FALSE(static_cast<bool>(player->GetControlledCritter()));
+
+        server->MapMngr.DestroyLocation(loc);
+    }
+
     SECTION("LeaseRenewalPreservesItsPointAcrossASpeedChange")
     {
         auto test_connection {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
