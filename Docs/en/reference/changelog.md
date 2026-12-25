@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- The engine unit tests compile as a unity build again. Helpers with one name in several test namespaces are called by their full name in `ClientEngine`, `ClientServerIntegration` and `EntityLifecycle`.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.272-dev - 2026-12-25
+
+### Fixed
+
 - The engine unit tests build again with Visual C++ 19.51. This compiler sees that `FAIL` never returns and reported the fallback `return` after it in a `GeometryViewer` test as unreachable code.
 - The documentation checks pass again: they expect the current number of API descriptions and the lifecycle state that replaced the two destruction flags of an entity. The managed shutdown test no longer declares its wrapper cache stub twice.
 

@@ -1919,10 +1919,10 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
 
 TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
 {
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
     auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
@@ -2165,11 +2165,11 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
     ident_t item_id {};
 
     {
-        auto settings {MakeSettings()};
+        auto settings {EntityLifecycleTests::MakeSettings()};
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
+        auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        REQUIRE(WaitForStart(server).empty());
+        REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
         REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
         auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
         auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};
@@ -2193,11 +2193,11 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
     }
 
     {
-        auto settings {MakeSettings()};
+        auto settings {EntityLifecycleTests::MakeSettings()};
         BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
-        auto server {MakeServerEngine(settings)};
+        auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-        REQUIRE(WaitForStart(server).empty());
+        REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
         REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
         auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
         auto map {server->EntityMngr.GetMap(map_id)};
@@ -2231,10 +2231,10 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
     bool persistent {GENERATE(true, false)};
     CAPTURE(persistent);
 
-    auto settings {MakeSettings()};
-    auto server {MakeServerEngine(settings)};
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
-    REQUIRE(WaitForStart(server).empty());
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
     auto hash {[&](string_view name) { return server->Hashes.to_hashed_string(name); }};

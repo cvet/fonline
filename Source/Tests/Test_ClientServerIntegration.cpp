@@ -881,7 +881,7 @@ TEST_CASE("ClientReconnectsAfterDisconnectWithAnUnfinishedFrame")
         });
     })};
 
-    REQUIRE(WaitForServerStart(server).empty());
+    REQUIRE(TestClientServerIntegration::WaitForServerStart(server).empty());
     client->Connect();
     REQUIRE(WaitForConnected(client, server));
     auto out {client->GetConnection()->OutBuf};
@@ -2076,7 +2076,7 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto shutdown {scope_exit([&]() noexcept { safe_call([&] { server->Shutdown(); }); })};
-    string error {WaitForServerStart(server)};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
     INFO(error);
     REQUIRE(error.empty());
 

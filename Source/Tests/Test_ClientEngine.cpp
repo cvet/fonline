@@ -6638,7 +6638,7 @@ TEST_CASE("ClientUserConfigUsesTheLoadedLocalSettingsSource", "[client][settings
     REQUIRE(settings.Common.CachePath == "CacheB");
 
     {
-        auto client {MakeClientEngine(settings)};
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         client->Cache.SetString("other-entry", "kept-in-cache-b");
         if (map_options) {
@@ -6686,7 +6686,7 @@ TEST_CASE("ClientUserConfigKeepsExistingCachePaths", "[client][settings]")
     }
 
     {
-        auto client {MakeClientEngine(settings)};
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         vector<string> options {"Client.Language", "en18"};
         Client_Game_SetUserConfig(client, options);
@@ -6712,7 +6712,7 @@ TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
     if (mode < 2) {
         settings.SetLocalConfigCachePath(cache_path);
     }
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
     if (map_options) {
@@ -6730,7 +6730,7 @@ TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
 TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
 {
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings, MakeClientTestResources({{"Action.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 2, 2, 120)}}))};
+    auto client {ClientEngineTests::MakeClientEngine(settings, MakeClientTestResources({{"Action.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 2, 2, 120)}}))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto sprite {client->ResMngr.LoadSprite("Action.fofrm", AtlasType::MapSprites)};
     REQUIRE(sprite);

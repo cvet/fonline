@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"762c99d8ad20b5710a2e63a8d8cb555b1b76e398e0e01a879547f55c38739e32"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d0d62cb129f484680e66fdf0561b0a81bf4c0331bc21407b5c92e03aff157195"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Исправлено
+
+- Модульные тесты движка снова собираются как unity build. В `ClientEngine`, `ClientServerIntegration` и `EntityLifecycle` вспомогательные функции с одинаковыми именами из разных пространств имён вызываются по полному имени.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.272-dev - 2026-12-25
 
 ### Исправлено
 
