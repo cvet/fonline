@@ -53,6 +53,9 @@ public:
     [[nodiscard]] auto GetViewMapTarget() noexcept -> nptr<Map>;
     [[nodiscard]] auto IsAreaView() const noexcept -> bool;
 
+    // Whether the client gave the order knowing every correction of that critter sent to it
+    auto RegisterMoveOrder(ident_t cr_id, uint32_t seen_correction) -> bool;
+
     void SetName(string_view name);
     void SetControlledCritter(nptr<Critter> cr) FO_TSA_EXCLUDES(_controlledCrLinkLocker);
     void DetachCritter();
@@ -102,7 +105,16 @@ public:
     FO_ENTITY_EVENT(OnCritterSwitched, ptr<Critter> /*cr*/, ptr<Critter> /*prevCr*/);
 
 private:
+    // Corrections of the critters the player moves are numbered per connection
+    struct MoveCorrections
+    {
+        ident_t OrderedCritterId {};
+        ident_t CorrectedCritterId {};
+        uint32_t LastNumber {};
+    };
+
     auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
+    uint32_t NumberMoveCorrection(ptr<const Critter> cr) noexcept FO_TSA_REQUIRES(_connectionLock);
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
     void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
@@ -113,6 +125,7 @@ private:
     shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);
     // Unknown while a LoadMap attempt is incomplete or has failed
     optional<ident_t> _sentMapId FO_TSA_GUARDED_BY(_connectionLock) {};
+    MoveCorrections _moveCorrections FO_TSA_GUARDED_BY(_connectionLock) {};
     string _name {"(NotLoggedIn)"};
     mutable atomic_mutex _controlledCrLinkLocker {};
     std::atomic<Critter*> _controlledCr {};

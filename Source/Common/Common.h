@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2667 InventorySha256=8fb4d33bf1c6f6a59ccf56ae5f3546d241d9017ba176f12d6fa48e4ebefec08c
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2676 InventorySha256=1119526976af64a6eee91c5c94c7b6547330d3bd071479be5b780d93f1529568
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 101
+///@ MigrationRule Version 0 0 102
 
 extern bool IsTestingInProgress;
 
@@ -479,6 +479,7 @@ enum class NetMessage : uint8_t
     CritterTeleport = 52,
     SendCritterMoveLease = 53,
     CritterMoveLease = 54,
+    SendCritterInWay = 55,
     ChosenAddItem = 65,
     ChosenRemoveItem = 66,
     AddItemOnMap = 71,

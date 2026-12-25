@@ -152,6 +152,12 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-critter-modelname-4fc807e81c"></a>
 - [`entry-map-format-property-critter-modelname-4fc807e81c`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-modelname-4fc807e81c)
 
+<a id="entry-map-format-property-critter-movementblocker-3e37b64400"></a>
+- [`entry-map-format-property-critter-movementblocker-3e37b64400`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-movementblocker-3e37b64400)
+
+<a id="entry-map-format-property-critter-movementgroup-0bdfc5943a"></a>
+- [`entry-map-format-property-critter-movementgroup-0bdfc5943a`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-movementgroup-0bdfc5943a)
+
 <a id="entry-map-format-property-critter-movingspeed-c7803b1f67"></a>
 - [`entry-map-format-property-critter-movingspeed-c7803b1f67`](../../en/reference/map-format/properties.md#entry-map-format-property-critter-movingspeed-c7803b1f67)
 

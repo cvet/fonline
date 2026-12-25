@@ -234,7 +234,7 @@ The server snapshot restore path restarts captured time events before the init e
 - Calling `MoveToHex` from a time event without covering the map. The critter's own cover is not enough; the call fails with `Entity access without sync` for the map.
 - Assuming a restored guard still has its subscriptions or timers. Per-critter subscriptions and time events are runtime state; only the `InitScript` (or `Game.OnCritterInit` with `firstTime == false`) brings them back.
 - Assuming `LookDistance` limits awareness. The default visibility hook returns full visibility; the range exists only where a project hook applies it. Map queries such as `Map.GetCrittersWhoSeeHex` do use `LookDistance` directly.
-- Assuming what happens when another critter stands on a waypoint. The sandbox observed a walk to such a hex ending with `Success`, and the recipe makes no claim about it; the tests block waypoints with an item instead.
+- Assuming what happens when another critter stands on a waypoint. The sandbox observed a walk to such a hex ending with `Success`, and the recipe makes no claim about it; the tests block waypoints with an item instead. Under `Geometry.CritterBlockStop` or `Geometry.CritterBlockPass` the walk ends beside that critter; see [Critters that hold their hex](../../explanation/maps-and-movement.md#critters-that-hold-their-hex).
 
 ## Test route
 

@@ -201,10 +201,12 @@ ENGINE_INDEPENDENT_TOP_LEVEL_JOB_SCHEDULER_IDENTITIES = frozenset(
     }
 )
 
-# Only the inherited receiver in this exact owner schedules the reviewed independent job
+# Only this exact call in this exact owner schedules the reviewed independent job
 # Different or shadowed receivers remain in the caller's audited path
-SPECTATOR_REFRESH_SCHEDULER_IDENTITY = _engine("Source/Server/Map.cpp", "Map::ScheduleSpectatorRefresh")
-SPECTATOR_REFRESH_SCHEDULER_CALL = "_engine->ScheduleDelayedCallback"
+REVIEWED_CALLBACK_SCHEDULERS = {
+    _engine("Source/Server/Map.cpp", "Map::ScheduleSpectatorRefresh"): "_engine->ScheduleDelayedCallback",
+    _engine("Source/Server/Server.cpp", "ServerEngine::ScheduleCritterSeparation"): "ScheduleDelayedCallback",
+}
 
 CALL_RE = re.compile(
     r"(?<![A-Za-z0-9_])"
@@ -1019,7 +1021,7 @@ def find_matching_delimiter(
     return -1
 
 
-def reviewed_spectator_callback_body(
+def reviewed_callback_body(
     body: str,
     start: int,
     end: int,
@@ -1075,19 +1077,21 @@ def reviewed_spectator_callback_body(
     return offset, body_close
 
 
-def mask_spectator_refresh_callback(function: Function) -> str:
-    """Mask only the directly passed spectator-refresh deferred callback body."""
+def mask_reviewed_scheduler_callback(function: Function) -> str:
+    """Mask only the directly passed deferred callback body of a reviewed scheduler."""
 
     body = function.body
-    if any(name == "_engine" for name, _ in function_parameter_declarations(function)):
+    scheduler_call = REVIEWED_CALLBACK_SCHEDULERS[function_identity(function)]
+    receiver = scheduler_call.split("->", 1)[0]
+    if any(name == receiver for name, _ in function_parameter_declarations(function)):
         return body
     # Another occurrence may shadow the inherited receiver, so keep the callback visible
-    if len(re.findall(r"\b_engine\b", body)) != 1:
+    if len(re.findall(rf"\b{receiver}\b", body)) != 1:
         return body
 
     masked = list(body)
     for match in CALL_RE.finditer(body):
-        if re.sub(r"\s+", "", match.group("target")) != SPECTATOR_REFRESH_SCHEDULER_CALL:
+        if re.sub(r"\s+", "", match.group("target")) != scheduler_call:
             continue
         prefix = body[: match.start()].rstrip()
         if prefix and prefix[-1] in ".>:*&":
@@ -1104,7 +1108,7 @@ def mask_spectator_refresh_callback(function: Function) -> str:
         callback_start = body.rfind(callback, open_paren + 1, close_paren)
         if callback_start == -1:
             continue
-        callback_body = reviewed_spectator_callback_body(
+        callback_body = reviewed_callback_body(
             body,
             callback_start,
             callback_start + len(callback),
@@ -1124,16 +1128,16 @@ def mask_deferred_lambda_bodies(function: Function, rules: SyncRules = ENGINE_RU
     Merely passing a lambda to a deferred API does not remove it from the
     script-reached call path: ordinary callbacks remain visible to the audit.
     Only exact reviewed schedulers whose callback is an independent top-level
-    worker entry may hide that callback's job-entry acquisition. The spectator
-    refresh owner additionally requires its direct ``_engine`` receiver and an
-    exact recognized callback. Lambdas used by synchronous helpers (including
+    worker entry may hide that callback's job-entry acquisition. An owner in
+    ``REVIEWED_CALLBACK_SCHEDULERS`` additionally requires its exact scheduling
+    call and an exact recognized callback. Lambdas used by synchronous helpers (including
     ``scope_exit``/``scope_fail`` and immediately-invoked lambdas) are never
     blanked.
     """
 
     body = function.body
-    if function_identity(function) == SPECTATOR_REFRESH_SCHEDULER_IDENTITY:
-        return mask_spectator_refresh_callback(function)
+    if function_identity(function) in REVIEWED_CALLBACK_SCHEDULERS:
+        return mask_reviewed_scheduler_callback(function)
     if function_identity(function) not in rules.independent_job_schedulers:
         return body
 
@@ -1220,8 +1224,8 @@ def resolve_calls(
     direct_sinks: list[tuple[str, str, int]] = []
     scoped_lifecycle_sinks: list[tuple[str, str, int]] = []
     scoped_body = (
-        mask_spectator_refresh_callback(function)
-        if function_identity(function) == SPECTATOR_REFRESH_SCHEDULER_IDENTITY
+        mask_reviewed_scheduler_callback(function)
+        if function_identity(function) in REVIEWED_CALLBACK_SCHEDULERS
         else function.body
     )
 

@@ -88,6 +88,12 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-critter-modelname-abf9da7dfb"></a>
 - [`symbol-script-property-critter-modelname-abf9da7dfb`](../../en/reference/script-api/properties.md#symbol-script-property-critter-modelname-abf9da7dfb)
 
+<a id="symbol-script-property-critter-movementblocker-3d8551cbc2"></a>
+- [`symbol-script-property-critter-movementblocker-3d8551cbc2`](../../en/reference/script-api/properties.md#symbol-script-property-critter-movementblocker-3d8551cbc2)
+
+<a id="symbol-script-property-critter-movementgroup-ee31ab7d4d"></a>
+- [`symbol-script-property-critter-movementgroup-ee31ab7d4d`](../../en/reference/script-api/properties.md#symbol-script-property-critter-movementgroup-ee31ab7d4d)
+
 <a id="symbol-script-property-critter-movingspeed-6d9d41496c"></a>
 - [`symbol-script-property-critter-movingspeed-6d9d41496c`](../../en/reference/script-api/properties.md#symbol-script-property-critter-movingspeed-6d9d41496c)
 

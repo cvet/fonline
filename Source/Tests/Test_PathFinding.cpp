@@ -1425,6 +1425,207 @@ TEST_CASE("PathFinding::AStar")
     }
 }
 
+TEST_CASE("PathFinding::CheckStop")
+{
+    constexpr mpos from {5, 10};
+    constexpr mpos to {16, 10};
+    auto walk {[](const FindPathInput& input, const FindPathOutput& output) -> vector<mpos> {
+        vector<mpos> hexes {input.FromHex};
+
+        for (mdir dir : output.Steps) {
+            mpos hex {hexes.back()};
+            REQUIRE(GeometryHelper::MoveHexByDir(hex, dir, input.MapSize));
+            hexes.emplace_back(hex);
+        }
+
+        return hexes;
+    }};
+
+    SECTION("FreeTargetIsReachedAsWithoutTheCheck")
+    {
+        auto settings {MakeClearSettings(from, to)};
+        auto plain {PathFinding::FindPath(settings)};
+        settings.CheckStop = [](mpos /*hex*/) { return true; };
+        auto checked {PathFinding::FindPath(settings)};
+
+        CHECK(checked.Result == FindPathOutput::ResultType::Ok);
+        CHECK(checked.Steps == plain.Steps);
+        CHECK(checked.NewToHex == to);
+    }
+
+    SECTION("TakenTargetIsLeftForTheNearestRingThatHasRoom")
+    {
+        for (int32_t taken_radius : {0, 1, 3}) {
+            auto settings {MakeClearSettings(from, to)};
+            settings.CheckStop = [to, taken_radius](mpos hex) { return GeometryHelper::GetDistance(hex, to) > taken_radius; };
+            auto output {PathFinding::FindPath(settings)};
+
+            INFO("taken radius " << taken_radius);
+            REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+            CHECK(GeometryHelper::GetDistance(output.NewToHex, to) == taken_radius + 1);
+            CHECK(walk(settings, output).back() == output.NewToHex);
+        }
+    }
+
+    SECTION("HexThatMayNotBeAnEndIsStillWalkedThrough")
+    {
+        // A corridor one hex wide whose middle may only be passed
+        auto settings {MakeBlockedSettings(from, to, [](mpos hex) { return hex.y != 10; })};
+        settings.CheckStop = [](mpos hex) { return hex != mpos {11, 10}; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(output.NewToHex == to);
+        vector<mpos> hexes {walk(settings, output)};
+        CHECK(std::ranges::find(hexes, mpos {11, 10}) != hexes.end());
+    }
+
+    SECTION("CutKeepsTheRouteWithinItsDistanceWhileThereIsRoom")
+    {
+        // The near side of the ring is taken, so the route ends on the ring where it is free
+        auto settings {MakeClearSettings(from, to, 1)};
+        settings.CheckStop = [to](mpos hex) { return hex == to || hex.x >= to.x; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(GeometryHelper::GetDistance(output.NewToHex, to) <= 1);
+        CHECK(output.NewToHex.x >= to.x);
+    }
+
+    SECTION("StartIsTheAnswerWhenItMayBeAnEnd")
+    {
+        auto settings {MakeClearSettings(to, to)};
+        settings.CheckStop = [](mpos /*hex*/) { return true; };
+        auto stays {PathFinding::FindPath(settings)};
+        CHECK(stays.Result == FindPathOutput::ResultType::AlreadyHere);
+        CHECK(stays.NewToHex == to);
+
+        settings.CheckStop = [to](mpos hex) { return hex != to; };
+        auto leaves {PathFinding::FindPath(settings)};
+        CHECK(leaves.Result == FindPathOutput::ResultType::Ok);
+        CHECK(leaves.Steps.size() == 1);
+    }
+
+    SECTION("HexBehindAWallNeverStandsInForTheTarget")
+    {
+        // The target is the dead end of a corridor with open ground behind its walls; a queue stands in the corridor
+        constexpr mpos dead_end {16, 10};
+        auto is_wall {[](mpos hex) { return (hex.y == 9 || hex.y == 11) && hex.x >= 1 && hex.x <= 17; }};
+        auto settings {MakeBlockedSettings(from, dead_end, [is_wall](mpos hex) { return is_wall(hex) || (hex.x == 17 && hex.y == 10); })};
+        settings.CheckStop = [](mpos hex) { return hex.y != 10 || hex.x < 13; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(output.NewToHex == mpos {12, 10});
+
+        // A closed door parts the sides as a wall does
+        settings.CheckHex = [is_wall](mpos hex) -> HexBlockResult {
+            if (hex == mpos {17, 10}) {
+                return HexBlockResult::DeferGag;
+            }
+
+            return is_wall(hex) ? HexBlockResult::Blocked : HexBlockResult::Passable;
+        };
+        auto door_output {PathFinding::FindPath(settings)};
+        REQUIRE(door_output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(door_output.NewToHex == mpos {12, 10});
+    }
+
+    SECTION("OnlyHexesTheRouteMayEndOnDecideAboutACrowd")
+    {
+        // Of the ring only the target may be an end, and a critter walks across it at the moment
+        auto settings {MakeClearSettings(from, to, 1)};
+        size_t calls {0};
+        settings.CheckHex = [&calls, to](mpos hex) -> HexBlockResult {
+            calls++;
+            return hex == to ? HexBlockResult::DeferCritter : HexBlockResult::Passable;
+        };
+        settings.CheckStop = [to](mpos hex) { return hex == to; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(output.NewToHex == to);
+        CHECK(calls < 500);
+    }
+
+    SECTION("WideBodyEndsWhereItFits")
+    {
+        // The hexes nearest to the taken target have a wall within the body
+        auto settings {MakeBlockedSettings(from, to, [](mpos hex) { return hex.y == 8; })};
+        settings.Multihex = 1;
+        settings.CheckStop = [to](mpos hex) { return GeometryHelper::GetDistance(hex, to) > 2; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(GeometryHelper::GetDistance(output.NewToHex, to) == 3);
+
+        for (int32_t i {0}; i < GeometryHelper::HexesInRadius(1); i++) {
+            mpos body_hex {output.NewToHex};
+            REQUIRE(GeometryHelper::MoveHexAroundAway(body_hex, i, settings.MapSize));
+            CHECK(body_hex.y != 8);
+        }
+    }
+
+    SECTION("StartAsNearAsTheCrowdLetsIsTheAnswer")
+    {
+        // The target and its whole ring are taken, and those beside the start close its first step
+        for (int32_t cut : {0, 1}) {
+            for (int32_t i {GeometryHelper::HexesInRadius(1)}; i < GeometryHelper::HexesInRadius(2); i++) {
+                auto settings {MakeClearSettings(from, to, cut)};
+                mpos start_hex {to};
+                REQUIRE(GeometryHelper::MoveHexAroundAway(start_hex, i, settings.MapSize));
+                settings.FromHex = start_hex;
+                settings.CheckGround = [](mpos /*hex*/) { return HexBlockResult::Passable; };
+                settings.CheckHex = [to, start_hex](mpos hex) -> HexBlockResult {
+                    if (GeometryHelper::GetDistance(hex, to) > 1) {
+                        return HexBlockResult::Passable;
+                    }
+
+                    return GeometryHelper::GetDistance(hex, start_hex) == 1 ? HexBlockResult::Blocked : HexBlockResult::DeferCritter;
+                };
+                settings.CheckStop = [to](mpos hex) { return GeometryHelper::GetDistance(hex, to) > 1; };
+                auto output {PathFinding::FindPath(settings)};
+
+                INFO("cut " << cut << ", ring hex " << i);
+                CHECK(output.Result == FindPathOutput::ResultType::AlreadyHere);
+                CHECK(output.NewToHex == start_hex);
+            }
+        }
+    }
+
+    SECTION("TakenTargetBesideTheStartIsNoClosedWay")
+    {
+        auto settings {MakeClearSettings(from, to)};
+        settings.FromHex = to;
+        REQUIRE(GeometryHelper::MoveHexAroundAway(settings.FromHex, 1, settings.MapSize));
+        settings.CheckGround = [](mpos /*hex*/) { return HexBlockResult::Passable; };
+        settings.CheckHex = [to](mpos hex) { return hex == to ? HexBlockResult::Blocked : HexBlockResult::Passable; };
+        settings.CheckStop = [to](mpos hex) { return hex != to; };
+
+        CHECK(PathFinding::FindPath(settings).Result == FindPathOutput::ResultType::AlreadyHere);
+    }
+
+    SECTION("RoomWithinTheCutBehindAWallDoesNotHideTheNearSide")
+    {
+        // The target is a hex of a wall across the map: the hexes beside it are taken on the near side only
+        constexpr mpos wall_hex {14, 10};
+        auto settings {MakeBlockedSettings(from, wall_hex, [](mpos hex) { return hex.x == 14; }, 1)};
+        settings.CheckStop = [wall_hex](mpos hex) { return hex.x > 14 || GeometryHelper::GetDistance(hex, wall_hex) > 1; };
+        auto output {PathFinding::FindPath(settings)};
+
+        REQUIRE(output.Result == FindPathOutput::ResultType::Ok);
+        CHECK(output.NewToHex.x < 14);
+        CHECK(GeometryHelper::GetDistance(output.NewToHex, wall_hex) == 2);
+    }
+
+    SECTION("CrowdWithoutRoomIsNoWay")
+    {
+        auto settings {MakeClearSettings(from, to)};
+        settings.CheckStop = [](mpos /*hex*/) { return false; };
+        CHECK(PathFinding::FindPath(settings).Result == FindPathOutput::ResultType::NoWay);
+    }
+}
+
 TEST_CASE("PathFinding::RoutesMatchOnContinentSizedMaps")
 {
     // A search on a continent-sized map indexes only the window its length limit allows and must find the same

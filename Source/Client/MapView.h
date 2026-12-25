@@ -162,6 +162,22 @@ public:
         bool HasRoof {};
     };
 
+    // Another critter that holds a hex for the one that asks
+    struct CritterInWay
+    {
+        ident_t CritterId {};
+        bool Resting {};
+        bool HeadOn {}; // It is bound for the place of the one that asks
+    };
+
+    // How the critters around take part in the search of a way for the player's critter under Geometry.CritterBlockStop
+    // and Geometry.CritterBlockPass: they close its first step, and it does not end where another one rests
+    struct CritterWay
+    {
+        timespan LookAhead {}; // How long from now the others stand where they count
+        vector<ident_t> MetBlockers {}; // See MovingContext::GetMetBlockers; the search adds the ones it meets at its first step
+    };
+
     struct FindPathResult
     {
         vector<mdir> DirSteps {};
@@ -198,6 +214,11 @@ public:
     [[nodiscard]] auto GetItems() -> span<refcount_ptr<ItemHexView>> { return _items; }
     [[nodiscard]] auto GetItems() const -> const_span<refcount_ptr<ItemHexView>> { return _items; }
     [[nodiscard]] auto IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool { return _runtimeStaticItems.contains(static_item_id); }
+    // Who keeps cr, with a body of that radius, from entering a hex that long from now under Geometry.CritterBlockPass
+    [[nodiscard]] auto FindPassBlocker(ptr<const CritterHexView> cr, mpos hex, int32_t radius, timespan look_ahead) const -> optional<CritterInWay>;
+    // Who keeps cr from staying on a hex that long from now under Geometry.CritterBlockStop, or CritterBlockPass alone
+    [[nodiscard]] auto FindStopBlocker(ptr<const CritterHexView> cr, mpos hex, timespan look_ahead) const -> optional<CritterInWay>;
+    [[nodiscard]] auto IsHexTakenByCritter(mpos hex, ptr<const CritterHexView> ignore_cr) const -> bool;
 
     auto GenTempEntityId() -> ident_t;
 
@@ -217,9 +238,10 @@ public:
     void DrawMap();
     auto DrawEntitySprite(ptr<ClientEntity> entity, ptr<RenderEffect> effect, ucolor color, int32_t padding) -> bool;
 
-    auto FindPath(nptr<CritterHexView> cr, mpos start_hex, mpos& target_hex, int32_t cut, ipos16 target_hex_offset = {}, const function<bool(ptr<const ItemHexView>)>& gag_callback = {}) -> optional<FindPathResult>;
+    auto FindPath(nptr<CritterHexView> cr, mpos start_hex, mpos& target_hex, int32_t cut, ipos16 target_hex_offset = {}, const function<bool(ptr<const ItemHexView>)>& gag_callback = {}, nptr<CritterWay> critter_way = nullptr, int32_t max_length = 0) -> optional<FindPathResult>;
     auto CutPath(nptr<CritterHexView> cr, mpos start_hex, mpos& target_hex, int32_t cut) -> bool;
-    auto TraceMoveWay(TraceDirectionInput input) const -> TraceDirectionOutput;
+    // With a critter its first step is closed by the ones who hold it that long from now
+    auto TraceMoveWay(TraceDirectionInput input, nptr<const CritterHexView> cr = nullptr, timespan look_ahead = {}) const -> TraceDirectionOutput;
     void TraceBullet(mpos start_hex, mpos target_hex, int32_t dist, float32_t angle, nptr<vector<ptr<CritterHexView>>> critters, CritterFindType find_type, nptr<mpos> pre_block_hex, nptr<mpos> block_hex, nptr<vector<mpos>> hex_steps, bool check_shoot_blocks);
 
     void SetShowMapperOverlay(bool show);

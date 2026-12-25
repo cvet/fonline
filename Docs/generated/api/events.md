@@ -286,6 +286,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-game-oncritterunload-e50ff3481f"></a>
 - [`symbol-script-event-server-game-oncritterunload-e50ff3481f`](../../en/reference/script-api/events.md#symbol-script-event-server-game-oncritterunload-e50ff3481f)
 
+<a id="symbol-script-event-server-game-oncritterwayblocked-5ad7b4de4c"></a>
+- [`symbol-script-event-server-game-oncritterwayblocked-5ad7b4de4c`](../../en/reference/script-api/events.md#symbol-script-event-server-game-oncritterwayblocked-5ad7b4de4c)
+
 <a id="symbol-script-event-server-game-onfinish-75f2676c6d"></a>
 - [`symbol-script-event-server-game-onfinish-75f2676c6d`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onfinish-75f2676c6d)
 

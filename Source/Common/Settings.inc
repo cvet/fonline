@@ -189,7 +189,9 @@ SETTING(float32_t, Geometry, MapCameraAngle, 25.6589f); // Angle for critters mo
 SETTING(bool, Geometry, MapFreeMovement, false); // If true, free movement on the map is enabled
 SETTING(bool, Geometry, MapSmoothPath, true); // Enable pathfinding path smoothing
 SETTING(string, Geometry, MapDataPrefix, "Geometry"); // Path and prefix for names used for geometry sprites
-SETTING(bool, Geometry, CritterBlockHex, false); // If true, critters block hexes
+SETTING(bool, Geometry, CritterBlockStop, false); // If true, a critter does not end its movement on a hex where another project-marked critter obstacle rests; walking through it stays allowed
+SETTING(bool, Geometry, CritterBlockPass, false); // If true, a critter does not enter a hex another project-marked critter obstacle holds, standing or walking
+SETTING(int32_t, Geometry, CritterBlockGraceMs, 100); // Time in milliseconds a critter waits at the border of a hex another one is about to leave before it goes round or stops
 SETTING(int32_t, Geometry, MaxPathFindLength, 400); // Maximum pathfinding length
 SETTING(int32_t, Geometry, PathFindEnclosureProbe, 1024); // Hexes a path search may flood back from its target to prove it walled off, 0 to disable
 SETTING(int32_t, Geometry, PathFindCritterDetour, 12); // Hexes of detour a path search trades for crossing one project-marked critter obstacle

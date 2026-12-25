@@ -8,6 +8,7 @@
 #include "ClientDataValidation.h"
 #include "DataSerialization.h"
 #include "EngineBase.h"
+#include "Geometry.h"
 #include "PropertiesSerializer.h"
 #include "RemoteCall.h"
 
@@ -835,19 +836,30 @@ TEST_CASE("InboundMovementValuesAreRefusedAsMalformedFrames")
         msize map_size {50, 50};
         mpos start_hex {20, 20};
         vector<mdir> steps {mdir {hdir {0}}, mdir {hdir {0}}};
+        mpos ordered_hex {25, 25};
+        mpos end_hex {start_hex};
 
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 1, 2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, {}, {}));
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {1}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {3}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2, 1, 2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, {1}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {-1, 20}, steps, {2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {50, 20}, steps, {2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {0, 0}, vector<mdir>(3, mdir {hdir {0}}), {3}), ClientDataValidationException);
+        for (mdir step : steps) {
+            REQUIRE(GeometryHelper::MoveHexByDir(end_hex, step, map_size));
+        }
+
+        CHECK(ValidateInboundMovePlan(map_size, start_hex, steps, {2}, ordered_hex) == end_hex);
+        CHECK(ValidateInboundMovePlan(map_size, start_hex, {}, {}, ordered_hex) == start_hex);
+
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {2}, ordered_hex));
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 2}, ordered_hex));
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 1, 2}, ordered_hex));
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, {}, {}, ordered_hex));
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {1}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {3}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2, 1, 2}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, {1}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {-1, 20}, steps, {2}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {50, 20}, steps, {2}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {0, 0}, vector<mdir>(3, mdir {hdir {0}}), {3}, ordered_hex), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2}, mpos {50, 20}), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2}, mpos {-1, 20}), ClientDataValidationException);
     }
 }
 

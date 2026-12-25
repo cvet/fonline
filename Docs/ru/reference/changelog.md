@@ -7,12 +7,40 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"3f226c74651248fc6351e11d0d07e314be188a81f48b4c05f9508dc2d86afabd"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"e322d779ee7ce24793cc9d5b548b517121595b473b0f627117d48a696c77713e"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Добавлено
+
+- `Geometry.CritterBlockStop` и `Geometry.CritterBlockPass` — две независимые настройки, по умолчанию выключенные: первая не даёт существам покоиться на одном гексе, вторая — проходить друг сквозь друга. Решает сервер, когда существо входит в гекс, клиент предсказывает по тем же настройкам, а `Geometry.CritterBlockGraceMs` задаёт, сколько движение ждёт у гекса, который вот-вот освободится. См. [Существа, удерживающие свой гекс](../explanation/maps-and-movement.md#существа-удерживающие-свой-гекс).
+- `Critter.MovementGroup` позволяет выбранным существам проходить друг сквозь друга, `Critter.MovementBlocker` называет существо, у которого движение кончилось, а серверное событие `Game.OnCritterWayBlocked(cr, blocker)` сообщает о нём скриптам.
+- `MovingContext.SetEndAtCritter(true)` заканчивает движение у существа на пути, не ведя его в обход; это нужно полётам и броскам.
+- `FindPathInput::CheckStop`, `FindPathInput::CheckGround` и `PathFinding::FindNearestHexes()` — для нативного кода, чей маршрут может пройти через гекс, но не закончиться на нём.
+- Коррекции существа, которое ведёт игрок, нумеруются, а `SendCritterMove` и `SendStopCritterMove` называют последнюю, которую видел клиент. При любой из двух настроек сервер не исполняет план или остановку, отданные раньше, чем клиент увидел свежую коррекцию. См. [Приказ называет последнюю известную ему коррекцию](../explanation/authority-and-networking/index.md#приказ-называет-последнюю-известную-ему-коррекцию).
+- `MoveSyncTrace` записывает `stale_req`, `separate`, `in_way` и `in_way_send`, а у `finish_req` появился итог `way_closed`.
+
+### Изменено
+
+- `FindPathOutput::NewToHex` получает начальный гекс при каждом ответе `AlreadyHere`, а не только при поиске с `CheckTarget`.
+- Новый приказ больше не переставляет стоящее существо клиента на соседний гекс, до которого доходит его смещение: заново устанавливается только остановленное на ходу.
+
+### Удалено
+
+- `Geometry.CritterBlockHex`. Движок её не читал.
+
+### Миграция
+
+Главный конфиг, который запекает `Config`, заменяет `Geometry.CritterBlockHex` на `Geometry.CritterBlockStop = False`, `Geometry.CritterBlockPass = False` и `Geometry.CritterBlockGraceMs = 100`; без них запекание останавливается с `Uninitialized server setting`. Эти значения сохраняют прежнее поведение. Сохранённые данные не меняются. В сетевом протоколе появились новое сообщение клиента, новые поля в `SendCritterMove`, `SendStopCritterMove`, `CritterMove` и `CritterPos` и два синхронизируемых свойства, а маркер совместимости стал `0 0 102`, поэтому сервер и клиент пересобираются и запекаются вместе.
+
+Затронутые файлы находит `git grep -n CritterBlockHex -- "*.fomain" "*.cs" "*.fos"`. Проекту без совпадений и без запекания `Config` менять нечего.
+
+Проекту, который включает настройку, следует ждать `MovingState.GagCritter` от `Critter.MoveToHex`, немедленного `Success`, когда ближе к цели свободного гекса нет, и пути, который заканчивается рядом с занятой целью.
+
+## 2026.1.270-dev - 2026-12-25
 
 ### Исправлено
 

@@ -49,6 +49,14 @@ static auto MakeClientMapPathResources() -> FileSystem
         proto.SetPicMap(compiler.Hashes.to_hashed_string("Path.png"));
     });
     source->AddFile("PathWall.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(compiler, compiler.Hashes.to_hashed_string("Item"), items));
+    vector<pair<string, function<void(ProtoCritter&)>>> critters {};
+    critters.emplace_back("PathCritter", [](ProtoCritter& proto) { proto.SetPathfindingObstacle(true); });
+    critters.emplace_back("PathGroupCritter", [](ProtoCritter& proto) {
+        proto.SetPathfindingObstacle(true);
+        proto.SetMovementGroup(ident_t {77});
+    });
+    critters.emplace_back("PathDeadCritter", nullptr);
+    source->AddFile("PathCritter.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoCritter>(compiler, compiler.Hashes.to_hashed_string("Critter"), critters));
     source->AddFile("Path.png", BakerTests::MakeMinimalBakedSprite(2, 2));
     FileSystem resources {};
     resources.AddCustomSource(std::move(source));
@@ -118,6 +126,270 @@ TEST_CASE("ClientCritterPathsKeepExactCenterAndCutNearMultihexBody")
         map->AddMapperItem(client->Hashes.to_hashed_string("PathWall"), target, nullptr);
         CHECK(Client_Map_GetPath(map, cr, target, 0).empty());
         CHECK(Client_Map_GetPathLength(map, cr, target, 0) == 0);
+    }
+}
+
+// The client foresees who holds a hex by the time the server gets the player's critter there
+TEST_CASE("ClientForeseesCrittersInTheWay")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    BakerTests::OverrideSetting(settings.Geometry.CritterBlockPass, true);
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1005}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    // Sixteen projected pixels to the first border and thirty-two to every next one at this speed
+    constexpr uint16_t speed {320};
+    timespan now {};
+    auto in_ms {[](int32_t time_ms) -> timespan { return std::chrono::milliseconds {time_ms}; }};
+    auto add {[&](string_view pid, mpos hex) { return map->AddMapperCritter(client->Hashes.to_hashed_string(pid), hex, mdir {}, nullptr); }};
+    auto walk {[&](ptr<CritterHexView> cr, hdir dir, size_t steps) { cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, vector<mdir>(steps, mdir {dir}), vector<uint16_t> {numeric_cast<uint16_t>(steps)}, client->GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), ipos16 {}, ipos16 {})); }};
+    auto cr {add("PathCritter", mpos {10, 20})};
+    // The hexes of a straight walk from this critter
+    auto ahead {[&](int32_t steps) -> mpos {
+        mpos hex {10, 20};
+
+        for (int32_t i {0}; i < steps; i++) {
+            REQUIRE(GeometryHelper::MoveHexByDir(hex, hdir::West, map->GetSize()));
+        }
+
+        return hex;
+    }};
+    mpos next_hex {ahead(1)};
+    mpos far_hex {ahead(3)};
+
+    SECTION("RestingCritterHoldsItsHex")
+    {
+        auto other {add("PathCritter", next_hex)};
+        auto blocker {map->FindPassBlocker(cr, next_hex, 0, in_ms(500))};
+        REQUIRE(blocker.has_value());
+        CHECK(blocker->CritterId == other->GetId());
+        CHECK(blocker->Resting);
+        CHECK_FALSE(blocker->HeadOn);
+        CHECK(map->FindStopBlocker(cr, next_hex, now).has_value());
+        CHECK_FALSE(map->FindPassBlocker(cr, mpos {9, 20}, 0, now).has_value());
+
+        // A wider body meets it a hex earlier
+        CHECK(map->FindPassBlocker(cr, mpos {12, 20}, 1, now).has_value());
+
+        cr->SetPassingCritterId(other->GetId());
+        CHECK_FALSE(map->FindPassBlocker(cr, next_hex, 0, now).has_value());
+    }
+
+    SECTION("LeavingCritterFreesItsHexInTime")
+    {
+        auto other {add("PathCritter", next_hex)};
+        walk(other, hdir::West, 8);
+
+        auto blocker {map->FindPassBlocker(cr, next_hex, 0, in_ms(25))};
+        REQUIRE(blocker.has_value());
+        CHECK_FALSE(blocker->Resting);
+        CHECK_FALSE(map->FindPassBlocker(cr, next_hex, 0, in_ms(100)).has_value());
+        CHECK(map->FindPassBlocker(cr, far_hex, 0, in_ms(200)).has_value());
+        CHECK_FALSE(map->FindStopBlocker(cr, far_hex, in_ms(200)).has_value());
+    }
+
+    SECTION("ComingCritterStandsInFrontOfTheOneItCannotPass")
+    {
+        auto other {add("PathCritter", ahead(4))};
+        walk(other, hdir::East, 8);
+
+        // However far ahead one looks, it has not walked through this critter
+        for (int32_t steps : {3, 5, 20}) {
+            auto blocker {map->FindPassBlocker(cr, next_hex, 0, in_ms(100 * steps))};
+            REQUIRE(blocker.has_value());
+            CHECK(blocker->HeadOn);
+            CHECK_FALSE(blocker->Resting);
+        }
+
+        CHECK_FALSE(map->FindPassBlocker(cr, next_hex, 0, in_ms(100)).has_value());
+    }
+
+    SECTION("OneThatMayBePassedDoesNotHideAnother")
+    {
+        auto coming {add("PathGroupCritter", next_hex)};
+        walk(coming, hdir::East, 4);
+        auto blocker {map->FindPassBlocker(cr, next_hex, 0, now)};
+        REQUIRE(blocker.has_value());
+        CHECK(blocker->HeadOn);
+
+        auto resting {add("PathGroupCritter", next_hex)};
+        blocker = map->FindPassBlocker(cr, next_hex, 0, now);
+        REQUIRE(blocker.has_value());
+        CHECK(blocker->CritterId == resting->GetId());
+        CHECK_FALSE(blocker->HeadOn);
+    }
+
+    SECTION("ArrivedCritterRestsWhereItsWayEnds")
+    {
+        auto other {add("PathCritter", mpos {13, 17})};
+        vector<mdir> way {hdir::SouthEast, hdir::SouthEast, hdir::SouthEast};
+        mpos end_hex {other->GetHex()};
+
+        for (mdir dir : way) {
+            REQUIRE(GeometryHelper::MoveHexByDir(end_hex, dir, map->GetSize()));
+        }
+
+        walk(other, hdir::SouthEast, way.size());
+        CHECK_FALSE(map->FindStopBlocker(cr, end_hex, in_ms(100)).has_value());
+
+        auto blocker {map->FindStopBlocker(cr, end_hex, in_ms(400))};
+        REQUIRE(blocker.has_value());
+        CHECK(blocker->Resting);
+    }
+
+    SECTION("DeadAndGroupedCrittersAreNoObstacle")
+    {
+        add("PathDeadCritter", next_hex);
+        CHECK_FALSE(map->FindPassBlocker(cr, next_hex, 0, now).has_value());
+
+        auto member {add("PathGroupCritter", mpos {20, 20})};
+        add("PathGroupCritter", mpos {21, 20});
+        CHECK_FALSE(map->FindPassBlocker(member, mpos {21, 20}, 0, now).has_value());
+        CHECK_FALSE(map->FindStopBlocker(member, mpos {21, 20}, now).has_value());
+        add("PathCritter", mpos {19, 20});
+        CHECK(map->FindPassBlocker(member, mpos {19, 20}, 0, now).has_value());
+    }
+
+    SECTION("WayTakesItsFirstStepRoundTheOneInFront")
+    {
+        add("PathCritter", next_hex);
+        mpos target {18, 20};
+        MapView::CritterWay critter_way {.LookAhead = now};
+        auto way {map->FindPath(cr, cr->GetHex(), target, 0, {}, {}, &critter_way)};
+        REQUIRE(way.has_value());
+        REQUIRE_FALSE(way->DirSteps.empty());
+        CHECK(target == mpos {18, 20});
+
+        mpos first_hex {cr->GetHex()};
+        REQUIRE(GeometryHelper::MoveHexByDir(first_hex, way->DirSteps.front(), map->GetSize()));
+        CHECK(first_hex != next_hex);
+        CHECK(critter_way.MetBlockers.size() == 1);
+    }
+
+    SECTION("CritterMetBeforeStaysAWallWhileItRests")
+    {
+        // A passage of three hexes with one critter in each: only the first two are beside the one that asks
+        for (int32_t y {0}; y < map->GetSize().height; y++) {
+            if (y < 19 || y > 21) {
+                map->AddMapperItem(client->Hashes.to_hashed_string("PathWall"), map->GetSize().from_raw_pos(12, y), nullptr);
+            }
+        }
+
+        vector<ident_t> row {};
+
+        for (int32_t y {19}; y <= 21; y++) {
+            row.emplace_back(add("PathCritter", map->GetSize().from_raw_pos(12, y))->GetId());
+        }
+
+        mpos from {11, 20};
+        map->DestroyCritter(cr);
+        auto asking_cr {add("PathCritter", from)};
+        mpos target {20, 20};
+        MapView::CritterWay critter_way {.LookAhead = now};
+        CHECK(map->FindPath(asking_cr, from, target, 0, {}, {}, &critter_way).has_value());
+        CHECK_FALSE(critter_way.MetBlockers.empty());
+        CHECK(critter_way.MetBlockers.size() < row.size());
+
+        critter_way.MetBlockers = row;
+        target = mpos {20, 20};
+        CHECK_FALSE(map->FindPath(asking_cr, from, target, 0, {}, {}, &critter_way).has_value());
+
+        // One that sets out gives its hex back
+        walk(map->GetCritter(row[2]).as_ptr(), hdir::West, 8);
+        target = mpos {20, 20};
+        critter_way.LookAhead = in_ms(100);
+        CHECK(map->FindPath(asking_cr, from, target, 0, {}, {}, &critter_way).has_value());
+    }
+
+    SECTION("WayToATakenHexEndsBesideIt")
+    {
+        add("PathCritter", mpos {18, 20});
+        mpos target {18, 20};
+        MapView::CritterWay critter_way {.LookAhead = now};
+        auto way {map->FindPath(cr, cr->GetHex(), target, 0, {}, {}, &critter_way)};
+        REQUIRE(way.has_value());
+        CHECK(GeometryHelper::GetDistance(target, mpos {18, 20}) == 1);
+
+        // Without a look-ahead critters close nothing
+        mpos plain_target {18, 20};
+        REQUIRE(map->FindPath(cr, cr->GetHex(), plain_target, 0).has_value());
+        CHECK(plain_target == mpos {18, 20});
+    }
+
+    SECTION("WayToATakenHexBesideTheCritterIsOverAtOnce")
+    {
+        add("PathCritter", next_hex);
+        mpos target {next_hex};
+        MapView::CritterWay critter_way {.LookAhead = now};
+        auto way {map->FindPath(cr, cr->GetHex(), target, 0, {}, {}, &critter_way)};
+        REQUIRE(way.has_value());
+        CHECK(way->DirSteps.empty());
+        CHECK(target == cr->GetHex());
+    }
+
+    SECTION("StandingCritterStaysOnTheHexItWasSettledOn")
+    {
+        // The nearer centre is that of the taken hex, so the walker is settled on its own one
+        ipos32 hex_offset {GeometryHelper::GetHexOffset(cr->GetHex(), next_hex)};
+        ipos16 reaching_offset {numeric_cast<int16_t>(hex_offset.x * 2 / 3), numeric_cast<int16_t>(hex_offset.y * 2 / 3)};
+        auto other {add("PathCritter", next_hex)};
+        mpos own_hex {cr->GetHex()};
+        walk(cr, hdir::West, 1);
+        cr->SetHexOffset(reaching_offset);
+        cr->StopMoving();
+        REQUIRE(cr->GetHex() == own_hex);
+        REQUIRE(cr->GetHexOffset() == reaching_offset);
+
+        // What is left of the step is drawn from inside the hex once the critter rests, as the server keeps it
+        cr->RefreshOffs();
+        ipos32 drawn_offset {cr->GetSpriteOffset()};
+        cr->PullOffsetIntoHex();
+        ipos16 inner_offset {cr->GetHexOffset()};
+        mpos inner_hex {own_hex};
+        ipos16 inner_normalized_offset {inner_offset};
+        REQUIRE(GeometryHelper::NormalizeHexOffset(inner_hex, inner_normalized_offset, map->GetSize()));
+        CHECK(inner_hex == own_hex);
+        CHECK(inner_offset != ipos16 {});
+        CHECK(cr->GetSpriteOffset() == drawn_offset);
+        cr->PullOffsetIntoHex();
+        CHECK(cr->GetHexOffset() == inner_offset);
+        cr->SetHexOffset(reaching_offset);
+
+        // The server knows it there, so the freed hex does not take it over
+        map->MoveCritter(other, far_hex, false);
+        cr->StopMoving();
+        CHECK(cr->GetHex() == own_hex);
+        CHECK(cr->GetHexOffset() == reaching_offset);
+
+        // One stopped on its way is settled anew
+        walk(cr, hdir::West, 1);
+        cr->SetHexOffset(reaching_offset);
+        cr->StopMoving();
+        CHECK(cr->GetHex() == next_hex);
+    }
+
+    SECTION("HeldDirectionStopsAtTheOneInFront")
+    {
+        add("PathCritter", next_hex);
+        auto make_input {[&cr]() -> TraceDirectionInput {
+            TraceDirectionInput input {};
+            input.StartHex = cr->GetHex();
+            input.RayHex = cr->GetHex();
+            input.Dir = mdir {hdir::West};
+            input.MaxSteps = 6;
+            return input;
+        }};
+
+        CHECK(map->TraceMoveWay(make_input()).Steps.size() == 6);
+        CHECK(map->TraceMoveWay(make_input(), cr, now).Steps.empty());
     }
 }
 

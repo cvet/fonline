@@ -41,6 +41,9 @@ public:
     [[nodiscard]] auto GetMoving() const noexcept -> nptr<const MovingContext> { return _moving; }
     [[nodiscard]] auto GetMovingServerRevision() const noexcept -> uint64_t { return _movingServerRevision; }
     [[nodiscard]] auto GetMovingServerDistanceShift() const noexcept -> float32_t { return _movingServerDistanceShift; }
+    [[nodiscard]] auto GetMovingCatchUpLeft() const noexcept -> timespan { return _movingCatchUpLeft; }
+    // The critter this one walks through although it is in the way, see ClientEngine::FindLocalWay
+    [[nodiscard]] auto GetPassingCritterId() const noexcept -> ident_t { return _passingCritterId; }
     [[nodiscard]] auto IsAnimAvailable(CritterStateAnim state_anim, CritterActionAnim action_anim) -> bool;
     [[nodiscard]] auto IsAnimPlaying() const noexcept -> bool { return _curAnim.has_value(); }
     [[nodiscard]] auto GetViewRect() const -> irect32;
@@ -64,13 +67,15 @@ public:
     void RefreshView(bool no_smooth = false);
     void Process();
     void SynchronizeMoving();
-    void NormalizeHexOffset();
+    // Leaves a critter that stopped short of a hex closed to it inside its own one, where the server has it
+    void PullOffsetIntoHex();
     void AddExtraOffs(ipos32 offset);
     void RefreshOffs();
     void SetMoving(refcount_ptr<MovingContext> moving);
     // The current plan runs faster than its speed until it has made up the given time
     void SetMovingCatchUp(timespan time);
     void SetMovingServerPlan(uint64_t server_revision, float32_t distance_shift) noexcept;
+    void SetPassingCritterId(ident_t cr_id) noexcept { _passingCritterId = cr_id; }
     void StopMoving();
     void MoveAttachedCritters();
 #if FO_ENABLE_3D
@@ -105,6 +110,7 @@ private:
     void OnDestroySelf() override;
     void SetupSprite(ptr<MapSprite> mspr) override;
     void ProcessMoving();
+    void NormalizeHexOffset();
     void NextAnim();
     void PrepareAnim(CritterAnim& anim, CritterAnimationContext context, int32_t moving_speed);
     void UpdateAnimFrame(CritterAnim& anim);
@@ -123,6 +129,7 @@ private:
     float32_t _movingServerDistanceShift {};
     // A plan waiting at its lease is drawn standing, not walking in place
     bool _movingHeld {};
+    ident_t _passingCritterId {};
 
     nanotime _animStartTime {};
     CritterAnim _idle2dAnim {};

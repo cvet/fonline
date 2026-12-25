@@ -156,6 +156,8 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
         }
     }
 
+    final_hex = map->FindUncrowdedHex(final_hex, multihex, 2, nullptr);
+
     // Create critter
     auto cr {safe_alloc::make_refcounted<Critter>(_engine, ident_t {}, proto, props)};
 

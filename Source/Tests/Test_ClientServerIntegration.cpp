@@ -461,6 +461,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             move.StartMsg(NetMessage::SendCritterMove);
             move.Write(ids.MapId);
             move.Write(ids.CritterId);
+            move.Write<uint32_t>(0);
             move.Write<uint16_t>(100);
             move.Write(start_hex);
             move.Write(numeric_cast<uint16_t>(steps.size()));
@@ -476,6 +477,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             }
 
             move.Write(ipos16 {});
+            move.Write(start_hex);
             move.Write<uint32_t>(1);
             move.Write(lease_distance);
             move.Write(move_stamp);
@@ -500,6 +502,7 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             dir.Write(ids.CritterId);
 
             if (msg == NetMessage::SendStopCritterMove) {
+                dir.Write<uint32_t>(0);
                 dir.Write(mpos {20, 20});
                 dir.Write(ipos16 {});
             }

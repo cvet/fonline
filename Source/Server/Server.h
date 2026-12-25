@@ -219,9 +219,14 @@ public:
     void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
     void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, function<void()> customSend = nullptr);
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
+    // Under Geometry.CritterBlockStop moves a resting critter off a hex it shares, once the caller's changes are done
+    void ScheduleCritterSeparation(ptr<Critter> cr);
+    // Remembers for a standing critter who keeps it from walking, until it walks again, and tells the scripts
+    void HoldUpCritter(ptr<Critter> cr, ident_t blocker_id);
     // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
+    void TraceStaleMoveOrder(ptr<const Player> player, ptr<const Critter> cr, string_view kind, uint32_t seen_correction);
 
     // Runs after script modules initialize and before the world is generated or restored; `StopChain` aborts server initialization
     ///@ ExportEvent
@@ -266,6 +271,9 @@ public:
     // Runs after active critter movement is stopped and the resulting state is broadcast
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterStopMoving, ptr<Critter> /*cr*/);
+    // Runs when `blocker` keeps `cr` from walking on or from setting out, and again while the way stays closed and is asked for
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnCritterWayBlocked, ptr<Critter> /*cr*/, ptr<Critter> /*blocker*/);
     // Runs after a critter transfer completes; `prevMap` is absent when the critter did not come from a local map
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterTransfer, ptr<Critter> /*cr*/, nptr<Map> /*prevMap*/);
@@ -427,6 +435,7 @@ private:
     void ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time);
     void Process_Move(ptr<Player> player);
     void Process_MoveLease(ptr<Player> player);
+    void Process_CritterInWay(ptr<Player> player);
     void Process_StopMove(ptr<Player> player);
     void Process_MoveFinished(ptr<Player> player);
     void Process_Dir(ptr<Player> player);
@@ -445,6 +454,7 @@ private:
     void OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Property> prop);
 
     void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
+    void OnSetCritterPathfindingObstacle(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);
@@ -452,7 +462,10 @@ private:
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
     auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority = {});
+    // With another plan about to replace this one, a step another critter holds closed is left to that plan
+    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority = {}, bool plan_replaced = false);
+    auto ResolveCritterInWay(ptr<Critter> cr, ptr<Map> map, ptr<const Critter> blocker, mpos blocked_hex, bool last_step, bool may_open) -> bool;
+    void SeparateCritter(ptr<Critter> cr, ptr<Map> map);
     auto ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, const function<bool()>& validate_authority) -> bool;
     auto MoveCritterAlongStopCorrectionPath(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, mpos target_hex, int32_t max_hex_distance, const function<bool()>& validate_authority) -> bool;
     auto MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool;

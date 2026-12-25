@@ -590,6 +590,7 @@ void ClientEngine::MainLoop()
     }
 
     ProcessDirectMove();
+    ProcessCritterInWay();
 
     bool manual_scrolling {false};
 
@@ -817,6 +818,7 @@ void ClientEngine::Net_OnConnect(ClientConnection::ConnectResult result)
     if (result == ClientConnection::ConnectResult::Success) {
         FO_VERIFY_AND_THROW(!_curPlayer, "Cur player is already set");
         _curPlayer = safe_alloc::make_refcounted<PlayerView>(this, ident_t {});
+        _seenMoveCorrection = 0;
         Net_SendLanguage();
         OnConnected.Fire();
     }
@@ -907,7 +909,7 @@ void ClientEngine::Net_SendDir(ptr<CritterHexView> cr)
     _conn.OutBuf->EndMsg();
 }
 
-void ClientEngine::Net_SendMove(ptr<CritterHexView> cr)
+void ClientEngine::Net_SendMove(ptr<CritterHexView> cr, mpos ordered_hex)
 {
     FO_TRACE_ZONE(Network);
 
@@ -925,9 +927,14 @@ void ClientEngine::Net_SendMove(ptr<CritterHexView> cr)
         return;
     }
 
+    _localMoveCritterId = cr->GetId();
+    _orderedHex = ordered_hex;
+    _reportedBlockerId = {};
+
     _conn.OutBuf->StartMsg(NetMessage::SendCritterMove);
     _conn.OutBuf->Write(map->GetId());
     _conn.OutBuf->Write(cr->GetId());
+    _conn.OutBuf->Write(_seenMoveCorrection);
     _conn.OutBuf->Write(moving->GetSpeed());
     _conn.OutBuf->Write(moving->GetStartHex());
     _conn.OutBuf->Write(numeric_cast<uint16_t>(moving->GetSteps().size()));
@@ -943,6 +950,7 @@ void ClientEngine::Net_SendMove(ptr<CritterHexView> cr)
     }
 
     _conn.OutBuf->Write(moving->GetEndHexOffset());
+    _conn.OutBuf->Write(ordered_hex);
 
     // A held direction's plan goes with its number and lease; a path to a point runs to its end
     uint32_t plan_seq {0};
@@ -975,6 +983,7 @@ void ClientEngine::Net_SendStopMove(ptr<CritterHexView> cr)
     _conn.OutBuf->StartMsg(NetMessage::SendStopCritterMove);
     _conn.OutBuf->Write(map->GetId());
     _conn.OutBuf->Write(cr->GetId());
+    _conn.OutBuf->Write(_seenMoveCorrection);
     _conn.OutBuf->Write(cr->GetHex());
     _conn.OutBuf->Write(cr->GetHexOffset());
     _conn.OutBuf->Write(cr->GetDir());
@@ -1005,6 +1014,23 @@ void ClientEngine::Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, 
 
     if (Settings->Network.MoveSyncTrace) {
         TraceMoveSync("lease_send", strex("cr={} seq={} lease_dist={}", cr->GetId(), plan_seq, lease_distance).strv());
+    }
+}
+
+void ClientEngine::Net_SendCritterInWay(ptr<CritterHexView> cr, ident_t blocker_id)
+{
+    FO_VERIFY_AND_THROW(_curMap, "No current map");
+    auto map {GetCurMap()};
+    FO_VERIFY_AND_THROW(map, "Map is null");
+
+    _conn.OutBuf->StartMsg(NetMessage::SendCritterInWay);
+    _conn.OutBuf->Write(map->GetId());
+    _conn.OutBuf->Write(cr->GetId());
+    _conn.OutBuf->Write(blocker_id);
+    _conn.OutBuf->EndMsg();
+
+    if (Settings->Network.MoveSyncTrace) {
+        TraceMoveSync("in_way_send", strex("cr={} blocker={}", cr->GetId(), blocker_id).strv());
     }
 }
 
@@ -1456,6 +1482,8 @@ void ClientEngine::Net_OnCritterMove()
     auto cr_id {_conn.InBuf->Read<ident_t>()};
     nptr<CritterHexView> cr {};
 
+    ReceiveMoveCorrection();
+
     if (_curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
@@ -1650,6 +1678,9 @@ void ClientEngine::Net_OnCritterPos()
     FO_TRACE_ZONE(Map);
 
     auto cr_id {_conn.InBuf->Read<ident_t>()};
+
+    ReceiveMoveCorrection();
+
     auto hex {_conn.InBuf->Read<mpos>()};
     auto hex_offset {_conn.InBuf->Read<ipos16>()};
     auto dir {_conn.InBuf->Read<mdir>()};
@@ -2435,6 +2466,16 @@ auto ClientEngine::CreateCustomEntityView(ptr<Entity> holder, hstring entry, ide
     entity->SetCustomHolderEntry(entry);
     holder->AddInnerEntity(entry, entity);
     return entity;
+}
+
+// The number stays with the connection rather than the map, so it is taken even when the critter is not here to be moved
+void ClientEngine::ReceiveMoveCorrection()
+{
+    uint32_t correction {_conn.InBuf->Read<uint32_t>()};
+
+    if (correction != 0) {
+        _seenMoveCorrection = correction;
+    }
 }
 
 void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
@@ -3265,43 +3306,281 @@ void ClientEngine::CritterMoveTo(ptr<CritterHexView> cr, variant<tuple<mpos, ipo
     }
 
     bool prev_moving {cr->IsMoving()};
+    mpos ahead_hex {cr->GetHex()};
+    uint16_t ahead_speed {};
+
+    if (auto prev_plan {cr->GetMoving()}) {
+        // A stopped critter that has to leave a taken hex is left to do so
+        if (speed == 0 && prev_plan == _leaveHexPlan.as_nptr()) {
+            return;
+        }
+
+        ahead_speed = prev_plan->GetSpeed();
+
+        if (optional<MovingNextStep> next_step {prev_plan->EvaluateNextStep()}) {
+            ahead_hex = next_step->Hex;
+        }
+    }
 
     cr->StopMoving();
-    cr->NormalizeHexOffset();
-    auto map {cr->GetMap()};
-
-    bool try_move {false};
-    ipos16 end_hex_offset {};
-    vector<mdir> steps {};
-    vector<uint16_t> control_steps {};
+    ident_t blocker_id {};
 
     if (speed != 0) {
         mpos hex {std::get<0>(std::get<0>(pos_or_dir))};
         auto target_hex_offset {std::get<1>(std::get<0>(pos_or_dir))};
         auto cut {std::get<2>(std::get<0>(pos_or_dir))};
-        auto find_path {map->FindPath(cr, cr->GetHex(), hex, cut, target_hex_offset)};
+        uint16_t move_speed {numeric_cast<uint16_t>(speed)};
+        LocalWay way {FindLocalWay(cr, hex, cut, target_hex_offset, EvaluateFirstStepLookAhead(move_speed))};
+        blocker_id = way.BlockerId;
 
-        if (find_path && !find_path->DirSteps.empty()) {
-            steps = find_path->DirSteps;
-            control_steps = find_path->ControlSteps;
-            end_hex_offset = find_path->EndHexOffset;
-            try_move = true;
+        if (way.Path && !way.Path->DirSteps.empty()) {
+            mpos ordered_hex {GeometryHelper::CheckDist(way.EndHex, hex, std::max(cut, 0)) ? way.EndHex : hex};
+            StartLocalWay(cr, move_speed, std::move(way), ordered_hex);
         }
     }
 
-    if (try_move) {
-        cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(speed), std::move(steps), std::move(control_steps), GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), end_hex_offset));
-        auto moving {cr->GetMoving()};
-        FO_VERIFY_AND_THROW(moving, "Missing active movement state");
-        moving->ValidateRuntimeState();
-        cr->RefreshView();
-        Net_SendMove(cr);
+    if ((prev_moving || had_direct_intent) && !cr->IsMoving()) {
+        EndLocalMove(cr, ahead_hex, ahead_speed);
     }
 
-    if ((prev_moving || had_direct_intent) && !cr->IsMoving()) {
-        cr->StopMoving();
-        cr->RefreshView();
-        Net_SendStopMove(cr);
+    ReportCritterInWay(cr, blocker_id);
+}
+
+static auto EvaluateHalfStepTime(uint16_t speed) -> timespan
+{
+    float64_t half_step_distance {numeric_cast<float64_t>(GameSettings::MAP_HEX_WIDTH) / 2.0};
+
+    return timespan {iround<int64_t>(half_step_distance / numeric_cast<float64_t>(std::max(speed, uint16_t {1})) * 1000000000.0)};
+}
+
+// How long from now the server takes the first step of a plan made now, on the clock the others are seen by: the plan
+// gets there an uplink later, and what is seen of them is a downlink old
+auto ClientEngine::EvaluateFirstStepLookAhead(uint16_t speed) const -> timespan
+{
+    return EvaluateHalfStepTime(speed) + std::chrono::milliseconds {std::max(_conn.GetPing(), 0)};
+}
+
+// A way for the player's critter past the others. Where one who comes the other way holds its first step and nothing
+// leads round, the two pass through each other, which the server allows them for the same reasons
+auto ClientEngine::FindLocalWay(ptr<CritterHexView> cr, mpos to_hex, int32_t cut, ipos16 to_hex_offset, timespan look_ahead, int32_t max_length, vector<ident_t> met_blockers) -> LocalWay
+{
+    cr->SetPassingCritterId({});
+
+    auto map {cr->GetMap()};
+    MapView::CritterWay critter_way {.LookAhead = look_ahead, .MetBlockers = std::move(met_blockers)};
+    LocalWay way {.EndHex = to_hex};
+    way.Path = map->FindPath(cr, cr->GetHex(), way.EndHex, cut, to_hex_offset, {}, &critter_way, max_length);
+    way.MetBlockers = std::move(critter_way.MetBlockers);
+
+    if (!Settings->Geometry.CritterBlockPass || (way.Path && GeometryHelper::CheckDist(way.EndHex, to_hex, std::max(cut, 0)))) {
+        return way;
+    }
+
+    mpos open_end_hex {to_hex};
+    auto open_path {map->FindPath(cr, cr->GetHex(), open_end_hex, cut, to_hex_offset, {}, nullptr, max_length)};
+
+    if (!open_path || open_path->DirSteps.empty()) {
+        return way;
+    }
+
+    mpos first_hex {cr->GetHex()};
+    bool step_ok {GeometryHelper::MoveHexByDir(first_hex, open_path->DirSteps.front(), map->GetSize())};
+    FO_VERIFY_AND_THROW(step_ok, "Found way leaves the map", cr->GetId(), cr->GetHex());
+    auto blocker {map->FindPassBlocker(cr, first_hex, cr->GetMultihex(), look_ahead)};
+
+    if (!blocker) {
+        return way;
+    }
+
+    // On the last step the two swap places, which takes both walking, and a hex beside the ordered one is no way round
+    bool last_step {open_path->DirSteps.size() == 1};
+    bool leads_round {way.Path && !way.Path->DirSteps.empty()};
+
+    if (blocker->HeadOn && (last_step ? !blocker->Resting : !leads_round)) {
+        cr->SetPassingCritterId(blocker->CritterId);
+        way.Path = std::move(open_path);
+        way.EndHex = open_end_hex;
+    }
+    else if (!way.Path && blocker->Resting) {
+        way.BlockerId = blocker->CritterId;
+    }
+
+    return way;
+}
+
+void ClientEngine::StartLocalWay(ptr<CritterHexView> cr, uint16_t speed, LocalWay way, mpos ordered_hex)
+{
+    FO_VERIFY_AND_THROW(way.Path.has_value(), "No way to start", cr->GetId());
+
+    refcount_ptr<MovingContext> plan {safe_alloc::make_refcounted<MovingContext>(cr->GetMap()->GetSize(), speed, std::move(way.Path->DirSteps), std::move(way.Path->ControlSteps), GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), way.Path->EndHexOffset)};
+    plan->ValidateRuntimeState();
+    plan->SetMetBlockers(std::move(way.MetBlockers));
+    cr->SetMoving(std::move(plan));
+    cr->RefreshView();
+    Net_SendMove(cr, ordered_hex);
+}
+
+// Ends the player's own plan. Where another critter rests this one may not stay, so it walks on to the nearest free hex,
+// although the order was to stay here
+void ClientEngine::EndLocalMove(ptr<CritterHexView> cr, mpos ahead_hex, uint16_t speed)
+{
+    constexpr int32_t max_leave_steps {6};
+
+    if (speed != 0 && Settings->Geometry.CritterBlockStop && cr->GetMap()->FindStopBlocker(cr, cr->GetHex(), timespan::zero).has_value()) {
+        LocalWay way {FindLocalWay(cr, ahead_hex, 0, {}, EvaluateFirstStepLookAhead(speed), max_leave_steps)};
+
+        if (way.Path && !way.Path->DirSteps.empty()) {
+            StartLocalWay(cr, speed, std::move(way), cr->GetHex());
+            _leaveHexPlan = cr->GetMoving().hold_ref();
+            return;
+        }
+    }
+
+    cr->StopMoving();
+
+    if (Settings->Geometry.CritterBlockStop || Settings->Geometry.CritterBlockPass) {
+        cr->PullOffsetIntoHex();
+    }
+
+    cr->RefreshView();
+    Net_SendStopMove(cr);
+}
+
+// The server never sees a way this client has ended or refused, so it is told who closes it: that one may be asked to
+// step aside, and may itself pass through the critter it holds up. Repeated now and then while the way is still asked for
+void ClientEngine::ReportCritterInWay(ptr<CritterHexView> cr, ident_t blocker_id)
+{
+    constexpr timespan repeat_period {std::chrono::milliseconds {1000}};
+
+    if (blocker_id == ident_t {} || cr->IsMoving()) {
+        return;
+    }
+    if (blocker_id == _reportedBlockerId && GameTime.GetFrameTime() - _reportedBlockerTime < repeat_period) {
+        return;
+    }
+
+    _reportedBlockerId = blocker_id;
+    _reportedBlockerTime = GameTime.GetFrameTime();
+    Net_SendCritterInWay(cr, blocker_id);
+}
+
+// Turns the player's plan before the server has to correct it. Others are seen a downlink late and the plan is played
+// an uplink later, so what counts is who holds the hex a round trip after this client gets there
+void ClientEngine::ProcessCritterInWay()
+{
+    FO_TRACE_ZONE(Map);
+
+    if (!Settings->Geometry.CritterBlockStop && !Settings->Geometry.CritterBlockPass) {
+        return;
+    }
+
+    auto map {GetCurMap()};
+
+    if (!map || _localMoveCritterId == ident_t {}) {
+        return;
+    }
+
+    auto found_cr {map->GetCritter(_localMoveCritterId)};
+
+    if (!found_cr) {
+        return;
+    }
+
+    ptr<CritterHexView> cr {found_cr.as_ptr()};
+    auto moving {cr->GetMoving()};
+
+    if (!moving) {
+        cr->SetPassingCritterId({});
+        return;
+    }
+
+    optional<MovingNextStep> next_step {moving->EvaluateNextStep()};
+
+    // The two have passed each other once this one walks away from where the other is
+    if (cr->GetPassingCritterId() != ident_t {}) {
+        auto passing_cr {map->GetCritter(cr->GetPassingCritterId())};
+
+        if (!passing_cr || !next_step.has_value() || GeometryHelper::GetDistance(passing_cr->GetHex(), next_step->Hex) > GeometryHelper::GetDistance(passing_cr->GetHex(), cr->GetHex())) {
+            cr->SetPassingCritterId({});
+        }
+    }
+
+    // A plan that came from the server is the server's to turn, even when it is the player's own one cut short
+    if (cr->GetMovingServerRevision() != 0 || !next_step.has_value()) {
+        return;
+    }
+
+    timespan grace_time {std::chrono::milliseconds {Settings->Geometry.CritterBlockGraceMs}};
+    timespan look_ahead {next_step->TimeLeft + std::chrono::milliseconds {std::max(_conn.GetPing(), 0)}};
+
+    auto find_blocker {[&](timespan time) {
+        auto blocker {map->FindPassBlocker(cr, next_step->Hex, cr->GetMultihex(), time)};
+
+        if (!blocker && next_step->IsLast) {
+            blocker = map->FindStopBlocker(cr, next_step->Hex, time);
+        }
+
+        return blocker;
+    }};
+
+    // The server waits a grace for the hex, so one that is about to come free is no reason to turn
+    auto blocker {find_blocker(look_ahead)};
+
+    if (!blocker || !find_blocker(look_ahead + std::chrono::milliseconds {Settings->Geometry.CritterBlockGraceMs / 2})) {
+        return;
+    }
+
+    // One who walks may still turn away, so it is judged by just before the border, and one at rest from the middle of the
+    // hex, where the critter stands well if its way ends there
+    if (next_step->TimeLeft > (blocker->Resting ? std::max(EvaluateHalfStepTime(moving->GetSpeed()), grace_time) : grace_time)) {
+        return;
+    }
+    if (GameTime.GetFrameTime() - _critterInWayTime < std::chrono::milliseconds {Settings->Client.DirectMoveRetargetMinMs}) {
+        return;
+    }
+
+    _critterInWayTime = GameTime.GetFrameTime();
+
+    if (Settings->Network.MoveSyncTrace) {
+        mpos hex {cr->GetHex()};
+
+        TraceMoveSync("in_way", strex("cr={} blocker={} resting={} head_on={} hex={},{} next={},{} left_ms={}", cr->GetId(), blocker->CritterId, blocker->Resting ? 1 : 0, blocker->HeadOn ? 1 : 0, hex.x, hex.y, next_step->Hex.x, next_step->Hex.y, iround<int32_t>(next_step->TimeLeft.to_ms<float64_t>())).strv());
+    }
+
+    if (IsDirectPlanPlaying(cr)) {
+        PlanDirectMove(cr, "in_way", _directMove->Speed, false);
+        return;
+    }
+
+    mpos end_hex {moving->GetEndHex()};
+    ipos16 end_hex_offset {moving->GetEndHexOffset()};
+    uint16_t speed {moving->GetSpeed()};
+    int32_t max_length {numeric_cast<int32_t>(moving->GetSteps().size() - moving->EvaluateStepsTaken()) + Settings->Geometry.PathFindCritterDetour};
+    vector<ident_t> met_blockers {moving->GetMetBlockers().begin(), moving->GetMetBlockers().end()};
+
+    // The two pass through each other on the plan as it is
+    if (blocker->HeadOn) {
+        (void)FindLocalWay(cr, end_hex, 0, end_hex_offset, look_ahead, max_length, met_blockers);
+
+        if (cr->GetPassingCritterId() != ident_t {}) {
+            return;
+        }
+    }
+
+    if (blocker->Resting) {
+        vec_safe_add_unique_value(met_blockers, blocker->CritterId);
+    }
+
+    // A stop may settle the critter on a neighbour hex, so the way is looked for after it
+    cr->StopMoving();
+    LocalWay way {FindLocalWay(cr, end_hex, 0, end_hex_offset, look_ahead, max_length, std::move(met_blockers))};
+
+    if (way.Path && !way.Path->DirSteps.empty()) {
+        StartLocalWay(cr, speed, std::move(way), _orderedHex);
+    }
+    else {
+        EndLocalMove(cr, next_step->Hex, speed);
+        ReportCritterInWay(cr, way.BlockerId);
     }
 }
 
@@ -3406,6 +3685,18 @@ void ClientEngine::ProcessDirectMove()
     }
 }
 
+static auto EvaluateTraceEndHex(mpos start_hex, const_span<mdir> steps, msize map_size) -> mpos
+{
+    mpos hex {start_hex};
+
+    for (mdir step : steps) {
+        bool step_ok {GeometryHelper::MoveHexByDir(hex, step, map_size)};
+        FO_VERIFY_AND_THROW(step_ok, "Traced step leaves the map", start_hex, hex);
+    }
+
+    return hex;
+}
+
 void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run)
 {
     FO_TRACE_ZONE(Map);
@@ -3439,7 +3730,6 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
     bool prev_moving {cr->IsMoving()};
 
     cr->StopMoving();
-    cr->NormalizeHexOffset();
 
     auto map {cr->GetMap()};
     mpos start_hex {cr->GetHex()};
@@ -3452,16 +3742,71 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
         intent.RayHexOffset = start_hex_offset;
     }
 
-    TraceDirectionInput trace_input {};
-    trace_input.StartHex = start_hex;
-    trace_input.StartHexOffset = start_hex_offset;
-    trace_input.RayHex = intent.RayHex;
-    trace_input.RayHexOffset = intent.RayHexOffset;
-    trace_input.Dir = intent.Dir;
-    trace_input.MaxSteps = horizon;
-    trace_input.Multihex = cr->GetMultihex();
-    trace_input.Slide = Settings->Client.DirectMoveSlide;
-    TraceDirectionOutput trace {map->TraceMoveWay(std::move(trace_input))};
+    auto make_trace_input {[&]() -> TraceDirectionInput {
+        TraceDirectionInput trace_input {};
+        trace_input.StartHex = start_hex;
+        trace_input.StartHexOffset = start_hex_offset;
+        trace_input.RayHex = intent.RayHex;
+        trace_input.RayHexOffset = intent.RayHexOffset;
+        trace_input.Dir = intent.Dir;
+        trace_input.MaxSteps = horizon;
+        trace_input.Multihex = cr->GetMultihex();
+        trace_input.Slide = Settings->Client.DirectMoveSlide;
+        return trace_input;
+    }};
+
+    cr->SetPassingCritterId({});
+    ident_t blocker_id {};
+    timespan look_ahead {EvaluateFirstStepLookAhead(speed)};
+    TraceDirectionOutput trace {map->TraceMoveWay(make_trace_input(), cr, look_ahead)};
+
+    // Nothing leads along the one ahead either: when it comes the other way and no way leads round, the two pass
+    // through each other
+    if (trace.Steps.empty() && Settings->Geometry.CritterBlockPass) {
+        TraceDirectionOutput open_trace {map->TraceMoveWay(make_trace_input())};
+
+        if (!open_trace.Steps.empty()) {
+            mpos open_end_hex {EvaluateTraceEndHex(start_hex, open_trace.Steps, map->GetSize())};
+            int32_t max_length {numeric_cast<int32_t>(open_trace.Steps.size()) + Settings->Geometry.PathFindCritterDetour};
+            (void)FindLocalWay(cr, open_end_hex, 0, {}, look_ahead, max_length);
+
+            // A held direction does not turn into a way round, so the one at rest ahead holds it up even where there is one
+            if (cr->GetPassingCritterId() != ident_t {}) {
+                trace = std::move(open_trace);
+            }
+            else {
+                mpos first_hex {EvaluateTraceEndHex(start_hex, const_span<mdir> {open_trace.Steps}.first(1), map->GetSize())};
+                auto blocker {map->FindPassBlocker(cr, first_hex, cr->GetMultihex(), look_ahead)};
+
+                if (blocker && blocker->Resting) {
+                    blocker_id = blocker->CritterId;
+                }
+            }
+        }
+    }
+
+    // A walk that ends short of its horizon does not end where another critter rests
+    if (std::cmp_less(trace.Steps.size(), horizon)) {
+        size_t free_steps {trace.Steps.size()};
+
+        while (free_steps != 0 && map->FindStopBlocker(cr, EvaluateTraceEndHex(start_hex, const_span<mdir> {trace.Steps}.first(free_steps), map->GetSize()), look_ahead).has_value()) {
+            free_steps--;
+        }
+
+        if (free_steps != trace.Steps.size()) {
+            trace.EndHexOffset = {};
+            trace.Steps.resize(free_steps);
+
+            while (!trace.ControlSteps.empty() && trace.ControlSteps.back() >= free_steps) {
+                trace.ControlSteps.pop_back();
+            }
+
+            if (free_steps != 0) {
+                trace.ControlSteps.emplace_back(numeric_cast<uint16_t>(free_steps));
+            }
+        }
+    }
+
     size_t steps_count {trace.Steps.size()};
     intent.PlanSlid = trace.Slid;
 
@@ -3471,10 +3816,10 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
 
     if (steps_count == 0) {
         if (prev_moving) {
-            cr->RefreshView();
-            Net_SendStopMove(cr);
+            EndLocalMove(cr, start_hex, speed);
         }
 
+        ReportCritterInWay(cr, blocker_id);
         return;
     }
 
@@ -3487,9 +3832,10 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
     intent.PlanSeq = ++_directPlanSeq;
     intent.LeaseDistance = std::min(step_distance * numeric_cast<float32_t>(lease_steps), plan->GetWholeDist());
     intent.PlanReachedHorizon = std::cmp_equal(steps_count, horizon);
+    mpos end_hex {plan->GetEndHex()};
     cr->SetMoving(std::move(plan));
     cr->RefreshView();
-    Net_SendMove(cr);
+    Net_SendMove(cr, end_hex);
 }
 
 // Once a second: how many frames the client drew and its longest frame. Movement is processed once a frame, so a

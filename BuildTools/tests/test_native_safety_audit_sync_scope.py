@@ -1551,6 +1551,44 @@ int CaptureBeforeSchedule(ptr<SyncContext> ctx)
     assert any(d.sink == "SyncContext::SyncEntity" for d in diagnostics), diagnostics
 
 
+def analyze_separation_schedule(expression: str, extra: str = "") -> list[audit.Diagnostic]:
+    return analyze_files({
+        "Engine/Source/Server/Server.cpp": f"""
+void ServerEngine::ScheduleCritterSeparation(ptr<SyncContext> ctx)
+{{
+    {expression}
+    {extra}
+}}
+""",
+        "Engine/Source/Scripting/ServerGlobalScriptMethods.cpp": """
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_Move(ptr<ServerEngine> server, ptr<SyncContext> ctx)
+{
+    server->ScheduleCritterSeparation(ctx);
+}
+""",
+    })
+
+
+def test_separation_job_entry_does_not_replace_caller_cover() -> None:
+    diagnostics = analyze_separation_schedule(
+        "ScheduleDelayedCallback(timespan::zero, [ctx]() mutable FO_DEFERRED { ctx->SyncEntity(nullptr); });")
+    assert diagnostics == []
+
+
+def test_separation_synchronous_cover_replacement_is_still_reported() -> None:
+    diagnostics = analyze_separation_schedule(
+        "ScheduleDelayedCallback(timespan::zero, [ctx]() mutable FO_DEFERRED { ignore_unused(ctx); });",
+        "ctx->SyncEntities({});")
+    assert any(d.sink == "SyncContext::SyncEntities" for d in diagnostics), diagnostics
+
+
+def test_separation_other_receiver_is_still_reported() -> None:
+    diagnostics = analyze_separation_schedule(
+        "other->ScheduleDelayedCallback(timespan::zero, [ctx]() mutable FO_DEFERRED { ctx->SyncEntity(nullptr); });")
+    assert any(d.sink == "SyncContext::SyncEntity" for d in diagnostics), diagnostics
+
+
 def test_spectator_raw_literal_cannot_hide_synchronous_call() -> None:
     diagnostics = analyze_spectator_schedule(
         "auto text = R\"tag(_engine->ScheduleDelayedCallback({ fake }))tag\"; "
@@ -2148,7 +2186,7 @@ def test_engine_rule_identities_exist_in_the_engine_sources() -> None:
         | audit.PROPERTY_LOCK_METHOD_TERMINAL_IDENTITIES
         | audit.SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES
         | audit.ENGINE_INDEPENDENT_TOP_LEVEL_JOB_SCHEDULER_IDENTITIES
-        | {audit.SPECTATOR_REFRESH_SCHEDULER_IDENTITY}
+        | set(audit.REVIEWED_CALLBACK_SCHEDULERS)
         | audit.NONBLOCKING_TERMINAL_IDENTITIES
     )
 

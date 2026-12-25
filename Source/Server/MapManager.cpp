@@ -1041,10 +1041,11 @@ auto MapManager::TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, 
     return output;
 }
 
-auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset, function<bool(ptr<const Item>)> gag_callback, int32_t max_length) const -> FindPathOutput
+auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset, function<bool(ptr<const Item>)> gag_callback, int32_t max_length, nptr<CritterWay> critter_way) const -> FindPathOutput
 {
     ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(max_length >= 0, "Path search length limit must not be negative", max_length);
+    FO_VERIFY_AND_THROW(!critter_way || from_cr, "Critters stand in the way of a critter only", from_hex, to_hex);
 
     // Pre-validate target hex (terrain/items only; critters are always passable)
     if (cut == 0) {
@@ -1075,7 +1076,40 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
     settings.Multihex = multihex;
     settings.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
 
-    settings.CheckHex = [&](mpos hex) -> HexBlockResult {
+    bool block_pass {critter_way && _engine->Settings->Geometry.CritterBlockPass};
+    bool block_stop {critter_way && (block_pass || _engine->Settings->Geometry.CritterBlockStop)};
+    vector<ptr<const Critter>> met_blockers {};
+
+    if (block_pass) {
+        for (ident_t met_cr_id : critter_way->MetBlockers) {
+            auto met_cr {map->GetCritter(met_cr_id)};
+
+            if (met_cr && met_cr->IsRestingOnHex() && map->IsPassBlocker(from_cr.as_ptr(), met_cr.as_ptr())) {
+                met_blockers.emplace_back(met_cr.as_ptr());
+            }
+        }
+    }
+
+    // Critters further off may be gone by the time the way gets there, so only the ones at its first step close it, and
+    // the ones the order has run into before
+    auto find_closing_critter {[&](mpos hex) -> nptr<const Critter> {
+        if (!block_pass) {
+            return nullptr;
+        }
+
+        for (ptr<const Critter> met_cr : met_blockers) {
+            if (GeometryHelper::GetDistance(met_cr->GetHex(), hex) <= met_cr->GetMultihex()) {
+                return met_cr;
+            }
+        }
+
+        return GeometryHelper::GetDistance(from_hex, hex) == multihex + 1 ? map->GetPassBlockerOnHex(from_cr.as_ptr(), hex, !critter_way->WalkersBlock) : nptr<const Critter> {};
+    }};
+
+    auto is_trigger_hex {[&map](mpos hex) -> bool { return map->IsTriggerStaticItemOnHex(hex) || map->IsTriggerItemOnHex(hex); }};
+    bool way_closed {false};
+
+    auto check_ground {[&](mpos hex) -> HexBlockResult {
         if (!map->IsHexMovable(hex)) {
             if (map->CheckGagItem(hex, gag_callback)) {
                 return HexBlockResult::DeferGag;
@@ -1083,15 +1117,94 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
 
             return HexBlockResult::Blocked;
         }
+        if (critter_way && critter_way->AvoidTriggers && hex != from_hex && is_trigger_hex(hex)) {
+            return HexBlockResult::Blocked;
+        }
+
+        return HexBlockResult::Passable;
+    }};
+
+    settings.CheckHex = [&](mpos hex) -> HexBlockResult {
+        HexBlockResult ground {check_ground(hex)};
+
+        if (ground != HexBlockResult::Passable) {
+            return ground;
+        }
 
         if (map->HasPathfindingObstacle(hex, from_cr)) {
+            if (nptr<const Critter> closing_cr {find_closing_critter(hex)}) {
+                way_closed = true;
+
+                if (closing_cr->IsRestingOnHex()) {
+                    vec_safe_add_unique_value(critter_way->MetBlockers, closing_cr->GetId());
+                }
+
+                return HexBlockResult::Blocked;
+            }
+
             return HexBlockResult::DeferCritter;
         }
 
         return HexBlockResult::Passable;
     };
 
-    return PathFinding::FindPath(settings);
+    if (block_stop) {
+        // A way led past its target must not set off a trigger nobody asked for
+        bool trigger_end_allowed {is_trigger_hex(to_hex)};
+
+        settings.CheckGround = [&check_ground](mpos hex) -> HexBlockResult { return check_ground(hex); };
+        settings.CheckStop = [&, trigger_end_allowed](mpos hex) -> bool {
+            if (!trigger_end_allowed && hex != from_hex && GeometryHelper::GetDistance(hex, to_hex) > std::max(cut, 0) && is_trigger_hex(hex)) {
+                return false;
+            }
+
+            if (map->GetStopBlocker(from_cr.as_ptr(), hex)) {
+                way_closed = true;
+                return false;
+            }
+
+            return true;
+        };
+    }
+
+    FindPathOutput output {PathFinding::FindPath(settings)};
+
+    if (!way_closed || (output.Result != FindPathOutput::ResultType::NoWay && output.Result != FindPathOutput::ResultType::TooFar)) {
+        return output;
+    }
+
+    // The critters are to blame only when a way leads there without them: the first one on it closes it
+    FindPathOutput open_way {FindPath(map, from_cr, from_hex, to_hex, multihex, cut, to_hex_offset, [&gag_callback](ptr<const Item> item) -> bool { return gag_callback && gag_callback(item); }, max_length)};
+
+    if (open_way.Result != FindPathOutput::ResultType::Ok && open_way.Result != FindPathOutput::ResultType::AlreadyHere) {
+        return output;
+    }
+
+    nptr<const Critter> closing_cr {};
+    mpos way_hex {from_hex};
+
+    for (size_t i {0}; i < open_way.Steps.size() && !closing_cr; i++) {
+        bool step_ok {GeometryHelper::MoveHexByDir(way_hex, open_way.Steps[i], map->GetSize())};
+        FO_VERIFY_AND_THROW(step_ok, "Found way leaves the map", from_hex, to_hex, way_hex);
+
+        int32_t body_hexes {GeometryHelper::HexesInRadius(multihex)};
+
+        for (int32_t body_index {0}; body_index < body_hexes && !closing_cr; body_index++) {
+            if (mpos body_hex {way_hex}; GeometryHelper::MoveHexAroundAway(body_hex, body_index, map->GetSize())) {
+                closing_cr = find_closing_critter(body_hex);
+            }
+        }
+    }
+
+    if (!closing_cr) {
+        closing_cr = map->GetStopBlocker(from_cr.as_ptr(), way_hex);
+    }
+    if (closing_cr) {
+        output.Result = FindPathOutput::ResultType::CritterInWay;
+        critter_way->BlockerId = closing_cr->GetId();
+    }
+
+    return output;
 }
 
 auto MapManager::FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, const_span<mpos> target_hexes, int32_t multihex, function<bool(ptr<const Item>)> gag_callback) const -> FindPathOutput
@@ -1308,9 +1421,9 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             mpos start_hex {hex};
 
             if (safe_radius.has_value()) {
-                auto safe_start_hex {map->FindStartHex(hex, multihex, safe_radius.value(), true)};
+                auto safe_start_hex {map->FindStartHex(hex, multihex, safe_radius.value(), true, cr)};
                 if (!safe_start_hex.has_value()) {
-                    safe_start_hex = map->FindStartHex(hex, multihex, safe_radius.value(), false);
+                    safe_start_hex = map->FindStartHex(hex, multihex, safe_radius.value(), false, cr);
                 }
                 if (safe_start_hex.has_value()) {
                     start_hex = safe_start_hex.value();
@@ -1345,6 +1458,8 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             if (cr->IsDestroyed()) {
                 return;
             }
+
+            _engine->ScheduleCritterSeparation(cr);
         }
     }
     else {
@@ -1363,10 +1478,10 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
             if (safe_radius.has_value()) {
                 int32_t multihex {cr->GetMultihex()};
-                auto safe_start_hex {map->FindStartHex(hex, multihex, safe_radius.value(), true)};
+                auto safe_start_hex {map->FindStartHex(hex, multihex, safe_radius.value(), true, cr)};
 
                 if (!safe_start_hex.has_value()) {
-                    safe_start_hex = map->FindStartHex(hex, multihex, safe_radius.value(), false);
+                    safe_start_hex = map->FindStartHex(hex, multihex, safe_radius.value(), false, cr);
                 }
                 if (safe_start_hex.has_value()) {
                     start_hex = safe_start_hex.value();
@@ -1580,6 +1695,8 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
 
         // Notify spectators
         map->RefreshAreaSpectators(cr);
+
+        _engine->ScheduleCritterSeparation(cr);
     }
     else {
         auto& cr_group {cr->GetRawOffMapGroup()};

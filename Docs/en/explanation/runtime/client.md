@@ -682,6 +682,10 @@ The client materialises the intent itself:
 
 Observers match `CritterMoveLease` by server movement revision and shift its boundary by joined path distance at current speed. `MovingContext::SetLeaseTime` pauses the clock there until renewal; `CritterHexView` draws the wait standing. See [direction traces](../maps-and-movement.md#direction-traces) and [tracing](../authority-and-networking/index.md#movement-synchronization-trace).
 
+### Critters in the player's way
+
+Under `Geometry.CritterBlockStop` and `Geometry.CritterBlockPass` the client predicts the [server's rules](../maps-and-movement.md#critters-that-hold-their-hex) for the critter the player moves. `MapView::FindPath()` and `MapView::TraceMoveWay()` take a look-ahead: how long from now the server takes the first step, one round trip included. `MapView::FindPassBlocker()` and `MapView::FindStopBlocker()` answer who holds a hex by then. Each frame `ProcessCritterInWay()` checks the plan's next hex; when it will be closed, a held direction is traced again and a path order is searched again or ended. A plan whose way is closed for good ends there, and `SendCritterInWay` tells the server who is in the way, at once for a new blocker and then once a second. A held direction does not turn into a way round, so it reports the critter ahead even when there is one. A stop on a taken hex walks on to the nearest free one. `SendCritterMove` names the ordered hex next to the plan, and a different end tells the server that the way was led aside. `Client.DirectMoveRetargetMinMs` limits how often a plan is turned.
+
 ### Late plans catch up
 
 Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. Excluding lateness from `Network.MoveLateCatchUpMinMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.

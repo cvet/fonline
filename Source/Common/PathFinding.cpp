@@ -14,6 +14,8 @@ static constexpr int32_t SEARCH_BLOCK_SHIFT {4};
 static constexpr int32_t SEARCH_BLOCK_SIDE {1 << SEARCH_BLOCK_SHIFT};
 static constexpr int32_t SEARCH_BLOCK_CELLS {SEARCH_BLOCK_SIDE * SEARCH_BLOCK_SIDE};
 static_assert(1 + GAG_DETOUR_STEPS + 1 < OPEN_BUCKETS);
+// How many steps away from a target without room a route may end instead
+static constexpr int32_t STOP_SEARCH_STEPS {8};
 
 // One hex of a search, zeroed when its block is first touched
 struct PathSearchCell
@@ -116,6 +118,11 @@ private:
     mpos _goal {};
 };
 
+static auto FindRoute(const FindPathInput& input) -> FindPathOutput;
+static auto HasRoomToStop(const FindPathInput& input) -> bool;
+static auto FindStopHexes(const FindPathInput& input) -> vector<mpos>;
+static auto IsStopHex(const FindPathInput& input, mpos hex) -> bool;
+static auto CheckFootprint(const FindPathInput& input, const function<HexBlockResult(mpos)>& check_hex, mpos hex) -> HexBlockResult;
 static auto IsPathGoal(const FindPathInput& input, mpos hex) -> bool;
 static auto GetStepsToGoal(const FindPathInput& input, mpos hex) -> int32_t;
 static auto GetSearchReach(const FindPathInput& input) -> int64_t;
@@ -249,22 +256,65 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
 {
     FO_TRACE_ZONE(Map);
 
-    FindPathOutput output {};
-
-    msize map_size {input.MapSize};
-
-    if (!map_size.is_valid_pos(input.FromHex) || (!input.CheckTarget && !map_size.is_valid_pos(input.ToHex))) {
+    if (!input.MapSize.is_valid_pos(input.FromHex) || (!input.CheckTarget && !input.MapSize.is_valid_pos(input.ToHex))) {
+        FindPathOutput output {};
         output.Result = FindPathOutput::ResultType::InvalidHexes;
         return output;
     }
 
-    if (IsPathGoal(input, input.FromHex)) {
-        output.Result = FindPathOutput::ResultType::AlreadyHere;
+    if (!input.CheckStop || input.CheckTarget) {
+        return FindRoute(input);
+    }
 
-        if (input.CheckTarget) {
-            output.NewToHex = input.FromHex;
+    if (HasRoomToStop(input)) {
+        FindPathOutput output {FindRoute(input)};
+
+        if (output.Result != FindPathOutput::ResultType::NoWay) {
+            return output;
         }
+    }
 
+    // Goals without room are traded for the hexes nearest to them on foot that have some, chosen before the search
+    // starts, and so are the goals left when those with room lie behind a wall
+    vector<mpos> stop_hexes {FindStopHexes(input)};
+
+    if (stop_hexes.empty()) {
+        FindPathOutput output {};
+        output.Result = FindPathOutput::ResultType::NoWay;
+        return output;
+    }
+
+    int32_t stop_cut {0};
+
+    for (mpos stop_hex : stop_hexes) {
+        stop_cut = std::max(stop_cut, GeometryHelper::GetDistance(stop_hex, input.ToHex));
+    }
+
+    return FindRoute(FindPathInput {
+        .FromHex = input.FromHex,
+        .FromHexOffset = input.FromHexOffset,
+        .ToHex = input.ToHex,
+        .ToHexOffset = input.ToHexOffset,
+        .MapSize = input.MapSize,
+        .MaxLength = input.MaxLength,
+        .EnclosureProbeLimit = input.EnclosureProbeLimit,
+        .CritterDetour = input.CritterDetour,
+        .Cut = stop_cut,
+        .Multihex = input.Multihex,
+        .FreeMovement = input.FreeMovement,
+        .CheckHex = [&input](mpos hex) -> HexBlockResult { return input.CheckHex(hex); },
+        .CheckStop = [&stop_hexes](mpos hex) -> bool { return std::ranges::find(stop_hexes, hex) != stop_hexes.end(); },
+    });
+}
+
+static auto FindRoute(const FindPathInput& input) -> FindPathOutput
+{
+    FindPathOutput output {};
+    msize map_size {input.MapSize};
+
+    if (IsPathGoal(input, input.FromHex) && (!input.CheckStop || input.CheckStop(input.FromHex))) {
+        output.Result = FindPathOutput::ResultType::AlreadyHere;
+        output.NewToHex = input.FromHex;
         return output;
     }
 
@@ -401,11 +451,50 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
     if (input.FreeMovement) {
         mpos target_hex {input.CheckTarget ? output.NewToHex : input.ToHex};
         ipos16 target_hex_offset {input.CheckTarget ? ipos16 {} : input.ToHexOffset};
-        auto end_offset {EvaluateFreeMovementEndOffset(output.NewToHex, target_hex, target_hex_offset)};
+        auto end_offset {PathFinding::EvaluateFreeMovementEndOffset(output.NewToHex, target_hex, target_hex_offset)};
         output.EndHexOffset = end_offset.value_or(input.FromHexOffset);
     }
 
     return output;
+}
+
+auto PathFinding::FindNearestHexes(const_span<mpos> from_hexes, msize map_size, int32_t max_steps, const function<bool(mpos)>& can_enter, const function<bool(mpos)>& is_wanted) -> vector<mpos>
+{
+    vector<mpos> flood {from_hexes.begin(), from_hexes.end()};
+    unordered_set<mpos> visited {from_hexes.begin(), from_hexes.end()};
+    vector<mpos> nearest_hexes {};
+    size_t flood_index {0};
+
+    for (int32_t step {0}; step < max_steps && nearest_hexes.empty(); step++) {
+        size_t step_end {flood.size()};
+
+        for (; flood_index < step_end; flood_index++) {
+            mpos hex {flood[flood_index]};
+
+            for (int32_t dir_value {0}; dir_value < GameSettings::MAP_DIR_COUNT; dir_value++) {
+                ipos32 raw_next_hex {ipos32 {hex.x, hex.y}};
+                GeometryHelper::MoveHexByDirUnsafe(raw_next_hex, hdir(dir_value));
+
+                if (!map_size.is_valid_pos(raw_next_hex)) {
+                    continue;
+                }
+
+                mpos next_hex {map_size.from_raw_pos(raw_next_hex)};
+
+                if (!visited.emplace(next_hex).second || !can_enter(next_hex)) {
+                    continue;
+                }
+
+                flood.emplace_back(next_hex);
+
+                if (is_wanted(next_hex)) {
+                    nearest_hexes.emplace_back(next_hex);
+                }
+            }
+        }
+    }
+
+    return nearest_hexes;
 }
 
 auto PathFinding::FindReachable(const FindReachableInput& input) -> vector<mpos>
@@ -802,7 +891,7 @@ auto PathSearch::GetDeviation(mpos hex) const -> int64_t
 // a crowd, and in it only when nothing else within Cut can be stood on
 auto PathSearch::IsGoal(mpos hex) -> bool
 {
-    if (!IsPathGoal(*_input, hex)) {
+    if (!IsPathGoal(*_input, hex) || (_input->CheckStop && !_input->CheckStop(hex))) {
         return false;
     }
 
@@ -881,8 +970,8 @@ void PathSearch::Expand(mpos hex, int64_t cost, int32_t steps)
     }
 }
 
-// True when no goal can be stood on without a critter there: each is blocked or holds one, and at least one holds
-// one. A goal free of critters, or a gag the mover may open, ends the check at the first such hex
+// True when every goal a route may end on is blocked or holds a critter, and at least one holds one. A goal free of
+// critters, or a gag the mover may open, ends the check at the first such hex
 auto PathSearch::DoesEveryGoalHoldCritter() -> bool
 {
     if (_input->Cut < 0) {
@@ -895,7 +984,7 @@ auto PathSearch::DoesEveryGoalHoldCritter() -> bool
     for (int32_t i {0}; i < goal_hexes; i++) {
         mpos goal_hex {_input->ToHex};
 
-        if (!GeometryHelper::MoveHexAroundAway(goal_hex, i, _input->MapSize)) {
+        if (!GeometryHelper::MoveHexAroundAway(goal_hex, i, _input->MapSize) || (_input->CheckStop && !_input->CheckStop(goal_hex))) {
             continue;
         }
 
@@ -929,7 +1018,11 @@ auto PathSearch::IsTargetWalledOff() -> bool
     for (int32_t i {0}; i < goal_hexes; i++) {
         mpos goal_hex {_input->ToHex};
 
-        if (GeometryHelper::MoveHexAroundAway(goal_hex, i, map_size) && !VisitProbeHex(goal_hex, region)) {
+        if (!GeometryHelper::MoveHexAroundAway(goal_hex, i, map_size) || (_input->CheckStop && !_input->CheckStop(goal_hex))) {
+            continue;
+        }
+
+        if (!VisitProbeHex(goal_hex, region)) {
             return false;
         }
     }
@@ -1096,6 +1189,71 @@ static auto GetSearchReach(const FindPathInput& input) -> int64_t
     int64_t goal_ring {numeric_cast<int64_t>(std::max(input.Cut, 0)) * 2};
 
     return max_length + 2 + std::max(footprint, goal_ring);
+}
+
+static auto HasRoomToStop(const FindPathInput& input) -> bool
+{
+    int32_t goal_hexes {GeometryHelper::HexesInRadius(std::max(input.Cut, 0))};
+
+    for (int32_t i {0}; i < goal_hexes; i++) {
+        if (mpos goal_hex {input.ToHex}; GeometryHelper::MoveHexAroundAway(goal_hex, i, input.MapSize) && IsStopHex(input, goal_hex)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// The hexes a route may end on that are nearest on foot to the goals it cannot end on. A closed door parts them as a
+// wall does, while critters, who come and go, do not
+static auto FindStopHexes(const FindPathInput& input) -> vector<mpos>
+{
+    const function<HexBlockResult(mpos)>& check_ground {input.CheckGround ? input.CheckGround : input.CheckHex};
+    int32_t goal_hexes {GeometryHelper::HexesInRadius(std::max(input.Cut, 0))};
+    vector<mpos> standing_goals {};
+
+    for (int32_t i {0}; i < goal_hexes; i++) {
+        mpos goal_hex {input.ToHex};
+
+        if (GeometryHelper::MoveHexAroundAway(goal_hex, i, input.MapSize) && CheckFootprint(input, check_ground, goal_hex) != HexBlockResult::Blocked && !IsStopHex(input, goal_hex)) {
+            standing_goals.emplace_back(goal_hex);
+        }
+    }
+
+    auto can_enter {[&input, &check_ground](mpos hex) -> bool {
+        HexBlockResult block {CheckFootprint(input, check_ground, hex)};
+        return block != HexBlockResult::Blocked && block != HexBlockResult::DeferGag;
+    }};
+
+    return PathFinding::FindNearestHexes(standing_goals, input.MapSize, STOP_SEARCH_STEPS, can_enter, [&input](mpos hex) -> bool { return IsStopHex(input, hex); });
+}
+
+static auto IsStopHex(const FindPathInput& input, mpos hex) -> bool
+{
+    return input.CheckStop(hex) && CheckFootprint(input, input.CheckHex, hex) != HexBlockResult::Blocked;
+}
+
+// The answer for a mover standing on the hex with its whole footprint, whichever side it came from
+static auto CheckFootprint(const FindPathInput& input, const function<HexBlockResult(mpos)>& check_hex, mpos hex) -> HexBlockResult
+{
+    HexBlockResult worst {check_hex(hex)};
+    int32_t footprint_hexes {GeometryHelper::HexesInRadius(std::max(input.Multihex, 0))};
+
+    for (int32_t i {1}; i < footprint_hexes && worst != HexBlockResult::Blocked; i++) {
+        mpos footprint_hex {hex};
+
+        if (!GeometryHelper::MoveHexAroundAway(footprint_hex, i, input.MapSize)) {
+            return HexBlockResult::Blocked;
+        }
+
+        HexBlockResult block {check_hex(footprint_hex)};
+
+        if (block == HexBlockResult::Blocked || block == HexBlockResult::DeferGag || worst == HexBlockResult::Passable) {
+            worst = block;
+        }
+    }
+
+    return worst;
 }
 
 static auto IsPathGoal(const FindPathInput& input, mpos hex) -> bool

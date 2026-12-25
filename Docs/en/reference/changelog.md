@@ -14,6 +14,34 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Added
+
+- `Geometry.CritterBlockStop` and `Geometry.CritterBlockPass`, two independent settings, off by default, that keep critters from resting on one hex and from walking through one another. The server decides as a critter enters a hex, the client predicts by the same settings, and `Geometry.CritterBlockGraceMs` is how long a movement waits at a hex that is about to be freed. See [Critters that hold their hex](../explanation/maps-and-movement.md#critters-that-hold-their-hex).
+- `Critter.MovementGroup` lets chosen critters pass through each other, `Critter.MovementBlocker` names the critter a movement ended at, and the server event `Game.OnCritterWayBlocked(cr, blocker)` reports it to scripts.
+- `MovingContext.SetEndAtCritter(true)` makes a movement end at the critter in its way instead of being led round it, for flights and throws.
+- `FindPathInput::CheckStop`, `FindPathInput::CheckGround` and `PathFinding::FindNearestHexes()` for native callers whose route may cross a hex but not end on it.
+- Corrections of the critter a player moves are numbered, and `SendCritterMove` and `SendStopCritterMove` name the last one the client has seen. With either blocking setting on, the server does not play a plan or stop given before the client saw the latest correction. See [An order names the correction it was given after](../explanation/authority-and-networking/index.md#an-order-names-the-correction-it-was-given-after).
+- `MoveSyncTrace` records `stale_req`, `separate`, `in_way` and `in_way_send`, and `finish_req` has the outcome `way_closed`.
+
+### Changed
+
+- `FindPathOutput::NewToHex` is filled with the start hex for every `AlreadyHere` answer, not only for a search with `CheckTarget`.
+- A new order no longer moves a standing client critter to the neighbouring hex its offset reaches into; only a critter stopped on its way is settled anew.
+
+### Removed
+
+- `Geometry.CritterBlockHex`. Nothing in the Engine read it.
+
+### Migration
+
+A main config that bakes `Config` replaces `Geometry.CritterBlockHex` with `Geometry.CritterBlockStop = False`, `Geometry.CritterBlockPass = False` and `Geometry.CritterBlockGraceMs = 100`; without them the bake stops with `Uninitialized server setting`. These values keep the previous behavior. No save data changes. The network protocol has a new client message, new fields in `SendCritterMove`, `SendStopCritterMove`, `CritterMove` and `CritterPos`, and two new synchronized properties, and the compatibility marker moves to `0 0 102`, so rebuild and rebake server and client together.
+
+Find affected files with `git grep -n CritterBlockHex -- "*.fomain" "*.cs" "*.fos"`. A project without a match and without `Config` baking has nothing to change.
+
+A project that turns a setting on should expect `MovingState.GagCritter` from `Critter.MoveToHex`, an immediate `Success` where nothing nearer to the target is free, and a way that ends beside a taken target.
+
+## 2026.1.270-dev - 2026-12-25
+
 ### Fixed
 
 - A `Debug` build of the managed scripting backend compiles with Clang 21 and newer. A helper that only the overrun report of other configurations uses is now marked as such, so `-Wunneeded-internal-declaration` no longer stops the build.

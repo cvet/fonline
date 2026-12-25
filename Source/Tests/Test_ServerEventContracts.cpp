@@ -95,6 +95,7 @@ namespace
         {"Source/Server/Server.cpp", "OnCritterMoved.Fire(cr, old_hex);", 2, "post-move guarded"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, was_moving);", 1, "post-start-moving notification"},
         {"Source/Server/Server.cpp", "OnCritterStopMoving.Fire(cr);", 1, "post-stop-moving notification"},
+        {"Source/Server/Server.cpp", "OnCritterWayBlocked.Fire(cr, blocker);", 1, "post-hold-up notification of a standing critter"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, true);", 1, "post-speed-change notification"},
     };
 

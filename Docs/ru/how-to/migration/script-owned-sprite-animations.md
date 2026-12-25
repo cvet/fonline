@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/migration/script-owned-sprite-animations.html
 ---
 
 # Перенос анимаций спрайтов в скрипты
-<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"d499c1f78e3eb196697eceae83cbd5e3f7b1161a0c6e643247d5fbfaea7a94fc"} -->
+<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"3dc548cd6dd66c0d77fa76aa3917d0ca6bf61c61f5ab102ac6c526fba58d6db0"} -->
 ### Скриптовые 2D-анимации существ
 
 Удалите OnCritterAnimationFrames(modelName,stateAnim,actionAnim,pass,flags,ox,oy,animName) и
@@ -87,7 +87,7 @@ Native `CritterStateAnim` и `CritterActionAnim` содержат только `
 
 ### Обход и порядок отрисовки принадлежат проекту
 
-`Critter.PathfindingObstacle` задаёт штраф обхода персонажа независимо от состояния жизни. Это настраиваемый штраф, не жёсткий запрет прохода. `Critter.DrawFlatten` выбирает слой `DrawOrderType.FlatCritter` с прежним числом 13. Defaults обоих свойств не задают игровые правила. Проект устанавливает обработчики инициализации/загрузки и изменения состояния. Для сохранения `DeadDrawNoFlatten` объявите persistent PublicSync bool в проекте и перенесите правило миграции `IsNoFlatten -> DeadDrawNoFlatten`.
+`Critter.PathfindingObstacle` задаёт штраф обхода персонажа независимо от состояния жизни. Это настраиваемый штраф; жёстким запретом он становится только при `Geometry.CritterBlockStop` или `Geometry.CritterBlockPass`. `Critter.DrawFlatten` выбирает слой `DrawOrderType.FlatCritter` с прежним числом 13. Defaults обоих свойств не задают игровые правила. Проект устанавливает обработчики инициализации/загрузки и изменения состояния. Для сохранения `DeadDrawNoFlatten` объявите persistent PublicSync bool в проекте и перенесите правило миграции `IsNoFlatten -> DeadDrawNoFlatten`.
 
 Применяйте эту политику и в Mapper: инициализируйте загруженные карты через `OnEditMapLoad`,
 новые экземпляры — через игровой обработчик инициализации анимации, а производные параметры

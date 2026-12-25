@@ -34,6 +34,16 @@ struct TraceResult
     vector<ptr<const Critter>> Critters {};
 };
 
+// How the critters around take part in the search of a way under Geometry.CritterBlockStop and Geometry.CritterBlockPass:
+// the resting ones close its first step, and it does not end where another one rests
+struct CritterWay
+{
+    bool WalkersBlock {}; // Those who walk past close its first step as well
+    bool AvoidTriggers {}; // It enters no hex with a trigger
+    vector<ident_t> MetBlockers {}; // See MovingContext::GetMetBlockers; the search adds the ones it meets at its first step
+    ident_t BlockerId {}; // With the CritterInWay answer: the critter that closes the way
+};
+
 class MapManager final
 {
 public:
@@ -50,7 +60,7 @@ public:
     [[nodiscard]] auto GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept -> refcount_nptr<Location>;
     [[nodiscard]] auto GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> refcount_nptr<Map>;
 
-    auto FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset = {}, function<bool(ptr<const Item>)> gag_callback = {}, int32_t max_length = 0) const -> FindPathOutput;
+    auto FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset = {}, function<bool(ptr<const Item>)> gag_callback = {}, int32_t max_length = 0, nptr<CritterWay> critter_way = nullptr) const -> FindPathOutput;
     auto FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, const_span<mpos> target_hexes, int32_t multihex, function<bool(ptr<const Item>)> gag_callback = {}) const -> FindPathOutput;
     auto FindReachableHexes(ptr<const Map> map, mpos from_hex, const_span<mpos> target_hexes, function<bool(ptr<const Item>)> gag_callback = {}) const -> vector<mpos>;
     auto TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, int32_t max_dist = 0, float32_t angle = 0.0f, nptr<const Critter> find_cr = nullptr, CritterFindType find_type = CritterFindType::Any, bool check_last_movable = false, bool collect_critters = false) const -> TraceResult;

@@ -225,6 +225,12 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critterproperty-modelname-abe312515f"></a>
 - [`symbol-script-enum-value-critterproperty-modelname-abe312515f`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-modelname-abe312515f)
 
+<a id="symbol-script-enum-value-critterproperty-movementblocker-7154557210"></a>
+- [`symbol-script-enum-value-critterproperty-movementblocker-7154557210`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-movementblocker-7154557210)
+
+<a id="symbol-script-enum-value-critterproperty-movementgroup-c6b1657e40"></a>
+- [`symbol-script-enum-value-critterproperty-movementgroup-c6b1657e40`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-movementgroup-c6b1657e40)
+
 <a id="symbol-script-enum-value-critterproperty-movingspeed-44dc8d39cb"></a>
 - [`symbol-script-enum-value-critterproperty-movingspeed-44dc8d39cb`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-movingspeed-44dc8d39cb)
 
@@ -3149,6 +3155,12 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-ref-method-common-movingcontext-iscompleted-cfbdf78e77"></a>
 - [`symbol-script-ref-method-common-movingcontext-iscompleted-cfbdf78e77`](../../en/reference/script-api/types.md#symbol-script-ref-method-common-movingcontext-iscompleted-cfbdf78e77)
+
+<a id="symbol-script-ref-method-common-movingcontext-isendatcritter-4945138283"></a>
+- [`symbol-script-ref-method-common-movingcontext-isendatcritter-4945138283`](../../en/reference/script-api/types.md#symbol-script-ref-method-common-movingcontext-isendatcritter-4945138283)
+
+<a id="symbol-script-ref-method-common-movingcontext-setendatcritter-7f39381907"></a>
+- [`symbol-script-ref-method-common-movingcontext-setendatcritter-7f39381907`](../../en/reference/script-api/types.md#symbol-script-ref-method-common-movingcontext-setendatcritter-7f39381907)
 
 <a id="symbol-script-ref-type-server-serverimage-822f4e24fc"></a>
 - [`symbol-script-ref-type-server-serverimage-822f4e24fc`](../../en/reference/script-api/types.md#symbol-script-ref-type-server-serverimage-822f4e24fc)

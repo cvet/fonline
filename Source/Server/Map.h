@@ -45,6 +45,15 @@ public:
     [[nodiscard]] auto IsHexesMovable(mpos hex, int32_t radius) const -> bool;
     [[nodiscard]] auto GetMovableHexesInSight(mpos origin, int32_t radius) const -> vector<mpos>;
     [[nodiscard]] auto HasPathfindingObstacle(mpos hex, nptr<const Critter> ignore_cr) const noexcept -> bool;
+    // Whether cr may not walk through the other one under Geometry.CritterBlockPass
+    [[nodiscard]] auto IsPassBlocker(ptr<const Critter> cr, ptr<const Critter> other) const -> bool;
+    // The critter on a hex that keeps cr from running into it under Geometry.CritterBlockPass
+    [[nodiscard]] auto GetPassBlockerOnHex(ptr<const Critter> cr, mpos hex, bool only_resting) const -> nptr<const Critter>;
+    // The critters that keep cr from stepping onto a hex under Geometry.CritterBlockPass, counted with its whole body
+    [[nodiscard]] auto GetPassBlockers(ptr<const Critter> cr, mpos hex) const -> vector<ptr<const Critter>>;
+    // The critter that keeps cr from staying on a hex, counted with its whole body: under Geometry.CritterBlockStop any
+    // resting one, under Geometry.CritterBlockPass alone a resting one cr may not walk through either
+    [[nodiscard]] auto GetStopBlocker(ptr<const Critter> cr, mpos hex) const -> nptr<const Critter>;
     [[nodiscard]] auto IsBlockItemOnHex(mpos hex) const noexcept -> bool;
     [[nodiscard]] auto IsTriggerItemOnHex(mpos hex) const noexcept -> bool;
     [[nodiscard]] auto GetItem(ident_t item_id) noexcept -> nptr<Item>;
@@ -55,10 +64,15 @@ public:
     [[nodiscard]] auto GetItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
     [[nodiscard]] auto GetItemsInRadius(mpos hex, int32_t radius) -> vector<ptr<Item>>;
     [[nodiscard]] auto GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>;
-    [[nodiscard]] auto FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe) const -> optional<mpos>;
+    [[nodiscard]] auto FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe, nptr<const Critter> placed_cr = nullptr) const -> optional<mpos>;
+    // The hex to place a critter on instead of a movable one: the same unless others hold it under Geometry.CritterBlockStop
+    // or Geometry.CritterBlockPass, then the nearest on foot without them, or the same again when there is none
+    [[nodiscard]] auto FindUncrowdedHex(mpos hex, int32_t multihex, int32_t max_steps, nptr<const Critter> placed_cr) const -> mpos;
+    [[nodiscard]] auto IsHexesFreeOfCritters(mpos hex, int32_t radius, nptr<const Critter> ignore_cr) const -> bool;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, CritterFindType find_type) const -> bool;
     [[nodiscard]] auto IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool;
     [[nodiscard]] auto GetCritter(ident_t cr_id) noexcept -> nptr<Critter>;
+    [[nodiscard]] auto GetCritter(ident_t cr_id) const noexcept -> nptr<const Critter>;
     [[nodiscard]] auto GetCritterOnHex(mpos hex, CritterFindType find_type) noexcept -> nptr<Critter>;
     [[nodiscard]] auto HasCritters() const noexcept -> bool;
     [[nodiscard]] auto GetCritters() noexcept -> span<ptr<Critter>>;

@@ -101,6 +101,12 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-critter-modelname-23153dd766"></a>
 - [`entry-prototype-format-property-critter-modelname-23153dd766`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-modelname-23153dd766)
 
+<a id="entry-prototype-format-property-critter-movementblocker-ecfa0d943d"></a>
+- [`entry-prototype-format-property-critter-movementblocker-ecfa0d943d`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-movementblocker-ecfa0d943d)
+
+<a id="entry-prototype-format-property-critter-movementgroup-5de4299341"></a>
+- [`entry-prototype-format-property-critter-movementgroup-5de4299341`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-movementgroup-5de4299341)
+
 <a id="entry-prototype-format-property-critter-movingspeed-e475938cbf"></a>
 - [`entry-prototype-format-property-critter-movingspeed-e475938cbf`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-movingspeed-e475938cbf)
 

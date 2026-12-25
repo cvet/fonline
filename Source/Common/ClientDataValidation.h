@@ -25,7 +25,8 @@ void ValidateInboundPropertyData(ptr<const Property> prop, const_span<uint8_t> d
 // the movement and link-delay code that treats it as an invariant
 void ValidateInboundSenderStamp(int64_t sender_ms);
 void ValidateInboundMoveLease(float32_t lease_distance, bool allow_zero);
-void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps);
+// Return the hex the plan ends on
+auto ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps, mpos ordered_hex) -> mpos;
 void ValidateInboundDir(mdir dir);
 
 FO_END_NAMESPACE

@@ -71,6 +71,10 @@ public:
     [[nodiscard]] auto GetPlayerMovingPlayerId() const noexcept -> ident_t { return _playerMovingPlayerId; }
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
+    // Whether the critter is to stay on its hex: without a plan, on the last hex of one or held at its lease
+    [[nodiscard]] auto IsRestingOnHex() const -> bool;
+    // Whether the one who leads this critter sees the other: itself, or the critter of the player moving it
+    [[nodiscard]] auto IsMoverSeeCritter(ptr<const Critter> cr) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
     [[nodiscard]] auto HasAttachedCritters() const noexcept -> bool;
     [[nodiscard]] auto GetAttachedCritters() noexcept -> span<ptr<Critter>>;

@@ -404,10 +404,25 @@ protected:
         ipos16 RayHexOffset {};
     };
 
+    // A way for the player's critter past the others
+    struct LocalWay
+    {
+        optional<MapView::FindPathResult> Path {}; // Nothing when no way leads there
+        vector<ident_t> MetBlockers {}; // See MovingContext::GetMetBlockers
+        mpos EndHex {}; // Beside the ordered hex when that one is taken
+        ident_t BlockerId {}; // The critter at rest that closes the way at its first step
+    };
+
     auto IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool;
     void SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed);
     void ProcessDirectMove();
     void PlanDirectMove(ptr<CritterHexView> cr, string_view reason, uint16_t speed, bool extends_run);
+    void ProcessCritterInWay();
+    auto EvaluateFirstStepLookAhead(uint16_t speed) const -> timespan;
+    auto FindLocalWay(ptr<CritterHexView> cr, mpos to_hex, int32_t cut, ipos16 to_hex_offset, timespan look_ahead, int32_t max_length = 0, vector<ident_t> met_blockers = {}) -> LocalWay;
+    void StartLocalWay(ptr<CritterHexView> cr, uint16_t speed, LocalWay way, mpos ordered_hex);
+    void EndLocalMove(ptr<CritterHexView> cr, mpos ahead_hex, uint16_t speed);
+    void ReportCritterInWay(ptr<CritterHexView> cr, ident_t blocker_id);
     void TraceFrameHealth();
 #if FO_HAVE_AGENT_CLIENT
     void CreateAgentHost(string_view app_role, AgentScope build_scope_cap);
@@ -436,8 +451,9 @@ protected:
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
     void Net_SendLanguage();
     void Net_SendDir(ptr<CritterHexView> cr);
-    void Net_SendMove(ptr<CritterHexView> cr);
+    void Net_SendMove(ptr<CritterHexView> cr, mpos ordered_hex);
     void Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, float32_t lease_distance);
+    void Net_SendCritterInWay(ptr<CritterHexView> cr, ident_t blocker_id);
     void Net_SendStopMove(ptr<CritterHexView> cr);
     void Net_SendMoveFinished(ptr<CritterHexView> cr, mpos end_hex);
 
@@ -476,6 +492,7 @@ protected:
     auto ReceiveDetachedItem() -> refcount_ptr<ItemView>;
     void ReceiveCustomEntities(nptr<Entity> holder);
     auto CreateCustomEntityView(ptr<Entity> holder, hstring entry, ident_t id, hstring pid, const vector<vector<uint8_t>>& data) -> ptr<CustomEntityView>;
+    void ReceiveMoveCorrection();
     void ReceiveCritterMoving(nptr<CritterHexView> cr);
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
@@ -524,6 +541,17 @@ protected:
     refcount_nptr<CritterView> _chosen {};
     optional<DirectMoveIntent> _directMove {};
     uint32_t _directPlanSeq {};
+    // The critter whose plan this client made last, the hex that plan was ordered to, when it was last turned by a critter
+    // in its way, and the plan that leads it off a hex it may not stay on
+    ident_t _localMoveCritterId {};
+    mpos _orderedHex {};
+    // The last correction the server numbered; orders name it, and one given before a correction arrived is known by that
+    uint32_t _seenMoveCorrection {};
+    nanotime _critterInWayTime {};
+    refcount_nptr<MovingContext> _leaveHexPlan {};
+    // The resting critter the server was last told of as the one that holds the player's critter up, and when
+    ident_t _reportedBlockerId {};
+    nanotime _reportedBlockerTime {};
     // Frames per trace window, so a movement measurement taken on a starved machine can tell itself apart
     nanotime _frameHealthStart {};
     nanotime _frameHealthLast {};

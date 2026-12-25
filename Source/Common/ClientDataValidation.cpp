@@ -621,7 +621,7 @@ void ValidateInboundMoveLease(float32_t lease_distance, bool allow_zero)
     }
 }
 
-void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps)
+auto ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps, mpos ordered_hex) -> mpos
 {
     // A plan is a walk from its start hex, split into control-step segments that end where the walk does
     size_t last_control_step {control_steps.empty() ? size_t {0} : size_t {control_steps.back()}};
@@ -641,11 +641,14 @@ void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>&
     }
 
     if (steps.empty()) {
-        return;
+        return start_hex;
     }
 
     if (!map_size.is_valid_pos(start_hex)) {
         throw ClientDataValidationException("Movement plan starts outside the map", start_hex, map_size);
+    }
+    if (!map_size.is_valid_pos(ordered_hex)) {
+        throw ClientDataValidationException("Movement plan is ordered to a hex outside the map", ordered_hex, map_size);
     }
 
     mpos hex {start_hex};
@@ -655,6 +658,8 @@ void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>&
             throw ClientDataValidationException("Movement plan leaves the map", start_hex, map_size, steps.size());
         }
     }
+
+    return hex;
 }
 
 void ValidateInboundDir(mdir dir)

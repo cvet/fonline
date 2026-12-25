@@ -708,6 +708,7 @@ namespace EntityLifecycle
         packet.StartMsg(NetMessage::SendStopCritterMove);
         packet.Write(map_id);
         packet.Write(cr_id);
+        packet.Write(uint32_t {0});
         packet.Write(client_hex);
         packet.Write(client_hex_offset);
         packet.Write(client_dir);

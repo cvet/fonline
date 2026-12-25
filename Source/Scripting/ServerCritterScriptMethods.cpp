@@ -714,7 +714,18 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
     int16_t clamped_ox {std::clamp(end_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2))};
     int16_t clamped_oy {std::clamp(end_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2))};
     ipos16 clamped_offset {clamped_ox, clamped_oy};
-    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, clamped_offset, std::move(gag_callback), max_path_length)};
+    CritterWay critter_way {};
+    auto check_gag {[&gag_callback](ptr<const Item> gag) -> bool { return gag_callback && gag_callback(gag); }};
+    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, clamped_offset, check_gag, max_path_length, &critter_way)};
+
+    // One that stands there only because this critter stopped it is passed through, or the two would hold each other
+    if (find_path.Result == FindPathOutput::ResultType::CritterInWay) {
+        auto blocker {map->GetCritter(critter_way.BlockerId)};
+
+        if (blocker && blocker->GetMovementBlocker() == self->GetId()) {
+            find_path = engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, clamped_offset, check_gag, max_path_length);
+        }
+    }
 
     if (find_path.Result != FindPathOutput::ResultType::Ok) {
         auto state {MovingState::GenericError};
@@ -735,6 +746,9 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
         case FindPathOutput::ResultType::TraceFailed:
             state = MovingState::TraceFailed;
             break;
+        case FindPathOutput::ResultType::CritterInWay:
+            state = MovingState::GagCritter;
+            break;
         default:
             break;
         }
@@ -744,14 +758,25 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
         if (state == MovingState::HexBusy) {
             failed_moving->SetBlockHexes(self->GetHex(), hex);
         }
+        else if (state == MovingState::GagCritter) {
+            auto blocker {map->GetCritter(critter_way.BlockerId)};
+            FO_VERIFY_AND_THROW(blocker, "Way is closed by a critter missing from the map", self->GetId(), critter_way.BlockerId);
+            failed_moving->SetBlockHexes(self->GetHex(), blocker->GetHex());
+        }
 
         failed_moving->Complete(state);
         engine->StopCritterMoving(self, MovingState::Stopped);
+
+        if (state == MovingState::GagCritter) {
+            engine->HoldUpCritter(self, critter_way.BlockerId);
+        }
+
         return failed_moving;
     }
 
     // A route in progress is replaced by StartCritterMoving itself, so its observers get one CritterMove and no stop
     auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(speed), find_path.Steps, find_path.ControlSteps, engine->GameTime.GetFrameTime(), timespan::zero, self->GetHex(), self->GetHexOffset(), find_path.EndHexOffset)};
+    moving->SetMetBlockers(std::move(critter_way.MetBlockers));
     engine->StartCritterMoving(self, moving, nullptr);
     return moving;
 }

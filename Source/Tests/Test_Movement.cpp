@@ -289,6 +289,88 @@ TEST_CASE("MovingContext")
     }
 }
 
+TEST_CASE("MovingContextStepsAhead")
+{
+    auto moving {MakeMovingContext()};
+    vector<mpos> path_hexes {moving->EvaluatePathHexes(moving->GetStartHex())};
+    REQUIRE(path_hexes.size() == TEST_STEPS.size() + 1);
+
+    SECTION("NextStepNamesTheHexAndTheTimeItIsEntered")
+    {
+        // Every step entered in turn: right before the named time the plan is still on its hex, right after it on the next
+        for (size_t i {0}; i < TEST_STEPS.size(); i++) {
+            CHECK(moving->EvaluateStepsTaken() == i);
+
+            optional<MovingNextStep> next_step {moving->EvaluateNextStep()};
+            REQUIRE(next_step.has_value());
+            CHECK(next_step->Hex == path_hexes[i + 1]);
+            CHECK(next_step->IsLast == (i + 1 == TEST_STEPS.size()));
+
+            timespan enter_time {moving->GetElapsedTime() + next_step->TimeLeft};
+            moving->UpdateCurrentTime(nanotime {enter_time - timespan {std::chrono::microseconds {50}}});
+            CHECK(moving->EvaluateProgress().Hex == path_hexes[i]);
+            moving->UpdateCurrentTime(nanotime {enter_time + timespan {std::chrono::microseconds {50}}});
+            CHECK(moving->EvaluateProgress().Hex == path_hexes[i + 1]);
+        }
+
+        CHECK(moving->EvaluateStepsTaken() == TEST_STEPS.size());
+        CHECK_FALSE(moving->EvaluateNextStep().has_value());
+    }
+
+    SECTION("HexesAheadFollowTheStoredProgress")
+    {
+        CHECK(moving->EvaluateHexesAhead(timespan::zero).empty());
+        CHECK(moving->EvaluateHexesAhead(moving->GetWholeTime()) == vector<mpos>(path_hexes.begin() + 1, path_hexes.end()));
+
+        timespan first_step_time {moving->EvaluateNextStep()->TimeLeft + timespan {std::chrono::microseconds {50}}};
+        CHECK(moving->EvaluateHexesAhead(first_step_time) == vector<mpos> {path_hexes[1]});
+
+        moving->UpdateCurrentTime(nanotime {first_step_time});
+        CHECK(moving->EvaluateHexesAhead(moving->GetWholeTime()) == vector<mpos>(path_hexes.begin() + 2, path_hexes.end()));
+
+        moving->UpdateCurrentTime(nanotime {moving->GetWholeTime()});
+        CHECK(moving->EvaluateHexesAhead(moving->GetWholeTime()).empty());
+    }
+
+    SECTION("WaitingBeforeAHexKeepsThePlanThereAndItsClockRunning")
+    {
+        timespan enter_time {moving->EvaluateNextStep()->TimeLeft};
+        nanotime before_border {enter_time - timespan {std::chrono::milliseconds {5}}};
+        nanotime first_refusal {enter_time + timespan {std::chrono::milliseconds {20}}};
+        nanotime second_refusal {enter_time + timespan {std::chrono::milliseconds {70}}};
+
+        moving->UpdateCurrentTime(before_border);
+        timespan before_elapsed {moving->GetElapsedTime()};
+
+        moving->UpdateCurrentTimeToNextHex(first_refusal, path_hexes[0]);
+        REQUIRE(moving->EvaluateProgress().Hex == path_hexes[1]);
+        CHECK(moving->WaitBeforeNextHex(before_elapsed, first_refusal) == timespan::zero);
+        CHECK(moving->EvaluateProgress().Hex == path_hexes[0]);
+
+        // The wait counts from the first refusal, however late that one came
+        moving->UpdateCurrentTimeToNextHex(second_refusal, path_hexes[0]);
+        REQUIRE(moving->EvaluateProgress().Hex == path_hexes[1]);
+        CHECK(moving->WaitBeforeNextHex(before_elapsed, second_refusal) == timespan {std::chrono::milliseconds {50}});
+
+        // A hex that comes free is entered at its own time and the plan is back on its clock
+        moving->UpdateCurrentTimeToNextHex(second_refusal, path_hexes[0]);
+        moving->EndWait();
+        moving->UpdateCurrentTimeToNextHex(second_refusal, path_hexes[1]);
+        CHECK(moving->EvaluateProgress().Hex == path_hexes[1]);
+        CHECK(moving->GetElapsedTime() == moving->GetRuntimeElapsedTime(second_refusal));
+        CHECK(moving->WaitBeforeNextHex(moving->GetElapsedTime(), second_refusal) == timespan::zero);
+        CHECK_THROWS(moving->WaitBeforeNextHex(moving->GetElapsedTime() + timespan {1}, second_refusal));
+    }
+
+    SECTION("PlanWithoutStepsHasNothingAhead")
+    {
+        auto standing {safe_alloc::make_refcounted<MovingContext>(TEST_MAP_SIZE, TEST_SPEED, vector<mdir> {}, vector<uint16_t> {}, nanotime {}, timespan::zero, TEST_START_HEX, ipos16 {}, ipos16 {})};
+
+        CHECK_FALSE(standing->EvaluateNextStep().has_value());
+        CHECK(standing->EvaluateHexesAhead(std::chrono::seconds {1}).empty());
+    }
+}
+
 TEST_CASE("MovementLeaseDurationBoundary")
 {
     CHECK(EvaluateMovementLeaseDuration(0.05, 100) == timespan {std::chrono::microseconds {500}});

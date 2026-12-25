@@ -326,6 +326,12 @@ A **held direction** uses one far-traced, leased plan. `SendCritterMove` carries
 
 Movement and lease transport stamps use `nanotime::now()` at encoding, in the same clock domain as Ping. Pausing or clamping `GameTime` must not appear as excess network transit. Movement elapsed time and lease progress still use the simulation clock; transport stamping does not advance them or change the wire layout.
 
+### An order names the correction it was given after
+
+`CritterMove` and `CritterPos` carry a number after the critter id. For the recipient's own critter, and for one it ordered to move last, `Player` counts these corrections up; for every other critter the number is zero. The count belongs to the connection and starts anew with it. `SendCritterMove` and `SendStopCritterMove` name the last number the client has received, so the server can tell an order given before the client saw the latest correction of that critter.
+
+Such an order is made for a way the critter has already left. Bridged to its start, it would walk the server's critter off while the client, having taken the correction, stands. With `Geometry.CritterBlockStop` or `Geometry.CritterBlockPass` on, where corrections are common, a late plan is dropped, and a late stop ends the player's own running plan at the server's hex instead of the reported one. With both off, late orders are played as before. The correction itself is already on its way, so nothing is sent in answer; the trace records `stale_req`.
+
 ### Movement synchronization trace
 
 `Network.MoveSyncTrace` (off by default, too verbose for production) makes the server and every client write
@@ -349,12 +355,16 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 | srv | `stopmove_req` | `cr client_hex server_hex reconciled final_hex after_end late_ms rtt_ms` |
 | srv | `finish_req` | `cr reported_end client_hex server_hex remaining_ms allowed_ms rtt_ms outcome` |
 | srv | `speed_change` | `cr revision old_speed speed hex elapsed_ms runtime_ms rebased_ms whole_ms` |
+| srv | `stale_req` | `cr player kind(move\|stop) seen server_hex moving` |
+| srv | `separate` | `cr from hex` |
 | srv | `send` | `cr to own kind(move\|pos\|teleport) hex [end offset_ms] [off for pos]` |
 | cl | `move_send`, `stop_send`, `finish_send`, `lease_send` | acting client requests; lease: `cr seq lease_dist` |
 | cl | `lease_recv` | `cr revision lease_ms late_ms catchup_ms` |
 | cl | `hold` | `cr own on elapsed_ms` |
 | cl | `frames` | `n ms max_ms` |
-| cl | `dir_plan` | `cr reason(start\|turn\|extend\|resume) dir speed steps slid hex` |
+| cl | `dir_plan` | `cr reason(start\|turn\|extend\|resume\|in_way) dir speed steps slid hex` |
+| cl | `in_way` | `cr blocker resting head_on hex next left_ms` |
+| cl | `in_way_send` | `cr blocker` |
 | cl | `move_recv`, `pos_recv`, `teleport_recv` | `cr own …`; position: `jump err_px`; movement: `start_off end_off joined lease_ms late_ms ahead_ms catchup_ms smooth_ms` |
 | cl | `speed_recv` | `cr own old_speed speed hex elapsed_ms rebased_ms whole_ms` |
 | cl | `step`, `arrive` | displayed hex and plan end; `arrive` also `off_before off_after` around the stop re-split |
@@ -363,7 +373,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 
 `joined` counts traversed prefix steps; `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
 
-`finish_req` outcomes are `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` and `reconcile_failed`. `BuildTools/move_sync_analysis.py` merges server and client logs, cuts them into scenarios and reports convergence, lag and corrections; see [Analyse movement synchronization traces](../../how-to/project/content-and-diagnostics-tools.md#analyse-movement-synchronization-traces). Scenario marks, harnesses and acceptance thresholds belong to embedding tools. Keep this verbose trace disabled in production.
+`finish_req` outcomes are `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `way_closed`, `invalidated`, `superseded`, `rejected` and `reconcile_failed`. `separate` moves a critter off a [hex it shares](../maps-and-movement.md#critters-that-hold-their-hex); `in_way` is the client turning its own plan before a taken hex and `in_way_send` its report of the critter that ended it. `BuildTools/move_sync_analysis.py` merges server and client logs, cuts them into scenarios and reports convergence, lag and corrections; see [Analyse movement synchronization traces](../../how-to/project/content-and-diagnostics-tools.md#analyse-movement-synchronization-traces). Scenario marks, harnesses and acceptance thresholds belong to embedding tools. Keep this verbose trace disabled in production.
 
 ### Disconnect reasons
 

@@ -107,6 +107,7 @@ namespace
                 if (message == NetMessage::CritterMove) {
                     (void)packet.Read<uint32_t>();
                     (void)packet.Read<uint32_t>();
+                    (void)packet.Read<uint32_t>();
                     (void)packet.Read<uint16_t>();
                     (void)packet.Read<mpos>();
 
@@ -149,6 +150,14 @@ namespace
             }
 
             ReceiveCallback(sealed);
+        }
+
+        // The last correction of a critter this connection's player moves, which every order names back
+        [[nodiscard]] auto GetSeenMoveCorrection() -> uint32_t
+        {
+            scoped_lock locker {_clientChannelLocker};
+
+            return _seenMoveCorrection;
         }
 
         void ClearReceivedMovement()
@@ -282,6 +291,14 @@ namespace
                     _receivedMovement.push_back(ReceivedMovement {.Message = message, .CritterId = cr_id, .Data = vector<uint8_t>(message_data.begin(), message_data.end())});
                 }
 
+                if (message == NetMessage::CritterMove || message == NetMessage::CritterPos) {
+                    FO_VERIFY_AND_THROW(message_size >= header_size + sizeof(ident_t) + sizeof(uint32_t), "Truncated outgoing movement message", message_size);
+
+                    uint32_t correction {};
+                    memory::copy(&correction, data.data() + offset + header_size + sizeof(ident_t), sizeof(correction));
+                    _seenMoveCorrection = correction != 0 ? correction : _seenMoveCorrection;
+                }
+
                 if (message == NetMessage::CritterMove || message == NetMessage::CritterPos || message == NetMessage::CritterAttachments || message == NetMessage::AddCritter) {
                     FO_VERIFY_AND_THROW(message_size >= header_size + sizeof(ident_t), "Truncated outgoing movement message", message_size);
 
@@ -333,7 +350,9 @@ namespace
                 ReadTransportField(payload, pos, snapshot.SenderMs);
                 break;
             case NetMessage::CritterMove: {
+                uint32_t correction {0};
                 ReadTransportField(payload, pos, snapshot.CrId);
+                ReadTransportField(payload, pos, correction);
                 ReadTransportField(payload, pos, snapshot.WholeMs);
                 ReadTransportField(payload, pos, snapshot.ElapsedMs);
                 ReadTransportField(payload, pos, snapshot.Speed);
@@ -415,6 +434,7 @@ namespace
         stream_decompressor _decompressor {};
         vector<uint8_t> _unpackedData {};
         vector<ReceivedMovement> _receivedMovement {};
+        uint32_t _seenMoveCorrection {};
         vector<pair<NetMessage, ident_t>> _receivedCritterMessages {};
         vector<CritterAttachmentSnapshot> _receivedAttachmentSnapshots {};
         vector<TransportPacketSnapshot> _transportPackets {};
@@ -561,13 +581,27 @@ namespace
         connection->Receive(packet.GetData());
     }
 
-    void SendStopCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, mpos client_hex, ipos16 client_hex_offset, mdir client_dir)
+    void SendCritterInWay(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, ident_t blocker_id)
+    {
+        NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
+
+        packet.StartMsg(NetMessage::SendCritterInWay);
+        packet.Write(map_id);
+        packet.Write(cr_id);
+        packet.Write(blocker_id);
+        packet.EndMsg();
+
+        connection->Receive(packet.GetData());
+    }
+
+    void SendStopCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, optional<uint32_t> seen_correction = std::nullopt)
     {
         NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
 
         packet.StartMsg(NetMessage::SendStopCritterMove);
         packet.Write(map_id);
         packet.Write(cr_id);
+        packet.Write(seen_correction.value_or(connection->GetSeenMoveCorrection()));
         packet.Write(client_hex);
         packet.Write(client_hex_offset);
         packet.Write(client_dir);
@@ -577,13 +611,19 @@ namespace
         connection->Receive(packet.GetData());
     }
 
-    void SendCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, uint16_t speed, mpos start_hex, const vector<mdir>& steps, int64_t sender_ms, uint32_t plan_seq = 0, float32_t lease_time = 0.0f)
+    void SendCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, uint16_t speed, mpos start_hex, const vector<mdir>& steps, int64_t sender_ms, uint32_t plan_seq = 0, float32_t lease_time = 0.0f, optional<mpos> ordered_hex = std::nullopt, optional<uint32_t> seen_correction = std::nullopt)
     {
         NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
+        ipos32 end_hex {start_hex.x, start_hex.y};
+
+        for (mdir step : steps) {
+            GeometryHelper::MoveHexByDirUnsafe(end_hex, step.hex());
+        }
 
         packet.StartMsg(NetMessage::SendCritterMove);
         packet.Write(map_id);
         packet.Write(cr_id);
+        packet.Write(seen_correction.value_or(connection->GetSeenMoveCorrection()));
         packet.Write(speed);
         packet.Write(start_hex);
         packet.Write(numeric_cast<uint16_t>(steps.size()));
@@ -595,6 +635,7 @@ namespace
         packet.Write(uint16_t {1});
         packet.Write(numeric_cast<uint16_t>(steps.size()));
         packet.Write(ipos16 {});
+        packet.Write(ordered_hex.value_or(mpos {numeric_cast<mcoord_t>(end_hex.x), numeric_cast<mcoord_t>(end_hex.y)}));
         packet.Write(plan_seq);
         packet.Write(lease_time * numeric_cast<float32_t>(speed) / 1000.0f);
         packet.Write(sender_ms);
@@ -3801,6 +3842,1049 @@ TEST_CASE("ServerMapTriggerJoinsIdenticalNeighboursFacingDifferently")
 
     server->CrMngr.DestroyCritter(cr);
     server->MapMngr.DestroyLocation(location);
+}
+
+// A map with critters that hold their hexes against each other under Geometry.CritterBlockStop and
+// Geometry.CritterBlockPass. It writes down every hex each of them walks and every step onto a hex another one holds
+namespace
+{
+    class CritterBlockingRig final
+    {
+    public:
+        explicit CritterBlockingRig(bool block_stop, bool block_pass, optional<int32_t> grace_ms = std::nullopt) :
+            _settings {MakeSettings()}
+        {
+            if (grace_ms.has_value()) {
+                BakerTests::OverrideSetting(_settings.Geometry.CritterBlockGraceMs, grace_ms.value());
+            }
+
+            BakerTests::OverrideSetting(_settings.Geometry.CritterBlockStop, block_stop);
+            BakerTests::OverrideSetting(_settings.Geometry.CritterBlockPass, block_pass);
+            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(true));
+
+            string startup_error {WaitForStart(GetServer())};
+            INFO(startup_error);
+            REQUIRE(startup_error.empty());
+            REQUIRE(_server->Lock(timespan {std::chrono::seconds {10}}));
+            _locked = true;
+
+            _loc = _server->MapMngr.CreateLocation(Hash("TestLocation"), vector<hstring> {Hash("TestMap")}).hold_ref();
+            _map = _loc->GetMapByIndex(0).try_hold_ref();
+            REQUIRE(static_cast<bool>(_map));
+
+            Entity::EventCallbackData step_callback {};
+            step_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            step_callback.Callback = [this](FuncCallData& call) {
+                ptr<void> cr_data {call.ArgsData[0]};
+                auto cr {make_nptr(*cast_from_void<Entity**>(cr_data.get())).dyn_cast<Critter>()};
+                RecordStep(cr.as_ptr());
+                return Entity::EventResult::ContinueChain;
+            };
+            _server->OnCritterMoved.Subscribe(std::move(step_callback));
+
+            Entity::EventCallbackData hold_up_callback {};
+            hold_up_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            hold_up_callback.Callback = [this](FuncCallData& call) {
+                ptr<void> cr_data {call.ArgsData[0]};
+                ptr<void> blocker_data {call.ArgsData[1]};
+                auto cr {make_nptr(*cast_from_void<Entity**>(cr_data.get())).dyn_cast<Critter>()};
+                auto blocker {make_nptr(*cast_from_void<Entity**>(blocker_data.get())).dyn_cast<Critter>()};
+                scoped_lock locker {_walksLocker};
+                _holdUps.emplace_back(cr->GetId(), blocker->GetId());
+                return Entity::EventResult::ContinueChain;
+            };
+            _server->OnCritterWayBlocked.Subscribe(std::move(hold_up_callback));
+        }
+        CritterBlockingRig(const CritterBlockingRig&) = delete;
+        CritterBlockingRig(CritterBlockingRig&&) noexcept = delete;
+        auto operator=(const CritterBlockingRig&) = delete;
+        auto operator=(CritterBlockingRig&&) noexcept = delete;
+        ~CritterBlockingRig()
+        {
+            safe_call([this] {
+                if (!_locked) {
+                    _locked = _server->Lock(timespan {std::chrono::seconds {10}});
+                }
+
+                _server->OnCritterMoved.Unsubscribe(reinterpret_cast<uintptr_t>(this));
+                _server->OnCritterWayBlocked.Unsubscribe(reinterpret_cast<uintptr_t>(this));
+
+                if (_locked) {
+                    _server->Unlock();
+                }
+
+                _server->Shutdown();
+            });
+        }
+
+        [[nodiscard]] auto GetServer() -> ptr<ServerEngine> { return _server.as_ptr(); }
+        [[nodiscard]] auto GetMap() -> ptr<Map> { return _map.as_ptr(); }
+        [[nodiscard]] auto GetWalk(ptr<const Critter> cr) const -> vector<mpos>
+        {
+            scoped_lock locker {_walksLocker};
+            auto it {_walks.find(cr->GetId())};
+            return it != _walks.end() ? it->second : vector<mpos> {};
+        }
+        [[nodiscard]] auto GetSharedSteps() const -> int32_t
+        {
+            scoped_lock locker {_walksLocker};
+            return _sharedSteps;
+        }
+        // Who was told off by whom, in order
+        [[nodiscard]] auto GetHoldUps() const -> vector<pair<ident_t, ident_t>>
+        {
+            scoped_lock locker {_walksLocker};
+            return _holdUps;
+        }
+
+        auto AddCritter(mpos hex, bool for_player = false, int32_t multihex = 0) -> ptr<Critter>
+        {
+            auto cr {_server->CreateCritter(Hash("TestCritter"), for_player)};
+            cr->SetLookDistance(60);
+            cr->SetPathfindingObstacle(true);
+            cr->SetMultihex(multihex);
+            _server->MapMngr.TransferToMap(cr, GetMap(), hex, mdir {}, std::nullopt);
+            _critters.emplace_back(cr.hold_ref());
+            Cover();
+            return cr;
+        }
+
+        auto AddPlayer(ptr<Critter> cr, string_view name) -> pair<ptr<Player>, shared_ptr<MoveReconciliationConnection>>
+        {
+            auto connection {safe_alloc::make_shared<MoveReconciliationConnection>(_server->Settings)};
+            auto player {CreateLoggedPlayer(GetServer(), connection, name)};
+            _server->SwitchPlayerCritter(player, cr);
+            REQUIRE(player->GetControlledCritter() == cr.get());
+            _players.emplace_back(player.hold_ref());
+            Cover();
+            return {player, connection};
+        }
+
+        // The hex so many steps straight ahead
+        auto Ahead(mpos hex, int32_t steps) -> mpos
+        {
+            for (int32_t i {0}; i < steps; i++) {
+                REQUIRE(GeometryHelper::MoveHexByDir(hex, hdir::West, GetMap()->GetSize()));
+            }
+
+            return hex;
+        }
+
+        // Puts a critter on a hex of a plan that has already started
+        void PutInTheWay(ptr<Critter> cr, ptr<const Critter> walker, size_t steps_ahead)
+        {
+            auto moving {walker->GetMoving()};
+            REQUIRE(static_cast<bool>(moving));
+            vector<mpos> path_hexes {moving->EvaluatePathHexes(walker->GetHex())};
+            REQUIRE(path_hexes.size() > steps_ahead);
+            _server->MapMngr.TransferToMap(cr, GetMap(), path_hexes[steps_ahead], mdir {}, std::nullopt);
+            Cover();
+        }
+
+        // A closed passage one hex wide along a row, its ends included
+        void AddPassage(int16_t row, int16_t first_x, int16_t last_x)
+        {
+            for (int32_t x {first_x - 2}; x <= last_x + 2; x++) {
+                for (int32_t y {row - 1}; y <= row + 1; y++) {
+                    if (y != row || x < first_x || x > last_x) {
+                        GetMap()->SetHexManualBlock(GetMap()->GetSize().from_raw_pos(x, y), true, true);
+                    }
+                }
+            }
+        }
+
+        // A straight wall along a column with some of its hexes left open
+        void AddWall(int32_t column, int32_t first_y, int32_t last_y, const vector<int32_t>& gaps = {})
+        {
+            for (int32_t y {first_y}; y <= last_y; y++) {
+                if (std::ranges::find(gaps, y) == gaps.end()) {
+                    GetMap()->SetHexManualBlock(GetMap()->GetSize().from_raw_pos(column, y), true, true);
+                }
+            }
+        }
+
+        void AddTrigger(mpos hex)
+        {
+            auto trigger {_server->ItemMngr.CreateItemOnHex(GetMap(), hex, mdir {}, Hash("CommitTrigger"), nullptr)};
+            trigger->SetNoBlock(true);
+            trigger->SetShootThru(true);
+            trigger->SetIsTrigger(true);
+            REQUIRE(GetMap()->IsTriggerItemOnHex(hex));
+        }
+
+        // A closed door the critters are let through by the callback of their route
+        void AddDoor(mpos hex)
+        {
+            auto door {_server->ItemMngr.CreateItemOnHex(GetMap(), hex, mdir {}, Hash("CommitTrigger"), nullptr)};
+            door->SetNoBlock(false);
+            door->SetShootThru(true);
+            door->SetIsGag(true);
+            REQUIRE_FALSE(GetMap()->IsHexMovable(hex));
+            REQUIRE(GetMap()->CheckGagItem(hex, [](ptr<const Item>) { return true; }));
+        }
+
+        auto Move(ptr<Critter> cr, mpos hex, int32_t speed = 600) -> refcount_ptr<MovingContext> { return refcount_ptr<MovingContext>::from_adopted_ref(Server_Critter_MoveToHex(cr, hex, 0, speed, {}).get()); }
+
+        auto Wait(const function<bool()>& condition, std::chrono::milliseconds timeout = std::chrono::milliseconds {8000}) -> bool
+        {
+            return WaitForUnlockedServerCondition(
+                GetServer(), _locked,
+                [this, &condition] {
+                    Cover();
+                    return condition();
+                },
+                timeout);
+        }
+
+        // Lets the server run for a while with nothing in particular to wait for
+        void Run(std::chrono::milliseconds time)
+        {
+            (void)Wait([] { return false; }, time);
+        }
+
+        void Cover()
+        {
+            small_vector<ptr<ServerEntity>, 8> entities {_map.as_ptr(), _loc.as_ptr()};
+
+            for (refcount_ptr<Critter>& cr : _critters) {
+                entities.emplace_back(cr);
+            }
+            for (refcount_ptr<Player>& player : _players) {
+                entities.emplace_back(player);
+            }
+
+            _server->RequireCurrentSyncContext()->SyncEntities(entities);
+        }
+
+    private:
+        [[nodiscard]] auto Hash(string_view name) -> hstring { return _server->Hashes.to_hashed_string(name); }
+
+        void RecordStep(ptr<Critter> cr)
+        {
+            auto map {cr->GetParent<Map>()};
+            size_t others {0};
+
+            for (ptr<Critter> other : map->GetCrittersOnHex(cr->GetHex(), CritterFindType::Any)) {
+                others += other != cr && other->GetPathfindingObstacle() ? 1 : 0;
+            }
+
+            scoped_lock locker {_walksLocker};
+            _walks[cr->GetId()].emplace_back(cr->GetHex());
+            _sharedSteps += others != 0 ? 1 : 0;
+        }
+
+        GlobalSettings _settings;
+        refcount_nptr<ServerEngine> _server {};
+        refcount_nptr<Location> _loc {};
+        refcount_nptr<Map> _map {};
+        vector<refcount_ptr<Critter>> _critters {};
+        vector<refcount_ptr<Player>> _players {};
+        bool _locked {};
+        mutable mutex _walksLocker {};
+        unordered_map<ident_t, vector<mpos>> _walks {};
+        int32_t _sharedSteps {};
+        vector<pair<ident_t, ident_t>> _holdUps {};
+    };
+}
+
+TEST_CASE("ServerCrittersShareHexesWithoutTheBlockingSettings")
+{
+    CritterBlockingRig rig {false, false};
+    rig.AddPassage(20, 20, 30);
+    auto standing {rig.AddCritter(mpos {25, 20})};
+    auto walker {rig.AddCritter(mpos {20, 20})};
+
+    rig.Move(walker, mpos {30, 20});
+    REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+    CHECK(walker->GetHex() == mpos {30, 20});
+    CHECK(rig.GetSharedSteps() == 1);
+
+    rig.Move(walker, mpos {25, 20});
+    REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+    rig.Run(std::chrono::milliseconds {150});
+    CHECK(walker->GetHex() == standing->GetHex());
+    CHECK(standing->GetHex() == mpos {25, 20});
+}
+
+TEST_CASE("ServerCritterDoesNotRestWhereAnotherRests")
+{
+    CritterBlockingRig rig {true, false};
+    auto standing {rig.AddCritter(mpos {60, 60})};
+    auto walker {rig.AddCritter(mpos {50, 60})};
+
+    SECTION("WalkThroughStaysAllowed")
+    {
+        rig.AddPassage(20, 20, 30);
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), mpos {25, 20}, mdir {}, std::nullopt);
+        rig.GetServer()->MapMngr.TransferToMap(walker, rig.GetMap(), mpos {20, 20}, mdir {}, std::nullopt);
+        rig.Cover();
+        rig.Move(walker, mpos {30, 20});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {30, 20});
+        CHECK(rig.GetSharedSteps() == 1);
+    }
+
+    SECTION("RouteToATakenHexEndsBesideIt")
+    {
+        auto moving {rig.Move(walker, mpos {60, 60})};
+        CHECK(GeometryHelper::GetDistance(moving->GetEndHex(), mpos {60, 60}) == 1);
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), standing->GetHex()) == 1);
+        CHECK(moving->GetCompleteReason() == MovingState::Success);
+    }
+
+    SECTION("HexTakenOnTheWayIsLeftForOneBesideIt")
+    {
+        rig.Move(walker, mpos {58, 60});
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), mpos {58, 60}, mdir {}, std::nullopt);
+        rig.Cover();
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(standing->GetHex() == mpos {58, 60});
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), standing->GetHex()) == 1);
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("CritterStoppedOnATakenHexGivesWay")
+    {
+        // A walk across the one who rests, stopped by the game right there
+        auto moving {rig.Move(walker, mpos {70, 60}, 100)};
+        REQUIRE(moving->GetEndHex() == mpos {70, 60});
+        rig.GetServer()->StopCritterMoving(walker);
+        rig.GetMap()->MoveCritterOnField(walker, mpos {60, 60});
+        rig.GetServer()->ScheduleCritterSeparation(walker);
+
+        REQUIRE(rig.Wait([&] { return walker->GetHex() != standing->GetHex(); }));
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), standing->GetHex()) == 1);
+        CHECK(standing->GetHex() == mpos {60, 60});
+        CHECK(walker->GetHexOffset() == ipos16 {});
+    }
+
+    SECTION("TransferLandsBesideTheOneWhoRests")
+    {
+        rig.GetServer()->MapMngr.TransferToMap(walker, rig.GetMap(), mpos {60, 60}, mdir {}, std::nullopt);
+
+        REQUIRE(rig.Wait([&] { return walker->GetHex() != standing->GetHex(); }));
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), mpos {60, 60}) == 1);
+        CHECK(standing->GetHex() == mpos {60, 60});
+    }
+
+    SECTION("RisenCritterFindsAFreeHex")
+    {
+        standing->SetPathfindingObstacle(false);
+        rig.Move(walker, mpos {60, 60});
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        rig.Run(std::chrono::milliseconds {150});
+        CHECK(walker->GetHex() == standing->GetHex());
+
+        standing->SetPathfindingObstacle(true);
+        REQUIRE(rig.Wait([&] { return walker->GetHex() != standing->GetHex(); }));
+        CHECK(walker->GetHex() == mpos {60, 60});
+    }
+
+    SECTION("BodyThatHoldsNoHexIsPlacedWhereItWasSent")
+    {
+        walker->SetPathfindingObstacle(false);
+        rig.GetServer()->MapMngr.TransferToMap(walker, rig.GetMap(), mpos {60, 60}, mdir {}, 2);
+        rig.Run(std::chrono::milliseconds {150});
+        CHECK(walker->GetHex() == mpos {60, 60});
+    }
+
+    SECTION("PlacementNeverLandsBehindAWall")
+    {
+        // One free hex beside the wall is left on the side of the requested one, and every hex behind the wall is free
+        rig.AddWall(61, 40, 80);
+
+        for (int32_t i {0}; i < 12; i++) {
+            rig.GetServer()->MapMngr.TransferToMap(walker, rig.GetMap(), mpos {60, 60}, mdir {}, 2);
+            CHECK(walker->GetHex().x <= 60);
+            CHECK(GeometryHelper::GetDistance(walker->GetHex(), mpos {60, 60}) == 1);
+        }
+    }
+
+    SECTION("SeparationKeepsOffTriggers")
+    {
+        mpos shared_hex {60, 60};
+        mpos open_hex {shared_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(open_hex, hdir::SouthWest, rig.GetMap()->GetSize()));
+
+        for (int32_t i {1}; i < GeometryHelper::HexesInRadius(1); i++) {
+            mpos hex {shared_hex};
+            REQUIRE(GeometryHelper::MoveHexAroundAway(hex, i, rig.GetMap()->GetSize()));
+
+            if (hex != open_hex) {
+                rig.AddTrigger(hex);
+            }
+        }
+
+        rig.GetMap()->MoveCritterOnField(walker, shared_hex);
+        rig.GetServer()->ScheduleCritterSeparation(walker);
+        REQUIRE(rig.Wait([&] { return walker->GetHex() != shared_hex; }));
+        CHECK(walker->GetHex() == open_hex);
+    }
+
+    SECTION("RouteInsideATriggerZoneStillEndsBesideTheTakenHex")
+    {
+        for (int32_t i {0}; i < GeometryHelper::HexesInRadius(3); i++) {
+            mpos hex {60, 60};
+            REQUIRE(GeometryHelper::MoveHexAroundAway(hex, i, rig.GetMap()->GetSize()));
+            rig.AddTrigger(hex);
+        }
+
+        auto moving {rig.Move(walker, mpos {60, 60})};
+        CHECK(GeometryHelper::GetDistance(moving->GetEndHex(), mpos {60, 60}) == 1);
+    }
+
+    SECTION("CrowdWithoutRoomSharesUntilOneWalks")
+    {
+        rig.AddPassage(20, 20, 20);
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), mpos {20, 20}, mdir {}, std::nullopt);
+        rig.GetServer()->MapMngr.TransferToMap(walker, rig.GetMap(), mpos {20, 20}, mdir {}, std::nullopt);
+        rig.Run(std::chrono::milliseconds {200});
+
+        CHECK(standing->GetHex() == mpos {20, 20});
+        CHECK(walker->GetHex() == mpos {20, 20});
+    }
+}
+
+TEST_CASE("ServerCritterDoesNotWalkThroughAnother")
+{
+    CritterBlockingRig rig {false, true};
+
+    SECTION("CritterStandingInTheOpenIsWalkedRound")
+    {
+        auto standing {rig.AddCritter(mpos {55, 60})};
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        rig.Move(walker, mpos {60, 60});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {60, 60});
+        CHECK(standing->GetHex() == mpos {55, 60});
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("CritterThatStepsIntoTheWayIsWalkedRound")
+    {
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        auto comer {rig.AddCritter(mpos {55, 70})};
+        auto moving {rig.Move(walker, mpos {60, 60}, 300)};
+        rig.PutInTheWay(comer, walker, 5);
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(moving->GetCompleteReason() != MovingState::Success);
+        CHECK(walker->GetHex() == mpos {60, 60});
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("RestingCritterClosesAPassage")
+    {
+        rig.AddPassage(20, 20, 30);
+        auto standing {rig.AddCritter(mpos {25, 20})};
+        auto walker {rig.AddCritter(mpos {20, 20})};
+        rig.Move(walker, mpos {30, 20});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {24, 20});
+        CHECK(walker->GetHexOffset() == ipos16 {});
+        CHECK(walker->GetMovementBlocker() == standing->GetId());
+        CHECK(rig.GetSharedSteps() == 0);
+        CHECK(rig.GetHoldUps() == vector<pair<ident_t, ident_t>> {{walker->GetId(), standing->GetId()}});
+
+        // The refusal names the critter in the way, and no critter is held against the one that moves on
+        auto refused {rig.Move(walker, mpos {30, 20})};
+        CHECK(refused->IsCompleted());
+        CHECK(refused->GetCompleteReason() == MovingState::GagCritter);
+        CHECK(refused->GetPreBlockHex() == mpos {24, 20});
+        CHECK(refused->GetBlockHex() == mpos {25, 20});
+        CHECK(rig.GetHoldUps().size() == 2);
+
+        rig.Move(walker, mpos {21, 20});
+        CHECK(walker->GetMovementBlocker() == ident_t {});
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {21, 20});
+    }
+
+    SECTION("WallAndNotTheNeighbourIsBlamedForAClosedWay")
+    {
+        rig.AddPassage(20, 20, 30);
+        rig.AddCritter(mpos {25, 20});
+        auto walker {rig.AddCritter(mpos {24, 20})};
+        auto refused {rig.Move(walker, mpos {50, 20})};
+
+        CHECK(refused->GetCompleteReason() == MovingState::Deadlock);
+        CHECK(walker->GetMovementBlocker() == ident_t {});
+        CHECK(rig.GetHoldUps().empty());
+    }
+
+    SECTION("RowOfStandersEndsTheWayInsteadOfSendingItToAndFro")
+    {
+        rig.AddWall(56, 20, 100, {59, 60, 61});
+        rig.AddCritter(mpos {56, 59});
+        rig.AddCritter(mpos {56, 60});
+        rig.AddCritter(mpos {56, 61});
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        rig.Move(walker, mpos {66, 60});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex().x < 56);
+        CHECK(walker->GetMovementBlocker() != ident_t {});
+        CHECK(rig.GetWalk(walker).size() <= 12);
+    }
+
+    SECTION("WayRoundKeepsTheDoorsOfThePlan")
+    {
+        // The door is the only way on, so without it no way leads round the one who steps in long before it
+        mpos door_hex {rig.Ahead(mpos {50, 60}, 12)};
+        rig.AddWall(door_hex.x, 20, 100, {door_hex.y});
+        rig.AddDoor(door_hex);
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        auto comer {rig.AddCritter(mpos {55, 75})};
+        rig.GetServer()->StartCritterMoving(walker, 300, vector<mdir>(14, mdir {hdir::West}), vector<uint16_t> {14}, ipos16 {}, nullptr);
+        rig.PutInTheWay(comer, walker, 5);
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), door_hex) == 1);
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("PlanThatEndsAtACritterIsNotLedRound")
+    {
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        auto comer {rig.AddCritter(mpos {55, 75})};
+        auto moving {rig.Move(walker, mpos {60, 60}, 300)};
+        moving->SetEndAtCritter(true);
+        rig.PutInTheWay(comer, walker, 5);
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(moving->GetCompleteReason() == MovingState::GagCritter);
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), comer->GetHex()) == 1);
+        CHECK(rig.GetWalk(walker).size() == 4);
+    }
+
+    SECTION("TwoWhoMeetInAPassageExchangePlaces")
+    {
+        rig.AddPassage(20, 20, 31);
+        auto left {rig.AddCritter(mpos {22, 20})};
+        auto right {rig.AddCritter(mpos {29, 20})};
+        rig.Move(left, mpos {31, 20}, 300);
+        rig.Move(right, mpos {20, 20}, 300);
+
+        REQUIRE(rig.Wait([&] { return !left->IsMoving() && !right->IsMoving(); }));
+        CHECK(left->GetHex() == mpos {31, 20});
+        CHECK(right->GetHex() == mpos {20, 20});
+        CHECK(rig.GetSharedSteps() <= 1);
+    }
+
+    SECTION("NeighboursSwapPlacesOnTheirLastStep")
+    {
+        // Open ground on every side, but each is bound for the very hex the other leaves
+        auto left {rig.AddCritter(mpos {20, 40})};
+        auto right {rig.AddCritter(mpos {29, 40})};
+        rig.Move(left, mpos {25, 40}, 200);
+        rig.Move(right, mpos {24, 40}, 200);
+
+        REQUIRE(rig.Wait([&] { return !left->IsMoving() && !right->IsMoving(); }));
+        CHECK(left->GetHex() == mpos {25, 40});
+        CHECK(right->GetHex() == mpos {24, 40});
+        CHECK(rig.GetWalk(left).size() == 5);
+        CHECK(rig.GetWalk(right).size() == 5);
+        CHECK(rig.GetHoldUps().empty());
+    }
+
+    SECTION("StoppedCritterLetsTheOneThatStoppedItPass")
+    {
+        rig.AddPassage(20, 20, 31);
+        auto left {rig.AddCritter(mpos {20, 20})};
+        auto right {rig.AddCritter(mpos {25, 20})};
+        rig.Move(left, mpos {31, 20});
+        REQUIRE(rig.Wait([&] { return !left->IsMoving(); }));
+        REQUIRE(left->GetHex() == mpos {24, 20});
+
+        rig.Move(right, mpos {20, 20});
+        REQUIRE(rig.Wait([&] { return !right->IsMoving(); }));
+        CHECK(right->GetHex() == mpos {20, 20});
+        CHECK(left->GetHex() == mpos {24, 20});
+    }
+
+    SECTION("QueueWaitsForTheOneAhead")
+    {
+        rig.AddPassage(20, 20, 40);
+        auto ahead {rig.AddCritter(mpos {22, 20})};
+        auto behind {rig.AddCritter(mpos {20, 20})};
+        rig.Move(ahead, mpos {40, 20}, 300);
+        rig.Move(behind, mpos {38, 20}, 300);
+
+        REQUIRE(rig.Wait([&] { return !ahead->IsMoving() && !behind->IsMoving(); }));
+        CHECK(ahead->GetHex() == mpos {40, 20});
+        CHECK(behind->GetHex() == mpos {38, 20});
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("GroupDeadAndRiderAreNoObstacle")
+    {
+        rig.AddPassage(20, 20, 30);
+        auto standing {rig.AddCritter(mpos {25, 20})};
+        auto walker {rig.AddCritter(mpos {20, 20})};
+
+        SECTION("Group")
+        {
+            standing->SetMovementGroup(ident_t {77});
+            walker->SetMovementGroup(ident_t {77});
+        }
+        SECTION("Dead")
+        {
+            standing->SetPathfindingObstacle(false);
+        }
+        SECTION("Flying")
+        {
+            walker->SetPathfindingObstacle(false);
+        }
+
+        rig.Move(walker, mpos {30, 20});
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {30, 20});
+    }
+
+    SECTION("BodiesOnOneHexPartFreely")
+    {
+        rig.AddPassage(20, 20, 30);
+        auto standing {rig.AddCritter(mpos {25, 20})};
+        auto walker {rig.AddCritter(mpos {25, 20})};
+        rig.GetMap()->MoveCritterOnField(walker, mpos {25, 20});
+        rig.Move(walker, mpos {30, 20});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == mpos {30, 20});
+        CHECK(standing->GetHex() == mpos {25, 20});
+    }
+
+    SECTION("WideBodyKeepsItsWholeFootprintClear")
+    {
+        auto standing {rig.AddCritter(mpos {57, 60})};
+        auto wide {rig.AddCritter(mpos {50, 60}, false, 1)};
+        rig.Move(wide, mpos {64, 60}, 300);
+
+        REQUIRE(rig.Wait([&] { return !wide->IsMoving(); }));
+        CHECK(wide->GetHex() == mpos {64, 60});
+
+        for (mpos hex : rig.GetWalk(wide)) {
+            CHECK(GeometryHelper::GetDistance(hex, standing->GetHex()) > 1);
+        }
+    }
+}
+
+// A target that is taken is answered with the nearest hex left, the same from any distance and under either setting
+TEST_CASE("ServerCritterStaysWhereNothingNearerIsFree")
+{
+    bool block_stop {GENERATE(true, false)};
+    CAPTURE(block_stop);
+    CritterBlockingRig rig {block_stop, !block_stop};
+    constexpr mpos target {60, 60};
+    auto standing {rig.AddCritter(target)};
+
+    SECTION("TakenHexBesideItIsNoOrderToMove")
+    {
+        auto beside {rig.AddCritter(rig.Ahead(target, 1))};
+        auto moving {rig.Move(beside, target)};
+
+        CHECK(moving->GetCompleteReason() == MovingState::Success);
+        CHECK_FALSE(beside->IsMoving());
+        CHECK(beside->GetHex() == rig.Ahead(target, 1));
+        CHECK(rig.GetHoldUps().empty());
+    }
+
+    SECTION("FullRingIsNotWalkedRound")
+    {
+        for (int32_t i {1}; i < GeometryHelper::HexesInRadius(1); i++) {
+            mpos hex {target};
+            REQUIRE(GeometryHelper::MoveHexAroundAway(hex, i, rig.GetMap()->GetSize()));
+            rig.AddCritter(hex);
+        }
+
+        mpos hex {rig.Ahead(target, 2)};
+        auto late {rig.AddCritter(hex)};
+
+        for (int32_t i {0}; i < 3; i++) {
+            auto moving {rig.Move(late, target)};
+            CHECK(moving->GetCompleteReason() == MovingState::Success);
+            CHECK_FALSE(late->IsMoving());
+            CHECK(late->GetHex() == hex);
+        }
+
+        CHECK(rig.GetHoldUps().empty());
+    }
+
+    SECTION("HexTakenAtTheLastMomentEndsTheWayBesideIt")
+    {
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), mpos {20, 20}, mdir {}, std::nullopt);
+        rig.Cover();
+        auto walker {rig.AddCritter(mpos {50, 60})};
+        auto moving {rig.Move(walker, target)};
+        REQUIRE(moving->GetEndHex() == target);
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), target, mdir {}, std::nullopt);
+        rig.Cover();
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(standing->GetHex() == target);
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), target) == 1);
+        CHECK(rig.GetSharedSteps() == 0);
+        CHECK(rig.GetHoldUps().empty());
+    }
+}
+
+// The player's client settles a stopped critter by who it sees around, and the server takes the hex it settled on
+TEST_CASE("ServerPlayerStopKeepsTheReportedHexBesideATakenOne")
+{
+    bool block_stop {GENERATE(true, false)};
+    CAPTURE(block_stop);
+    CritterBlockingRig rig {block_stop, !block_stop};
+    constexpr mpos from {50, 60};
+    auto walker {rig.AddCritter(from, true)};
+    auto [player, connection] {rig.AddPlayer(walker, "StoppingPlayer")};
+    ignore_unused(player);
+    mpos stop_hex {rig.Ahead(from, 3)};
+    mpos taken_hex {};
+    ipos16 reported_offset {};
+
+    for (hdir dir : {hdir::NorthEast, hdir::SouthEast, hdir::SouthWest, hdir::NorthWest}) {
+        mpos hex {stop_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(hex, dir, rig.GetMap()->GetSize()));
+
+        if (hex == rig.Ahead(from, 2) || hex == rig.Ahead(from, 4)) {
+            continue;
+        }
+
+        ipos32 hex_offset {GeometryHelper::GetHexOffset(stop_hex, hex)};
+        ipos16 offset {numeric_cast<int16_t>(hex_offset.x * 2 / 5), numeric_cast<int16_t>(hex_offset.y * 2 / 5)};
+        mpos reached_hex {stop_hex};
+        ipos16 reached_offset {offset};
+        REQUIRE(GeometryHelper::NormalizeHexOffset(reached_hex, reached_offset, rig.GetMap()->GetSize()));
+
+        if (reached_hex == stop_hex) {
+            taken_hex = hex;
+            reported_offset = offset;
+        }
+    }
+
+    REQUIRE(taken_hex != mpos {});
+    auto standing {rig.AddCritter(taken_hex)};
+    SendCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), uint16_t {150}, from, vector<mdir>(8, mdir {hdir::West}), nanotime::now().milliseconds(), 1);
+    REQUIRE(rig.Wait([&] { return walker->GetHex() == stop_hex; }));
+    connection->ClearReceivedMovement();
+    SendStopCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), stop_hex, reported_offset, mdir {});
+
+    REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+    rig.Run(std::chrono::milliseconds {200});
+    connection->Dispatch();
+    CHECK(walker->GetHex() == stop_hex);
+    CHECK(walker->GetHexOffset() == reported_offset);
+    CHECK(standing->GetHex() == taken_hex);
+    CHECK(connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) == 0);
+}
+
+TEST_CASE("ServerPlanLedAsideSetsOffNoTrigger")
+{
+    CritterBlockingRig rig {true, true};
+    constexpr mpos from {50, 60};
+    auto walker {rig.AddCritter(from, true)};
+    auto [player, connection] {rig.AddPlayer(walker, "LedAsidePlayer")};
+    ignore_unused(player);
+    mpos trigger_hex {rig.Ahead(from, 3)};
+    rig.AddTrigger(trigger_hex);
+    rig.AddTrigger(rig.Ahead(from, 2));
+    auto send_plan {[&](size_t steps, mpos ordered_hex) { SendCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), uint16_t {600}, walker->GetHex(), vector<mdir>(steps, mdir {hdir::West}), nanotime::now().milliseconds(), 1, 0.0f, ordered_hex); }};
+
+    SECTION("WayEndsBeforeTheTriggerNobodyOrdered")
+    {
+        connection->ClearReceivedMovement();
+        send_plan(3, rig.Ahead(from, 4));
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 1) && !walker->IsMoving(); }));
+
+        // The player's own copy of the plan is longer, so it is told of the shorter one
+        connection->Dispatch();
+        CHECK(connection->CountReceivedMovement(NetMessage::CritterMove, walker->GetId()) != 0);
+
+        connection->ClearReceivedMovement();
+        send_plan(2, rig.Ahead(from, 4));
+        REQUIRE(rig.Wait([&] {
+            connection->Dispatch();
+            return connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) != 0;
+        }));
+        CHECK(walker->GetHex() == rig.Ahead(from, 1));
+        CHECK_FALSE(walker->IsMoving());
+    }
+
+    SECTION("OrderedTriggerIsSteppedOn")
+    {
+        send_plan(3, trigger_hex);
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == trigger_hex && !walker->IsMoving(); }));
+    }
+
+    SECTION("WayAsideInsideATriggerZoneIsLeftAlone")
+    {
+        send_plan(3, rig.Ahead(from, 2));
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == trigger_hex && !walker->IsMoving(); }));
+    }
+}
+
+// An order travels an uplink, and a correction sent meanwhile takes the critter off the way the order was made for
+TEST_CASE("ServerDropsOrdersGivenBeforeACorrection")
+{
+    constexpr mpos from {50, 60};
+    constexpr uint32_t seen_none {0};
+    auto send_plan {[](CritterBlockingRig& rig, ptr<MoveReconciliationConnection> connection, ptr<const Critter> cr, uint16_t speed, mpos start_hex, hdir dir, size_t steps, optional<uint32_t> seen, optional<mpos> ordered_hex = std::nullopt) { SendCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), cr->GetId(), speed, start_hex, vector<mdir>(steps, mdir {dir}), nanotime::now().milliseconds(), 1, 0.0f, ordered_hex, seen); }};
+
+    SECTION("PlanMadeForAnotherPlaceIsNotPlayed")
+    {
+        CritterBlockingRig rig {true, true};
+        ignore_unused(rig.AddCritter(rig.Ahead(from, 3)));
+        auto walker {rig.AddCritter(from, true)};
+        auto [player, connection] {rig.AddPlayer(walker, "LatePlanPlayer")};
+        ignore_unused(player);
+        mpos held_hex {rig.Ahead(from, 2)};
+        send_plan(rig, connection, walker, 600, from, hdir::West, 8, seen_none);
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == held_hex && !walker->IsMoving(); }));
+        connection->Dispatch();
+        REQUIRE(connection->GetSeenMoveCorrection() == 1);
+
+        // The client still believed it walked further back when it sent this one
+        connection->ClearReceivedMovement();
+        send_plan(rig, connection, walker, 600, rig.Ahead(from, 1), hdir::NorthEast, 3, seen_none);
+        rig.Run(std::chrono::milliseconds {400});
+        connection->Dispatch();
+        CHECK(walker->GetHex() == held_hex);
+        CHECK(rig.GetWalk(walker) == vector<mpos> {rig.Ahead(from, 1), held_hex});
+        CHECK(connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) == 0);
+        CHECK(connection->CountReceivedMovement(NetMessage::CritterMove, walker->GetId()) == 0);
+
+        // Neither is a critter that stands moved to the point of a late stop, and there is nothing to tell its player
+        SendStopCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), rig.Ahead(from, 1), ipos16 {}, mdir {}, seen_none);
+        rig.Run(std::chrono::milliseconds {200});
+        connection->Dispatch();
+        CHECK(walker->GetHex() == held_hex);
+        CHECK(connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) == 0);
+
+        // The next order is given from where the correction put the critter
+        mpos aside_hex {held_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(aside_hex, hdir::NorthEast, rig.GetMap()->GetSize()));
+        send_plan(rig, connection, walker, 600, held_hex, hdir::NorthEast, 1, std::nullopt);
+        CHECK(rig.Wait([&] { return walker->GetHex() == aside_hex && !walker->IsMoving(); }));
+    }
+
+    SECTION("LateStopEndsThePlanWhereTheServerHasIt")
+    {
+        CritterBlockingRig rig {true, true};
+        auto walker {rig.AddCritter(from, true)};
+        auto [player, connection] {rig.AddPlayer(walker, "LateStopPlayer")};
+        ignore_unused(player);
+        rig.AddTrigger(rig.Ahead(from, 6));
+
+        // The way is cut before the trigger nobody ordered, so the player is corrected while its critter walks
+        send_plan(rig, connection, walker, 150, from, hdir::West, 6, seen_none, rig.Ahead(from, 7));
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 2); }));
+        connection->Dispatch();
+        REQUIRE(connection->GetSeenMoveCorrection() == 1);
+        REQUIRE(walker->IsMoving());
+
+        connection->ClearReceivedMovement();
+        SendStopCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), from, ipos16 {}, mdir {}, seen_none);
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        connection->Dispatch();
+        CHECK(GeometryHelper::GetDistance(from, walker->GetHex()) >= 2);
+        CHECK(GeometryHelper::GetDistance(from, walker->GetHex()) < 5);
+        CHECK(connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) == 1);
+        CHECK(connection->GetSeenMoveCorrection() == 2);
+    }
+
+    SECTION("CritterThePlayerOnlyDrivesCountsToo")
+    {
+        CritterBlockingRig rig {true, true};
+        ignore_unused(rig.AddCritter(rig.Ahead(from, 3)));
+        auto vehicle {rig.AddCritter(from)};
+        auto driver {rig.AddCritter(mpos {50, 70}, true)};
+        auto [player, connection] {rig.AddPlayer(driver, "DrivingPlayer")};
+        ignore_unused(player);
+
+        int32_t subscription {};
+        Entity::EventCallbackData authority {};
+        authority.SubscriptionPtr = reinterpret_cast<uintptr_t>(&subscription);
+        authority.Callback = [](FuncCallData& call) {
+            ptr<void> allowed_data {call.ArgsData[2]};
+            *cast_from_void<bool*>(allowed_data.get()) = true;
+            return Entity::EventResult::ContinueChain;
+        };
+        rig.GetServer()->OnPlayerMovementAuthority.Subscribe(std::move(authority));
+        auto unsubscribe {scope_exit([&]() noexcept { safe_call([&] { rig.GetServer()->OnPlayerMovementAuthority.Unsubscribe(reinterpret_cast<uintptr_t>(&subscription)); }); })};
+
+        mpos held_hex {rig.Ahead(from, 2)};
+        send_plan(rig, connection, vehicle, 600, from, hdir::West, 8, seen_none);
+        REQUIRE(rig.Wait([&] { return vehicle->GetHex() == held_hex && !vehicle->IsMoving(); }));
+        connection->Dispatch();
+        REQUIRE(connection->GetSeenMoveCorrection() == 1);
+
+        send_plan(rig, connection, vehicle, 600, rig.Ahead(from, 1), hdir::NorthEast, 3, seen_none);
+        rig.Run(std::chrono::milliseconds {400});
+        CHECK(vehicle->GetHex() == held_hex);
+
+        // A correction of one critter does not make the orders to another late
+        mpos driver_hex {driver->GetHex()};
+        send_plan(rig, connection, driver, 600, driver_hex, hdir::West, 2, seen_none);
+        CHECK(rig.Wait([&] { return driver->GetHex() == rig.Ahead(driver_hex, 2); }));
+    }
+
+    SECTION("NewConnectionCountsAnew")
+    {
+        CritterBlockingRig rig {true, true};
+        ignore_unused(rig.AddCritter(rig.Ahead(from, 1)));
+        auto walker {rig.AddCritter(from, true)};
+        auto [player, connection] {rig.AddPlayer(walker, "ReconnectedPlayer")};
+        send_plan(rig, connection, walker, 600, from, hdir::West, 2, seen_none);
+        REQUIRE(rig.Wait([&] {
+            connection->Dispatch();
+            return connection->GetSeenMoveCorrection() == 1;
+        }));
+        CHECK_FALSE(player->RegisterMoveOrder(walker->GetId(), seen_none));
+        CHECK(player->RegisterMoveOrder(walker->GetId(), 1));
+
+        auto next_connection {safe_alloc::make_shared<MoveReconciliationConnection>(rig.GetServer()->Settings)};
+        auto candidate {rig.GetServer()->CreateNotLoggedInPlayer(next_connection).hold_ref()};
+        small_vector<ptr<ServerEntity>, 2> swapped {player, candidate};
+        rig.GetServer()->RequireCurrentSyncContext()->SyncEntities(swapped);
+        player->SwapConnection(candidate);
+        CHECK(player->RegisterMoveOrder(walker->GetId(), seen_none));
+        player->SwapConnection(candidate);
+        rig.Cover();
+    }
+
+    SECTION("CrittersThatShareHexesKeepTheirLateOrders")
+    {
+        CritterBlockingRig rig {false, false};
+        auto walker {rig.AddCritter(from, true)};
+        auto [player, connection] {rig.AddPlayer(walker, "SharingPlayer")};
+        ignore_unused(player);
+
+        // A plan without a speed is refused with a correction
+        send_plan(rig, connection, walker, 0, from, hdir::West, 2, seen_none);
+        REQUIRE(rig.Wait([&] {
+            connection->Dispatch();
+            return connection->GetSeenMoveCorrection() == 1;
+        }));
+
+        send_plan(rig, connection, walker, 600, from, hdir::West, 2, seen_none);
+        CHECK(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 2); }));
+    }
+}
+
+// A held direction runs only as far as its lease, which ends a little short of the plan; the arrival the player reports
+// while a critter still crosses the last hex must not leave the plan waiting there for good
+TEST_CASE("ServerLeasedPlanEndsAfterTheHexItWaitedFor")
+{
+    CritterBlockingRig rig {false, true, 3000};
+    constexpr mpos from {50, 60};
+    auto standing {rig.AddCritter(rig.Ahead(from, 4))};
+    auto walker {rig.AddCritter(from, true)};
+    auto [player, connection] {rig.AddPlayer(walker, "LeasedPlayer")};
+    PlantConnectionRoundTrip(player, rig.GetServer(), std::chrono::milliseconds {900});
+    SendCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), uint16_t {300}, from, vector<mdir>(4, mdir {hdir::West}), nanotime::now().milliseconds(), 1, 400.0f);
+
+    REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 3); }));
+    auto moving {walker->GetMoving()};
+    REQUIRE(static_cast<bool>(moving));
+    REQUIRE(moving->GetLeaseTime() < moving->GetWholeTime());
+    SendCritterMoveFinished(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), rig.Ahead(from, 4), rig.Ahead(from, 4), ipos16 {}, mdir {});
+    rig.Run(std::chrono::milliseconds {200});
+    REQUIRE(walker->IsMoving());
+    REQUIRE(walker->GetHex() == rig.Ahead(from, 3));
+
+    standing->SetPathfindingObstacle(false);
+    REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+    CHECK(walker->GetHex() == rig.Ahead(from, 4));
+}
+
+TEST_CASE("ServerPlayerPlanEndsAtTheCritterInItsWay")
+{
+    CritterBlockingRig rig {false, true};
+    constexpr mpos from {50, 60};
+    auto standing {rig.AddCritter(rig.Ahead(from, 3))};
+    auto walker {rig.AddCritter(from, true)};
+    auto [player, connection] {rig.AddPlayer(walker, "BlockedPlayer")};
+    auto send_plan {[&](size_t steps, uint16_t speed, int64_t late_ms, uint32_t plan_seq) { SendCritterMove(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), speed, walker->GetHex(), vector<mdir>(steps, mdir {hdir::West}), nanotime::now().milliseconds() - late_ms, plan_seq); }};
+
+    SECTION("PlanIsNotTurnedForThePlayerAndTheOwnerIsCorrected")
+    {
+        connection->ClearReceivedMovement();
+        send_plan(8, 600, 0, 1);
+
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 2) && !walker->IsMoving(); }));
+        CHECK(walker->GetHexOffset() == ipos16 {});
+        CHECK(walker->GetMovementBlocker() == standing->GetId());
+        CHECK(rig.GetWalk(walker) == vector<mpos> {rig.Ahead(from, 1), rig.Ahead(from, 2)});
+        CHECK(rig.Wait([&] {
+            connection->Dispatch();
+            return connection->CountReceivedMovement(NetMessage::CritterPos, walker->GetId()) != 0;
+        }));
+    }
+
+    SECTION("StandingPlayerTellsWhoHoldsItUp")
+    {
+        auto report {[&](ptr<const Critter> blocker) { SendCritterInWay(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), blocker->GetId()); }};
+
+        // Not beside it yet
+        report(standing);
+        rig.Run(std::chrono::milliseconds {200});
+        CHECK(walker->GetMovementBlocker() == ident_t {});
+
+        rig.GetServer()->MapMngr.TransferToMap(standing, rig.GetMap(), rig.Ahead(from, 1), mdir {}, std::nullopt);
+        rig.Cover();
+        report(standing);
+        REQUIRE(rig.Wait([&] { return walker->GetMovementBlocker() == standing->GetId(); }));
+        CHECK(rig.GetHoldUps() == vector<pair<ident_t, ident_t>> {{walker->GetId(), standing->GetId()}});
+
+        // One who may be walked through holds nobody up
+        send_plan(1, 600, 0, 1);
+        rig.Move(standing, rig.Ahead(from, 2));
+        rig.Run(std::chrono::milliseconds {400});
+        standing->SetPathfindingObstacle(false);
+        size_t hold_ups {rig.GetHoldUps().size()};
+        report(standing);
+        rig.Run(std::chrono::milliseconds {200});
+        CHECK(rig.GetHoldUps().size() == hold_ups);
+    }
+
+    SECTION("CritterThatLeavesWithinTheGraceIsWaitedFor")
+    {
+        // The one ahead has just begun a step, so the hex is free some moments after the plan comes to it
+        send_plan(8, 300, 0, 1);
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 2); }));
+        rig.Move(standing, rig.Ahead(from, 20), 600);
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == rig.Ahead(from, 8));
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("LatePlanDoesNotJumpOverTheCritter")
+    {
+        SendPing(connection, rig.GetServer(), nanotime::now().milliseconds());
+        send_plan(8, 100, 3000, 1);
+
+        REQUIRE(rig.Wait([&] { return walker->GetHex() == rig.Ahead(from, 2) && !walker->IsMoving(); }));
+        CHECK(rig.GetSharedSteps() == 0);
+    }
+
+    SECTION("ArrivalReportedBeyondTheCritterIsNotTaken")
+    {
+        PlantConnectionRoundTrip(player, rig.GetServer(), std::chrono::milliseconds {900});
+        send_plan(4, 600, 0, 1);
+        REQUIRE(rig.Wait([&] { return walker->IsMoving(); }));
+        SendCritterMoveFinished(connection, rig.GetServer(), rig.GetMap()->GetId(), walker->GetId(), rig.Ahead(from, 4), rig.Ahead(from, 4), ipos16 {}, mdir {});
+
+        REQUIRE(rig.Wait([&] { return !walker->IsMoving(); }));
+        CHECK(walker->GetHex() == rig.Ahead(from, 2));
+        CHECK(rig.GetSharedSteps() == 0);
+    }
 }
 
 FO_END_NAMESPACE

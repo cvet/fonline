@@ -143,6 +143,7 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
             }
 
             raw_progress.Hex = current_hex;
+            raw_progress.StepIndex = step_index;
             raw_progress.SegmentStartHex = next_start_hex;
             raw_progress.SegmentOffset = segment_offset;
             raw_progress.NormalizedDist = normalized_dist;
@@ -153,6 +154,7 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
 
         cur_dist += clamped_dist;
         raw_progress.Hex = segment_end_hex;
+        raw_progress.StepIndex = _controlSteps[i];
         control_step_begin = _controlSteps[i];
         next_start_hex = segment_end_hex;
     }
@@ -364,6 +366,82 @@ auto MovingContext::EvaluateProgress(mpos current_hex) const -> MovingProgress
     return BuildProgress(EvaluateRawProgress(_elapsedTime), current_hex);
 }
 
+auto MovingContext::EvaluateStepsTaken() const -> size_t
+{
+    return numeric_cast<size_t>(EvaluateRawProgress(_elapsedTime).StepIndex);
+}
+
+auto MovingContext::EvaluateNextStep() const -> optional<MovingNextStep>
+{
+    if (_steps.empty() || _controlSteps.empty() || _wholeTime <= timespan::zero || _wholeDist <= 0.0f) {
+        return std::nullopt;
+    }
+
+    int32_t next_index {EvaluateRawProgress(_elapsedTime).StepIndex + 1};
+    float32_t cur_dist {0.0f};
+    mpos next_start_hex {_startHex};
+    uint16_t control_step_begin {0};
+
+    for (size_t i {0}; i < _controlSteps.size(); i++) {
+        mpos segment_end_hex {};
+        ipos32 segment_offset {};
+        float32_t dist {0.0f};
+        EvaluateSegment(control_step_begin, _controlSteps[i], next_start_hex, i == _controlSteps.size() - 1, segment_end_hex, segment_offset, dist);
+        ignore_unused(segment_offset);
+        float32_t clamped_dist {std::max(dist, 0.0001f)};
+
+        if (next_index <= numeric_cast<int32_t>(_controlSteps[i])) {
+            MovingNextStep next_step {};
+            next_step.Hex = next_start_hex;
+            next_step.IsLast = std::cmp_equal(next_index, _steps.size());
+
+            for (int32_t j {control_step_begin}; j < next_index; j++) {
+                bool move_ok {GeometryHelper::MoveHexByDir(next_step.Hex, _steps[j], _mapSize)};
+                FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+            }
+
+            // The steps of a segment share its length equally, and each hex is entered halfway from the one before it
+            float32_t normalized_dist {(numeric_cast<float32_t>(next_index - control_step_begin) - 0.5f) / numeric_cast<float32_t>(_controlSteps[i] - control_step_begin)};
+            float32_t normalized_time {(cur_dist + clamped_dist * normalized_dist) / _wholeDist};
+            timespan enter_time {iround<int64_t>(numeric_cast<float64_t>(_wholeTime.nanoseconds()) * numeric_cast<float64_t>(normalized_time))};
+            next_step.TimeLeft = std::max(enter_time - _elapsedTime, timespan::zero);
+            return next_step;
+        }
+
+        cur_dist += clamped_dist;
+        control_step_begin = _controlSteps[i];
+        next_start_hex = segment_end_hex;
+    }
+
+    return std::nullopt;
+}
+
+auto MovingContext::EvaluateHexesAhead(timespan look_ahead) const -> vector<mpos>
+{
+    vector<mpos> hexes {};
+
+    if (_steps.empty() || _controlSteps.empty() || _wholeTime <= timespan::zero || _wholeDist <= 0.0f) {
+        return hexes;
+    }
+
+    timespan remaining {std::max(_wholeTime - _elapsedTime, timespan::zero)};
+    timespan advance {std::min(std::max(look_ahead, timespan::zero), remaining)};
+    int32_t steps_taken {EvaluateRawProgress(_elapsedTime).StepIndex};
+    int32_t steps_ahead {EvaluateRawProgress(_elapsedTime + advance).StepIndex};
+    mpos hex {_startHex};
+
+    for (int32_t i {0}; i < steps_ahead; i++) {
+        bool move_ok {GeometryHelper::MoveHexByDir(hex, _steps[i], _mapSize)};
+        FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+
+        if (i >= steps_taken) {
+            hexes.emplace_back(hex);
+        }
+    }
+
+    return hexes;
+}
+
 auto MovingContext::BuildProgress(const MovingRawProgress& raw_progress, mpos current_hex) const -> MovingProgress
 {
     MovingProgress progress {};
@@ -431,6 +509,19 @@ void MovingContext::UpdateCurrentTimeToNextHex(nanotime current_time, mpos curre
     }
 
     _elapsedTime = std::min(high, runtime_elapsed);
+}
+
+auto MovingContext::WaitBeforeNextHex(timespan elapsed_time, nanotime current_time) -> timespan
+{
+    FO_VERIFY_AND_THROW(elapsed_time >= timespan::zero && elapsed_time <= _elapsedTime, "Movement progress can only be taken back", elapsed_time, _elapsedTime);
+
+    _elapsedTime = elapsed_time;
+
+    if (!_waitStartTime.has_value()) {
+        _waitStartTime = current_time;
+    }
+
+    return current_time - _waitStartTime.value();
 }
 
 auto FindPathPrefixSteps(mpos start_hex, const vector<mdir>& steps, mpos hex, msize map_size, size_t max_steps) -> size_t

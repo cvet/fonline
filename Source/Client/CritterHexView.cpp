@@ -130,6 +130,8 @@ void CritterHexView::SetMovingCatchUp(timespan time)
 
 void CritterHexView::StopMoving()
 {
+    bool was_moving {IsMoving()};
+
     if (_moving) {
         _moving->Complete(MovingState::Stopped);
     }
@@ -142,9 +144,11 @@ void CritterHexView::StopMoving()
     _walkAnchorAnim.reset();
     _walkAnchorDisp = {};
 
-    // Rapid stop/start restarts the step index while inheriting HexOffset, so progress piles up as an offset
-    // that strands the sprite from its logical hex; the re-split is invariant, so nothing jumps visually
-    NormalizeHexOffset();
+    // Stops and starts in a row pile progress up in an offset that strands the sprite from its hex; the re-split moves
+    // no picture. A critter that already stood keeps the hex the server knows it on
+    if (was_moving) {
+        NormalizeHexOffset();
+    }
 }
 
 void CritterHexView::MoveAttachedCritters()
@@ -747,7 +751,7 @@ void CritterHexView::NormalizeHexOffset()
 
     // The server reconciles a move by pathing to the reported hex, so a blocked one fails every later request;
     // declining leaves the offset in place, where the sprite already draws
-    auto is_movable {[this](mpos check_hex) { return !GetMap()->GetField(check_hex).MoveBlocked; }};
+    auto is_movable {[this](mpos check_hex) { return !GetMap()->GetField(check_hex).MoveBlocked && !GetMap()->IsHexTakenByCritter(check_hex, this); }};
 
     if (!GeometryHelper::NormalizeHexOffset(hex, hex_offset, GetMap()->GetSize(), is_movable)) {
         return;
@@ -759,6 +763,31 @@ void CritterHexView::NormalizeHexOffset()
 
     if (GetHexOffset() != hex_offset) {
         SetHexOffset(hex_offset);
+        RefreshOffs();
+    }
+}
+
+void CritterHexView::PullOffsetIntoHex()
+{
+    constexpr int32_t parts {8};
+    mpos own_hex {GetHex()};
+    ipos16 hex_offset {GetHexOffset()};
+    ipos16 inner_offset {hex_offset};
+
+    for (int32_t part {parts - 1}; part >= 0; part--) {
+        mpos reached_hex {own_hex};
+        ipos16 reached_offset {inner_offset};
+
+        if (GeometryHelper::NormalizeHexOffset(reached_hex, reached_offset, GetMap()->GetSize()) && reached_hex == own_hex) {
+            break;
+        }
+
+        inner_offset = {numeric_cast<int16_t>(hex_offset.x * part / parts), numeric_cast<int16_t>(hex_offset.y * part / parts)};
+    }
+
+    if (inner_offset != hex_offset) {
+        AddExtraOffs({hex_offset.x - inner_offset.x, hex_offset.y - inner_offset.y});
+        SetHexOffset(inner_offset);
         RefreshOffs();
     }
 }

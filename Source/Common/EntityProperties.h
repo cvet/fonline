@@ -330,9 +330,15 @@ public:
     // Visibility detail mode assigned to this critter from the current client's viewpoint
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(CritterVisibilityMode, VisibilityMode);
-    // Makes this critter a pathfinding detour
+    // Makes this critter a pathfinding detour and an obstacle to the critters Geometry.CritterBlockStop and Geometry.CritterBlockPass hold back
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, PathfindingObstacle);
+    // Critters of one nonzero group walk through each other while Geometry.CritterBlockPass holds the others back
+    ///@ ExportProperty Common Mutable PublicSync
+    FO_ENTITY_PROPERTY(ident_t, MovementGroup);
+    // The critter this one's way ended at under Geometry.CritterBlockPass or Geometry.CritterBlockStop; zero once it moves on
+    ///@ ExportProperty Common PublicSync
+    FO_ENTITY_PROPERTY(ident_t, MovementBlocker);
     // Selects flat critter rendering
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DrawFlatten);

@@ -233,6 +233,32 @@ auto Critter::IsPlayerMovementOwner(ptr<const Player> player) const -> bool
     return _movingRevision == _playerMovingRevision || (!_moving && _lastMoving && _lastMovingRevision == _playerMovingRevision && _lastMoving->GetCompleteReason() == MovingState::Success);
 }
 
+auto Critter::IsRestingOnHex() const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return !_moving || _moving->IsHeldByLease() || !_moving->EvaluateNextStep().has_value();
+}
+
+auto Critter::IsMoverSeeCritter(ptr<const Critter> cr) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (IsDestroying()) {
+        return false;
+    }
+
+    if (_playerMovingActorId != ident_t {} && _playerMovingActorId != GetId()) {
+        auto map {GetParent<Map>()};
+        auto actor {map ? map->GetCritter(_playerMovingActorId) : nptr<const Critter> {}};
+
+        if (actor && !actor->IsDestroying()) {
+            return actor == cr || actor->IsSeeCritter(cr->GetId());
+        }
+    }
+
+    return IsSeeCritter(cr->GetId());
+}
+
 auto Critter::IsMapTransfersLocked() const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -424,6 +450,10 @@ void Critter::SetMoving(refcount_ptr<MovingContext> moving)
     _movingRevision = _engine->NextRevision();
     RefreshMapMoveDestinations();
     SetMovingSpeed(numeric_cast<int32_t>(_moving->GetSpeed()));
+
+    if (GetMovementBlocker() != ident_t {}) {
+        SetMovementBlocker({});
+    }
 }
 
 void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift)
@@ -558,6 +588,9 @@ void Critter::DetachFromCritter(bool publish)
             cr->SendAndBroadcast_Attachments();
         }
     }
+
+    // A rider got down where its carrier stands
+    _engine->ScheduleCritterSeparation(this);
 }
 
 void Critter::MoveAttachedCritters()

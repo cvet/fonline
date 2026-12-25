@@ -33,6 +33,8 @@ struct FindPathInput
     bool FreeMovement {}; // Use LineTracer optimization for control steps and continuous end offset
     function<bool(mpos)> CheckTarget {}; // Optional exact multi-target predicate; replaces ToHex/Cut when set
     function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
+    function<HexBlockResult(mpos)> CheckGround {}; // Optional with CheckStop: the CheckHex answer with critters left out, by which the nearest hexes with room are looked for
+    function<bool(mpos)> CheckStop {}; // Optional: false for a hex the route may pass but not end on; a target without room is traded for the nearest hexes on foot that have some
 };
 
 struct FindPathOutput
@@ -48,6 +50,7 @@ struct FindPathOutput
         BacktraceError = 10,
         InvalidHexes = 11,
         TraceFailed = 12,
+        CritterInWay = 13, // The caller found critters closing every way; the search itself answers NoWay
     };
 
     ResultType Result {ResultType::Unknown};
@@ -123,6 +126,10 @@ namespace PathFinding
     // Single-hex flood from FromHex over every hex CheckHex does not block, at most MaxLength steps out.
     // Return the target hexes it reaches, in the order given
     auto FindReachable(const FindReachableInput& input) -> vector<mpos>;
+
+    // Single-hex flood from the given hexes over every hex can_enter admits, at most max_steps out. Return the wanted
+    // hexes at the first distance that has any, the given ones left out
+    auto FindNearestHexes(const_span<mpos> from_hexes, msize map_size, int32_t max_steps, const function<bool(mpos)>& can_enter, const function<bool(mpos)>& is_wanted) -> vector<mpos>;
 
     // Compute the half-hex-clamped FreeMovement endpoint relative to the target's real offset.
     // Return nullopt for an undefined stop direction so callers preserve the mover's offset

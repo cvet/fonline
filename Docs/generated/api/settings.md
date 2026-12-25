@@ -541,8 +541,14 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 Continue with the [canonical reference](../../en/reference/script-api/settings.md).
 
-<a id="symbol-setting-common-geometry-critterblockhex-d1418f4147"></a>
-- [`symbol-setting-common-geometry-critterblockhex-d1418f4147`](../../en/reference/script-api/settings.md#symbol-setting-common-geometry-critterblockhex-d1418f4147)
+<a id="symbol-setting-common-geometry-critterblockgracems-2c6ddcb639"></a>
+- [`symbol-setting-common-geometry-critterblockgracems-2c6ddcb639`](../../en/reference/script-api/settings.md#symbol-setting-common-geometry-critterblockgracems-2c6ddcb639)
+
+<a id="symbol-setting-common-geometry-critterblockpass-27e6b729ea"></a>
+- [`symbol-setting-common-geometry-critterblockpass-27e6b729ea`](../../en/reference/script-api/settings.md#symbol-setting-common-geometry-critterblockpass-27e6b729ea)
+
+<a id="symbol-setting-common-geometry-critterblockstop-3da8f58649"></a>
+- [`symbol-setting-common-geometry-critterblockstop-3da8f58649`](../../en/reference/script-api/settings.md#symbol-setting-common-geometry-critterblockstop-3da8f58649)
 
 <a id="symbol-setting-common-geometry-mapcameraangle-0a85cdd92e"></a>
 - [`symbol-setting-common-geometry-mapcameraangle-0a85cdd92e`](../../en/reference/script-api/settings.md#symbol-setting-common-geometry-mapcameraangle-0a85cdd92e)

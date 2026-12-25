@@ -1082,6 +1082,14 @@
           "source_sha256": "69d124a0012e5742bdf62f5aee5c124f95d439b041e250f0006d87511f5ad63d",
           "translation": "Ресурс спрайта или 3D-модели для представления существа."
         },
+        "/symbols/@id=script.enum-value.CritterProperty.MovementBlocker/description": {
+          "source_sha256": "2d9dbdf23b15a3a2acf1be11a8fb114fd7d04e771a9a2e177ffed8d5581575ce",
+          "translation": "Существо, у которого закончился путь этого при Geometry.CritterBlockPass или Geometry.CritterBlockStop; ноль, как только оно снова пойдёт"
+        },
+        "/symbols/@id=script.enum-value.CritterProperty.MovementGroup/description": {
+          "source_sha256": "cc18adcc69fc3bdabbe5a1f3c22e6ae96d3349d8209a8094bbce042c4c81d099",
+          "translation": "Существа одной ненулевой группы проходят друг сквозь друга, когда остальных удерживает Geometry.CritterBlockPass"
+        },
         "/symbols/@id=script.enum-value.CritterProperty.MovingSpeed/description": {
           "source_sha256": "f473809fb05663ef513259a86b455e883426981039533dd06e89483977da8c01",
           "translation": "Текущая серверная скорость активного движения."
@@ -1099,8 +1107,8 @@
           "translation": "Признак того, что идентификатор свойства Critter не выбран."
         },
         "/symbols/@id=script.enum-value.CritterProperty.PathfindingObstacle/description": {
-          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
-          "translation": "Делает этого персонажа объектом обхода при поиске пути"
+          "source_sha256": "cefe1b6893b84f9d05c5a06fe04770170314395c2f4ae37fc7bf055b7eb69471",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути и препятствием для тех, кого удерживают Geometry.CritterBlockStop и Geometry.CritterBlockPass"
         },
         "/symbols/@id=script.enum-value.CritterProperty.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
@@ -4321,6 +4329,10 @@
         "/symbols/@id=script.event.server.Game.OnCritterUnload/description": {
           "source_sha256": "c523bc8a322207119e04b8eddfa449f76dac69b1831b9c7c3f04b64b9de270b1",
           "translation": "Выполняется перед выходом постоянного существа из владения сервера без уничтожения."
+        },
+        "/symbols/@id=script.event.server.Game.OnCritterWayBlocked/description": {
+          "source_sha256": "4eba7330753aaa69078160e526165c88682bade7b7ae36be65bd3b00c461c7ea",
+          "translation": "Вызывается, когда `blocker` не даёт `cr` идти дальше или тронуться с места, и повторно, пока путь закрыт и о нём просят"
         },
         "/symbols/@id=script.event.server.Game.OnFinish/description": {
           "source_sha256": "0a77047ead341de2f13cc512b42e7c6e4dc8dfcab969fcdfa35e6fa28f9311c6",
@@ -8982,6 +8994,14 @@
           "source_sha256": "69d124a0012e5742bdf62f5aee5c124f95d439b041e250f0006d87511f5ad63d",
           "translation": "Ресурс спрайта или 3D-модели для представления существа."
         },
+        "/symbols/@id=script.property.Critter.MovementBlocker/description": {
+          "source_sha256": "2d9dbdf23b15a3a2acf1be11a8fb114fd7d04e771a9a2e177ffed8d5581575ce",
+          "translation": "Существо, у которого закончился путь этого при Geometry.CritterBlockPass или Geometry.CritterBlockStop; ноль, как только оно снова пойдёт"
+        },
+        "/symbols/@id=script.property.Critter.MovementGroup/description": {
+          "source_sha256": "cc18adcc69fc3bdabbe5a1f3c22e6ae96d3349d8209a8094bbce042c4c81d099",
+          "translation": "Существа одной ненулевой группы проходят друг сквозь друга, когда остальных удерживает Geometry.CritterBlockPass"
+        },
         "/symbols/@id=script.property.Critter.MovingSpeed/description": {
           "source_sha256": "f473809fb05663ef513259a86b455e883426981039533dd06e89483977da8c01",
           "translation": "Текущая серверная скорость активного движения."
@@ -8995,8 +9015,8 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/symbols/@id=script.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
-          "translation": "Делает этого персонажа объектом обхода при поиске пути"
+          "source_sha256": "cefe1b6893b84f9d05c5a06fe04770170314395c2f4ae37fc7bf055b7eb69471",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути и препятствием для тех, кого удерживают Geometry.CritterBlockStop и Geometry.CritterBlockPass"
         },
         "/symbols/@id=script.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
@@ -9633,6 +9653,14 @@
         "/symbols/@id=script.ref-method.common.MovingContext.IsCompleted/description": {
           "source_sha256": "2dafb2ebf6ce168c16f5c1cfa54f202fcde25240ffad6b1b7af249d767694009",
           "translation": "Показывает, было ли движение явно завершено."
+        },
+        "/symbols/@id=script.ref-method.common.MovingContext.IsEndAtCritter/description": {
+          "source_sha256": "96a3a81174da8adac8071312efc91ddf76e11d78baa4983a2cd8965250401973",
+          "translation": "Возвращает, заканчивается ли маршрут у существа на пути вместо обхода"
+        },
+        "/symbols/@id=script.ref-method.common.MovingContext.SetEndAtCritter/description": {
+          "source_sha256": "e9560c53bcae481fbcf348634b47ba340e68cde3c41a93a1b9a1cbd5ad280a27",
+          "translation": "Задаёт, заканчивает ли маршрут существо, удерживающее его гекс, как бывает с брошенным телом, которое само пути не выбирает"
         },
         "/symbols/@id=script.ref-method.common.TimeEventContext.GetData/description": {
           "source_sha256": "1a722ed5fee0e9516c8e0198f2adf1d3da6a7d6ffe8273c6c3022c76cb07eb94",
@@ -10642,9 +10670,17 @@
           "source_sha256": "e344f617f1d57a27cdf05e2ddac30377ec2aeb9552091d36bce2070ed3b91588",
           "translation": "Флаги отправки данных слотов существа"
         },
-        "/symbols/@id=setting.common.Geometry.CritterBlockHex/description": {
-          "source_sha256": "b2837c05e692850cfe11e54b33477c8fb4b79ed69319f5502618c2e7cc5d775c",
-          "translation": "Если true, существа блокируют гексы"
+        "/symbols/@id=setting.common.Geometry.CritterBlockGraceMs/description": {
+          "source_sha256": "5c3454ab80ee0215d562bd5818b0b4f42a210a528a2cf1e33cbfa923a74adf6f",
+          "translation": "Время в миллисекундах, которое существо ждёт у границы гекса, который вот-вот покинет другое, прежде чем пойти в обход или остановиться"
+        },
+        "/symbols/@id=setting.common.Geometry.CritterBlockPass/description": {
+          "source_sha256": "8738800a21749448c505266203fc64e3b9fafc0279f15bdf4bb7142a97a3c2c9",
+          "translation": "Если true, существо не входит в гекс, который удерживает другое существо, помеченное проектом как препятствие, стоит оно или идёт"
+        },
+        "/symbols/@id=setting.common.Geometry.CritterBlockStop/description": {
+          "source_sha256": "85efcae4c713628a0a6ec86e24aa5c015e676952d8f72f8ed4eb8d7d9f3f9b0a",
+          "translation": "Если true, существо не заканчивает движение на гексе, где покоится другое существо, помеченное проектом как препятствие; пройти сквозь него можно"
         },
         "/symbols/@id=setting.common.Geometry.MapCameraAngle/description": {
           "source_sha256": "bca02a7d6855676aed0f4af2bcc66bd1a85e557e51519a6122ec016b733f9a52",
@@ -17167,6 +17203,14 @@
           "source_sha256": "69d124a0012e5742bdf62f5aee5c124f95d439b041e250f0006d87511f5ad63d",
           "translation": "Ресурс спрайта или 3D-модели для представления существа."
         },
+        "/properties/@id=map-format.property.Critter.MovementBlocker/description": {
+          "source_sha256": "2d9dbdf23b15a3a2acf1be11a8fb114fd7d04e771a9a2e177ffed8d5581575ce",
+          "translation": "Существо, у которого закончился путь этого при Geometry.CritterBlockPass или Geometry.CritterBlockStop; ноль, как только оно снова пойдёт"
+        },
+        "/properties/@id=map-format.property.Critter.MovementGroup/description": {
+          "source_sha256": "cc18adcc69fc3bdabbe5a1f3c22e6ae96d3349d8209a8094bbce042c4c81d099",
+          "translation": "Существа одной ненулевой группы проходят друг сквозь друга, когда остальных удерживает Geometry.CritterBlockPass"
+        },
         "/properties/@id=map-format.property.Critter.MovingSpeed/description": {
           "source_sha256": "f473809fb05663ef513259a86b455e883426981039533dd06e89483977da8c01",
           "translation": "Текущая серверная скорость активного движения."
@@ -17185,8 +17229,8 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/properties/@id=map-format.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
-          "translation": "Делает этого персонажа объектом обхода при поиске пути"
+          "source_sha256": "cefe1b6893b84f9d05c5a06fe04770170314395c2f4ae37fc7bf055b7eb69471",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути и препятствием для тех, кого удерживают Geometry.CritterBlockStop и Geometry.CritterBlockPass"
         },
         "/properties/@id=map-format.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",
@@ -20642,6 +20686,14 @@
           "source_sha256": "69d124a0012e5742bdf62f5aee5c124f95d439b041e250f0006d87511f5ad63d",
           "translation": "Ресурс спрайта или 3D-модели для представления существа."
         },
+        "/properties/@id=prototype-format.property.Critter.MovementBlocker/description": {
+          "source_sha256": "2d9dbdf23b15a3a2acf1be11a8fb114fd7d04e771a9a2e177ffed8d5581575ce",
+          "translation": "Существо, у которого закончился путь этого при Geometry.CritterBlockPass или Geometry.CritterBlockStop; ноль, как только оно снова пойдёт"
+        },
+        "/properties/@id=prototype-format.property.Critter.MovementGroup/description": {
+          "source_sha256": "cc18adcc69fc3bdabbe5a1f3c22e6ae96d3349d8209a8094bbce042c4c81d099",
+          "translation": "Существа одной ненулевой группы проходят друг сквозь друга, когда остальных удерживает Geometry.CritterBlockPass"
+        },
         "/properties/@id=prototype-format.property.Critter.MovingSpeed/description": {
           "source_sha256": "f473809fb05663ef513259a86b455e883426981039533dd06e89483977da8c01",
           "translation": "Текущая серверная скорость активного движения."
@@ -20660,8 +20712,8 @@
           "translation": "Вертикальная пиксельная поправка положения подписи имени существа."
         },
         "/properties/@id=prototype-format.property.Critter.PathfindingObstacle/description": {
-          "source_sha256": "3e9567bb1022e187bbe7a0c58b148ed70969883e863dc0530b975d075f57de9c",
-          "translation": "Делает этого персонажа объектом обхода при поиске пути"
+          "source_sha256": "cefe1b6893b84f9d05c5a06fe04770170314395c2f4ae37fc7bf055b7eb69471",
+          "translation": "Делает этого персонажа объектом обхода при поиске пути и препятствием для тех, кого удерживают Geometry.CritterBlockStop и Geometry.CritterBlockPass"
         },
         "/properties/@id=prototype-format.property.Critter.ScaleFactor/description": {
           "source_sha256": "de043ac920f0dcf58b124093ede046063447afb7ad4d69db37585cbf6b868152",

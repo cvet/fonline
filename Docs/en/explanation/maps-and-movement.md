@@ -118,6 +118,12 @@ Important `FindPathInput` fields:
 - `CheckTarget` — optional exact-goal predicate for multi-target searches. When set, it replaces
   the single `ToHex` / `Cut` goal check; the nearest reachable goal is returned in `NewToHex`.
 - `CheckHex` — callback returning block/defer status.
+- `CheckStop` — optional predicate for a hex the route may cross but not end on. When no hex within `Cut` may end the
+  route, or no way leads to those that may, it ends on one of the nearest hexes that may, counted in steps on foot from
+  the refused goals and at most eight of them. A hex behind a wall or a closed door therefore never stands in for the
+  goal; with none in reach the result is `NoWay`. `CheckTarget` searches ignore the substitution.
+- `CheckGround` — optional companion of `CheckStop`: the `CheckHex` answer with critters left out. Those steps on foot are
+  counted over it, so a crowd around the goal or the start does not hide the nearest hex. Without it `CheckHex` is asked.
 - `EnclosureProbeLimit` — reverse-flood budget; `0` disables it. `MapManager`/`MapView` use `Geometry.PathFindEnclosureProbe` (default `1024`).
 
 `FindPathOutput` returns a result, direction steps, control steps, the (possibly cut-adjusted) `NewToHex`, and `EndHexOffset` (concrete `ipos16`, zero when FreeMovement is off).
@@ -171,8 +177,9 @@ step. A hex occupied by a critter may be crossed at its detour cost but is not a
 stopping point while any goal hex is `Passable` or `DeferGag`. If every goal is
 blocked or occupied and at least one is occupied, the route may stop on an
 occupied goal. A `CheckTarget` multi-target search has no goal disk and accepts
-its selected target as given. Gameplay that must never end on another critter
-must enforce that rule at its own movement request boundary.
+its selected target as given. A caller that must never end on another critter
+passes `CheckStop`, as movement does under the
+[critter blocking settings](#critters-that-hold-their-hex).
 
 A goal farther than `MaxLength` even by straight-line distance returns
 `TooFar` without asking `CheckHex`. Other hexes whose route length plus
@@ -244,6 +251,67 @@ authority stop at the same continuous point and there is no protocol change.
 For multihex actors, `CheckHexWithMultihex()` checks the directional front arc and returns the worst blocker result across checked hexes.
 
 When gameplay code changes blocker semantics, update the callback provider and tests; do not bake game-specific blocking rules into the generic path algorithm.
+
+### Critters that hold their hex
+
+By default critters share hexes freely: a critter with `PathfindingObstacle` only makes a route through it dearer. Two
+independent settings, both off by default, close its hex to others:
+
+| Setting | Rule |
+| --- | --- |
+| `Geometry.CritterBlockStop` | A critter does not end its movement on a hex where another obstacle critter rests. Walking through one stays allowed. |
+| `Geometry.CritterBlockPass` | A critter does not enter a hex another obstacle critter holds, resting or walking. |
+
+Both compare whole `Multihex` bodies. An attached critter holds no hex and is held by none. A critter without
+`PathfindingObstacle` neither blocks nor is blocked, so the project decides with that flag whether the dead or the flying
+take part. Critters that share a nonzero `MovementGroup` pass through each other, and so do two whose bodies already
+overlap. A critter the mover does not see is walked through: a refused step would give it away.
+
+**Searching for a way.** A resting critter next to the mover is a wall for its first step, and so is every resting
+critter the same movement has already run into, or two standers would send it to and fro between them. Any other critter
+keeps the finite `Geometry.PathFindCritterDetour` price, because it may be gone by the time the route gets there. The
+route ends on the nearest hex it may stop on, and it avoids ending on a trigger unless the target is one. When critters
+alone close the way, a server `Critter.MoveToHex` completes with `MovingState.GagCritter`; an immediate `Success` means
+nothing nearer to the goal is free. The client knows no hidden triggers, so its plan names the hex that was ordered, and
+the server ends a plan led aside from that hex before a trigger nobody ordered.
+
+**Meeting on the way.** The server checks each hex as the plan enters it. Two critters bound for each other's hexes,
+with no way round, pass through each other at once, so a corridor one hex wide never locks two walkers. On the last step
+only the ordered hex counts as a way round, so two neighbours can swap places. A third critter on that hex closes it as
+usual. Any other closed hex takes the plan's progress back to the border, where it waits up to
+`Geometry.CritterBlockGraceMs` for a critter that walks; a player's plan waits for a resting one as well, since the
+player may have turned away already. The plan's clock runs on, so it catches up when the hex opens. After the wait:
+
+- a plan the server made is led round over a way at most `Geometry.PathFindCritterDetour` steps longer than the rest; it
+  opens only the doors the plan already had on its way, and ends with `Success` where its target is taken and nothing
+  nearer to it is free;
+- a player's plan is the player's to turn, so it ends at the hex centre with `MovingState.GagCritter`;
+- a plan marked with `MovingContext.SetEndAtCritter(true)` always ends there. Use it for a flight or a throw, which must
+  neither turn nor pass through anybody.
+
+**Telling who is in the way.** `Critter.MovementBlocker` names the critter a way ended at until the next movement starts,
+and `Game.OnCritterWayBlocked(cr, blocker)` fires on the server each time that happens, so a script can make the blocker
+step aside. A client that foresees the closed way never sends the move; it reports the blocker instead, and the server
+checks the report before it raises the same event. `MovingState.HexBusy` is never used for critters.
+
+**Placing.** Spawning and transfers with a search radius pick the hex they always picked. When a critter holds it, the
+nearest free one is taken instead, counted on foot within the same radius and never on a trigger the first hex did not
+have; a taken one is used when nothing around is free. A critter without `PathfindingObstacle` stays where it was
+placed. Two critters that still rest on one hex under `Geometry.CritterBlockStop`, such as a revived body or a
+dismounted rider, are parted: the one that came or changed last walks up to six steps to the nearest free hex and keeps
+off triggers on the way.
+
+**Prediction.** The client applies the same settings to the player's critter, so server and client must be built with
+the same values. The player sees others one downlink late and is played on the server one uplink later, so the client
+judges a hex by who holds it one round trip after the player's critter reaches it. It never predicts another critter
+past the player's own hex. When the hex ahead will be closed, the client turns or ends the plan itself before the server
+would correct it. A stopped critter's offset can reach into the next hex; when a critter stands there, the client leaves
+it on its own hex and pulls the offset back inside, where the server has it. What it cannot foresee, such as another player's
+sudden turn, comes back as an ordinary position correction. An order sent while such a correction was on its way is
+[known by the number it names](authority-and-networking/index.md#an-order-names-the-correction-it-was-given-after) and
+is not played: the critter stays where the correction put it, and the player orders again.
+
+`Test_ServerMoveReconciliation.cpp` covers the server rules and `Test_ClientMapPaths.cpp` the client's look-ahead.
 
 Server-side `Map::IsHexMovable()` / `IsHexShootable()` combine two grids: the map's own `Field`, recomputed by `RecacheHexFlags()` from dynamic items and manual blocks, and the static `StaticMap::Field` for the same hex. The static half is read through `Map::GetStaticField()`, which is where per-instance static item removal is applied — see below.
 
@@ -500,7 +568,9 @@ Under caller-held map cover, native `Map::GetMovableHexesInSight` / script `Map.
 Key operations:
 
 - evaluate: `EvaluateMetrics()`, `EvaluateProjectedHex()`, `EvaluateNearestPathHex()`, `EvaluatePathHexes()`, `EvaluateProgress()`;
+- look ahead of the stored progress: `EvaluateStepsTaken()`, `EvaluateNextStep()`, `EvaluateHexesAhead()`;
 - advance time: `UpdateCurrentTime()`, `UpdateCurrentTimeToNextHex()`;
+- wait at a closed hex: `WaitBeforeNextHex()` takes the progress back and measures the wait, `EndWait()` ends it;
 - mutate runtime state: `ChangeSpeed()`, `Complete()`, `SetBlockHexes()`;
 - sanity check: `ValidateRuntimeState()`.
 
@@ -561,6 +631,8 @@ Relevant tests include:
 - `Source/Tests/Test_MapLoader.cpp`
 - `Source/Tests/Test_MapBaker.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerMoveReconciliation.cpp`
+- `Source/Tests/Test_ClientMapPaths.cpp`
 - `Source/Tests/Test_AngelScriptServerMapOperations.cpp`
 
 ## Change routing

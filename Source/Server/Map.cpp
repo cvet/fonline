@@ -580,14 +580,14 @@ void Map::SetLocation(nptr<Location> loc) noexcept
     SetParent(loc);
 }
 
-auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe) const -> optional<mpos>
+auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe, nptr<const Critter> placed_cr) const -> optional<mpos>
 {
     FO_TRACE_ZONE(Map);
 
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     if (IsHexesMovable(hex, multihex) && !(skip_unsafe && (IsTriggerStaticItemOnHex(hex) || IsTriggerItemOnHex(hex)))) {
-        return hex;
+        return FindUncrowdedHex(hex, multihex, seek_radius, placed_cr);
     }
     if (seek_radius == 0) {
         return std::nullopt;
@@ -622,7 +622,26 @@ auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool ski
 
     mpos result_hex {hex};
     GeometryHelper::MoveHexAroundAway(result_hex, pos, _mapSize);
-    return result_hex;
+    return FindUncrowdedHex(result_hex, multihex, seek_radius, placed_cr);
+}
+
+auto Map::FindUncrowdedHex(mpos hex, int32_t multihex, int32_t max_steps, nptr<const Critter> placed_cr) const -> mpos
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (!_engine->Settings->Geometry.CritterBlockStop && !_engine->Settings->Geometry.CritterBlockPass) {
+        return hex;
+    }
+    if ((placed_cr && !placed_cr->GetPathfindingObstacle()) || IsHexesFreeOfCritters(hex, multihex, placed_cr)) {
+        return hex;
+    }
+
+    bool trigger_allowed {IsTriggerStaticItemOnHex(hex) || IsTriggerItemOnHex(hex)};
+    auto can_enter {[&](mpos check_hex) -> bool { return IsHexesMovable(check_hex, multihex); }};
+    auto is_free {[&](mpos check_hex) -> bool { return (trigger_allowed || (!IsTriggerStaticItemOnHex(check_hex) && !IsTriggerItemOnHex(check_hex))) && IsHexesFreeOfCritters(check_hex, multihex, placed_cr); }};
+    vector<mpos> free_hexes {PathFinding::FindNearestHexes(const_span<mpos> {&hex, 1}, _mapSize, max_steps, can_enter, is_free)};
+
+    return !free_hexes.empty() ? free_hexes.front() : hex;
 }
 
 void Map::AddCritter(ptr<Critter> cr)
@@ -1302,6 +1321,123 @@ auto Map::HasPathfindingObstacle(mpos hex, nptr<const Critter> ignore_cr) const 
     return false;
 }
 
+auto Map::IsHexesFreeOfCritters(mpos hex, int32_t radius, nptr<const Critter> ignore_cr) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    int32_t hexes_around {GeometryHelper::HexesInRadius(radius)};
+
+    for (int32_t i {0}; i < hexes_around; i++) {
+        if (mpos check_hex {hex}; GeometryHelper::MoveHexAroundAway(check_hex, i, _mapSize) && HasPathfindingObstacle(check_hex, ignore_cr)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+auto Map::IsPassBlocker(ptr<const Critter> cr, ptr<const Critter> other) const -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (!_engine->Settings->Geometry.CritterBlockPass || other == cr) {
+        return false;
+    }
+    if (!cr->GetPathfindingObstacle() || !other->GetPathfindingObstacle() || other->GetIsAttached()) {
+        return false;
+    }
+    if (cr->GetMovementGroup() && cr->GetMovementGroup() == other->GetMovementGroup()) {
+        return false;
+    }
+
+    // Bodies that share hexes already may part in any direction
+    if (GeometryHelper::GetDistance(cr->GetHex(), other->GetHex()) <= cr->GetMultihex() + other->GetMultihex()) {
+        return false;
+    }
+
+    // An unseen critter is walked through, or running into it would give it away
+    return cr->IsMoverSeeCritter(other);
+}
+
+auto Map::GetPassBlockerOnHex(ptr<const Critter> cr, mpos hex, bool only_resting) const -> nptr<const Critter>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    for (ptr<const Critter> field_cr : _hexField->GetCellForReading(hex).Critters) {
+        if ((!only_resting || field_cr->IsRestingOnHex()) && IsPassBlocker(cr, field_cr)) {
+            return field_cr;
+        }
+    }
+
+    return nullptr;
+}
+
+auto Map::GetPassBlockers(ptr<const Critter> cr, mpos hex) const -> vector<ptr<const Critter>>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    vector<ptr<const Critter>> blockers {};
+
+    if (!_engine->Settings->Geometry.CritterBlockPass) {
+        return blockers;
+    }
+
+    int32_t body_hexes {GeometryHelper::HexesInRadius(cr->GetMultihex())};
+
+    for (int32_t i {0}; i < body_hexes; i++) {
+        mpos body_hex {hex};
+
+        if (!GeometryHelper::MoveHexAroundAway(body_hex, i, _mapSize)) {
+            continue;
+        }
+
+        for (ptr<const Critter> field_cr : _hexField->GetCellForReading(body_hex).Critters) {
+            if (IsPassBlocker(cr, field_cr)) {
+                vec_safe_add_unique_value(blockers, field_cr);
+            }
+        }
+    }
+
+    return blockers;
+}
+
+auto Map::GetStopBlocker(ptr<const Critter> cr, mpos hex) const -> nptr<const Critter>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    bool block_stop {_engine->Settings->Geometry.CritterBlockStop};
+
+    if ((!block_stop && !_engine->Settings->Geometry.CritterBlockPass) || !cr->GetPathfindingObstacle()) {
+        return nullptr;
+    }
+
+    ident_t movement_group {cr->GetMovementGroup()};
+    int32_t body_hexes {GeometryHelper::HexesInRadius(cr->GetMultihex())};
+
+    for (int32_t i {0}; i < body_hexes; i++) {
+        mpos body_hex {hex};
+
+        if (!GeometryHelper::MoveHexAroundAway(body_hex, i, _mapSize)) {
+            continue;
+        }
+
+        for (ptr<const Critter> field_cr : _hexField->GetCellForReading(body_hex).Critters) {
+            if (field_cr == cr || !field_cr->GetPathfindingObstacle() || field_cr->GetIsAttached() || !field_cr->IsRestingOnHex()) {
+                continue;
+            }
+            if (!block_stop && movement_group && field_cr->GetMovementGroup() == movement_group) {
+                continue;
+            }
+
+            if (cr->IsMoverSeeCritter(field_cr)) {
+                return field_cr;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
 void Map::ChangeViewItem(ptr<Item> item)
 {
     FO_TRACE_ZONE(Map);
@@ -1578,6 +1714,17 @@ auto Map::IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool
 }
 
 auto Map::GetCritter(ident_t cr_id) noexcept -> nptr<Critter>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (auto it {_crittersMap.find(cr_id)}; it != _crittersMap.end()) {
+        return it->second;
+    }
+
+    return nullptr;
+}
+
+auto Map::GetCritter(ident_t cr_id) const noexcept -> nptr<const Critter>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 

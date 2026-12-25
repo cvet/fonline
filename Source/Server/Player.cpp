@@ -178,6 +178,31 @@ void Player::SwapConnection(ptr<Player> other) noexcept FO_TSA_NO_ANALYSIS
     other->_movementControlRevision = _engine->NextRevision();
     std::swap(_connection, other->_connection);
     std::swap(_sentMapId, other->_sentMapId);
+    std::swap(_moveCorrections, other->_moveCorrections);
+}
+
+auto Player::RegisterMoveOrder(ident_t cr_id, uint32_t seen_correction) -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    scoped_lock conn_lock {_connectionLock};
+
+    _moveCorrections.OrderedCritterId = cr_id;
+
+    return _moveCorrections.CorrectedCritterId != cr_id || _moveCorrections.LastNumber == seen_correction;
+}
+
+// Zero for a critter the player only watches
+uint32_t Player::NumberMoveCorrection(ptr<const Critter> cr) noexcept
+{
+    if (_controlledCr.load(std::memory_order_acquire) != cr.get() && _moveCorrections.OrderedCritterId != cr->GetId()) {
+        return 0;
+    }
+
+    _moveCorrections.CorrectedCritterId = cr->GetId();
+    _moveCorrections.LastNumber++;
+
+    return _moveCorrections.LastNumber;
 }
 
 void Player::SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept
@@ -542,16 +567,20 @@ void Player::Send_Moving(ptr<const Critter> from_cr)
 
     scoped_lock conn_lock {_connectionLock};
 
+    uint32_t correction {NumberMoveCorrection(from_cr)};
+
     if (!IsAreaView() && from_cr->IsMoving()) {
         ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMove};
 
         out_buf->Write(from_cr->GetId());
+        out_buf->Write(correction);
         SendCritterMoving(*out_buf, from_cr);
     }
     else {
         ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterPos};
 
         out_buf->Write(from_cr->GetId());
+        out_buf->Write(correction);
         out_buf->Write(from_cr->GetHex());
         out_buf->Write(from_cr->GetHexOffset());
         out_buf->Write(from_cr->GetDir());

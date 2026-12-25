@@ -43,9 +43,18 @@ struct MovingProgress
     bool Completed {};
 };
 
+// The step a plan takes after its stored progress
+struct MovingNextStep
+{
+    mpos Hex {};
+    timespan TimeLeft {}; // Plan time left until the plan enters the hex
+    bool IsLast {}; // The plan ends on the hex
+};
+
 struct MovingRawProgress
 {
     mpos Hex {};
+    int32_t StepIndex {}; // Steps of the plan taken by then
     mpos SegmentStartHex {};
     ipos32 SegmentOffset {};
     float32_t NormalizedDist {};
@@ -54,7 +63,7 @@ struct MovingRawProgress
 };
 
 // Shared movement-path state containing route geometry, timing, offsets, blocking information, and current completion progress
-///@ ExportRefType Common RefCounted Export = GetSpeed, GetStartHex, GetEndHex, GetStartHexOffset, GetEndHexOffset, GetPreBlockHex, GetBlockHex, GetWholeTime, GetWholeDist, GetElapsedTime, IsCompleted, GetCompleteReason, EvaluateProjectedHex, EvaluateNearestPathHex, EvaluatePathHexes
+///@ ExportRefType Common RefCounted Export = GetSpeed, GetStartHex, GetEndHex, GetStartHexOffset, GetEndHexOffset, GetPreBlockHex, GetBlockHex, GetWholeTime, GetWholeDist, GetElapsedTime, IsCompleted, GetCompleteReason, EvaluateProjectedHex, EvaluateNearestPathHex, EvaluatePathHexes, IsEndAtCritter, SetEndAtCritter
 class MovingContext final : public refcounted<MovingContext>
 {
 public:
@@ -97,6 +106,11 @@ public:
     [[nodiscard]] auto IsCompleted() const noexcept -> bool { return _completed; }
     // Returns the reason supplied when the movement was completed
     [[nodiscard]] auto GetCompleteReason() const noexcept -> MovingState { return _completeReason; }
+    // Returns whether the route ends at a critter in its way instead of being led round it
+    [[nodiscard]] auto IsEndAtCritter() const noexcept -> bool { return _endAtCritter; }
+    // Critters at rest that closed a way of this order; each stays a wall for its next ways while it rests, so no two
+    // of them can send the order back and forth between them
+    [[nodiscard]] auto GetMetBlockers() const noexcept -> const_span<ident_t> { return _metBlockers; }
 
     [[nodiscard]] auto EvaluateMetrics() const -> MovingMetrics;
     // Evaluates the route hex at the stored elapsed time plus a nonnegative look-ahead interval
@@ -107,9 +121,19 @@ public:
     [[nodiscard]] auto EvaluatePathHexes(mpos current_hex) const -> vector<mpos>;
     [[nodiscard]] auto EvaluateProgress() const -> MovingProgress;
     [[nodiscard]] auto EvaluateProgress(mpos current_hex) const -> MovingProgress;
+    // Steps of the plan taken by its stored progress
+    [[nodiscard]] auto EvaluateStepsTaken() const -> size_t;
+    // The step after the stored progress, nothing once the plan stands on its last hex
+    [[nodiscard]] auto EvaluateNextStep() const -> optional<MovingNextStep>;
+    // The hexes the plan enters within a nonnegative look-ahead from its stored progress, in order
+    [[nodiscard]] auto EvaluateHexesAhead(timespan look_ahead) const -> vector<mpos>;
 
     void UpdateCurrentTime(nanotime current_time);
     void UpdateCurrentTimeToNextHex(nanotime current_time, mpos current_hex);
+    // Takes the stored progress back from a hex the plan may not enter yet and answers how long it has waited there so
+    // far. Its clock runs on, so it catches up later
+    auto WaitBeforeNextHex(timespan elapsed_time, nanotime current_time) -> timespan;
+    void EndWait() noexcept { _waitStartTime.reset(); }
     void ChangeSpeed(uint16_t speed, nanotime current_time);
     void FastForward(timespan time);
     // A held direction is traced far ahead but runs only as far as its player has confirmed holding it: at the lease
@@ -117,6 +141,9 @@ public:
     void SetLeaseTime(timespan lease_time, nanotime current_time);
     void Complete(MovingState reason) noexcept;
     void SetBlockHexes(mpos pre_block_hex, mpos block_hex) noexcept;
+    // Sets whether a critter holding a hex of the route ends it there, as it does a body thrown about that picks no way of its own
+    void SetEndAtCritter(bool enabled) noexcept { _endAtCritter = enabled; }
+    void SetMetBlockers(vector<ident_t> met_blockers) noexcept { _metBlockers = std::move(met_blockers); }
     void ValidateRuntimeState() const;
 
 private:
@@ -138,6 +165,9 @@ private:
     float32_t _wholeDist {};
     timespan _elapsedTime {};
     timespan _leaseTime {};
+    optional<nanotime> _waitStartTime {};
+    bool _endAtCritter {};
+    vector<ident_t> _metBlockers {};
     bool _completed {};
     MovingState _completeReason {MovingState::InProgress};
     ipos16 _startHexOffset {};

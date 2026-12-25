@@ -86,7 +86,7 @@ Logical movement is unaffected by disabling that visual layer.
 
 ### Project-owned path and draw policy
 
-Set `Critter.PathfindingObstacle` to classify a character as a pathfinding detour independently of life condition. It adds the configured detour cost, not a hard movement block. Set `Critter.DrawFlatten` to select `DrawOrderType.FlatCritter` (numeric value 13); neither property defaults to a game rule. Install project lifecycle/property handlers for new and restored entities and for condition transitions. Projects retaining `DeadDrawNoFlatten` declare that persistent PublicSync bool themselves and carry the former `IsNoFlatten -> DeadDrawNoFlatten` migration rule.
+Set `Critter.PathfindingObstacle` to classify a character as a pathfinding detour independently of life condition. It adds the configured detour cost and is a hard movement block only under `Geometry.CritterBlockStop` or `Geometry.CritterBlockPass`. Set `Critter.DrawFlatten` to select `DrawOrderType.FlatCritter` (numeric value 13); neither property defaults to a game rule. Install project lifecycle/property handlers for new and restored entities and for condition transitions. Projects retaining `DeadDrawNoFlatten` declare that persistent PublicSync bool themselves and carry the former `IsNoFlatten -> DeadDrawNoFlatten` migration rule.
 
 Apply this policy in Mapper as well: initialize loaded maps through `OnEditMapLoad`, cover
 new views through the project's animation-init handler, and derive state again from property

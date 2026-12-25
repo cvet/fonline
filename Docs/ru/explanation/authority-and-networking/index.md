@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"c980f040a9eb6138a6dab184d998100bd4b28d3d292a2522878d91076276bb21"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"f0bcde1bf27098e934a15f9a17ab8f671ade1dd5db399f7b294eeb8eb164e82d"} -->
 Этот документ описывает переиспользуемые сетевые слои движка: защищённый канал, буферы сообщений, обработку хешей, клиентские и серверные соединения и упорядоченный UDP-транспорт.
 
 Используйте его при изменении `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, клиентских и серверных соединений или сетевых тестов.
@@ -320,6 +320,12 @@ runtime compatibility gate повышен до `0.0.85`. Поля пакетов
 
 Транспортные метки движения и lease берутся из `nanotime::now()` при кодировании, в той же шкале, что и Ping. Пауза или ограничение шага `GameTime` не должны выглядеть как лишнее время передачи по сети. Прошедшее время движения и прогресс lease по-прежнему используют игровую шкалу; транспортная метка не продвигает их и не меняет wire layout.
 
+### Приказ называет последнюю известную ему коррекцию
+
+`CritterMove` и `CritterPos` несут номер сразу после id существа. Коррекции собственного существа получателя и того, которому он последним приказывал идти, `Player` нумерует по порядку; у остальных номер нулевой. Счёт принадлежит соединению и начинается вместе с ним заново. `SendCritterMove` и `SendStopCritterMove` называют последний полученный клиентом номер, поэтому сервер узнаёт приказ, отданный раньше, чем клиент увидел свежую коррекцию этого существа.
+
+Такой приказ рассчитан на путь, с которого существо уже сошло. Если подвести его к началу этого пути, серверное существо уйдёт, а клиент, приняв коррекцию, останется стоять. При включённой `Geometry.CritterBlockStop` или `Geometry.CritterBlockPass`, когда коррекции часты, опоздавший план отбрасывается, а опоздавшая остановка заканчивает идущий план игрока на гексе сервера, а не на названном. При обеих выключенных опоздавшие приказы исполняются как прежде. Сама коррекция уже в пути, поэтому ответа нет; трассировка записывает `stale_req`.
+
 ### Трассировка синхронизации движения
 
 `Network.MoveSyncTrace` (по умолчанию выключен) записывает события синхронизации движения на сервере и клиентах. Каждое событие — одна машиночитаемая строка стабильного формата:
@@ -340,12 +346,16 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 | srv | `stopmove_req` | `cr client_hex server_hex reconciled final_hex after_end late_ms rtt_ms` |
 | srv | `finish_req` | `cr reported_end client_hex server_hex remaining_ms allowed_ms rtt_ms outcome` |
 | srv | `speed_change` | `cr revision old_speed speed hex elapsed_ms runtime_ms rebased_ms whole_ms` |
+| srv | `stale_req` | `cr player kind(move\|stop) seen server_hex moving` |
+| srv | `separate` | `cr from hex` |
 | srv | `send` | `cr to own kind(move\|pos\|teleport) hex [end offset_ms] [off for pos]` |
 | cl | `move_send`, `stop_send`, `finish_send`, `lease_send` | запросы управляющего клиента; продление: `cr seq lease_dist` |
 | cl | `lease_recv` | `cr revision lease_ms late_ms catchup_ms` |
 | cl | `hold` | `cr own on elapsed_ms` |
 | cl | `frames` | `n ms max_ms` |
-| cl | `dir_plan` | `cr reason(start\|turn\|extend\|resume) dir speed steps slid hex` |
+| cl | `dir_plan` | `cr reason(start\|turn\|extend\|resume\|in_way) dir speed steps slid hex` |
+| cl | `in_way` | `cr blocker resting head_on hex next left_ms` |
+| cl | `in_way_send` | `cr blocker` |
 | cl | `move_recv`, `pos_recv`, `teleport_recv` | `cr own …`; позиция: `jump err_px`; движение: `start_off end_off joined lease_ms late_ms ahead_ms catchup_ms smooth_ms` |
 | cl | `speed_recv` | `cr own old_speed speed hex elapsed_ms rebased_ms whole_ms` |
 | cl | `step`, `arrive` | показанный гекс и конец плана; у `arrive` ещё `off_before off_after` вокруг пересчёта смещения при остановке |
@@ -354,7 +364,7 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 
 `joined` считает пройденные шаги начала пути; `late_ms` — превышение обычного времени доставки. Нулевой `lease_ms` проигрывает план до конца; `hold on=1` ждёт продления. `after_end=1` согласует остановку уже завершённого плана игрока. `runtime_ms - elapsed_ms` показывает прогресс, отброшенный при изменении скорости. `own=1` — коррекция выбранного существа получателя. `jump` измеряет смещение гекса, `err_px` — ошибку нарисованной позиции: нормализация внутри гекса может менять гекс без перемещения изображения. Между `out` и `in` старая позиция неизвестна и не доказывает расхождение. Входное `in` определяет выбранного зрителя. Нехватка кадров относится к хосту, а не к синхронизации; движение обрабатывается один раз за кадр.
 
-Итоги `finish_req`: `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` и `reconcile_failed`. `BuildTools/move_sync_analysis.py` объединяет журналы сервера и клиента, делит их на сценарии и сообщает о сходимости, задержке и коррекциях; см. [Анализ трейсов синхронизации движения](../../how-to/project/content-and-diagnostics-tools.md#анализ-трейсов-синхронизации-движения). Метки сценариев, обвязки и пороги приёмки принадлежат инструментам проекта. Подробная трасса должна быть выключена в production.
+Итоги `finish_req`: `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `way_closed`, `invalidated`, `superseded`, `rejected` и `reconcile_failed`. `separate` уводит существо с [общего гекса](../maps-and-movement.md#существа-удерживающие-свой-гекс); `in_way` — клиент сам меняет план перед занятым гексом, `in_way_send` — его сообщение о существе, у которого план кончился. `BuildTools/move_sync_analysis.py` объединяет журналы сервера и клиента, делит их на сценарии и сообщает о сходимости, задержке и коррекциях; см. [Анализ трейсов синхронизации движения](../../how-to/project/content-and-diagnostics-tools.md#анализ-трейсов-синхронизации-движения). Метки сценариев, обвязки и пороги приёмки принадлежат инструментам проекта. Подробная трасса должна быть выключена в production.
 
 ### Причины отключения
 

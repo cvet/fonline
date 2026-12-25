@@ -4455,11 +4455,168 @@ auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)
     return true;
 }
 
-auto MapView::FindPath(nptr<CritterHexView> find_cr, mpos start_hex, mpos& target_hex, int32_t cut, ipos16 target_hex_offset, const function<bool(ptr<const ItemHexView>)>& gag_callback) -> optional<FindPathResult>
+// Where a critter will stand that long from now and whether it is to stay there. It cannot walk through the one that asks,
+// so a plan that runs into that one's body is taken to end in front of it
+struct CritterStand
+{
+    mpos Hex {};
+    bool Resting {};
+    bool HeadOn {};
+};
+
+static auto EvaluateCritterStand(ptr<const CritterHexView> cr, ptr<const CritterHexView> asking_cr, timespan look_ahead) -> CritterStand
+{
+    CritterStand stand {};
+    stand.Hex = cr->GetHex();
+    auto moving {cr->GetMoving()};
+
+    if (!moving) {
+        stand.Resting = true;
+        stand.HeadOn = cr->GetMovementBlocker() == asking_cr->GetId();
+        return stand;
+    }
+
+    if (moving->IsHeldByLease()) {
+        stand.Resting = true;
+        return stand;
+    }
+
+    vector<mpos> hexes_left {moving->EvaluateHexesAhead(moving->GetWholeTime())};
+    size_t steps_ahead {moving->EvaluateHexesAhead(look_ahead + cr->GetMovingCatchUpLeft()).size()};
+    int32_t body_reach {asking_cr->GetMultihex() + cr->GetMultihex()};
+
+    for (size_t i {0}; i < hexes_left.size(); i++) {
+        if (GeometryHelper::GetDistance(hexes_left[i], asking_cr->GetHex()) <= body_reach) {
+            stand.HeadOn = true;
+            return stand;
+        }
+        if (i >= steps_ahead) {
+            return stand;
+        }
+
+        stand.Hex = hexes_left[i];
+    }
+
+    stand.Resting = true;
+    return stand;
+}
+
+// The critters that can be anywhere near a hex that long from now
+static auto CanCritterReach(ptr<const CritterHexView> cr, mpos hex, int32_t radius, timespan look_ahead) -> bool
+{
+    int32_t reach {radius + cr->GetMultihex()};
+
+    if (auto moving {cr->GetMoving()}) {
+        float32_t distance {(look_ahead + cr->GetMovingCatchUpLeft()).to_sec<float32_t>() * numeric_cast<float32_t>(moving->GetSpeed())};
+        reach += iround<int32_t>(std::ceil(distance / numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH))) + 1;
+    }
+
+    return GeometryHelper::GetDistance(cr->GetHex(), hex) <= reach;
+}
+
+// Whether cr may not walk through the other one while Geometry.CritterBlockPass is on
+static auto IsPassBlocker(ptr<const CritterHexView> cr, ptr<const CritterHexView> other) -> bool
+{
+    if (other == cr || !cr->GetPathfindingObstacle() || !other->GetPathfindingObstacle() || other->GetIsAttached() || other->IsFinishing()) {
+        return false;
+    }
+    if (cr->GetMovementGroup() != ident_t {} && cr->GetMovementGroup() == other->GetMovementGroup()) {
+        return false;
+    }
+    if (other->GetId() == cr->GetPassingCritterId()) {
+        return false;
+    }
+
+    // Bodies that share hexes already may part in any direction
+    return GeometryHelper::GetDistance(cr->GetHex(), other->GetHex()) > cr->GetMultihex() + other->GetMultihex();
+}
+
+auto MapView::FindPassBlocker(ptr<const CritterHexView> cr, mpos hex, int32_t radius, timespan look_ahead) const -> optional<CritterInWay>
+{
+    if (!_engine->Settings->Geometry.CritterBlockPass) {
+        return std::nullopt;
+    }
+
+    optional<CritterInWay> head_on_blocker {};
+
+    for (const refcount_ptr<CritterHexView>& other_ref : _critters) {
+        ptr<const CritterHexView> other {other_ref.as_ptr()};
+
+        if (!IsPassBlocker(cr, other) || !CanCritterReach(other, hex, radius, look_ahead)) {
+            continue;
+        }
+
+        CritterStand stand {EvaluateCritterStand(other, cr, look_ahead)};
+
+        if (GeometryHelper::GetDistance(stand.Hex, hex) > radius + other->GetMultihex()) {
+            continue;
+        }
+
+        CritterInWay blocker {.CritterId = other->GetId(), .Resting = stand.Resting, .HeadOn = stand.HeadOn};
+
+        if (!blocker.HeadOn) {
+            return blocker;
+        }
+
+        if (!head_on_blocker || (blocker.Resting && !head_on_blocker->Resting)) {
+            head_on_blocker = blocker;
+        }
+    }
+
+    return head_on_blocker;
+}
+
+auto MapView::FindStopBlocker(ptr<const CritterHexView> cr, mpos hex, timespan look_ahead) const -> optional<CritterInWay>
+{
+    bool block_stop {_engine->Settings->Geometry.CritterBlockStop};
+
+    if ((!block_stop && !_engine->Settings->Geometry.CritterBlockPass) || !cr->GetPathfindingObstacle()) {
+        return std::nullopt;
+    }
+
+    ident_t movement_group {cr->GetMovementGroup()};
+
+    for (const refcount_ptr<CritterHexView>& other_ref : _critters) {
+        ptr<const CritterHexView> other {other_ref.as_ptr()};
+
+        if (other == cr || !other->GetPathfindingObstacle() || other->GetIsAttached() || other->IsFinishing()) {
+            continue;
+        }
+        if (!block_stop && movement_group != ident_t {} && other->GetMovementGroup() == movement_group) {
+            continue;
+        }
+        if (!CanCritterReach(other, hex, cr->GetMultihex(), look_ahead)) {
+            continue;
+        }
+
+        CritterStand stand {EvaluateCritterStand(other, cr, look_ahead)};
+
+        if (stand.Resting && GeometryHelper::GetDistance(stand.Hex, hex) <= cr->GetMultihex() + other->GetMultihex()) {
+            return CritterInWay {.CritterId = other->GetId(), .Resting = true, .HeadOn = stand.HeadOn};
+        }
+    }
+
+    return std::nullopt;
+}
+
+auto MapView::IsHexTakenByCritter(mpos hex, ptr<const CritterHexView> ignore_cr) const -> bool
+{
+    if (!_engine->Settings->Geometry.CritterBlockStop && !_engine->Settings->Geometry.CritterBlockPass) {
+        return false;
+    }
+
+    return std::ranges::any_of(_hexField->GetCellForReading(hex).Critters, [&ignore_cr](ptr<const CritterHexView> cr) { return cr != ignore_cr && cr->GetPathfindingObstacle() && !cr->GetIsAttached(); });
+}
+
+auto MapView::FindPath(nptr<CritterHexView> find_cr, mpos start_hex, mpos& target_hex, int32_t cut, ipos16 target_hex_offset, const function<bool(ptr<const ItemHexView>)>& gag_callback, nptr<CritterWay> critter_way, int32_t max_length) -> optional<FindPathResult>
 {
     FO_VERIFY_AND_THROW(!find_cr || find_cr->GetMap() == this, "Critter belongs to a different map view");
+    FO_VERIFY_AND_THROW(!critter_way || find_cr, "Critters stand in the way of a critter only", start_hex, target_hex);
 
-    if (start_hex == target_hex) {
+    bool block_pass {critter_way && _engine->Settings->Geometry.CritterBlockPass};
+    bool block_stop {critter_way && (block_pass || _engine->Settings->Geometry.CritterBlockStop)};
+
+    if (start_hex == target_hex && !block_stop) {
         return FindPathResult();
     }
 
@@ -4477,25 +4634,65 @@ auto MapView::FindPath(nptr<CritterHexView> find_cr, mpos start_hex, mpos& targe
     input.ToHex = target_hex;
     input.ToHexOffset = target_hex_offset;
     input.MapSize = _mapSize;
-    input.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
+    input.MaxLength = max_length != 0 ? std::min(max_length, _engine->Settings->Geometry.MaxPathFindLength) : _engine->Settings->Geometry.MaxPathFindLength;
     input.EnclosureProbeLimit = _engine->Settings->Geometry.PathFindEnclosureProbe;
     input.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
     input.Cut = cut < 0 ? 0 : cut;
     input.Multihex = multihex;
     input.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
 
-    input.CheckHex = [&](mpos hex) -> HexBlockResult {
-        const auto& cell {_hexField->GetCellForReading(hex)};
+    vector<ptr<const CritterHexView>> met_blockers {};
 
-        if (cell.MoveBlocked) {
-            if (gag_callback && CheckGagItem(hex, gag_callback)) {
-                return HexBlockResult::DeferGag;
+    if (block_pass) {
+        for (ident_t met_cr_id : critter_way->MetBlockers) {
+            auto met_cr {GetCritter(met_cr_id)};
+
+            if (met_cr && !met_cr->IsMoving() && IsPassBlocker(find_cr.as_ptr(), met_cr.as_ptr())) {
+                met_blockers.emplace_back(met_cr.as_ptr());
             }
+        }
+    }
 
+    // Critters further off may be gone by the time the way gets there, so only the ones at its first step close it, and
+    // the ones the order has run into before
+    auto is_closed_by_critter {[&](mpos hex) -> bool {
+        if (std::ranges::any_of(met_blockers, [hex](ptr<const CritterHexView> met_cr) { return GeometryHelper::GetDistance(met_cr->GetHex(), hex) <= met_cr->GetMultihex(); })) {
+            return true;
+        }
+        if (GeometryHelper::GetDistance(start_hex, hex) != multihex + 1) {
+            return false;
+        }
+
+        auto blocker {FindPassBlocker(find_cr.as_ptr(), hex, 0, critter_way->LookAhead)};
+
+        if (blocker && blocker->Resting) {
+            vec_safe_add_unique_value(critter_way->MetBlockers, blocker->CritterId);
+        }
+
+        return blocker.has_value();
+    }};
+
+    auto is_trigger_hex {[this](mpos hex) -> bool { return std::ranges::any_of(_hexField->GetCellForReading(hex).Items, [](ptr<const ItemHexView> item) { return item->GetIsTrigger(); }); }};
+
+    auto check_ground {[&](mpos hex) -> HexBlockResult {
+        if (!_hexField->GetCellForReading(hex).MoveBlocked) {
+            return HexBlockResult::Passable;
+        }
+
+        return gag_callback && CheckGagItem(hex, gag_callback) ? HexBlockResult::DeferGag : HexBlockResult::Blocked;
+    }};
+
+    input.CheckHex = [&](mpos hex) -> HexBlockResult {
+        HexBlockResult ground {check_ground(hex)};
+
+        if (ground != HexBlockResult::Passable) {
+            return ground;
+        }
+        if (block_pass && is_closed_by_critter(hex)) {
             return HexBlockResult::Blocked;
         }
 
-        for (auto cr : cell.Critters) {
+        for (auto cr : _hexField->GetCellForReading(hex).Critters) {
             if (cr->GetPathfindingObstacle() && find_cr != cr) {
                 return HexBlockResult::DeferCritter;
             }
@@ -4503,6 +4700,21 @@ auto MapView::FindPath(nptr<CritterHexView> find_cr, mpos start_hex, mpos& targe
 
         return HexBlockResult::Passable;
     };
+
+    if (block_stop) {
+        // A way led past its target must not set off a trigger nobody asked for. The hidden ones only the server knows,
+        // so it cuts such a way itself
+        bool trigger_end_allowed {is_trigger_hex(target_hex)};
+
+        input.CheckGround = [&check_ground](mpos hex) -> HexBlockResult { return check_ground(hex); };
+        input.CheckStop = [&, trigger_end_allowed](mpos hex) -> bool {
+            if (!trigger_end_allowed && hex != start_hex && GeometryHelper::GetDistance(hex, input.ToHex) > input.Cut && is_trigger_hex(hex)) {
+                return false;
+            }
+
+            return !FindStopBlocker(find_cr.as_ptr(), hex, critter_way->LookAhead).has_value();
+        };
+    }
 
     auto output {PathFinding::FindPath(input)};
 
@@ -4531,10 +4743,20 @@ bool MapView::CutPath(nptr<CritterHexView> cr, mpos start_hex, mpos& target_hex,
     return !!FindPath(cr, start_hex, target_hex, cut);
 }
 
-auto MapView::TraceMoveWay(TraceDirectionInput input) const -> TraceDirectionOutput
+auto MapView::TraceMoveWay(TraceDirectionInput input, nptr<const CritterHexView> cr, timespan look_ahead) const -> TraceDirectionOutput
 {
     input.MapSize = _mapSize;
-    input.CheckHex = [this](mpos hex) { return _hexField->GetCellForReading(hex).MoveBlocked ? HexBlockResult::Blocked : HexBlockResult::Passable; };
+
+    input.CheckHex = [this, cr, look_ahead, start_hex = input.StartHex, first_step_ring = input.Multihex + 1](mpos hex) {
+        if (_hexField->GetCellForReading(hex).MoveBlocked) {
+            return HexBlockResult::Blocked;
+        }
+        if (cr && GeometryHelper::GetDistance(start_hex, hex) == first_step_ring && FindPassBlocker(cr.as_ptr(), hex, 0, look_ahead).has_value()) {
+            return HexBlockResult::Blocked;
+        }
+
+        return HexBlockResult::Passable;
+    };
 
     return PathFinding::TraceDirection(input);
 }
