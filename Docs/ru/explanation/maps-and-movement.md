@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"de39eb16524beff76db95a586684d5e5ac9c780ad4951c6809d5c70f7f0d0aae"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"74286e71685b6b234b0596e6b7133492e270fb6823c03fb7cb20cb2ef9a75724"} -->
 Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
 
 Разделы `.fomap`, identity/владение размещением, Mapper round-trip, side-specific baking и материализация runtime описаны в [формате карт](../how-to/content/map-format.md).
@@ -163,9 +163,9 @@ callback проход через gag-предметы, но не занятос�
 Шаг стоит единицу, `DeferGag` добавляет десять, а `DeferCritter` добавляет
 `CritterDetour` (отрицательное значение при расчёте считается нулём). Короткий
 обход существа предпочтительнее прохода через него, но стоящего в дверях можно
-пересечь вместо обхода всего здания. Раньше существо стоило дороже любого пути
-без существ: окружённая ими цель заставляла поиск исчерпать большую свободную
-область, прежде чем попробовать пройти через толпу.
+пересечь вместо обхода всего здания. Ограниченная цена также не даёт кольцу
+существ вокруг цели заставить поиск исчерпать большую свободную область, прежде
+чем он рассмотрит путь через них.
 
 Для одной цели `ToHex`/`Cut` поиск до первого шага проверяет весь диск целей.
 Занятый существом гекс можно пересечь за добавочную стоимость, но на нём не
@@ -229,7 +229,7 @@ callback проход через gag-предметы, но не занятос�
 каждого начала, как [разрешено по предмету и геометрии его спрайта](#направление-и-футпринт-предмета). Изменения `NoBlock`, `ShootThru`, `IsGag` или
 `IsTrigger` пересчитывают все эти поля. Пересчёт только начала спрайта оставляет
 устаревшие серверные блокировки после открытия широкой двери, даже когда клиент
-уже допускает маршрут. Регрессия `MultihexItemFlagChanges` в `MapHexOperations`
+уже допускает маршрут. Регрессия `MultihexItemFlagChanges` в `AngelScriptMapHexOperations`
 проверяет изменения проходимости и простреливаемости, сохраняя блокировку,
 которую другой предмет вносит в общую клетку.
 
@@ -329,13 +329,10 @@ Mapper задаёт `Dir` без перестановки, потому что �
 `GetDistance` с предметом меряет от ближайшего гекса футпринта через
 `GeometryHelper::GetDistanceToHexes`: существо—предмет, гекс—предмет и
 предмет—существо используют этот гекс, предмет—предмет берёт минимум по парам
-гексов футпринта. Радиус multihex существа по-прежнему вычитается там, где
-вычитался раньше. Сигнатуры не меняются, и ничего не падает при компиляции или
-бейке, поэтому результаты существующих вызовов меняются для каждого предмета с
-`MultihexLines`, `MultihexMesh` или выпеченной геометрией спрайта; предметы без
-всего этого сохраняют результаты. Найдите затронутые вызовы поиском по скриптам
-вызовов `GetDistance(`, принимающих `Item` или `StaticItem`. Сервер добавляет
-перегрузки `Game.GetDistance` для существа и `StaticItem` в обоих порядках.
+гексов футпринта. Радиус multihex существа вычитается из расстояния. Предмет без
+`MultihexLines`, `MultihexMesh` и выпеченной геометрии спрайта измеряется от
+собственного гекса. На сервере есть и перегрузки `Game.GetDistance` для существа и
+`StaticItem` в обоих порядках.
 
 `Game.GetContactHexes(a, b, aHex, bHex)` принимает те же пары аргументов, что и
 `GetDistance` (сервер: `Critter`, `Item`, `StaticItem`, `mpos`; клиент:
@@ -384,22 +381,15 @@ cover сущностей или доступу к карте сверх нужн
   направление, для скриптового превью; `Map.DrawMapSprite` затем применяет экранный
   сдвиг этого угла так же, как `ItemHexView` для размещённого предмета.
 
-`Map.CheckPlaceForItem` (обе перегрузки) и native `Map::IsValidPlaceForItem`
-удалены, а скрипт, который их вызывает, не компилируется: AngelScript сообщает
-`No matching signatures to 'Map::CheckPlaceForItem(...)'`, Managed C# —
-`CS1061`. Старая проверка отвечала, выполняется ли `IsHexMovable(hex)` и нет ли
-существа на клетках `MultihexLines` прототипа, пройденных от `hex`, не учитывая
-`MultihexMesh`, геометрию спрайта и направление. Для перегрузки с `hstring`
-сначала получите прототип через `Game.GetProtoItem(pid)` и передайте собственный
-`proto.Dir` прототипа. Для прототипа без mesh и геометрии спрайта футпринт за
-начальным гексом — ровно его клетки линий, поэтому эквивалент в AngelScript:
-`mpos[] fp = map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]); for (uint i = 1; ok && i < fp.length(); i++) { ok = map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }`,
-в Managed C#:
-`List<mpos> fp = ...; bool ok = map.IsHexMovable(fp[0]); for (int i = 1; ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i], CritterFindType.Any).Count == 0; }`.
-Для прототипа с mesh или геометрией спрайта тот же код охватывает и эти клетки —
-это новый футпринт. Требование `IsHexMovable` для каждого гекса футпринта —
-более строгая политика, а не старая проверка. Полная запись миграции — в
-[changelog](../reference/changelog.md).
+В движке нет метода, который решает, можно ли поставить предмет на гекс: эта
+политика принадлежит проекту. Скрипт проверяет футпринт сам:
+
+1. Если известен только ID, получите прототип через `Game.GetProtoItem(pid)`.
+2. Получите футпринт через `map.GetItemFootprintHexes(proto, hex, proto.Dir)` или
+   передайте направление, которое будет у предмета.
+3. Требуйте `map.IsHexMovable` для начального гекса, который идёт первым, и
+   отсутствия существ в `map.GetCrittersOnHex` на остальных гексах. Требование
+   `IsHexMovable` для каждого гекса футпринта — более строгая политика.
 
 ## Удаление статических предметов
 
@@ -510,7 +500,7 @@ static void Load(
     string_view file_name,
     const string& buf,
     const EngineMetadata& meta,
-    HashResolver& hash_resolver,
+    hash_resolver& hashes,
     const CrLoadFunc& cr_load,
     const ItemLoadFunc& item_load);
 ```

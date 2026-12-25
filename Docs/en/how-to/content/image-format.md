@@ -252,7 +252,7 @@ rejected because only DirAngle sections run the timeline and frame selection. Ge
 inside a named section, a non-positive size, a non-finite number, more than four
 numbers, a duplicate angle and a non-canonical angle name fail before resolution.
 
-Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to an
+Geometry is not inherited. A `Source`, `Frame` or `Frames` that resolves to a
 DirAngle descriptor fails, because flattening would drop the box and the angles;
 reference the individual images instead. A descriptor without `GeometryBox` is an
 ordinary picture: an item that uses it is built without geometry, with one
@@ -311,8 +311,12 @@ Mapper and in the GUI. Only the descriptor's own key counts: `Frame`, `Frames` a
 
 A map item chooses its effect in this order: its `Item.SpriteEffect` property
 (read at creation and on every change), then the image's `Effect`, then the effect
-of its draw pass (tile, roof, flat, item, critter). The baker checks only the path form; a missing effect file fails when the
-client loads the sprite.
+of its draw pass (tile, roof, flat, item, critter).
+
+`ImageBaker` checks the form of the path. After all packs are baked, the master
+baker checks the effect itself: it must exist among the baked resources, and every
+pass must read only the vertex inputs that sprites supply. Otherwise the bake fails.
+`Item.SpriteEffect` values in prototypes and maps get the same check.
 
 ```ini
 Frame = OpenWater_00.png
@@ -409,7 +413,7 @@ Explicit native constructors and `Game.CreateSpriteSequence` accept zero duratio
 
 Concrete positive-size RGBA frames use the requested `AtlasType`, duplicated
 one-pixel edges for linear filtering and an alpha hit mask from
-`Settings.SpriteHitValue`. The cache key includes atlas type, allowing separate
+`Render.SpriteHitValue`. The cache key includes atlas type, allowing separate
 interface/map/one-image instances of one path.
 
 With `SpriteMesh.Enabled`, the visible mask is `alpha > AlphaThreshold`.
@@ -492,7 +496,7 @@ The image lives as long as the script keeps a reference; there are no numbered s
 7. Visually check dimensions, borders, filtering, hit masks, directions,
    cadence and stop/start behavior.
 8. Rebuild the baker after container/mesh-policy code changes; dependency
-   fingerprints include SpriteMesh settings. Inspect BakingReport.json and
+   fingerprints include SpriteMesh settings. Inspect Baking.report.json and
    Game.DumpAtlases() for triangle cost, padding, crop and fallback changes.
 
 ## Diagnostics

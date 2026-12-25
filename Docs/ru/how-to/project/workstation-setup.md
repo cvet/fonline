@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"edae8cd73be28e979c9c77036431dc083932b67b549783011d7c4720dfe95b98"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"bf2884f377a223c9036f0b0f51f0536fbc15d541b84a0c88ad10e07dd4304a25"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -56,6 +56,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 | --- | --- |
 | Любой проект | Git, Python 3.12 или новее, CMake, нативный toolchain C++ |
 | Скрипты Managed C# | Базовый набор, а также .NET SDK и, в Windows, поставщик `llvm-nm` |
+| Скрипты Native C++ | Базовый набор с CMake 3.28 или новее, Ninja, если не используется генератор Visual Studio, и компилятор со сканированием модулей C++ (для GCC нужна версия 14); см. [таблицу toolchain](../scripting/native-cpp.md#toolchain) |
 | Web-клиент | Базовый набор, а также закреплённый Emscripten SDK, Node.js и JDK |
 | Android-клиент | Базовый набор, а также закреплённые Android SDK и NDK и JDK 17 |
 | Бинарные файлы Windows на хосте Linux | Базовый набор, а также закреплённое дерево MSVC SDK (`xwin`) |
@@ -91,7 +92,7 @@ AngelScript не требует ничего сверх базового наб�
 `python` ненадёжно: на машине, где установка Python 2 всё ещё стоит в `PATH`
 раньше Python 3, `python` запускает Python 2, и `buildtools.py` останавливается
 с `SyntaxError` прежде, чем успевает выполнить какую-либо проверку. Python 3
-старше 3.12 доходит до проверки и останавливается с сообщением
+ниже 3.12 доходит до проверки и останавливается с сообщением
 `BuildTools requires Python 3.12 or newer, but <path> is Python <version>`.
 
 Обёртки Engine выбирают интерпретатор, запуская его и сравнивая его версию с

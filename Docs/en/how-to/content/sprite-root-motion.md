@@ -32,7 +32,7 @@ The owning sources are:
 
 - `Source/Tools/ImageImport.*` for `FrameShot::Motion` and the shared loader context;
 - `Source/Tools/ImageBaker.*` for coordination, transformations, and baked sprite serialization; adjacent `ImageBaker-*.h/.cpp` pairs own source-format import;
-- `Source/Common/SpriteResource.*` for the shared SpriteResource v3 frame decoder and `NextOffset` transport;
+- `Source/Common/SpriteResource.*` for the shared SpriteResource frame decoder and `NextOffset` transport;
 - `Source/Client/DefaultSprites.*` for `SpriteSheet::_sprOffset` / `_sprMotion`, baked loading, shared frames, and per-direction sheets;
 - `Source/Common/Movement.*` for authoritative time/path progress and integer-pixel `HexOffset` construction;
 - `Source/Common/Geometry.*` for lossless hex/offset re-splitting and passability-aware normalization;
@@ -98,7 +98,7 @@ does not supply Fallout filename, trim or splice policy.
 ## Baked and runtime representation
 
 `ImageBaker::BakeCollection` writes each logical frame's checked signed16 Motion components,
-int32 placement and positive uint32 duration into SpriteResource v3. Shared slots
+int32 placement and positive uint32 duration into SpriteResource. Shared slots
 reference earlier pixels/geometry, retaining their own movement, placement and time.
 `ReadSpriteResource` decodes movement into `SpriteResourceFrameData::NextOffset`.
 
@@ -124,7 +124,7 @@ Created sheets share original `AtlasSprite` frames. Independent absolute draw an
 live in `SpriteSheet::_sprOffset` / `_sprMotion`. `SetAnimSpr` selects only the image and draw
 anchor. `RefreshAnimOffset` selects a movement-driven pose and its presentation correction
 together before image application; frozen/timed frame indices come from playback.
-`RefreshOffs` combines `HexOffset + extra displacement + _offsAnim` once.
+`RefreshOffs` combines `HexOffset + extra displacement + _offsAnim + VisualOffset` once.
 MapSprite applies the draw anchor only to sprite placement, keeping it out of the
 motion cycle and logical world root. None of these values changes path progress.
 If calculating or applying an animation frame throws, its frame index, sprite and

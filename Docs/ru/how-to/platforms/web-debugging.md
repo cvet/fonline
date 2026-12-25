@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"07c9ad287d796f39954bb7754076b65e8c6a220b7b8681638c5869439b9bcad6"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"461d1809448cfe7881da60f7323a093b0688851ae24b02f260cca80f64b1e17f"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -128,15 +128,17 @@ Workspace/web-debug/<ProjectDevName>-Client-<Config>-Web/
 
 - `index.html` из Engine shell;
 - `<ProjectDevName>_Client.js` и `<ProjectDevName>_Client.wasm`;
-- `Resources.data` и `Resources.js`, созданные закреплённым Emscripten `file_packager.py` с `--preload` и `--lz4`;
+- bundles `Resources-<index>.data`, созданные закреплённым Emscripten `file_packager.py` с `--preload` и `--lz4`, не более 256 MiB исходных файлов в каждом, и один `Resources.js`, который загружает их все;
 - target-specific Managed assemblies и class-library resources `ManagedRuntime/` внутри preloaded resource pack при включённом `FO_MANAGED_SCRIPTING`;
 - необязательный `web-loading-image.<ext>` из `Web.LoadingImage`;
 - `web-server.py`, когда выбран pack token `WebServer`;
 - также архив, если project package declaration выбирает `Zip`.
 
-Web packaging поддерживает только target `Client`, только architecture `wasm` и требует ресурсы; `NoRes` отклоняется. Packager копирует JavaScript/WebAssembly, патчит embedded resources, effective config и packaged build name в wasm, помещает настроенный каталог client resources в preload и удаляет этот распакованный каталог после создания `Resources.data`.
+Web packaging поддерживает только target `Client`, только architecture `wasm` и требует ресурсы; `NoRes` отклоняется. Packager копирует JavaScript/WebAssembly, патчит embedded resources, effective config и packaged build name в wasm, помещает настроенный каталог client resources в preload и удаляет этот распакованный каталог после создания bundles. Один файл ресурсов больше предельного размера bundle останавливает packaging.
 
 Managed Web использует интерпретатор Mono и Engine glue JavaScript для scheduling/entropy. Проверяйте в браузере Web-target assembly и подготовленный runtime, startup, callbacks/await и teardown; host `dotnet build` не квалифицирует Wasm payload. См. [Скрипты Managed C#](../scripting/managed-csharp.md).
+
+Web client не загружает библиотеки скриптов во время работы, поэтому скрипты Native C++ линкуются в модуль wasm. См. [Скрипты на Native C++](../scripting/native-cpp.md).
 
 Подготовка runtime ограничивает настройку оптимизации размера для browser компиляцией C и C++ и не передаёт Windows host-компилятору параметры исключений и RTTI, предназначенные для Clang. При изменении этого source patch меняется маркер кэша browser runtime, поэтому подготовленная сборка со старыми параметрами пересобирается.
 
@@ -184,6 +186,8 @@ Helper намеренно минимален:
 Web client всегда использует `ClientNetwork.WebSocketHost` и `Network.WebSocketPort`. `Network.SecuredWebSockets` выбирает `ws://` или `wss://`. Native `ClientNetwork.ServerHost` / `Network.ServerPort` не являются Web transport endpoint, UDP отключён Web build, а native proxy path недоступен.
 
 Запустите совместимый project server с WebSocket listener, затем проверьте endpoint через browser DevTools. Страница по HTTPS обычно должна подключаться через `wss://`; небезопасный запрос `ws://` является mixed content и ожидаемо блокируется. Проект владеет certificate names, TLS termination, reverse-proxy upgrade headers, origin policy, firewall exposure, rate limits, authentication, compatibility errors и reconnect behavior.
+
+Сервер принимает только WebSocket upgrades, которые запрашивают subprotocol `binary`; остальные он отклоняет и пишет об этом в log. Reverse proxy должен передавать заголовок `Sec-WebSocket-Protocol` в обе стороны.
 
 Разделяйте следующие отказы:
 
@@ -260,7 +264,7 @@ File logging и asynchronous file-log writing отключены на Web. Ос�
 Используйте DevTools в таком порядке:
 
 1. **Console:** Engine stdout/stderr, JavaScript exceptions, WebAssembly aborts, failed assertions и WebGL messages.
-2. **Network:** `index.html`, main `.js`, `.wasm`, `Resources.js`, `Resources.data`, status, MIME, content encoding, cache headers, redirects и WebSocket upgrade/frames.
+2. **Network:** `index.html`, main `.js`, `.wasm`, `Resources.js`, каждый `Resources-<index>.data`, status, MIME, content encoding, cache headers, redirects и WebSocket upgrade/frames.
 3. **Sources:** generated JavaScript, поддержка WebAssembly debugging и source artifacts, реально выпущенные выбранной Emscripten configuration. Сам по себе `-g3` не обещает отдельный source-map file в каждом package.
 4. **Application/storage:** origin, состояние IndexedDB/IDBFS, quota, cache/service-worker state, добавленный проектом, и данные после reload.
 5. **Performance/memory:** long tasks, frame pacing, heap growth, GPU pressure, download/decompression ресурсов и background throttling после установления корректности.
@@ -274,7 +278,7 @@ dwarf <client>.wasm 0x<offset>`. Undefined behavior portable C++ может пр
 
 ## Native updater и повторный deployment
 
-Updater определяет платформу как `Web` / `Web-wasm`, использует `/` как virtual runtime root и возвращает false из `CanSelfUpdateNativeModules`. Browser client не может исправить несовместимое поколение native/WebAssembly скачиванием replacement module на месте.
+Updater определяет платформу как `Web` / `Web-wasm`, использует `/` как virtual runtime root и возвращает false из `CanSelfUpdateNativeModules`. Browser client не может исправить несовместимое поколение native/WebAssembly скачиванием replacement module на месте. Вместо этого он показывает `Client outdated, please reload the page`.
 
 Публикуйте совпадающие `index.html`, main JavaScript, wasm и пару ресурсов как один versioned artifact. Не допускайте deployment window, в котором cached shell загружает новый wasm со старыми ресурсами или наоборот. Используйте versioned directories или другой atomic switch, явную cache policy, health/smoke checks и rollback на полный предыдущий artifact. Для native changes выполняйте reload/redeploy совместимого package; не смешивайте это с project resource-update path.
 

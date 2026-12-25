@@ -5,10 +5,10 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"f9aa71035addbaf3c548433d28a3dd50d8a0dbf75e4cf14a4741fa88b779345b"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"1b5c548ba40df947e0e169822b3edf842cec917fa6f6313a76bd84ea39f38945"} -->
 # Нативная отладка, AngelScript и Managed C#
 
-Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript и ошибок compile/load/callback Managed C#. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
+Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript, ошибок compile/load/callback Managed C# и нативных C++ библиотек скриптов. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
 
 Встраивающий проект отвечает за конкретные имена целей, пути к исполняемым файлам, рабочие каталоги, предварительный bake, sub-config, учётные данные, политику хранения crash-артефактов, установку редактора и сценарий воспроизведения игровой ошибки.
 
@@ -24,6 +24,8 @@ permalink: /Docs/ru/troubleshooting/debugging.html
   логов managed baker/runtime и узкого managed test. Адаптер AngelScript `fos`
   не отлаживает C#; подключайте совместимый native/managed debugger только после
   сверки generated sources, assemblies, runtime payload и symbols.
+- Для нативных C++ модулей скриптов используйте native debugger с символами
+  библиотеки роли; см. [Нативные C++ библиотеки скриптов](#нативные-c-библиотеки-скриптов).
 - Выбирайте сфокусированный тест Engine или проекта, когда отказ детерминирован и
   изменённый контракт можно наблюдать без интерактивного attach.
 
@@ -49,7 +51,7 @@ Engine отвечает за:
 
 - семантику конфигураций сборки, флаги символов компилятора и linker, варианты sanitizer и генерируемые application targets;
 - `is_run_in_debugger`, `break_into_debugger`, захват и разрешение нативного стека, exception callbacks, crash handlers и диагностический self-test;
-- смешанные слои стека AngelScript/native и текущий runtime endpoint отладчика;
+- смешанные слои стека AngelScript, Managed C# и нативного кода и текущий endpoint отладчика AngelScript;
 - diagnostics baker/runtime Managed C#, владение generated project и граница между logging Engine и внешним managed-debugger tooling;
 - файлы MSVC Natvis/NatJMC, подключённые к сгенерированным solutions;
 - исходники адаптера `BuildTools/angelscript-debugger` и объявленную им схему конфигурации VS Code;
@@ -77,6 +79,7 @@ Engine отвечает за:
 - `Source/Scripting/AngelScript/AngelScriptBackend.cpp`, `AngelScriptContext.cpp`, `AngelScriptGlobals.cpp`, `AngelScriptHelpers.cpp` и `AngelScriptDebugger.*`;
 - `Source/Scripting/Managed/ManagedScriptBackend.*`, `ManagedRuntime.*`, `ManagedScripting.*`, `ManagedHost/ManagedLoadContextHost.cs`, `CoreScripts/ScriptSynchronizationContext.cs` и `Analyzers/SyncCoverAnalyzer.cs`;
 - `Source/Tools/ManagedScriptBaker.*`, `Source/Applications/ManagedScriptBakerApp.cpp` и `Source/Tests/Test_ManagedScriptBaker.cpp`;
+- `Source/Scripting/Native/NativeScripting.cpp`, `NativeScriptHost.*`, `Sdk/NativeScriptSdk.h` и `Source/Tools/NativeScriptBaker.cpp`;
 - `Source/Common/Settings.inc`;
 - `Source/Tests/Test_StackTrace.cpp`, `Test_ExceptionHandling.cpp` и `Test_AngelScriptBuiltins.cpp`;
 - `BuildTools/angelscript-debugger/package.json` и его TypeScript-исходников;
@@ -90,7 +93,8 @@ Engine отвечает за:
 | Linux native | Debug information во всех конфигурациях кроме `MinSizeRel`, `-rdynamic`, `--build-id`, бинарные файлы для GDB/LLDB, обнаружение отладчика через `/proc/self/status`, диагностика signals/terminate | Включение и сбор core dump, хранение символов, container permissions и retention относятся к политике host/project. |
 | macOS native | Debug information во всех конфигурациях кроме `MinSizeRel`, `-rdynamic`, обнаружение через `sysctl(P_TRACED)`, debug trap, signal-диагностика Engine | Репозиторий не поставляет проверенный Engine-профиль LLDB, архив crash reports или release-квалификацию. |
 | AngelScript runtime | TCP endpoint с loopback по умолчанию, UDP discovery, line breakpoints, pause/continue/step, скриптовый стек, read-only locals, события stop/abort/error | Нет контракта authentication, encryption, опубликованного VSIX, закреплённого dependency lock, CI живого endpoint, просмотра globals, evaluation выражений или изменения состояния. |
-| Managed C# runtime | Diagnostics compile Roslyn/MSBuild, generated source/project/solution, логи managed baker/runtime, native host frames, load-context и scheduler tests, debugger-compatible assemblies | Engine не поставляет C# editor adapter, launch profile, symbol server, hot reload или gate живого managed-debugger acceptance. Адаптер `fos` предназначен только для AngelScript. |
+| Managed C# runtime | Diagnostics compile Roslyn/MSBuild, generated source/project/solution, логи managed baker/runtime, native host frames, load-context и scheduler tests, debugger-compatible assemblies | Engine не поставляет C# editor adapter, launch profile, symbol server, hot reload через отладчик или gate живого managed-debugger acceptance. Адаптер `fos` предназначен только для AngelScript. |
+| Нативные C++ библиотеки скриптов | Нативные кадры в объединённом trace, символы в каждой конфигурации сборки библиотеки, отчёты о превышении времени, `Test_NativeScripting.cpp` | Нет отдельного скриптового слоя стека, editor adapter и launch profile. Исключение, прошедшее границу библиотеки, сохраняет сообщение, но не стек места throw. |
 | Смешанный стек в логах | Скриптовые слои и нативные кадры, различение origin/catch, безопасный crash output и локальный для процесса cache разрешения | Качество нативных символов зависит от точных binary, libraries, debug data, platform unwinder и режима выполнения. MemorySanitizer и ThreadSanitizer отключают захват нативного стека. |
 
 `Source/Tests` проверяет примитивы стека и исключений. Сейчас он не выполняет реальную TCP/UDP-сессию подключения AngelScript. Статические проверки и launch-профили проекта доказывают форму интеграции, но не живой протокол end to end.
@@ -104,8 +108,9 @@ Engine отвечает за:
 | Native assertion, C++ exception, signal, SEH failure или lifecycle invariant | Соответствующие нативные символы, исходный лог, затем минимальная нативная цель под отладчиком | Сфокусированный случай `Source/Tests/Test_*.cpp`, если граница переиспользуема. |
 | Ошибка компиляции, binding, remote call или nullability в скрипте | [Scripting Runtime](../explanation/scripting-runtime/) и [Testing](../contributing/testing/) до живого подключения | Минимальная compile/bake fixture или owning test; attach нужен только для вопросов о состоянии выполнения. |
 | Breakpoint, stepping, script stack или local value AngelScript | Development-конфигурация с `AngelScript.DebuggerEnabled = True`, затем профиль подключения `fos` | Проверенная остановка в нужном процессе и нужной ревизии исходников. |
-| Ошибка compiler/analyzer Managed C# | Первая diagnostic `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln` и настроенный набор source/reference/analyzer | Воспроизведите с теми же `ManagedScriptTargetFramework`, SDK, assemblies и generated API. |
+| Ошибка compiler/analyzer Managed C# | Первая diagnostic `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln` и настроенный набор source/reference/analyzer | Воспроизведите с теми же `ManagedScript.TargetFramework`, SDK, assemblies и generated API. |
 | Ошибка load, callback, async или lifetime Managed C# | Лог managed baker/runtime и узкий `Test_ManagedScriptBaker` либо `test_managed_*.py` | Сверьте content-hashed assemblies, runtime payload, backend load scope, target role и continuation context до interactive attach. |
+| Ошибка compile, load или callback нативного C++ скрипта | Первая diagnostic компилятора при bake или `ScriptSystemException`, называющее роль и библиотеку; затем native debugger с символами библиотеки | `Source/Tests/Test_NativeScripting.cpp` или сбойный модуль из того же bake. |
 | Смешанное исключение script/native | Сначала unified trace в логе Engine, затем нативный отладчик | Сохранить origin throw и catch site; изолировать переиспользуемую границу нативным тестом. |
 | Memory corruption, race, uninitialized read или undefined behavior | Узкая поддерживаемая sanitizer-конфигурация до ручного просмотра watch window | Reproducer в owning sanitizer lane; evidence отладчика дополняет её. |
 | Ошибка загрузки client host/runtime | [Разделение client runtime и updater](../explanation/runtime/client-updater.md) | Тесты ABI и selector host/runtime до диагностики gameplay. |
@@ -159,6 +164,7 @@ Engine отвечает за:
 
 - MSVC предоставляет `San_Address` и `Debug_San_Address`;
 - native Clang предоставляет Address, Memory, Memory-with-origins, Undefined, Thread, DataFlow и Address+Undefined там, где это поддерживает toolchain;
+- `FO_MANAGED_SCRIPTING` исключает конфигурации Memory, Memory-with-origins и Thread, потому что встроенный runtime Mono не инструментирован;
 - AddressSanitizer, MemorySanitizer и сборки code coverage переключают AngelScript на `AS_MAX_PORTABILITY`, чтобы native call trampolines не обходили instrumentation и не вызывали `terminate` при раскрутке instrumented frame после исключения из зарегистрированной функции;
 - сборки MemorySanitizer и ThreadSanitizer компилируют слой stack/exception с `HAS_NATIVE_TRACE=0`; ожидайте diagnostics sanitizer, а не обычный нативный mixed-stack контракт;
 - timing, allocation, размер stack и calling convention sanitizer отличаются от release-сборки, поэтому воспроизводите также исходную конфигурацию.
@@ -177,7 +183,7 @@ Engine отвечает за:
 
 ### Исключения, assertions и ошибки памяти
 
-`ReportExceptionAndContinue` записывает пойманное нефатальное исключение. `ReportExceptionAndExit` и strong assertions записывают диагностику и завершают процесс или передают управление отладчику согласно контракту. Модель уровней exception safety и правила entity-lifecycle throw-as-signal описаны в [Exception Safety](../contributing/coding-contracts/exception-safety.md).
+`exceptions::report_and_continue` записывает пойманное нефатальное исключение и передаёт управление отладчику, если он был обнаружен при запуске. `exceptions::report_and_exit` и `FO_STRONG_ASSERT` записывают диагностику, так же передают управление отладчику и завершают процесс со статусом ошибки. В необслуживаемом процессе `Common.FatalOnReportedError = True` заставляет и нефатальный отчёт запросить завершение с ошибкой; в интерактивном процессе диалогом ошибки управляет `Common.ReportedErrorDialog`. См. [Инициализация приложения](../explanation/rendering/#инициализация-приложения). Модель уровней exception safety и правила entity-lifecycle throw-as-signal описаны в [Exception Safety](../contributing/coding-contracts/exception-safety.md).
 
 Контекстные аргументы AngelScript `throw(...)` и `verify(...)` форматируются через `GetScriptObjectInfo()`. Entity handles содержат объявленный script type, имя entity, runtime id и proto id либо `<none>`, если proto отсутствует, поэтому production exception указывает участвующие объекты, а не только базовый тип вроде `Critter` или `AbstractItem`. Primitive, enum, string и null сохраняют компактное представление. `Test_AngelScriptBuiltins.cpp` закрепляет этот entity context через настоящий global binding `throw`.
 
@@ -212,6 +218,17 @@ Engine записывает crash diagnostics в свой лог. Сейчас �
 
 Отладчик AngelScript не зависит от `is_run_in_debugger`; подключение адаптера `fos` не делает процесс осведомлённым о нативном отладчике.
 
+## Нативные C++ библиотеки скриптов
+
+Проекты с `FO_NATIVE_SCRIPTING` компилируют модули скриптов в одну библиотеку на роль. Native debugger проходит эти модули по шагам, как любой другой код C++; сам backend описан в [Нативные скрипты C++](../how-to/scripting/native-cpp.md).
+
+- Baker собирает библиотеки в конфигурации, которую называет `NativeScript.BuildConfig`, по умолчанию `RelWithDebInfo`. Укажите `Debug`, если оптимизированный код скрывает locals.
+- Сгенерированный проект лежит в `NativeScript.GeneratedDir`, а при пустой настройке — в `GeneratedSource/NativeScripts` каталога сборки. В его `Build/Output/` находятся библиотеки с символами: PDB в Windows, debug information внутри самой библиотеки на других платформах.
+- Процесс загружает библиотеку не из этого каталога. Он восстанавливает копию из resource pack в `NativeScripts/<content hash>/` каталога cache (`Common.CachePath`) и загружает её. Если отладчик не находит PDB, добавьте `Build/Output/` в путь поиска символов. У статически связанной роли библиотеки нет, её символы находятся в символах executable.
+- Библиотека никогда не выгружается и не перезагружается. Чтобы выполнить изменённые модули, повторите bake и перезапустите процесс.
+- Библиотеку и Engine соединяет только граница C. Исключение, покинувшее callback, и ошибка Engine, вернувшаяся в библиотеку, проходят её как текст сообщения. Отчёт показывает стек той стороны, которая бросила исключение заново, поэтому для поиска источника останавливайтесь на C++ throw.
+- `NativeScript.OverrunReportTime` пишет в лог `Script execution overrun` и `Script lock wait overrun` для медленных callback-ов. Процесс, запущенный под native debugger, и Engine, собранный с `FO_DEBUG=1`, их не пишут.
+
 ## Визуализаторы Visual Studio
 
 Сгенерированные MSVC solutions подключают эти визуализаторы без ручного шага установки в Visual Studio:
@@ -231,28 +248,32 @@ Engine записывает crash diagnostics в свой лог. Сейчас �
 
 1. Соберите узкую нативную цель не в `MinSizeRel` и подтвердите наличие соответствующего symbol artifact.
 2. Запустите её под нативным отладчиком из корня встраивающего проекта.
-3. Исследуйте Engine pointer и `StackTraceData`; в MSVC подтвердите загрузку нужного визуализатора.
+3. Исследуйте Engine pointer и `stack_trace::data`; в MSVC подтвердите загрузку нужного визуализатора.
 4. Вызовите контролируемый exception/assertion path или остановитесь в нём и сравните позицию отладчика с логом Engine.
 5. Выполняйте отдельный out-of-debugger diagnostic self-test только в изолированном workspace, когда нужно доказать сам маршрут crash-log.
 
 ## Архитектура стека
 
-Engine захватывает ограниченный массив нативных return addresses и необязательные заранее разрешённые скриптовые слои в `StackTraceData`. Разрешение нативных символов откладывается до форматирования или явного resolve. Разрешённые нативные кадры кэшируются для всего процесса по instruction address в ограниченном cache, чтобы повторные reports не загружали одинаковую symbol information заново.
+Engine захватывает ограниченный массив нативных return addresses и необязательные заранее разрешённые скриптовые слои в `stack_trace::data`. Разрешение нативных символов откладывается до форматирования или явного resolve. Разрешённые нативные кадры кэшируются для всего процесса по instruction address в ограниченном cache, чтобы повторные reports не загружали одинаковую symbol information заново.
 
-Native capture теперь использует bundled LLVM libunwind на Linux, системный libunwind на macOS, Windows unwind tables на 64-bit и frame pointers на 32-bit; crash может начинаться с сохранённого POSIX/SEH register context. На Linux symbols разрешает только debug information через bundled libbacktrace, поэтому stripped module остаётся неразрешённым, хотя его dynamic symbol table сохраняется; macOS использует `dladdr`, Windows — DbgHelp с каталогами executable/module в search path и без догадок по export table. Неопознанный frame сохраняет `module+offset` для offline lookup: offset относительно образа в Windows и ELF virtual address в Linux. Обычный trace начинается с вызвавшего capture кода, crash trace — с faulting instruction. Birth stacks managed entries сохраняются как resume points и разворачиваются только при подготовке отчёта, пока opening frame активен.
+Native capture использует bundled LLVM libunwind на Linux, системный libunwind на macOS, Windows unwind tables на 64-bit и frame pointers на 32-bit; crash может начинаться с сохранённого POSIX/SEH register context. На Linux symbols разрешает только debug information через bundled libbacktrace, поэтому stripped module остаётся неразрешённым, хотя его dynamic symbol table сохраняется; macOS использует `dladdr`, Windows — DbgHelp с каталогами executable/module в search path и без догадок по export table. Неопознанный frame сохраняет `module+offset` для offline lookup: offset относительно образа в Windows и ELF virtual address в Linux. Обычный trace начинается с вызвавшего capture кода, crash trace — с faulting instruction. Birth stacks managed entries сохраняются как resume points и разворачиваются только при подготовке отчёта, пока opening frame активен.
 
 На macOS память resume point вмещает универсальный контекст системного libunwind
 из 167 64-битных слов в сборках для Intel и ARM64. При включённом сохранении
 контекстов Linux и Windows используют буфер из 72 слов. Нативный compile-time assertion
 сверяет размер и выравнивание контекста с заголовками unwinder фактической сборки.
 
-Нативный call stack захватывается платформой в момент вызова `GetStackTrace()`. `FO_TRACE_ZONE(Category)` — отдельная зона измерения Tracy с фильтрацией по категориям, а не ручная запись в call stack; см. [размещение зон](../how-to/quality/profiling.md#размещение-зон).
+Нативный call stack захватывается платформой в момент вызова `stack_trace::get()`. `FO_TRACE_ZONE(Category)` — отдельная зона измерения Tracy с фильтрацией по категориям, а не ручная запись в call stack; см. [размещение зон](../how-to/quality/profiling.md#размещение-зон).
 
 ### Мост AngelScript
 
 `AngelScriptContext.cpp` регистрирует provider скриптового стека, не создавая зависимости Essentials от заголовков AngelScript. Provider проходит активный context и цепочку parent contexts, разрешает declaration каждой функции и исходный `.fos` file/line через preprocessor translator и сохраняет native birth anchors, используемые для вставки вложенного script re-entry в нативный стек.
 
 Скриптовые кадры захватываются сразу, потому что AngelScript context может быть переиспользован или изменён после capture. Захваченные слои находятся в immutable shared storage, поэтому копирование Engine exception остаётся noexcept.
+
+### Мост Managed C#
+
+`ManagedScriptBackend.cpp` регистрирует собственный provider с именем `Managed`. Providers хранятся по имени, поэтому в сборке с двумя backend-ами действуют оба, а их слои вкладываются по глубине нативного стека, на которой начался каждый вход в скрипт. Нативной C++ библиотеке скриптов provider не нужен: её функции являются нативными кадрами.
 
 ### Порядок объединённых кадров
 
@@ -266,7 +287,7 @@ Native capture теперь использует bundled LLVM libunwind на Lin
 [Native] caller and process entry
 ```
 
-Простые traces без native birth anchors помещают скриптовые кадры перед нативным tail. `FormatStackTrace` маркирует каждый frame как `[Script]` или `[Native]`; безопасный crash output использует hexadecimal addresses, если полное разрешение недоступно.
+Простые traces без native birth anchors помещают скриптовые кадры перед нативным tail. `stack_trace::format` маркирует каждый frame как `[Script]` или `[Native]`; безопасный crash output использует hexadecimal addresses, если полное разрешение недоступно.
 
 ### Traces без символов
 
@@ -289,38 +310,39 @@ Modules:
 
 | Функция | Назначение |
 |---|---|
-| `GetStackTrace()` | Захватить нативные адреса и доступные сейчас скриптовые слои. |
-| `GetStackTraceEntry(deep)` | Разрешить один объединённый frame по zero-based depth. |
-| `ResolveStackTrace(st)` | Разрешить и объединить все захваченные кадры. |
-| `FormatStackTrace(st)` | Создать читаемый смешанный trace. |
-| `SafeWriteStackTrace(st)` | Записать через low-allocation crash/log path с fallback на адреса. |
+| `stack_trace::get()` | Захватить нативные адреса и доступные сейчас скриптовые слои. |
+| `stack_trace::get_from_context(os_context, os_thread)` | Захватить стек crash из сохранённого register context. |
+| `stack_trace::get_entry(deep)` | Разрешить один объединённый frame по zero-based depth. |
+| `stack_trace::resolve(st)` | Разрешить и объединить все захваченные кадры. |
+| `stack_trace::format(st)` | Создать читаемый смешанный trace. |
+| `logging::safe_write_stack_trace(st)` | Записать через low-allocation crash/log path с fallback на адреса. |
 | `stack_trace::clear_resolved_cache()` | Очистить process-wide разрешённые нативные entries. |
 | `stack_trace::get_resolved_cache_size()` | Получить текущий размер cache для тестов и диагностики. |
 | `stack_trace::has_own_symbols()` | Сообщить, разрешает ли запущенный binary собственный код; без символов message box ошибки не показывает trace. |
-| `SetScriptStackTraceProvider(provider)` | Установить или удалить provider скриптового слоя. |
-| `HasScriptStackTraceProvider()` | Проверить регистрацию provider в тестах. |
+| `stack_trace::set_script_provider(name, provider)` | Установить, заменить или, при пустом provider, удалить provider скриптового слоя с этим именем. |
+| `stack_trace::has_script_provider(name)` | Проверить регистрацию provider в тестах. |
 
 `BaseEngineException` захватывает origin trace при создании. Поэтому последующий catch/report сохраняет throw site, а не заменяет его только стеком reporter.
 
 ### Reporting исключений и отложенное форматирование
 
-`MakeErrorStackTrace()` создаёт `CatchedStackTraceData`: необязательный origin из `BaseEngineException` и новый trace catch site. Форматирование использует origin при его наличии и отмечает catch location; у исключений не из Engine есть только trace catch site.
+Обе функции отчёта из namespace `exceptions` создают `stack_trace::catched_data`: необязательный origin из `BaseEngineException` и новый trace catch site. Форматирование использует origin при его наличии и отмечает catch location; у исключений не из Engine есть только trace catch site.
 
-Exception callback получает message, уже захваченный `CatchedStackTraceData` и fatal flag. Интеграции, пересылающие диагностику, должны разрешать или копировать данные, пока известно их происхождение, и сохранять identity script/native кадров.
+Callback, заданный через `exceptions::set_callback`, получает message, уже захваченный `stack_trace::catched_data` и fatal flag. Без callback отчёт уходит в базовый лог. Интеграции, пересылающие диагностику, должны разрешать или копировать данные, пока известно их происхождение, и сохранять identity script/native кадров.
 
 ### Примитивы logging и crash path
 
-Обычные exception callbacks используют structured logging path. Следующие подряд одинаковые сообщения исключений сворачиваются в отложенный count. Fatal и low-memory paths используют synchronous base logging и `SafeWriteStackTrace`; если formatting или symbol resolution завершается ошибкой, raw addresses сохраняются вместо удаления report.
+Обычные exception callbacks используют structured logging path. Следующие подряд одинаковые сообщения исключений сворачиваются в отложенный count. Fatal и low-memory paths используют synchronous base logging и `logging::safe_write_stack_trace`; если formatting или symbol resolution завершается ошибкой, raw addresses сохраняются вместо удаления report.
 
 `Common.AsyncLogWrite` управляет обычной асинхронной доставкой log. Fatal crash output приостанавливает её и выполняет синхронный flush, чтобы headless process не зависел от `stderr` или незавершённого writer thread.
 
-Явные низкоуровневые fatal exits используют `ReportFatalAndExit` или `ReportStrongAssertAndExit` из `FatalError.cpp`. Этот ранний слой следует за `StackTrace` и `BaseLogging`, пишет один синхронный native report и передаёт `ExitApp(false)` только механическое завершение процесса, не создавая обратной зависимости от `ExceptionHandling`. Сам `ExitApp(false)` остаётся status-only: контролируемый отказ compiler/input может вернуть ненулевой status без ложной маркировки crash, а настоящий fatal caller обязан сначала записать report.
+Явные низкоуровневые fatal exits используют `fatal::report_and_exit` или `fatal::report_strong_assert_and_exit` из `FatalError.cpp`; последнюю вызывает `FO_BASIC_STRONG_ASSERT`. Этот ранний слой следует за `StackTrace` и `BaseLogging`, пишет один синхронный native report и передаёт `exit_app(false)` только механическое завершение процесса, не создавая обратной зависимости от `ExceptionHandling`. Сам `exit_app(false)` остаётся status-only: контролируемый отказ compiler/input может вернуть ненулевой status без ложной маркировки crash, а настоящий fatal caller обязан сначала записать report.
 
 ### Гарантия crash-to-log и self-test
 
-Вне нативного отладчика собственные handlers Engine обрабатывают поддерживаемые Windows SEH failures, POSIX fatal signals и termination. POSIX signal захватывается из `ucontext_t`, отчёт пишется синхронно, затем возвращается default action и signal вызывается снова. Windows SEH захватывает exception `CONTEXT`; отдельный reporter thread пишет отчёт даже при исчерпанном стеке faulting thread. Повторный crash не запускает рекурсивный отчёт. Долгоживущие Engine worker threads устанавливают POSIX alternate signal stack; threads сторонних библиотек требуют того же для глубокой рекурсии Engine. Контролируемые режимы `FO_SELFTEST_CRASH` включают `main_bad_call` и `thread_bad_call` для вызова null function pointer.
+Вне нативного отладчика собственные handlers Engine обрабатывают поддерживаемые Windows SEH failures, POSIX fatal signals и termination. POSIX signal захватывается из `ucontext_t`, отчёт пишется синхронно, затем возвращается default action и signal вызывается снова. Windows SEH захватывает exception `CONTEXT`; отдельный reporter thread пишет отчёт даже при исчерпанном стеке faulting thread. Повторный crash не запускает рекурсивный отчёт. Долгоживущие Engine worker threads устанавливают POSIX alternate signal stack через `exceptions::install_crash_handler_stack()`; threads сторонних библиотек требуют того же вызова перед глубокой рекурсией Engine. С AddressSanitizer эти handlers остаются, а в сборках MemorySanitizer и ThreadSanitizer о crash сообщает sanitizer runtime.
 
-`FO_SELFTEST_CRASH` является destructive diagnostic hook, задаваемым только через environment и запускаемым при инициализации приложения после готовности logging и exception callbacks. Поддержаны базовые режимы `main_null_read`, `main_null_write`, `main_wild_write`, `main_stack_overflow`, `main_fpe`, `main_abort`, `main_noexcept_throw`, `main_throw`, `main_strong_assert`, `main_basic_strong_assert`, `main_fatal_exit` и `main_failure_exit`; замените `main_` на `thread_` для соответствующего worker-style thread route.
+`FO_SELFTEST_CRASH` является destructive diagnostic hook, задаваемым только через environment и запускаемым при инициализации приложения после готовности logging и exception callbacks. Поддержаны базовые режимы `main_null_read`, `main_null_write`, `main_wild_write`, `main_bad_call` (вызов через null function pointer), `main_stack_overflow`, `main_fpe`, `main_abort`, `main_noexcept_throw`, `main_throw`, `main_strong_assert`, `main_basic_strong_assert`, `main_fatal_exit` и `main_failure_exit`; замените `main_` на `thread_` для соответствующего worker-style thread route.
 
 Запускайте его только для изолированного одноразового процесса и workspace. Он намеренно приводит процесс к crash или termination. Неизвестный режим записывает warning и продолжает работу. Сам репозиторий Engine не предоставляет subprocess acceptance runner; проверенное evidence Last Frontier исполняет Linux headless route, но этот проектный тест не является нормативным доказательством Engine.
 
@@ -417,8 +439,8 @@ Client, server и mapper используют общий UDP discovery port `430
 
 Разделяйте ошибки Managed C# на четыре слоя. Сохраняйте первый сбой слоя-владельца вместо отладки последнего wrapper exception:
 
-1. **Generation** — проверьте generated `.gen.cs`, `.gen.csproj` и `.gen.sln` рядом с настроенными скриптами. Отсутствующий или устаревший native export является проблемой code generation, а не Mono.
-2. **Compilation и analysis** — запустите `CompileManagedScripts` и прочитайте первую diagnostic Roslyn/MSBuild. Проверьте `ManagedScriptTargetFramework`, `ManagedScriptSourceDirs`, extra sources/references, analyzers, настроенные assemblies и выбранный .NET SDK. Synchronization diagnostics используют IDs `FOSYNC`, описанные в [Скриптах Managed C#](../how-to/scripting/managed-csharp.md).
+1. **Generation** — проверьте generated `.gen.cs`, `.gen.csproj` и `.gen.sln` в `ManagedScript.GeneratedDir`, а при пустой настройке — в `GeneratedSource/Managed` каталога сборки. Отсутствующий или устаревший native export является проблемой code generation, а не Mono.
+2. **Compilation и analysis** — запустите `CompileManagedScripts` и прочитайте первую diagnostic Roslyn/MSBuild. Проверьте `ManagedScript.TargetFramework`, `ManagedScript.Dirs`, extra sources/references, analyzers, настроенные assemblies и выбранный .NET SDK. Synchronization diagnostics используют IDs `FOSYNC`, описанные в [Скриптах Managed C#](../how-to/scripting/managed-csharp.md).
 3. **Bake и delivery** — проверьте ожидаемую target assembly и payload ManagedRuntime в каждом resource pack и выбор target-specific runtime упаковщиком. Отсутствующие assemblies допустимы в намеренно минимальных fixtures Engine; проект с включённым backend должен считать это дефектом packaging/configuration.
 4. **Runtime execution** — по логу managed backend различайте ошибки assembly/load-context, несовпадение bind/hash/count indexed ABI, регистрацию P/Invoke, signature/invocation callback, нарушение scheduler context, synchronization cover и дефекты GC-root/lifetime. Generated hot paths сообщают об ошибке через `CallMethodIndexed`, complex fallback calls сохраняют `CallMethodBoxed`. Оба пути сохраняют исходное native exception в активном managed entry и не позволяют C++ unwind пройти через Mono. До attach сверяйте content hash и роль процесса.
 
@@ -443,6 +465,7 @@ wrappers, lookups, GC handles и allocations. Failed checks являются д�
 - нативного attach, когда отладчик не может владеть запуском процесса, с документированным ограничением cached detection;
 - attach AngelScript к уже запущенному development process;
 - inspection compile/analyzer Managed C# через generated solution и необязательный project-qualified live managed attach;
+- нативного запуска с symbols библиотеки роли, если проект использует нативные скрипты C++;
 - compound native launch и `fos` attach, когда нужны оба представления;
 - Web/Android launch только для platform-specific симптомов;
 - изолированного запуска unit tests и destructive crash-diagnostic subprocesses.
@@ -541,6 +564,7 @@ Package layout и rollout updater принадлежат [Packaging and Release]
 - `is_run_in_debugger`, `break_into_debugger`, capture/resolution/cache стека, exception callbacks, crash handlers, logging flush, alternate signal stacks или режимов `FO_SELFTEST_CRASH`;
 - Engine или third-party Natvis/NatJMC и их подключения CMake;
 - `AngelScript.DebuggerEnabled`, `AngelScript.DebuggerBindHost`, line cues/optimization AngelScript, настройки context, портов/protocol/commands/events endpoint, breakpoint keys, stack/locals или security boundary;
+- layout вывода native script baker, `NativeScript.BuildConfig`, маршрут загрузки библиотеки или текст ошибки, проходящий границу C;
 - diagnostics managed baker, layout generated project, analyzer ids, logging assembly/load-context, scheduler checks callbacks, identity runtime payload или заявления поддержки managed debugger;
 - схемы adapter, discovery/transport, DAP capability mapping, поставки dependency/toolchain, тестов или публикации;
 - файлов launch/evidence проекта, указанных в `ExternalProjectEvidence.json`.
@@ -556,9 +580,9 @@ Package layout и rollout updater принадлежат [Packaging and Release]
 5. Докажите один native launch под отладчиком и один out-of-debugger crash-log route на каждой изменённой платформе.
 6. Для AngelScript докажите один live attach: endpoint log, осознанный выбор процесса, breakpoint, pause/step, script stack и read-only locals.
 7. Для Managed C# сохраните evidence generated project и `CompileManagedScripts`, проверьте identity упакованных assembly/runtime, запустите узкие managed tests и обозначьте любой live IDE attach как project-qualified evidence.
-7. Подтвердите, что advanced adapter controls описаны согласно live Engine transport, а не mock runtime.
-8. Подтвердите loopback bind отладчика, отсутствие credentials и соблюдение project privacy policy для dump/log evidence.
-9. Повторно проверьте точное закреплённое project evidence и не переносите project-specific names в процедуру Engine.
+8. Подтвердите, что advanced adapter controls описаны согласно live Engine transport, а не mock runtime.
+9. Подтвердите loopback bind отладчика, отсутствие credentials и соблюдение project privacy policy для dump/log evidence.
+10. Повторно проверьте точное закреплённое project evidence и не переносите project-specific names в процедуру Engine.
 
 ## См. также
 
@@ -566,6 +590,7 @@ Package layout и rollout updater принадлежат [Packaging and Release]
 - [Profiling](../how-to/quality/profiling.md) для Tracy capture после понимания correctness boundary.
 - [Scripting Runtime](../explanation/scripting-runtime/) для ownership и execution backend.
 - [Скрипты Managed C#](../how-to/scripting/managed-csharp.md) для полного контракта C# backend.
+- [Нативные скрипты C++](../how-to/scripting/native-cpp.md) для backend нативных скриптов.
 - [Exception Safety](../contributing/coding-contracts/exception-safety.md) для invariant и termination policy.
 - [Разделение client runtime и updater](../explanation/runtime/client-updater.md) для диагностики host/runtime.
 - [Сборка, упаковка и отладка Web](../how-to/platforms/web-debugging.md) и [сборка, упаковка и отладка Android](../how-to/platforms/android-debugging.md) для платформенных маршрутов.

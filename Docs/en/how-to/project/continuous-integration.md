@@ -144,7 +144,7 @@ Treat `FO_CI_TOKEN` as a secret (see below). Never place keystores, credentials,
 CI steps run under different shells on different runners. Keep the logic out of the shell.
 
 - Prefer one Python command per step. A step that is a single `python <script> <arguments>` call behaves the same on Windows, Linux and a developer machine, and its exit code is the step result.
-- Resolve the interpreter once, in a setup step, and reuse the result. The Engine wrappers show the order: `py -3` or `python` on Windows, `python3` then `python` elsewhere. A bare `python` can resolve to Python 2 on a host, and BuildTools requires Python 3.
+- Resolve the interpreter once, in a setup step, and reuse the result. The Engine wrappers show the order: `py -3` then `python` on Windows; `python3`, the newest `python3.N`, then `python` elsewhere. They skip a candidate older than 3.12. A bare `python` can resolve to Python 2 on a host, and BuildTools requires Python 3.12 or newer.
 - Avoid shell features that differ between runners: `&&` chains in `cmd`, here-documents in PowerShell, `export`, glob expansion and path separators. Select the shell explicitly (`shell: bash` on every job that uses bash syntax, as the Engine workflow does through `defaults.run.shell`).
 - Pass paths and values as arguments, not through inline interpolation of untrusted text.
 - Let a script own multi-step logic and write one machine-readable result. A script is testable locally; a 40-line YAML `run:` block is not.
@@ -174,7 +174,7 @@ classify changes
 | Content checks | `python Engine/BuildTools/check_text_packs.py <roots> --config <fomain>` ([text packs](content-and-diagnostics-tools.md#lint-text-packs-before-baking)) and `python Engine/BuildTools/migration_guard.py --config <file> --check` ([migration guard](migration-guard.md)) | Before the bake; never run `--update-manifest` in CI |
 | Documentation links | `python Engine/BuildTools/markdown_links.py --root . --exclude Engine` or the project wrapper ([documentation checks](documentation-checks.md)) | Runs on documentation-only changes too |
 | Project validation | Project-owned checks and generator `--check` modes | Fails fast on generated-file drift and authored-data errors |
-| Compile scripts | `cmake --build <build-dir> --config <config> --target CompileManagedScripts` (or `CompileAngelScript`) | Build every scripting backend the project enables, on every role it ships |
+| Compile scripts | `cmake --build <build-dir> --config <config> --target CompileManagedScripts` (or `CompileAngelScript`) | Build every scripting backend the project enables, on every role it ships. [Native C++](../scripting/native-cpp.md) modules have no compile target: the bake builds them, and `buildtools.py native-scripts-build` builds the libraries of other package targets |
 | Bake | `... --target BakeResources`; `... --target ForceBakeResources` for release or when the input graph changed | Server and client metadata must come from one bake |
 | Unit tests | `... --target RunUnitTests` | Exists when the project enables unit tests |
 | Gameplay / integration | `python Engine/BuildTools/gameplay_test_runner.py --manifest <manifest> --report <report>` | Readiness, required and forbidden markers, one deadline, cleanup |

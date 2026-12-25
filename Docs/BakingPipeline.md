@@ -125,3 +125,7 @@ Continue with the [canonical English explanation](en/explanation/content-pipelin
 ## Validation checklist
 
 Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#validation-checklist).
+
+## Configuration profiles
+
+Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#configuration-profiles).

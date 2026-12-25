@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/runtime/log-files.html
 ---
 
 # Лог-файлы среды выполнения и инструментов
-<!-- docs-translation: {"document_id":"runtime-log-files","locale":"ru","source_path":"Docs/en/reference/runtime/log-files.md","source_sha256":"aa6de6bc5f676920119210c55e2335905645f8db90db99246242688542663d9c"} -->
+<!-- docs-translation: {"document_id":"runtime-log-files","locale":"ru","source_path":"Docs/en/reference/runtime/log-files.md","source_sha256":"53461cdf1c93976bb2de5532b80a1189ffe344dcb55c1360ce093ffeab13c3a8"} -->
 Этот справочник перечисляет лог-файлы, которые пишут приложения и инструменты
 движка: их имена, расположение, способ открытия, какие из них ротируются и какие
 настройки на них влияют. Он также прямо называет то, чего движок не делает
@@ -60,7 +60,7 @@ permalink: /Docs/ru/reference/runtime/log-files.html
 |---|---|---|---|
 | Клиент (`<DevName>_Client`, `<DevName>_ClientHeadless`) | `<exe>.log` | Хост переименовывает старый файл, очищает новый, затем runtime-модуль дописывает в него | Один предыдущий запуск в `<exe>.prev.log` |
 | Сервер с GUI, без графического интерфейса, демон и служба Windows | `<exe>.log` | Очищается при каждом запуске | Нет |
-| Редактор карт Mapper, просмотрщик анимаций, просмотрщик частиц | `<exe>.log` | Очищается при каждом запуске | Нет |
+| Редактор карт Mapper, просмотрщики анимаций, геометрии и частиц | `<exe>.log` | Очищается при каждом запуске | Нет |
 | Сборщик ресурсов, компилятор AngelScript, сборщик Managed-скриптов | `<exe>.log` | Очищается при каждом запуске, строки без меток времени | Нет |
 | Предварительная сборка ресурсов внутри процесса сервера или клиента | `<DevName>_BakerLib.log` | Очищается при каждой сборке ресурсов, создаётся относительно рабочего каталога | Нет |
 | Исполняемый файл модульных тестов | `<DevName>_UnitTests.log` | Очищается при каждом запуске | Нет |
@@ -68,12 +68,17 @@ permalink: /Docs/ru/reference/runtime/log-files.html
 Связанные файлы, которые не являются логами движка:
 
 - `<exe>_Health.txt` — необязательный файл здоровья сервера, который включает
-  `Server.WriteHealthFile`. Он содержит слово состояния, а не текст лога. См.
+  `Server.WriteHealthFile`. Во время запуска он содержит `Starting...`, затем —
+  периодически перезаписываемый отчёт о состоянии, а не текст лога. См.
   [Эксплуатация релиза](../../how-to/release/operations.md).
 - `<DevName>_Log_<YYYY.MM.DD>_<HH-MM-SS>.log` пишет кнопка **Save log** в GUI
   сервера. Файл содержит строки, которые в данный момент хранятся в экранном
   буфере, ограниченном `Server.MaxServerLogLines`, и движок никогда его не
   перезаписывает и не удаляет.
+- Файл, заданный в `Agent.AuditFile`, — журнал аудита agent host. Он только
+  дописывается, никогда не очищается и не ротируется и лежит в корне для записи.
+  Те же записи попадают в лог строками `Agent audit:`. См.
+  [Встраивание agent host](../../how-to/project/agent-host.md).
 - `<exe>.session` — маркер клиентской сессии, описанный ниже.
 - `<build-dir>/Testing/<target>-<config>.log` — захваченный консольный вывод
   цели `RunUnitTests`. Это файл дерева сборки, а не лог приложения.
@@ -186,6 +191,7 @@ permalink: /Docs/ru/reference/runtime/log-files.html
 | `Common.NonInteractive` | Диалоги ошибок записывают ошибку в лог и запрашивают завершение с ошибкой вместо ожидания ввода. |
 | `Common.SecretSettingTokens` | Подстроки имён, значения которых в командной строке маскируются. |
 | `Network.MoveSyncTrace` | Добавляет по одной строке `MOVESYNC` на каждое событие синхронизации движения на сервере и клиенте; слишком многословно для production. |
+| `AngelScript.OverrunReportTime`, `ManagedScript.OverrunReportTime`, `NativeScript.OverrunReportTime` | Записывают в лог выполнение скрипта или ожидание блокировки сущности этим бэкендом дольше указанного числа миллисекунд; `0` отключает отчёт. |
 | `ManagedScript.InteropProbeOnStart` | Добавляет по одной строке `INTEROP-TRANSPORT` на каждый проверенный транспорт при запуске скриптов. |
 | `Server.MaxServerLogLines`, `Server.CollapseLogOnStart` | Влияют только на представление лога в GUI сервера и его кнопку **Save log**. |
 

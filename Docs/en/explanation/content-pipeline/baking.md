@@ -90,6 +90,8 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tools/AngelScriptBaker.cpp`
 - `Source/Tools/ManagedScriptBaker.h`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Tools/NativeScriptBaker.h`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_BakerSetup.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_ConfigBaker.cpp`
@@ -111,6 +113,7 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tests/Test_OzzAnimation.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 
 ## What baking does
 
@@ -213,7 +216,7 @@ Every baker output is registered as `Required` or `Resource`:
 
 With filtering enabled, `ResourceUsage::CreateManifest()` first checks `Required` outputs, failing with `Required baked output is missing` when absent. Roots select every available provider of their path, preserving pack identity. Selected outputs contribute their owner's `CollectResourceDependencies()` transitively to a fixed point.
 
-That dependency edge is the runtime closure: what the output loads at runtime beyond itself. The default implementation returns no dependencies, so a custom baker that owns runtime companions must override it; the built-in closure covers font pages, effect current-pass companions, model meshes, attachments, textures, effects and cuts, and particle external dependencies. FOFRM composition inputs are bake-time dependencies only: after flattening, the composed `.fofrm` output is the export edge, and a source image a flattened sprite consumed does not become an export edge merely by having been read.
+That dependency edge is the runtime closure: what the output loads at runtime beyond itself. The default implementation returns no dependencies, so a custom baker that owns runtime companions must override it; the built-in closure covers effect current-pass companions, the render effect named by a FOFRM, model meshes, attachments, textures and effects, and the textures, effects and external files of particles. FOFRM composition inputs are bake-time dependencies only: after flattening, the composed `.fofrm` output is the export edge, and a source image a flattened sprite consumed does not become an export edge merely by having been read.
 
 In this opt-in mode, a complete local cache therefore does not imply export. An output that stays baked and up to date is dropped from the manifest as soon as nothing requires it: removing the last reference removes the file from packaging on the next bake even though the cached asset remains in the local tree, and flattening an FOFRM never ships its input PNG merely because the image cache consumed it. The reverse also holds — a standalone consumed source is exported when an independent `Resource` reference or a model-texture dependency names its path, while unreferenced source copies in the cache are absent from package lists.
 
@@ -256,7 +259,7 @@ Current target responsibilities:
 - `ForceBakeResources` is created through `AddBakingTarget(ForceBakeResources FORCE)` and runs it with `-Baking.ForceBaking True`.
 - Both standard targets apply the embedding project's main config through `-ApplyConfig <FO_MAIN_CONFIG>` and use the default subconfig `NONE`.
 - Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `ForceCodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
-- `CompileAngelScript` and `CompileManagedScripts` depend on `ForceCodeGeneration`, so metadata and generated code cannot lag behind either script backend or a bake invocation.
+- `CompileAngelScript` and `CompileManagedScripts` depend on `ForceCodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
 
 After `SetupScriptsAndBaking()` has run, an embedding project can add a target for a project-owned subconfig without copying the baker command:
 
@@ -574,6 +577,7 @@ For the exact project-configuration grammar and precedence rules, see [Configure
 | `Text` | `TextBaker` | 4 | always |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
 | `Managed` | `ManagedScriptBaker` | 3 | `FO_MANAGED_SCRIPTING` |
+| `NativeScript` | `NativeScriptBaker` | 3 | `FO_NATIVE_SCRIPTING` |
 | `AngelScript` | `AngelScriptBaker` | 4 | `FO_ANGELSCRIPT_SCRIPTING` |
 | `Particle` | `ParticleBaker` | 5 | always; selected backend still depends on build options |
 | `ProtoText` | `ProtoTextBaker` | 6 | always |
@@ -863,7 +867,7 @@ Ogg/Theora decoder. Use [Video](../../how-to/content/video.md) and the generated
 fullscreen/embedded behavior, separate audio, diagnostics, and the mandatory
 visible-client gate.
 
-`EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` / `-hlsl`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
+`EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` and to intermediate HLSL that becomes `-dxbc`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
 
 Direct3D consumes baked `-dxbc`, produced from SPIRV-Cross HLSL by vendored
 vkd3d-shader, not runtime HLSL compilation. Optional
@@ -991,7 +995,7 @@ optional Earcut Delaunay refinement pass is deliberately not used: it changes
 neither triangle count nor covered area and does not promise bit-identical
 output across compilers.
 
-Baked spritev3 records store each direction's count/total and each logical frame's
+Baked sprite records store each direction's count/total and each logical frame's
 duration, int32 placement and int16 movement. Shared records reference pixels and
 geometry only; concrete records carry RGBA and mesh kind. `SpriteResource` owns this contract, mesh data
 type, and strict whole-resource decoder used by the client, particle editor,
@@ -1029,9 +1033,9 @@ Both blobs start with `BAKED_MAP_FILE_MAGIC` and
 `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` validates this header before
 `MapManager::LoadStaticMaps` or `MapView::StartStaticDataLoading` reads the payload.
-The hash table uses the paired `DataWriter::WriteString` and
-`DataReader::ReadString` contract, and every remaining count or byte size is
-preflighted with `DataReader::VerifyPayloadCount` before it drives an
+The hash table uses the paired `data_writer::write_string` and
+`data_reader::read_string` contract, and every remaining count or byte size is
+preflighted with `data_reader::verify_payload_count` before it drives an
 allocation or loop. Missing, stale, truncated, or damaged data therefore raises
 `DataReadingException` instead of being interpreted as element counts. When
 the layout changes, bump `BAKED_MAP_FILE_VERSION` and run
@@ -1093,8 +1097,8 @@ project's ordinary resource-pack/raw-copy policy.
 Authored `.efk` files are hard errors rather than copy-through inputs. Project
 resource sources retain reproducible `.efkproj` XML, while runtime code accepts
 only the generated `.efk`. Baking proves the compiler/Core parser boundary
-only: it does not load FOnline atlas textures or enforce the client/Mapper CPU
-Sprite/Ring renderer capability policy. A compiler implementation change
+only: it does not load FOnline atlas textures or enforce the capability policy
+of the client/Mapper CPU renderers for Sprite, Ring, Ribbon, Track and Model nodes. A compiler implementation change
 requires a forced bake so all generated `.efk` files are refreshed.
 `ModelMeshBaker` builds the passive `ModelMeshData` tree and its common codec
 writes a versioned mesh-only payload. Every baked model mesh
@@ -1144,7 +1148,7 @@ a valid envelope beyond `Render.ModelSpriteMaxTextureWidth` / `Height`;
 `RefreshFrameLayout` clamps that scratch texture and draws cropped instead of
 terminating.
 
-Schema 1 keeps the existing `DataWriter` native-endian mesh payload; all current
+Schema 1 keeps the existing `data_writer` native-endian mesh payload; all current
 engine targets are little-endian. Unlike the explicitly little-endian Ozz
 envelopes below, a future big-endian mesh consumer requires a converted wire
 format and a new schema rather than interpreting schema 1 in place.
@@ -1261,8 +1265,10 @@ reusable engine documentation deliberately does not enumerate project assets.
 
 Incremental `.fo3d` invalidation includes the maximum write time of the resolved
 description/include graph and every replacement-expanded `Model`, external
-`Anim`, direct `Attach`, and `Cut` source dependency. A missing referenced source
-is a hard error. This is required because an animation-only FBX change does not
+`Anim`, `Attach`, and `CutVolume` source dependency. A missing `Model`, external
+`Anim`, or directly attached mesh source is a hard error at this stage; a child
+`.fo3d` and a cut-volume file are validated when the description is baked. The
+timestamps are required because an animation-only FBX change does not
 change the mesh-only `LFMODMSH` output by itself but must still rebuild the
 canonical Ozz rig and `ModelAnimationInfo` data.
 
@@ -1323,18 +1329,18 @@ Absent base tracks are explicitly filled from canonical rest; absent
 animation-only tracks are identity, while a separate presence byte remains
 zero.
 
-The baked `.fo3d` contract is now explicitly versioned. Every description starts
-with `LFMODINF`, schema `3`, and zero flags, followed by the existing positional
-description and one required length-prefixed `LFOZZRIG` schema-1 payload. Schema 2
-appended the union AABB to every geometry link and schema 3 appended the counted,
+The baked `.fo3d` contract is explicitly versioned. Every description starts
+with `LFMODINF`, schema `6`, and zero flags, followed by the positional
+description and one required length-prefixed `LFOZZRIG` schema-2 payload. Every
+geometry link carries the union AABB and the counted,
 `(StateAnim, ActionAnim)`-keyed per-animation boxes described above, so the client
-uses the active clip's envelope instead of the union for every pose. Each step is an
-incompatible binary layout: any further `LFMODINF` field bumps
-`MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and the schema-3 transition
-uses compatibility marker `0.0.46` so a new runtime and a full resource bake travel
-together. The rig
+uses the active clip's envelope instead of the union for every pose. The
+description also stores IK chains, seats and their IK targets, steer bones, cut
+primitives, and sever bones. Any change of the `LFMODINF` layout is incompatible: it
+bumps `MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and a new runtime and
+a full resource bake travel together. The rig
 payload stores the canonical rig/cache signatures, canonical skeleton, base
-remap, each unique resolved animation/remap pair, and a sorted
+remap, each unique resolved animation/remap pair with its authored clip events, and a sorted
 `(StateAnim, ActionAnim) -> (clip index, reversed)` table. Clip identities are
 the actual baker-resolved source/name, so `Base`, case-insensitive authored
 names, relative paths, and multiple animation pairs sharing one clip do not need
@@ -1348,8 +1354,7 @@ lengths, ordering, duplicates, binding references, remap semantics, exact
 consumption, type tags, skeleton topology/rest transforms, track counts, and
 durations are validated before the immutable rig is published to
 `ModelInformation`. Old unversioned descriptions are rejected; there is no
-runtime fallback. The final mesh-only wire transition uses compatibility marker
-`0.0.30` and requires a full resource rebake.
+runtime fallback.
 
 The generated Ozz rig is the only production clip/pose payload. The client does
 not load a parallel TRS representation, and `ModelAnimationController` stores
@@ -1370,6 +1375,15 @@ memory results.
 Every packed managed assembly, including copied package/project-reference DLLs, is claimed as an output of the bake. An up-to-date target reclaims the assemblies it previously shipped from the pack output; the temporary MSBuild output directory inside that pack may be removed by the outdated sweep and is not a freshness source. Dependency closure reads assembly identity and references through `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 
 These are separate command targets from resource baking, but they share the same stage because generated/baked runtime inputs are part of the same build preparation workflow.
+
+Native C++ scripts have no such target. With `FO_NATIVE_SCRIPTING` enabled, `NativeScriptBaker` builds them inside the bake:
+
+1. It collects the `.cppm` and `.ixx` modules of its pack and sorts them by role. A pack without modules writes nothing.
+2. It generates the `NativeApi` module, an entry unit and the inputs key of every role, together with one CMake project, in `NativeScript.GeneratedDir`.
+3. It builds the libraries of the stale roles only. A role takes the library from `NativeScript.PrebuiltDir` instead when that library has the same inputs key.
+4. It writes each library under `NativeScripts/` in the bake output.
+
+The libraries are built only on Windows, Linux and macOS hosts. See [Native C++ Scripting](../../how-to/scripting/native-cpp.md) for modules, settings, toolchains and packaging.
 
 ## Tests to inspect
 
@@ -1396,6 +1410,7 @@ Baker behavior is covered by focused tests in `Source/Tests/`:
 - `Test_OzzAnimation.cpp`
 - `Test_AngelScriptBaker.cpp`
 - `Test_ManagedScriptBaker.cpp`
+- `Test_NativeScripting.cpp`
 
 Use the smallest test that matches the baker you changed. If CMake target names are generated by the embedding project, discover them from that project's presets/build files instead of hard-coding them here.
 
@@ -1414,6 +1429,7 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 - Effect parsing/baking/resources/runtime selection: update `BuildTools/EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), regenerate its model/reference, run `test_docs_effect_format.py`, include it in the aggregate contract diff, run focused effect-baker tests, and validate affected backends in a visible embedding-project scene.
 - AngelScript bake behavior: update `Source/Tools/AngelScriptBaker.*`, the AngelScript tests, and [Scripting](../scripting-runtime/).
 - Managed C# bake, generated-project, assembly, or runtime-payload behavior: update `Source/Tools/ManagedScriptBaker.*`, [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), the native/Python managed tests, and the affected package/platform route.
+- Native C++ module collection, generated API or project, library build, or library resources: update `Source/Tools/NativeScriptBaker.*`, [Native C++ Scripting](../../how-to/scripting/native-cpp.md), `Test_NativeScripting.cpp`, and the affected package/platform route.
 
 ## Validation checklist
 
@@ -1427,11 +1443,12 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 6. Inspect generated output only as output, not as hand-authored source.
 7. Update this document and [BuildTools Pipeline](../../reference/cmake-and-buildtools/pipeline.md) if stage responsibilities change.
 
+## Configuration profiles
 
 `Common.ResourcesPath` owns application placement (default `Resources`). A Server
 package separates its own packs at this root from client distribution in `Client`.
 The config bakers omit typed zeros after author completeness checks. Metadata
-Setting stores name/type only (file version 6). Compatibility `0.0.87` requires
-rebuilding native roles and one matching rebake before distributing these profiles.
+Setting stores name/type only. Rebuild the native roles and rebake once with the
+matching baker before distributing these profiles.
 
 The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.

@@ -330,7 +330,9 @@ namespace DocMigrations
 TEST_CASE("AngelScriptDocumentMigrationSignatures", "[angelscript][migration]")
 {
     const vector<tuple<string, string, string>> invalid {
+#if !FO_MANAGED_SCRIPTING
         {"missing function", "void Different() {}", "function does not exist"},
+#endif
         {"missing attribute", "bool Rewrite(hstring&inout value, const DatabaseDocument&inout document) { return false; }", "attributed global"},
         {"wrong return", "[[PropertyMigrator]] void Rewrite(hstring&inout value, const DatabaseDocument&inout document) {}", "must return bool"},
         {"async function", "[[PropertyMigrator]][[Async]] bool Rewrite(hstring&inout value, const DatabaseDocument&inout document) { return false; }", "must be synchronous"},

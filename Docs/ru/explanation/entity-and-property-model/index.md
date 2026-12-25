@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"01c8331a9a6c58be0b5554fd2283f10fdbbd5373bcd8f2a4d4c6afae53cb23bb"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"e45d75e4f83555a1873dcd300977e4e0947c576bf974ed6aa79f90545eb24c39"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -136,9 +136,9 @@ text/document load и payload после setter clamp-ятся до сравне
 или post-setter notification об изменении. Проверка finite выполняется до clamp:
 NaN и infinity являются ошибкой, а не значениями для замены endpoint-ом.
 
-Хранилище raw-данных свойств имеет естественное выравнивание: storage blob и буферы `PropertyRawData` начинаются с максимального выравнивания, регистрация layout структуры проверяет выравнивание смещений полей, а overlay/POD offsets следуют выравниванию данных каждого свойства. Поэтому readers свойств используют обычные типизированные загрузки без обходов unaligned access и runtime-проверок выравнивания; нарушение контракта обнаруживают sanitizer-сборки. Равенство raw payload проверяется побайтно (`MemCompare`): общая длина payload не повышает требования к его выравниванию.
+Хранилище raw-данных свойств имеет естественное выравнивание: storage blob и буферы `PropertyRawData` начинаются с максимального выравнивания, регистрация layout структуры проверяет выравнивание смещений полей, а overlay/POD offsets следуют выравниванию данных каждого свойства. Поэтому readers свойств используют обычные типизированные загрузки без обходов unaligned access и runtime-проверок выравнивания; нарушение контракта обнаруживают sanitizer-сборки. Равенство raw payload проверяется побайтно (`memory::compare`): общая длина payload не повышает требования к его выравниванию.
 
-Повторная запись того же значения скриптом ничего не делает. `Properties::SetValue` выполняет validation/clamping, сравнивает сохранённые bytes и при равенстве возвращается до setters, post-setters, persistence и client sync. Оба scripting backend и `SetAsInt`/`SetAsAny` идут этим путём; повторное присваивание не может вызвать callback или resend. `SetValueFromData` безусловно применяет полученное по сети значение. У virtual property нет сохранённого значения для сравнения. Native typed writes для string/`any_t` и vectors также не сравнивают равенство; raw payload сравнивается побайтно, а native floating-point typed write использует `is_float_equal`.
+Повторная запись того же значения скриптом ничего не делает. `Properties::SetValue` выполняет validation/clamping, сравнивает сохранённые bytes и при равенстве возвращается до setters, post-setters, persistence и client sync. Все scripting backends и `SetAsInt`/`SetAsAny` идут этим путём; повторное присваивание не может вызвать callback или resend. `SetValueFromData` безусловно применяет полученное по сети значение. У virtual property нет сохранённого значения для сравнения. Native typed writes для string/`any_t` и vectors также не сравнивают равенство; raw payload сравнивается побайтно, а native floating-point typed write использует `is_float_equal`.
 
 Post-setters выполняются от последней регистрации к первой.
 
@@ -335,11 +335,12 @@ Persistence backends хранят records `AnyData::Document`. Подробно�
 5. Для persistent-свойства проверьте database save/load paths и обновите [сохранение данных](../persistence/), если поведение изменилось.
 6. Для видимого скриптам свойства или метода проверьте сгенерированный script API и при необходимости обновите [Nullability.md](../../../Nullability.md).
 
+## Перенос значений и переопределения на карте
 
 Перенос значений использует `MigrationRule Property <Owner> Transform <Property> <Function>` для существующего Persistent-свойства. `PropertiesSerializer::MigrateDocument` подготавливает отделённые значения с неизменным исходным контекстом документа БД до загрузки свойств сущности; изменённые поля ставятся в очередь БД после завершения всех функций. Переименование имени использует `Property <Owner> Rename <Old> <New>` с существующим назначением. При наличии обоих ключей выигрывает текущее имя. См. [контракт Managed C#](../../how-to/scripting/managed-csharp.md#миграция-свойств-документа). Для удалённого свойства задайте `///@ MigrationRule Property Critter Remove MyPropOld` без замены. Финализация метаданных и bake отклоняют свойство, всё ещё объявленное под этим именем у того же владельца, включая поля RefType. Загрузка документа и текста свойств пропускает его старое значение; исторический ключ верхнего уровня может оставаться в БД. Правило сохраняется как постоянный запрет имени. Property и Proto имеют общую грамматику действий: Rename/Transform содержат пять частей, Remove — четыре; лишний аргумент Remove отклоняется.
 
 AngelScript связывает те же правила с `T&inout` и `const DatabaseDocument&inout`; см. [его контракт миграций](../../how-to/scripting/style-and-refactoring.md#миграции-документов).
 
-У динамических предметов карты нельзя переопределять сохраняемую конфигурацию Common или Client без существующего канала синхронизации. Проверка авторинга сравнивает эффективные значения с прототипом, включая ноль, false, пустые значения и неизменяемые игровые свойства без `Persistent`. См. [переопределения карты](../../how-to/content/map-format.md#переопределения-свойств). Раскладка свойств и версия сетевой совместимости не меняются.
+У динамических предметов карты нельзя переопределять сохраняемую конфигурацию Common или Client без существующего канала синхронизации. Проверка авторинга сравнивает эффективные значения с прототипом, включая ноль, false, пустые значения и неизменяемые игровые свойства без `Persistent`. См. [переопределения карты](../../how-to/content/map-format.md#переопределения-свойств).
 
 Изменение `NoBlock`, `ShootThru` и `LightThru` предмета пересчитывает весь зарегистрированный клиентский контур, включая нерисуемые mesh-клетки и развёрнутые прототипные линии.

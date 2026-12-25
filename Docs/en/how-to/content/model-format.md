@@ -411,9 +411,9 @@ In an attachment, `Parent` or `Parent_<mesh>` inherits the parent's current stat
 texture at the same slot. Use an explicit mesh suffix when the parent has several
 meshes. Root `Parent` fails.
 
-Rebuild matching binaries and force-rebake model descriptions and metadata for
-LFMODINF schema 5/runtime 0.0.76: overrides no longer store an animation flag.
-Earlier descriptions are rejected; other model/image schemas are unchanged.
+The client accepts only the current LFMODINF schema of baked model descriptions.
+After an Engine update that changes it, rebuild the matching binaries and rebake the
+model descriptions.
 
 ### Map character quality
 
@@ -469,7 +469,7 @@ to compensate for the movement of the emitter in world space.
 
 An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Modes 1 through 3 load it automatically, modes 0 and 4 never read it. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
-When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Compatibility 0.0.102 requires matching runtime tools and a fresh bake.
+When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Use a baker and a client of the same Engine revision.
 
 ### Effects
 
@@ -591,7 +591,7 @@ runtime contracts.
 - `DisableShadow` disables model shadow drawing. How far the drawn shadow's edge fades is the
   `Render.ModelShadowBlur` setting; see [Frontend and Rendering](../../explanation/rendering/#sprite-and-model-atlas-geometry).
 - `DisableAnimationInterpolation` selects nearest-key sampling when the baked runtime rig is loaded.
-- `DisableBackwardAnim` selects forward walk/run instead of `WalkBack` / `RunBack` and aligns look direction with movement.
+- `DisableBackwardAnim` always reports the `Moving` animation context, never `MovingBack`, and aligns look direction with movement.
 - `RotationBone <bone>` enables the movement overlay controller and directional torso/head rotation around a validated body bone.
 - `FastTransitionBone <bone>` resets transition state for a newly attached child using that link bone.
 

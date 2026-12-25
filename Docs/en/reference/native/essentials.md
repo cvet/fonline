@@ -31,7 +31,7 @@ The exact umbrella order is `BasicCore`, `GlobalData`, `StackTrace`,
 `StringObject`, `DequeObject`, `Containers`, `StringUtils`, `WinApi`, `Posix`,
 `Platform`, `ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`,
 `DataSerialization`, `HashedString`, `StrongType`, `TimeRelated`,
-`ExtendedTypes`, `Compressor`, `WorkThread`, `Logging`, `DiskFileSystem`,
+`ExtendedTypes`, `Compressor`, `Cryptography`, `WorkThread`, `Logging`, `DiskFileSystem`,
 `CommonHelpers`, and `NetSockets`.
 Do not reorder that list to repair a cycle. Move reverse dependency pressure
 upward through a parameter or split the responsibility into the higher owning
@@ -46,7 +46,7 @@ consumers link at the correct dependency point.
 When the same change affects script-visible metadata, keep ownership separate.
 The Engine owns the reusable metadata/codegen machinery; the embedding project
 supplies project configuration, extra metadata sources, common headers, and
-script/content inputs; generated files are build artifacts. Diff all eighteen
+script/content inputs; generated files are build artifacts. Diff all seventeen
 canonical generated models and require the reviewed exact domain-bound
 disposition for every gated compatibility break; an Essentials unit test does
 not bypass the contract-change gate.
@@ -222,7 +222,7 @@ CMake uses `TemporaryCompat(Id "YYYY-MM-DD")` from `BuildTools/cmake/helpers/Com
 
 ### Diagnostics and failure handling
 
-`BaseLogging.*` and `Logging.*` provide the logging foundation. `logging::write_message()` collapses immediate duplicates by `logging::type` and message text: repeated copies are skipped, then the next different log line first emits a summary such as `...and 25 more same messages`. `logging::to_file()` opens the file without an exclusive lock, and every `WriteSync` seeks to the end, so separately linked Engine modules in one process can append safely. `logging::write`/`logging::write_base` degrade to the base log and then `std::cout` before full global data exists.
+`BaseLogging.*` and `Logging.*` provide the logging foundation. `logging::write_message()` collapses immediate duplicates by `logging::type` and message text: repeated copies are skipped, then the next different log line first emits a summary such as `...and 25 more same messages`. `logging::to_file()` opens the file without an exclusive lock, and every write to it seeks to the end first, so separately linked Engine modules in one process can append safely. `logging::write`/`logging::write_base` degrade to the base log and then `std::cout` before full global data exists.
 
 `FatalError.*` is the early native-only fatal layer. It follows `StackTrace` and `BaseLogging`, suspends asynchronous writes, emits one synchronous message plus native trace, and delegates only mechanical termination to `exit_app(false)`. It owns `fatal::report_and_exit`, `fatal::report_strong_assert_and_exit`, and `FO_BASIC_STRONG_ASSERT` without constructing exception objects or depending on the later `ExceptionHandling` module. `exit_app(false)` itself remains status-only because controlled command failures and fatal invariant failures both use it.
 
@@ -360,7 +360,7 @@ The representation has several correctness consequences:
 Do not substitute `small_vector` across an exact-type boundary merely because the operations look vector-like:
 
 - script export/codegen signatures and `ScriptSystem` registration use exact `vector<T>` / `readonly_vector<T>` spellings and type identities;
-- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer`, and `CScriptArray` have exact `vector` contracts at selected boundaries;
+- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer`, and the AngelScript `ScriptArray` have exact `vector` contracts at selected boundaries;
 - a span-taking internal helper may accept either representation without exposing the concrete container type, which is the preferred seam when both are valid;
 - `FO_ENTITY_PROPERTY` cannot take `small_vector<T, N>` directly because the comma also separates macro arguments.
 

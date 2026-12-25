@@ -221,18 +221,25 @@ def verify_web_package(package_root: Path) -> None:
     wasm = (package_dir / "FOCS_Client.wasm").read_bytes()
     if not wasm.startswith(b"\x00asm"):
         fail("packaged FOCS_Client.wasm has no WebAssembly magic")
-    resources_data = package_dir / "Resources.data"
-    minimum_resource_bytes = int(contract["minimum_resources_data_bytes"])
-    if resources_data.stat().st_size < minimum_resource_bytes:
-        fail("packaged Resources.data is below the explicit minimum size")
+    bundles = sorted(relative for relative in actual_files if re.fullmatch(r"Resources-\d+\.data", relative))
+    if set(bundles) != {f"Resources-{index}.data" for index in range(len(bundles))}:
+        fail(f"Web package resource bundles are not numbered from zero without gaps: {', '.join(bundles)}")
+    bundle_sizes = {relative: (package_dir / relative).stat().st_size for relative in bundles}
+    empty_bundles = [relative for relative, size in bundle_sizes.items() if size == 0]
+    if empty_bundles:
+        fail(f"Web package contains empty resource bundles: {', '.join(empty_bundles)}")
+    resource_bytes = sum(bundle_sizes.values())
+    if resource_bytes < int(contract["minimum_resources_data_bytes"]):
+        fail("packaged resource bundles are below the explicit minimum size")
 
     index = (package_dir / "index.html").read_text(encoding="utf-8")
     for marker in ("Resources.js", "FOCS_Client.js", "FOnline Content Showcase"):
         if marker not in index:
             fail(f"packaged index.html lost marker: {marker}")
     resources_js = (package_dir / "Resources.js").read_text(encoding="utf-8")
-    if "Resources.data" not in resources_js or "LZ4" not in resources_js:
-        fail("Resources.js does not describe the LZ4 preload payload")
+    unloaded = [relative for relative in bundles if relative not in resources_js]
+    if unloaded or "LZ4" not in resources_js:
+        fail(f"Resources.js does not load every bundle through LZ4: {', '.join(unloaded) or 'no LZ4 loader'}")
 
     archive = package_root / f"{contract['payload_directory']}.zip"
     if not archive.is_file() or archive.stat().st_size == 0:
@@ -248,7 +255,7 @@ def verify_web_package(package_root: Path) -> None:
 
     print(
         "Content Showcase Web package verified: "
-        f"{len(actual_files)} files, Resources.data={resources_data.stat().st_size} bytes"
+        f"{len(actual_files)} files, {len(bundles)} resource bundle(s), {resource_bytes} bytes"
     )
 
 

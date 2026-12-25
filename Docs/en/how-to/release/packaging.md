@@ -37,7 +37,7 @@ For each declared application variant, build the exact target, run
 `ForceBakeResources` for its release configuration, then invoke the generated
 `MakePackage` target and inspect the isolated artifact. The current
 output-producing packs are `Raw`, `Zip`, `SingleZip`, `Tar`, `TarGz`, `Root`,
-`Wix`, and `Apk`; valid packs still depend on target and platform. An
+`Wix`, `Apk`, and `AppImage`; valid packs still depend on target and platform. An
 implemented payload or pack is capability, not a support claim. The embedding project owns its package
 matrix, release policy, signing credentials, distribution, acceptance, rollout,
 and rollback. Engine package capability proves none of those project decisions.
@@ -61,7 +61,8 @@ Name the artifact produced by the chosen compatible output pack: `Raw` retains
 the staged directory; `Zip` emits a ZIP; `SingleZip` appends to one package-wide
 ZIP; `Tar` emits a tar archive; `TarGz` emits a gzip-compressed tar archive;
 `Root` merges the staged directory into the package output root; `Wix` emits an
-MSI; and `Apk` copies the selected signed or debug APK. These are tested
+MSI; `Apk` copies the selected signed or debug APK; and `AppImage` emits a
+portable Linux image. These are tested
 packager capabilities, not universal Engine guarantees or project release
 evidence.
 
@@ -281,7 +282,7 @@ When `FO_MANAGED_SCRIPTING` is enabled, the `Managed` baker puts target-specific
 
 ### Web client
 
-The Web client payload contains JavaScript, patched Wasm, an HTML shell, preloaded `Resources.data` / `Resources.js`, target-specific Managed assemblies/runtime resources when enabled, and optionally the local `WebServer` helper. The Engine-owned Content Showcase command `python validate.py --web-runtime` can provide opt-in evidence for native-host baking, exact raw/ZIP package inventory, localhost HTTP delivery, a native server connection, required lifecycle markers, a real WebGL 2 context, and compositor pixels for one deterministic fixture under pinned Chromium. It is not a required Engine workflow lane and does not prove an embedding game's public browser deployment.
+The Web client payload contains JavaScript, patched Wasm, an HTML shell, preloaded `Resources-<index>.data` bundles with their `Resources.js` loader, target-specific Managed assemblies/runtime resources when enabled, and optionally the local `WebServer` helper. The Engine-owned Content Showcase command `python validate.py --web-runtime` can provide opt-in evidence for native-host baking, exact raw/ZIP package inventory, localhost HTTP delivery, a native server connection, required lifecycle markers, a real WebGL 2 context, and compositor pixels for one deterministic fixture under pinned Chromium. It is not a required Engine workflow lane and does not prove an embedding game's public browser deployment.
 
 Follow [Web Build, Packaging, and Browser Debugging](../platforms/web-debugging.md) for local staging. A release lane must additionally verify HTTPS hosting, MIME types, cache policy, cross-origin isolation or other required headers, WebSocket reachability, browser compatibility, storage persistence, audio activation, loading failure UX, and at least one visible representative scene.
 
@@ -412,7 +413,7 @@ Promote a package row to project-qualified only when the named lane is versioned
 2. Confirm the target rows are package-capable and their support labels are current.
 3. Start from a clean workspace and record toolchain/SDK versions.
 4. Build every declared application variant with zero warnings.
-5. force-bake and validate the exact release configs and content.
+5. Force-bake and validate the exact release configs and content.
 6. Package each host-owned package ID separately and retain complete logs.
 7. Audit payload contents, license/provenance records, writable-path behavior, symbols, and secret absence.
 8. Sign where required, verify signatures, then hash final artifacts and write the manifest.
@@ -463,6 +464,18 @@ Promote a package row to project-qualified only when the named lane is versioned
 - `Examples/MinimalProject/`
 - `Examples/MinimalMultiplayer/`
 
+## Configuration profiles
+
+`Common.ResourcesPath` owns application placement (default `Resources`). A Server
+package separates its own packs at this root from client distribution in `Client`.
+The config bakers omit typed zeros after author completeness checks. Metadata
+Setting stores name/type only. Native roles and baked resources must come from
+one matching build and bake before these profiles are distributed.
+
+The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
+
+The packager moves the main-section `Common.ResourcesPath` line to the first line of each embedded profile so bootstrap finds it immediately. Its value and all other line ordering are preserved; full resource profiles and baked source files are unchanged.
+
 ## See also
 
 - [Generated Package Interface](../../reference/packages/index.md)
@@ -476,14 +489,3 @@ Promote a package row to project-qualified only when the named lane is versioned
 - [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md)
 - [Release Operations](operations.md)
 - [Engine Upgrade Guide](../migration/engine-upgrade.md)
-
-
-`Common.ResourcesPath` owns application placement (default `Resources`). A Server
-package separates its own packs at this root from client distribution in `Client`.
-The config bakers omit typed zeros after author completeness checks. Metadata
-Setting stores name/type only (file version 6). Compatibility `0.0.87` requires
-rebuilding native roles and one matching rebake before distributing these profiles.
-
-The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
-
-The packager moves the main-section `Common.ResourcesPath` line to the first line of each embedded profile so bootstrap finds it immediately. Its value and all other line ordering are preserved; full resource profiles and baked source files are unchanged.

@@ -5,7 +5,7 @@ locale: ru
 document_id: tools
 permalink: /Docs/ru/reference/tools/
 ---
-<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"26c837609d0cebf69aaeb530e04f80f3d1f9ee656d077c674bc778b93cff308e"} -->
+<!-- docs-translation: {"document_id":"tools","locale":"ru","source_path":"Docs/en/reference/tools/index.md","source_sha256":"dd601aaa6e9eb5918185a6523aca9dd60a3fa3a69367b8cf7085000846a3b0af"} -->
 # Инструменты
 
 > Документация движка. Эта страница сопоставляет переиспользуемые инструменты из `Source/Tools/` с точками входа приложений. Конкретные игровые content pipelines, project-specific command lines и release automation принадлежат документации встраивающего проекта, если они явно не отмечены как примеры.
@@ -41,11 +41,13 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/SparkParticleEditor.cpp`
 - `Source/Applications/BakerApp.cpp`
 - `Source/Applications/ASCompilerApp.cpp`
+- `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/AnimationViewerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
 - `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `BuildTools/EffekseerEditor/build.ps1`
 - `BuildTools/buildtools.py`
 - `ThirdParty/Effekseer/Dev/Editor/`
@@ -56,11 +58,13 @@ permalink: /Docs/ru/reference/tools/
 
 В tool layer есть три основные формы:
 
-1. **Пакетные command tools** - `BakerApp.cpp` и `ASCompilerApp.cpp` выполняют детерминированные преобразования файлов по settings проекта и resource packs.
-2. **Интерактивный runtime tool** - `MapperApp.cpp` создает frontend window и выполняет per-frame цикл редактирования maps и content в Mapper.
+1. **Пакетные command tools** - `BakerApp.cpp`, `ASCompilerApp.cpp` и `ManagedScriptBakerApp.cpp` выполняют детерминированные преобразования файлов по settings проекта и resource packs.
+2. **Интерактивные runtime tools** - `MapperApp.cpp` создает frontend window и выполняет per-frame цикл редактирования maps и content в Mapper. Каждое из трёх приложений-viewers показывает один вид content.
 3. **Переиспользуемые processors** - `Source/Tools/*Baker.*`, `Mapper.*` и реализации particle subeditors предоставляют работу, используемую приложениями.
 
 Создание CMake targets и package wiring описаны в [Applications](../applications.md) и [конвейере BuildTools](../cmake-and-buildtools/pipeline.md). Внутреннее устройство resource bake описано в [конвейере baking](../../explanation/content-pipeline/baking.md).
+
+Приложения client, server, Mapper, viewers и baker могут также содержать agent host. Через него внешний инструмент наблюдает за запущенным процессом и управляет им. Роли, в которые он компилируется, выбирает `FO_AGENT_INTERFACE_ROLES`. См. [Agent host](../../how-to/project/agent-host.md).
 
 ## Точки входа приложений
 
@@ -76,6 +80,14 @@ permalink: /Docs/ru/reference/tools/
 
 Используйте его для build path `CompileAngelScript`. Более широкая модель script runtime описана в разделе [Скриптинг](../../explanation/scripting-runtime/).
 
+### Приложение компилятора Managed scripts
+
+`Source/Applications/ManagedScriptBakerApp.cpp` подготавливает metadata и собирает managed assemblies для resource packs с `ManagedScriptBaker`. Приложение создаётся при включенном `FO_MANAGED_SCRIPTING`.
+
+Используйте его для build path `CompileManagedScripts`. См. [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md).
+
+У нативных модулей C++ нет отдельного приложения компилятора: их собирает resource bake. См. [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
+
 ### Приложение Mapper
 
 `Source/Applications/MapperApp.cpp` инициализирует frontend/application layer, ожидает готовности persistent data в Web builds, создает `MapperEngine`, блокирует input в headless mode, вызывает `MapperMainLoop()` в каждом frame и корректно завершает Mapper при выходе.
@@ -85,6 +97,10 @@ permalink: /Docs/ru/reference/tools/
 ### Тестовое приложение
 
 `Source/Applications/TestingApp.cpp` является точкой входа test runner. Владение suites описано в [инвентаре native test suites](../../../../Source/Tests/README.ru.md) и разделе [Тестирование](../../contributing/testing/).
+
+### Приложение fuzzing
+
+`Source/Applications/FuzzingApp.cpp` является точкой входа libFuzzer. `FO_FUZZING` добавляет target `<DevName>_Fuzzing` и команду `RunFuzzing`.
 
 ## Инструменты baking
 
@@ -110,11 +126,11 @@ permalink: /Docs/ru/reference/tools/
 - `Source/Tools/MapBaker.*` - выпекает map files и проверяет отношения maps/protos;
 - `Source/Tools/TextBaker.*` - выпекает text packs;
 - `Source/Tools/ProtoTextBaker.*` - выпекает prototype text data;
-- `Source/Tools/ModelMeshBaker.*` - при включенной 3D support выпекает текущую FBX/OBJ hierarchy, meshes, skinning, materials и animation data; см. [Формат моделей](../../how-to/content/model-format.md);
-- `Source/Tools/ModelInfoBaker.*` - при включенной 3D support проверяет и выпекает composition `.fo3d` и общую таблицу длительностей model animation; см. [Формат моделей](../../how-to/content/model-format.md) и [Анимация моделей](../../how-to/content/model-animation.md);
+- `Source/Tools/ModelMeshBaker.*` - при включенной 3D support выпекает текущую FBX/OBJ hierarchy, meshes, skinning и materials; см. [Формат моделей](../../how-to/content/model-format.md);
+- `Source/Tools/ModelInfoBaker.*` - при включенной 3D support проверяет и выпекает composition `.fo3d`, runtime rig с animation clips и общую таблицу длительностей model animation; см. [Формат моделей](../../how-to/content/model-format.md) и [Анимация моделей](../../how-to/content/model-animation.md);
 - `Source/Tools/AngelScriptBaker.*` - при включенной AngelScript support компилирует и выпекает AngelScript bytecode resources.
 - `Source/Tools/ManagedScriptBaker.*` - при включенной Managed scripting генерирует C# API/project и собирает target-specific managed assemblies.
-- `Source/Tools/NativeScriptBaker.*` - при включённом нативном скриптинге генерирует заголовки C++ API и проект модулей и собирает shared library для каждой роли и цели; см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md).
+- `Source/Tools/NativeScriptBaker.*` - при включённом нативном скриптинге генерирует заголовки C++ API и проект модулей и собирает shared library для каждой роли и цели; см. [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
 
 Семантика tuple, speed, alias, metadata и typed lookup анимаций описана в [анимации моделей](../../how-to/content/model-animation.md). Per-frame offsets 2D sprites и зависящие от движения walk/run cycles описаны в [корневом движении спрайтов](../../how-to/content/sprite-root-motion.md). Подробный порядок baking, settings, запись outputs и validation принадлежат [конвейеру baking](../../explanation/content-pipeline/baking.md).
 
@@ -204,7 +220,10 @@ Editor не имеет Engine CMake option или target и не являетс�
 - `Test_ConfigBaker.cpp`
 - `Test_MetadataBaker.cpp`
 - `Test_RawCopyBaker.cpp`
+- `Test_AudioBaker.cpp`
+- `Test_AudioBakerAcm.cpp`
 - `Test_ImageBaker.cpp`
+- `Test_SpriteGeometryBaker.cpp`
 - `Test_EffectBaker.cpp`
 - `Test_ParticleBaker.cpp`
 - `Test_ProtoBaker.cpp`
@@ -213,8 +232,14 @@ Editor не имеет Engine CMake option или target и не являетс�
 - `Test_TextBaker.cpp`
 - `Test_ModelBaker.cpp`
 - `Test_AngelScriptBaker.cpp`
+- `Test_ManagedScriptBaker.cpp`
+- `Test_NativeScripting.cpp`
+- `Test_Mapper.cpp`
+- `Test_MapperFrameAbort.cpp`
+- `Test_AngelScriptMapper.cpp`
+- `Test_GeometryViewer.cpp`
 
-Поведение Mapper UI слабее покрыто отдельными unit tests. Проверяйте такие пути в самом Mapper.
+Эти тесты не заменяют видимую проверку Mapper UI. Изменённые окна и controls проверяйте в самом Mapper.
 
 ## Маршрутизация изменений
 
@@ -222,7 +247,9 @@ Editor не имеет Engine CMake option или target и не являетс�
 - Tuples model animation и metadata effective duration: `Source/Tools/ModelInfoBaker.*`, [Анимация моделей](../../how-to/content/model-animation.md).
 - Image frame offsets и выравнивание 2D walk/run: `Source/Tools/ImageBaker.*`, `Source/Client/CritterHexView.*`, [Корневое движение спрайтов](../../how-to/content/sprite-root-motion.md).
 - Полная оркестрация resource bake: `Source/Tools/Baker.*`, `Source/Applications/BakerApp.cpp`, [Конвейер baking](../../explanation/content-pipeline/baking.md).
-- Компиляция script bytecode: `Source/Tools/AngelScriptBaker.*`, `Source/Applications/ASCompilerApp.cpp`, [Скриптинг](../../explanation/scripting-runtime/).
+- Компиляция AngelScript bytecode: `Source/Tools/AngelScriptBaker.*`, `Source/Applications/ASCompilerApp.cpp`, [Скриптинг](../../explanation/scripting-runtime/).
+- Компиляция managed assemblies: `Source/Tools/ManagedScriptBaker.*`, `Source/Applications/ManagedScriptBakerApp.cpp`, [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md).
+- Компиляция нативных script modules: `Source/Tools/NativeScriptBaker.*`, `Source/Scripting/Native/`, [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
 - Metadata tags и сгенерированные metadata resources: `Source/Tools/MetadataBaker.*`, [Сгенерированный API и метаданные](../metadata/index.md).
 - Интерактивное редактирование maps: `Source/Tools/Mapper.*`, `Source/Applications/MapperApp.cpp`, [Интерактивное руководство Mapper](../../how-to/tools/mapper-interactive.md).
 - Headless mapper automation и script helpers: `Source/Tools/Mapper.*`, `Source/Scripting/MapperGlobalScriptMethods.cpp`, [Инструменты Mapper](../../how-to/tools/mapper.md).
@@ -240,9 +267,9 @@ Editor не имеет Engine CMake option или target и не являетс�
 ## Контрольный список проверки
 
 1. Для изменений baker запустите самый узкий затронутый baker test, затем project bake target, если поведение пересекает границу resource pack.
-2. Для изменений script compilation запустите AngelScript baker/compiler tests и project path `CompileAngelScript`.
+2. Для изменений script compilation запустите baker tests затронутого backend и его project build path: `CompileAngelScript`, `CompileManagedScripts` или `BakeResources` для нативных модулей.
 3. Для изменений Mapper запустите mapper path, владеющий изменением; в headless flows проверяйте generated output, а не только exit code процесса.
-4. Для изменений focused viewers запустите `BuildTools/tests/test_docs_viewer_tools.py`, соберите и запустите оба viewer targets и визуально выполните измененный workflow. Для изменений particle UI также проверьте интерактивный Mapper на затронутой platform/backend.
+4. Для изменений focused viewers запустите `BuildTools/tests/test_docs_viewer_tools.py`, соберите и запустите каждый затронутый viewer target и визуально выполните измененный workflow. Для изменений particle UI также проверьте интерактивный Mapper на затронутой platform/backend.
 5. Для изменений Effekseer Editor выполните `buildtools.py build-auxiliary effekseer-editor Release` на Windows win64, запустите managed UI, сохраните текстовый `.efkproj`, затем выполните baking и preview проекта в Mapper. При изменении staged layout проверьте generic package `INCLUDE`.
 6. Если изменилось wiring tool target, проверьте [Applications](../applications.md), [конвейер BuildTools](../cmake-and-buildtools/pipeline.md) и сгенерированные CMake targets из встраивающего проекта.
 7. Оставляйте game-specific tool pipelines в документации встраивающего проекта и ссылайтесь на документацию движка для переиспользуемой механики.

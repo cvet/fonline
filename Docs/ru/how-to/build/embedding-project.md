@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/embedding-project.html
 ---
 
 # Встраивание FOnline в игровой проект
-<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"81ae568f3352762311f6fc46a107c56af22e106fb7f9959a209b943292cd3fae"} -->
+<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"be7092445de0e85bc42b0dfdca2b624fd4fdfb9161c986da7d1f49d1dc2dd21a"} -->
 FOnline рассчитан на подключение как source submodule. Репозиторий движка
 поставляет переиспользуемую технологию, а репозиторий игры создает конкретный
 продукт. Раздел [Жизненный цикл проекта](../project/index.md) шаг за шагом
@@ -49,7 +49,7 @@ GameProject/
 ├── CMakeLists.txt          # project entry point that includes engine build logic
 ├── CMakePresets.json       # project presets and platform variants
 ├── GameName.fomain         # master project configuration
-├── Scripts/                # game AngelScript (.fos) or Managed C# (.cs) modules
+├── Scripts/                # game AngelScript (.fos), Managed C# (.cs) or Native C++ (.cppm) modules
 ├── SourceExt/              # optional project-native C++ extensions
 ├── Critters/ Items/ Maps/  # game content and prototypes
 ├── ProjectDialogs/ Texts/  # optional project-defined dialogs and localization
@@ -83,7 +83,7 @@ extensions и bakers либо через отдельно версионируе
 В игровом проекте должны находиться:
 
 - правила игры, content, maps, prototypes, dialogs, localization и GUI definitions;
-- game-specific modules AngelScript или Managed C# с ровно теми baker/runtime backend, которые проект включает и упаковывает;
+- game-specific modules AngelScript, Managed C# или [Native C++](../scripting/native-cpp.md) с ровно теми baker/runtime backend, которые проект включает и упаковывает;
 - project-level native extension implementations и dependencies;
   [Native Extensions](../../../NativeExtensions.md) определяет composition, hooks
   и bindings, а [Project Dependencies](../../../ProjectDependencies.md) владеет

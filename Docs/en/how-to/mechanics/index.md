@@ -179,16 +179,6 @@ Cross-cutting page:
 
 These recipes are planned and not written yet. The titles name topics, not pages.
 
-Primitive recipes:
-
-- Data-driven item behavior
-- Equip into a slot with a shared rule
-- Derived stats
-- Container put and take
-- Map transition trigger
-- NPC patrol and awareness
-- Interruptible long action
-
 Pattern recipes:
 
 - Project event vocabulary and dispatcher

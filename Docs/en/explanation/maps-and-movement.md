@@ -165,9 +165,9 @@ estimate is zero, so the search spreads evenly toward the nearest reachable
 goal. Each step costs one; `DeferGag` adds ten, and `DeferCritter` adds
 `CritterDetour` (clamped to zero if negative). A shorter way around a critter is
 preferred, but a critter standing in a doorway may be crossed instead of routing
-around the whole building. This replaces the former rule that charged more than
-any critter-free route: a ring of critters no longer makes the search exhaust a
-large free region before considering a route through them.
+around the whole building. The bounded cost also keeps a ring of critters from
+making the search exhaust a large free region before it considers a route
+through them.
 
 For a single `ToHex`/`Cut` goal, the search checks the goal disk before its first
 step. A hex occupied by a critter may be crossed at its detour cost but is not a
@@ -255,7 +255,7 @@ the origin, `MultihexMesh` cells and the lines expanded from each origin, as
 [resolved from the item and its sprite geometry](#item-direction-and-footprint).
 Changes to `NoBlock`, `ShootThru`, `IsGag` or `IsTrigger` recache all those fields.
 Recaching only the sprite origin leaves stale server blockers after a wide door
-opens even when the client already admits the route. The `MapHexOperations`
+opens even when the client already admits the route. The `AngelScriptMapHexOperations`
 `MultihexItemFlagChanges` regression covers movement/shooting transitions and
 retains blocking contributed by a different item on a shared cell.
 
@@ -353,13 +353,10 @@ static map is loaded. Controls and layers are in the
 `GetDistance` involving an item measures from the nearest footprint hex, through
 `GeometryHelper::GetDistanceToHexes`: critter-to-item, hex-to-item and
 item-to-critter use that hex, item-to-item takes the minimum over the pairs of
-footprint hexes. The critter's multihex radius is still subtracted where it was
-before. The signatures are unchanged and nothing fails to compile or bake, so
-the results of existing calls change for every item that has `MultihexLines`,
-`MultihexMesh` or baked sprite geometry; items without any keep their results.
-Find affected call sites by searching scripts for `GetDistance(` calls that take
-an `Item` or `StaticItem`. The server adds `Game.GetDistance` overloads for a critter
-and a `StaticItem` in both orders.
+footprint hexes. The critter's multihex radius is subtracted from the distance.
+An item without `MultihexLines`, `MultihexMesh` or baked sprite geometry is
+measured from its own hex. The server also has `Game.GetDistance` overloads for a
+critter and a `StaticItem` in both orders.
 
 `Game.GetContactHexes(a, b, aHex, bHex)` takes the same argument pairs as
 `GetDistance` (server: `Critter`, `Item`, `StaticItem`, `mpos`; client:
@@ -409,25 +406,15 @@ the origin first:
   the direction for a script preview; `Map.DrawMapSprite` then applies the screen
   shift of that angle as `ItemHexView` does for a placed item.
 
-`Map.CheckPlaceForItem` (both overloads) and the native
-`Map::IsValidPlaceForItem` are removed, and a script that calls them fails to
-compile: AngelScript reports `No matching signatures to
-'Map::CheckPlaceForItem(...)'`, Managed C# reports `CS1061`. The old check
-answered whether `IsHexMovable(hex)` held and no critter stood on the cells of the
-prototype's `MultihexLines` walked from `hex`, ignoring `MultihexMesh`, the sprite
-geometry and the direction. For the `hstring` overload resolve the prototype with
-`Game.GetProtoItem(pid)` first, and pass the prototype's own `proto.Dir`. For a
-prototype without mesh and sprite geometry the footprint beyond the origin is
-exactly its line cells, so the equivalent is, in AngelScript, `mpos[] fp =
-map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]);
-for (uint i = 1; ok && i < fp.length(); i++) { ok =
-map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }` and, in
-Managed C#, `List<mpos> fp = ...; bool ok = map.IsHexMovable(fp[0]); for (int i = 1;
-ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i],
-CritterFindType.Any).Count == 0; }`. With a mesh or sprite geometry the same
-code also covers those cells, which is the new footprint. Requiring `IsHexMovable` for every footprint
-hex is a stricter policy, not the old check. The full migration record is in the
-[changelog](../reference/changelog.md).
+The Engine has no method that decides whether an item may be placed on a hex,
+because that policy belongs to the project. A script checks the footprint itself:
+
+1. Resolve the prototype with `Game.GetProtoItem(pid)` when only its ID is known.
+2. Get the footprint with `map.GetItemFootprintHexes(proto, hex, proto.Dir)`, or
+   with the direction the item will have.
+3. Require `map.IsHexMovable` for the origin, which comes first, and no critter
+   from `map.GetCrittersOnHex` on the other hexes. Requiring `IsHexMovable` for
+   every footprint hex is a stricter policy.
 
 ## Static item removal
 
@@ -538,7 +525,7 @@ static void Load(
     string_view file_name,
     const string& buf,
     const EngineMetadata& meta,
-    HashResolver& hash_resolver,
+    hash_resolver& hashes,
     const CrLoadFunc& cr_load,
     const ItemLoadFunc& item_load);
 ```

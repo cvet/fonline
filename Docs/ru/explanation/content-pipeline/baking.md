@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"3e09c54f72e50d6d8dbe51ef40658bba6e5b29fb33350419203c712b15e779e8"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"52043583d94601bd2a4e0c743e5fa1b02b39f92ba946f3c74d2709cf5fa10f07"} -->
 # Конвейер запекания ресурсов
 
 Bake выдаёт loose outputs для каждого target. Затем packaging фильтрует логический pack по target и пишет детерминированную базу `.fores`; Embedded внутри executable остаётся ZIP. Клиентское обновление может соединить базу с одним append-only writable `.patch.fores`, а удаляемый `Resources.foindex` ускоряет общий поиск. Бинарный формат, хеши, проверки и восстановление описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md), синхронизация клиента — в [разделении client runtime и updater](../runtime/client-updater.md). `BuildTools/measure_resource_packs.py` сравнивает реальные форматы baked tree с необязательным readback; `analyze_resource_corpus.py` оценивает распределение исходников и стоимость индекса без записи packs.
@@ -85,6 +85,8 @@ Bake выдаёт loose outputs для каждого target. Затем packagi
 - `Source/Tools/AngelScriptBaker.cpp`
 - `Source/Tools/ManagedScriptBaker.h`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Tools/NativeScriptBaker.h`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_BakerSetup.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_ConfigBaker.cpp`
@@ -106,6 +108,7 @@ Bake выдаёт loose outputs для каждого target. Затем packagi
 - `Source/Tests/Test_OzzAnimation.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 
 ## Что делает запекание
 
@@ -216,8 +219,9 @@ SpriteInfo, ModelAnimationInfo и стандартные эффекты движ
 `CollectResourceDependencies`. `CheckOutput` регистрирует и cache hit,
 `WriteData` — записанные выходы.
 
-При включённой фильтрации отбор обходит runtime-зависимости: страницы шрифтов, текущие проходы и стадии
-эффектов, меши, attachments, текстуры, эффекты и cuts моделей, внешние файлы частиц.
+При включённой фильтрации отбор обходит runtime-зависимости: текущие проходы и стадии
+эффектов, эффект рисования, названный в FOFRM, меши, attachments, текстуры и эффекты моделей,
+текстуры, эффекты и внешние файлы частиц.
 Входы FOFRM нужны при bake; сплющенному спрайту исходные изображения при загрузке
 не нужны. Полный локальный кеш изображений также допускает самостоятельный выход
 поглощённого входа; в список поставки его добавит только отдельная ресурсная ссылка
@@ -275,7 +279,7 @@ Files = "Interface/Example With Space.png" \
 - `ForceBakeResources` создаётся вызовом `AddBakingTarget(ForceBakeResources FORCE)` и запускает его с `-Baking.ForceBaking True`.
 - Обе стандартные цели передают главный конфигурационный файл проекта через `-ApplyConfig <FO_MAIN_CONFIG>` и используют subconfig `NONE` по умолчанию.
 - Каждая цель, созданная через `AddBakingTarget`, работает из `FO_OUTPUT_PATH`, зависит от `ForceCodeGeneration` и поручает native baker записать `Baking/Resources.build-hash` под блокировкой выходного каталога. Маркер использует тот же настроенный `FO_BUILD_HASH`, что и native baker и приложения; последующая смена Git HEAD не может переименовать идентичность завершённого bake. При смене revision исходников нужно повторить конфигурацию, сборку и baking.
-- `CompileAngelScript` и `CompileManagedScripts` зависят от `ForceCodeGeneration`, поэтому metadata и generated code не могут отстать от любого скриптового backend или запуска baker-а.
+- `CompileAngelScript` и `CompileManagedScripts` зависят от `ForceCodeGeneration`, поэтому metadata и generated code не могут отстать от этих целей или запуска baker-а. У native C++ backend отдельной цели компиляции нет: его библиотеки собирает сам bake.
 
 После выполнения `SetupScriptsAndBaking()` встраивающий проект может добавить цель для собственного subconfig, не копируя команду запуска baker-а:
 
@@ -468,6 +472,7 @@ Discovery model-info регистрирует пути выходов без п�
 | `Text` | `TextBaker` | 4 | всегда |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
 | `Managed` | `ManagedScriptBaker` | 3 | `FO_MANAGED_SCRIPTING` |
+| `NativeScript` | `NativeScriptBaker` | 3 | `FO_NATIVE_SCRIPTING` |
 | `AngelScript` | `AngelScriptBaker` | 4 | `FO_ANGELSCRIPT_SCRIPTING` |
 | `Particle` | `ParticleBaker` | 5 | всегда; backend зависит от build options |
 | `ProtoText` | `ProtoTextBaker` | 6 | всегда |
@@ -674,7 +679,7 @@ Detailed path трассирует pixel-cell boundaries, сохраняет isl
 
 Coverage проверяется по полной unit-square area каждого visible pixel, а не несколькими samples. Constrained overdraw ограничен guard, cleanup и integer rounding; expanded/enclosing candidates оплачивают actual area через score. Failure reasons разделяют contour, offset, vertex limit, triangulation, area, coverage и tolerance. Empty mask даёт empty geometry, unsafe/unprofitable/oversized — quad. Delaunay refinement не применяется из-за отсутствия выгоды по count/area и bit-identical гарантии.
 
-Baked spritev3 хранит count/total по направлениям, duration, int32 placement и int16 движение по логическим кадрам. Shared объединяет только pixels/geometry; concrete хранит RGBA и mesh kind. `SpriteResource` является единственным строгим codec для client, particle editor и server-side image loader. Decoder проверяет exact slice consumption, footer, counts, indices, bounds и shared references. Mesh хранит fixed-width coordinates/indices, original logical size и cropped origin, который может быть negative. Runtime legacy fallback отсутствует. Plain rectangular consumers восстанавливают original canvas; font sheets загружаются через `ResourceManager::LoadSpriteAsQuad`. Изменение схемы требует полного согласованного rebake.
+Baked sprite records хранят count/total по направлениям, duration, int32 placement и int16 движение по логическим кадрам. Shared объединяет только pixels/geometry; concrete хранит RGBA и mesh kind. `SpriteResource` является единственным строгим codec для client, particle editor и server-side image loader. Decoder проверяет exact slice consumption, footer, counts, indices, bounds и shared references. Mesh хранит fixed-width coordinates/indices, original logical size и cropped origin, который может быть negative. Runtime legacy fallback отсутствует. Plain rectangular consumers восстанавливают original canvas; font sheets загружаются через `ResourceManager::LoadSpriteAsQuad`. Изменение схемы требует полного согласованного rebake.
 
 `MapBaker` пишет отдельные server/client blobs. Client blob содержит видимые static items, а его hash dictionary — лишь строки их client properties. Скрытые static items, существа, dynamic items и `Server` values остаются в server blob вместе со строками; значение, пришедшее клиенту в синхронизируемых данных, приносит свою строку с собой ([доставка хешированных строк](../authority-and-networking/index.md#доставка-хешированных-строк)).
 
@@ -684,9 +689,9 @@ Baked spritev3 хранит count/total по направлениям, duration,
 `BAKED_MAP_FILE_VERSION` из `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` проверяет header до чтения payload в
 `MapManager::LoadStaticMaps` или `MapView::StartStaticDataLoading`. Hash table использует
-парный контракт `DataWriter::WriteString` / `DataReader::ReadString`, а каждый
+парный контракт `data_writer::write_string` / `data_reader::read_string`, а каждый
 последующий count или byte size проверяется через
-`DataReader::VerifyPayloadCount` до allocation или loop. Поэтому отсутствующие,
+`data_reader::verify_payload_count` до allocation или loop. Поэтому отсутствующие,
 устаревшие, обрезанные или повреждённые данные вызывают
 `DataReadingException`, а не интерпретируются как counts элементов. При
 изменении layout увеличьте `BAKED_MAP_FILE_VERSION` и в том же изменении
@@ -732,7 +737,7 @@ Key times могут лежать вне `[0,duration]`. Converter вычисл�
 
 Direct FBX attachment обязан быть rest-only; наличие clips требует `Attach ...fo3d`. External animation FBX обычно не содержит drawable geometry. Точное временное исключение `AllowAnimationGeometry <file>` допускается только для реально выбранного source с geometry; duplicates, stale/non-selected exceptions запрещены. Инвентарь ремонта конкретных assets принадлежит проекту.
 
-Incremental invalidation `.fo3d` учитывает write time description/include graph и всех resolved `Model`, external `Anim`, direct `Attach`, `Cut`. Missing dependency — hard error. Animation-only FBX обязан rebuild-ить rig и `ModelAnimationInfo`, даже если mesh-only `LFMODMSH` не меняется.
+Incremental invalidation `.fo3d` учитывает write time description/include graph и всех resolved `Model`, external `Anim`, `Attach` и `CutVolume`. Отсутствие файла `Model`, external `Anim` или напрямую присоединённого меша — hard error уже на этом этапе; дочерний `.fo3d` и файл cut volume проверяются при запекании описания. Animation-only FBX обязан rebuild-ить rig и `ModelAnimationInfo`, даже если mesh-only `LFMODMSH` не меняется.
 
 Native animation использует `ozz-animation` 0.16.0, commit `6cbdc790123aa4731d82e255df187b3a8a808256`. LF envelope хранит little-endian magic/schema/kind/flags, rig/source/cache signatures, pinned revision, UTF-8 identity, length и FNV-1a hash. Flags schema 1 равны zero. Signatures являются deterministic invalidation inputs, не security identity. Перед codec создаётся private Ozz allocator поверх `SafeAllocator`; public API не раскрывает Ozz allocator.
 
@@ -740,7 +745,7 @@ Reader получает expected identity и до Ozz codec отклоняет m
 
 `ModelInfoBaker` строит canonical runtime skeleton, unique animations, remaps, presence masks и nearest timelines. Payload проходит write/read-back validation. Signed TRS допускает mirror через X scale и требует `T*R*S` round-trip с relative tolerance `1e-4`; shear, zero scale, invalid quaternion/ranges/durations/timepoints, более 1024 joints или 65535 timepoints и animated aliased roots запрещены. Missing base tracks заполняются canonical rest, animation-only — identity, presence byte остаётся zero.
 
-Каждый `.fo3d` output начинается с `LFMODINF`, schema `3`, flags `0`, затем positional description и обязательный length-prefixed `LFOZZRIG` schema 1. Schema 2 добавила к каждому geometry link union AABB, а schema 3 — счётный набор per-animation боксов с ключом `(StateAnim, ActionAnim)`, поэтому client берёт envelope активного клипа, а не union для любой позы. Каждый шаг несовместим по binary layout: любое следующее поле `LFMODINF` поднимает `MODEL_DESCRIPTION_SCHEMA_VERSION` тем же изменением, а переход на schema 3 использует compatibility marker `0.0.46`, поэтому новый runtime и полный rebake ресурсов едут вместе. Rig содержит signatures, skeleton, base remap, unique animation/remap pairs и sorted `(StateAnim, ActionAnim) -> (clip index, reversed)`. Manifest повторяет source identity/signature и сверяет их с nested `LFOZZARC`. Counts/order/duplicates/bindings/remaps/consumption/tags/topology/rest/tracks/durations проверяются до публикации immutable `ModelInformation`. Unversioned descriptions не поддерживаются; compatibility marker mesh transition — `0.0.30`, нужен полный rebake.
+Каждый `.fo3d` output начинается с `LFMODINF`, schema `6`, flags `0`, затем positional description и обязательный length-prefixed `LFOZZRIG` schema 2. Каждый geometry link несёт union AABB и счётный набор per-animation боксов с ключом `(StateAnim, ActionAnim)`, поэтому client берёт envelope активного клипа, а не union для любой позы. Описание также хранит IK-цепочки, сиденья и их IK-цели, рулевые кости, примитивы разрезов и кости отсечения. Любое изменение layout `LFMODINF` несовместимо: оно поднимает `MODEL_DESCRIPTION_SCHEMA_VERSION` тем же изменением, а новый runtime и полный rebake ресурсов поставляются вместе. Rig содержит signatures, skeleton, base remap, unique animation/remap pairs с авторскими событиями клипов и sorted `(StateAnim, ActionAnim) -> (clip index, reversed)`. Manifest повторяет source identity/signature и сверяет их с nested `LFOZZARC`. Counts/order/duplicates/bindings/remaps/consumption/tags/topology/rest/tracks/durations проверяются до публикации immutable `ModelInformation`. Unversioned descriptions не поддерживаются.
 
 Generated Ozz rig является единственным production clip/pose payload. `ModelAnimationController` хранит LF timeline/events и Ozz clip metadata; sampling, blending, movement replacement, procedural rotations и local-to-model выполняются per-instance. Cross-model sharing или persisted cache требуют отдельного измеренного обоснования.
 
@@ -754,6 +759,15 @@ Generated Ozz rig является единственным production clip/pose
 Каждая packed managed assembly, включая скопированные DLL package/project references, объявляется bake output. Актуальный target повторно заявляет assemblies, которые прежде поставил из pack output; временный каталог MSBuild output внутри pack может быть удалён outdated sweep и не является источником freshness. Dependency closure читает assembly identity и references через `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 
 Это отдельные targets от resource baking, но они находятся в одном preparation stage, потому что generated/baked runtime inputs образуют общий build workflow.
+
+У native C++ скриптов такой цели нет. При включённом `FO_NATIVE_SCRIPTING` их собирает `NativeScriptBaker` внутри bake:
+
+1. Он собирает модули `.cppm` и `.ixx` своего pack и распределяет их по ролям. Pack без модулей ничего не пишет.
+2. Он генерирует для каждой роли модуль `NativeApi`, входной файл и ключ входных данных, а также общий проект CMake в `NativeScript.GeneratedDir`.
+3. Он собирает библиотеки только устаревших ролей. Роль берёт библиотеку из `NativeScript.PrebuiltDir`, если у той совпадает ключ входных данных.
+4. Он записывает каждую библиотеку в `NativeScripts/` выходного каталога bake.
+
+Библиотеки собираются только на хостах Windows, Linux и macOS. Модули, настройки, toolchain и упаковка описаны в разделе [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
 
 ## Какие тесты проверять
 
@@ -780,6 +794,7 @@ Focused coverage находится в `Source/Tests/`:
 - `Test_OzzAnimation.cpp`
 - `Test_AngelScriptBaker.cpp`
 - `Test_ManagedScriptBaker.cpp`
+- `Test_NativeScripting.cpp`
 
 Выбирайте самый узкий тест, покрывающий изменённый baker. Сгенерированные проектом имена CMake targets следует узнавать из preset/build files проекта, а не фиксировать в Engine doc.
 
@@ -798,6 +813,7 @@ Focused coverage находится в `Source/Tests/`:
 - Effects: обновить `EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), tests, contract diff и visible backend scene.
 - Для AngelScript bake обновить `AngelScriptBaker.*`, тесты AngelScript и [Scripting](../scripting-runtime/).
 - Для Managed C# bake, generated project, assemblies или runtime payload обновить `ManagedScriptBaker.*`, [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md), native/Python managed tests и затронутый package/platform route.
+- Для сбора модулей native C++, генерируемых API и проекта, сборки библиотек или их ресурсов обновить `NativeScriptBaker.*`, [Нативные скрипты C++](../../how-to/scripting/native-cpp.md), `Test_NativeScripting.cpp` и затронутый package/platform route.
 
 ## Контрольный список проверки
 
@@ -809,11 +825,12 @@ Focused coverage находится в `Source/Tests/`:
 6. Рассматривать generated output только как результат, не как authored source.
 7. При изменении responsibilities обновить этот документ и [BuildTools Pipeline](../../reference/cmake-and-buildtools/pipeline.md).
 
+## Профили конфигурации
 
 `Common.ResourcesPath` задаёт каталог приложения (default `Resources`). Server
 package отделяет собственные паки в корне от клиентской раздачи в `Client`.
 Config bakers опускают типизированные нули после проверки полноты авторского конфига.
-Metadata Setting содержит только имя/тип (file version 6). Совместимость `0.0.87`
-требует пересборки native-ролей и одного согласованного rebake перед раздачей профилей.
+Metadata Setting содержит только имя/тип. Перед раздачей профилей пересоберите
+native-роли и выполните один согласованный rebake.
 
 Config baker пишет два профиля для каждой роли и sub-config: `.fomain-server/client` содержит полную конфигурацию ресурсов; `.fomain-embedded-server/client` — только настройки движка и явно перечисленные `Baking.BootstrapGameSettings`. Оба содержат объявления resource packs и пропускают типизированные нули. Упаковщик встраивает меньший профиль в executable и runtime libraries, а полный выбранный профиль оставляет в Metadata. Настройки самой упаковки разрешаются из полного профиля. Отсутствие embedded-профиля прерывает упаковку; игровые значения вместо него не встраиваются. Startup по-прежнему применяет ровно один выбранный основной профиль.

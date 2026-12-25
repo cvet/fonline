@@ -5,7 +5,7 @@ locale: ru
 document_id: getting-started
 permalink: /Docs/ru/tutorials/getting-started.html
 ---
-<!-- docs-translation: {"document_id":"getting-started","locale":"ru","source_path":"Docs/en/tutorials/getting-started.md","source_sha256":"2773347b8ab1cf3e2888aeafb00141e47b3d3749437622ab26cfa3f347d5f6d6"} -->
+<!-- docs-translation: {"document_id":"getting-started","locale":"ru","source_path":"Docs/en/tutorials/getting-started.md","source_sha256":"82a3dea87ec00d3fff8898e19bbce74f57661c7224dca816d06008f3326e161a"} -->
 # Начало работы с движком FOnline
 
 Это первая страница для разработчика, который открыл репозиторий движка и хочет понять, что читать, что собирать и где проходит граница между движком и игрой.
@@ -50,7 +50,7 @@ permalink: /Docs/ru/tutorials/getting-started.html
 
 ### Я хочу работать с gameplay scripts
 
-Начните со [Scripting](../explanation/scripting-runtime/) для общего lifecycle и backend matrix. Для `.fos` modules используйте [Стиль AngelScript и рефакторинг](../how-to/scripting/style-and-refactoring.md), а для `.cs` assemblies, async/cover analysis, build, bake, runtime и packaging — [Managed C# scripting](../how-to/scripting/managed-csharp.md). Native scripting пока является зарезервированным placeholder, а не реализованным gameplay backend.
+Начните со [Scripting](../explanation/scripting-runtime/) для общего lifecycle и backend matrix. Для `.fos` modules используйте [Стиль AngelScript и рефакторинг](../how-to/scripting/style-and-refactoring.md), а для `.cs` assemblies, async/cover analysis, build, bake, runtime и packaging — [Managed C# scripting](../how-to/scripting/managed-csharp.md). Для модулей C++20 (`.cppm`, `.ixx`), которые baker компилирует в библиотеки ролей, используйте [Native C++ scripting](../how-to/scripting/native-cpp.md). Этот backend необязателен: `FO_NATIVE_SCRIPTING` по умолчанию равен `OFF`. В одной сборке можно включить любую комбинацию backend.
 
 ### Я хочу отлаживать нативный код
 
@@ -69,7 +69,7 @@ permalink: /Docs/ru/tutorials/getting-started.html
 
 ### Я хочу изменить nullability в скриптовом или нативном API
 
-Используйте [Nullability.md](../../Nullability.md). Сохраняйте согласованность C++ annotations, generated AngelScript/Managed types, runtime checks и analyzers.
+Используйте [Nullability](../contributing/coding-contracts/nullability.md). Сохраняйте согласованность C++ annotations, generated AngelScript/Managed types, runtime checks и analyzers.
 
 ## Правило документирования
 

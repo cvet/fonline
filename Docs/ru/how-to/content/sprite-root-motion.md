@@ -5,7 +5,7 @@ locale: ru
 document_id: sprite-root-motion
 permalink: /Docs/ru/how-to/content/sprite-root-motion.html
 ---
-<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"b4da1bbfca43e01a0fbe31ffdff7b7790861e42ddc4d2044d7324a9a4fdaf691"} -->
+<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"28a653435d2e8c1ba50c9796d789dddb591ebca5bb8aed6c1bc41716a1deb3b8"} -->
 # Корневое движение спрайтов и циклы ходьбы
 
 FOnline переносит запечённые 2D-дельты кадров и согласует позы walk/run с
@@ -33,7 +33,7 @@ Last Frontier/TLA — discovery и compatibility evidence, закреплённ�
 
 - `Source/Tools/ImageImport.*` - `FrameShot::Motion` и общий контекст загрузчика;
 - `Source/Tools/ImageBaker.*` - координация, преобразования и сериализация запечённых спрайтов; соседние пары `ImageBaker-*.h/.cpp` владеют импортом исходных форматов;
-- `Source/Common/SpriteResource.*` - общий декодер кадров SpriteResource v3 и перенос `NextOffset`;
+- `Source/Common/SpriteResource.*` - общий декодер кадров SpriteResource и перенос `NextOffset`;
 - `Source/Client/DefaultSprites.*` - `SpriteSheet::_sprOffset` / `_sprMotion`, загрузка запечённых данных, общие кадры и листы по направлениям;
 - `Source/Common/Movement.*` - авторитетный прогресс времени/пути и построение целочисленного пиксельного `HexOffset`;
 - `Source/Common/Geometry.*` - re-split без потери позиции между гексом и offset с учётом проходимости;
@@ -97,7 +97,7 @@ Offsets зависят от направления. Проект выбирае�
 ## Запечённое и runtime-представление
 
 `ImageBaker::BakeCollection` записывает проверенные компоненты Motion как signed16, размещение
-int32 и положительную uint32 длительность каждого логического кадра в SpriteResource v3.
+int32 и положительную uint32 длительность каждого логического кадра в SpriteResource.
 Shared-слот ссылается на прежние пиксели/геометрию, сохраняя собственные движение,
 размещение и время. `ReadSpriteResource` декодирует движение в `SpriteResourceFrameData::NextOffset`.
 
@@ -124,7 +124,7 @@ Shared-слот ссылается на прежние пиксели/геоме
 изображение и draw anchor. `RefreshAnimOffset` вместе выбирает позу по движению и её
 визуальную компенсацию до применения изображения; frozen/timed кадры задаёт playback.
 `RefreshOffs` однократно складывает
-`HexOffset + extra displacement + _offsAnim`. MapSprite применяет draw anchor
+`HexOffset + extra displacement + _offsAnim + VisualOffset`. MapSprite применяет draw anchor
 только к размещению изображения, не добавляя его в motion или логический мировой
 корень. Ни одно из этих значений не меняет прохождение пути.
 Если вычисление или применение кадра вызывает исключение, индекс кадра, спрайт и

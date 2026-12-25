@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/scripting/lifecycle-and-concurrency.html
 
 # Script Lifecycle And Concurrency
 
-> Engine-owned documentation. This guide describes reusable lifecycle and concurrency behavior shared by AngelScript and Managed C#, then names the language-specific rules explicitly. Project modules, gameplay policies, and project-specific synchronization helpers belong to the embedding game.
+> Engine-owned documentation. This guide describes reusable lifecycle and concurrency behavior shared by the script backends, then names the rules of each one explicitly: AngelScript in the main text, Managed C# and Native C++ in their own sections. Project modules, gameplay policies, and project-specific synchronization helpers belong to the embedding game.
 
 ## Purpose
 
@@ -53,13 +53,14 @@ Read it together with:
 
 - [Scripting](../../explanation/scripting-runtime/) for the complete scripting subsystem and native binding path.
 - [Managed C# Scripting](managed-csharp.md) for managed configuration, generated assemblies, attributes, async scheduling, analyzers, runtime loading, packaging, and platform support.
+- [Native C++ Scripting](native-cpp.md) for C++20 script modules, their generated API and library builds.
 - [Entity Model](../../explanation/entity-and-property-model/) for entity, property, holder, and destruction ownership.
 - [Server Runtime](../../explanation/runtime/server.md) and [Client Runtime](../../explanation/runtime/client.md) for side-specific loops and managers.
 - [Remote Calls](../../reference/scripting/remote-calls.md) for network entry points and authority boundaries.
 - [Nullability.md](../../../Nullability.md) for handles that can disappear before a continuation resumes.
 - [generated API reference](../../../generated/api/index.md) for current method signatures, attributes, settings, and source links.
 
-Document migrations are synchronous dispatcher-owned callbacks, executed before entity property loading. Both backends pass detached values and the original read-only document; `false` preserves its serialized value. Do not suspend, retain the document context, or mutate entities. AngelScript blocks direct calls to `[[PropertyMigrator]]` and `[[ProtoMigrator]]`. See [AngelScript](style-and-refactoring.md#document-migrations) and [Managed C#](managed-csharp.md#document-property-migrations) for exact signatures and binding.
+Document migrations are synchronous dispatcher-owned callbacks, executed before entity property loading. Both language backends pass detached values and the original read-only document; `false` preserves its serialized value. Do not suspend, retain the document context, or mutate entities. AngelScript blocks direct calls to `[[PropertyMigrator]]` and `[[ProtoMigrator]]`. See [AngelScript](style-and-refactoring.md#document-migrations) and [Managed C#](managed-csharp.md#document-property-migrations) for exact signatures and binding.
 
 ## Source paths inspected
 
@@ -100,6 +101,9 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
 - `Source/Scripting/Managed/ManagedRuntime.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Scripting/Native/NativeScriptBackend.cpp`
+- `Source/Scripting/Native/Sdk/NativeScriptSdk.h`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_scriptengine.cpp`
 - `Source/Tests/Test_AngelScriptCall.cpp`
@@ -120,7 +124,7 @@ Script execution is a sequence of bounded entries, not one serialized game-wide 
 
 | Phase | Owner | Important boundary |
 |---|---|---|
-| Compile and bake | AngelScript compiler and Managed C# baker/Roslyn | Attributes, callback usage, nullable values, generated bindings, and synchronization contracts are validated before runtime. |
+| Compile and bake | AngelScript compiler, Managed C# baker/Roslyn, and the native module build | Attributes, callback usage, nullable values, generated bindings, and synchronization contracts are validated before runtime. |
 | Module initialization | `ScriptSystem::InitModules()` | Init functions run in ascending priority while global assignment is temporarily enabled. |
 | Entity initialization | `EntityManager::CallInit()` | The entity is marked initialized, its `On*Init` event fires, then its optional persisted `InitScript` callback runs. |
 | Callback dispatch | Client loop or server worker job | Events, time events, remote calls, and native re-entry invoke attributed functions through their owning API. |
@@ -384,7 +388,7 @@ their required cover is held.
 
 ### Native entry covers
 
-Every server-side AngelScript execution enters through `ServerEngine::RunScriptContext()` and receives its own nested `SyncContext`; an event, setter, or remote-call dispatcher does not create another script scope around the handler. Native entry points may establish the initial cover inside that active context before dispatch.
+Every server-side script execution of every backend enters through `ServerEngine::RunScriptContext()` and receives its own nested `SyncContext`; an event, setter, or remote-call dispatcher does not create another script scope around the handler. Native entry points may establish the initial cover inside that active context before dispatch.
 
 For an inbound server remote call, `Process_RemoteCall()` syncs its `Player` argument immediately before invoking the script handler. Entity widening includes the player's currently controlled `Critter` and the reverse critter-to-player link, so the handler may read that linked pair without an additional `Game.Sync(...)`. Independently resolved entities still require an explicit complete cover. A later `Game.Sync(...)` replaces the entry cover, so include the player or controlled critter again when the following operation still needs them.
 
@@ -493,6 +497,19 @@ Managed C# enters the same backend-neutral `ScriptSystem`, entity, property, eve
 
 The full generated-project, value-marshalling, runtime-isolation, packaging, platform, and migration details are in [Managed C# Scripting](managed-csharp.md). This section is intentionally the lifecycle crosswalk, not a second competing C# manual.
 
+## Native C++ equivalents
+
+Native modules enter the same contracts through the generated `NativeApi` module:
+
+- `<Stem>Init(NativeApi::ModuleContext&)` runs while the library initializes, before the module initializers of the engine. `ModuleContext::AddInitFunc(name, priority, fn)` adds work among those initializers under the same ascending priority.
+- Registration calls take the place of attributes: `Subscribe` for events, `Bind_<Name>` for remote calls, `SetPropertyGetter` and its siblings for properties, and `MakeScriptFunc` for a callback passed to an engine API such as a time event.
+- A callback cannot suspend. Work that must continue later is started as a time event, and it re-resolves its entities and cover there.
+- Each callback enters through `RunScriptContext()` with its own nested synchronization context. No analyzer proves the cover of native code, so the runtime access check is the only guard.
+- An entity wrapper keeps the object in memory, not alive in the game. Check `IsDestroyed()` after any call that may destroy the entity, and do not store wrappers in static variables.
+- State belongs to `ModuleContext::GetModuleState<T>()`, one object per engine.
+
+[Native C++ Scripting](native-cpp.md) owns the full contract.
+
 ## Destruction and shutdown
 
 Entity destruction and runtime shutdown are related but distinct:
@@ -502,6 +519,7 @@ Entity destruction and runtime shutdown are related but distinct:
 - Client and server shutdown clear global events/time events and release owned runtime entities in order. Server teardown preserves persistent custom-entity documents and holder ID properties; explicit gameplay destruction remains a separate deleting operation.
 - `AngelScriptBackend` destroys its context manager, then calls `asIScriptEngine::ShutDownAndRelease()` while modules, types, behaviours, and backend links are still available. The patched AngelScript shutdown calls module exits, releases globals, runs full garbage-collection passes until the live set is empty or stable, discards modules, repeats collection, and reports unreclaimable survivors before the backend links are reset.
 - `ManagedScriptBackend` stops accepting work, drains and rejects pending scheduler entries in owner order, releases managed handles and its backend load scope, and leaves process-wide Mono shutdown to `ManagedRuntime`. Backend-scoped assemblies are isolated by `ManagedLoadContextHost`; do not use process-global static state as a substitute for an engine-instance owner.
+- `NativeScriptBackend` calls the shutdown entry of its library, which releases the module state and captured references of that engine. The library itself stays loaded until the process exits.
 
 The garbage-collection stop condition is **empty or stable**, not always empty. A stable live set can contain unreclaimable survivors, which shutdown reports for diagnosis before continuing its ordered teardown.
 
@@ -553,6 +571,7 @@ Choose the narrowest gate that proves the changed contract:
 |---|---|
 | AngelScript callback attribute or direct-call rule | `Test_AngelScriptAttributes` and project `CompileAngelScript`/bake. |
 | Managed callback, named-call, or async signature | `Test_ManagedScriptBaker`, managed core tests, and project `CompileManagedScripts`/bake. |
+| Native module callback, binding, or module state | `Test_NativeScripting`, a bake of the project modules, and a start of every affected role. |
 | Mutable global/static policy | `Test_AngelScriptBaker` for AngelScript; managed owner/isolation tests plus project compile for C#. |
 | `Yield` / `ScriptTask.Delay` or context scheduling | The affected AngelScript context test or managed async/callback-context tests plus the affected client/server runtime test. |
 | Server cover, singleton lock, or access validation | `Test_EntitySync`, affected script-method/entity tests, and a project runtime path. |

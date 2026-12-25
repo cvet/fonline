@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"d3be473123107d3b5f4b909e7c46c894ac90a91ca13f5e95fc8d50b0c85b65c4"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"77387cbd47035de1c27753fc489a6caa7b19f011701667cc94e892b73ffcd5a0"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -304,7 +304,7 @@ Labels комментариев fields отклоняют неизвестные
 
 Генерация отвергает неизвестные selectors, устаревшие пины scope, несколько scope declarations, пересекающиеся exact/family declarations, отсутствующие replacements, self-replacements, некорректные examples, повторяющиеся fields и неполные lifecycle metadata. Exact declaration может намеренно переопределять единственный scope. Provenance контракта хранится отдельно от provenance объявления, поэтому читатель различает `experimental (scope)`, точные классификации и неклассифицированное значение по умолчанию.
 
-Текущая проверенная классификация применяет привязанный к ревизии статус `experimental` ко всем 2 527 символам native-codegen с версии `2022.1.0.wip`, а exact override вспомогательного метода разработки `Game.BreakIntoDebugger` сохраняет статус `internal`. Count и digest инвентаря scope требуют owner review при каждом будущем изменении набора символов. Широкие обещания `stable` и lifecycle-классификация `deprecated` остаются задачей release policy и owner review.
+Текущая проверенная классификация применяет привязанный к ревизии статус `experimental` ко всем символам native-codegen с версии `2022.1.0.wip`, а exact override вспомогательного метода разработки `Game.BreakIntoDebugger` сохраняет статус `internal`. Count и digest инвентаря scope требуют owner review при каждом будущем изменении набора символов. Широкие обещания `stable` и lifecycle-классификация `deprecated` остаются задачей release policy и owner review.
 
 Добавление и изменение тегов `ApiContract` не должно менять runtime compatibility hash. Focused API tests сравнивают hashes с корректными contract metadata и без них.
 
@@ -828,11 +828,11 @@ npx --prefix BuildTools/docs-browser playwright install chromium
 npm --prefix BuildTools/docs-browser run audit
 ```
 
-Эти artifacts описывают текущую revision документации и presentation routes. Они не участвуют в eighteen-domain compatibility diff движка и не повышают page, symbol или helper до stable public API. Владение navigation/search записано в [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets и durable route migration находятся в [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
+Эти artifacts описывают текущую revision документации и presentation routes. Они не участвуют в сравнении совместимости движка по семнадцати доменам и не повышают page, symbol или helper до stable public API. Владение navigation/search записано в [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets и durable route migration находятся в [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
 
 ## Multi-domain diff и оформление изменений
 
-`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
+`BuildTools/docs_contract_diff.py` сравнивает все семнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
 
 Breaking changes используют baseline stability. Удалённая или изменённая entry уровня `stable`, `experimental` или `deprecated` не проходит `--enforce` без точной domain-bound записи в `Docs/contract-change-dispositions.json`; смена текущего label на `internal` не обходит gate. Изменения model source, model scope и model-level contract всегда требуют disposition. Изменения internal declarations остаются видимыми, не становясь случайными compatibility promises.
 
@@ -1019,7 +1019,7 @@ Baker также создаёт entity wrappers, чей runtime type прина�
 ## Связь с публичным API
 
 [Индекс публичных контрактов](../../reference/public-contract/index.md) является
-канонической human map всех восемнадцати modeled contract domains.
+канонической human map всех семнадцати modeled contract domains.
 `BuildTools/docs_public_api.py` читает проверенные generated models и создаёт
 согласованные English и Russian indexes; root [PUBLIC_API.md](../public-contract/index.md)
 теперь является только durable legacy route. Индекс сообщает текущую stability

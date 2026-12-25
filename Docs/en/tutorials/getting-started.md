@@ -50,7 +50,7 @@ Start with [Build Workflow](../how-to/build/). Prefer the embedding project's pr
 
 ### I want to work on gameplay scripts
 
-Start with [Scripting](../explanation/scripting-runtime/) for the shared lifecycle and backend matrix. Use [AngelScript Style and Refactoring](../how-to/scripting/style-and-refactoring.md) for `.fos` modules or [Managed C# Scripting](../how-to/scripting/managed-csharp.md) for `.cs` assemblies, async/cover analysis, build, bake, runtime, and packaging. Native scripting is a reserved placeholder, not an implemented gameplay backend.
+Start with [Scripting](../explanation/scripting-runtime/) for the shared lifecycle and backend matrix. Use [AngelScript Style and Refactoring](../how-to/scripting/style-and-refactoring.md) for `.fos` modules or [Managed C# Scripting](../how-to/scripting/managed-csharp.md) for `.cs` assemblies, async/cover analysis, build, bake, runtime, and packaging. Use [Native C++ Scripting](../how-to/scripting/native-cpp.md) for C++20 modules (`.cppm`, `.ixx`) that the baker compiles into role libraries. That backend is optional: `FO_NATIVE_SCRIPTING` is `OFF` by default. One build may enable any combination of the backends.
 
 ### I want to debug native code
 
@@ -69,7 +69,7 @@ Use [Client Runtime Split and Updater](../explanation/runtime/client-updater.md)
 
 ### I want to change script/native nullability
 
-Use [Nullability.md](../../Nullability.md). Keep C++ annotations, generated AngelScript/Managed types, runtime checks, and analyzers aligned.
+Use [Nullability](../contributing/coding-contracts/nullability.md). Keep C++ annotations, generated AngelScript/Managed types, runtime checks, and analyzers aligned.
 
 ## Documentation rule
 

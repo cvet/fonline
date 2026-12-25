@@ -34,6 +34,8 @@ permalink: /Docs/en/how-to/project/engine-contract-analyzers.html
 
 Every rule is enabled by default at `Warning`. The generated script project sets `TreatWarningsAsErrors=true`, so an unconfigured rule already fails `CompileManagedScripts` and the Managed bake.
 
+`ManagedScript.DisableAnalyzers = True` turns every analyzer off in the script compile and in the bake. A run with that setting proves nothing about these rules, so a project that uses it for quick local bakes keeps one gate with the default `False`.
+
 | ID | Enforces | Default | Engine owner of the contract |
 |---|---|---|---|
 | `FOENTRY001` | A method carrying a dispatch attribute is not invoked from ordinary code | Warning | Dispatchers in `ManagedScriptBackend.cpp`; the AngelScript backend applies the same gate in `AngelScriptAttributes.cpp` |

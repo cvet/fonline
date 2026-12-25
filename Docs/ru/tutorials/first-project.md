@@ -5,7 +5,7 @@ locale: ru
 document_id: legacy-tutorial-entry
 permalink: /Docs/ru/tutorials/first-project.html
 ---
-<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"1fc76dbbc58a38700220e288b526cca2ddcb44dd10488099d0bc59daf6fbed86"} -->
+<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"71b28fc25fc9547818db293f9b4daeb6d9fa67b1878905ef03473ed913a99a41"} -->
 # Первый headless-проект FOnline
 
 В этом руководстве запускается принадлежащий движку минимальный проект без
@@ -18,11 +18,10 @@ starter намеренно отсутствуют клиент, карта, су
 
 ## Предварительные требования
 
-Используйте отдельный checkout FOnline с инициализированными подмодулями. Для
-validation wrapper требуются:
+Используйте отдельный checkout FOnline. Для validation wrapper требуются:
 
 - Git;
-- Python 3;
+- Python 3.12 или новее;
 - CMake 3.22 или новее;
 - поддерживаемый на платформе инструментарий C++20;
 - платформенные зависимости из [Рабочего процесса сборки](../how-to/build/).

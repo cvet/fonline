@@ -1,5 +1,41 @@
 # Documentation Verification Report
 
+## 2026-12-25 - Audit of the guides against the sources
+
+Reviewed the guides, explanations, tutorials and reference introductions at
+`936e0a45700f6e881db1bf939bea87013ef92a6d` (2026.1.272-dev). Several pages still
+called native C++ scripting a reserved placeholder. The new page
+`Docs/en/how-to/scripting/native-cpp.md` owns the backend, and the scripting
+overview and the backend choice compare all three backends.
+
+The other corrections replace names and behavior that the sources no longer
+have: the exception, allocation and logging interfaces, runtime library loading
+and updates, resource packs, baked model schemas, particle and roof rendering,
+persistence helpers and Android and Web packages. Statements about one Engine
+version and past incidents were removed from the corrected passages. The
+sections after the link lists of the updater and packaging guides now precede
+them.
+
+Three interface models changed with their references: the effect format lists
+`dxbc` instead of `hlsl`, the native extension roles name the geometry viewer, and
+the package payloads describe `.fores` packs and numbered Web bundles. The
+contract check found nine changes across 17 domains and the six dispositions
+they require.
+
+The audit found three defects outside the documentation, and the same change fixes
+them. A server with both AngelScript and Managed C# binds each `Transform`
+migrator in the language that defines it, and startup stops when no language does.
+The Content Showcase check accepts numbered Web bundles. The `validate` workflow
+builds the native scripting backend.
+
+The English pages were read in full. The Russian exception safety, nullability,
+smart pointer, testing and packaging pages were condensed and are now complete
+translations. Several other Russian mirrors were compared only in the corrected
+passages. The native unit tests of an embedding project with Managed C# alone
+passed on Windows. The new workflow job and a build with both languages had not
+run when this entry was written. No package was built, and the rendered site was
+not built.
+
 ## 2026-12-24 - Persistence, settings and client callback review
 
 Reviewed `cf15431547b0f1bfcc660722277edd1fd99096fe..89b6ddc0f32dec32851d2bfe076735d8eccfb696` together with

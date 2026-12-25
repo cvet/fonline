@@ -20,7 +20,7 @@ This reference describes the reusable Engine-owned `.fofx` authoring, baking, re
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own effect catalogs, visual policy, quality profiles, concrete override paths, and ScriptValue slot meanings. |
 | Source manifest | [BuildTools/EffectFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/EffectFormatInterface.json) |
-| Contract digest | <code>743129dc395404a9ba438decdb84a0de3d257c4820e2ef8a8f842c25cc92c882</code> |
+| Contract digest | <code>240d6ca4423afb95a6b4ff41d1f69fcf51d6ea82733ffa1de1429a013f85c3bb</code> |
 | Source extension | <code>.fofx</code> |
 | Runtime side | <code>client</code> |
 

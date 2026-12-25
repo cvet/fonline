@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/quality/profiling.html
 ---
 
 # Профилирование
-<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"7de492c6f1c51210aafd059c58a2bd81c769d759b286249f8511ca81da3c25ab"} -->
+<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"a3ddc1379edae0dc0d333841ee5ece16c72075304121145423e98e10ea9e8db2"} -->
 > Документация движка о переиспользуемой интеграции Tracy, границах захвата
 > и сопоставимых измерениях производительности. Рабочие сцены, оркестрация
 > процессов и критерии приемки конкретной игры принадлежат игровому проекту.
@@ -99,7 +99,7 @@ opt-in; `Render,Gui` оставляет только эти зоны, `+Memory` 
 |---|---|
 | Идентификатор процесса | `ApplicationInit` передает Tracy значение `FO_NICE_NAME`. |
 | Native CPU zones | `FO_TRACE_ZONE(Category)` и `FO_TRACE_ZONE_NAMED(Category, name)` создают цветные зоны лишь для выбранных категорий; это не native stack trace. |
-| Script CPU zones | Категория `Script` управляет generated bindings, вызовами AngelScript и зонами методов Mono. После suspension AngelScript восстанавливает стек зон. |
+| Script CPU zones | Категория `Script` управляет generated bindings, вызовами AngelScript и зонами методов Mono. После suspension AngelScript восстанавливает стек зон. Вызов библиотеки нативных скриптов C++ виден как одна зона host; собственные функции библиотеки зон не создают. |
 | Frames | Видимый и headless-пути `Application::EndFrame()` создают `FrameMark`. |
 | Client plot | `ClientEngine::MainLoop()` публикует `Client FPS`. |
 | Server plot | Задача серверной статистики публикует `Server jobs per second`. |
@@ -378,6 +378,10 @@ JIT. Для измерения startup используйте `Profiling_Total`.
 время managed zones считайте верхней границей и сравнивайте одинаковые captures,
 а не напрямую с `RelWithDebInfo`.
 
+Чтобы измерить затраты платформы, где доступен только интерпретатор, например
+Web, задайте `ManagedScript.InterpreterOnly = True` и профилируйте desktop-приложение.
+По умолчанию настройка выключена, а абсолютное время не равно времени в браузере.
+
 Lifecycle profiler hook, image filter, исключение tail call и общий cache
 metadata методов описаны в [Managed C# Scripting](../scripting/managed-csharp.md#диагностика-и-debugging).
 
@@ -515,4 +519,4 @@ tools вместе. До изменения документированной �
 - [Процесс сборки](../build/) — ownership сборки встраивающего проекта.
 - [Frontend и рендеринг](../../explanation/rendering/) — границы renderer/runtime.
 - [Server Runtime](../../explanation/runtime/server.md) — текущая диагностика job throughput.
-- [ThirdParty Maintenance](../../../ThirdPartyMaintenance.md) — обновление vendored version и pruning.
+- [ThirdParty Maintenance](../../contributing/third-party/) — обновление vendored version и pruning.

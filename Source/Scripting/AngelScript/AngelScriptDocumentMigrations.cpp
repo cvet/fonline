@@ -39,7 +39,7 @@ namespace AngelScriptDocumentMigrations
     };
 
     static void ReadDocument(AngelScript::asIScriptGeneric* raw_generic);
-    static auto FindMigrator(ptr<AngelScript::asIScriptModule> module, string_view name, string_view attribute, string_view value_type) -> ptr<AngelScript::asIScriptFunction>;
+    static auto FindMigrator(ptr<AngelScript::asIScriptModule> module, string_view name, string_view attribute, string_view value_type) -> nptr<AngelScript::asIScriptFunction>;
     static auto RunMigrator(ptr<AngelScriptBackend> backend, ptr<AngelScript::asIScriptFunction> function, ptr<void> value, ScriptDatabaseDocument& document) -> bool;
 
     void RegisterTypes(ptr<AngelScript::asIScriptEngine> as_engine)
@@ -112,7 +112,11 @@ namespace AngelScriptDocumentMigrations
 
                 auto function {FindMigrator(module, prop->GetMigratorName(), "PropertyMigrator", MakeScriptPropertyName(prop))};
 
-                prop->SetMigrator([backend, engine, as_engine, registrar, prop, function](const AnyData::Value& value, const AnyData::Document& document) mutable -> optional<AnyData::Value> FO_DEFERRED {
+                if (!function) {
+                    continue;
+                }
+
+                prop->SetMigrator([backend, engine, as_engine, registrar, prop, function = function.as_ptr()](const AnyData::Value& value, const AnyData::Document& document) mutable -> optional<AnyData::Value> FO_DEFERRED {
                     PropertyRawData raw {};
                     PropertiesSerializer::LoadPropertyFromValue(prop, value, [&](const_span<uint8_t> bytes) { raw.Set(nptr<const void> {bytes.data()}, bytes.size()); }, engine->Hashes, *engine);
 
@@ -141,7 +145,11 @@ namespace AngelScriptDocumentMigrations
             for (const auto& [source, migrator] : functions) {
                 auto function {FindMigrator(module, migrator.Name, "ProtoMigrator", "hstring")};
 
-                engine->BindProtoMigrator(owner, source, [backend, as_engine, registrar = registrar.as_ptr(), function](hstring value, const AnyData::Document& document) -> optional<hstring> FO_DEFERRED {
+                if (!function) {
+                    continue;
+                }
+
+                engine->BindProtoMigrator(owner, source, [backend, as_engine, registrar = registrar.as_ptr(), function = function.as_ptr()](hstring value, const AnyData::Document& document) -> optional<hstring> FO_DEFERRED {
                     ScriptDatabaseDocument context {as_engine, registrar, document};
 
                     if (!RunMigrator(backend, function, make_ptr(&value).void_cast(), context)) {
@@ -268,7 +276,7 @@ namespace AngelScriptDocumentMigrations
         generic->SetReturnByte(read);
     }
 
-    static auto FindMigrator(ptr<AngelScript::asIScriptModule> module, string_view name, string_view attribute, string_view value_type) -> ptr<AngelScript::asIScriptFunction>
+    static auto FindMigrator(ptr<AngelScript::asIScriptModule> module, string_view name, string_view attribute, string_view value_type) -> nptr<AngelScript::asIScriptFunction>
     {
         nptr<AngelScript::asIScriptFunction> selected {};
 
@@ -286,7 +294,15 @@ namespace AngelScriptDocumentMigrations
             selected = function;
         }
 
+#if !FO_MANAGED_SCRIPTING
         FO_VERIFY_AND_THROW(selected, "Document migrator function does not exist", name);
+#endif
+
+        // The other language can define the function, and server startup checks that one of them did
+        if (!selected) {
+            return nullptr;
+        }
+
         FO_VERIFY_AND_THROW(selected->GetObjectType() == nullptr && selected->GetFuncType() == AngelScript::asFUNC_SCRIPT && HasFunctionAttribute(selected, attribute), "Document migrator must be an attributed global script function", name, attribute);
         FO_VERIFY_AND_THROW(!HasFunctionAttribute(selected, "Async"), "Document migrator must be synchronous", name);
         FO_VERIFY_AND_THROW(selected->GetParamCount() == 2 && selected->GetReturnTypeId() == AngelScript::asTYPEID_BOOL, "Document migrator must return bool and take two arguments", name);

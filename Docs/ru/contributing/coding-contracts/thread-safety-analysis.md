@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/thread-safety-analysis.html
 ---
 
 # Анализ потокобезопасности
-<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"2008a290b8ff3dcfba3e26fbf42268eadc612843bcec85922e385947e70db930"} -->
+<!-- docs-translation: {"document_id":"thread-safety-analysis","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/thread-safety-analysis.md","source_sha256":"084fab9888f4262bcfba7267d02b6f1fdabfaf7672fa044e6b93300536e0911f"} -->
 Движок аннотирует обычные mutex с помощью
 [Clang Thread Safety Analysis](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
 (TSA), чтобы неправильная работа с блокировками, например обращение к
@@ -72,7 +72,7 @@ capability и ничего не проверил. Защищённое сост�
 анализатора в платформенной STL, поэтому в проверяемых местах нужны guard из
 `fo::`. Код движка находится внутри `FO_BEGIN_NAMESPACE`, где имена применяются
 без квалификатора. Подключайте `Threading.h`; он расположен низко в Essentials,
-сразу над `HashedString`, и доступен даже низкоуровневым заголовкам.
+до `HashedString`, и доступен даже низкоуровневым заголовкам.
 
 Condition variables используют `std::condition_variable_any`, принимающий
 любой Lockable, включая `fo::unique_lock`. Передавайте guard прямо в `wait`:
@@ -153,9 +153,10 @@ _workSignal.wait(lock, [this]() FO_TSA_REQUIRES(_dataLocker) { return _ready; })
 
 ## Исключения: что TSA не покрывает
 
-- **Mutex из `std::` в Essentials**: журнал, разбор стека, обработчик исключений и
+- **Mutex из `std::` в Essentials**: базовый журнал, разбор стека, обработчик исключений и
   реестр глобальных данных расположены ниже `Threading.h`, поэтому используют
-  стандартные типы без аннотаций.
+  стандартные типы без аннотаций. Аудит допускает mutex из `std::` во всём слое
+  Essentials; их используют также `Logging.cpp` и `NetSockets.cpp`.
 - **Вложенная блокировка одного `fo::recursive_mutex` внутри одной функции**: в
   Clang 20 нет reentrant capabilities, и он сообщает о двойной блокировке. О
   вложенности между функциями не сообщает ни одна версия.

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/continuous-integration.html
 ---
 
 # Настройка непрерывной интеграции для игрового проекта
-<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"aaf8e6a4b0f8690e9947f537d7a9ce95796ecc54a7ef4dd61549bf773a0e1641"} -->
+<!-- docs-translation: {"document_id":"project-continuous-integration","locale":"ru","source_path":"Docs/en/how-to/project/continuous-integration.md","source_sha256":"f1aaa3d176ab5b821caaf3a72ef9e8f1de67678257464b0f367363ce9050babe"} -->
 Руководство показывает, как встраивающий игровой проект строит непрерывную
 интеграцию вокруг движка: какие линии запускать, как извлекать submodule
 движка, как готовить runner командами, принадлежащими движку, как упорядочивать
@@ -224,9 +224,10 @@ shell.
   `python <script> <arguments>`, ведёт себя одинаково на Windows, Linux и
   машине разработчика, а его код выхода является результатом шага.
 - Определите интерпретатор один раз, в шаге настройки, и переиспользуйте
-  результат. Обёртки движка показывают порядок: `py -3` или `python` в
-  Windows, `python3`, затем `python` в остальных системах. Голый `python` на
-  хосте может оказаться Python 2, а BuildTools требует Python 3.
+  результат. Обёртки движка показывают порядок: `py -3`, затем `python`
+  в Windows; `python3`, самый новый `python3.N`, затем `python` в остальных
+  системах. Кандидата ниже 3.12 они пропускают. Голый `python` на хосте может
+  оказаться Python 2, а BuildTools требует Python 3.12 или новее.
 - Избегайте возможностей shell, которые различаются между runners: цепочек
   `&&` в `cmd`, here-documents в PowerShell, `export`, раскрытия glob и
   разделителей путей. Выбирайте shell явно (`shell: bash` в каждой job,
@@ -264,7 +265,7 @@ classify changes
 | Проверки контента | `python Engine/BuildTools/check_text_packs.py <roots> --config <fomain>` ([текстовые пакеты](content-and-diagnostics-tools.md#проверка-текстовых-пакетов-до-бейкинга)) и `python Engine/BuildTools/migration_guard.py --config <file> --check` ([защита миграций](migration-guard.md)) | До запекания; никогда не запускайте `--update-manifest` в CI |
 | Ссылки документации | `python Engine/BuildTools/markdown_links.py --root . --exclude Engine` или обёртка проекта ([проверка документации](documentation-checks.md)) | Выполняется и для изменений только документации |
 | Валидация проекта | Проверки, принадлежащие проекту, и режимы `--check` генераторов | Быстро завершается ошибкой при расхождении сгенерированных файлов и ошибках авторских данных |
-| Компиляция скриптов | `cmake --build <build-dir> --config <config> --target CompileManagedScripts` (или `CompileAngelScript`) | Собирайте каждый backend скриптов, включённый проектом, для каждой роли, которую он поставляет |
+| Компиляция скриптов | `cmake --build <build-dir> --config <config> --target CompileManagedScripts` (или `CompileAngelScript`) | Собирайте каждый backend скриптов, включённый проектом, для каждой роли, которую он поставляет. У модулей [Native C++](../scripting/native-cpp.md) нет цели компиляции: их собирает запекание, а библиотеки для других целей упаковки — `buildtools.py native-scripts-build` |
 | Запекание | `... --target BakeResources`; `... --target ForceBakeResources` для выпуска или при изменении графа входов | Метаданные сервера и клиента должны происходить из одного запекания |
 | Unit-тесты | `... --target RunUnitTests` | Существует, если проект включает unit-тесты |
 | Gameplay- и integration-тесты | `python Engine/BuildTools/gameplay_test_runner.py --manifest <manifest> --report <report>` | Готовность, обязательные и запрещённые маркеры, один дедлайн, очистка |

@@ -220,8 +220,9 @@ Use the source in this order:
 2. [First Content Change](../../Docs/en/tutorials/first-content.md)
 3. [First Automated Test](../../Docs/en/tutorials/first-test.md)
 
-Ordinary runtime startup applies Engine defaults before the project config,
-sub-configs, local cache, command-line overrides, and derived auto settings.
-The `.fomain` therefore records deliberate project choices instead of copying
-every runtime default. The distribution-oriented `Config` baker is stricter and
-requires its complete saved settings contract.
+Ordinary runtime startup does not apply Engine defaults. It applies the project
+config to zeroed settings, then the sub-configs, local cache, command-line
+overrides, and derived auto settings. The generated `.fomain` therefore lists
+every Engine setting, and `generate_config.py` keeps the deliberate project
+choices. The distribution-oriented `Config` baker also rejects a config that
+leaves a server or client setting uninitialized.

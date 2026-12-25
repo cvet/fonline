@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"b5fdf25c06dc4790e60268d2ff5b49a94798a9df088d03c0474f25cc87be8e2b"} -->
-> Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"9f77a26d1f920703dea7dc2c7f9de548764afe8e391d1a7a010548b02865cbe7"} -->
+> Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для всех скриптовых backend, а затем явно называет правила каждого: AngelScript — в основном тексте, Managed C# и Native C++ — в отдельных разделах. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
 
@@ -55,13 +55,14 @@ dispatchers в другой форме. Указывайте только док
 
 - [Скриптовый runtime](../../explanation/scripting-runtime/) — полная скриптовая подсистема и путь нативной привязки.
 - [Скрипты Managed C#](managed-csharp.md) — managed-конфигурация, generated assemblies, attributes, async scheduling, analyzers, runtime loading, packaging и поддержка платформ.
+- [Нативные скрипты C++](native-cpp.md) — модули скриптов C++20, их сгенерированный API и сборка библиотек.
 - [Модель сущностей](../../explanation/entity-and-property-model/) — владение сущностями, свойствами, holder и destruction.
 - [Серверный runtime](../../explanation/runtime/server.md) и [клиентский runtime](../../explanation/runtime/client.md) — side-specific loops и managers.
 - [Удалённые вызовы](../../reference/scripting/remote-calls.md) — сетевые entry points и границы авторитетности.
 - [Nullability.md](../../../Nullability.md) — handles, которые могут исчезнуть до возобновления continuation.
 - [сгенерированный справочник API](../../../generated/api/index.md) — текущие сигнатуры методов, атрибуты, настройки и ссылки на исходный код.
 
-Миграции документов — синхронные callbacks своего dispatcher, выполняемые до загрузки свойств сущности. Оба backend передают отделённые значения и исходный документ только для чтения; `false` сохраняет сериализованное значение. Нельзя приостанавливать выполнение, сохранять контекст документа или изменять сущности. AngelScript блокирует прямые вызовы `[[PropertyMigrator]]` и `[[ProtoMigrator]]`. Точные сигнатуры и связывание описаны в [AngelScript](style-and-refactoring.md#миграции-документов) и [Managed C#](managed-csharp.md#миграция-свойств-документа).
+Миграции документов — синхронные callbacks своего dispatcher, выполняемые до загрузки свойств сущности. Оба языковых backend передают отделённые значения и исходный документ только для чтения; `false` сохраняет сериализованное значение. Нельзя приостанавливать выполнение, сохранять контекст документа или изменять сущности. AngelScript блокирует прямые вызовы `[[PropertyMigrator]]` и `[[ProtoMigrator]]`. Точные сигнатуры и связывание описаны в [AngelScript](style-and-refactoring.md#миграции-документов) и [Managed C#](managed-csharp.md#миграция-свойств-документа).
 
 ## Проверенные пути исходного кода
 
@@ -102,6 +103,9 @@ dispatchers в другой форме. Указывайте только док
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
 - `Source/Scripting/Managed/ManagedRuntime.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Scripting/Native/NativeScriptBackend.cpp`
+- `Source/Scripting/Native/Sdk/NativeScriptSdk.h`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_scriptengine.cpp`
 - `Source/Tests/Test_AngelScriptCall.cpp`
@@ -122,7 +126,7 @@ dispatchers в другой форме. Указывайте только док
 
 | Фаза | Владелец | Важная граница |
 |---|---|---|
-| Компиляция и bake | Компилятор AngelScript и Managed C# baker/Roslyn | Атрибуты, использование callbacks, nullable values, generated bindings и synchronization contracts проверяются до runtime. |
+| Компиляция и bake | Компилятор AngelScript, Managed C# baker/Roslyn и сборка нативных модулей | Атрибуты, использование callbacks, nullable values, generated bindings и synchronization contracts проверяются до runtime. |
 | Инициализация модуля | `ScriptSystem::InitModules()` | Init functions выполняются по возрастанию приоритета, пока присваивание globals временно разрешено. |
 | Инициализация сущности | `EntityManager::CallInit()` | Сущность отмечается инициализированной, срабатывает её событие `On*Init`, затем выполняется необязательный сохранённый callback `InitScript`. |
 | Dispatch callback | Client loop или server worker job | Events, time events, remote calls и native re-entry вызывают атрибутированные функции через принадлежащий им API. |
@@ -389,7 +393,7 @@ read; scan не получает отсутствующий lock. Для выб�
 
 ### Cover нативного входа
 
-Каждое server-side AngelScript execution входит через `ServerEngine::RunScriptContext()` и получает собственный вложенный `SyncContext`; event, setter или remote-call dispatcher не создаёт ещё одну script scope вокруг handler. Native entry points могут установить начальный cover внутри активного context до dispatch.
+Каждое серверное выполнение скрипта в любом backend входит через `ServerEngine::RunScriptContext()` и получает собственный вложенный `SyncContext`; event, setter или remote-call dispatcher не создаёт ещё одну script scope вокруг handler. Native entry points могут установить начальный cover внутри активного context до dispatch.
 
 Для входящего server remote call `Process_RemoteCall()` синхронизирует аргумент `Player` непосредственно перед вызовом script handler. Entity widening включает контролируемого игроком `Critter` и обратную связь critter-to-player, поэтому handler может читать эту связанную пару без дополнительного `Game.Sync(...)`. Независимо разрешённые сущности всё ещё требуют явного полного cover. Последующий `Game.Sync(...)` заменяет entry cover, поэтому снова включите player или controlled critter, если они нужны следующей операции.
 
@@ -500,6 +504,19 @@ Managed C# входит в те же независимые от backend кон�
 
 Полные детали generated project, marshalling значений, runtime isolation, packaging, платформ и миграции находятся в [Скриптах Managed C#](managed-csharp.md). Этот раздел является lifecycle crosswalk, а не вторым конкурирующим руководством C#.
 
+## Эквиваленты Native C++
+
+Нативные модули входят в те же контракты через сгенерированный модуль `NativeApi`:
+
+- `<Stem>Init(NativeApi::ModuleContext&)` выполняется, пока библиотека инициализируется, до инициализаторов модулей движка. `ModuleContext::AddInitFunc(name, priority, fn)` добавляет работу к этим инициализаторам по тому же возрастанию приоритета.
+- Место атрибутов занимают вызовы регистрации: `Subscribe` для событий, `Bind_<Name>` для remote calls, `SetPropertyGetter` и родственные методы для свойств, `MakeScriptFunc` для callback, который передаётся в API движка, например в time event.
+- Callback не может приостановиться. Работу, которую нужно продолжить позже, запускают как time event; там она заново разрешает сущности и получает cover.
+- Каждый callback входит через `RunScriptContext()` с собственным вложенным synchronization context. Cover нативного кода не доказывает ни один анализатор, поэтому единственная защита — проверка доступа во время выполнения.
+- Обёртка сущности удерживает объект в памяти, но не сохраняет его живым в игре. Проверяйте `IsDestroyed()` после любого вызова, который может уничтожить сущность, и не храните обёртки в статических переменных.
+- Состояние принадлежит `ModuleContext::GetModuleState<T>()`: по одному объекту на движок.
+
+Полный контракт описывает руководство [Нативные скрипты C++](native-cpp.md).
+
 ## Уничтожение и завершение
 
 Уничтожение сущности и shutdown runtime связаны, но различаются:
@@ -509,6 +526,7 @@ Managed C# входит в те же независимые от backend кон�
 - Client и server shutdown очищают global events/time events и по порядку освобождают owned runtime entities. Server teardown сохраняет постоянные документы custom entities и свойства ID держателей; явное игровое уничтожение остаётся отдельной удаляющей операцией.
 - `AngelScriptBackend` уничтожает context manager, затем вызывает `asIScriptEngine::ShutDownAndRelease()`, пока modules, types, behaviours и backend links ещё доступны. Исправленный shutdown AngelScript вызывает exits модулей, освобождает globals, выполняет полные проходы garbage collection до опустошения или стабилизации live set, удаляет modules, повторяет collection и сообщает о неосвобождаемых survivors до сброса backend links.
 - `ManagedScriptBackend` прекращает приём работы, в порядке владельца опустошает или отклоняет ожидающие scheduler entries, освобождает managed handles и свой backend load scope, оставляя shutdown общего Mono runtime владельцу `ManagedRuntime`. Backend assemblies изолированы `ManagedLoadContextHost`; не используйте process-global static state вместо владельца экземпляра движка.
+- `NativeScriptBackend` вызывает точку завершения своей библиотеки, которая освобождает состояние модулей и захваченные ссылки этого движка. Сама библиотека остаётся загруженной до выхода из процесса.
 
 Условие остановки garbage collection — **опустошение или стабилизация**, а не обязательное опустошение. Стабильный live set может содержать неосвобождаемых survivors; shutdown сообщает о них для диагностики и продолжает упорядоченный teardown.
 
@@ -560,6 +578,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 |---|---|
 | Callback attribute или правило прямого вызова AngelScript | `Test_AngelScriptAttributes` и project `CompileAngelScript`/bake. |
 | Managed callback, named call или async signature | `Test_ManagedScriptBaker`, managed core tests и project `CompileManagedScripts`/bake. |
+| Callback, привязка или состояние нативного модуля | `Test_NativeScripting`, bake модулей проекта и запуск каждой затронутой роли. |
 | Политика mutable global/static | `Test_AngelScriptBaker` для AngelScript; managed owner/isolation tests и project compile для C#. |
 | `Yield` / `ScriptTask.Delay` или планирование context | Затронутый AngelScript context test или managed async/callback-context tests плюс затронутый client/server runtime test. |
 | Server cover, singleton lock или access validation | `Test_EntitySync`, затронутые script-method/entity tests и runtime-путь проекта. |

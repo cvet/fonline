@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -22,6 +24,50 @@ sys.path.insert(0, str(BUILD_TOOLS))
 
 import docs_examples
 import docs_localization
+
+
+class ShowcaseWebPackageTests(unittest.TestCase):
+    PACKAGE = "FOCS-Client-ShowcaseRelease-Web"
+
+    def verify(self, bundles: dict[str, int], loader: str) -> None:
+        verifier = runpy.run_path(str(ENGINE_ROOT / "Examples/ContentShowcase/verify_showcase.py"))
+        files = {
+            "FOCS_Client.js": b"client",
+            "FOCS_Client.wasm": b"\x00asm\x01\x00\x00\x00",
+            "Resources.js": loader.encode("utf-8"),
+            "index.html": b"FOnline Content Showcase Resources.js FOCS_Client.js",
+            "web-server.py": b"server",
+            **{name: b"x" * size for name, size in bundles.items()},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / self.PACKAGE).mkdir()
+            with zipfile.ZipFile(root / f"{self.PACKAGE}.zip", "w") as archive:
+                for name, content in files.items():
+                    (root / self.PACKAGE / name).write_bytes(content)
+                    archive.writestr(name, content)
+            verifier["verify_web_package"](root)
+
+    def test_accepts_bundles_written_by_the_packager(self) -> None:
+        self.verify({"Resources-0.data": 100000}, "LZ4 Resources-0.data")
+        self.verify(
+            {"Resources-0.data": 60000, "Resources-1.data": 40000},
+            "LZ4 Resources-0.data LZ4 Resources-1.data",
+        )
+
+    def test_rejects_incomplete_bundles(self) -> None:
+        two = {"Resources-0.data": 60000, "Resources-1.data": 60000}
+        cases = {
+            "missing required files": ({"Resources.data": 100000}, "LZ4 Resources.data"),
+            "without gaps": ({"Resources-0.data": 60000, "Resources-2.data": 60000}, "LZ4"),
+            "empty resource bundles": ({"Resources-0.data": 100000, "Resources-1.data": 0}, "LZ4"),
+            "below the explicit minimum": ({"Resources-0.data": 99999}, "LZ4 Resources-0.data"),
+            "does not load every bundle": (two, "LZ4 Resources-0.data"),
+            "no LZ4 loader": ({"Resources-0.data": 100000}, "Resources-0.data"),
+        }
+        for message, (bundles, loader) in cases.items():
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.verify(bundles, loader)
 
 
 class PublicExampleDocumentationTests(unittest.TestCase):
@@ -503,7 +549,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
             (ENGINE_ROOT / "Examples/ContentShowcase/showcase-web-package.json").read_text(encoding="utf-8")
         )
         self.assertEqual(web_package_contract["payload_directory"], "FOCS-Client-ShowcaseRelease-Web")
-        self.assertIn("Resources.data", web_package_contract["required_files"])
+        self.assertIn("Resources-0.data", web_package_contract["required_files"])
         showcase_verifier = (ENGINE_ROOT / "Examples/ContentShowcase/verify_showcase.py").read_text(
             encoding="utf-8"
         )

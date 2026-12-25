@@ -7,39 +7,34 @@ permalink: /Docs/ru/contributing/coding-contracts/nullability.html
 ---
 
 # Nullable-типы
-<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"0d410bb92db09122ac2ff68a75398425f1fc99d6853cbd7d975427f3c135df94"} -->
-> Документация принадлежит движку. Эта страница задает переиспользуемый
-> контракт компилятора, runtime и native-границы. Анализаторы проекта могут
-> вводить более строгую политику авторинга, но не являются частью контракта
-> движка.
+<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"f493b820dc93551a0b3a21d2de7d6bdf80aaa7cbddcc601f945e02bcf9b9747b"} -->
+> Документация принадлежит движку. Эта страница задаёт переиспользуемый контракт компилятора, среды выполнения и нативной границы. Анализаторы на стороне проекта могут вводить более строгие правила написания кода, но частью контракта движка они не являются.
 
-Здесь описана nullability для AngelScript, Managed C# и native-кода. Общая архитектура
-скриптов находится в разделе [Скриптовый runtime](../../explanation/scripting-runtime/),
-а владение экспортированными native-методами — в
-[карте методов](../../reference/script-api/method-ownership.md).
+Здесь описаны соглашение о значениях, допускающих null, и его проверка во время выполнения в AngelScript, Managed C#, нативных скриптах C++ и на границе с нативным кодом движка. О скриптовой среде выполнения в целом см. [Скриптовый runtime](../../explanation/scripting-runtime/); о том, каким файлам принадлежат экспортированные нативные методы, см. [Карту методов скриптового API](../../reference/script-api/method-ownership.md).
 
 ## Основной принцип
 
-> Лучше не передавать `null`, чем защитно проверять его внутри и молча выходить.
+> Лучше вообще не передавать `null`, чем на всякий случай проверять его внутри и выходить.
 >
-> Параметр или результат помечается nullable только тогда, когда функция
-> осмысленно обрабатывает оба состояния. Ранний выход при `null` часто означает,
-> что контракт должен быть non-null, а исправление принадлежит вызывающему коду.
+> Параметр или результат можно помечать как допускающий null **только тогда, когда функция осмысленно обрабатывает оба случая: и null, и ненулевое значение**. Ранний выход при null — признак плохого кода: контракт должен быть ненулевым, а исправлять нужно вызывающую сторону.
 
-Правило симметрично по обе стороны границы script-engine.
+Правило одинаково действует по обе стороны границы между скриптами и движком.
 
 ## Сторона Managed C#
 
-Generated Managed sources включают nullable reference types и переносят тот же metadata nullable bit в C# `?` у ссылок entity, string и ref type. Value types этот bit не получают. Native `ptr<T>` становится non-null C# reference contract; `nptr<T>`, nullable property flag или nullable event/remote-call tag становится `T?`. Generated methods, properties, events, delegates и remote-call caller methods сохраняют это написание, чтобы Roslyn находил unchecked dereference и несовместимые assignments во время compile.
+Сгенерированные исходники Managed включают ссылочные типы C# с поддержкой null и переносят тот же бит допустимости null из метаданных в `?` языка C# у ссылок на сущности, строки и ссылочные типы. Типы-значения этот бит не несут никогда. Нативный `ptr<T>` становится в C# ненулевой ссылкой; `nptr<T>`, свойство с флагом допустимости null или аргумент события либо удалённого вызова, помеченный как допускающий null, становится `T?`. Сгенерированные методы, свойства, события, делегаты и методы вызова удалённых функций сохраняют эту запись, поэтому Roslyn уже при компиляции находит разыменование без проверки и несовместимое присваивание.
 
-C# annotations не гарантируют runtime ownership. Managed entity wrapper остаётся borrowed, после `await` может указывать на уничтоженную entity и требует нового resolve/validation вместе с server cover. Ожидаемое отсутствие сужайте обычной веткой `is null` / `is not null`. Для invariant используйте `Game.VerifyNotNull(value, message)` или `Game.Verify(...)` и сохраняйте narrowed non-null value; не подавляйте warning оператором `!`, если доказательство можно выразить явно.
+Аннотации C# не гарантируют владение во время выполнения. Управляемая обёртка сущности остаётся заимствованной и после `await` может указывать на уже уничтоженную сущность; её нужно заново получить и повторно проверить вместе с серверным cover. Ожидаемое отсутствие отсекайте обычной веткой `is null` / `is not null`. Для инварианта используйте `Invariant.VerifyNotNull(value, message)` или `Invariant.Verify(...)` и дальше работайте с полученным ненулевым значением; не подавляйте предупреждение оператором `!`, если только внешний API не сделал доказательство невидимым для компилятора.
 
-Metadata declarations остаются авторитетными для всех backend. Nullable argument `///@ Event` или `///@ RemoteCall` порождает nullable C# parameter, а attributed handler `[Event]`, `[ServerRemoteCall]` или `[ClientRemoteCall]` должен сохранять тот же semantic contract. Managed validation включает compile generated project с nullable diagnostics, настроенные Roslyn analyzers и runtime callback/serialization test для допустимого null. Generation, async lifetime, analyzers и packaging описаны в [Managed C# scripting](../../how-to/scripting/managed-csharp.md).
+Объявления в метаданных остаются главным источником для всех бэкендов. Аргумент `///@ Event` или `///@ RemoteCall`, допускающий null, порождает в C# параметр, допускающий null, а обработчик с атрибутом `[Event]`, `[ServerRemoteCall]` или `[ClientRemoteCall]` обязан сохранять тот же смысловой контракт. Проверка сборки Managed состоит из компиляции сгенерированного проекта с включённой диагностикой null, настроенных анализаторов Roslyn и теста обратного вызова и сериализации во время выполнения там, где null допустим. Генерация, время жизни в асинхронном коде, анализаторы и упаковка описаны на странице [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md).
+
+## Сторона нативных скриптов C++
+
+Модуль нативных скриптов C++ получает сущность как сгенерированный тип-обёртку. Тип C++ не несёт бит допустимости null: пустая обёртка преобразуется в `false`, а её использование бросает `ScriptError`. Проверяйте обёртку везде, где объявление допускает null. Вызовы методов движка проходят те же проверки `MethodDesc::Call`, что и у других бэкендов, поэтому null в ненулевом параметре и здесь приводит к исключению. См. [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
 
 ## Сторона AngelScript: суффикс `T?`
 
-AngelScript использует суффикс `?` в стиле Kotlin/C#. По умолчанию handle
-**non-nullable**.
+В модулях AngelScript допустимость null обозначает суффикс `?` у типа, как в Kotlin и C#. По умолчанию тип **не допускает null**.
 
 ```angelscript
 // Return may be null
@@ -60,23 +55,13 @@ void ResolveTargetHex(Critter cr, Critter? target, mpos fallbackHex)
 }
 ```
 
-`?` разбирает сам front-end AngelScript: `ParseType` в
-[as_parser.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp),
-`MakeNullable`/`isNullable` в
-[as_datatype.h](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h)
-и `CreateDataTypeFromNode` в
-[as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp).
-Preprocessor больше не переписывает этот маркер. `int?` и другое неверное
-размещение завершается compile-time ошибкой. В выражении тернарный оператор
-`cond ? a : b` остается однозначным, поскольку суффикс читается только внутри
-`ParseType`.
+`?` разбирает **сам фронтенд AngelScript** (см. `ParseType` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp), `MakeNullable`/`isNullable` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h) и использующую их функцию `CreateDataTypeFromNode` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp)). Маркер в неподходящем месте (например, `int?`) вызывает ошибку компиляции: *"Nullable marker '?' is only allowed on handle types"*.
+
+Парсер AngelScript отличает суффикс типа `?` от тернарного `?` тем, что читает суффикс только внутри `ParseType`. Внутри выражений `cond ? a : b` по-прежнему разбирается как условный оператор.
 
 ### Объявления `///@ Event` и `///@ RemoteCall`
 
-Суффикс поддерживается в тегах `///@ Event` и `///@ RemoteCall`.
-[`MetadataBaker`](../../../../Source/Tools/MetadataBaker.cpp) переносит бит
-nullable каждого аргумента в `ArgDesc::Nullable` у `EntityEventDesc::Args` и
-`RemoteCallDesc::Args`.
+Тот же суффикс `?` поддерживается в тегах `///@ Event` и `///@ RemoteCall`, а [`MetadataBaker`](../../../../Source/Tools/MetadataBaker.cpp) переносит бит допустимости null каждого аргумента в собранные метаданные движка (`ArgDesc::Nullable` в `EntityEventDesc::Args` / `RemoteCallDesc::Args`).
 
 ```angelscript
 ///@ Event Server Game OnCritterDamaged(Critter cr, Critter? attacker, int32 damage)
@@ -84,15 +69,7 @@ nullable каждого аргумента в `ArgDesc::Nullable` у `EntityEven
 ///@ RemoteCall Server SwitchCharacter(Critter? newCritter)
 ```
 
-Объявление является контрактом. Каждый `[[Event]]`,
-`[[ServerRemoteCall]]` и `[[ClientRemoteCall]]` с тем же именем обязан
-повторять `?` по аргументам. Ни baker, ни binding AngelScript эти markers не
-сравнивают: binding требует соответствующую реализацию с правильным атрибутом
-remote call и числом аргументов, но поиск handler сравнивает типы handle и
-игнорирует `?`. Parity для handlers событий и remote calls проверяет
-`BuildTools/check_script_bindings.py` ([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md));
-сигнатуры и handlers remote calls описаны в [Remote Calls](../../reference/scripting/remote-calls.md).
-`[[AdminRemoteCall]]` является отдельной командной точкой входа.
+Объявление и есть контракт. Каждый подписчик `[[Event]]` и каждая реализация `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` с именем этого события или вызова обязаны ставить у каждого аргумента такой же маркер `?`. Ни сборщик ресурсов, ни привязка AngelScript эти маркеры не сравнивают: привязка требует реализацию с правильным атрибутом удалённого вызова и нужным числом аргументов, но поиск обработчика сравнивает типы handle и не учитывает `?`. Расхождения у обработчиков событий и удалённых вызовов находит `BuildTools/check_script_bindings.py` ([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md)); сигнатуры и обработчики удалённых вызовов описаны на странице [Удалённые вызовы](../../reference/scripting/remote-calls.md). `[[AdminRemoteCall]]` — отдельная точка входа для команд, а не реализация `///@ RemoteCall`.
 
 ```angelscript
 // Matches the OnCritterDamaged declaration above.
@@ -104,48 +81,17 @@ void OnCritterDamaged(Critter cr, Critter? attacker, int32 damage) { ... }
 void OnCritterDamaged(Critter cr, Critter attacker, int32 damage) { ... }
 ```
 
-AS runtime применяет null-контракт к записи handle, но не сопоставляет два
-независимых declaration-а события или remote call; это статически проверяют
-правила `event-handler-nullability` и `remote-call-handler-nullability` из
-`check_script_bindings.py`.
+Фронтенд AngelScript хранит бит допустимости null для каждого типа, поэтому сам движок AngelScript соблюдает контракт null при записи в handle во время выполнения (см. ниже «Проверки во время выполнения»). Совпадение маркеров с объявлением события или удалённого вызова движок AngelScript не проверяет: он не может знать, что два внешне не связанных объявления должны следовать одному контракту. Это статически проверяют правила `event-handler-nullability` и `remote-call-handler-nullability` в `check_script_bindings.py`.
 
-## Сторона движка: `ptr<T>` / `nptr<T>` и raw-pointer nullability
+## Сторона движка: `ptr<T>` / `nptr<T>` и допустимость null у сырых указателей
 
-Native-методы `///@ ExportMethod` из
-[`Source/Scripting`](../../../../Source/Scripting/), экспортированные события,
-`FO_ENTITY_EVENT`, `///@ ExportRefType` и `///@ EngineHook` используют
-словарь [smart pointer-ов](smart-pointers.md): `ptr<T>` для non-null borrow и
-`nptr<T>` для nullable borrow. Raw `T*` больше не является spelling-ом
-nullable export: codegen отвергает его, а marshalling templates делают
-`static_assert`. Raw ABI-значения из низкоуровневого AS plumbing, argv и
-внешних C callbacks связываются через `make_ptr(raw)` или `make_nptr(raw)`.
-Пустой маркер `FO_NULLABLE` удален.
+Нативные методы, объявленные с `///@ ExportMethod` в [../Source/Scripting/](../../../../Source/Scripting/), экспортированные события, данные `FO_ENTITY_EVENT`, методы `///@ ExportRefType` и объявления `///@ EngineHook` выражают допустимость null у handle через словарь умных указателей: ненулевой указатель на сущность, движок или ссылочный тип — это `ptr<T>`, а допускающий null — `nptr<T>` (см. [Умные указатели](smart-pointers.md), раздел о границе привязки скриптов). Сырыми указателями на handle (`T*`) допустимость null при экспорте больше не обозначают: кодогенерация отвергает их в сигнатурах экспорта и событий, а нативные шаблоны маршалинга останавливают компиляцию статической проверкой, если сырой указатель на handle дошёл до уровня ABI. Сырые указатели, которые остались в общем служебном коде AngelScript, сгенерированных строках регистрации, слотах handle, argv процесса и внешних обратных вызовах C, — обычные низкоуровневые значения ABI; прежде чем работать с ними в движке, оберните их через `make_ptr(raw)` / `make_nptr(raw)`. Файлы, которым принадлежат методы, перечислены в [Карте методов скриптового API](../../reference/script-api/method-ownership.md).
 
-В native-коде вне export-сигнатур действуют те же `ptr`/`nptr` и owning-формы
-`unique_*`/`refcount_*`. `nptr<T>`, `unique_nptr<T>` и `refcount_nptr<T>` —
-отдельные nullable-типы. Для dynamic cast владельца вызывайте
-`owner.dyn_cast<T>()` напрямую.
+В нативном коде C++ вне экспортированных скриптовых сигнатур используйте словарь указателей со страницы [Умные указатели](smart-pointers.md): `ptr<T>` для заимствованных ненулевых значений, `nptr<T>` для заимствованных значений, допускающих null, и соответствующие владеющие формы `unique_*` / `refcount_*`. `nptr<T>`, `unique_nptr<T>` и `refcount_nptr<T>` — отдельные типы-обёртки, допускающие null. Если владелец заимствуется только ради динамического приведения, вызывайте `owner.dyn_cast<T>()` напрямую, а не через промежуточное `owner.as_ptr().dyn_cast<T>()`.
 
-Сохраненная сигнатура `ScriptFunc` обязана совпадать со скриптовым callback:
-`Item?` хранится как `nptr<Item>`, а `Item` как `ptr<Item>`. Иначе законный
-`null` пройдет export-границу и упадет при позднем неявном narrowing.
+Сохранённые нативные сигнатуры `ScriptFunc` входят в тот же контракт. Запись указателей в них должна совпадать с объявлением скриптовой функции обратного вызова аргумент за аргументом: параметр, объявленный в скрипте как `Item?`, хранится и ищется как `nptr<Item>`, а `Item` — как `ptr<Item>`. Иначе допустимый `null` успешно пройдёт границу экспортированного метода и вызовет сбой позже, когда обёртка обратного вызова неявно сузит его до ненулевого типа.
 
-Предпочитайте non-null spelling. `nptr<T>` нужен только для реального и
-обрабатываемого отсутствия: результата fallible cast/lookup, настоящего
-transient-null окна поля или boundary-helper-а, который принимает nullable и
-явно проверяет его. После guard-а используйте тот же `nptr` напрямую; его
-преобразование в `ptr` проверяет non-null в точке преобразования. Owning
-wrappers неявно дают borrow, но получение владения и narrowing nullable-owner
-остаются явными (`hold_ref`, `adopt_unique_ptr`, `make_unique_del_ptr`,
-`take_not_null`, `safe_alloc::make_shared`). `.as_ptr()` и `.as_nptr()` полезны
-для ясности или overload resolution, но не обязательны.
-
-Не делайте nullable пару `pointer + size` ради пустого буфера. Принимайте
-`const_span<uint8_t>` / `span<uint8_t>` и проверяйте `.empty()`. Nullable-local
-обычно связывается через `auto`, затем проверяется
-`FO_VERIFY_AND_THROW(local, ...)` либо `FO_STRONG_ASSERT` в `noexcept` перед
-deref. Project audit может дополнительно проверять guarded dereference; его
-правила описаны в [Smart Pointers](smart-pointers.md).
+**Предпочитайте ненулевую форму; берите `nptr<T>` только тогда, когда отсутствие — реальное состояние, которое код обрабатывает.** Обёртка, допускающая null, — лишний груз, если все вызывающие и так передают ненулевое значение, функция никогда не возвращает null или поле всегда задано до использования; переводите такие случаи на `ptr<T>` / `unique_ptr<T>` / `refcount_ptr<T>`. В частности, **не** разрешайте null в параметре-буфере вида `pointer + size` только ради того, чтобы для пустого буфера можно было передать `nullptr`: принимайте ненулевой `const_span<uint8_t>` / `span<uint8_t>` (стандартный для движка способ передать байтовый буфер), а нулевую длину обрабатывайте через `.empty()`. Так исчезает и ложная допустимость null, и повторяющийся код `nptr<T> x = nullptr; if (!c.empty()) x = c.data(); f(x, c.size())` в каждом месте вызова (`f(c)`). И наоборот, оставляйте `nptr<T>` там, где отсутствие — реальное обрабатываемое состояние: законный результат приведения или поиска, который может не удаться, поле, которое действительно бывает пустым между созданием и присваиванием, или защитная вспомогательная функция на границе, которая намеренно принимает null и проверяет его. В этом случае **храните проверенное значение как `nptr<T>` и после проверки разыменовывайте его напрямую** (`if (!x) { ... return; }` / `FO_VERIFY_AND_THROW(x, ...)`, затем `x->`), а не копируйте его в промежуточную `nullable_x` с последующим сужением. После проверки `nptr<T>` также **неявно** передаётся в любой параметр, поле или результат типа `ptr<T>`: преобразование `nptr<T>`→`ptr<T>` проверяет, что значение ненулевое, прямо в точке преобразования. Владеющие обёртки (`refcount_ptr`/`refcount_nptr`, `unique_ptr`/`unique_nptr`, `unique_del_ptr`/`unique_del_nptr`, `unique_arr_ptr` и `shared_ptr`) так же неявно заимствуются в `ptr<T>` / `nptr<T>`; получение владения и сужение владельца, допускающего null, до ненулевого остаются явными (`hold_ref`, `adopt_unique_ptr`, `make_unique_del_ptr`, `take_not_null`, `safe_alloc::make_shared` или фабрика предметной области). Динамическое приведение владельца пишите напрямую (`owner.dyn_cast<T>()`), без промежуточного заимствования. Если фабрика только что вернула ненулевого владельца и дальше идёт лишь несколько обращений к его членам, работайте прямо через этого владельца. Если нужна локальная переменная с обёрткой или владельцем, допускающими null, а позже значение обязано присутствовать, объявите её через `auto` и до разыменования явно проверьте через `FO_VERIFY_AND_THROW(local, ...)` (или `FO_STRONG_ASSERT(local, ...)` внутри `noexcept`); не оборачивайте переменную в этих проверках в двойное отрицание. Явные вызовы `.as_ptr()` / `.as_nptr()` уместны, когда они делают заимствование понятнее или помогают выбрать перегрузку либо вывести аргументы шаблона; если тип назначения однозначен, по-прежнему доступно неявное преобразование. Когда в нативный код приходит сырой указатель, используйте `make_ptr(raw_value)` / `make_nptr(raw_value)`. Аудит по-прежнему требует проверки перед разыменованием значения, допускающего null, правилом `NullableLocalDereference`; см. [Умные указатели](smart-pointers.md).
 
 ```cpp
 ///@ ExportMethod
@@ -161,19 +107,13 @@ FO_SCRIPT_API void Server_Player_SwitchCritter(ptr<Player> self, nptr<Critter> c
 }
 ```
 
-`self` и неявный `engine` глобальных методов никогда не помечаются: AS
-проверяет receiver до dispatch. Если pointer-аргумент export-метода имеет
-default `nullptr`, он обязан быть `nptr<T>`; `ptr<T>` не может иметь такой
-default.
+`self` (первый параметр, получатель `this`) и неявный параметр `engine` у глобальных методов **никогда** не помечаются: AngelScript проверяет `this` до вызова.
 
-### Accessor компонента non-nullable и бросает; проверяйте `Has<Component>`
+Если экспортированный метод задаёт аргументу-указателю значение по умолчанию `nullptr`, записывайте этот аргумент как `nptr<T>`, чтобы он допускал null: кодогенерация сохраняет это значение как скриптовый `null`, а запись, допускающая null, согласует сгенерированную проверку нативного вызова с его сигнатурой. У ненулевого аргумента `ptr<T>` не может быть значения по умолчанию `nullptr`.
 
-Getter компонента сущности (`item.Weapon`, `item.MapExit`,
-`cr.DialogContext`, `item.Locker` и другие свойства `Component`) является
-non-nullable и бросает, если компонента нет. `Entity_GetComponent` в
-[AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp)
-вызывает `ScriptException`; рядом регистрируется bool-accessor
-`Has<Component>`.
+### Геттеры компонентов не возвращают null, а бросают исключение; наличие проверяйте через `Has<Component>`
+
+Геттер компонента сущности (`item.Weapon`, `item.MapExit`, `cr.DialogContext`, `item.Locker`, … — любое свойство, объявленное как `///@ Property <Entity> ... <Name> Component`) **не допускает null** и **бросает исключение**, если компонента нет. `Entity_GetComponent` в [../Source/Scripting/AngelScript/AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp) бросает `ScriptException`, если логический признак наличия не установлен, поэтому геттер регистрируется как `{}@ get_{}() const` (без `?`). Рядом с каждым геттером компонента регистрируется метод доступа `bool get_Has<Component>() const` для проверки наличия.
 
 ```angelscript
 // item.Weapon is ItemWeaponComponent (non-nullable) — access directly
@@ -186,18 +126,11 @@ if (item.HasWeapon) {
 verify(item.HasWeapon, "Item must be a weapon");
 ```
 
-Отсутствующий компонент в коде, который предполагает его наличие, является
-нарушением инварианта. Не пишите `item.Weapon == null`: getter бросит раньше.
-Используйте `item.HasWeapon`. Правило едино для concrete, `Abstract`, `Proto`,
-`Static` и fixed type. Учтите только различие имен: `Ammo` является компонентом
-Item, а `item.Weapon.Ammo` — nullable-свойством загруженного боеприпаса.
+Так же устроены бросающие исключение глобальные геттеры, описанные ниже (`Chosen` / `CurMap` / …): если код уже предполагает, что компонент есть, его отсутствие — **нарушение инварианта**, а не null, после которого можно продолжить работу. **Не** пишите `item.Weapon == null` / `!= null`: геттер бросит исключение уже при обращении; пишите `!item.HasWeapon` / `item.HasWeapon`. Все четыре разновидности сущностей (конкретная / `Abstract` / `Proto` / `Static`) и фиксированные типы регистрируются одинаково, поэтому доступны и `proto.HasWeapon`, и `abstractItem.HasWeapon`, и так далее. (Помните об одном совпадении имён: `Ammo` — это и компонент Item, и допускающее null *свойство* компонента оружия; `item.Weapon.Ammo` — заряженный предмет-боеприпас, для него по-прежнему подходит обычная проверка `== null`.)
 
-### Бросающие глобальные getter-ы: `Chosen` / `CurMap` / `CurLocation` / `CurPlayer`
+### Глобальные геттеры, бросающие исключение: `Chosen` / `CurMap` / `CurLocation` / `CurPlayer`
 
-Клиентские getter-ы, зарегистрированные в
-[ClientGlobalScriptMethods.cpp](../../../../Source/Scripting/ClientGlobalScriptMethods.cpp),
-non-nullable и бросают при отсутствии. Для штатной проверки существуют
-`HasChosen`, `HasCurMap`, `HasCurLocation`, `HasCurPlayer`.
+Глобальные геттеры клиента `Chosen`, `CurMap`, `CurLocation`, `CurPlayer` (зарегистрированы в [../Source/Scripting/ClientGlobalScriptMethods.cpp](../../../../Source/Scripting/ClientGlobalScriptMethods.cpp)) **не допускают null** и **бросают исключение** при обращении, если значения нет (например, "No chosen critter"). Так сделано намеренно: почти весь клиентский код работает только там, где эти значения есть (без `Chosen` игровой интерфейс отключён), поэтому он должен читать `Chosen.X` напрямую, без лишних проверок на null. Там, где отсутствие — нормальное состояние, проверяйте наличие соответствующим логическим предикатом:
 
 ```angelscript
 if (!HasChosen) {
@@ -206,21 +139,13 @@ if (!HasChosen) {
 Critter cr = Chosen;   // OK - non-nullable, guaranteed present here
 ```
 
-`Chosen == null` одновременно вызывает предупреждение о лишнем сравнении и
-может бросить при вычислении getter-а; используйте `!HasChosen`.
+Для проверки наличия служат `HasChosen` / `HasCurMap` / `HasCurLocation` / `HasCurPlayer`. **Не** пишите `Chosen == null` / `Chosen != null`: сравнение ненулевого handle с null и вызывает предупреждение о лишнем сравнении (№ 5), и *бросает исключение* (при вычислении `Chosen`, когда значения нет), то есть неверно вдвойне. Используйте `!HasChosen` / `HasChosen`.
 
-### `Game` при завершении: `IsGameDestroying`
+### `Game` при завершении работы: `IsGameDestroying`
 
-`Game` — non-nullable global handle. Реально он отсутствует только в
-деструкторах script-object-ов во время разрушения backend-а: GC вызывает их
-после сброса engine pointer в
-[AngelScriptBackend.cpp](../../../../Source/Scripting/AngelScript/AngelScriptBackend.cpp),
-а `get_Game` бросает. Проверка `Game != null` не помогает, потому что сама
-вычисляет бросающий getter.
+`Game` — глобальный handle, который **не допускает null** (`GameSingleton@`), поэтому скрипты читают `Game.X` напрямую, без лишних проверок на null. Но в одном промежутке игрового движка действительно нет: это **деструкторы скриптовых объектов, которые выполняются во время разрушения скриптового бэкенда**. Сборщик мусора AngelScript запускает деструкторы объектов изнутри `~AngelScriptBackend` *после* того, как указатель на движок уже сброшен ([../Source/Scripting/AngelScript/AngelScriptBackend.cpp](../../../../Source/Scripting/AngelScript/AngelScriptBackend.cpp)), а `get_Game` — **геттер, бросающий исключение**: если у бэкенда нет движка, он сообщает *"Game engine is not available"*. Поэтому `~T()`, который при завершении работы обращается к `Game.*`, бросает исключение из деструктора, и `Game != null` от этого тоже не защищает (ошибка двойная, как и с `Chosen != null`: предупреждение о лишнем сравнении № 5 и исключение при вычислении самого `Game`).
 
-`IsGameDestroying`, зарегистрированный рядом с `get_Game` в
-[AngelScriptGlobals.cpp](../../../../Source/Scripting/AngelScript/AngelScriptGlobals.cpp),
-безопасно сообщает тот же факт через `HasGameEngine()`.
+Именно для этого случая есть глобальный геттер `bool IsGameDestroying` (зарегистрирован рядом с `get_Game()` в [../Source/Scripting/AngelScript/AngelScriptGlobals.cpp](../../../../Source/Scripting/AngelScript/AngelScriptGlobals.cpp)): он равен `true` ровно тогда, когда `Game` недоступен (`HasGameEngine()` бэкенда возвращает false — при том же условии `get_Game` бросает исключение), и его чтение никогда не вычисляет геттер `Game`. С его помощью пропускайте в деструкторах освобождение ресурсов, которому нужен движок:
 
 ```angelscript
 ~Sprite()
@@ -232,15 +157,11 @@ Critter cr = Chosen;   // OK - non-nullable, guaranteed present here
 }
 ```
 
-Используйте probe только в деструкторах и teardown-путях. В остальных местах
-`Game` гарантирован и читается напрямую.
+Используйте `IsGameDestroying` только в деструкторах (или в других путях завершения, которые могут выполняться при разрушении бэкенда). Во всех остальных местах `Game` гарантированно есть; читайте его напрямую.
 
-### Бросающие proto-getter-ы: `Game.GetProtoItem/Critter/Map/Location` + `CheckProtoX`
+### Геттеры прототипов, бросающие исключение: `Game.GetProtoItem/Critter/Map/Location` + `CheckProtoX`
 
-`Game.GetProtoItem`, `GetProtoCritter`, `GetProtoMap`, `GetProtoLocation` из
-[CommonGlobalScriptMethods.cpp](../../../../Source/Scripting/CommonGlobalScriptMethods.cpp)
-non-nullable и бросают для неизвестного id. Когда отсутствие допустимо,
-используйте соответствующий `Game.CheckProtoX(pid)`.
+`Game.GetProtoItem`, `GetProtoCritter`, `GetProtoMap`, `GetProtoLocation` (в [../Source/Scripting/CommonGlobalScriptMethods.cpp](../../../../Source/Scripting/CommonGlobalScriptMethods.cpp)) **не допускают null** и **бросают исключение**, если прототипа с таким идентификатором нет (например, "Item proto not found"). У каждого есть парный логический предикат `Game.CheckProtoItem/Critter/Map/Location(pid)` для случаев, когда идентификатора может не быть на законных основаниях (устаревшие данные контрольной точки или карты, идентификаторы от пользователя, …).
 
 ```angelscript
 // id known to exist - read directly:
@@ -256,134 +177,104 @@ ProtoLocation? loc = Game.CheckProtoLocation(locPid) ? Game.GetProtoLocation(loc
 if (loc == null) { /* recover */ }
 ```
 
-Не сравнивайте результат `Game.GetProtoX(pid)` с `null`: getter бросает раньше.
-То же относится к codegen-getter-ам custom proto/fixed types, например
-`Game.GetProtoModifier`, `Game.GetProtoFaction`,
-`Game.GetEncounterProfileData`, `Game.GetWeatherType`, `Game.GetItemBag`.
-Для них генерируется `Game.Check<Name>(pid)` в `register_entity_protos` и
-`register_fixed_type` из
-[AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp).
-Известный authored id читайте напрямую, потенциально отсутствующий сначала
-проверяйте.
+**Не** пишите `Game.GetProtoX(pid) == null` / `!= null` (если прототипа нет, исключение возникнет раньше сравнения); используйте `!Game.CheckProtoX(pid)` / `Game.CheckProtoX(pid)`.
 
-## Runtime enforcement
+То же относится к **геттерам прототипов и фиксированных типов, которые кодогенерация создаёт** для пользовательских сущностей (`Game.GetProtoModifier`, `Game.GetProtoFaction`, `Game.GetEncounterProfileData`, `Game.GetWeatherType`, `Game.GetItemBag`, …): они не допускают null, **бросают исключение** при неизвестном идентификаторе и имеют парный предикат `Game.Check<Name>(pid)`. Их регистрируют `register_entity_protos` / `register_fixed_type` (`Game_GetProtoCustomEntity` / `Game_CheckProtoCustomEntity`) в [AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp). Если идентификатор заведомо существует (`instance.ProtoId`, идентификатор из контента), читайте напрямую; проверяйте через `Check<Name>` только там, где его действительно может не быть.
 
-Контракт обеспечивают два дополняющих runtime-рубежа.
+<a id="runtime-enforcement"></a>
 
-Indexed interop Managed применяет тот же контракт к упакованному ABI. Скалярные
-и простые fixed-value данные являются non-nullable value slots. Аргументы entity,
-prototype, fixed entity и native reference используют pointer-sized handle slots,
-а допустимость null задаётся сгенерированным manifest `ManagedInteropAbi`. При
-binding несовпадение generated/native manifest отвергается до запуска скриптов,
-а сгенерированный wrapper выполняет требуемую проверку null на границе вызова.
-Не кодируйте optional reference нулевым fixed-значением и не ослабляйте metadata
-declaration ради обхода ошибки binding.
+## Проверки во время выполнения
 
-Кадр хранит handle slot как 64-битный адрес, дополненный нулями. Сгенерированный
-код читает и пишет его только через `Native.ReadHandleSlot` и
-`Native.MakeHandleSlot`: 32-битному процессу могут принадлежать адреса выше 2 ГБ,
-а проверяемое преобразование в знаковый `IntPtr` их отвергает.
+Контракт обеспечивают две дополняющие друг друга проверки во время выполнения: проверка записи в handle на стороне скриптов и проверка вызовов на нативной границе. Обе описаны ниже.
 
-### Скриптовая сторона: `asBC_RefCpyChk` при записи handle
+Индексированное взаимодействие Managed с нативным кодом применяет тот же контракт к своему упакованному ABI. Скалярные данные и простые данные фиксированного размера — это слоты значений, которые не допускают null. Аргументы-сущности, прототипы, фиксированные сущности и нативные ссылки занимают слоты handle размером с указатель, а бит допустимости null для них берётся из сгенерированного манифеста `ManagedInteropAbi`. Если сгенерированный и нативный манифесты расходятся, привязка ABI отвергает их ещё до запуска скриптов, а нужную проверку на null на границе вызова выполняет сгенерированная обёртка. Не кодируйте необязательные ссылки нулевыми данными фиксированного размера и не ослабляйте объявление в метаданных, чтобы обойти ошибку привязки.
 
-AngelScript compiler создает `asBC_RefCpyChk` для записи в пользовательский
-non-nullable handle. Инструкция определена в
-[angelscript.h](../../../../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h),
-реализована в
-[as_context.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp),
-а места emission находятся в `PerformAssignment` и
-`CompileInitializationWithAssignment` из
-[as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp).
-Null-source вызывает `Null assignment to non-nullable handle`; `T?` использует
-обычный `asBC_REFCPY`.
+Кадр хранит слот handle как 64-битный адрес, дополненный нулями. Сгенерированный код читает и пишет его только через `Native.ReadHandleSlot` и `Native.MakeHandleSlot`: 32-битному процессу могут принадлежать адреса выше 2 ГБ, а проверяемое преобразование в знаковый `IntPtr` их отвергает.
 
-Выбор инструкции основан на **объявленном** типе назначения, а не на текущем
-smart-cast. Поэтому `x = null` внутри guard-а для объявленного `T?` законно
-сбрасывает narrowing; после записи следующая операция снова видит `T?`.
-Compiler-generated temporaries пропускают эту проверку, потому что nullability
-native-параметра проверяет следующий рубеж. Script-to-script initialization и
-assignment по-прежнему защищены.
+### Сторона скриптов: `asBC_RefCpyChk` при записи в handle
 
-### Native-граница: сгенерированные проверки аргументов и результата
+Компилятор AngelScript создаёт инструкцию байт-кода `asBC_RefCpyChk` (определена в [../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h](../../../../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h), обработчик в [../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp)) всякий раз, когда приёмник записи handle **не допускает null** (`T` без `?`) и **объявлен пользователем** (то есть это не временное значение, созданное компилятором). Это полная замена REFCPY, которая бросает исключение *Null assignment to non-nullable handle*, если исходный handle равен null. Инструкцию создают `PerformAssignment` и `CompileInitializationWithAssignment` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp); для объявлений `T?` остаётся исходная `asBC_REFCPY`, которая молча принимает null.
 
-[`BuildTools/codegen.py`](../../../../BuildTools/codegen.py) вставляет
-`NativeDataProvider::CheckArgNotNull` и `CheckReturnNotNull` из
-[`ScriptSystem.h`](../../../../Source/Common/ScriptSystem.h) непосредственно в
-`MethodDesc::Call`, до и после native invocation:
+Проверка опирается на **объявленный** тип приёмника, а не на тип, суженный умным приведением. Локальная переменная или параметр `&`, объявленные как допускающие null и сейчас суженные (см. [Умное приведение](#умное-приведение-smart-cast-сужение-типа-по-потоку-управления)), остаются приёмником `REFCPY`. Поэтому `x = null;` внутри проверки, которая сузила тип, — законная запись, *отменяющая сужение*, а не запись null в ненулевой слот. `PerformAssignment` восстанавливает у левой части объявленную допустимость null до выбора инструкции копирования, а затем сбрасывает сужение, поэтому следующее чтение снова видит `T?`.
+
+Исключение для временных значений важно потому, что `PerformAssignment` используется и для слотов подготовки аргументов, тип которых унаследован от нативного параметра (на стороне AngelScript у него нет записи с `?`). За допустимость null в этих слотах отвечает описанная ниже проверка на нативной границе. Проверка на уровне AngelScript пропускает временные значения, и поэтому `func(null)` продолжает работать для нативных функций, допускающих null (`nptr<T>`).
+
+Это значит, что **присваивание между скриптами** null в ненулевой handle всё равно бросает исключение, даже если значение пришло из другой скриптовой функции, а не из нативного вызова.
+
+### Нативная граница: сгенерированные проверки аргументов и результата
+
+Нативная проверка по-прежнему проходит через сгенерированные лямбды `MethodDesc::Call`, а **не** через мост из AngelScript в нативный код. [../BuildTools/codegen.py](../../../../BuildTools/codegen.py) создаёт для каждого метода вызовы `NativeDataProvider::CheckArgNotNull` / `CheckReturnNotNull` (определены в [../Source/Common/ScriptSystem.h](../../../../Source/Common/ScriptSystem.h)) непосредственно до и после нативного вызова:
 
 ```text
 MethodDesc::Call(call)
-  → NativeDataProvider::CheckArgNotNull(call, i, "Server_Player_SetCritter", "cr", "Critter")   // for each non-nullable entity arg
+  → NativeDataProvider::CheckArgNotNull(call, i, "Server_Critter_IsSee", "cr", "Critter")   // for each non-nullable entity arg
   → native invocation
   → NativeDataProvider::CheckReturnNotNull(call, "...", "...")                                  // for non-nullable entity return
 ```
 
-Массивы здесь целиком не сканируются: metadata пока не различает
-`array<T>` и `array<T?>`, а sparse/null-element массивы допустимы. Инвариант
-элементов проверяет владелец конкретного API. Scalar-проверка покрывает любого
-caller-а `///@ ExportMethod` и стоит одно сравнение pointer-а.
+Массивы в параметрах и результатах на этой границе целиком не просматриваются. Скриптовые массивы могут намеренно содержать пустые ячейки handle (для разреженных сеток, массивов с элементами, допускающими null, или фильтрации на вызывающей стороне), а в метаданных нативного экспорта сейчас нет бита допустимости null для элемента, по которому сгенерированные обёртки C++ отличили бы `array<T>` от `array<T?>`. Если конкретному API нужны ненулевые элементы, обеспечьте этот инвариант в коде, который создаёт или потребляет данные этого API, и опишите его там же; не рассчитывайте на общую проверку кодогенерации, которая отвергала бы законные массивы с null.
 
-Нарушения становятся `ScriptException` с разными сообщениями:
+Скалярные проверки стоят на границе `MethodDesc::Call`, поэтому охвачены **все**, кто вызывает `///@ ExportMethod`: и скриптовые бэкенды AngelScript, Managed C# и нативного C++, и нативный тестовый код. Скалярная проверка стоит одного сравнения указателя.
 
-- `Null assignment to non-nullable handle` от `asBC_RefCpyChk`;
-- `Null pointer access` от исходных dereference-checks (`asBC_CHKREF` и
-  родственных инструкций);
-- native boundary называет метод, параметр и тип через сгенерированные checks.
+Нарушение проявляется как `ScriptException`, которое передаётся вызвавшему скрипту. Есть три разных сообщения:
 
-### Compile-time гарантии
+- *"Null assignment to non-nullable handle"* — от `asBC_RefCpyChk` (проверка на стороне AngelScript при записи в handle без `?`). Сообщение отличается от общего сообщения о разыменовании null, чтобы стек вызовов указывал прямо на неверное присваивание, а не на вызов метода где-то дальше.
+- *"Null pointer access"* — исходное сообщение AngelScript от `asBC_CHKREF` / `asBC_ChkRefS` / `asBC_ChkNullV` / `asBC_ChkNullS` при разыменовании, индексации и вызове метода у нулевого handle.
+- Скалярные проверки на нативной границе сообщают имя метода, имя параметра, если оно есть, и тип через сгенерированные `NativeDataProvider::CheckArgNotNull` / `CheckReturnNotNull`.
 
-Front-end дополнительно применяет пять правил:
+### Гарантии времени компиляции
 
-1. Bare `null` в non-nullable handle всегда является ошибкой, включая
-   неявный `T x;` с null initializer.
-2. Nullable source в non-nullable destination является ошибкой при включенном
-   `asEP_DISALLOW_NULLABLE_TO_NON_NULLABLE`; FOnline включает его в
-   [AngelScriptBackend.cpp](../../../../Source/Scripting/AngelScript/AngelScriptBackend.cpp).
-3. `T?` с заведомо non-null initializer вызывает warning `Redundant '?'`.
-   Исключения: `cast<T>(...)`, ternary и `T@const&`, где runtime-значение может
-   быть null (`dict.get(key, default)`).
-4. Dereference ненаруженного `T?` вызывает warning и требует local/param guard.
-   Повторный вызов getter-а является новым выражением, поэтому его сначала
-   связывают с local.
-5. `== null` и `!= null` со статически non-null handle вызывают warning о
-   константном результате. Это относится и к временным значениям. Бросающие
-   getter-ы проверяются через `Has*`/`Check*`, fallible cast записывается как
-   `cast<T?>`, nullable proto/fixed property получает flag `Nullable`, а native
-   nullable return — `nptr<T>`.
+Кроме проверки `asBC_RefCpyChk` во время выполнения, фронтенд AngelScript сообщает о небезопасной работе с null при компиляции. Первые два сообщения — ошибки, остальные три — предупреждения:
 
-Conditional expression становится `T?`, если хотя бы одна ветвь nullable или
-равна `null`. Патч `CompileCondition` сохраняет этот бит после унификации типов.
-Runtime `asBC_RefCpyChk` остается последней защитой для форм, которые
-compile-time анализ не видит, например null из `dict.get`.
+1. **Литерал `null` в ненулевой handle всегда отвергается.** Проверка включена всегда, свойство движка AngelScript для неё не нужно. Сообщение:
+   *"Cannot assign 'null' to a non-nullable handle of type 'T' (use 'T?' to allow null)"*.
+   Так находятся `T x = null;`, `someField = null;` и неявная форма `T x;`, которую AngelScript превращает в инициализацию значением null.
+
+2. **Handle, допускающий null, нельзя записать в ненулевой приёмник, если включено `asEP_DISALLOW_NULLABLE_TO_NON_NULLABLE`.** FOnline включает это свойство в [../Source/Scripting/AngelScript/AngelScriptBackend.cpp](../../../../Source/Scripting/AngelScript/AngelScriptBackend.cpp). Сообщение:
+   *"Cannot assign nullable 'T?' to non-nullable 'T' without a null-check (add `if (src != null)` or change the destination to 'T?')"*.
+
+3. **О лишнем `?` при инициализации локальной переменной выдаётся предупреждение.** Если приёмник объявлен как `T?`, а инициализатор статически является ненулевым handle (тип источника не может дать `null`), фронтенд сообщает:
+   *"Redundant '?': initializer of type 'T' cannot be null; declare destination as 'T' instead"*.
+   Так находятся устаревшие аннотации `T?`, которые остались после того, как API ужесточил тип результата (например, `nptr<Critter>` → `ptr<Critter>`), и мёртвая ветка `if (cr == null)`, которая обычно идёт следом. Сообщение создаёт `CompileInitialization` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp). Это *предупреждение* (компиляция завершается успешно), поэтому существующие скрипты продолжают собираться, пока авторы их чистят; в сообщении названы и текущий тип источника, и нужная запись приёмника, так что для исправления достаточно убрать один символ. Как и проверки разыменования (№ 4) и лишнего сравнения (№ 5), эта проверка **доверяет статическому типу источника, который не допускает null**, в том числе у *неконстантной ссылки на handle*: чтение ячейки `arr[i]` массива с ненулевыми элементами либо чтение по ссылке поля или локальной переменной ненулевого типа `T` обращается к хранилищу, ненулевой инвариант которого проверяется при каждой записи. Поэтому `T? x = arr[i]` вызывает предупреждение точно так же, как `arr[i] != null` в проверке № 5. Для двух форм источника сделано исключение, потому что там ненулевой статический тип **не** гарантирует ненулевое значение:
+   - `cast<T>(...)` и `cond ? a : b` — неудачное приведение ссылки даёт null, а типы веток тернарного оператора могут различаться (если приведение может не удаться, пишите `cast<T?>`).
+   - **константная ссылка на handle `T@const&`** — `dict.get(key, default)` подставляет значение по умолчанию (возможно, null) и при отсутствии ключа даёт null, поэтому `?` в `T? v = someDict.get(k, null)` действительно нужен и лишним не является.
+
+4. **О разыменовании несуженного handle, допускающего null, выдаётся предупреждение.** Если значение `T?` разыменовывается (`x.Member`, `x[i]`, `x.Method()`) без предварительного сужения до ненулевого, фронтенд сообщает:
+   *"Dereference of nullable handle 'T?' without a null-check; narrow it first (e.g. `if (x == null) return;`) so it becomes 'T'"*.
+   Сообщение создаёт ветка `ttDot` функции `CompileExpressionPostOp` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp). Это *предупреждение*, а не ошибка: последней защитой остаётся проверка разыменования null во время выполнения (`asBC_CHKREF` и другие), поэтому авторы исправляют код в своём темпе. Сужение отслеживает только **именованные локальные переменные и параметры**: `x.Method() == null || x.Method().Foo` всё равно вызывает предупреждение на втором вызове, потому что каждый вызов геттера — новое выражение. Чтобы сузить тип, сохраните значение в локальную переменную (`auto v = x.Method(); if (v == null) return; v.Foo`).
+
+5. **О лишнем сравнении ненулевого handle с null выдаётся предупреждение.** Если один операнд `==` / `!=` — `null`, а другой — статически ненулевой handle (**именованная локальная переменная или параметр *либо* временное значение**, например результат свойства или геттера), результат сравнения постоянен, а ветка под проверкой мертва. Фронтенд сообщает:
+   *"Redundant null comparison: 'T' is a non-nullable handle and can never be null; remove the check (or make the source nullable if it actually can be null)"*.
+   Сообщение создаёт `CompileOperatorOnHandles` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp). Это обратная сторона предупреждения о разыменовании (№ 4): вместе они ведут к тому, что каждое значение, допускающее null, проверяется ровно один раз — там, где оно появилось. Как и № 3 и № 4, это *предупреждение*. Подсказка «or make the source nullable» важна: срабатывание обычно означает, что ненулевым ошибочно объявлен сам **источник**, и исправлять надо его тип, а не удалять проверку. Частые случаи:
+   - **Геттер, бросающий исключение** (`Chosen`, `CurMap`, геттер компонента вроде `item.Weapon`, `Game.GetProtoModifier(...)`), возвращает ненулевое значение, а при его отсутствии *бросает исключение*, поэтому `getter() != null` — ловушка: исключение возникнет раньше сравнения. Используйте парную проверку `Has*` / `Check*` (`HasChosen`, `item.HasWeapon`, `Game.CheckProtoModifier(...)`).
+   - **Приведение ссылки, которое может не удаться**: `cast<T>(x)` имеет ненулевой тип, но при неудаче даёт null. Пишите `cast<T?>(x)`: тогда результат имеет тип `T?`, а проверка `!= null` законна (см. [Приведение ссылок](#reference-casts)).
+   - **Свойство-handle с типом прототипа или фиксированным типом**, которое может быть не задано (`UsableOn.TargetItem`, `Harvested.SmallBag`, `Weapon.Ammo`): объявите `///@ Property` с флагом `Nullable`, чтобы его геттер был зарегистрирован как `@?` (см. [Свойства-handle, допускающие null](#свойства-handle-допускающие-null)).
+   - Нативный результат, который может быть null, но записан как ненулевой `ptr<T>`, или действительно ненулевой источник, проверка которого и правда мертва: в первом случае пишите `nptr<T>`, во втором удалите проверку.
+
+   Проверяются и именованные операнды, и временные значения, поэтому сохранение ненадёжного значения в локальную переменную предупреждение **не** снимает; снимает его только запись источника как допускающего null (`cast<T?>`, флаг `Nullable`, `nptr<T>`). Так сделано намеренно: *тип* обязан говорить правду, а не скрывать null, который появится во время выполнения.
+
+**Условные выражения передают допустимость null дальше.** Результат `cond ? a : b` имеет тип `T?`, если хотя бы одна из веток статически допускает null (или это литерал `null`). `CompileCondition` (патч FOnline в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp)) запоминает это до приведения веток к общему типу, при котором флаг мог бы потеряться, а затем возвращает его handle результата. Благодаря этому проверки присваивания (№ 2), разыменования (№ 4) и лишнего сравнения (№ 5) считают `Entity x = cond ? a? : b` источником, допускающим null, и сообщают о нём при компиляции, а не оставляют его одной лишь проверке `asBC_RefCpyChk` во время выполнения. Исключение для тернарного оператора в проверке лишнего `?` (№ 3) сохраняется: тернарный оператор, ветки которого *статически* ненулевые, всё равно может дать null во время выполнения из-за неудачного приведения ссылки в одной из веток, поэтому `T? x = cond ? a : b` не считается лишним `?`. (Изменение касается только диагностики при компиляции. Создаваемый байт-код не меняется, потому что `asBC_RefCpyChk` выбирается по *приёмнику* присваивания, поэтому повышать версию совместимости не нужно.)
+
+Проверка `asBC_RefCpyChk` во время выполнения остаётся последней защитой для обеих ошибок: даже если компилятор принял присваивание (например, через `dict<K, V>.get(key, null)`, который возвращает статически ненулевую ссылку, а во время выполнения даёт null), байт-код всё равно бросает исключение при записи null.
 
 ### Сравнение идентичности: только `==`, без `is` / `!is`
 
-Проектная конвенция запрещает `is` и `!is` в `.fos`. Патч `CompileOperator` в
-[as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp)
-использует `asBC_CmpPtr`, если ref type не имеет `opEquals`.
+По соглашению проекта `is` и `!is` **запрещены в `.fos`**. Используйте `==` и `!=` и для проверки на null, и для сравнения идентичности handle. Патч FOnline в `CompileOperator` ([../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp)) переходит к `asBC_CmpPtr` (идентичность handle), если для ссылочного типа не зарегистрирован `opEquals`, поэтому обе формы дают одинаковый байт-код:
 
 | Операнды | Поведение `==` / `!=` |
-|---|---|
-| Две entity-типа с codegen `opEquals` | Сравнение id. |
-| Одна сторона `null` | Сравнение handle с null. |
-| Ref types без `opEquals` | Идентичность handle через `asBC_CmpPtr`. |
-| Reference и handle | Неявное преобразование к handle, затем идентичность. |
+|----------|-----|
+| Обе стороны — типы сущностей (`Critter`, `Item`, `Map`, ...) со сгенерированным `opEquals` | равенство по идентификатору (сравнивается идентификатор сущности) |
+| Одна из сторон — `null` | сравнение handle с null |
+| Обе стороны — ссылочные типы **без** `opEquals` (`Gui::Screen`, `Object`, пользовательские классы, handle на funcdef) | идентичность handle (`asBC_CmpPtr`), то же, что `is` |
+| Одна сторона — ссылка, другая — handle | неявное преобразование в handle, затем идентичность handle |
 
-Таким образом, id-based или pointer-based семантику определяет тип, а не
-оператор. Проект может закреплять это read-only CI-проверкой.
+Выбор между сравнением по идентификатору и по указателю определяет *тип*, а не оператор. Значит, оператор не несёт дополнительной информации, а `is` только отвлекает читателя. Проектам, которые принимают соглашение `==` / `!=`, стоит закрепить его в CI проверкой исходников, работающей только на чтение.
 
-### Smart-cast: flow-sensitive narrowing
+### Умное приведение (smart-cast): сужение типа по потоку управления
 
-Smart-cast сужает local `T?` до `T` в доказуемо non-null области. Реализация
-использует per-scope `smartCasts` в
-[as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp):
-`DetectNullCheckPattern`, `GetNarrowedTypeForLocal`, `CompileIfStatement`,
-`CompileCondition`, `CompilePostFixExpression`. Цепочки `&&`/`||` накапливают
-все подходящие locals через `nullCheckNarrowList`, включая параметры с
-отрицательным stack offset. `break` и `continue` считаются выходом из текущего
-пути для narrowing, но не для анализа обязательного return.
+Умное приведение в стиле Kotlin сужает локальную переменную `T?` обратно до `T` в области, где она доказуемо не равна null, и код в этой области использует её без явного приведения. Оно реализовано как стек `smartCasts` для каждой области видимости в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp); см. `DetectNullCheckPattern`, `GetNarrowedTypeForLocal` и их использование в `CompileIfStatement` (проверки-инструкции), `CompileCondition` (ветки тернарного оператора) и `CompilePostFixExpression` (операнды `&&` / `||` с сокращённым вычислением). Для сокращённого вычисления проверка `!=` / `==` помечает контекст своего результата в `CompileOperatorOnHandles`. Метка хранит **список** суженных локальных переменных (`nullCheckNarrowList` в `asCExprContext`), а каждый следующий в цепочке `&&` (сохраняет метки `!=`) / `||` (сохраняет метки `==`) **накапливает все** сужения подходящей полярности из обоих операндов. Поэтому `a != null && b != null && a.X && b.Y` сужает в последних операндах и `a`, и `b`, а не только переменную из ближайшей проверки. Когда помеченный операнд попадает в стек вычисления постфиксной записи, `ShortCircuitNarrowsRightOperand` просматривает запись вперёд и убеждается, что он станет *левым* операндом подходящего оператора с сокращённым вычислением. Если это так, все сужения из списка действуют для **всего правого операнда** этого оператора (они отслеживаются по индексу в стеке выражений и снимаются, когда очередь доходит до оператора). Поэтому `x != null && x.Prop == y` сужает `x.Prop`, а не только терм, стоящий непосредственно рядом с `&&`. Метка хранит *смещение в стеке* каждой локальной переменной, а у **параметров оно отрицательное**; поэтому наличие метки обозначает отдельный флаг `nullCheckNarrowValid`, а не знак смещения, иначе сужение молча пропускало бы все параметры. Для проверок-инструкций ветка then/else считается «выходящей без перехода к следующему коду» (и после неё действует обратное сужение) не только при `return`/`throw`, но и при `break` / `continue` (`StatementAbortsFallThrough`). Поэтому `if (x == null) continue;` внутри цикла сужает `x` до конца тела точно так же, как ранний `return`. Этот признак служит только сужению и никогда не попадает в анализ «функция обязана вернуть значение» (который по-прежнему не учитывает `break`/`continue`).
 
-Поддерживаются следующие формы:
+Поддерживаемые формы:
 
 ```angelscript
 // 1) `if (x != null) { ... }` narrows in the then-branch
@@ -452,33 +343,32 @@ int n = maybeItem != null ? maybeItem.Id : 0;            // then-branch narrowed
 int m = maybeItem == null ? 0 : maybeItem.Id;            // else-branch narrowed
 ```
 
-Smart-cast намеренно не сужает class fields и globals, результаты методов,
-bare `cast<T>`, смешанные `&&`/`||` одного уровня и local, переназначенный
-внутри operand-а цепочки. Свяжите выражение с local, разделите условие,
-оставьте destination `T?` или используйте явную recovery-ветку.
+Умное приведение намеренно **не** сужает:
+- Поля классов и глобальные переменные (`obj.Field`, `g_Var`). Сначала скопируйте значение в локальную переменную.
+- Результаты методов (`GetMaybe()`). Сохраните их в локальную переменную.
+- Результат `cast<T>(...)`. Простой `cast<T>` имеет ненулевой тип, но во время выполнения может не удаться; о форме `cast<T?>` и сохранении в локальную переменную см. [Приведение ссылок](#reference-casts).
+- Условия внутри `if`, где `&&` / `||` смешаны на одном уровне приоритета. Разделите такой `if`.
+- Локальную переменную, которой **присвоили новое значение** внутри одного из операндов цепочки (редкий случай): сужение в цепочке следует контракту непосредственного сужения и новое значение заново не отслеживает.
+
+Если умное приведение не распознаёт форму кода, есть проверенные запасные варианты: сохранить выражение в локальную переменную, заменить тип приёмника на `T?` или обернуть использование в `if (x == null) { <recover>; return ...; }`.
 
 <a id="reference-casts"></a>
 
-### Reference cast: `cast<T?>(x)`
+### Приведение ссылок: `cast<T?>(x)`
 
-Reference cast может вернуть `null`. Fallible-форму пишут как `cast<T?>(x)`:
-сравнение с null становится законным, а dereference требует предварительного
-narrowing. Bare `cast<T>(x)` означает обещание успеха и может использоваться
-цепочкой, но его сравнение с null считается лишним. Это реализует
-`CompileConversion` в
-[as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp).
+Приведение ссылки может не удаться во время выполнения: `cast<T>(expr)` даёт `null`, если `expr` не является `T`. Приведение, которое может не удаться, записывайте как **`cast<T?>(x)`**: тогда результат имеет тип `T?`, и движок обращается с ним честно:
+- `cast<T?>(x) != null` / `== null` — законная проверка на null (без предупреждения о лишнем сравнении, № 5).
+- `cast<T?>(x).Member` сначала требует сужения (сохраните значение в локальную переменную, затем `if (v == null) ...`).
 
-Эта форма также честно читает sparse legacy `array<T>`, где пустая handle-cell
-может быть runtime-null при статическом типе `T`. Предпочтительно объявлять
-такое хранилище `array<T?>`; для существующего sparse массива используйте
-`cast<T?>(field[i])`. Политику null-элементов параметров, результатов и
-sync/lock scopes задает владелец конкретного API.
+Простой `cast<T>(x)` сохраняет ненулевой контракт «это приведение заведомо успешно» (как `static_cast`): можно сразу писать `cast<T>(x).Member`, но `cast<T>(x) != null` помечается как лишнее (№ 5); в этом случае перейдите на `cast<T?>(x)`. Маркер `?` учитывает `CompileConversion` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp): она применяет `to.IsNullable()` к результату приведения (в том числе на пути раннего возврата, когда нужный тип уже получен неявным преобразованием).
 
-### Nullable property handles
+`cast<T?>(x)` подходит и для чтения **того же типа**, которое статически ненулевое, но во время выполнения может дать null. Старое или разреженное поле, объявленное как `array<T>`, сохраняет тип элемента `T`, однако `resize` или рост сетки может оставить пустые ячейки handle со значением **null**. Чтение такой ячейки в ненулевой `T` (`T v = field[i];`) бросает `Null pointer access`, а запись `T? v = field[i];` помечается как лишнее расширение типа (№ 3), потому что тип элемента ненулевой. Если в массиве допустимы пустые места, лучше объявить хранилище с элементами, допускающими null: `array<T?>` / `T?[]`; при работе с уже существующим разреженным контейнером `array<T>` записывайте чтение как `cast<T?>(field[i])`, чтобы тип источника говорил правду.
 
-`///@ Property` с handle-типом proto или fixed type по умолчанию non-nullable,
-хотя пустое поле физически возвращает `null`. Если unset является допустимым
-состоянием, добавьте flag `Nullable`:
+Для параметров API, нативных результатов и областей синхронизации и блокировки правила о нулевых элементах задаёт контракт конкретного API. Если null имеет смысл, используйте массивы с элементами, допускающими null; иначе проверяйте данные там, где они создаются, или в точке входа API, которая отвечает за инвариант.
+
+### Свойства-handle, допускающие null
+
+`///@ Property` с типом **handle** прототипа или фиксированного типа (`ProtoItem`, `ItemBag`, `ProtoMap`, …) по умолчанию не допускает null, но возвращает `null`, если поле не задано. Когда состояние «не задано → null» законно, добавьте в тег свойства флаг **`Nullable`**, чтобы геттер AngelScript был зарегистрирован как `@?`:
 
 ```angelscript
 ///@ Property Item Server ProtoItem UsableOn.TargetItem Nullable
@@ -486,143 +376,95 @@ sync/lock scopes задает владелец конкретного API.
 ///@ Property Critter Server ProtoItem StartWeapon Nullable
 ```
 
-Flag разбирает `Properties.cpp`, а
-[AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp)
-регистрирует getter как `@?`; `MetadataBaker` разрешает его только для
-FixedType/Proto entity property. `ItemBag?` в теге не заменяет flag.
+Флаг разбирается в [../Source/Common/Properties.cpp](../../../../Source/Common/Properties.cpp) (`_isNullable`) и используется при регистрации геттеров сущностей в [../Source/Scripting/AngelScript/AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp) (`@?`); [`MetadataBaker`](../../../../Source/Tools/MetadataBaker.cpp) принимает `Nullable` только у свойств с типом FixedType или прототипа сущности. Без флага `proto.Field != null` помечается как лишнее сравнение (№ 5), хотя поле может быть не задано на законных основаниях; в таком случае добавьте флаг, а не удаляйте проверку. (Запись типа `ItemBag?` в теге **не** работает: допустимость null у хранимого свойства задаёт флаг, а не суффикс `?`.)
 
-У `Mutable` nullable property setter также регистрируется как `@?+`. Это
-обязательно: AngelScript выводит статический тип virtual property из параметра
-setter-а, если setter существует. Non-null setter рядом с nullable getter
-делал бы оба spelling-а чтения ошибочными.
+У свойства-handle с флагом **`Mutable`**, допускающего null, параметр **сеттера** тоже регистрируется как допускающий null (`@?+`), в соответствии с геттером; см. ветку `set_handle_str` в [AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp). Это не косметика, а необходимость: если сеттер есть, AngelScript выводит статический тип виртуального свойства из **параметра сеттера** (тип результата геттера берётся только у свойств без сеттера, доступных лишь для чтения; см. `FindPropertyAccessor` в `as_compiler.cpp`). Если бы рядом с геттером `@?` стоял сеттер с ненулевым параметром, `T? local = obj.MutableNullableProp` читалось бы как *ненулевой* handle и ошибочно вызывало бы предупреждение о лишнем `?` (№ 3), а `T local = obj.MutableNullableProp` (без `?`) по-прежнему давало бы ошибку из-за результата геттера, допускающего null. Записать чтение без предупреждений было бы невозможно. Параметр сеттера, допускающий null, согласует обе записи.
 
-### Helpers инвариантов
+### Средства проверки инвариантов
 
-Engine больше не поставляет прежнюю library AngelScript `Core.fos`. Подключающий проект, сохраняющий традиционный variadic-макрос `verify(cond, message, ...)`, сам владеет его определением, видимостью и тестами:
+Движок больше не поставляет прежнюю библиотеку AngelScript `Core.fos`. Если встраивающий игровой проект сохраняет привычный макрос с переменным числом аргументов `verify(cond, message, ...)`, определение макроса, его видимость и тесты принадлежат проекту:
 
 ```text
 #define verify(cond, ...) if (!(cond)) throw(__VA_ARGS__)
 ```
 
-Когда проект предоставляет его, он выражает инвариант собственной server/client logic. Сбой означает bug, поэтому macro бросает исключение, а проект обязан оставлять эту проверку во всех конфигурациях, а не считать её debug-only assertion.
+Если проект предоставляет этот макрос, он выражает **инвариант**: условие, которое выполняется всегда, пока серверная и клиентская логика проекта работает правильно. Нарушение означает ошибку в коде, поэтому макрос бросает исключение, а проект обязан оставлять его включённым во всех конфигурациях и не считать отладочной проверкой.
 
-Managed C# имеет принадлежащие Engine эквиваленты `Game.Verify`, `Game.VerifyNotNull` и `Game.Unreachable` в `Source/Scripting/Managed/CoreScripts/Verify.cs`; их nullable-flow annotations и throwing behavior описаны в [Скриптах Managed C#](../../how-to/scripting/managed-csharp.md).
+В Managed C# есть эквиваленты, принадлежащие движку: `Invariant.Verify`, `Invariant.VerifyNotNull`, `Invariant.Failed` и `Invariant.Unreachable` в `Source/Scripting/Managed/CoreScripts/Invariant.cs`; их аннотации для анализа null и то, как они бросают исключения, описаны на странице [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md).
 
-#### `verify` и штатное восстановление
+#### `verify` или штатное восстановление
 
-Скрипты не вызывают `throw` напрямую, все failure-paths проходят через
-`verify`:
+Выбирайте по тому, *что означает сбой*. **Скрипты никогда не вызывают `throw` напрямую**: любой путь сбоя проходит через `verify`:
 
 | Форма | Когда использовать |
-|---|---|
-| `verify(cond, "...")` | Нарушение `cond` означает баг или запрещенный запрос. |
-| `verify(false, "...")` | Безусловно недостижимая ветка или log-then-fail; это no-return, дополнительный `return` не нужен. |
-| `if (x == null) { <recover>; return ...; }` | Ожидаемый runtime-результат, для которого есть fallback. |
+|-------|----------|
+| `verify(cond, "...")` | `cond` — **инвариант**: он обязан выполняться всегда, когда наша система работает правильно. Нарушение — ошибка в коде (или изменённый клиент; см. ниже). |
+| `verify(false, "...")` | **безусловный** сбой без одного проверяемого условия: недостижимая ветка (`switch` default, «не найдено» после цикла) или проверка, тело которой делает что-то ещё, кроме сбоя (например, сначала пишет в лог). Всегда бросает исключение и заменяет то, что раньше записывали прямым `throw(...)`. Управление **не возвращается**, поэтому `return` / `break` после него не нужны (компилятор считает `if` с постоянно истинным условием завершающим, если завершается его тело). |
+| `if (x == null) { <recover>; return ...; }` | состояние — **ожидаемый** во время выполнения результат, **после которого можно восстановиться**: запишите в лог и перейдите к запасному варианту, не бросая исключение. |
 
-#### Клиентский ввод: transport validation и скриптовые инварианты
+#### Данные от клиента: проверка при передаче и инварианты скриптов
 
-Любой client-originated payload недоверен на серверной границе. Движок до
-синхронизации и dispatch проверяет framing remote call, размер payload,
-границы коллекций, формы encoded values и полное потребление буфера; см.
-[Remote Calls](../../reference/scripting/remote-calls.md). Handler проекта до
-первого изменения проверяет авторизацию, владение объектом, диапазоны,
-переходы состояния и другие доменные правила.
+На границе сервера считайте недоверенными любые данные, пришедшие от клиента. До синхронизации и запуска обработчика движок проверяет структуру пакета удалённого вызова, размер данных, границы коллекций, форму закодированных значений и то, что буфер прочитан целиком; см. [Удалённые вызовы](../../reference/scripting/remote-calls.md). За авторизацию, принадлежность объектов, диапазоны, переходы состояний и другие правила предметной области по-прежнему отвечает обработчик проекта, и проверить их он обязан до первого изменения состояния.
 
-Внутри скрипта `verify` является всегда активным механизмом отклонения данных,
-нарушающих контракт handler-а. Он дополняет, а не заменяет native transport
-checks и семантическую проверку. Для ожидаемого gameplay-отказа используйте
-обычную recovery-ветку.
+Внутри скриптов `verify` — всегда включённый механизм отклонения, который срабатывает, когда искажённые или запрещённые данные нарушают контракт обработчика. Одна и та же проверка ловит и ошибку обычного клиента проекта, и подделанный запрос, но она дополняет, а не заменяет нативные проверки при передаче и смысловую проверку в самом обработчике. Если отказ — ожидаемый игровой результат, а не нарушение инварианта, используйте обычную ветку восстановления.
 
-#### Narrowing и аргументы
+#### Сужение типа и аргументы
 
-`throw(message, ...)` — зарегистрированная в
-[AngelScriptGlobals.cpp](../../../../Source/Scripting/AngelScript/AngelScriptGlobals.cpp)
-no-return global function, а не keyword. Она является примитивом, в который
-раскрывается `verify`; напрямую скрипты ее не вызывают. Успешный
-`verify(x != null, ...)` сужает `x` до конца scope так же, как ранний return.
-Variadic-аргументы передают в исключение полезный контекст; сообщение должно
-быть читаемым предложением.
+`throw(message, ...)` — **глобальная функция**, которая бросает исключение (зарегистрирована в [AngelScriptGlobals.cpp](../../../../Source/Scripting/AngelScript/AngelScriptGlobals.cpp); в AngelScript нет ключевого слова `throw`, поэтому имя свободно). Но это лишь **примитив, в который раскрывается макрос `verify`**. Скрипты **не** вызывают `throw` напрямую; безусловный сбой записывается как `verify(false, message, ...)`. Функция `throw` помечена как не возвращающая управление (noreturn), поэтому успешный `verify(x != null, "...")` **сужает** `x` до ненулевого значения до конца области видимости, точно как проверка с ранним выходом `if (x == null) return;`: макрос раскрывается в `if (!(x != null)) throw(...)`, а ветка then этой конструкции управление не возвращает. Таким образом, `verify` и документирует инвариант, и убирает предупреждение о последующем разыменовании.
 
-Проверяется каждый script handle на native-границе:
+Макрос принимает **переменное число аргументов**: `verify(cond, message, ctx...)` передаёт `message` и все следующие за ним значения контекста прямо в `throw`, поэтому `verify` несёт те же диагностические данные, что и прямой `throw` (например, `verify(target != null, "Target critter not found", player, targetId)`). Пишите `message` понятным предложением (`"No current player"`, а не `"Expected: CurPlayer != null"`), а сущности, идентификаторы и значения, которые хотите видеть в исключении, передавайте дополнительными аргументами.
 
-- `///@ ExportEntity` и generic `Entity`;
-- `Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>`;
-- `///@ ExportRefType`, включая `MovingContext`, `MapSpriteHolder`,
-  `SpritePattern`, `VideoPlayback`, `ScriptImGui`.
+**Область проверки:** проверяется каждый **скриптовый handle**, который пересекает границу между скриптом и нативным кодом. Конкретно кодогенерация создаёт проверку, если метатип — один из следующих:
+- имя `///@ ExportEntity` (`Critter`, `Item`, `Map`, `Location`, `Player`, `Game`, `ImGui`) или общий `Entity`,
+- родственный тип сущности (`Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>` — сейчас это `AbstractItem`, `ProtoCritter`, `ProtoItem`, `ProtoLocation`, `ProtoMap`, `StaticItem`),
+- класс `///@ ExportRefType` (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `FogLayer`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
 
-Единственным арбитром является `is_validated_pointer_meta_type(...)` в
-[`codegen.py`](../../../../BuildTools/codegen.py). `ptr<T>` считается non-null,
-`nptr<T>` nullable, raw handle pointer отвергается. `?` на primitive type
-запрещен.
+На стороне движка в C++ сюда входят все соответствующие формы указателей (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …). Принадлежность типа проверяет `is_validated_pointer_meta_type(...)` в [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), и только она принимает это решение: кодогенерация считает экспортированные handle `ptr<T>` ненулевыми, а `nptr<T>` — допускающими null. Сырые указатели на handle отвергаются до регистрации.
 
-Script-to-script передача аргументов не полностью покрыта `asBC_RefCpyChk`,
-поскольку call setup может обходить REFCPY. Ее дополняют анализатор declaration
-проекта и native-boundary checks.
+Маркер `?` у примитивного типа-значения (`int`, `bool`, `mpos`, `hstring`, …) отвергается, потому что `null` в таких типах представить нельзя.
 
-### Примечание по миграции
+**Вне области проверки:** передача параметров между скриптовыми функциями. Инструкция `asBC_RefCpyChk` охватывает **присваивание** и **инициализацию** handle; аргументы AngelScript обычно передаёт с копированием при вызове, в обход REFCPY. Частый случай, когда скриптовое значение проходит через вызов движка, можно закрыть анализатором объявлений на стороне проекта вместе с проверкой на нативной границе.
 
-Изменение source-incompatible для скриптов, записывавших потенциальный `null` в
-bare handle: destination теперь обязан быть `T?`. Inline test scripts в
-`Source/Tests/Test_*.cpp` обновлены вместе с runtime.
+### Примечание о миграции
 
-Проект после миграции должен включать
-`asEP_DISALLOW_NULLABLE_TO_NON_NULLABLE`. Оставшийся runtime exception обычно
-означает пропущенный marker или неверный non-null контракт. Формы, невидимые
-smart-cast: `dict<K,V>.get(key, null)`, output references и class fields,
-заполняемые между методами.
+Изменение **несовместимо на уровне исходников** с любым кодом AngelScript, который записывал в handle без `?` значение `null` или значение, способное оказаться null во время выполнения. После этого изменения такие скрипты обязаны объявлять приёмник как `T?`. Тестовые скрипты, встроенные в `Source/Tests/Test_*.cpp`, обновлены одновременно с ним и служат регрессионным покрытием на стороне движка.
 
-FOnline работает с `asEP_ALLOW_IMPLICIT_HANDLE_TYPES`: пользовательский код
-пишет `Critter`, `Item?`, `array<Critter>`, а не `Critter@`, `Item@?`.
-Builder отвергает explicit `@` для implicit-handle типов. Funcdef сохраняет
-`Type@+`, поскольку `+` семантически нужен. Native registration strings и
-lookup declarations могут использовать explicit `@`; запрет действует только
-при сборке пользовательского модуля, не в silent lookup mode. Реализация —
-`CreateDataTypeFromNode` в
-[as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp).
+Строгий вариант при компиляции (`asEP_DISALLOW_NULLABLE_TO_NON_NULLABLE`) находит больше таких форм ещё при сборке; его следует включать проектам, которые завершили переход на явную допустимость null. Если во время выполнения всё ещё появляется *"Null assignment to non-nullable handle"*, значит, пропущен маркер или неверен ненулевой контракт. Есть частые формы, которые не распознают ни умное приведение, ни проверка при компиляции; им нужен явный `T?` у приёмника или защитная ветка восстановления. Это `dict<K,V>.get(key, null)`, выходные параметры-ссылки (`Map& out`) и поля классов, которые заполняются в другом методе.
 
-## Инструменты проекта
+FOnline работает с `asEP_ALLOW_IMPLICIT_HANDLE_TYPES`, поэтому везде, где сам тип является ссылочным классом, скрипты используют форму с неявным handle (`Critter`, `Item?`, `array<Critter>`), а не явную форму с `@` (`Critter@`, `Item@?`, `array<Critter@>`). При компиляции пользовательской секции скрипта построитель модуля отвергает явный `@` у типов `asOBJ_IMPLICIT_HANDLE` с ошибкой *"Explicit handle '@' is not allowed on implicit-handle type 'X'"*. Параметры funcdef сохраняют форму `Type@+` (handle с автоматическим увеличением счётчика ссылок), потому что завершающий модификатор `+` нужен по смыслу, а просто `Type+` — недопустимая сигнатура AngelScript.
 
-Движок владеет compiler/runtime enforcement, native binding contract и двумя
-read-only проверками: `BuildTools/check_script_bindings.py` сообщает о raw
-pointers на скриптовой границе, удалённом marker `FO_NULLABLE`, сохранённых
-callback-сигнатурах, отличающихся от экспортированной, и handlers событий и
-remote calls AngelScript, чьи `?` расходятся с declaration
-([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md)); аудит
-`smart-pointer` из `BuildTools/native_source_audit.py` сообщает о native
-dereference `nptr<T>` без guard ([Аудит правил нативного кода в игровом проекте](../../how-to/project/native-source-audits.md)).
-Проект запускает их на своих областях и может добавить read-only анализаторы
-для других правил авторинга:
+Регистрация нативного API (`RegisterObjectType`, `RegisterFuncdef`, `RegisterObjectMethod`, `GetFunctionByDecl`) и строки объявлений, созданные движком, по-прежнему принимают явный `@`. Запрет срабатывает только тогда, когда собирается модуль скрипта (`module != 0`) и построитель не находится в режиме тихого поиска; см. `CreateDataTypeFromNode` в [../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp).
 
-- `?` только на handle-capable reference types;
-- narrowing nullable local перед dereference;
-- прямой dereference проверенного `nptr<T>` без лишнего alias;
-- единый implicit-handle style без `@`;
-- запрет `is`/`!is` и возврата лишних defensive guards.
+## Инструменты на стороне проекта
 
-Marker задается автором явно. Выводить nullability из тела ненадежно.
-Названия project generators и analyzer tasks остаются в документации проекта.
-Переиспользуемый checker сначала должен перейти в `BuildTools/` вместе с
-engine-owned tests.
+Движку принадлежат проверки компилятора и среды выполнения, контракт нативной привязки и две проверки, работающие только на чтение. `BuildTools/check_script_bindings.py` сообщает о сырых указателях на границе со скриптами, об удалённом маркере `FO_NULLABLE`, о сохранённых сигнатурах обратных вызовов, которые отличаются от экспортированной, и об обработчиках событий и удалённых вызовов AngelScript, чьи маркеры `?` расходятся с объявлениями ([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md)). Аудит `smart-pointer` в `BuildTools/native_source_audit.py` сообщает о разыменовании нативного `nptr<T>` без проверки ([Аудит правил нативного кода в игровом проекте](../../how-to/project/native-source-audits.md)). Встраивающий игровой проект запускает их на своих областях и может добавить анализаторы исходников, работающие только на чтение, для других правил написания кода. Полезные дополнительные проверки:
+
+- `?` используется только у ссылочных типов, которые могут быть handle;
+- локальная переменная, допускающая null, сужается до разыменования;
+- проверенный нативный `nptr<T>` разыменовывается напрямую, а не копируется в лишний псевдоним ради сужения;
+- стиль проекта не смешивает запись с неявным handle и явный `@`;
+- запрещённые операторы идентичности и лишние защитные проверки на null не возвращаются.
+
+Расставляйте маркеры явно. Выводить допустимость null из тела функции ненадёжно: функция, которая лишь передаёт параметр дальше, может ни разу не разыменовать ненулевой параметр, а null в результате может появляться только из вспомогательной функции. Авторы объявляют `ptr<T>` / `nptr<T>` в нативном экспорте и `T` / `T?` в скриптах; анализаторы проверяют эти объявления, а не переписывают контракты по догадке.
+
+Генераторам проекта и именам задач его анализаторов место в документации проекта. Если проверка становится полезной для разных игр на FOnline, сначала перенесите её в `BuildTools/` вместе с тестами, принадлежащими движку, и только потом упоминайте здесь как стандартную команду.
 
 ## Добавление и изменение маркеров
 
-1. Явно выберите контракт в declaration: `T?` в script, `nptr<T>` для
-   nullable native export и `ptr<T>` для non-null.
-2. Скомпилируйте затронутые script modules, чтобы запустить диагностики движка.
-3. Запустите `check_script_bindings.py` для declaration parity
-   ([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md)) и
-   project-side проверки style.
+Когда вы пишете новую скриптовую функцию или нативный экспорт:
 
-Rewriter проекта не должен выводить контракт сам. Он сохраняет выбранные
-автором markers и может удалить только guard, ставший лишним из-за generated
-runtime checks. Реальный nullable path, например осмысленный результат
-`dynamic_cast`, остается в сигнатуре.
+1. Если функция осмысленно принимает или возвращает null, явно выберите этот контракт в объявлении (`T?` для скриптовых handle; `nptr<T>` для экспортированных нативных указателей, допускающих null, и `ptr<T>` для ненулевых).
+2. Скомпилируйте затронутые скриптовые модули, чтобы сработала диагностика null движка.
+3. Запустите `check_script_bindings.py`, чтобы проверить совпадение с объявлениями ([Проверка скриптовых привязок и гигиены AngelScript](../../how-to/project/script-and-binding-checks.md)), и все анализаторы стиля, которых требует встраивающий игровой проект.
+
+Инструменты проекта, которые переписывают код, не должны сами выводить контракт: они обязаны сохранять маркеры, выбранные автором, и могут удалять только те проверки, которые стали лишними благодаря сгенерированным проверкам во время выполнения. Если случай с null реален (например, путь `dynamic_cast<X*>(param)`, где null имеет смысл), оставьте маркер в сигнатуре, а анализатор меняйте только тогда, когда неверен его шаблон удаления проверок.
 
 ## См. также
 
-- [Скриптовый runtime](../../explanation/scripting-runtime/) — архитектура backend-а и exports.
-- [Remote Calls](../../reference/scripting/remote-calls.md) — сигнатуры, serialization и handlers.
-- [Карта методов](../../reference/script-api/method-ownership.md) — владение `///@ ExportMethod`.
-- [Generated API и metadata](../../reference/metadata/index.md) — поток generated contracts.
-- [Smart Pointers](smart-pointers.md) — native ownership/nullability vocabulary.
-- [Testing](../../../Testing.md) — границы unit, script, integration, package и smoke tests.
+- [Скриптовый runtime](../../explanation/scripting-runtime/) — скриптовая среда выполнения движка в целом, её бэкенды и организация экспорта методов.
+- [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md) — сгенерированный API с допустимостью null, время жизни в асинхронном коде, анализаторы и проверка при сборке кода и ресурсов.
+- [Удалённые вызовы](../../reference/scripting/remote-calls.md) — сигнатуры удалённых вызовов, обработчики, сериализация и генерация каталога проекта.
+- [Карта методов скриптового API](../../reference/script-api/method-ownership.md) — текущая карта файлов `///@ ExportMethod` и границы владения.
+- [Сгенерированный API и метаданные](../../reference/metadata/index.md) — порядок генерации метаданных и API, который должен оставаться согласованным с контрактами, видимыми скриптам.
+- [Умные указатели](smart-pointers.md) — нативный словарь указателей C++: владение и допустимость null.
+- [Тестирование](../testing/) — границы переиспользуемых модульных, скриптовых и интеграционных тестов, проверок пакетов и smoke-тестов.

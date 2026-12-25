@@ -58,7 +58,7 @@ is a plain `std::` → `fo::` swap:
 `std::scoped_lock` / `std::unique_lock` / `std::shared_lock` are opaque to the analyzer under the platform STL, so the
 `fo::` guards must be used at lock sites for the analysis to track them. Engine code lives inside `FO_BEGIN_NAMESPACE`,
 so the names are used unqualified (`mutex`, `scoped_lock`, …). Include `Threading.h` where you use them (it sits low in
-the Essentials layer, just above `HashedString`, so even low-layer headers can include it).
+the Essentials layer, before `HashedString`, so even low-layer headers can include it).
 
 Condition variables use `std::condition_variable_any` (it accepts any lockable, including `fo::unique_lock`); pass the
 guard directly to `wait(...)`:
@@ -118,8 +118,9 @@ path's work out of the inner lock.
 
 ## Exemptions (what TSA does NOT cover)
 
-- **`std::` mutexes in Essentials** — the logger, the stack-trace resolver, the exception handler and the global-data
-  registry sit below `Threading.h`, so they use the standard types without annotations.
+- **`std::` mutexes in Essentials** — the base logger, the stack-trace resolver, the exception handler and the global-data
+  registry sit below `Threading.h`, so they use the standard types without annotations. The audit accepts `std::` mutexes
+  in the whole Essentials layer; `Logging.cpp` and `NetSockets.cpp` also use them.
 - **Nested locking of one `fo::recursive_mutex` inside one function** — Clang 20 has no re-entrant capabilities and reports
   it as a double lock. Nesting across functions is not reported by any version.
 - **Single-threaded init/teardown** that sweeps guarded state while re-entering the locking code (so it cannot hold the

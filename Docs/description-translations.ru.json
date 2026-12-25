@@ -12669,8 +12669,8 @@
           "translation": "Один исходный эффект поддерживает активные backend-ы рендерера без проектных ответвлений шейдера."
         },
         "/baking_rules/@id=effect-format.baking.native-flavors/requirement": {
-          "source_sha256": "8c36c6b55d24f3f2173891c57ce29122dd2b639bbf1fd9524f630ee99829f429",
-          "translation": "Каждая стадия создаёт нативный Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, HLSL Shader Model 4.0 и исходный Metal для macOS и iOS."
+          "source_sha256": "a0fedce4d5818d06b4223cbf7ecb3ade966d7a9f118e972e6dc32b9c6ed4c046",
+          "translation": "Каждая стадия создаёт нативный Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, байткод Direct3D, собранный из HLSL Shader Model 4.0, и исходный Metal для macOS и iOS."
         },
         "/baking_rules/@id=effect-format.baking.sdl-remap/name": {
           "source_sha256": "5af42c050b3123b37a815bec4ba7aa5c36669c9e123a182a7f35d3d75b7211a5",
@@ -13228,8 +13228,8 @@
           "translation": "Ресурс может пройти один backend и остаться неполным для другого пакета."
         },
         "/validation_rules/@id=effect-format.validation.output-flavors/requirement": {
-          "source_sha256": "f4c2ee516d0cbd7544022660152674dec4e4d7fe8dddb202cbb20bcc30f1c31e",
-          "translation": "Проверяйте исходник, метаданные, нативный SPIR-V, SDL SPIR-V, GLSL, GLSL ES, HLSL и оба выхода MSL для каждой стадии/прохода."
+          "source_sha256": "ea724f2cedb0a9bfb03ce8bcd107c02db1c301e2d17e9a69d2ed02c18551ff54",
+          "translation": "Проверяйте исходник, метаданные, нативный SPIR-V, SDL SPIR-V, GLSL, GLSL ES, DXBC и оба выхода MSL для каждой стадии/прохода."
         },
         "/validation_rules/@id=effect-format.validation.project-ownership/name": {
           "source_sha256": "d52090d2a9280f2b2f57fe8b6fc0c34ba2210417d1c7189bc005a72197ae0f70",
@@ -18620,12 +18620,12 @@
           "translation": "Добавляет принадлежащие проекту запекатели ресурсов, запрошенные активной конфигурацией запекания."
         },
         "/roles/@id=native-extension.role.baker/description": {
-          "source_sha256": "c3c65e83dfb31cbdb59f47920cbec31aa58a28f18707e9328bb8cfda40f772d9",
-          "translation": "Расширения запекателя ресурсов, общие для Baker, Mapper, обоих специализированных просмотрщиков и ASCompiler; BAKER не является целью экспорта в скрипты."
+          "source_sha256": "95882889fe1fb9281345e4e2d72d3f34ae11966b3f339bd5c6b38ecbedc9f49e",
+          "translation": "Расширения запекателя ресурсов, общие для Baker, Mapper, трёх специализированных просмотрщиков и ASCompiler; BAKER не является целью экспорта в скрипты."
         },
         "/roles/@id=native-extension.role.client/description": {
-          "source_sha256": "28c659180fe1f418d43a7a6bd8ba8b090673c72a1642bd4ea4e534cb52623739",
-          "translation": "Код среды выполнения клиента; пути контроллера сервера, Mapper, оба специализированных просмотрщика, BakerLib и ASCompiler линкуются с ClientLib, но целями экспорта в скрипты являются только клиент и Mapper."
+          "source_sha256": "c5aee5cab9f51b8482a38e60c74f035fc80f404491dfce659ce31de79f26907f",
+          "translation": "Код среды выполнения клиента; пути контроллера сервера, Mapper, три специализированных просмотрщика, BakerLib и ASCompiler линкуются с ClientLib, но целями экспорта в скрипты являются только клиент и Mapper."
         },
         "/roles/@id=native-extension.role.common/description": {
           "source_sha256": "0e383cc61d6a26f55548a3eb2e654cbf39d69f36f4a066b329e7151189e75055",
@@ -18878,16 +18878,16 @@
           "translation": "Сгенерированный проект Gradle с libmain.so для каждого ABI и запечёнными ресурсами в assets приложения; управляемые сборки и подготовленная среда выполнения остаются в assets пакета ресурсов. Apk при необходимости выпускает соседний APK."
         },
         "/payloads/@id=package.payload.Linux/description": {
-          "source_sha256": "0870b2e5ef2892abfe0415f33ecb25db755e8ccdbda5fde29ef1d1a7ba687521",
-          "translation": "Изменённый исполняемый файл или динамическая библиотека runtime, сопутствующие файлы и каталоги ZIP с ресурсами, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов."
+          "source_sha256": "13eb81faa4833b453b5fcb34a5f3900caab69b274ab5ef856cfdffe8143a6c88",
+          "translation": "Изменённый исполняемый файл или динамическая библиотека runtime, сопутствующие файлы и пакеты ресурсов .fores, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов."
         },
         "/payloads/@id=package.payload.Web/description": {
-          "source_sha256": "7c3c8451f4c4e2561286f67cf3acc4adb6ab4a0c098714f527d8bc882cd3e609",
-          "translation": "JavaScript, изменённый Wasm, оболочка HTML, файлы предварительной загрузки Resources.data/Resources.js, целевые управляемые сборки и ресурсы runtime, когда они включены, а также необязательный помощник локального сервера."
+          "source_sha256": "10b99e147fc321dc2ed43042b08ebd73f39a2e4438c954a9eebbb77bae4bbb68",
+          "translation": "JavaScript, изменённый Wasm, оболочка HTML, наборы предварительной загрузки Resources-<index>.data с одним загрузчиком Resources.js, целевые управляемые сборки и ресурсы runtime, когда они включены, а также необязательный помощник локального сервера."
         },
         "/payloads/@id=package.payload.Windows/description": {
-          "source_sha256": "6befa22963e7f9f37a1508351fb234a5fc90b158cc2a4f1a498965ecd77d8b04",
-          "translation": "Изменённый исполняемый файл PE или DLL, сопутствующие runtime-файлы, PDB при наличии и каталоги ZIP с ресурсами, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов. Ключи win32-win7 и win64-win7 читают каноническую запись бинарного файла win32/win64, выбранную тем же POSTFIX отдельной записи."
+          "source_sha256": "c7b42d35504fb38e608c74347fdab82c7b8c0eff890c4f5887190ad87614c841",
+          "translation": "Изменённый исполняемый файл PE или DLL, сопутствующие runtime-файлы, PDB при наличии и пакеты ресурсов .fores, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов. Ключи win32-win7 и win64-win7 читают каноническую запись бинарного файла win32/win64, выбранную тем же POSTFIX отдельной записи."
         },
         "/payloads/@id=package.payload.iOS/description": {
           "source_sha256": "c6a13075ee741bdce8ed6ec3ae55e960b6de544cce2133c1ba36419434075c13",

@@ -81,15 +81,15 @@ class DocumentationNativeExtensionTests(unittest.TestCase):
         roles = {role["name"]: role for role in model["roles"]}
         self.assertEqual(
             roles["COMMON"]["consumers"],
-            ["client", "server", "mapper", "baker", "animation-viewer", "particle-viewer", "ascompiler", "tests"],
+            ["client", "server", "mapper", "baker", "animation-viewer", "geometry-viewer", "particle-viewer", "ascompiler", "tests"],
         )
         self.assertEqual(
             roles["CLIENT"]["consumers"],
-            ["client", "server", "mapper", "baker", "animation-viewer", "particle-viewer", "ascompiler", "tests"],
+            ["client", "server", "mapper", "baker", "animation-viewer", "geometry-viewer", "particle-viewer", "ascompiler", "tests"],
         )
         self.assertEqual(
             roles["BAKER"]["consumers"],
-            ["mapper", "baker", "animation-viewer", "particle-viewer", "ascompiler", "tests"],
+            ["mapper", "baker", "animation-viewer", "geometry-viewer", "particle-viewer", "ascompiler", "tests"],
         )
         self.assertNotIn("EditorLib", roles["BAKER"]["description"])
         self.assertEqual(model["hooks"][0]["id"], "native-extension.hook.ApplicationInitHook")

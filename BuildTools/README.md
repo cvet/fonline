@@ -51,8 +51,8 @@ rendering, raw-copy, dependency, and test evidence and renders the
 [video reference](../Docs/en/reference/video/index.md). Integration guidance lives in
 [Video Resources and Playback](../Docs/en/how-to/content/video.md).
 
-The former generated GUI runtime reference was retired with the Engine-owned
-AngelScript GUI library. The current ownership and validation route lives in
+The Engine owns no high-level GUI library and generates no GUI runtime
+reference. The ownership and validation route lives in
 [GUI Integration Boundary](../Docs/en/how-to/runtime/gui.md); high-level GUI
 libraries and declarative formats belong to embedding projects.
 
@@ -78,7 +78,7 @@ Tests that run CMake configure, build or script steps share one subprocess timeo
 
 ## CMake layout
 
-All internal CMake modules now live under `Engine/BuildTools/cmake`.
+All internal CMake modules live under `Engine/BuildTools/cmake`.
 The public entry point kept at the `Engine/BuildTools` root is `Init.cmake`; staged CMake implementation lives under `Engine/BuildTools/cmake/stages/` and helpers under `Engine/BuildTools/cmake/helpers/`.
 `cmake/ProjectInterface.json` is the versioned documentation model for project options, stage order, entrypoints, hooks, and the selected helper surface. Configure-time authority remains in `Init.cmake` and the stage/helper files; the structural test rejects drift between them and the model. Browse the generated [CMake project-interface reference](../Docs/en/reference/cmake/index.md) or its [canonical JSON model](../Docs/generated/cmake.json) instead of copying declarations from stage implementation files. For project-owned targets and SDKs, use [Project-Local Dependencies](../Docs/en/how-to/native-extensions/project-dependencies.md); the current revision has no declared project-library helper and uses revision-pinned `FO_*_LIBS` integration state.
 The executable opt-in starter project lives under `Engine/Examples/MinimalProject` and provides its own local validator. It is not a target in the current required Engine workflow.
@@ -88,7 +88,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 - `docs_api.py` runs the existing `codegen.py` metadata parser in read-only mode, applies source-owned `///@ ApiContract` classifications, and writes/checks `Docs/generated/api.json`.
 - `docs_api_diff.py` provides the native-symbol comparison layer, including overload families and source-owned stability.
 - `docs_contract_diff.py` compares the native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video, and agent protocol models in one revision-pair report and enforces exact shared-ledger dispositions for baseline-public or model-contract breaks.
-- `docs_public_api.py` writes/checks the canonical EN/RU contract indexes plus the root `PUBLIC_API.md` legacy route from all eighteen machine models and their generated human references; native inventory counts and default stability are never maintained by hand.
+- `docs_public_api.py` writes/checks the canonical EN/RU contract indexes plus the root `PUBLIC_API.md` legacy route from all seventeen machine models and their generated human references; native inventory counts and default stability are never maintained by hand.
 - `docs_external_evidence.py` validates the pinned Last Frontier/TLA discovery inventory, owner review policy, dispositions, priorities, Engine/planned targets, and deterministic internal report. With both exact checkouts it also proves every recorded path exists in the pinned commit through `git cat-file`.
 - `docs_cmake.py` validates `cmake/ProjectInterface.json` and writes/checks `Docs/generated/cmake.json`, the English Markdown reference under `Docs/en/reference/cmake/`, and durable route pointers under `Docs/generated/cmake/`.
 - `docs_cli.py` loads the executable `buildtools.py` `argparse` parser and writes/checks `Docs/generated/cli.json`, exact help-backed English Markdown under `Docs/en/reference/buildtools/`, and durable route pointers under `Docs/generated/cli/`.
@@ -106,7 +106,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 - `docs_agent_protocol.py` validates `AgentProtocol.json` against the reference client and the native agent host constants, then writes/checks `Docs/generated/agent-protocol.json` plus wire, method, scope/event, security, and integration/validation pages.
 - `docs_package.py` validates the package documentation model and executable `package.py` parser, then writes/checks `Docs/generated/package.json` plus package reference pages.
 - `docs_examples.py` validates `Examples/PublicRepositories.json` and the governance overlay, writes/checks `Docs/generated/public-examples.json` plus its registry page, materializes a source-ready example into a new clean candidate directory, and verifies external repository metadata, exact gitlink pins, required files, and provenance file bytes.
-- `docs_reference.py` renders the canonical API model into GitHub Pages-compatible Markdown under `Docs/generated/api/`.
+- `docs_reference.py` renders the canonical API model into GitHub Pages-compatible Markdown under `Docs/en/reference/script-api/` and `Docs/ru/reference/script-api/`, with durable route pointers under `Docs/generated/api/`.
 - `docs_metadata.py` strictly decodes project-baked `Metadata.fometa-server/client`, verifies both sides agree, and writes/checks a project-owned remote-call JSON/Markdown catalog.
 - `docs_inventory.py` writes/checks the independent export-method, native-test, and setting declaration inventory.
 - `docs_localization.py` enforces complete bilingual coverage, the glossary, stable locale targets, normalized English hashes, exact translated fences, and language-preserving links, then writes/checks `docs-manifest.json#/translation_status`.
@@ -270,10 +270,11 @@ Shared workspace parts are prepared through `buildtools.py` and wrapped by the p
 - macOS: `Engine/BuildTools/prepare-mac-workspace.sh`
 - Windows: `Engine/BuildTools/prepare-win-workspace.ps1`
 
-At the moment the shared flow covers:
+The shared flow covers:
 
 - `toolset`
 - `emscripten`
+- `android-sdk`
 - `android-ndk`
 - `dotnet`
 - `xwin`
@@ -320,13 +321,18 @@ managed scripting enabled and checks both simulator and device runtime identitie
 without requiring an Apple SDK. Native linking and managed execution still need
 the corresponding Apple host build and runtime checks.
 
-Host wrapper scripts now delegate to the unified workspace preparation command:
+For the Native C++ backend, run `buildtools.py validate native-scripting-server` or
+`native-scripting-client` on a Linux host. They compile the server or the client with
+`FO_NATIVE_SCRIPTING` enabled in the engine-owned validation scaffold. The
+`native-scripting` job of the `validate` workflow runs both.
+
+Host wrapper scripts delegate to the unified workspace preparation command:
 
 - `buildtools.py prepare-host-workspace linux ...`
 - `buildtools.py prepare-host-workspace windows ...`
 - `buildtools.py prepare-host-workspace macos ...`
 
-Each host accepts only the features that prepare something on it: Linux accepts the package groups above plus `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` and `all`; Windows accepts `toolset`, `web`, `wix` and `all`; macOS accepts none, so `prepare-host-workspace macos` only runs the host check. Any other name, including the retired `linux` and `packages`, fails with exit code 2 and a message that lists the names the host accepts. The wrappers turn the word `check` into `--check` and forward every other argument unchanged, so `buildtools.py` is the only owner of this vocabulary and a misspelled feature fails instead of being dropped.
+Each host accepts only the features that prepare something on it: Linux accepts the package groups above plus `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` and `all`; Windows accepts `toolset`, `web`, `wix` and `all`; macOS accepts none, so `prepare-host-workspace macos` only runs the host check. Any other name fails with exit code 2 and a message that lists the names the host accepts. The wrappers turn the word `check` into `--check` and forward every other argument unchanged, so `buildtools.py` is the only owner of this vocabulary and a misspelled feature fails instead of being dropped.
 
 Emscripten version is pinned by `Engine/ThirdParty/emscripten` and installed into `Workspace/emsdk`.
 On Windows, BuildTools runs `emsdk.py` with its own `sys.executable`; a different legacy `python` earlier
@@ -382,7 +388,7 @@ python3 Engine/BuildTools/buildtools.py build win64 client Release
 python3 Engine/BuildTools/buildtools.py build win32 client Release
 ```
 
-The `windows-cross-packages` feature installs/checks Linux prerequisites. The `windows-cross` wrapper feature and direct `prepare-workspace xwin` command are workspace-only: they use the xwin version pinned in `Engine/ThirdParty/xwin`, prepare both `x86` and `x86_64` SDK/CRT trees into `Workspace/xwin`, and intentionally skip system package installation for pre-provisioned CI hosts. `buildtools.py` splats the primary architecture first, then merges secondary architecture library directories from isolated splats to avoid the `xwin 0.6.6-rc.2` shared-symlink race in one multi-arch invocation. Each splat passes `--http-retry 5` so transient Microsoft CDN body-read failures are retried before failing the workspace preparation.
+The `windows-cross-packages` feature installs/checks Linux prerequisites. The `windows-cross` wrapper feature and direct `prepare-workspace xwin` command are workspace-only: they use the xwin version pinned in `Engine/ThirdParty/xwin`, prepare both `x86` and `x86_64` SDK/CRT trees into `Workspace/xwin`, and intentionally skip system package installation for pre-provisioned CI hosts. `buildtools.py` splats the primary architecture first, then merges secondary architecture library directories from isolated splats to avoid the xwin shared-symlink race in one multi-arch invocation. Each splat passes `--http-retry 5` so transient Microsoft CDN body-read failures are retried before failing the workspace preparation.
 
 For `win32`, `buildtools.py` passes `CMAKE_SYSTEM_PROCESSOR=x86`; the toolchain keeps the xwin `x86` library paths and forces `clang-cl --target=i686-pc-windows-msvc` so CMake compiler probes do not emit x64 objects for an x86 link.
 
@@ -464,11 +470,10 @@ Android NDK version is pinned by `Engine/ThirdParty/android-ndk` and installed i
 The Gradle project template lives in `Engine/BuildTools/android-project/`, pins
 Android Gradle Plugin 9.3.0 with Gradle 9.5.0, compiles Java sources at language
 level 17, and uses `$PLACEHOLDER$` tokens patched by `package.py` during
-packaging. Android configuration values come from the authored root plus the
-selected `SubConfig`; build-host `$ENV`/`$FILE` and
-`$TARGET_ENV`/`$TARGET_FILE` directives are resolved only when packaging, so
-sub-config overrides affect APK metadata without requiring signing values in
-the baked client config. Android SDKs that require application manifest
+packaging. Android configuration values come from the baked effective config of
+the selected `SubConfig`, so sub-config overrides affect APK metadata. The bake
+resolves build-host `$ENV`/`$FILE` directives; `package.py` does not resolve
+`$TARGET_ENV`/`$TARGET_FILE`. Android SDKs that require application manifest
 metadata can use `Android.ManifestMetaData.<android:name> = <android:value>`
 settings; the packager emits them as `<meta-data>` entries inside
 `<application>`. SDK Gradle setup can use
@@ -480,13 +485,13 @@ Package-specific Java sources can use
 non-empty source into the generated app package namespace and patches
 `$PACKAGE$` / `$CONFIG$`.
 
-Android release APK packaging signs the artifact. Configure signing through `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` in the project main config. Use `$TARGET_ENV{...}` (or a protected `$TARGET_FILE{...}` for a value, not a keystore path) for sensitive inputs so `ConfigBaker` does not materialize them. `package.py` passes `Android.KeystorePassword` and `Android.KeyPassword` to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD` environment variables instead of writing them into the generated Gradle project. If you build the generated Gradle project manually, set those variables before `./gradlew assembleRelease`; if the signing settings are empty, packaging falls back to the Gradle debug signing key so generated package APKs remain installable on development devices. See [Security and Secrets](../Docs/en/how-to/release/security-and-secrets.md) for the complete boundary.
+Android release APK packaging signs the artifact. Configure signing through `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` in the project main config or sub-config. `package.py` reads them from the baked config and does not resolve `$TARGET_ENV{...}` or `$TARGET_FILE{...}`, so a real password would enter the baked config. Leave these settings empty and sign a production APK in a protected project-owned stage. `package.py` passes `Android.KeystorePassword` and `Android.KeyPassword` to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD` environment variables instead of writing them into the generated Gradle project. If you build the generated Gradle project manually, set those variables before `./gradlew assembleRelease`; if the signing settings are empty, packaging falls back to the Gradle debug signing key so generated package APKs remain installable on development devices. See [Security and Secrets](../Docs/en/how-to/release/security-and-secrets.md) for the complete boundary.
 
 APK packaging runs Gradle with `GRADLE_USER_HOME` under the current workspace output tree instead of the shared `~/.gradle`, so parallel CI package jobs do not contend for global Gradle caches.
 
 `android_device.py` first tries `adb mdns services`, shows any discovered Android Wi-Fi endpoints as a numbered list, caches the selected endpoint in `Workspace/android-debug/device-endpoint.txt`, and falls back to manual `IP[:port]` entry when discovery returns nothing.
 
-Every client/server resource pack is reopened after it is built — the zips written to disk and the in-memory pack embedded into the executable alike. Packaging verifies the exact entry list and streams every entry through the CRC-checking zip reader, so a damaged resource archive stops the package before it reaches either the downloadable client or the server updater source.
+Every client/server resource pack is reopened after it is built: the `.fores` packs written to disk and the in-memory ZIP pack embedded into the executable alike. Packaging verifies the exact entry list and reads every payload. It checks the header, pack, content, and file hashes of a `.fores` pack and the CRC of every embedded ZIP entry, so a damaged resource archive stops the package before it reaches either the downloadable client or the server updater source.
 
 MSI compiler/linker failures leave their native file, ICE, or Windows Installer diagnostic in the build log
 before packaging exits. Windows `candle` and `light` promote warnings to errors. The generator suppresses
@@ -499,8 +504,8 @@ MSBuild does not classify the otherwise successful custom target as failed. Any 
 ICE error still fails immediately, and failure of the fallback link is also fatal.
 
 An embedding build may set `FO_RESOURCE_ARCHIVE_CACHE_HELPER` to a Python helper implementing
-`restore|store|release --key <sha256> --archive <path>`. Before deflate, `package.py` hashes the stable entry
-names and contents plus compression level. Exit code 0 from `restore` supplies a ready archive, while 2 is a
+`restore|store|release --key <sha256> --archive <path>`. Before compression, `package.py` hashes the stable entry
+names and contents plus the compression level and minimum gain. Exit code 0 from `restore` supplies a ready archive, while 2 is a
 miss; after a miss the validated archive is passed to `store`, and an interrupted write calls `release`. Exit
 code 3 reports an unavailable optional cache and disables later helper calls in the same package process.
 Regardless of origin, the normal entry-list, checksum and decoded-payload validation remains mandatory. Identical archives needed
@@ -707,4 +712,4 @@ For the maintained staged CMake pipeline guide, see [BuildTools Pipeline](../Doc
 
 Packaged profiles are complete against zero. `ConfigBaker` omits typed zeros and
 retains every declared nonzero value. `Common.ResourcesPath` is the single runtime resource directory. Server client-distribution packs live in its `Client`
-child. Rebuild native roles and rebake for compatibility `0.0.87`.
+child. Native roles and baked resources must come from one matching build and bake.

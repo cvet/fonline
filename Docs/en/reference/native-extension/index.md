@@ -20,7 +20,7 @@ This interface describes engine-owned composition and hook contracts for project
 | Stability | <code>experimental</code> |
 | Support policy | Source-compatible use is documented for a pinned engine revision; independently built binary compatibility is not promised. |
 | Source manifest | [BuildTools/NativeExtensionInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/NativeExtensionInterface.json) |
-| Contract digest | <code>5f5cfcab69e7d4356199fae40ea1f453ad10f51246290da82b111533e145aaec</code> |
+| Contract digest | <code>5ef2e329ca8997a895c433b1e35c0650d4da21dc6d909c8c7e7c09eb47d6aaaa</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |

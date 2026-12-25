@@ -40,7 +40,7 @@ GameProject/
 ├── CMakeLists.txt          # project entry point that includes engine build logic
 ├── CMakePresets.json       # project presets and platform variants
 ├── GameName.fomain         # master project configuration
-├── Scripts/                # game AngelScript (.fos) or Managed C# (.cs) modules
+├── Scripts/                # game AngelScript (.fos), Managed C# (.cs) or Native C++ (.cppm) modules
 ├── SourceExt/              # optional project-native C++ extensions
 ├── Critters/ Items/ Maps/  # game content and prototypes
 ├── ProjectDialogs/ Texts/  # optional project-defined dialogs and localization
@@ -72,7 +72,7 @@ Keep these in the engine repository:
 Keep these in the embedding project:
 
 - Game rules, content, maps, prototypes, dialogs, localization, and GUI definitions.
-- Game-specific AngelScript or Managed C# modules, with exactly the baker/runtime backend(s) enabled and packaged by the project.
+- Game-specific AngelScript, Managed C#, or [Native C++](../scripting/native-cpp.md) modules, with exactly the baker/runtime backend(s) enabled and packaged by the project.
 - Project-level native extension implementations and dependencies; [Native Extensions](../../../NativeExtensions.md) owns composition, hooks, and bindings, while [Project Dependencies](../../../ProjectDependencies.md) owns library/SDK selection, role-scoped linking, package delivery, and updates.
 - Project agent tools, resource documents, readiness conditions, gateway modules, and which roles compile the agent host; [Agent Protocol](../agent-protocol.md) owns only the reusable host, wire protocol, operation lifecycle, security boundary, reference client, gateway, and protocol evidence.
 - Project presets, product identifiers, package names, signing/deployment choices, and CI policy.

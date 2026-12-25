@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"858446839501b90eb17ee3dcebea65581e8a0f294c71978ce87481928b9360d1"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"871b3fb33145eb7a3eb799b57b50a8b083ca28bf1239048ba8b2f0ec9bbc40cb"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -123,10 +123,9 @@ enum, atlas, cache, converter и shipped-face anchors и строит
 Руководство по authoring находится в
 [форматы шрифтов и компоновка текста](../Docs/ru/how-to/content/font-format.md).
 
-Запекание WAV/Ogg, runtime decoding Vorbis, playback handles/spatial updates, identities эффектов и нумерованные
-варианты, музыка по точному пути, repeat timing, frontend mixing и поведение
-silent/headless версионируются в `AudioInterface.json`; `docs_audio.py` выводит
-живые resource, decoder, frontend, setting и test evidence и строит
+Запекание WAV/Ogg, runtime decoding Vorbis, playback handles и spatial updates,
+идентификация по точному пути, mixing и поведение silent/headless
+версионируются в `AudioInterface.json`; `docs_audio.py` выводит живые baker, resource, decoder, frontend, setting и test evidence и строит
 [справочник audio](../Docs/ru/reference/audio/index.md). Руководство по authoring
 находится в [Audio Resources and Playback](../Docs/ru/how-to/content/audio.md).
 
@@ -137,9 +136,8 @@ client, script, rendering, raw-copy, dependency и test evidence и строит
 [справочник video](../Docs/ru/reference/video/index.md). Руководство по интеграции
 находится в [Video Resources and Playback](../Docs/ru/how-to/content/video.md).
 
-Прежний generated-справочник GUI runtime выведен из эксплуатации вместе с
-принадлежавшей Engine GUI library AngelScript. Текущий маршрут владения и
-проверки находится в [границе интеграции GUI](../Docs/ru/how-to/runtime/gui.md);
+Engine не владеет high-level GUI library и не генерирует справочник GUI
+runtime. Маршрут владения и проверки описан в [границе интеграции GUI](../Docs/ru/how-to/runtime/gui.md);
 high-level GUI libraries и declarative formats принадлежат подключающим проектам.
 
 Владение публичными примерами, порядок, точные Engine pins, compatibility lanes,
@@ -196,7 +194,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 - `docs_api.py` запускает существующий metadata parser `codegen.py` в режиме только чтения, применяет source-owned классификации `///@ ApiContract` и записывает/проверяет `Docs/generated/api.json`.
 - `docs_api_diff.py` предоставляет слой сравнения native symbols, включая overload families и source-owned stability.
 - `docs_contract_diff.py` сравнивает модели native API, CMake, main CLI, package, helper CLI, native-extension, prototype-format, map-format, model-format, text-format, effect-format, image-format, particle-format, font-format, audio, video и Agent Protocol в одном отчёте по паре revisions и требует точных dispositions общего ledger для baseline-public или model-contract breaks.
-- `docs_public_api.py` записывает/проверяет канонические EN/RU индексы контрактов и корневой legacy-маршрут `PUBLIC_API.md` из всех восемнадцати машинных моделей и их сгенерированных human references; native inventory counts и default stability никогда не поддерживаются вручную.
+- `docs_public_api.py` записывает/проверяет канонические EN/RU индексы контрактов и корневой legacy-маршрут `PUBLIC_API.md` из всех семнадцати машинных моделей и их сгенерированных human references; native inventory counts и default stability никогда не поддерживаются вручную.
 - `docs_external_evidence.py` проверяет pinned Last Frontier/TLA discovery inventory, owner review policy, dispositions, priorities, Engine/planned targets и детерминированный внутренний отчёт. При наличии обоих точных checkout он также доказывает через `git cat-file`, что каждый записанный путь существует в pinned commit.
 - `docs_cmake.py` проверяет `cmake/ProjectInterface.json` и записывает/проверяет `Docs/generated/cmake.json`, английский справочник Markdown в `Docs/en/reference/cmake/` и устойчивые указатели маршрутов в `Docs/generated/cmake/`.
 - `docs_cli.py` загружает исполняемый parser `argparse` из `buildtools.py` и записывает/проверяет `Docs/generated/cli.json`, точный английский справочник Markdown на основе help в `Docs/en/reference/buildtools/` и устойчивые указатели маршрутов в `Docs/generated/cli/`.
@@ -214,7 +212,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 - `docs_agent_protocol.py` проверяет `AgentProtocol.json` по reference client и константам нативного agent host, затем записывает/проверяет `Docs/generated/agent-protocol.json` вместе со страницами wire, method, scope/event, security и integration/validation.
 - `docs_package.py` проверяет документационную модель package и исполняемый parser `package.py`, затем записывает/проверяет `Docs/generated/package.json` вместе со страницами package reference.
 - `docs_examples.py` проверяет `Examples/PublicRepositories.json` и governance overlay, записывает/проверяет `Docs/generated/public-examples.json` и его registry page, материализует source-ready example в новом чистом candidate directory и проверяет metadata внешнего repository, точные gitlink pins, обязательные файлы и байты provenance file.
-- `docs_reference.py` отображает каноническую модель API в совместимый с GitHub Pages Markdown в `Docs/generated/api/`.
+- `docs_reference.py` отображает каноническую модель API в совместимый с GitHub Pages Markdown в `Docs/en/reference/script-api/` и `Docs/ru/reference/script-api/`, а устойчивые указатели маршрутов - в `Docs/generated/api/`.
 - `docs_metadata.py` строго декодирует project-baked `Metadata.fometa-server/client`, проверяет согласованность обеих сторон и записывает/проверяет принадлежащий проекту JSON/Markdown catalog remote calls.
 - `docs_inventory.py` записывает/проверяет независимый inventory export methods, native tests и setting declarations.
 - `docs_localization.py` обеспечивает полное двуязычное покрытие, проверяет glossary, стабильные locale targets, нормализованные English hashes, точные переведённые fences и language-preserving links, затем записывает/проверяет `docs-manifest.json#/translation_status`.
@@ -389,10 +387,11 @@ platform-specific scripts.
 - macOS: `Engine/BuildTools/prepare-mac-workspace.sh`
 - Windows: `Engine/BuildTools/prepare-win-workspace.ps1`
 
-Сейчас общий flow охватывает:
+Общий flow охватывает:
 
 - `toolset`
 - `emscripten`
+- `android-sdk`
 - `android-ndk`
 - `dotnet`
 - `xwin`
@@ -427,6 +426,34 @@ lock.
 - `buildtools.py host-check macos`
 - `buildtools.py host-check windows`
 
+Для сборок Apple нужен Xcode: `buildtools.py build mac client Release` собирает
+macOS-клиент встраивающего проекта, а `buildtools.py build ios client Release`
+выбирает iOS toolchain `SIMULATOR64`. Этот toolchain по умолчанию использует
+`x86_64`; архитектура Mono `iossimulator` следует нормализованному процессору
+нативной цели (`x64`) и не зависит от build host. Цель устройства `OS64`
+использует `ios/arm64`. Сборки для симулятора не проверяют подпись и запуск на
+устройстве.
+
+Для backend Managed запускайте на Apple host `buildtools.py validate managed-mac-client`,
+`managed-ios-simulator-client` или `managed-ios-device-client`. Эти явные
+Release-сценарии включают скрипты Managed и отключают AngelScript в
+принадлежащем Engine проверочном проекте. Сценарий устройства выбирает `OS64` и
+отключает подпись кода; сценарий симулятора сохраняет `SIMULATOR64`/x64. Они
+собирают закреплённый Mono runtime и линкуют нативный client, но не
+устанавливают и не запускают приложение. Выбор `managed-apple` в запускаемом
+вручную workflow `validate` охватывает macOS x64/arm64 и оба сценария iOS без
+входов встраивающего проекта.
+
+`tests/test_apple_managed_architecture.py` конфигурирует настоящую стадию Init с
+включёнными скриптами Managed и проверяет идентификаторы runtime симулятора и
+устройства без Apple SDK. Нативная линковка и исполнение Managed по-прежнему
+требуют сборки на соответствующем Apple host и проверок runtime.
+
+Для backend Native C++ запускайте на Linux host `buildtools.py validate native-scripting-server`
+или `native-scripting-client`. Они компилируют server или client
+принадлежащего Engine проверочного проекта с включённым `FO_NATIVE_SCRIPTING`.
+Обе проверки запускает job `native-scripting` в workflow `validate`.
+
 Host wrapper scripts делегируют unified-команде подготовки workspace:
 
 - `buildtools.py prepare-host-workspace linux ...`
@@ -438,14 +465,15 @@ Linux принимает группы пакетов выше, а также `to
 `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` и `all`;
 Windows принимает `toolset`, `web`, `wix` и `all`; macOS не принимает ни одного,
 поэтому `prepare-host-workspace macos` только выполняет проверку host. Любое
-другое имя, включая выведенные из употребления `linux` и `packages`, завершается
-с кодом 2 и сообщением со списком имён, которые принимает host. Обёртки
+другое имя завершается с кодом 2 и сообщением со списком имён, которые принимает host. Обёртки
 превращают слово `check` в `--check` и передают все остальные аргументы без
 изменений, поэтому единственным владельцем этого словаря остаётся
 `buildtools.py`, а feature с опечаткой приводит к ошибке, а не отбрасывается.
 
 Версия Emscripten фиксируется `Engine/ThirdParty/emscripten` и устанавливается
-в `Workspace/emsdk`.
+в `Workspace/emsdk`. В Windows BuildTools запускает `emsdk.py` собственным
+`sys.executable`: другой, устаревший `python`, стоящий раньше в `PATH`, не должен
+влиять на подготовку закреплённого SDK.
 
 Примеры:
 
@@ -458,6 +486,12 @@ python3 Engine/BuildTools/buildtools.py prepare-workspace msan-libcxx
 python3 Engine/BuildTools/buildtools.py prepare-workspace toolset emscripten android-ndk dotnet --check
 python3 Engine/BuildTools/buildtools.py prepare-host-workspace linux web-packages web dotnet
 ```
+
+Workspace `toolset` всегда включает baker и отключает runtime-приложения и
+тесты. `FO_BUILD_ASCOMPILER` он оставляет значению по умолчанию из
+`SetOptionValues` встраивающего проекта, поэтому проекты с AngelScript могут
+подготовить свой compiler, а проекты только с Managed не получают несовместимый
+принудительный override.
 
 `wix` доступен только в Windows и подготавливает portable release WiX v3,
 закреплённый `Engine/ThirdParty/wix`, в `Workspace/wix3`. Downloads используют
@@ -474,7 +508,17 @@ Runtime build также передаёт `BuildTools/sanitizers/msan-runtime-ig
 разворачивания C++ exception или sanitizer report. Validator
 `unit-tests-san-memory` автоматически подготавливает его перед конфигурацией
 `San_Memory`; используйте явную workspace-команду только для предварительного
-прогрева CI host или отладки runtime build.
+прогрева CI host или отладки runtime build. Подготовка исходников Mono для Linux
+также инициализирует каждый объект POSIX signal action и публикует его байты
+через weak runtime hook MSan для ограниченной диагностики. Это не делает
+неинструментированный runtime и сгенерированный JIT-код совместимыми с MSan,
+поэтому сборки со скриптами Managed отклоняют `San_Memory*`. Они отклоняют и
+`San_Thread`: протокол stop-the-world в Mono построен на сигналах и не создаёт
+рёбер happens-before в TSan runtime процесса, поэтому корректная nursery
+collection сообщает о ложных гонках даже при отключённом concurrent sweeper SGen.
+Unit validators без Managed сохраняют блокирующее покрытие нативного кода MSan и
+TSan. Маркер исходников Linux инвалидирует уже подготовленные runtimes при
+изменении этого patch.
 
 Linux hosts могут подготовить Windows cross-compilation SDK/CRT через ту же
 обёртку:
@@ -494,7 +538,7 @@ Wrapper feature `windows-cross` и прямая команда `prepare-workspac
 `Workspace/xwin` и намеренно пропускают установку системных пакетов для заранее
 подготовленных CI hosts. `buildtools.py` сначала выполняет splat основной
 архитектуры, затем объединяет library directories вторичной архитектуры из
-изолированных splat, чтобы избежать shared-symlink race xwin `0.6.6-rc.2` при
+изолированных splat, чтобы избежать shared-symlink race xwin при
 одном multi-arch вызове. Каждый splat передаёт `--http-retry 5`, поэтому
 временные ошибки чтения тела Microsoft CDN повторяются до отказа подготовки.
 
@@ -600,11 +644,10 @@ BuildTools использует интерфейс `android sdk install` это�
 Android Gradle Plugin 9.3.0 с Gradle 9.5.0, компилирует исходники Java на уровне
 языка 17 и использует tokens `$PLACEHOLDER$`, которые `package.py` заменяет при
 packaging.
-Значения Android configuration поступают из authored root и выбранного
-`SubConfig`; build-host directives `$ENV`/`$FILE` и
-`$TARGET_ENV`/`$TARGET_FILE` разрешаются только при packaging, поэтому overrides
-sub-config влияют на APK metadata без необходимости помещать signing values в
-baked client config. Android SDK, которым нужна application manifest metadata,
+Значения Android configuration поступают из baked effective config выбранного
+`SubConfig`, поэтому overrides sub-config влияют на APK metadata. Bake разрешает
+build-host directives `$ENV`/`$FILE`; `package.py` не разрешает
+`$TARGET_ENV`/`$TARGET_FILE`. Android SDK, которым нужна application manifest metadata,
 могут использовать settings
 `Android.ManifestMetaData.<android:name> = <android:value>`; packager создаёт из
 них entries `<meta-data>` внутри `<application>`. Gradle setup SDK может
@@ -618,9 +661,10 @@ baked client config. Android SDK, которым нужна application manifest
 
 Packaging release APK для Android подписывает artifact. Настройте signing через
 `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias` и
-`Android.KeyPassword` в main config проекта. Для sensitive inputs используйте
-`$TARGET_ENV{...}` или защищённый `$TARGET_FILE{...}` для значения, но не для
-пути keystore, чтобы `ConfigBaker` не материализовал их. `package.py` передаёт
+`Android.KeyPassword` в main config или sub-config проекта. `package.py` читает их
+из baked config и не разрешает `$TARGET_ENV{...}` и `$TARGET_FILE{...}`, поэтому
+настоящий пароль попал бы в baked config. Оставляйте эти settings пустыми и
+подписывайте production APK в защищённой project-owned стадии. `package.py` передаёт
 `Android.KeystorePassword` и `Android.KeyPassword` в Gradle через переменные
 окружения `FO_ANDROID_RELEASE_STORE_PASSWORD` и
 `FO_ANDROID_RELEASE_KEY_PASSWORD`, а не записывает их в сгенерированный Gradle
@@ -639,10 +683,11 @@ Android Wi-Fi endpoints как нумерованный список, кешир
 `Workspace/android-debug/device-endpoint.txt` и предлагает ручной ввод
 `IP[:port]`, если discovery ничего не вернул.
 
-После сборки каждый клиентский и серверный пакет ресурсов открывается повторно —
-как ZIP-файлы, записанные на диск, так и пакет в памяти, встраиваемый в
-исполняемый файл. Packaging проверяет точный список записей и полностью читает
-каждую из них через ZIP reader с проверкой CRC, поэтому повреждённый архив
+После сборки каждый клиентский и серверный пакет ресурсов открывается повторно:
+как пакеты `.fores`, записанные на диск, так и ZIP-пакет в памяти, встраиваемый в
+исполняемый файл. Packaging проверяет точный список записей и читает все данные.
+У пакета `.fores` проверяются хеши заголовка, пакета, содержимого и файлов, у встроенного ZIP -
+CRC каждой записи, поэтому повреждённый архив
 ресурсов останавливает сборку пакета до того, как попадёт в загружаемый клиент
 или в источник обновлений сервера.
 
@@ -661,12 +706,12 @@ diagnostic остаётся в build log до завершения packaging. Н
 
 Embedding build может задать `FO_RESOURCE_ARCHIVE_CACHE_HELPER` как Python
 helper с интерфейсом `restore|store|release --key <sha256> --archive <path>`.
-До deflate `package.py` хеширует стабильные имена и содержимое entries вместе с
-compression level. Код 0 от `restore` предоставляет готовый archive, 2 означает
+До сжатия `package.py` хеширует стабильные имена и содержимое entries вместе с
+compression level и минимальным выигрышем. Код 0 от `restore` предоставляет готовый archive, 2 означает
 miss; после miss проверенный archive передаётся `store`, а прерванная запись
 вызывает `release`. Код 3 сообщает о недоступности optional cache и отключает
-следующие вызовы helper в этом package process. Обычные проверки entry list и
-CRC обязательны независимо от источника archive. Повторный идентичный archive
+следующие вызовы helper в этом package process. Обычные проверки entry list, хешей и
+распакованных данных обязательны независимо от источника archive. Повторный идентичный archive
 в одном процессе копируется из первого проверенного результата без нового
 вызова helper.
 
@@ -882,5 +927,5 @@ workflow `validate` ставит для `tests/test_bitmap_font_to_ttf.py`.
 
 Packaged-профили полны относительно нуля: `ConfigBaker` опускает типизированные нули
 и сохраняет все ненулевые объявленные значения. `Common.ResourcesPath` — единый каталог
-при компиляции и упаковке. Клиентская раздача сервера находится в дочернем `Client`.
-Пересоберите native-роли и выполните rebake для compatibility `0.0.87`.
+ресурсов runtime. Клиентская раздача сервера находится в дочернем `Client`.
+Native-роли и baked-ресурсы должны происходить из одной согласованной сборки и одного bake.

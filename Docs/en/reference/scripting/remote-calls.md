@@ -30,7 +30,6 @@ An outbound RPC validates its payload length before starting a frame. If writing
 - `Source/Tools/MetadataBaker.cpp`
 - `Source/Common/EngineBase.cpp`
 - `Source/Common/MetadataRegistration.cpp`
-- `Source/Common/EngineBase.cpp`
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
@@ -74,7 +73,7 @@ The server routes `PlayerClientCall` and `ClientCall` with the owner audience an
 
 The mapper side does not support remote calls. `[[AdminRemoteCall]]` belongs to the separate admin-command path and is not declared as `///@ RemoteCall Admin` or emitted in project remote-call catalogs.
 
-The transport contract is shared, while authoring syntax and current type coverage differ:
+The transport contract is shared, while authoring syntax and current type coverage differ. The table compares the language backends; [Native module binding contract](#native-module-binding-contract) covers C++ modules:
 
 | Concern | AngelScript | Managed C# |
 | --- | --- | --- |
@@ -84,7 +83,7 @@ The transport contract is shared, while authoring syntax and current type covera
 | Handler return | `void`; `[[Async]]` uses AngelScript suspension | `void`, `Task`, or `Task<T>`; task completion/fault is observed and a `Task<T>` value is ignored because the wire call has no result |
 | Current collection coverage | arrays, dictionaries, and dictionaries of arrays supported by the AngelScript serializer | scalars and arrays only; dictionaries are rejected until the Managed bridge adds them |
 
-Both backends use the same baked `RemoteCallDesc`, native hostile-input validation, byte format, per-argument limits, routing, and authority boundary. Backend parity means one network contract with explicitly documented capability differences, not two incompatible protocols.
+Every backend uses the same baked `RemoteCallDesc`, native hostile-input validation, byte format, per-argument limits, routing, and authority boundary. Backend parity means one network contract with explicitly documented capability differences, not two incompatible protocols.
 
 ## Declaration grammar
 
@@ -225,13 +224,13 @@ player.ClientCall.RenameResult(true, "");
 
 ## Native module binding contract
 
-With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Scripting runtime](../../explanation/scripting-runtime/index.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments. `Send_<Name>` sends with the owner audience. A server module also gets `SendToObservers_<Name>(critter, args...)` for every client call, the counterpart of `ObserversClientCall`, with the same observer set and payload rule. A native declaration takes the same per-argument limits as the other backends: the server checks every inbound payload against them before the library handler runs, and a client checks the inbound calls that declare limits.
+With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Native C++ Scripting](../../how-to/scripting/native-cpp.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments. `Send_<Name>` sends with the owner audience. A server module also gets `SendToObservers_<Name>(critter, args...)` for every client call, the counterpart of `ObserversClientCall`, with the same observer set and payload rule. A native declaration takes the same per-argument limits as the other backends: the server checks every inbound payload against them before the library handler runs, and a client checks the inbound calls that declare limits.
 
-A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both script backends register theirs as fallbacks.
+A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both language backends register theirs as fallbacks.
 
 ## Arguments and serialization
 
-The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
+The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. The native bridge accepts scalar values, arrays and dictionaries, and accepts only script ref types with fields. The generated `NativeApi` omits a call that takes a dictionary of arrays or an Engine ref type, so a module can neither send nor bind it. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
 
 Use [Nullability.md](../../../Nullability.md) for the `T?` rules. The declaration is authoritative: the receiving handler must reproduce each argument's type and nullability exactly. Do not use nullable syntax to stand in for an optional field with domain-specific meaning; define that meaning explicitly in the protocol.
 

@@ -50,6 +50,7 @@
         "mapper",
         "baker",
         "animation-viewer",
+        "geometry-viewer",
         "particle-viewer",
         "ascompiler",
         "tests"
@@ -86,6 +87,7 @@
         "mapper",
         "baker",
         "animation-viewer",
+        "geometry-viewer",
         "particle-viewer",
         "ascompiler",
         "tests"
@@ -94,7 +96,7 @@
         "client",
         "mapper"
       ],
-      "description": "Client runtime code; server controller paths, Mapper, both focused viewers, BakerLib, and ASCompiler link ClientLib, while only client and mapper are script export targets."
+      "description": "Client runtime code; server controller paths, Mapper, the three focused viewers, BakerLib, and ASCompiler link ClientLib, while only client and mapper are script export targets."
     },
     {
       "id": "native-extension.role.mapper",
@@ -121,12 +123,13 @@
         "mapper",
         "baker",
         "animation-viewer",
+        "geometry-viewer",
         "particle-viewer",
         "ascompiler",
         "tests"
       ],
       "script_targets": [],
-      "description": "Resource-baker extensions shared by Baker, Mapper, both focused viewers, and ASCompiler; BAKER is not a script export target."
+      "description": "Resource-baker extensions shared by Baker, Mapper, the three focused viewers, and ASCompiler; BAKER is not a script export target."
     },
     {
       "id": "native-extension.role.tests",
@@ -293,5 +296,5 @@
       "SERVER": 1
     }
   },
-  "contract_digest": "5f5cfcab69e7d4356199fae40ea1f453ad10f51246290da82b111533e145aaec"
+  "contract_digest": "5ef2e329ca8997a895c433b1e35c0650d4da21dc6d909c8c7e7c09eb47d6aaaa"
 }

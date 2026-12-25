@@ -5,7 +5,7 @@ locale: ru
 document_id: android-debugging
 permalink: /Docs/ru/how-to/platforms/android-debugging.html
 ---
-<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"6024793b83c03c2f99cd0a22869399a2a338ea7f361618745aa145999cd055f3"} -->
+<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"50676fe2b7335ffae338bdfdf6a7ada5e7b591514fb7871172938901a6f4505b"} -->
 # Сборка, упаковка и отладка FOnline на Android
 
 Это принадлежащая Engine инструкция по сборке Android-клиента, созданию и сборке APK, установке через Wi-Fi ADB, подключению к серверу разработки и разделению ошибок сборки, пакета, устройства и runtime. Она опирается на текущую реализацию BuildTools, шаблон Android-проекта, модель поддержки, грамматику пакетов, settings и границу updater. Встраивающий проект отвечает за идентичность приложения, release-политику, парк устройств, серверный профиль, доставку через магазин и evidence приёмки.
@@ -108,9 +108,9 @@ Packaging выполняет следующие шаги:
 
 1. требует baked client resources и совпадающий build hash;
 2. копирует шаблон Android-проекта Engine в чистое output tree;
-3. копирует `lib<ProjectDevName>_Client.so` в `app/libs/<abi>/libmain.so` и патчит embedded resources, config, build name и packaged marker;
-4. перемещает baked client resource ZIPs в `app/src/main/assets/Resources`;
-5. накладывает Android-значения из authored root и выбранного sub-config;
+3. копирует `lib<ProjectDevName>_Client.so` в `app/libs/<abi>/libmain.so`, удаляет из него символы и патчит embedded resources, config, build name и packaged marker;
+4. перемещает клиентские пакеты ресурсов `.fores` в `app/src/main/assets/Resources`;
+5. читает Android-значения из baked effective config выбранного sub-config;
 6. патчит Gradle, manifest, activity, strings, icon, дополнительные Java sources и поля SDK/NDK.
 
 Generated tree является одноразовым build output. Меняйте шаблон Engine или authored setting проекта, а не поддерживайте правки внутри `Workspace/android-debug`.
@@ -128,7 +128,7 @@ cd Workspace/android-debug/<ProjectDevName>-Client-<Config>-Android
 ./gradlew --no-daemon assembleDebug
 ```
 
-Обычный результат находится в `app/build/outputs/apk/debug/app-debug.apk`. Текущий шаблон использует Gradle 9.5.0, Android Gradle Plugin 9.3.0 и Java language level 17, фильтрует native libraries по списку упакованных ABI, не сжимает ZIP assets и использует legacy JNI library packaging. Manifest требует OpenGL ES 3.0 и объявляет permissions для Internet, network state и vibration; touchscreen, gamepad, Bluetooth, USB host и pointer features уровня PC опциональны.
+Обычный результат находится в `app/build/outputs/apk/debug/app-debug.apk`. Текущий шаблон использует Gradle 9.5.0, Android Gradle Plugin 9.3.0 и Java language level 17, фильтрует native libraries по списку упакованных ABI, не сжимает assets `.fores` и использует legacy JNI library packaging. Manifest требует OpenGL ES 3.0 и объявляет permissions для Internet, network state и vibration; touchscreen, gamepad, Bluetooth, USB host и pointer features уровня PC опциональны.
 
 Шаблон `gradlew` хранится executable (`100755`). Его SDL Java glue должен
 совпадать с `ThirdParty/SDL/android-project/.../org/libsdl/app/`; отдельный
@@ -146,6 +146,8 @@ cd Workspace/android-debug/<ProjectDevName>-Client-<Config>-Android
 - отсутствие keystore passwords, private credentials, local paths, stale configs и нелицензированных SDK payloads.
 
 Managed Android требует Android-target runtime archive и class libraries; не используйте подготовленный payload host-а или другой ABI. На устройстве квалифицируйте загрузку assemblies, callbacks/await, shutdown и representative project flow. См. [Скрипты Managed C#](../scripting/managed-csharp.md); успешная native- или Gradle-компиляция сама по себе не доказывает запуск Managed runtime.
+
+Android не загружает библиотеки скриптов во время работы, поэтому client со скриптами Native C++ линкует их библиотеку в `libmain.so`. См. [Скрипты на Native C++](../scripting/native-cpp.md).
 
 Для release lane используйте инструменты Android SDK, например `apkanalyzer`, `aapt2` и `apksigner` из подготовленного SDK.
 
@@ -173,7 +175,7 @@ Version name нельзя независимо настроить в текущ�
 
 ### Package-only семейства расширений
 
-Authored root и выбранный sub-config также могут содержать:
+Главный config и выбранный sub-config также могут содержать следующие ключи. Packager читает их из baked effective config:
 
 | Prefix | Поведение |
 |---|---|
@@ -211,7 +213,7 @@ Generated `FOnlineActivity` наследует SDL `SDLActivity`, загружа
 
 Если launch Intent содержит непустой string extra `server_host`, activity также добавляет `--ClientNetwork.ServerHost <value>`. Произвольный command-line extra не поддерживается. Прежде чем заявлять другие runtime overrides, добавьте проверяемый typed bridge.
 
-Packaging сохраняет `.fores` assets без внешнего ZIP-сжатия. Движок читает их ограниченные регионы непосредственно из APK позиционными 64-битными операциями; сжатый или зашифрованный ZIP entry так смонтировать нельзя. Полное дерево ресурсов при старте или обновлении APK не копируется. Writable замены `Pack.fores` и патчи `Pack.patch.fores` хранятся в приватном `<files-dir>/Resources` и имеют приоритет над базой APK. `adb install -r` сохраняет эти данные и runtime cache; очистка app storage или uninstall удаляют их. До изменения gameplay code различайте устаревший APK, сохранённую замену или патч, кэш и несовместимость сервера. См. [формат пакетов ресурсов](../../../ResourcePackFormat.md).
+Packaging сохраняет `.fores` assets без внешнего ZIP-сжатия. Движок читает их ограниченные регионы непосредственно из APK позиционными 64-битными операциями; сжатый или зашифрованный ZIP entry так смонтировать нельзя. Полное дерево ресурсов при старте или обновлении APK не копируется. Writable замены `Pack.fores` и патчи `Pack.patch.fores` хранятся в приватном `<files-dir>/Resources` и имеют приоритет над базой APK. `adb install -r` сохраняет эти данные и runtime cache; очистка app storage или uninstall удаляют их. До изменения gameplay code различайте устаревший APK, сохранённую замену или патч, кэш и несовместимость сервера. См. [формат пакетов ресурсов](../../reference/resource-pack-format.md).
 
 Android может обновлять writable resources через обычный client resource path, но `Updater::CanSelfUpdateNativeModules()` возвращает false для Android. Native compatibility mismatch нельзя исправить загрузкой новой shared library на месте: соберите, упакуйте, установите и перезапустите совместимый APK.
 

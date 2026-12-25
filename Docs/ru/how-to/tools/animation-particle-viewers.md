@@ -5,7 +5,7 @@ locale: ru
 document_id: viewer-tools
 permalink: /Docs/ru/how-to/tools/animation-particle-viewers.html
 ---
-<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"720191fb274c6d71c4fc91d348cd174268d7f6253ee60f1f9ee0643466940d41"} -->
+<!-- docs-translation: {"document_id":"viewer-tools","locale":"ru","source_path":"Docs/en/how-to/tools/animation-particle-viewers.md","source_sha256":"8a48389f4725f2dbd04510018e9a3aa5ca536f055aa7dbfe96877e3d03f79a96"} -->
 # Просмотр анимации и частиц
 
 > Документация движка по специализированным инструментам AnimationViewer,
@@ -74,8 +74,8 @@ Editor редактирует исходники `.efkproj`. В текущем �
 5. сохраните точные ревизии, конфигурацию, значения управления, логи и снимки, необходимые для воспроизведения принятого случая.
 
 Проверка запуска процесса доказывает только достижение цикла кадров. Пустое
-окно MinimalMultiplayer доказывает наличие цели и путь без ресурсов, но не
-качество содержимого. Снимок специализированного viewer доказывает только
+окно AnimationViewer или GeometryViewer в MinimalMultiplayer доказывает наличие
+цели и пустое состояние, но не качество содержимого. Снимок специализированного viewer доказывает только
 изолированное состояние, видимое на снимке. Явно указывайте эти ограничения в
 ревью и отчётах автоматизации.
 
@@ -207,10 +207,11 @@ cd Build/linux
 конфигурацию, включённые возможности содержимого и архитектуру платформы этого
 проекта.
 
-MinimalMultiplayer намеренно не содержит проектных изображений, моделей и
-эффектов частиц, а оба particle backend в нём отключены. Он доказывает цели,
-запуск приложений, конфигурацию, renderer и пути пустого состояния без
-ресурсов. Для содержательной визуальной проверки нужен проект с ресурсами:
+В MinimalMultiplayer нет анимаций существ, моделей и геометрии спрайтов, поэтому
+AnimationViewer и GeometryViewer показывают в нём пустое состояние. В нём включён
+SPARK runtime и запекается один небольшой эффект `Documentation.spk`; ParticleViewer
+показывает его в списке и проигрывает. Это доказывает цели, запуск приложений,
+конфигурацию, renderer и путь предпросмотра SPARK. Для содержательной визуальной проверки нужен проект с ресурсами:
 
 - AnimationViewer требует хотя бы один `ProtoCritter` с загружаемым `ModelName`; проверка 3D также требует `FO_ENABLE_3D`.
 - ParticleViewer требует `FO_SPARK_PARTICLES` и/или `FO_EFFEKSEER_PARTICLES`, авторский исходник в запекаемом пакете частиц и полученный `.spk` или `.efk`.

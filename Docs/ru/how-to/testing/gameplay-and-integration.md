@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/testing/gameplay-and-integration.html
 ---
 
 # Gameplay- и integration-тестирование
-<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"a4c0d90a66a54b654f538579e00c614653882694143eece657eb30ef091f1ce9"} -->
+<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"5c03d22fd0e88452950b4593924202951b445b94d656029c276f79814f814559"} -->
 > Документация принадлежит движку. Руководство задает переиспользуемые правила
 > выбора test boundary, детерминированных fixtures, process runner, markers,
 > deadline, cleanup и evidence для игр на FOnline.
@@ -39,7 +39,7 @@ Engine владеет этим контрактом runner. Встраивающ
 своими script test registration API, каталогом fixtures, gameplay assertions,
 acceptance thresholds, accounts, databases, scenes и release lanes;
 [Шаблон обвязки скриптовых тестов](../project/script-test-harness.md) даёт ему
-копируемую обвязку для обоих скриптовых backends, которая отчитывается через этот runner.
+копируемую обвязку для AngelScript и Managed C#, которая отчитывается через этот runner.
 
 ## Выберите минимальную владеющую границу
 

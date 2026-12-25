@@ -17,9 +17,9 @@ In continuous development since 2006, the engine powers community multiplayer RP
 ## Why FOnline?
 
 - **Multiplayer first.** Not a single-player engine with networking bolted on: an authoritative server, replicated entity state, and client/server separation are the core design, all the way down to the entity model.
-- **Complete vertical.** Server, client, mapper, editor, resource baker, script compiler, test runner, auto-updater — all built from the same sources by one CMake pipeline.
+- **Complete vertical.** Server, client, map editor, asset viewers, resource baker, script compiler, test runner, auto-updater — all built from the same sources by one CMake pipeline.
 - **Engine/game split that stays clean.** The engine is a reusable submodule; your game owns content, scripts, configuration, branding, and release policy. Engine updates don't drag game policy with them.
-- **Data-driven content.** Prototypes, maps, localization, and GUI are authored as plain-text assets and baked into runtime packs — friendly to diffs, reviews, and tooling.
+- **Data-driven content.** Prototypes, maps, localization, effects, and model descriptors are authored as plain-text assets and baked into runtime packs — friendly to diffs, reviews, and tooling.
 - **Runs where players are.** Native Windows/Linux/macOS, Android and iOS, and a WebAssembly client that plays in the browser over WebSockets.
 
 ## Feature highlights
@@ -34,7 +34,7 @@ In continuous development since 2006, the engine powers community multiplayer RP
 
 ### Scripting
 
-- AngelScript and Managed C# gameplay scripting over a backend-neutral script system; Native scripting remains a reserved placeholder.
+- Gameplay scripts in AngelScript or Managed C# over a backend-neutral script system, with optional C++20 script modules for the subsystems that need native speed. All backends share entities, events, and remote calls, and can run together.
 - The native API is exported to scripts by code generation from `///@` annotations — methods, properties, events, remote calls, and enums stay in sync with the C++ source automatically.
 - Nullability is enforced across the script/native boundary: script `T?` maps to native `ptr<T>`/`nptr<T>` contracts, checked by analyzers and runtime asserts.
 - Script debugging support alongside native debugging.
@@ -55,7 +55,8 @@ In continuous development since 2006, the engine powers community multiplayer RP
 
 - A baking pipeline turns authored sources — prototypes, maps, localized texts, effects, images, models, scripts — into versioned runtime resource packs.
 - Imports classic 2D asset formats (Fallout FRM, Arcanum ART, and other legacy formats) alongside PNG/TGA.
-- Interactive tools built on the engine itself: Mapper with map/content windows and SPARK editing, plus focused animation and baked-particle viewers.
+- Interactive tools built on the engine itself: Mapper with map/content windows and SPARK editing, plus focused animation, particle, and sprite-geometry viewers.
+- An optional agent interface lets automation and AI clients observe and drive a running server, client, or Mapper under scoped access.
 
 ### Engineering quality
 
@@ -71,11 +72,11 @@ Your game repository                      FOnline engine (this repo, embedded as
 ────────────────────                      ────────────────────────────────────────────────
 content: protos, maps,            ┌──►    Applications — client/server/tool entry points
 dialogs, texts, GUI               │       Client & Server runtimes — views vs. authority
-AngelScript / C# game logic embeds │      Common model — entities, properties, protos,
+game scripts (AS, C#, C++) embeds │       Common model — entities, properties, protos,
 .fomain configuration      ───────┤                      maps, networking, config
 native extensions                 │       Frontend — windows, input, audio, renderers
-CMake presets, CI,                │       Scripting — AngelScript + Managed C# bridges + generated API
-release policy                    └──►    Tools & BuildTools — bakers, mapper, editor,
+CMake presets, CI,                │       Scripting — AngelScript, Managed C#, Native C++ + generated API
+release policy                    └──►    Tools & BuildTools — bakers, mapper, viewers,
                                                      CMake stages, codegen, packaging
 ```
 
@@ -87,7 +88,7 @@ GameProject/
 ├── CMakeLists.txt          # project entry point that includes engine build logic
 ├── CMakePresets.json       # project presets and platform variants
 ├── GameName.fomain         # master project configuration
-├── Scripts/                # game AngelScript or Managed C# modules
+├── Scripts/                # game AngelScript, Managed C#, or Native C++ modules
 ├── SourceExt/              # optional project-native C++ extensions
 ├── Critters/ Items/ Maps/  # game content and prototypes
 └── Dialogs/ Texts/         # dialogs and localization
@@ -111,7 +112,8 @@ GameProject/
 - **Author particles:** [Particle Format And Runtime](Docs/en/how-to/content/particle-format.md) and its [generated reference](Docs/en/reference/particle-format/index.md) - optional SPARK/Effekseer selection, `.spark`/`.efkproj` authoring, `.spk`/`.efk` baking, Mapper tools, runtime routes, and model/script integration.
 - **Bind TrueType fonts and lay out text:** [font formats and text layout](Docs/en/how-to/content/font-format.md) and its [generated reference](Docs/en/reference/font-format/index.md) - the default font, face binding, colored faces, the bitmap-font converter, measurement, wrapping, rendering flags, colors, and validation.
 - **Inspect project integration contracts:** [CMake reference](Docs/en/reference/cmake/index.md), [BuildTools CLI reference](Docs/en/reference/buildtools/index.md), [helper CLI reference](Docs/en/reference/helper-cli/index.md), [native-extension reference](Docs/en/reference/native-extension/index.md), [package reference](Docs/en/reference/packages/index.md), and [public-example registry](Docs/en/reference/public-examples/index.md) - exact CMake, main/helper BuildTools, native-extension, packaging, and example-program surfaces.
-- **Add project-native C++ safely:** [Native Extensions](Docs/en/how-to/native-extensions.md) - source roles, hooks, script exports, state ownership, compatibility, and executable validation.
+- **Write game logic in C++:** [Native C++ Scripting](Docs/en/how-to/scripting/native-cpp.md) - C++20 script modules over the generated API, library builds, static linking, and packaging.
+- **Extend the engine with project C++:** [Native Extensions](Docs/en/how-to/native-extensions.md) - source roles, hooks, script exports, state ownership, compatibility, and executable validation.
 - **Browse the generated CMake interface:** [Docs/en/reference/cmake/index.md](Docs/en/reference/cmake/index.md) - project options, strict stages and hooks, selected helpers, defaults, and source links.
 - **Measure client and server performance:** [Profiling](Docs/en/how-to/quality/profiling.md) - Tracy build modes, isolated capture boundaries, reproducible workloads, and comparable result analysis.
 - **Publishing documentation:** [documentation site publication](Docs/en/contributing/documentation/site-publication.md) - generated navigation/search/route data, rolling version and locale policy, local Jekyll preview, rendered-route/accessibility validation, CI artifacts, and the existing `fonline.ru` GitHub Pages route.
@@ -125,7 +127,7 @@ FOnline has build profiles for Windows, Linux, macOS, Android, iOS, and WebAssem
 
 ## Repository layout
 
-- [`Source/`](Source/) — engine source: `Applications/` entry points, `Client/` and `Server/` runtimes, `Common/` shared model, `Frontend/` platform/render layer, `Scripting/` bridge, `Tools/` bakers and editors, `Essentials/` low-level core, `Tests/` unit tests.
+- [`Source/`](Source/) — engine source: `Applications/` entry points, `Client/` and `Server/` runtimes, `Common/` shared model, `Frontend/` platform/render layer, `Scripting/` backends and bridge, `Tools/` bakers, Mapper and viewers, `Essentials/` low-level core, `Tests/` unit tests.
 - [`BuildTools/`](BuildTools/) — staged CMake pipeline, code generation, platform toolchains, workspace and package preparation.
 - [`Resources/`](Resources/) — engine-owned runtime and build resources.
 - [`ThirdParty/`](ThirdParty/) — vendored dependencies (SDL, AngelScript, Asio, ImGui, glslang, SPIRV-Cross, Tracy, and more); maintenance workflow in [ThirdParty Maintenance](Docs/en/contributing/third-party/).
@@ -140,7 +142,7 @@ The maintained index is [Docs/en/index.md](Docs/en/index.md); the Russian mirror
 | Architecture & navigation | [Architecture](Docs/en/explanation/architecture/) · [SourceTree](Docs/en/contributing/source-tree/) · [Applications](Docs/en/reference/applications.md) · [Essentials](Docs/en/reference/native/essentials.md) |
 | Runtime model | [Entity Model](Docs/en/explanation/entity-and-property-model/) · [Maps and Movement](Docs/en/explanation/maps-and-movement.md) · [Networking](Docs/en/explanation/authority-and-networking/) · [Persistence](Docs/en/explanation/persistence/) |
 | Client & server | [Client Runtime](Docs/en/explanation/runtime/client.md) · [Server Runtime](Docs/en/explanation/runtime/server.md) · [Frontend and Rendering](Docs/en/explanation/rendering/) · [Client Updater](Docs/en/explanation/runtime/client-updater.md) |
-| Scripting | [Scripting](Docs/en/explanation/scripting-runtime/) · [Managed C#](Docs/en/how-to/scripting/managed-csharp.md) · [LifecycleAndConcurrency](Docs/en/how-to/scripting/lifecycle-and-concurrency.md) · [AngelScriptStyle](Docs/en/how-to/scripting/style-and-refactoring.md) · [RemoteCalls](Docs/en/reference/scripting/remote-calls.md) · [ScriptMethodsMap](Docs/en/reference/script-api/method-ownership.md) · [Nullability](Docs/en/contributing/coding-contracts/nullability.md) · [GeneratedApiAndMetadata](Docs/en/reference/metadata/index.md) · [ContractChangeManagement](Docs/en/contributing/contract-change-management.md) |
+| Scripting | [Scripting](Docs/en/explanation/scripting-runtime/) · [Choosing a backend](Docs/en/explanation/scripting-runtime/choosing-a-backend.md) · [Managed C#](Docs/en/how-to/scripting/managed-csharp.md) · [Native C++](Docs/en/how-to/scripting/native-cpp.md) · [LifecycleAndConcurrency](Docs/en/how-to/scripting/lifecycle-and-concurrency.md) · [AngelScriptStyle](Docs/en/how-to/scripting/style-and-refactoring.md) · [RemoteCalls](Docs/en/reference/scripting/remote-calls.md) · [ScriptMethodsMap](Docs/en/reference/script-api/method-ownership.md) · [Nullability](Docs/en/contributing/coding-contracts/nullability.md) · [GeneratedApiAndMetadata](Docs/en/reference/metadata/index.md) · [ContractChangeManagement](Docs/en/contributing/contract-change-management.md) |
 | Build & content pipeline | [BuildWorkflow](Docs/en/how-to/build/) · [ProjectConfiguration](Docs/en/how-to/build/project-configuration.md) · [GeneratedContentWorkflow](Docs/en/how-to/build/generated-content.md) · [EngineUpgradeGuide](Docs/en/how-to/migration/engine-upgrade.md) · [SupportMatrix](Docs/en/reference/platforms/support-matrix.md) · [BuildToolsPipeline](Docs/en/reference/cmake-and-buildtools/pipeline.md) · [BakingPipeline](Docs/en/explanation/content-pipeline/baking.md) · [ConfigurationAndDataSources](Docs/en/reference/settings/configuration-and-data-sources.md) |
 | Tools | [Tools](Docs/en/reference/tools/) · [Mapper Tools](Docs/en/how-to/tools/mapper.md) · [Mapper Interactive Manual](Docs/en/how-to/tools/mapper-interactive.md) · [Animation and Particle Viewers](Docs/en/how-to/tools/animation-particle-viewers.md) |
 | Quality & conventions | [Testing](Docs/en/contributing/testing/index.md) · [Profiling](Docs/en/how-to/quality/profiling.md) · [ExceptionSafety](Docs/en/contributing/coding-contracts/exception-safety.md) · [SmartPointers](Docs/en/contributing/coding-contracts/smart-pointers.md) · [ThreadSafetyAnalysis](Docs/en/contributing/coding-contracts/thread-safety-analysis.md) |

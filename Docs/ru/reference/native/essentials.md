@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"967cb8ce85becfbff12d9ea261f567e921a56d9edaaec3962ae56a3209c5dc29"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"4745fd17c2ad8803445ed359872835b01c3868983e1853c6053a75678a5aa58c"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -59,7 +59,7 @@ Essentials следует строгому dependency DAG: зависимост�
 `DequeObject`, `Containers`, `StringUtils`, `WinApi`, `Posix`, `Platform`,
 `ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`, `DataSerialization`,
 `HashedString`, `StrongType`, `TimeRelated`, `ExtendedTypes`, `Compressor`,
-`WorkThread`, `Logging`, `DiskFileSystem`, `CommonHelpers` и `NetSockets`.
+`Cryptography`, `WorkThread`, `Logging`, `DiskFileSystem`, `CommonHelpers` и `NetSockets`.
 Не меняйте этот список местами для исправления cycle. Передавайте reverse
 dependency pressure вверх через parameter или разделяйте ответственность в
 более высоком слое-владельце. Каждый новый Essentials `.h` / `.cpp` должен
@@ -75,7 +75,7 @@ consumers линкуются в correct dependency point.
 Engine владеет reusable metadata/codegen machinery; embedding project
 предоставляет project configuration, дополнительные metadata sources, common
 headers и script/content inputs; generated files являются build artifacts.
-Сравнивайте все восемнадцать canonical generated models и требуйте проверенную
+Сравнивайте все семнадцать canonical generated models и требуйте проверенную
 точную domain-bound disposition для каждого gated compatibility break; unit
 test Essentials не обходит contract-change gate.
 
@@ -227,7 +227,7 @@ CMake использует `TemporaryCompat(Id "YYYY-MM-DD")` из `BuildTools/c
 
 ### Диагностика и обработка сбоев
 
-`BaseLogging.*` и `Logging.*` образуют фундамент журналирования. `logging::write_message()` объединяет последовательные дубликаты с одинаковыми `logging::type` и текстом: повторения пропускаются, а перед следующей отличающейся строкой выводится сводка вида `...and 25 more same messages`. `logging::to_file()` открывает файл без exclusive lock в рамках поведения платформы: `std::ofstream` MSVC использует deny-none, а POSIX не вводит обязательную блокировку при открытии. Благодаря этому два модуля движка в одном процессе, например runtime host EXE и загруженная им runtime DLL со своей копией engine global data, могут одновременно держать один файл открытым. Перед каждой записью `WriteSync` перемещается в конец файла, поэтому один handle не перезапишет данные, добавленные другим; параметр `append` по-прежнему выбирает truncate по умолчанию либо append при первоначальном открытии.
+`BaseLogging.*` и `Logging.*` образуют фундамент журналирования. `logging::write_message()` объединяет последовательные дубликаты с одинаковыми `logging::type` и текстом: повторения пропускаются, а перед следующей отличающейся строкой выводится сводка вида `...and 25 more same messages`. `logging::to_file()` открывает файл без exclusive lock в рамках поведения платформы: `std::ofstream` MSVC использует deny-none, а POSIX не вводит обязательную блокировку при открытии. Благодаря этому два модуля движка в одном процессе, например runtime host EXE и загруженная им runtime DLL со своей копией engine global data, могут одновременно держать один файл открытым. Перед каждой записью журнал перемещается в конец файла, поэтому один handle не перезапишет данные, добавленные другим; параметр `append` по-прежнему выбирает truncate по умолчанию либо append при первоначальном открытии.
 
 `logging::write` / `logging::write_base` безопасно деградируют, если global data ещё не созданы: сначала переходят к base log, затем к `std::cout`.
 
@@ -373,7 +373,7 @@ Hook SQLite требует callback `xSize` и передаёт функциям
 Не заменяйте `vector` на `small_vector` через границу точного типа только потому, что набор операций выглядит одинаковым:
 
 - script export/codegen signatures и регистрация `ScriptSystem` используют точные написания и type identities `vector<T>` / `readonly_vector<T>`;
-- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer` и `CScriptArray` на отдельных границах имеют точный контракт `vector`;
+- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer` и `ScriptArray` из AngelScript на отдельных границах имеют точный контракт `vector`;
 - внутренний helper, принимающий span, может обслуживать оба представления без раскрытия concrete container type, и это предпочтительная граница, когда допустимы оба;
 - `FO_ENTITY_PROPERTY` не может непосредственно принять `small_vector<T, N>`, потому что запятая одновременно разделяет аргументы макроса.
 

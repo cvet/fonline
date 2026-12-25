@@ -313,6 +313,59 @@
       ]
     },
     {
+      "id": "scripting-native-cpp-modules",
+      "category": "scripting",
+      "question": "How does an embedding project enable, author, build, load, link, and package Native C++ script modules, how do they differ from native extensions, and which rules keep their state, entity cover, and compatibility correct?",
+      "primary_document_id": "native-cpp-scripting",
+      "supporting_document_ids": ["scripting-runtime", "script-lifecycle-concurrency", "native-extensions-guide", "packaging-and-release"],
+      "retrieval_checks": [
+        {
+          "query": "Native C++ script module FO_NATIVE_SCRIPTING NativeApi ModuleContext cppm",
+          "expected_document_ids": ["native-cpp-scripting"],
+          "max_rank": 2
+        },
+        {
+          "query": "native script library static roles Web iOS Android FO_NATIVE_SCRIPTING_STATIC_ROLES",
+          "expected_document_ids": ["native-cpp-scripting"],
+          "max_rank": 3
+        }
+      ],
+      "answer_checks": [
+        {
+          "id": "native-enable-and-packs",
+          "description": "Connect the build option, the Metadata pack, the NativeScript baker, and the settings group.",
+          "document_id": "native-cpp-scripting",
+          "anchor": "enable-the-backend",
+          "required_terms": ["FO_NATIVE_SCRIPTING", "NativeScript", "Metadata", "NativeScript.PrebuiltDir"]
+        },
+        {
+          "id": "native-module-shape",
+          "description": "Name the module declaration, the exported initializer, and the role conditions.",
+          "document_id": "native-cpp-scripting",
+          "anchor": "write-a-module",
+          "required_terms": ["export module", "NativeApi::ModuleContext", "#if SERVER", "GetModuleState"]
+        },
+        {
+          "id": "native-load-rules",
+          "description": "State that a role with a recorded library does not start without it and that a loaded library is never unloaded.",
+          "document_id": "native-cpp-scripting",
+          "anchor": "load-and-verify",
+          "required_terms": ["does not start without it", "never unloaded"]
+        },
+        {
+          "id": "native-static-link",
+          "description": "Route platforms without library loading through a bake followed by a statically linked build.",
+          "document_id": "native-cpp-scripting",
+          "anchor": "link-a-library-statically",
+          "required_terms": ["FO_NATIVE_SCRIPTING_STATIC_ROLES", "FO_NATIVE_SCRIPTS_GENERATED_DIR", "Web"]
+        }
+      ],
+      "forbidden_assumptions": [
+        "Do not call Native scripting a placeholder, or treat a native script module as a native extension compiled into the engine.",
+        "Do not claim that a library may be reused with another bake, that native code can be patched in a running process, or that an analyzer proves native entity cover."
+      ]
+    },
+    {
       "id": "scripting-style-refactoring",
       "category": "scripting",
       "question": "How should an Engine or game contributor format and organize AngelScript by namespace/file, source/runtime order, side macros, mutable-state and attributed-call ownership; classify a refactor; and keep module catalogs, generated formats, persistence migrations, and gameplay acceptance in project policy? Explicitly state that dispatcher-owned attributed functions enter through their dispatcher route.",
@@ -1352,7 +1405,7 @@
           "max_rank": 2
         },
         {
-          "query": "Engine metadata codegen machinery embedding project configuration generated build artifacts all eighteen canonical models",
+          "query": "Engine metadata codegen machinery embedding project configuration generated build artifacts all seventeen canonical models",
           "expected_document_ids": ["generated-api-metadata"],
           "max_rank": 2
         },
@@ -1389,7 +1442,7 @@
           "description": "Compare every generated domain and require reviewed dispositions for compatibility breaks.",
           "document_id": "generated-api-metadata",
           "anchor": "multi-domain-diff-and-change-disposition",
-          "required_terms": ["all eighteen canonical generated models", "exact domain-bound entry", "does not bypass the gate"]
+          "required_terms": ["all seventeen canonical generated models", "exact domain-bound entry", "does not bypass the gate"]
         }
       ],
       "forbidden_assumptions": [

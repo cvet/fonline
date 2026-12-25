@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 ---
 
 # Чтение форматов контента движка из инструментов проекта
-<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"419bdf15b043bc59a9c2daf1af9173abe49a4b09b6ee79b8607220acc1ce9cba"} -->
+<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"88ff81f0abf3e408290e16d32113a954fa9b1656019b25bd31946fab92e450a3"} -->
 Аудиты, линтеры и генераторы игрового проекта читают те же файлы, что и сборщики
 ресурсов: главную конфигурацию, пакеты ресурсов, прототипы и текстовые пакеты.
 `BuildTools/fo_formats.py` читает их так же, как парсеры движка, поэтому
@@ -142,9 +142,10 @@ for proto in missing:
 sys.exit(1 if issues or missing else 0)
 ```
 
-`ResolvedPrototype.property_sources` и `text_sources` называют прототип, чья
-собственная секция дала каждое значение; это нужно аудиту «избыточного
-переопределения» или «поля не на том слое». `PrototypeSource.key_lines` даёт
+`ResolvedPrototype.property_sources` называет прототип, чья собственная секция
+дала каждое свойство; это нужно аудиту «избыточного переопределения» или «поля
+не на том слое». Для текстов прототипов `prototype_text_entries` возвращает
+записи с `path` и `line` их источника. `PrototypeSource.key_lines` даёт
 авторский диапазон строк каждого ключа.
 
 ## Правила, которые воспроизводит библиотека

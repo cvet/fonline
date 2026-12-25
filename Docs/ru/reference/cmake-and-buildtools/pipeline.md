@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"f58d2641e222b7ad96fc89da054c1ea945c08e3ea769877b9357c1f64a48f45b"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"669772af8b62bdd5158887345b63d869bad1ef4d812c3bede70b80d75c1cb053"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -229,8 +229,8 @@ byproducts: неизменившееся содержимое сохраняет
 
 Создаёт core static libraries из списков, подготовленных в
 `EngineSources.cmake`. В зависимости от включённых options текущие обязанности
-охватывают Essentials, Common, frontend/headless app layers, scripting
-integration libraries, client/server libraries, baker libraries и testing
+охватывают Essentials, Common, frontend/headless app layers, библиотеки скриптов
+AngelScript, Managed и Native, client/server libraries, baker libraries и testing
 support.
 
 `EngineSources.cmake` включает нативный модуль `EffekseerCompiler.h/.cpp` в
@@ -241,6 +241,11 @@ path/size/write-time эффекта в `BakeOutput/.baker-cache`. Runtime librar
 Web clients не зависят от compiler target или host process: они используют
 предварительно запечённый `.efk`. Server-only build больше не включает
 BakerLib только из-за `FO_BUILD_SERVER`.
+
+Когда `FO_NATIVE_SCRIPTING_STATIC_ROLES` называет роль, `Init.cmake` ищет
+проект Native-скриптов, созданный при bake, а эта стадия добавляет его в сборку.
+Приложения этой роли линкуют его библиотеку; см.
+[Скрипты на Native C++](../../how-to/scripting/native-cpp.md).
 
 Начинайте здесь при изменении группировки исходников, dependencies библиотек
 или границ runtime layers.
@@ -253,8 +258,9 @@ BakerLib только из-за `FO_BUILD_SERVER`.
 platform flags и включённые build modes.
 
 В зависимости от options здесь подключаются client, client runtime library,
-headless variants client, server variants, Mapper, viewers анимаций и частиц,
-baker, AngelScript compiler, Managed script baker и testing app. Универсального приложения Editor и
+headless variants client, server variants, Mapper, viewers анимаций, частиц и
+геометрии, baker, baker library, AngelScript compiler, Managed script baker,
+приложение для фаззинга и testing app. Универсального приложения Editor и
 соответствующей validation target нет.
 
 Когда собирается `<FO_DEV_NAME>_BakerLib`, стадия также копирует его рядом с
@@ -298,13 +304,18 @@ C ABI library не зависит от Engine allocator, profiling и sanitizer 
   `ForceCodeGeneration`, использует настроенные managed source dirs/references/analyzers
   и создаёт target assemblies каждого pack вместе с API/ABI `.gen.cs`, `.gen.csproj` и
   `.gen.sln`. Setup runtime и подготовка payload являются отдельными targets.
-- Resource baking через project baker target.
+- Resource baking через project baker target. При этом собираются и библиотеки
+  скриптов Native C++: baker `NativeScript` настраивает и компилирует созданный
+  им CMake-проект во время bake, поэтому отдельной цели для них в этой стадии
+  нет.
 - Поддержка build-hash/write-hash для baked resources.
 - Обычные и принудительные bake targets.
 - Публичный helper `AddBakingTarget(<target> [SUB_CONFIG <name>] [FORCE] [COMMENT <text>])` для принадлежащих проекту вариантов запекания. Вызывайте его после `SetupScriptsAndBaking()`, когда project baker уже существует; каждая добавленная цель переиспользует стандартные зависимость от codegen, рабочий каталог output, применение конфигурации и обновление resource build hash.
 
-Связанные документы: [Baking Pipeline](../../explanation/content-pipeline/baking.md) и
-[Scripting](../../explanation/scripting-runtime/).
+Связанные документы: [Baking Pipeline](../../explanation/content-pipeline/baking.md),
+[Scripting](../../explanation/scripting-runtime/),
+[Managed C# scripting](../../how-to/scripting/managed-csharp.md) и
+[скрипты на Native C++](../../how-to/scripting/native-cpp.md).
 
 ### `Packages.cmake`
 
@@ -384,14 +395,15 @@ Installer values читаются из
 - стабильный WiX `UpgradeCode` берётся из `Packaging.MsiUpgradeCode` и не
   должен меняться после первого выпуска MSI;
 - icon Add/Remove Programs берётся из optional `Packaging.AppIcon`;
-- имя install directory и MSI base name берутся из package nice name.
+- имя install directory и MSI base name берутся из package nice name; к base name
+  добавляется значение `POSTFIX` в виде `_<postfix>`.
 
 Product использует `InstallScope="perUser"`. Компоненты shortcuts Start Menu и
 Desktop имеют разные key paths в `HKCU`, регистрация PATH задаёт `System="no"`,
 а сгенерированные directory components включают cleanup при uninstall. Явный
 `INSTALLDIR`, переданный в `msiexec`, имеет высший приоритет. Иначе первая
 интерактивная установка предпочитает путь, запомненный предыдущим MSI, а затем
-per-user writable fallback `%LOCALAPPDATA%\<Common.GameName>`. Выбранный путь
+per-user writable fallback `%LOCALAPPDATA%\<nice-name>`. Выбранный путь
 сохраняется в `HKCU\Software\<nice-name>\InstallLocation`, а экран выбора
 каталога всегда допускает прямое редактирование или обзор, включая явный выбор
 `Program Files`. Standalone MSI не обращается к installation infrastructure
@@ -419,8 +431,9 @@ CoreLib payloads не обязаны быть byte-identical.
 Embedding build может задать `FO_RESOURCE_ARCHIVE_CACHE_HELPER` как Python
 helper с интерфейсом `restore|store|release --key <sha256> --archive <path>`.
 Ключ охватывает стабильные имена и содержимое entries вместе с compression
-level. Восстановленный или только что записанный archive всегда проходит ту же
-проверку точного entry list и CRC; cache miss и результат недоступности
+level и минимальным выигрышем. Восстановленный или только что записанный archive
+всегда проходит ту же проверку точных имён, размеров и content hashes entries;
+cache miss и результат недоступности
 optional cache переходят к локальному созданию, а прочие failures helper
 остаются packaging errors. Повторный идентичный archive в одном процессе
 packaging использует первый проверенный результат.
@@ -524,8 +537,9 @@ configure-time authority остаётся у `BuildTools/Init.cmake`.
   и `BuildTools/docs_native_extension.py`.
 - Новое script compile или resource bake behavior:
   `ScriptsAndBaking.cmake`, [Baking Pipeline](../../explanation/content-pipeline/baking.md),
-  [Scripting](../../explanation/scripting-runtime/) и backend-specific руководство AngelScript либо
-  [Managed C#](../../how-to/scripting/managed-csharp.md).
+  [Scripting](../../explanation/scripting-runtime/) и backend-specific руководство AngelScript,
+  [Managed C#](../../how-to/scripting/managed-csharp.md) либо
+  [Native C++](../../how-to/scripting/native-cpp.md).
 - Новый executable/tool entry point: `Applications.cmake` и
   [Applications](../applications.md).
 - Рецепты сборки auxiliary tool: `BuildTools/buildtools.py build-auxiliary`,

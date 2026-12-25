@@ -5,7 +5,7 @@ locale: ru
 document_id: angelscript-style
 permalink: /Docs/ru/how-to/scripting/style-and-refactoring.html
 ---
-<!-- docs-translation: {"document_id":"angelscript-style","locale":"ru","source_path":"Docs/en/how-to/scripting/style-and-refactoring.md","source_sha256":"82ed0578aa4c08eb2a3b6899a6e52fe9935bd8673275068134e8f9c64c1916fd"} -->
+<!-- docs-translation: {"document_id":"angelscript-style","locale":"ru","source_path":"Docs/en/how-to/scripting/style-and-refactoring.md","source_sha256":"dce4820515040160c5307fd9777989c9cfd4decb39b0bacd162486867fd6b69c"} -->
 # Стиль AngelScript и рефакторинг
 
 > Документация движка. Это руководство определяет переиспользуемый контракт исходного кода, форматирования, модулей и рефакторинга AngelScript, поддержанный текущими compiler, formatter wrapper, публичными examples и тестами FOnline. Проект игры владеет своей предметной лексикой, каталогом модулей, конкретным formatter layout, генерируемыми форматами проекта, игровой архитектурой и политикой миграций.
@@ -232,7 +232,9 @@ Property Transform — существующее Persistent-свойство. Pro
 Объявите глобальную функцию с атрибутом. Неоднозначные имена квалифицируйте через
 `Namespace::Function`. Компиляция и загрузка байткода проверяют атрибут и сигнатуру;
 сервер автоматически связывает функцию. Callback не может иметь
-`[[Async]]` или приостанавливать выполнение.
+`[[Async]]` или приостанавливать выполнение. Если включён и Managed C#,
+функцию может определить любой из двух языков, но не оба сразу; см.
+[Миграции данных](../project/data-migrations.md).
 
 ```angelscript
 ///@ MigrationRule Property Critter Transform Identity Migrations::RewriteIdentity

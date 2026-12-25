@@ -53,7 +53,7 @@ The main layers are:
 - **Client runtime** — presentation/resource/network-client side in `Source/Client/`.
 - **Server runtime** — authoritative world, managers, database backends, network-server side, and updater backend in `Source/Server/`.
 - **Frontend** — application/window/rendering abstraction in `Source/Frontend/`.
-- **Scripting** — implemented AngelScript and Managed C# backends, the reserved Native placeholder, and script method registration in `Source/Scripting/`.
+- **Scripting** — the AngelScript, Managed C#, and optional Native C++ backends, and script method registration in `Source/Scripting/`.
 - **Tools** — baker, Mapper-centered editing, asset processors, and related developer tooling in `Source/Tools/`.
 - **BuildTools** — CMake stages, helpers, toolchains, platform project generation, package layout, and validation support in `BuildTools/`.
 
@@ -64,7 +64,8 @@ The main layers are:
 - `ClientApp.cpp` and `ClientLib.cpp` for client host/runtime flows; both run the frame from `Source/Client/ClientMainLoop.cpp`.
 - `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp`, and `ServerServiceApp.cpp` for server variants.
 - `MapperApp.cpp` for the central interactive editing tool.
-- `BakerApp.cpp` and `ASCompilerApp.cpp` for generation/build support.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp`, and `GeometryViewerApp.cpp` for focused visual inspection.
+- `BakerApp.cpp`, `BakerLib.cpp`, `ASCompilerApp.cpp`, and `ManagedScriptBakerApp.cpp` for generation/build support.
 - `TestingApp.cpp` for test execution.
 
 `BuildTools/cmake/stages/Applications.cmake` wires these files into project-specific targets based on build options such as client/server/tool/platform/library modes. Avoid hard-coding target names in engine docs: target names are often derived from the embedding project's `FO_DEV_NAME` and presets.
@@ -135,9 +136,11 @@ Platform workflow docs:
 `Source/Common/ScriptSystem.*` defines the common script-system abstraction. `Source/Scripting/` provides runtime-specific method registration and integration folders:
 
 - `Source/Scripting/AngelScript/`
-- `Source/Scripting/Native/`
-- `Source/Scripting/Managed/` — implemented Managed C# backend, CoreScripts bridge, analyzers, load-context host, and tests
+- `Source/Scripting/Managed/` — Managed C# backend, CoreScripts bridge, analyzers, load-context host, and tests
+- `Source/Scripting/Native/` — optional Native C++ backend: the C boundary and SDK headers, the role manifest, and the library host
 - `Source/Scripting/*ScriptMethods.cpp`
+
+The backends are compiled in independently and can run together. [Choose a Script Backend](../scripting-runtime/choosing-a-backend.md) compares them; [Managed C# Scripting](../../how-to/scripting/managed-csharp.md) and [Native C++ Scripting](../../how-to/scripting/native-cpp.md) own their contracts.
 
 The engine owns the reusable script/native bridge. A game project owns concrete game script modules and gameplay logic.
 

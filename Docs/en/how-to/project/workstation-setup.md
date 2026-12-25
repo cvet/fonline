@@ -45,6 +45,7 @@ Every game needs the base set. The rest depends on the script backend and the ta
 | --- | --- |
 | Any project | Git, Python 3.12 or newer, CMake, a native C++ toolchain |
 | Managed C# scripts | The base set plus a .NET SDK and, on Windows, an `llvm-nm` provider |
+| Native C++ scripts | The base set with CMake 3.28 or newer, Ninja unless a Visual Studio generator is used, and a compiler with C++ module scanning (GCC needs version 14); see [the toolchain table](../scripting/native-cpp.md#toolchain) |
 | Web client | The base set plus the pinned Emscripten SDK, Node.js and a JDK |
 | Android client | The base set plus the pinned Android SDK and NDK, and a JDK 17 |
 | Windows binaries from a Linux host | The base set plus the pinned MSVC SDK tree (`xwin`) |

@@ -13,7 +13,7 @@ permalink: /Docs/en/how-to/tools/mapper-interactive.html
 > acceptance belong in the embedding game.
 
 Use this page when editing maps by hand. Use [Mapper Tools](mapper.md)
-for mapper-side AngelScript, headless map processing, render capture, and
+for mapper-side scripts, headless map processing, render capture, and
 automation APIs. Use [Map Format](../content/map-format.md) for the serialized `.fomap`
 contract and [Particle Authoring Tools](particle-authoring.md) for the
 particle windows shown below.
@@ -271,7 +271,7 @@ Four independent layers draw over the map, between the map and the interface:
 |---|---|
 | `Geometry box` | The 12 edges of the box at the item's angle (plus the box yaw) and elevation, a translucent floor, and a cross at the base centre. |
 | `Geometry footprint` | The main hex outline and, with the percentage of each hex the box base covers, the hexes of the footprint (green), hexes the base touches that the footprint does not occupy (orange). Any hex other than the main one that lies outside the map is red, whether the footprint claims it or the base only touches it; the footprint itself skips such hexes. |
-| `Geometry strips` | A vertical line at every strip cut, a line from each strip to the centre of its hex, and a label `#N` with the strip's draw-order number counted from zero. The strips take six colours in turn by strip index (blue, pink, green, yellow, violet, cyan), so the seventh strip reuses the first colour; a strip's cut line and hex link share its colour. Items that are not cut into strips show nothing: tiles, flattened items, and items whose sprite cannot be drawn in regions, such as a model. |
+| `Geometry strips` | A vertical line at every strip cut, a line from each strip to the centre of its hex, and a label `#N` with the strip's draw-order number counted from zero. The strips take six colours in turn by strip index (blue, pink, green, yellow, violet, cyan), so the seventh strip reuses the first colour; a strip's cut line and hex link share its colour. Items that are not cut into strips show nothing: tiles, flattened items, and items whose sprite cannot be drawn in regions, such as particles drawn directly in the scene. |
 | `Exploded strips` | Selected items only: every strip drawn again, shifted right by its index times 8 screen pixels, so the cuts show as gaps. |
 
 The layers show the selected items, or every visible geometry item when nothing

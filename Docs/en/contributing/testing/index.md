@@ -8,11 +8,11 @@ permalink: /Docs/en/contributing/testing/
 
 # Testing
 
-> Engine-owned documentation. This page maps the current engine test executable, generated test targets, coverage targets, and every `Source/Tests/Test_*.cpp` suite currently present in the checkout.
+> Engine-owned documentation. This page maps the engine test executable, generated test targets, coverage targets, and the ownership groups of the `Source/Tests/Test_*.cpp` suites. The complete list of test files is the generated [source inventory](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Purpose
 
-Use this page when choosing native validation for an engine change or when adding/removing Catch2 tests. The source-tree README at [Source/Tests/README.md](../../../../Source/Tests/README.md) is a short entry point; this page is the maintained full test map. For deterministic script, content, server, and client process tests in an embedding game, continue with [Gameplay and Integration Testing](../../how-to/testing/gameplay-and-integration.md).
+Use this page when choosing native validation for an engine change or when adding/removing Catch2 tests. The source-tree README at [Source/Tests/README.md](../../../../Source/Tests/README.md) is a short entry point; this page is the maintained test map. For deterministic script, content, server, and client process tests in an embedding game, continue with [Gameplay and Integration Testing](../../how-to/testing/gameplay-and-integration.md).
 
 ## Source paths inspected
 
@@ -35,22 +35,22 @@ Use this page when choosing native validation for an engine change or when addin
 
 `BuildTools/cmake/stages/EngineSources.cmake` owns `FO_TESTS_SOURCE`, the explicit list of test source files compiled into test builds. `BuildTools/cmake/stages/Applications.cmake` builds test executables through `SetupTestBuild(name)`:
 
-`BuildTools/check_windows7_imports.py <binary> [...]` is the standalone PE-level regression check for Windows 7 artifacts. It accepts one or more PE files and fails closed on unreadable or malformed input. It rejects a curated set of Windows 8+ `kernel32`, `user32`, `dxgi`, and `d3d11` exports (including `CreateFile2` and `GetCurrentThreadStackLimits`), libraries absent from Windows 7 (`shcore.dll`, `combase.dll`, `d3d12.dll`, `dcomp.dll`, `d3dcompiler_47.dll`), and API-set contracts except Universal CRT forwarders (`api-ms-win-crt-*`). Add any newly discovered incompatible export to the list with its import fix. Static third-party libraries, including the managed runtime, contribute to the same final PE import table. Embedding-project CI should check every linked Win7 executable and DLL after linking and before packaging; this static gate does not prove runtime behavior on a real Windows 7 SP1 host. See the [Windows 7 compatibility lane](../../how-to/build/#windows-7-compatibility-lane).
-
 - `UnitTests` when `FO_UNIT_TESTS` is enabled;
 - `CodeCoverage` when `FO_CODE_COVERAGE` is enabled.
 
+`BuildTools/check_windows7_imports.py <binary> [...]` is the standalone PE-level regression check for Windows 7 artifacts. It accepts one or more PE files and fails closed on unreadable or malformed input. It rejects a curated set of Windows 8+ `kernel32`, `user32`, `dxgi`, and `d3d11` exports (including `CreateFile2` and `GetCurrentThreadStackLimits`), libraries absent from Windows 7 (`shcore.dll`, `combase.dll`, `d3d12.dll`, `dcomp.dll`, `d3dcompiler_47.dll`), and API-set contracts except Universal CRT forwarders (`api-ms-win-crt-*`). Add any newly discovered incompatible export to the list with its import fix. Static third-party libraries, including the managed runtime, contribute to the same final PE import table. Embedding-project CI should check every linked Win7 executable and DLL after linking and before packaging; this static gate does not prove runtime behavior on a real Windows 7 SP1 host. See the [Windows 7 compatibility lane](../../how-to/build/#windows-7-compatibility-lane).
+
 The standard generated names use the embedding project's development-name prefix: `<ProjectDevName>_UnitTests`, `RunUnitTests`, `<ProjectDevName>_CodeCoverage`, `RunCodeCoverage`, `GenerateCodeCoverageReport`, and `AnalyzeCodeCoverage`. Treat the prefix as project-generated, not universal.
 
-Feature-specific test bodies use the same compile-time guards as their runtime types. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` requires `FO_ENABLE_3D` and runs with either scripting backend; a 2D-only project still builds and runs the remaining client, atlas and hit-testing suites.
+Feature-specific test bodies use the same compile-time guards as their runtime types. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` requires `FO_ENABLE_3D` and runs with any scripting backend; a 2D-only project still builds and runs the remaining client, atlas and hit-testing suites.
 
 The client/server login fixture sets the controlled critter's `LookDistance` to 20 before entering the world. Its movement and synchronized ground-item probes require that visibility range when an embedding project's visibility hooks use distance checks; a zero default would legitimately hide the probed items after movement.
 
-`Test_SpriteSheet.cpp` uses a native resolver and stub frontend with either scripting
+`Test_SpriteSheet.cpp` uses a native resolver and stub frontend with any scripting
 backend. It checks first/cache-hit copies, initial geometry, first/last frame
 extraction, directional/shared offsets and copying trimmed sheets.
 
-`FO_TESTS_SOURCE` is unconditional: every engine-owned test translation unit is registered in every configuration. `Test_AngelScript*.cpp` and `Test_ManagedScript*.cpp` own source-wide guards for their respective backend; disabled suites register no Catch2 cases. Backend-neutral engine, entity, persistence, networking, map, rendering and Mapper checks keep their general filenames and run with either backend. Shared `Test_*Helpers.h` fixtures compile inline `.fos` resources only for AngelScript; their native resources do not require scripts in Managed builds. Cases moved out of mixed suites also receive an `AngelScript` prefix.
+`FO_TESTS_SOURCE` is unconditional: every engine-owned test translation unit is registered in every configuration. `Test_AngelScript*.cpp`, `Test_ManagedScript*.cpp` and `Test_NativeScripting.cpp` own source-wide guards for their respective backend; disabled suites register no Catch2 cases. Backend-neutral engine, entity, persistence, networking, map, rendering and Mapper checks keep their general filenames and run with any backend. Shared `Test_*Helpers.h` fixtures compile inline `.fos` resources only for AngelScript; their native resources do not require scripts in Managed builds. Cases moved out of mixed suites also receive an `AngelScript` prefix.
 
 `Test_ManagedScriptRuntime.cpp` compiles the engine-owned `Source/Tests/Fixtures/ManagedRuntimeProbe.cs` with the real `ManagedScriptBaker` and .NET SDK, then loads its server/client/mapper assemblies. It checks module initialization, critter events, native-to-managed calls, array arguments/results, dictionaries, UTF-8 and by-reference strings, hashes, nullable entity handles, exception reporting and isolation of two simultaneously live servers. It requires the SDK for `ManagedScript.TargetFramework` and the configured managed runtime payload; dry-run markers are not runtime evidence. This is focused bridge coverage, not exhaustive parity with every AngelScript export scenario.
 
@@ -66,7 +66,7 @@ interthread connections: warning-only survival, watchdog disconnection while the
 only script worker is blocked, deferred completion and all-disabled behavior.
 The Managed core harness additionally checks actual adapter completion on success,
 fault, cancellation, nesting, foreign-thread completion and teardown races.
-Native deferred-handler probes do not by themselves prove either script backend.
+Native deferred-handler probes do not by themselves prove any script backend.
 `NetworkTransportClosureDoesNotWaitForCallbacks` keeps send/receive callbacks
 blocked while requesting closure, then checks full cleanup and single notification;
 its nested-close section protects synchronous transport re-entry.
@@ -128,7 +128,7 @@ and constructs runtime maps for all nine independent `Static`, `Chunked` and
 It checks shared prototype fields across chunk boundaries, stable field
 addresses, manual movement/shooting blocks and isolation between instances,
 then adds items and critters through the native managers. The fixture lives in
-`Test_ServerEntityLifetime.cpp` and runs with either scripting backend.
+`Test_ServerEntityLifetime.cpp` and runs with any scripting backend.
 `ServerMapGridTypesRejectInvalidSettings` rejects empty, unknown and wrong-case
 values for both selectors before any map blobs are loaded.
 `ServerMapInvalidGridConstructionUnwindsEntityOwner` checks cleanup after a
@@ -177,7 +177,7 @@ memory or process working-set acceptance.
 
 `MapViewItemHitTesting*` and `TransparentEgg*` cover native sprite picking and
 egg classification. `Test_MapViewHitTesting.cpp` owns its prototypes, baked
-sprites and optional AngelScript fixture, so it runs with either scripting
+sprites and optional AngelScript fixture, so it runs with any scripting
 backend. It checks a faded wall over a floor, both `ignore_transparent_egg`
 policies, alpha hit testing, an empty point and clearing the egg. These native
 queries do not certify an embedding game's cursor input or tool effects.
@@ -228,6 +228,8 @@ configure forwarding, generator-cache checks, and unsupported hosts.
 CI keeps the ordinary `unit-tests` job independent of CMake Unity compilation. The separate `unity` job in `validate.yml` sets `FO_UNITY_BUILD=ON` and `FO_UNITY_BUILD_BATCH_SIZE=32`, runs `BuildTools/tests/test_unity_build.py`, and then repeats the same `unit-tests` validator with first-party sources batched. It runs for `all` and can be selected manually with `job: unity`; bundled third-party targets remain outside Unity compilation.
 
 The `wide-coords` job repeats the `unit-tests` validator with `FO_MAP_WIDE_COORDS=ON`, so the native, AngelScript and test code also builds and passes with 32-bit map coordinates. It runs for `all` and can be selected manually with `job: wide-coords`. Tests that depend on the coordinate width branch on `mcoord_t` instead of assuming 16-bit values.
+
+The `native-scripting` job runs the `native-scripting-server` and `native-scripting-client` validators, which build the Linux server and client in `Debug` with `FO_NATIVE_SCRIPTING=ON`. It runs for `all` and can be selected manually with `job: native-scripting`. It compiles the loader, the manifest reader and the hooks, but runs neither the unit tests nor a script module.
 
 The `newest-clang` job builds every application and the unit tests in `Release` with the newest Clang release that `apt.llvm.org` publishes, and then runs the tests. Shipped Linux binaries keep the Clang of the other jobs; this job shows early which diagnostics and which behavior the next compiler update brings, and it is the only Linux job that knows `-Wthread-safety-pointer` and the [lifetime analysis](../coding-contracts/smart-pointers.md#compiler-lifetime-checks). `CLANG_MAJOR` and `NEWEST_CLANG_MAJOR` in `BuildTools/buildtools.py` select the two compilers. It runs for `all` and can be selected manually with `job: newest-clang`. To repeat it on an Ubuntu host, install the compiler and run the validator:
 
@@ -314,7 +316,7 @@ masked. Notable cases:
 
 - Linux libbacktrace (`Source/Essentials/StackTrace.cpp`) retains debug information
   in its own mapped memory for the life of the process. Its state remains reachable
-  through process-lifetime `StackTraceState`, serialized by `NativeResolverLocker`;
+  through process-lifetime `stack_trace_state`, serialized by `native_resolver_locker`;
   a module is read once and LSan has no allocated orphan to report.
 - The AngelScript backend deletes the preprocessor line-number translator during engine userdata
   cleanup, and each SPARK context frees its `IOManager` converters at context shutdown.
@@ -403,7 +405,7 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 
 - **Unattended errors:** run each hidden `ApplicationNonInteractiveErrorMessage`, `ApplicationNonInteractiveException`, `ApplicationHeadlessErrorMessage`, `ApplicationHeadlessException`, `ApplicationReportedErrorKeepsRunningByDefault` and `ApplicationFatalErrorEndsProcessWithoutFatalOnReportedError` case by its exact name in a fresh generated unit-test process. Quit state is irreversible; do not run the shared tag as one suite. The headless cases keep `Common.NonInteractive = False`. The exception cases set `Common.FatalOnReportedError = True` and verify that a reported exception requests a failed exit. The two default cases leave it `False` and verify that a reported non-fatal exception leaves the process running while a fatal report still requests a failed exit. The direct-error case verifies that a later successful quit request retains the failed status. These cases exercise the headless implementation; graphical-frontend and pre-application error paths require separate process smokes with log/trace, exit-status and timeout assertions. Run the hidden `ApplicationMainLoopPairsFramesAndFollowsTheRateCap` the same way: only a requested quit leaves the main loop.
 
-- **Attachment teardown:** `CritterAttachmentTeardown` in `Test_ServerEntityLifetime.cpp` uses a self-contained server with either scripting backend. It covers ordinary detach and destruction of either endpoint, counts native exception reports through the existing exception callback while preserving the previous reporter, and decodes the surviving player's `CritterAttachments` packet. `ClientCritterFinalizationDropsAttachmentIds` in `Test_ClientEntityLifetime.cpp` checks view finalization with cached attachment IDs and a surviving peer. Final entity state alone cannot prove clean teardown: a caught native exception may be followed by a successful retry.
+- **Attachment teardown:** `CritterAttachmentTeardown` in `Test_ServerEntityLifetime.cpp` uses a self-contained server with any scripting backend. It covers ordinary detach and destruction of either endpoint, counts native exception reports through the existing exception callback while preserving the previous reporter, and decodes the surviving player's `CritterAttachments` packet. `ClientCritterFinalizationDropsAttachmentIds` in `Test_ClientEntityLifetime.cpp` checks view finalization with cached attachment IDs and a surviving peer. Final entity state alone cannot prove clean teardown: a caught native exception may be followed by a successful retry.
 
 - **ImGui panels:** create a backend-less context, set `ImGuiBackendFlags_RendererHasTextures`, and use `ImGui::LogToBuffer(depth)` to auto-open tree nodes and prove nested text rendered. Collapsing headers opt out and need their IDs seeded in `StateStorage`. Destroy the context at scope exit. To cover widget branches, `ImGuiTestHarness::ActivateItem` needs two frames; address controls under child windows with `ActivateChildItem`, draw only the owning panel so another window's focus request cannot erase activation, and clear stale active IDs between presses.
 - **Server diagnostics:** a sync point does not itself cover entities. Snapshot not-logged-in players under the publication lock, release it before entity locks, and then acquire one replacement cover for the snapshot and registered world. Keep a real not-logged-in fixture in the test.
@@ -413,7 +415,7 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 - **Logged-in client/server:** declare login remote calls in both metadata blobs with opposite directions and the correct subsystem/namespace, add at least one project-owned persistent `Player` property before login insertion, then create/switch a critter and transfer it into a location/map to reach world-entry replication. Both `.fomap-bin-*` blobs start with `BAKED_MAP_FILE_MAGIC` and `BAKED_MAP_FILE_VERSION`; after the header, the client layout ends after the hash-table and static-item counts.
 - **World reload:** use file-backed JSON, mark expected entities persistent, shut down one server, and start another on the same directory. Reload reaches critters through their owning map or off-map group membership; a runtime critter outside both is not restored.
 - **Headless 3D:** bake a non-degenerate triangle, build the description with `ModelInfoBaker`, provide both source and baked mesh entries plus `Metadata.fometa-client` and `ModelAnimationInfo.foinfo`, then instantiate through the null renderer. Build fixture metadata with `BakerTests::MakeMetadataBlob` or `MakeEmptyMetadataBlob`; registration rejects a blob without the required metadata version.
-- **Static maps and mapper disk writes:** write the baked-map format header first, then serialize real `Properties::StoreAllData()` payloads for server map records; zero length is invalid. The server payload continues with hashes, critters, and items, while the shorter client payload contains hashes and static items. Mapper save tests need an actual `InputDirs` Maps root containing a reference `.fomap`; prefer `SaveMapToDir`, because plain `SaveMap` may otherwise write into the process working directory. A per-map static item removal is only observable end to end when the *same* static item id appears in both payloads — the server needs it in `StaticItemsById` to remove and the client needs a view built from it to drop — so `Test_ClientServerIntegration` carries one such item in both map blobs.
+- **Static maps and mapper disk writes:** write the baked-map format header first, then serialize real `Properties::StoreAllData()` payloads for server map records; zero length is invalid. The server payload continues with hashes, critters, and items, while the shorter client payload contains hashes and static items. Mapper save tests need an actual `InputDirs` Maps root containing a reference `.fomap`; prefer `SaveMapToDir`, because plain `SaveMap` may otherwise write into the process working directory. A per-map static item removal is only observable end to end when the *same* static item id appears in both payloads — the server needs it in its `StaticMap` to remove and the client needs a view built from it to drop — so `Test_ClientServerIntegration` carries one such item in both map blobs.
 
 ## Current test inventory
 
@@ -440,22 +442,6 @@ Use these ownership groups to choose a starting area; the filenames are represen
 ### Common runtime model
 
 - `Source/Tests/Test_ApplicationHeadless.cpp`
-
-The hidden `ApplicationConsoleInterrupt` probe is driven by
-`BuildTools/tests/test_console_interrupt.py` on Windows. Set
-`FONLINE_TEST_EXECUTABLE` to an absolute generated UnitTests executable and run
-that pytest module. Each Ctrl+C/Ctrl+Break case uses a private hidden console,
-waits for the real initialized application, and requires an ordinary successful
-quit plus a completion marker. The default native suite excludes this probe;
-the Python module skips explicitly on other platforms or without the executable.
-
-The matrix also drives the hidden `ApplicationConsoleInterruptDeferred` probe
-for both events. It waits for a release marker without observing application
-quit; Python requires it to stay alive after the event, then releases it to
-verify the latched quit request and successful completion. Both probes use
-ordinary application initialization without an interrupt-handling opt-in.
-The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
-
 - `Source/Tests/Test_AnyData.cpp`
 - `Source/Tests/Test_Common.cpp`
 - `Source/Tests/Test_EngineMetadata.cpp`
@@ -471,6 +457,21 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_TextPack.cpp`
 - `Source/Tests/Test_Timer.cpp`
 - `Source/Tests/Test_TwoDimensionalGrid.cpp`
+
+The hidden `ApplicationConsoleInterrupt` probe is driven by
+`BuildTools/tests/test_console_interrupt.py` on Windows. Set
+`FONLINE_TEST_EXECUTABLE` to an absolute generated UnitTests executable and run
+that pytest module. Each Ctrl+C/Ctrl+Break case uses a private hidden console,
+waits for the real initialized application, and requires an ordinary successful
+quit plus a completion marker. The default native suite excludes this probe;
+the Python module skips explicitly on other platforms or without the executable.
+
+The matrix also drives the hidden `ApplicationConsoleInterruptDeferred` probe
+for both events. It waits for a release marker without observing application
+quit; Python requires it to stay alive after the event, then releases it to
+verify the latched quit request and successful completion. Both probes use
+ordinary application initialization without an interrupt-handling opt-in.
+The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 
 ### Networking and server/client integration
 
@@ -512,6 +513,7 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_AngelScriptCall.cpp`
 - `Source/Tests/Test_AngelScriptDocumentMigrations.cpp` — compiled-bytecode document migrations on a real server: signature rejection, typed detached values/context, conditional identity domains, idempotency, atomic exceptions, and prototype chains/defaults.
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Tests/Test_AngelScriptCommonScriptMethods.cpp`
 - `Source/Tests/Test_AngelScriptBuiltins.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
@@ -519,6 +521,8 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_AngelScriptAgentTools.cpp` — tools, a resource and events registered from AngelScript on a live server and client agent host and called through the protocol.
 
 The AngelScript suites cover its compiler/runtime, bytecode, call bridge, attributes, builtins, and baker. Managed C# has separate evidence layers: `Test_ManagedScriptBaker.cpp` covers native baker generation; `Test_ManagedScriptRuntime.cpp` covers real compiled assemblies and bridge execution; `BuildTools/tests/test_managed_*.py` covers runtime setup, payloads, platforms, callbacks, GC roots, and packaging; `Source/Scripting/Managed/Analyzers/Tests` exercises the Roslyn analyzers, their acceptance probe and CoreScripts conformance (see [Engine-Contract Analyzers for Managed C# Projects](../../how-to/project/engine-contract-analyzers.md#run-the-self-tests)); and `Source/Scripting/Managed/Tests` exercises CoreScripts and generated API bootstrap. Run `CompileManagedScripts` and then a real Managed resource bake to prove the embedding project's configured sources, target assemblies, and `ManagedRuntime/` payload. These layers complement rather than substitute for the backend-neutral entity/script-method tests.
+
+`Test_NativeScripting.cpp` covers the native C++ backend and needs `FO_NATIVE_SCRIPTING`. It checks the role manifest, the generated API module, library loading and refusal, remote-call ownership, hooks, property callbacks, mutable event arguments, reference types and script functions. `BuildTools/tests/test_native_script_libraries.py` and `test_native_script_packaging.py` cover the library build and packaging scripts. `BuildTools/buildtools.py validate native-scripting-server` and `validate native-scripting-client` build those roles with the backend enabled. Run a real resource bake with the project modules as well, because these tests do not compile them.
 
 ### Bakers and tools
 
@@ -603,7 +607,7 @@ unchanged tree incremental-clean.
 | Configuration and data sources | Cache storage, config parsing, data sources, filesystems, and `Test_Settings.cpp`. |
 | Common runtime model | Metadata, entities/prototypes, geometry, map loading, movement, line tracing, and path finding. |
 | Networking and server/client integration | Network buffers, connection flows, ordered UDP, server engine/map operations, client runtime ABI, updater, and database behavior. |
-| Scripting and script-visible APIs | AngelScript and Managed C# backends, bakers, generated APIs, callbacks/async behavior, entity ops, exports, script methods, synchronization, and value semantics. |
+| Scripting and script-visible APIs | AngelScript, Managed C# and native C++ backends, bakers, generated APIs, callbacks/async behavior, entity ops, exports, script methods, synchronization, and value semantics. |
 | Bakers and tools | Baker, metadata/resource packers, mapper/editor tools, asset processors, and tool-side regressions. |
 | Frontend and rendering | Application init, frontend/rendering smoke cases, headless behavior, and renderer-facing contracts. |
 
@@ -629,13 +633,13 @@ runtime invoke and skips transports that need compiled code.
 
 ## Validation routing by change type
 
-- Essentials utilities: start with [Essentials.md](../../reference/native/essentials.md) and the essentials tests listed above.
+- Essentials utilities: start with [Essentials.md](../../reference/native/essentials.md) and its list of essentials tests.
 - Config, file lookup, caches, resource packs: [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md), parser/filesystem/cache tests, and affected bake/runtime consumers.
 - BuildTools/CMake/generation: [BuildTools Pipeline](../../reference/cmake-and-buildtools/pipeline.md), [GeneratedApiAndMetadata.md](../../reference/metadata/index.md), codegen/property/metadata tests, and at least one generated target.
 - Bakers/resources: [Baking Pipeline](../../explanation/content-pipeline/baking.md) and the matching baker tests.
 - Runtime entity/map/persistence/networking: [Entity Model](../../explanation/entity-and-property-model/), [Maps and Movement](../../explanation/maps-and-movement.md), [Persistence](../../explanation/persistence/), [Networking](../../explanation/authority-and-networking/), and the focused runtime tests.
 - Client/frontend/server: [Client Runtime](../../explanation/runtime/client.md), [Frontend and Rendering](../../explanation/rendering/), [Server Runtime](../../explanation/runtime/server.md), and the matching integration/smoke tests.
-- Scripting: [Scripting](../../explanation/scripting-runtime/), [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), [Script Lifecycle and Concurrency](../../how-to/scripting/lifecycle-and-concurrency.md), [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md), [Script Methods Map](../../reference/script-api/method-ownership.md), [Nullability](../coding-contracts/nullability.md), and the script/baker/method tests. Route AngelScript attributes and mutable globals to its dedicated suites; route Managed generation, indexed ABI/native-frame transport, analyzers, async callbacks, runtime payloads, and packaging to the matching native, Python, and C# suites; route shared server cover/lock behavior to `Test_EntitySync` plus the affected script-method/entity tests.
+- Scripting: [Scripting](../../explanation/scripting-runtime/), [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), [Native C++ Scripting](../../how-to/scripting/native-cpp.md), [Script Lifecycle and Concurrency](../../how-to/scripting/lifecycle-and-concurrency.md), [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md), [Script Methods Map](../../reference/script-api/method-ownership.md), [Nullability](../coding-contracts/nullability.md), and the script/baker/method tests. Route AngelScript attributes and mutable globals to its dedicated suites; route Managed generation, indexed ABI/native-frame transport, analyzers, async callbacks, runtime payloads, and packaging to the matching native, Python, and C# suites; route native C++ modules to `Test_NativeScripting` and the `test_native_script_*` library and packaging tests; route shared server cover/lock behavior to `Test_EntitySync` plus the affected script-method/entity tests.
 
 ## Adding or removing tests
 

@@ -108,9 +108,9 @@ Packaging performs these steps:
 
 1. require baked client resources and the matching build hash;
 2. copy the Engine Android project template into a clean output tree;
-3. copy `lib<ProjectDevName>_Client.so` into `app/libs/<abi>/libmain.so` and patch its embedded resources, config, build name, and packaged marker;
-4. move baked client resource ZIPs under `app/src/main/assets/Resources`;
-5. overlay Android values from the authored root and selected sub-config;
+3. copy `lib<ProjectDevName>_Client.so` into `app/libs/<abi>/libmain.so`, strip its symbols, and patch its embedded resources, config, build name, and packaged marker;
+4. move the client `.fores` resource packs under `app/src/main/assets/Resources`;
+5. read Android values from the baked effective config of the selected sub-config;
 6. patch Gradle, manifest, activity, strings, icon, optional Java sources, SDK, and NDK fields.
 
 The generated tree is disposable build output. Change the Engine template or an authored project setting instead of maintaining edits inside `Workspace/android-debug`.
@@ -128,7 +128,7 @@ cd Workspace/android-debug/<ProjectDevName>-Client-<Config>-Android
 ./gradlew --no-daemon assembleDebug
 ```
 
-The normal result is `app/build/outputs/apk/debug/app-debug.apk`. The current template uses Gradle 9.5.0, Android Gradle Plugin 9.3.0, and Java language level 17; it filters native libraries to the packaged ABI list, leaves ZIP assets uncompressed, and uses legacy JNI library packaging. The manifest requires OpenGL ES 3.0 and declares Internet, network-state, and vibration permissions; touchscreen, gamepad, Bluetooth, USB-host, and PC-style pointer features are optional.
+The normal result is `app/build/outputs/apk/debug/app-debug.apk`. The current template uses Gradle 9.5.0, Android Gradle Plugin 9.3.0, and Java language level 17; it filters native libraries to the packaged ABI list, leaves `.fores` assets uncompressed, and uses legacy JNI library packaging. The manifest requires OpenGL ES 3.0 and declares Internet, network-state, and vibration permissions; touchscreen, gamepad, Bluetooth, USB-host, and PC-style pointer features are optional.
 
 The template `gradlew` is stored executable (`100755`). Its SDL Java glue must
 match `ThirdParty/SDL/android-project/.../org/libsdl/app/`; the dedicated
@@ -146,6 +146,8 @@ Inspect the generated artifact before installation:
 - absence of keystore passwords, private credentials, local paths, stale configs, and unlicensed SDK payloads.
 
 Managed Android requires the Android-target runtime archive and class libraries; never reuse the host or another ABI's prepared payload. Qualify assembly load, callbacks/awaits, shutdown, and a representative project flow on the device. See [Managed C# Scripting](../scripting/managed-csharp.md); successful native or Gradle compilation alone does not prove Managed runtime startup.
+
+Android loads no script library at runtime, so a client with Native C++ scripts links its library into `libmain.so`. See [Native C++ Scripting](../scripting/native-cpp.md).
 
 Use Android SDK tools such as `apkanalyzer`, `aapt2`, and `apksigner` from the prepared SDK when these checks are part of a release lane.
 
@@ -173,7 +175,7 @@ The icon check verifies an existing file and PNG signature only. The same bytes 
 
 ### Package-only extension families
 
-The authored root and selected sub-config may also contain:
+The main config and the selected sub-config may also contain the following keys. The packager reads them from the baked effective config:
 
 | Prefix | Behavior |
 |---|---|
@@ -211,7 +213,7 @@ The generated `FOnlineActivity` extends SDL's `SDLActivity`, loads only `libmain
 
 If the launch Intent contains a non-empty string extra named `server_host`, the activity also adds `--ClientNetwork.ServerHost <value>`. It does not accept a generic command-line extra. Add a reviewed typed bridge before claiming other runtime overrides.
 
-Packaging stores `.fores` assets without outer ZIP compression. The engine opens their bounded regions inside the APK with 64-bit positional reads; compressed or encrypted entries cannot be mounted this way. No complete resource tree is copied on startup or package update. Full writable replacements and `Pack.patch.fores` live under the private `<files-dir>/Resources` directory and take precedence over the APK base. `adb install -r` preserves that writable state and the runtime cache; clearing app storage or uninstalling removes them. Distinguish a stale APK, retained writable replacement or patch, retained cache, and server incompatibility before changing gameplay code. See [Resource Pack Format](../../../ResourcePackFormat.md).
+Packaging stores `.fores` assets without outer ZIP compression. The engine opens their bounded regions inside the APK with 64-bit positional reads; compressed or encrypted entries cannot be mounted this way. No complete resource tree is copied on startup or package update. Full writable replacements and `Pack.patch.fores` live under the private `<files-dir>/Resources` directory and take precedence over the APK base. `adb install -r` preserves that writable state and the runtime cache; clearing app storage or uninstalling removes them. Distinguish a stale APK, retained writable replacement or patch, retained cache, and server incompatibility before changing gameplay code. See [Resource Pack Format](../../reference/resource-pack-format.md).
 
 Android may update writable resources through the normal client resource path, but `Updater::CanSelfUpdateNativeModules()` returns false for Android. A native compatibility mismatch cannot be repaired by downloading a new shared library in place; build, package, install, and restart a compatible APK.
 

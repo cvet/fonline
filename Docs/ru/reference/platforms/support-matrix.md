@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/platforms/support-matrix.html
 ---
 
 # Матрица поддержки
-<!-- docs-translation: {"document_id":"support-matrix","locale":"ru","source_path":"Docs/en/reference/platforms/support-matrix.md","source_sha256":"d356552b3da1aa91e0a16896da15f00e8113d95f2a259a0c730f454458d4efa4"} -->
+<!-- docs-translation: {"document_id":"support-matrix","locale":"ru","source_path":"Docs/en/reference/platforms/support-matrix.md","source_sha256":"4aa3e0f94a60422db18da7a308b2bffed9a0ddbe3054d75770b6bbb722fbacb3"} -->
 Эта страница определяет, что документация текущего канала (`current`) FOnline
 может называть поддерживаемым. Она разделяет наличие возможности в исходниках,
 обязательную компиляцию в CI, автоматические процессные smoke-тесты и приёмку
@@ -41,6 +41,7 @@ capability, а не «полной поддержкой».
 - `.github/workflows/validate.yml`
 - `Examples/MinimalProject/`
 - `Examples/MinimalMultiplayer/`
+- `Examples/MechanicsSandbox/`
 - `Docs/generated/support-matrix.json`
 - `Docs/ru/reference/platforms/generated-matrix.md`
 
@@ -70,21 +71,32 @@ Ubuntu 24.04 x64:
 
 1. Обязательный workflow собирает desktop client, server, mapper/viewers,
    AngelScript compiler и baker.
-2. Принадлежащие Engine examples предоставляют необязательные локальные
-   validators для minimal headless project, tutorial multiplayer flow, native
-   extensions, packaging и Content Showcase; они не зарегистрированы как
-   обязательные workflow lanes.
-3. Видимый rendering, audio, signing/installers, persistence backends, public
-   networking и длительная service operation остаются project-owned acceptance
-   concerns.
-6. Видимый rendering, audio, подпись и installers, persistence backends,
-   публичная сеть и длительная работа службы остаются отдельными предметами
-   приёмки.
+2. Обязательный workflow запускает validators из `Examples/MinimalMultiplayer`
+   и `Examples/MechanicsSandbox` на обоих host. Каждый validator выполняет
+   configure, сборку и bake, а затем процессные smoke-сценарии со скриптами
+   AngelScript.
+3. Остальные examples движка предоставляют необязательные локальные validators
+   для minimal headless project, native extensions, packaging и Content
+   Showcase. В обязательный workflow они не входят.
+4. Видимый rendering, audio, подпись и installers, persistence backends,
+   публичная сеть и длительная работа службы остаются предметами приёмки
+   игрового проекта.
 
 Windows x86, Linux GCC, macOS, iOS, Android ARM и Web имеют build gate в
 более узкой области, записанной в сгенерированной матрице. Android x86 и
 Windows ClangCL являются source-capable профилями, а не заявлениями о
 поддержке релиза.
+
+Для script backends свидетельства отдельные. Обязательный workflow собирает
+свои validation targets и examples с единственным backend AngelScript. Он также
+запускает self-tests анализаторов Managed и regression tests инструментов, но ни
+один обязательный lane не собирает приложение Engine со скриптами Managed C#.
+Job `native-scripting` собирает сервер и клиент Linux с `FO_NATIVE_SCRIPTING`. Он
+компилирует сам backend, но не компилирует и не запускает модули скриптов проекта.
+Цели `managed-mac-client` и `managed-ios-*` выполняются только при
+ручном запуске workflow. Проект, который выпускает скрипты Managed C# или
+Native C++, должен сам квалифицировать этот backend на каждой выпускаемой
+платформе.
 
 ## Границы приложений
 
@@ -108,7 +120,8 @@ mapper, baker, compiler, service или daemon поддерживаемыми н
 Наличие backend во время компиляции не означает визуальную квалификацию:
 
 - Windows, Linux и macOS компилируют платформенный OpenGL path и могут включать
-  Vulkan и SDL_GPU, если они явно не отключены.
+  Vulkan и SDL_GPU, если они явно не отключены. Windows также компилирует
+  backend Direct3D.
 - Android и iOS компилируют мобильные платформенные возможности; приёмка на
   устройстве всё равно обязательна.
 - Web использует WebGL 2. Платформенная стадия исключает Vulkan и SDL_GPU.

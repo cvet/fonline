@@ -195,6 +195,15 @@ TEST_CASE("PropertyMigrationActionsValidateSchema")
 
         CHECK_THROWS_AS(meta.FinalizeRegistration(), VerificationException);
     }
+
+    SECTION("TransformRequiresBoundFunction")
+    {
+        CHECK_THROWS_WITH(meta.VerifyDocumentMigrators(), Catch::Matchers::ContainsSubstring("Property migrator function is missing"));
+
+        stored->SetMigrator([](const AnyData::Value&, const AnyData::Document&) -> optional<AnyData::Value> { return std::nullopt; });
+
+        CHECK_NOTHROW(meta.VerifyDocumentMigrators());
+    }
 }
 
 static auto ResolveTestMigrationRule(EngineMetadata& meta, string_view target) -> optional<hstring>
@@ -880,6 +889,7 @@ TEST_CASE("ProtoMigrationActionsUseDocumentContext")
     meta.RegisterProtoMigrationRule("Item", "Transform", "Legacy", "Migrate");
 
     CHECK_THROWS(meta.ResolveDocumentProto(type, legacy, original));
+    CHECK_THROWS_WITH(meta.VerifyDocumentMigrators(), Catch::Matchers::ContainsSubstring("Proto migrator function is missing"));
     CHECK_THROWS(meta.RegisterProtoMigrationRule("Item", "Rename", "Legacy", "Replacement"));
     CHECK_THROWS(meta.RegisterProtoMigrationRule("Item", "Transform", "BeforeLegacy", "Migrate"));
     meta.BindProtoMigrator(type, legacy, [&](hstring value, const AnyData::Document& document) -> optional<hstring> {
@@ -890,6 +900,7 @@ TEST_CASE("ProtoMigrationActionsUseDocumentContext")
         return replacement;
     });
 
+    CHECK_NOTHROW(meta.VerifyDocumentMigrators());
     CHECK(meta.ResolveDocumentProto(type, meta.Hashes.to_hashed_string("BeforeLegacy"), original) == replacement);
     CHECK(original["_Proto"].AsString() == "Legacy");
     CHECK_THROWS(meta.BindProtoMigrator(type, legacy, [](hstring, const AnyData::Document&) -> optional<hstring> { return std::nullopt; }));

@@ -7,6 +7,7 @@
 
 #include "ManagedScriptBackend.h"
 #include "ManagedScriptBaker.h"
+#include "PropertiesSerializer.h"
 #include "Test_AgentHostHelpers.h"
 #include "Test_ClientEngineHelpers.h"
 #include "Test_MapperHelpers.h"
@@ -42,7 +43,7 @@ static auto RuntimeCallbackPropertyNames() -> vector<string_view>
     };
 }
 
-static auto MakeRuntimeCallbackMetadata() -> vector<uint8_t>
+static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migration_rules = {}) -> vector<uint8_t>
 {
     vector<vector<string_view>> properties {{"Critter", "Server", "bool", "Callback_Probe", "Mutable", "Component"}};
     auto names {RuntimeCallbackPropertyNames()};
@@ -61,6 +62,8 @@ static auto MakeRuntimeCallbackMetadata() -> vector<uint8_t>
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int8=>int64", "RuntimeNumbers", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "ident=>hstring", "RuntimeHashes", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "CritterProperty=>any[]", "RuntimeEnumGroups", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeManagedMigrated", "Mutable", "Persistent"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeAngelScriptMigrated", "Mutable", "Persistent"});
 
     return BakerTests::MakeMetadataBlob({
         {"Setting", {{"PackagedProbe.Value", "int64"}}},
@@ -72,14 +75,16 @@ static auto MakeRuntimeCallbackMetadata() -> vector<uint8_t>
                 {"UnitTestRuntimeImmediateCanceledRpc", "ManagedRuntimeProbe.cs", "In"},
                 {"UnitTestRuntimeImmediateSuccessRpc", "ManagedRuntimeProbe.cs", "In"},
             }},
+        {"MigrationRule", migration_rules},
     });
 }
 
 class ManagedRuntimeTestResources final
 {
 public:
-    ManagedRuntimeTestResources() :
-        Root {std::filesystem::temp_directory_path() / fs::make_path(strex("FOnlineManagedRuntimeTest_{}_{}", platform::get_current_process_id_str(), nanotime::now().milliseconds()).str())}
+    explicit ManagedRuntimeTestResources(vector<uint8_t> server_metadata = MakeRuntimeCallbackMetadata()) :
+        Root {std::filesystem::temp_directory_path() / fs::make_path(strex("FOnlineManagedRuntimeTest_{}_{}", platform::get_current_process_id_str(), nanotime::now().milliseconds()).str())},
+        ServerMetadata {std::move(server_metadata)}
     {
         bool created {fs::create_directories(fs::path_to_string(Root))};
         REQUIRE(created);
@@ -134,7 +139,7 @@ public:
 
 private:
     std::filesystem::path Root;
-    const vector<uint8_t> ServerMetadata {MakeRuntimeCallbackMetadata()};
+    const vector<uint8_t> ServerMetadata;
     optional<BakerTests::TestRig> Rig {};
 };
 
@@ -738,6 +743,93 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
         REQUIRE(state.GetResult().size() == 5);
         CHECK(state.GetResult()[0] == calls[slot]);
         CHECK(state.GetResult()[2] == calls[slot]);
+    }
+}
+
+#if FO_ANGELSCRIPT_SCRIPTING
+static auto MakeMixedMigrationScript(const FileSystem& metadata_resources) -> vector<uint8_t>
+{
+    BakerServerEngine compiler {metadata_resources};
+
+    return BakerTests::CompileInlineScripts(&compiler, "MixedMigrations", {{"Scripts/MixedMigrations.fos", R"(
+namespace MixedMigrations
+{
+    [[PropertyMigrator]]
+    bool Rewrite(string&inout value, const DatabaseDocument&inout document)
+    {
+        value = "angelscript " + value;
+
+        return true;
+    }
+}
+)"}},
+        [](string_view message) { FAIL(message); });
+}
+#endif
+
+TEST_CASE("ManagedDocumentMigratorsStartWithEveryBackend", "[managed][scripting][migration]")
+{
+    vector<vector<string_view>> rules {
+        {"Property", "Critter", "Transform", "RuntimeManagedMigrated", "ManagedRuntimeProbe::RewriteStoredText"},
+        {"Proto", "Critter", "Transform", "RuntimeLegacyRat", "ManagedRuntimeProbe::RewriteStoredProto"},
+    };
+
+#if FO_ANGELSCRIPT_SCRIPTING
+    rules.emplace_back(vector<string_view> {"Property", "Critter", "Transform", "RuntimeAngelScriptMigrated", "MixedMigrations::Rewrite"});
+#endif
+
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(rules)};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+#if FO_ANGELSCRIPT_SCRIPTING
+    auto resources {ServerEngineTests::MakeServerTestResourcesWithScript("MixedMigrations.fos-bin-server", MakeMixedMigrationScript, assemblies.GetServerMetadata())};
+#else
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+#endif
+    assemblies.AddTo(resources);
+
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto registrar {server->GetPropertyRegistrar("Critter")};
+    REQUIRE(registrar);
+    AnyData::Document document {};
+    document.Emplace("RuntimeManagedMigrated", string {"first"});
+    document.Emplace("RuntimeAngelScriptMigrated", string {"second"});
+
+    CHECK(PropertiesSerializer::MigrateDocument(registrar, document));
+    CHECK(document["RuntimeManagedMigrated"].AsString() == "managed first");
+#if FO_ANGELSCRIPT_SCRIPTING
+    CHECK(document["RuntimeAngelScriptMigrated"].AsString() == "angelscript second");
+#else
+    CHECK(document["RuntimeAngelScriptMigrated"].AsString() == "second");
+#endif
+
+    auto migrated_proto {server->ResolveDocumentProto(server->Hashes.to_hashed_string("Critter"), server->Hashes.to_hashed_string("RuntimeLegacyRat"), document)};
+    CHECK(migrated_proto.as_str() == "UnitTestRat");
+}
+
+TEST_CASE("ManagedDocumentMigratorsMissingEverywhereStopStartup", "[managed][scripting][migration]")
+{
+    auto metadata {MakeRuntimeCallbackMetadata({{"Property", "Critter", "Transform", "RuntimeManagedMigrated", "ManagedRuntimeProbe::AbsentMigrator"}})};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+
+    SECTION("WithoutAssemblies")
+    {
+        ServerEngineTests::CheckServerStartupFailsSafely(settings, ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, metadata));
+    }
+
+    SECTION("WithAssemblies")
+    {
+        ManagedRuntimeTestResources assemblies {metadata};
+        auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, metadata)};
+        assemblies.AddTo(resources);
+
+        ServerEngineTests::CheckServerStartupFailsSafely(settings, std::move(resources));
     }
 }
 

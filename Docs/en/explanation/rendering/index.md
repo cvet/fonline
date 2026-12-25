@@ -544,9 +544,8 @@ instead of accumulating every animation played during the sprite's lifetime.
 Direction is deliberately not part of the identity, so ordinary turns retain a
 stable high-water slot. New placements are reserved and copied before the
 sprite publishes its frame/crop/allocation; a failed copy leaves the previous
-allocation live and schedules a retry. Active model-attached particles use
-SPARK's live render AABB after the first update, fall back to the advertised
-canvas before it exists, and select the entire current frame. Scratch-frame
+allocation live and schedules a retry. Active model-attached particles use the live bounds that their runtime reports while particles live, reserve no
+space while none do, and select the entire current frame. Scratch-frame
 changes rebase already emitted atlas-space particles before rerendering;
 non-default model effects also disable the tight crop.
 This protects ordinary skinned output but is not a shader-displacement bound:
@@ -736,7 +735,7 @@ Direct3D changes are Windows-specific and should be validated through a Windows 
 `FO_HAVE_METAL`, `RenderType::Metal`, `Render.ForceMetal`, and the SDL Metal
 window flag exist in the platform/application surface, but the Engine has no
 direct `Metal_Renderer` implementation. `Render.ForceMetal = True` therefore
-fails immediately with `NotImplementedException`; it is not a supported
+fails immediately with `AppInitException`; it is not a supported
 rendering configuration and must not be advertised or used as release
 evidence.
 
@@ -801,7 +800,7 @@ Design and important behaviors:
 
 - **Immediate-mode contract on explicit passes.** `Context` keeps at most one render/copy pass open, opens passes lazily, delays clears until a load-op, and uploads through cycled transfer buffers. Blocking `GetTextureRegion` submits and waits a fence. `RequestTextureRegion` materializes pending clears and records a download in the current command buffer without that wait; `Present()` acquires a shared submission fence only for command buffers with pending readbacks. `TakePixels()` polls the fence, and a blocking flush marks readbacks on its completed buffer ready.
 - **Backbuffer proxy.** The window backbuffer is never rendered directly: `SetRenderTarget(nullptr)` targets an RGBA8 proxy texture (letterbox viewport math shared with the other backends) and `Present()` blits the proxy to the acquired swapchain texture, which keeps mid-frame flushes safe and pipeline color formats uniform.
-- **Per-effect pipeline cache.** Graphics pipelines are immutable state objects cached per effect, keyed by pass, topology, depth-target presence, `DisableBlending`, and `DisableCulling`.
+- **Per-effect pipeline cache.** Graphics pipelines are immutable state objects cached per effect, keyed by pass, topology, depth-target presence, `DisableBlending`, the resolved cull mode, and the resolved depth variant.
 - **Consumes the SDL-convention baked flavors, not the native `-spv`.** SDL_GPU mandates a per-stage descriptor convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3) that differs from the native Vulkan renderer's 2-set convention (UBO = set 0, sampler = set 1). So the effect baker emits an extra `-spv_sdl` flavor — the native SPIR-V with its descriptor decorations rewritten to the SDL convention — plus SDL-remapped `-msl_*` and an `[EffectInfoSdl]` metadata section (per-stage sampler/UBO counts + dense slot indices). The native `-spv` (consumed by `Rendering-Vulkan`) is untouched. The backend picks `-spv_sdl` for the Vulkan driver or `-msl_*` for the Metal driver via `SDL_GetGPUShaderFormats`, and reads the per-stage slots from `[EffectInfoSdl]`.
 - **Push-style uniforms.** Uniform data is pushed with `SDL_PushGPU{Vertex,Fragment}UniformData` (at most 4 slots per stage) and re-pushed on every draw; the effect's public uniform optionals keep their last value to emulate the persistent-buffer semantics of the other backends. The 4-UBO-per-stage limit is enforced by the baker at bake time.
 - **`ProjBuf`/`MainTexBuf` are caller-owned when set, renderer-derived otherwise.** `DrawBuffer` auto-fills `ProjBuf` from the renderer's current 2D ortho and `MainTexBuf` from the bound texture size **only when the caller has not already supplied them** (`_needX && !X.has_value()`), then `reset()`s just those two after the draw so the next 2D draw re-derives them. This mirrors the native Vulkan backend and is load-bearing for 3D: `ModelSprites`/`ModelInstance` set `ProjBuf` externally to the per-frame model projection before drawing a critter model to its atlas — unconditionally overwriting it with the 2D ortho projects the skinned mesh off-screen, so nothing rasterizes into the model atlas and 3D critters render as name-plates only (the "characters not drawn in SDL" bug). The other externally fed buffers (`EggBuf`, `ModelBuf`, …) are likewise only auto-derived behind `!has_value()` and keep their last value across draws.
@@ -847,7 +846,7 @@ When a local map is loaded, `View.MapRenderTargetScale` fixes the map, light, an
 
 The light target is composited only over the current chunk's drawn area, expanded by render-target padding and a one-eighth-chunk margin for shake and refractive sampling. `MapView::GetMapCompositeRect` supplies that bound to both ordinary `FlushLight` and the custom fog-slot path. In a zoomed-in view this avoids flushing the entire oversized light target while retaining the edge pixels the effects may read.
 
-`Gui::CheckHit` caches its boolean result for the current `Game.FrameTime` and query position because cursor drawing, zoom, and movement can ask for the same point in one frame while `FindHit` walks every screen tree. GUI activation, geometry, ordering, scroll, crop, transparent-hit image, and hittability changes invalidate the cache. Resolution and language refresh invalidate through `_RefreshPositionRecursive`; setters that receive an unchanged value return without invalidating. The internal `_Move` helper deliberately does not invalidate by itself because `Draw` uses a temporary `_Move` pair every frame, so direct callers that change persistent layout invalidate explicitly.
+GUI hit testing is not part of the Engine. The project GUI library owns it together with any cache of its results; see [GUI Integration Boundary](../../how-to/runtime/gui.md).
 
 Model-attached SPARK particle systems keep already spawned particles in their simulation space while the emitter follows the model attachment point. A non-identity root transform in the particle resource selects the position-plus-facing path instead of inheriting the full bone matrix; this keeps lingering particles world-stable during model movement while new particles spawn at the current attachment point. The model movement offset is subtracted in particle model space before camera rotation and projection so the setup-time positive offset and draw-time negative offset cancel for newly emitted particles.
 
@@ -884,7 +883,7 @@ SDL documents that `SDL_SetWindowSize` has no effect while a window is fullscree
 
 Because each embedded engine owns its settings, a resolution change must update the **owning engine's** settings, not the host's. Virtual `AppWindow::SetScreenSize`/`GetScreenSize` store the logical size in `_virtualScreenSize`, while `SpriteManager::SetScreenSize` mirrors the new size into the embedded engine's own `Settings.ScreenWidth/Height` before the screen-size-changed handlers run. `SetResolution` skips `SetWindowSize` for virtual windows, and `SetScreenSize` does not mutate `_virtualSize`, so changing a client resolution no longer resizes the virtual render texture or the host layout. A standalone client has a single engine where the engine's settings and `App->Settings` are the same instance, so the real window handles it directly.
 
-GUI screens re-center on a resolution change through the client's `OnScreenSizeChanged` handler → `Gui::Callback_OnResolutionChanged()`, which re-runs each screen's layout against the current `Settings.View.ScreenWidth/Height` (a screen with `Anchor: None` is centered against the parent/screen size). This is why both `_rtMain`/`GetScreenSize()` **and** the engine's own settings must reflect the new logical size: the render target controls what is drawn, the settings control where the GUI lays it out.
+The client fires `OnScreenSizeChanged` after a resolution change. The project GUI library handles that event and lays its screens out again against the current `Settings.View.ScreenWidth/Height`. This is why both `_rtMain`/`GetScreenSize()` **and** the engine's own settings must reflect the new logical size: the render target controls what is drawn, the settings control where the GUI lays it out.
 
 Local-map viewports recenter instantly on the chosen critter when their screen size actually changes. This keeps the player anchored after resolution changes in standalone clients, fullscreen logical-resolution changes, and embedded virtual clients. `MapView` must derive that size from the logical client screen size, not from the physical OS window/backbuffer size; fullscreen scaling is handled by the final render-target blit.
 
@@ -923,7 +922,7 @@ The engine ships a fixed set of base effects under `Resources/Core/Effects/` (lo
 
 These base shaders are deliberately written for the optional Direct3D feature level 9.3 profile: no `gl_FragCoord` / position-semantic reads, screen-space derivatives (`dFdx`/`dFdy`/`fwidth`), texture-size queries, or dynamic array/vector indexing. The baker emits GLSL 330, GLSL ES 300, Metal, and HLSL Shader Model 4.0, then compiles HLSL to `-dxbc` bytecode; an opt-in 9.3 bake adds `Aon9` for non-model effects. Keep an engine base effect minimal, as its `Profile: minimal` header records. The standard Direct3D path remains feature level 10.0 or newer.
 
-Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
+Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `MapView` loads `Primitive_ViewAreaFog` itself for a bounded view area. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
 
 `FlushMap` is the boundary between the intermediate map render target and the completed viewport layer. Its RGB is already alpha-composited, so a map flush effect must neither multiply RGB by the render-target alpha nor propagate that intermediate coverage into the completed frame. Both `Flush_Map` and the optional `Flush_Map_BlackWhite` therefore write opaque output alpha (`1.0`); embedding-project `FlushMap` overrides must preserve the same contract. Generic `FlushRenderTarget` remains an RGBA-preserving blit because model, particle, GUI, and other offscreen surfaces still need their authored alpha.
 
@@ -988,11 +987,11 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
   door flaps and frames still follow sub-layer before X within the item layer.
   `Test_MapSprite.cpp` pins these cases; visual acceptance must still check the
   actual scene.
-- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor now lives on the `BaseTile` prototype's `Offset`, not on the former per-side `Geometry.MapTileOffs*`/`MapRoofOffs*` settings (removed); the roof-particle and mapper tile-preview paths read the same `Elevation` instead of the old 2D roof offset. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpritesWithFog` splits at `below_roof = Roof-1` and draws `[Roof..Last]` last, via `DrawFoggedSpriteRange`): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
+- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor now lives on the `BaseTile` prototype's `Offset`, not on the former per-side `Geometry.MapTileOffs*`/`MapRoofOffs*` settings (removed); the roof-particle and mapper tile-preview paths read the same `Elevation` instead of the old 2D roof offset. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpritesWithFog` draws `NormalBegin..NormalEnd` with the `Generic` effect first and `Roof..Last` with the `Roof` effect last): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
 - Particle effects (`Particles_*.fofx`) declare `DepthFunc = LessEqual` + `DepthWrite = False`: tested against scene depth so they are occluded by closer geometry, without occluding each other. The colour variants (`Particles_Color*.fofx`) additionally declare `DepthVariants = True`, because a particle runtime whose format stores depth-test/depth-write per emitter node selects the matching variant per draw. All colour and distortion `*Atlas` fragments discard final alpha at or below `1/255`, so a node that opts into depth writing cannot turn transparent or filter-fringe atlas texels into invisible occluders. They also read `ParticleSamplingBuf`, whose `.x` snaps the sampled coordinate to the texel centre: filtering is a per-atlas property here (`Render.AtlasLinearFiltration` applies to every atlas) but a per-node one in particle formats, and a bilinear fetch at a texel centre returns exactly that texel, so a node can get true point sampling from a linearly filtered atlas without a second atlas. The `*Atlas` variants additionally read `SpriteBorderBuf` and address the whole coordinate inside that atlas sub-rectangle, tiling or clamping as `ParticleSamplingBuf.y` says: neither a hardware wrap mode nor hardware clamping can serve a shared atlas, because both would reach into neighbouring entries. A runtime whose format supplies raw per-node coordinates therefore draws through the `*Atlas` variants exclusively; the non-atlas variants are for SPARK, which supplies final atlas coordinates and explicitly binds the neutral sampling buffer before every draw.
 - Model effects (`3D_*.fofx`) use `DepthFunc = LessEqual` + `DepthWrite = True` inside the model's scratch frame, where the mesh occludes itself; on the map the model is the atlas quad of a standing sprite.
 - `OnRenderMap_AfterSpritesAndFog` fires after the sprite/fog map pass and before the map target is flushed. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
-- **Entity contours/outlines are script-driven, not native.** There is no engine contour pass; an embedding-project script (Last Frontier: `ContourPipeline.fos`, compiled for `CLIENT` and `MAPPER`) keeps a cache of entities whose `Contour` colour property is non-zero and, on `OnRenderMap_AfterSprites`, draws each via `Map.DrawEntitySprite(entity, contourEffectSubtype, colour, padding)` (a dilated silhouette in the contour effect, then the sprite on top so only the rim shows). The mapper's selection outline uses the same path — it sets the selected entity's `Contour` property (the property is registered for the mapper because `Client` entity registration includes the mapper target) rather than any native call.
+- **Entity contours/outlines are script-driven, not native.** There is no engine contour pass. The Engine ships the `MapSprite_Contour_2px.fofx` effect; the `Contour` colour property and the drawing script belong to the embedding project. Such a script, compiled for the client and the mapper, keeps a cache of entities whose `Contour` is non-zero and, on `OnRenderMap_AfterSprites`, draws each via `Map.DrawEntitySprite(entity, contourEffectSubtype, colour, padding)` (a dilated silhouette in the contour effect, then the sprite on top so only the rim shows). The mapper's selection outline uses the same path — it sets the selected entity's `Contour` property (the property is registered for the mapper because `Client` entity registration includes the mapper target) rather than any native call.
 
 The ordinary map pass skips a sprite whose current alpha is zero, while `Map.DrawEntitySprite` can still draw that sprite with an independent effect and color. Explicitly hidden sprites remain hidden in both paths. Alpha changes therefore do not leave a recreated sprite permanently hidden.
 
@@ -1012,7 +1011,7 @@ before simulation. `DrawInScene` later supplies the map projection, so nodes
 that retain their birth placement cannot inherit atlas-frame translation.
 Atlas mode keeps the orthographic transform from `ComputeSpriteFrame`.
 
-Live render bounds and rebasing of already emitted particles are backend capabilities behind the same facade. Both backends report live bounds from their baked extent (SPARK through the `.spk` `bounds` attribute, Effekseer through the `.efk` bounds trailer). Rebasing of already emitted particles is SPARK-only, because it emits in world space; Effekseer composes instance transforms with the effect root matrix, so it treats rebasing as a no-op and needs none.
+Live render bounds and rebasing of already emitted particles are backend capabilities behind the same facade. Both backends start from the baked extent (SPARK from the `.spk` `bounds` attribute, Effekseer from the `.efk` bounds trailer). Effekseer extends the transformed baked extent with the measured geometry of its live instances. Both backends rebase already emitted particles: SPARK shifts the particles themselves, and Effekseer translates the effect root by an accumulated base offset.
 
 Seeded respawn is deterministic per particle-system instance in both bundled
 runtimes. Effekseer applies the seed to its manager handle. Each
@@ -1097,16 +1096,18 @@ together; they pin the two-quads-per-segment structure, the shared centre line, 
 continuity, the stretched UV assignment, the band width, and the viewpoint-dependent
 orientation.
 
-The initial callback adapter accepts one Default-material color texture. Any node
-may omit it and then draw against a renderer-owned white pixel so
+The callback adapter accepts the Default material with one color texture and the
+distortion material. A Default-material node may omit the texture and then draw
+against a renderer-owned white pixel so
 their vertex colors still match Effekseer. `Clamp` and `Repeat` wrapping are both
 accepted and resolved in the shader against the published atlas sub-rectangle,
 for any UV value; only `Mirror` is rejected. A node's requested Linear/Nearest
 mode need not match the atlas: `Nearest` from a linearly filtered atlas is served
 by snapping to the texel centre per draw. Modern editor exports may retain a
 non-zero distortion-intensity value while the Default material has distortion
-disabled; that dormant value is ignored, while an active distortion material
-still fails the capability gate.
+disabled; that dormant value is ignored. An active distortion material is
+accepted on Sprite nodes only, in builds with `FO_ENABLE_3D`, and needs a finite
+intensity and a distortion texture. Other node families reject it.
 
 Effekseer sprites always use the scene type. Direct-scene prewarm is queued
 until the first `DrawInScene` after `Setup` has supplied the current map
@@ -1216,7 +1217,7 @@ geometry live in `Test_TextureAtlas.cpp`; matrix/depth projection lives in
 `Test_Geometry.cpp`; model, image, and particle suites own their respective
 runtime paths.
 
-The `NullRenderer` requested-region sections check row layout, the request-time snapshot, bounds, and exactly-once transfer. `Test_ClientEngine.cpp` contains `ModelSpriteHitTestReadsItsMaskFromTheAtlas`, covering CPU-mask reuse and redraw refresh. That fixture requires `FO_ENABLE_3D` and executes with either scripting backend. Neither fixture validates fence timing or visible picking on a GPU backend.
+The `NullRenderer` requested-region sections check row layout, the request-time snapshot, bounds, and exactly-once transfer. `Test_ClientEngine.cpp` contains `ModelSpriteHitTestReadsItsMaskFromTheAtlas`, covering CPU-mask reuse and redraw refresh. That fixture requires `FO_ENABLE_3D` and does not depend on a scripting backend. Neither fixture validates fence timing or visible picking on a GPU backend.
 
 Native tests prove backend-neutral invariants, not a GPU implementation. Pair
 them with a visible target-specific route for every affected implementation:
@@ -1228,13 +1229,12 @@ implemented route and cannot produce acceptance evidence.
 `ResourceManager` owns sprite factory registration, extension dispatch, copyable templates,
 failed-path memoization, invalidation and retries. `SpriteManager` owns rendering, atlases,
 batching and live sprite updates. `FileSystem` owns mounted sources and raw file reads.
-Factories still retain model/particle textures for borrowed renderer callbacks; this change
-does not introduce a shared texture cache or alter those lifetimes.
+Factories retain model/particle textures for borrowed renderer callbacks; there is no shared
+texture cache.
 
 Construct `SpriteManager` before `ResourceManager`, then `CritterFramesCache` and
 `FontManager`; destroy them in reverse order. Factories receive both managers. ResourceManager
-subscribes to begin-scene updates at the former factory-update position, before live sprite
-updates, and to low-memory cleanup. It detaches both callbacks before destroying its caches
+subscribes to begin-scene updates, which run before live sprite updates, and to low-memory cleanup. It detaches both callbacks before destroying its caches
 and factories; `ClientEngine::Shutdown` also detaches them explicitly.
 
 `CritterFramesCache` caches project-resolved directional sheets and animation tags.

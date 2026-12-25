@@ -75,8 +75,8 @@ them into one viewer screenshot:
    needed to reproduce the accepted case.
 
 A process-start smoke proves only that startup reached the frame loop. An empty
-MinimalMultiplayer window proves the target and asset-free path, not content
-quality. A focused viewer capture proves only the isolated state visible in
+AnimationViewer or GeometryViewer window in MinimalMultiplayer proves the target
+and the empty state, not content quality. A focused viewer capture proves only the isolated state visible in
 that capture. State these evidence limits in reviews and automation reports.
 
 Projects should expose stable build and launch tasks for every viewer and put
@@ -202,10 +202,11 @@ viewers. In an embedding project, replace `FOMM` with `FO_DEV_NAME` and use
 that project's preset, output directory, main config, enabled content
 features, and platform architecture.
 
-MinimalMultiplayer deliberately contains no project-owned image, model, or
-particle assets, and both particle backends are disabled there. It proves the
-target, application startup, config, renderer, and asset-free empty-state
-paths. A meaningful visual review requires a content-bearing project:
+MinimalMultiplayer has no critter animations, models, or sprite geometry, so
+AnimationViewer and GeometryViewer show their empty state there. It enables the
+SPARK runtime and bakes one small effect, `Documentation.spk`, which
+ParticleViewer lists and plays. This proves the target, application startup,
+config, renderer, and the SPARK preview path. A meaningful visual review requires a content-bearing project:
 
 - AnimationViewer needs at least one `ProtoCritter` with a loadable
   `ModelName`; 3D review also requires `FO_ENABLE_3D`.

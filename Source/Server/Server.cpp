@@ -371,6 +371,9 @@ auto ServerEngine::InitScriptSystemJob() -> std::optional<timespan>
     InstallNativeScriptHooks(this);
 #endif
 
+    // Every backend binds only the migrators it defines, so completeness is known after the last one
+    VerifyDocumentMigrators();
+
     return std::nullopt;
 }
 

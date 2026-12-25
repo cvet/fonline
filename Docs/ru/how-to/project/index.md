@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/
 ---
 
 # Жизненный цикл проекта
-<!-- docs-translation: {"document_id":"project-lifecycle","locale":"ru","source_path":"Docs/en/how-to/project/index.md","source_sha256":"1e25fcb7bf9a471b52bc9515051e0e2b027a0f15dcde78c1630c87a61b029575"} -->
+<!-- docs-translation: {"document_id":"project-lifecycle","locale":"ru","source_path":"Docs/en/how-to/project/index.md","source_sha256":"8781797b3aad3a90923e4609e316263f082370731752c26acd0ee6def2e5ade2"} -->
 Этот раздел сопровождает игровой репозиторий от первой рабочей станции до регулярного сопровождения: подготовить машину, создать репозиторий, работать в редакторе, держать quality gates зелёными, запускать непрерывную интеграцию, безопасно менять сохранённые данные, переходить на более новую ревизию Engine и выпускать релизы. Каждая страница посвящена одной задаче и ссылается на контракт Engine, от которого зависит, вместо того чтобы повторять его.
 
 ## Проверенные исходные пути
@@ -25,7 +25,7 @@ permalink: /Docs/ru/how-to/project/
 | --- | --- |
 | Новая машина или сборка падает до первой цели | [Подготовка рабочей станции для проекта FOnline](workstation-setup.md), затем [Устранение неполадок настройки проекта](../../troubleshooting/setup.md) |
 | Репозитория ещё нет | [Создание игрового репозитория FOnline](create-repository.md) после того, как [учебное руководство по первому проекту](../../tutorials/first-project.md) однажды прошло успешно |
-| Выбор между AngelScript и Managed C# | [Выбор backend скриптов](../../explanation/scripting-runtime/choosing-a-backend.md) |
+| Выбор между AngelScript, Managed C# и Native C++ | [Выбор backend скриптов](../../explanation/scripting-runtime/choosing-a-backend.md) |
 | Настройка редактора | [Настройка рабочего пространства VS Code для проекта FOnline](vscode-workspace.md) |
 | Решение, где должны жить игровые данные | [Выбор представления игровых данных](../../explanation/entity-and-property-model/choosing-a-representation.md) |
 | Форматирование, анализаторы, предупреждения и baselines | [Поддержание здоровья игрового проекта](quality-gates.md) |

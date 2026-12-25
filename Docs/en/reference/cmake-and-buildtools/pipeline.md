@@ -177,7 +177,7 @@ Related doc: [GeneratedApiAndMetadata.md](../metadata/index.md).
 
 ### `CoreLibs.cmake`
 
-Creates core static libraries from the source lists prepared by `EngineSources.cmake`. Current responsibilities include libraries such as Essentials, Common, frontend/headless app layers, scripting integration libraries, client/server libraries, baker libraries, and testing support depending on enabled options.
+Creates core static libraries from the source lists prepared by `EngineSources.cmake`. Current responsibilities include libraries such as Essentials, Common, frontend/headless app layers, AngelScript, Managed, and Native scripting libraries, client/server libraries, baker libraries, and testing support depending on enabled options.
 
 `EngineSources.cmake` includes the native `EffekseerCompiler.h/.cpp` module in
 `BakerLib`. With Effekseer particles enabled, `ParticleBaker` calls it directly
@@ -187,13 +187,15 @@ referenced-resource list for the per-effect path/size/write-time snapshot under
 compiler target or host process; they consume pre-baked `.efk`. A server-only
 build no longer enables BakerLib merely because `FO_BUILD_SERVER` is set.
 
+When `FO_NATIVE_SCRIPTING_STATIC_ROLES` names a role, `Init.cmake` looks for the native script project that a bake generated, and this stage adds it to the build. The applications of that role then link its library; see [Link a library statically](../../how-to/scripting/native-cpp.md#link-a-library-statically).
+
 Start here when source grouping, library dependencies, or runtime layer boundaries change.
 
 ### `Applications.cmake`
 
 Creates executable and shared-library applications from `Source/Applications/*.cpp`. It uses helpers such as `AddExecutableApplication` and `AddSharedApplication` and project variables such as `FO_DEV_NAME`, output paths, platform flags, and enabled build modes.
 
-Examples of entry points wired here include client, client runtime library, client headless variants, server variants, mapper, animation and particle viewers, baker, AngelScript compiler, Managed script baker, and testing app depending on options. There is no generic Editor application or validation target.
+Examples of entry points wired here include client, client runtime library, client headless variants, server variants, mapper, animation, particle, and geometry viewers, baker, baker library, AngelScript compiler, Managed script baker, fuzzing app, and testing app depending on options. There is no generic Editor application or validation target.
 
 When `<FO_DEV_NAME>_BakerLib` is built, the stage also copies it next to every client and server executable that prebakes resources on startup; see [Embedding](../../how-to/build/embedding-project.md#baker-library-next-to-prebaking-applications).
 
@@ -219,12 +221,12 @@ Creates custom targets for script compilation and resource baking. Current respo
 
 - AngelScript compilation through the project AS compiler target when AngelScript scripting is enabled.
 - Managed C# compilation through the standalone project `ManagedScriptBaker` when `FO_MANAGED_SCRIPTING` is enabled. `CompileManagedScripts` follows `ForceCodeGeneration`, uses the configured managed source directories/references/analyzers, and emits per-pack target assemblies plus API/ABI `.gen.cs`, `.gen.csproj`, and `.gen.sln` files. Runtime setup and payload preparation are separate targets.
-- Resource baking through the project baker target.
+- Resource baking through the project baker target. This also builds the Native C++ script libraries: the `NativeScript` baker configures and compiles its generated CMake project during the bake, so this stage has no separate native script target.
 - Build-hash/write-hash support for baked resources.
 - Normal and forced bake targets.
 - The public `AddBakingTarget(<target> [SUB_CONFIG <name>] [FORCE] [COMMENT <text>])` helper for project-owned bake variants. Call it after `SetupScriptsAndBaking()` so the project baker exists; every added target reuses the standard codegen dependency, output working directory, config application, and resource build-hash update.
 
-Related docs: [Baking Pipeline](../../explanation/content-pipeline/baking.md), [Scripting](../../explanation/scripting-runtime/), and [Managed C# Scripting](../../how-to/scripting/managed-csharp.md).
+Related docs: [Baking Pipeline](../../explanation/content-pipeline/baking.md), [Scripting](../../explanation/scripting-runtime/), [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), and [Native C++ Scripting](../../how-to/scripting/native-cpp.md).
 
 ### `Packages.cmake`
 
@@ -254,9 +256,9 @@ The generated installation-directory dialog is sequenced after `CostFinalize`; p
 - deep-link URI scheme ← `Auth.UriScheme`
 - stable WiX `UpgradeCode` ← `Packaging.MsiUpgradeCode` (required; must never change once an MSI has shipped)
 - Add/Remove Programs icon ← `Packaging.AppIcon` (optional)
-- install directory name and MSI base name ← the package nice name
+- install directory name and MSI base name ← the package nice name; the base name also takes the `POSTFIX` value as `_<postfix>`
 
-The product uses `InstallScope="perUser"`. Start Menu and Desktop shortcut components have distinct `HKCU` key paths, PATH registration sets `System="no"`, and generated directory components include uninstall cleanup. An explicit `INSTALLDIR` passed to `msiexec` has highest priority. Otherwise a first-time interactive install prefers the path remembered by an earlier MSI, then the per-user writable `%LOCALAPPDATA%\<Common.GameName>` fallback. The selected path is stored under `HKCU\Software\<nice-name>\InstallLocation`, and the directory screen always permits direct editing or browsing, including an explicit `Program Files` choice. The standalone MSI does not inspect or target Steam or another store's installation infrastructure.
+The product uses `InstallScope="perUser"`. Start Menu and Desktop shortcut components have distinct `HKCU` key paths, PATH registration sets `System="no"`, and generated directory components include uninstall cleanup. An explicit `INSTALLDIR` passed to `msiexec` has highest priority. Otherwise a first-time interactive install prefers the path remembered by an earlier MSI, then the per-user writable `%LOCALAPPDATA%\<nice-name>` fallback. The selected path is stored under `HKCU\Software\<nice-name>\InstallLocation`, and the directory screen always permits direct editing or browsing, including an explicit `Program Files` choice. The standalone MSI does not inspect or target Steam or another store's installation infrastructure.
 
 An MSI upgrade deliberately keeps a remembered `Program Files` path instead of moving an existing tree. The refreshed `INSTALLED` marker still routes cache, logs, resources, and native runtime updates to the per-user writable overlay described in [Client Updater](../../explanation/runtime/client-updater.md), so the retained executable location does not block later self-updates.
 
@@ -266,7 +268,7 @@ Managed class libraries remain resource payload rather than binary companions. W
 
 `package.py` writes each non-Embedded target pack as `.fores` from the filtered loose bake output; `Embedded` remains ZIP inside the executable. `Baking.ResourcePackCompressLevel` and `Baking.ResourcePackMinCompressGain` govern `.fores` blobs, while `Baking.BundleCompressLevel` governs Embedded and outer bundles. One-run overrides are `-resource-pack-compress-level` and `-bundle-compress-level`. The format and updater selection/recovery contract are in [Resource Pack Format](../../../ResourcePackFormat.md) and [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md).
 
-An embedding build may set `FO_RESOURCE_ARCHIVE_CACHE_HELPER` to a Python helper implementing `restore|store|release --key <sha256> --archive <path>`. The key covers stable entry names and contents plus compression level. A restored or newly written archive always passes the same exact-entry and CRC validation; misses and an optional-cache-unavailable result fall back to local creation, while other helper failures remain packaging errors. Repeated identical archives in one packaging process reuse the first validated result.
+An embedding build may set `FO_RESOURCE_ARCHIVE_CACHE_HELPER` to a Python helper implementing `restore|store|release --key <sha256> --archive <path>`. The key covers stable entry names and contents plus the compression level and minimum gain. A restored or newly written archive always passes the same check of exact entry names, sizes, and content hashes; misses and an optional-cache-unavailable result fall back to local creation, while other helper failures remain packaging errors. Repeated identical archives in one packaging process reuse the first validated result.
 
 `-resource-pack-jobs N` or `FO_RESOURCE_PACK_JOBS` (default `1`) bounds independent `.fores` archives to positive `N` spawned workers. Pack-name/destination collisions stay ordered within one worker; every archive still passes full payload validation. Workers finish before runtime-pack rewriting or failure cleanup. See [Packaging and Release](../../how-to/release/packaging.md#reproducibility-and-provenance) for batching, cache state, resource limits and the unchanged reproducibility boundary.
 
@@ -336,7 +338,7 @@ The generated [stage and hook reference](../cmake/stages.md) is the documented i
 - New generated metadata/API behavior: `Codegen.cmake` and [GeneratedApiAndMetadata.md](../metadata/index.md).
 - New helper command or argument: the executable `create_parser()`, `BuildTools/HelperCliInterface.json`, [helper CLI reference](../helper-cli/index.md), and `BuildTools/docs_helper_cli.py`.
 - New project-native source role, hook, or binding rule: `BuildTools/NativeExtensionInterface.json`, [NativeExtensions.md](../../../NativeExtensions.md), [generated/native-extension/index.md](../../../generated/native-extension/index.md), and `BuildTools/docs_native_extension.py`.
-- New script compile or resource bake behavior: `ScriptsAndBaking.cmake`, [Baking Pipeline](../../explanation/content-pipeline/baking.md), [Scripting](../../explanation/scripting-runtime/), and the backend-specific AngelScript or [Managed C#](../../how-to/scripting/managed-csharp.md) guide.
+- New script compile or resource bake behavior: `ScriptsAndBaking.cmake`, [Baking Pipeline](../../explanation/content-pipeline/baking.md), [Scripting](../../explanation/scripting-runtime/), and the backend-specific AngelScript, [Managed C#](../../how-to/scripting/managed-csharp.md), or [Native C++](../../how-to/scripting/native-cpp.md) guide.
 - New executable/tool entry point: `Applications.cmake` and [Applications](../applications.md).
 - Auxiliary-tool build recipes: `BuildTools/buildtools.py build-auxiliary`,
   `BuildTools/EffekseerEditor/build.ps1`, and [Tools.md](../../../Tools.md).

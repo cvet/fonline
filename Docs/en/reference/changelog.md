@@ -16,6 +16,29 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- [Native C++ Scripting](../how-to/scripting/native-cpp.md) is a guide to gameplay modules in C++20: enabling the backend, modules and roles, the generated `NativeApi`, game hooks, prebuilt libraries, packaging, debugging and limits. The backend existed, but several pages still called it a reserved placeholder.
+
+### Changed
+
+- The guides were checked against the current sources. The scripting overview and the backend choice now compare AngelScript, Managed C# and native C++. Pages on the server, the client, persistence, networking, rendering, baking, updates, releases and coding contracts no longer describe renamed or removed interfaces.
+- The effect format reference lists `dxbc` as a baked shader flavor. It used to list `hlsl`, which the baker only uses as an intermediate step.
+- The native extension reference lists the geometry viewer among the applications that link the common, client and baker roles.
+- A `Transform` migration rule whose function exists in no enabled script backend stops the server at startup. A build without a language backend used to report it only when a document needed the rule. See [data migrations](../how-to/project/data-migrations.md).
+- The `validate` workflow builds the Linux server and client with `FO_NATIVE_SCRIPTING` in the new `native-scripting` job.
+
+### Fixed
+
+- A server build with both AngelScript and Managed C# loads `Transform` migration rules. Each backend required every function in its own scripts, so such a server didn't start. Now either language can define a function, but not both.
+- The Content Showcase package check accepts the `Resources-<index>.data` bundles that the packager writes. It still expected one `Resources.data`.
+
+### Migration
+
+- Define each `Transform` function in exactly one language. No other project migration is required.
+
+## 2026.1.274-dev - 2026-12-25
+
+### Added
+
 - `RunUnitTests` can run its shards at the same time. `FO_TEST_SHARD_JOBS` sets how many Catch2 shards of `FO_TEST_SHARD_COUNT` run in parallel, and each shard keeps its user data in a directory of its own. See [running unit tests](../contributing/testing/index.md).
 
 ### Migration

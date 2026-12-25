@@ -32,7 +32,8 @@ internal static partial class Native
         ProtoMigrators.Clear();
     }
 
-    private static PropertyMigrator<T> FindMigrator<T>(string function, Type attribute, string subject)
+    // An absent function yields null only when another script language may define it
+    private static PropertyMigrator<T>? FindMigrator<T>(string function, Type attribute, string subject, bool required)
     {
         string qualified = function.Replace("::", ".");
         int split = qualified.LastIndexOf('.');
@@ -62,7 +63,15 @@ internal static partial class Native
             }
         }
 
-        if (selected == null || !selected.IsDefined(attribute, false) || selected.ReturnType != typeof(bool) ||
+        if (selected == null) {
+            if (required) {
+                throw new InvalidOperationException(subject + " migrator function does not exist: " + function);
+            }
+
+            return null;
+        }
+
+        if (!selected.IsDefined(attribute, false) || selected.ReturnType != typeof(bool) ||
             selected.ContainsGenericParameters || selected.IsDefined(typeof(AsyncStateMachineAttribute), false)) {
             throw new InvalidOperationException(subject +
                                                 " migrator must be synchronous, static and attributed: " + function);
@@ -78,9 +87,15 @@ internal static partial class Native
         return selected.CreateDelegate<PropertyMigrator<T>>();
     }
 
-    internal static void RegisterPropertyMigrator<T>(string owner, string property, string function)
+    internal static void RegisterPropertyMigrator<T>(string owner, string property, string function, bool required)
     {
-        PropertyMigrator<T> migrator = FindMigrator<T>(function, typeof(PropertyMigratorAttribute), "Property");
+        PropertyMigrator<T>? migrator =
+            FindMigrator<T>(function, typeof(PropertyMigratorAttribute), "Property", required);
+
+        if (migrator == null) {
+            return;
+        }
+
         DocumentMigratorAdapter adapter = CreateMigratorAdapter(migrator);
 
         ThrowNativeError(RegisterPropertyMigratorInternal(BoundBackend, owner, property, adapter));
@@ -90,9 +105,15 @@ internal static partial class Native
         }
     }
 
-    internal static void RegisterProtoMigrator(string owner, string prototype, string function)
+    internal static void RegisterProtoMigrator(string owner, string prototype, string function, bool required)
     {
-        PropertyMigrator<hstring> migrator = FindMigrator<hstring>(function, typeof(ProtoMigratorAttribute), "Proto");
+        PropertyMigrator<hstring>? migrator =
+            FindMigrator<hstring>(function, typeof(ProtoMigratorAttribute), "Proto", required);
+
+        if (migrator == null) {
+            return;
+        }
+
         DocumentMigratorAdapter adapter = CreateMigratorAdapter(migrator);
 
         ThrowNativeError(RegisterProtoMigratorInternal(BoundBackend, owner, prototype, adapter));

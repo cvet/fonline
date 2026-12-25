@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"63f7cd035e785bc1278a5e61c5b411ac213859641d91f021a5ee5c7b5daaea93"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"08f8a829ea7a0af5f2f80add34f3a88e62f4592a3a62488546e96cc83bd2b6d4"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -416,11 +416,25 @@ Runtime ведёт себя так:
 практикой, когда варианты используют разные пути или объявления buffer-а, но
 `SetEffect` не гарантирует сброс. SetEffect does not reset cached values.
 
-Engine-внутренний эффект `ModelShadow_Blur` — единственный producer `ScriptValueBuf`
-со стороны Engine: перед каждым draw factory model sprite записывает первые пять
+Сам Engine записывает `ScriptValueBuf` в двух случаях. Первый — engine-внутренний
+эффект `ModelShadow_Blur`: перед каждым draw factory model sprite записывает первые пять
 значений — смещения ближней и дальней пары в текселях mask, затем веса центра, ближней
 и дальней пары ядра размытия. Проект, загрузивший тот же путь в script slot, делит
 кешированный effect, и эти пять значений перезаписываются перед каждым draw размытия.
+
+Второй — flush effect слоя тумана карты. Если этот effect объявляет `ScriptValueBuf`,
+map view перед отрисовкой слоя записывает значения с 0 по 13:
+
+| Значения | Смысл |
+|---|---|
+| 0-1 | Центр тумана в текстурных координатах |
+| 2-3 | Полуоси тумана в текстурных координатах |
+| 4-7 | `OvalRoundness`, `EdgeNoise`, `Depth`, `ClearRadius` |
+| 8-10 | Цвет оттенка: RGB от 0 до 1 |
+| 11 | Зарезервировано, всегда 0 |
+| 12-13 | Мировая позиция начала тумана в единицах текстуры; благодаря ей шум не смещается при прокрутке камеры |
+
+Не занимайте эти слоты значениями проекта в таком effect.
 
 ## Runtime-загрузка и идентичность кеша
 
@@ -504,8 +518,7 @@ Game.ClearEffectScriptValues(effectType, effectSubtype);
 | `spv_sdl` | путь SDL_GPU Vulkan |
 | `glsl` | desktop OpenGL (`330`) |
 | `glsl_es` | OpenGL ES/WebGL (`300 es`) |
-| `hlsl` | Промежуточный HLSL Shader Model `4.0`, компилируемый при запекании |
-| `dxbc` | Bytecode Direct3D 11, собранный из HLSL через vendored vkd3d-shader |
+| `dxbc` | Bytecode Direct3D 11, собранный из промежуточного HLSL Shader Model `4.0` через vendored vkd3d-shader |
 | `msl_mac` | SDL_GPU Metal на macOS |
 | `msl_ios` | SDL_GPU Metal на iOS |
 

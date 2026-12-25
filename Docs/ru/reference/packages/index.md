@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-package-index","locale":"ru","source_path":"Docs/en/reference/packages/index.md","source_sha256":"ddde4b7c3f4485da4ed4cb5f0430efa62c5db49a5db03fdd408f65b07a53f2a3"} -->
+<!-- docs-translation: {"document_id":"generated-package-index","locale":"ru","source_path":"Docs/en/reference/packages/index.md","source_sha256":"67ef2ccb5dc4d003f326d5b9c6bec64c8526914e5cf9fe2817e1e7afd4e2753f"} -->
 
 # Сгенерированный интерфейс пакетов
 
@@ -34,7 +34,7 @@ generated: true
 | Support policy | Версионируемая линия поддержки пакетов не объявлена; встраивающие проекты должны фиксировать ревизию движка. |
 | Manifest | [BuildTools/PackageInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PackageInterface.json) |
 | Packager | [BuildTools/package.py](https://github.com/cvet/fonline/blob/master/BuildTools/package.py) |
-| Contract digest | <code>90f7c8382f43ab087f3970652380b0d3e54931d6c5052ad22a94d1f089cbbdb4</code> |
+| Contract digest | <code>7d907f484569057bec221f2a581d12e7ac0dcf241fdcb9b7808c2ae512e4a0f9</code> |
 
 ## Покрытие
 

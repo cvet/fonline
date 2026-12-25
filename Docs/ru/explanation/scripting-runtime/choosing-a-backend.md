@@ -7,14 +7,19 @@ permalink: /Docs/ru/explanation/scripting-runtime/choosing-a-backend.html
 ---
 
 # Выбор backend для скриптов
-<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"45ac68a8e96849b5c16b9d7a1197c099843cfd00e6192896af7f1622d751624a"} -->
+<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"4aa040729af95ce274e91729b4254576ba7c7940bf9bca76d47450b83af12b37"} -->
 Встраивающий игровой проект выбирает backend игровых скриптов при настройке
-сборки: AngelScript (модули `.fos`) или Managed C# (модули `.cs` на встроенном
-Mono). Выбор меняет требования к toolchain, sanitizer-линии, отладку,
+сборки. Два из них — полноценные языковые backend: AngelScript (модули `.fos`) и
+Managed C# (модули `.cs` на встроенном Mono). Третий, Native C++ (модули C++20,
+собранные в библиотеку на роль), опционален и обычно дополняет один из первых
+двух в подсистемах, которым нужна скорость.
+
+Выбор языкового backend меняет требования к toolchain, sanitizer-линии, отладку,
 статический анализ, стиль тестов и контракт конкурентности сервера. Сделать его
-дёшево до первого скрипта и дорого отменить потом. Эта страница перечисляет, что
-нужно каждому backend, чем они различаются и как настроить каждый из них;
-полные контракты описаны в профильных руководствах.
+дёшево до первого скрипта и дорого отменить потом. Нативные модули можно
+добавить в любой момент. Эта страница перечисляет, что нужно каждому backend,
+чем они различаются и как настроить каждый из них; полные контракты описаны в
+профильных руководствах.
 
 ## Проверенные исходные пути
 
@@ -28,12 +33,15 @@ Mono). Выбор меняет требования к toolchain, sanitizer-ли
 - `BuildTools/README.md`
 - `BuildTools/SupportMatrix.json`
 - `Source/Common/Settings.inc`
+- `Source/Scripting/Native/`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Server/EntitySync.cpp`
 - `Source/Tests/Test_ServerEngine.cpp`
 - `Docs/en/explanation/scripting-runtime/index.md`
 - `Docs/en/explanation/runtime/server.md`
 - `Docs/en/how-to/scripting/managed-csharp.md`
+- `Docs/en/how-to/scripting/native-cpp.md`
 - `Docs/en/how-to/scripting/style-and-refactoring.md`
 - `Docs/en/how-to/scripting/lifecycle-and-concurrency.md`
 - `Docs/en/how-to/build/generated-content.md`
@@ -43,46 +51,49 @@ Mono). Выбор меняет требования к toolchain, sanitizer-ли
 - `Docs/en/reference/script-api/settings.md`
 - `Docs/en/contributing/coding-contracts/nullability.md`
 - `Examples/MinimalProject/`
+- `Examples/MechanicsSandbox/`
 
 ## Краткий ответ
 
-Оба реализованных backend используют одни и те же метаданные, модель
-сущностей, события, удалённые вызовы и native export surface, поэтому игровой
-дизайн не зависит от выбора. Native scripting (`FO_NATIVE_SCRIPTING`) — не
-третий вариант того же рода: это опциональный backend для модулей C++20,
-который работает рядом с одним из этих двух и обращается к движку только через
-узкую C-границу, см. [Корни Managed и native scripting](index.md#корни-managed-и-native-scripting).
+Все backend используют одни и те же метаданные, модель сущностей, события,
+удалённые вызовы и native export surface, поэтому игровой дизайн не зависит от
+выбора. Выберите для игры один языковой backend, а затем решите, каким
+подсистемам место в нативных модулях.
 
 | Если проекту нужно | Предпочтительно | Почему (источник утверждения) |
 | --- | --- | --- |
-| Поддерживаемая, запускаемая отправная точка | AngelScript | Все пять проектов в `Examples/` содержат модули `.fos` и задают `FO_ANGELSCRIPT_SCRIPTING ON`. Управляемого стартового примера в Engine пока нет: в `Examples/` не отслеживается ни одного файла `.cs`. |
+| Поддерживаемая, запускаемая отправная точка | AngelScript | Каждый собираемый проект в `Examples/` содержит модули `.fos` и задаёт `FO_ANGELSCRIPT_SCRIPTING ON`. Для Managed C# в Engine есть только образцы исходников: рецепты в `Examples/MechanicsSandbox/Managed/` и тестовый harness в `Examples/GameplayTestHarness/`. |
 | Самый маленький toolchain | AngelScript | Managed C# дополнительно требует .NET SDK на сборочном хосте и при первой сборке собирает встроенную среду выполнения Mono из исходников. |
 | Линии MemorySanitizer или ThreadSanitizer при включённых скриптах | AngelScript | `Init.cmake` отклоняет `San_Memory*` и `San_Thread`, когда включён `FO_MANAGED_SCRIPTING`. |
 | Пошаговое выполнение скриптов в редакторе | AngelScript | Engine поставляет опциональную точку подключения отладчика AngelScript. У C# аналога нет. |
 | Доказательство на этапе компиляции корректности cover сущностей на сервере | Managed C# | Анализатор Roslyn (диагностики `FOSYNC`) входит в управляемую сборку; AngelScript полагается на проверки cover во время выполнения. |
 | `Task`/`await`, инструменты Roslyn, NuGet-анализаторы, навигация в IDE | Managed C# | Baker генерирует `.gen.csproj`/`.gen.sln`, которые открываются в IDE, а сборка считает предупреждения ошибками. |
 | Замена метода скрипта в работающем процессе | Managed C# | Weaving точек патча и live-компилятор существуют только в управляемом backend, и оба опциональны. |
+| Игровая логика с тяжёлыми вычислениями на скорости машинного кода и с таким же сгенерированным API, как у скриптов | Native C++ рядом с любым из двух | Модули компилируются в машинный код, а чтение простых свойств и хуки видимости пересекают границу без кодирования. |
 
 Если ни одна строка не решает вопрос, начните с AngelScript: для него есть
 запускаемые примеры, компиляторные линии матрицы поддержки и отладчик.
 
 ## Что требуется каждому backend
 
-| Пункт | AngelScript | Managed C# |
-| --- | --- | --- |
-| Опция CMake | `FO_ANGELSCRIPT_SCRIPTING` | `FO_MANAGED_SCRIPTING` |
-| Исходные файлы | модули проекта `.fos` | файлы `.cs` верхнего уровня проекта плюс `CoreScripts` движка |
-| Дополнительное приложение сборки | `<DevName>_ASCompiler`, собирается при включённой `FO_BUILD_ASCOMPILER`; конфигурация завершается ошибкой, если эта опция включена без AngelScript | `<DevName>_ManagedScriptBaker`, собирается вместе с библиотекой baker (`FO_BUILD_BAKER`, `FO_BUILD_MAPPER`, `FO_BUILD_ASCOMPILER` или `FO_UNIT_TESTS`) |
-| Дополнения к сборочному хосту | нет, кроме обычного C++ toolchain | .NET SDK, способный запустить `ManagedScript.MsBuild` (по умолчанию `dotnet msbuild`) для `ManagedScript.TargetFramework` (по умолчанию `net10.0`), и сборка среды выполнения Mono, описанная ниже |
-| Baker пакета ресурсов | `Bakers = AngelScript` | `Bakers = Managed` |
-| Настройки проекта | группа `AngelScript.*` | группа `ManagedScript.*` |
-| Артефакт компиляции | запечённый байткод AngelScript | сборки по ролям (`<Pack>.Server.dll`, `<Pack>.Client.dll`, `<Pack>.Mapper.dll`) плюс runtime payload |
-| Быстрая проверка компиляции | `CompileAngelScript` | `CompileManagedScripts` |
+| Пункт | AngelScript | Managed C# | Native C++ |
+| --- | --- | --- | --- |
+| Опция CMake | `FO_ANGELSCRIPT_SCRIPTING` | `FO_MANAGED_SCRIPTING` | `FO_NATIVE_SCRIPTING` |
+| Исходные файлы | модули проекта `.fos` | файлы `.cs` верхнего уровня проекта плюс `CoreScripts` движка | файлы проекта `.cppm` и `.ixx` |
+| Дополнительное приложение сборки | `<DevName>_ASCompiler`, собирается при включённой `FO_BUILD_ASCOMPILER`; конфигурация завершается ошибкой, если эта опция включена без AngelScript | `<DevName>_ManagedScriptBaker`, собирается вместе с библиотекой baker (`FO_BUILD_BAKER`, `FO_BUILD_MAPPER`, `FO_BUILD_ASCOMPILER` или `FO_UNIT_TESTS`) | нет; библиотеки собирает baker |
+| Дополнения к сборочному хосту | нет, кроме обычного C++ toolchain | .NET SDK, способный запустить `ManagedScript.MsBuild` (по умолчанию `dotnet msbuild`) для `ManagedScript.TargetFramework` (по умолчанию `net10.0`), и сборка среды выполнения Mono, описанная ниже | CMake 3.28 или новее и компилятор со сканированием модулей C++; нужен Ninja, если сборку не ведёт Visual Studio с MSVC ([toolchain](../../how-to/scripting/native-cpp.md#toolchain)). Вместо этого можно взять готовые библиотеки |
+| Baker пакета ресурсов | `Bakers = AngelScript` | `Bakers = Managed` | `Bakers = NativeScript` |
+| Настройки проекта | группа `AngelScript.*` | группа `ManagedScript.*` | группа `NativeScript.*` |
+| Артефакт компиляции | запечённый байткод AngelScript | сборки по ролям (`<Pack>.Server.dll`, `<Pack>.Client.dll`, `<Pack>.Mapper.dll`) плюс runtime payload | библиотека на каждую роль и цель |
+| Быстрая проверка компиляции | `CompileAngelScript` | `CompileManagedScripts` | нет; модули компилирует `BakeResources` |
 
-Опции представляют собой независимые булевы значения. Производственный проект
-включает ровно одну; единственная документированная причина включить больше
-одной — тесты межбackend-вызовов. Выбирайте их в `CMakeLists.txt` проекта так,
-как это делает `Examples/MinimalProject/CMakeLists.txt`:
+Опции представляют собой независимые булевы значения, и все включённые backend
+видят одни и те же события и глобальные функции скриптов. Обычно проект
+поставляет один языковой backend, потому что каждый приносит собственную среду
+выполнения и toolchain, и добавляет рядом нативные модули. Оба языковых backend
+сразу включают для постепенного переноса и тестов вызовов между backend.
+Выбирайте опции в `CMakeLists.txt` проекта так, как это делает
+`Examples/MinimalProject/CMakeLists.txt`:
 
 ```cmake
 SetOption(FO_ANGELSCRIPT_SCRIPTING ON)
@@ -90,33 +101,33 @@ SetOption(FO_NATIVE_SCRIPTING OFF)
 SetOption(FO_MANAGED_SCRIPTING OFF)
 ```
 
-Полностью управляемый проект меняет местами первую и третью строки. `SetOption`
-лишь присваивает ещё не определённую переменную и никогда не сверяет имя с
+Полностью управляемый проект меняет местами первую и третью строки. Проект с
+нативными модулями задаёт во второй строке `ON`. `SetOption` лишь присваивает ещё не определённую переменную и никогда не сверяет имя с
 `ProjectInterface.json`, поэтому опечатка в имени опции проходит молча;
 проверяйте написание по [опциям CMake](../../reference/cmake/options.md).
 
 ## Платформа, sanitizers, отладка, анализ и тесты
 
-| Аспект | AngelScript | Managed C# |
-| --- | --- | --- |
-| Линии, проверяемые Engine | Обязательные настольные линии [матрицы поддержки](../../reference/platforms/support-matrix.md) собирают компилятор AngelScript (`win64-ascompiler`, `linux-ascompiler`). | Единственные выделенные проверки BuildTools называются `managed-mac-client`, `managed-ios-simulator-client` и `managed-ios-device-client`; они запускаются через ручное задание workflow `managed-apple`, линкуют клиент и ничего не исполняют. |
-| Охват платформ | У встроенной среды выполнения есть пропатченные пути native-вызовов для x64 GCC, x64 MSVC и ARM64; любую другую цель проверяйте самостоятельно. | Подключены сборочные пути для Windows, Linux, Android, WebAssembly, macOS и iOS. Это возможность исходников, а не обещание релиза: квалифицируйте каждую поставляемую цель собственным пакетом, payload, запуском и маршрутом обновления. |
-| Ограничения хоста | нет, кроме обычного toolchain | Среду выполнения для цели Windows нельзя собрать на хосте не под Windows: конфигурация прерывается, если `FO_MANAGED_RUNTIME_PREBUILT` (переменная окружения) не указывает на дерево, собранное в Windows. |
-| Sanitizers | Clang добавляет `San_Address`, `San_Memory`, `San_MemoryWithOrigins`, `San_Undefined`, `San_Thread`, `San_DataFlow` и `San_Address_Undefined`. | `San_Memory*` и `San_Thread` не предлагаются и прерывают configure при принудительном выборе. Остаются линии AddressSanitizer и undefined-behavior, для них нужны собственные проверки управляемой среды выполнения. |
-| Живая отладка | Опциональная точка подключения: `AngelScript.DebuggerEnabled = True`, по умолчанию привязка к loopback, построчные точки останова, пошаговое выполнение, локальные переменные только для чтения. Только в конфигурациях разработки. | Адаптера редактора и launch-профиля Engine нет. Используйте сгенерированное решение для навигации, диагностик Roslyn, runtime-логов и точечных тестов; подключайте нативный или управляемый отладчик только после сверки сборок, payload и символов. |
-| Статический анализ | Правила компилятора для атрибутов, прямых вызовов функций, принадлежащих диспетчеру, глобальных const-only переменных и nullability `T?`. Проверки соответствия объявлений сверх этого остаются на стороне проекта. | Nullable-ссылки, `TreatWarningsAsErrors`, checked-арифметика, `ManagedScript.Analyzers`/`AnalyzerPackages` и анализатор cover `FOSYNC`. |
-| Форматирование | Обёртка Engine `buildtools.py format-source` требует clang-format 20 и исправляет синтаксис `.fos`, но форматирует только `Source` движка; форматирование `.fos` проект подключает сам. | Форматтер и проверка стиля принадлежат проекту; сгенерированный проект применяет стиль кода во время сборки. |
-| Тесты Engine для изучения | `Test_AngelScript*.cpp` | `Test_ManagedScriptBaker.cpp`, `Test_ManagedScriptRuntime.cpp`, `BuildTools/tests/test_managed_*.py`, проекты тестов анализатора и CoreScripts |
-| Тесты скриптов проекта | harness принадлежит проекту, запускается через [gameplay test runner](../../how-to/testing/gameplay-and-integration.md) | тот же контракт runner; harness написан на C# и принадлежит проекту |
+| Аспект | AngelScript | Managed C# | Native C++ |
+| --- | --- | --- | --- |
+| Линии, проверяемые Engine | Обязательные настольные линии [матрицы поддержки](../../reference/platforms/support-matrix.md) собирают компилятор AngelScript (`win64-ascompiler`, `linux-ascompiler`). | Единственные выделенные проверки BuildTools называются `managed-mac-client`, `managed-ios-simulator-client` и `managed-ios-device-client`; они запускаются через ручное задание workflow `managed-apple`, линкуют клиент и ничего не исполняют. | Проверки `native-scripting-server` и `native-scripting-client` собирают сервер и клиент Linux с включённым backend. Обе запускает задание workflow `native-scripting`. Модули проекта они не компилируют и ничего не исполняют. |
+| Охват платформ | У встроенной среды выполнения есть пропатченные пути native-вызовов для x64 GCC, x64 MSVC и ARM64; любую другую цель проверяйте самостоятельно. | Подключены сборочные пути для Windows, Linux, Android, WebAssembly, macOS и iOS. Это возможность исходников, а не обещание релиза: квалифицируйте каждую поставляемую цель собственным пакетом, payload, запуском и маршрутом обновления. | Windows, Linux и macOS загружают библиотеки. Web, iOS и Android линкуют клиентскую библиотеку в приложение. Каждую поставляемую цель квалифицируйте самостоятельно. |
+| Ограничения хоста | нет, кроме обычного toolchain | Среду выполнения для цели Windows нельзя собрать на хосте не под Windows: конфигурация прерывается, если `FO_MANAGED_RUNTIME_PREBUILT` (переменная окружения) не указывает на дерево, собранное в Windows. | Bake собирает библиотеки цели своего хоста; остальные цели на подходящем хосте собирают [команды BuildTools](../../how-to/scripting/native-cpp.md#упаковка-других-целей). |
+| Sanitizers | Clang добавляет `San_Address`, `San_Memory`, `San_MemoryWithOrigins`, `San_Undefined`, `San_Thread`, `San_DataFlow` и `San_Address_Undefined`. | `San_Memory*` и `San_Thread` не предлагаются и прерывают configure при принудительном выборе. Остаются линии AddressSanitizer и undefined-behavior, для них нужны собственные проверки управляемой среды выполнения. | Дополнительных ограничений при configure нет. `native-scripts-build --sanitizer address\|undefined` инструментирует код модулей. |
+| Живая отладка | Опциональная точка подключения: `AngelScript.DebuggerEnabled = True`, по умолчанию привязка к loopback, построчные точки останова, пошаговое выполнение, локальные переменные только для чтения. Только в конфигурациях разработки. | Адаптера редактора и launch-профиля Engine нет. Используйте сгенерированное решение для навигации, диагностик Roslyn, runtime-логов и точечных тестов; подключайте нативный или управляемый отладчик только после сверки сборок, payload и символов. | Нативный отладчик платформы с символами той же сборки. |
+| Статический анализ | Правила компилятора для атрибутов, прямых вызовов функций, принадлежащих диспетчеру, глобальных const-only переменных и nullability `T?`. Проверки соответствия объявлений сверх этого остаются на стороне проекта. | Nullable-ссылки, `TreatWarningsAsErrors`, checked-арифметика, `ManagedScript.Analyzers`/`AnalyzerPackages` и анализатор cover `FOSYNC`. | Предупреждения компилятора, и все они считаются ошибками. Cover сущностей проверяется только во время выполнения. |
+| Форматирование | Обёртка Engine `buildtools.py format-source` требует clang-format 20 и исправляет синтаксис `.fos`, но форматирует только `Source` движка; форматирование `.fos` проект подключает сам. | Форматтер и проверка стиля принадлежат проекту; сгенерированный проект применяет стиль кода во время сборки. | Форматтер принадлежит проекту. |
+| Тесты Engine для изучения | `Test_AngelScript*.cpp` | `Test_ManagedScriptBaker.cpp`, `Test_ManagedScriptRuntime.cpp`, `BuildTools/tests/test_managed_*.py`, проекты тестов анализатора и CoreScripts | `Test_NativeScripting.cpp` |
+| Тесты скриптов проекта | harness принадлежит проекту, запускается через [gameplay test runner](../../how-to/testing/gameplay-and-integration.md) | тот же контракт runner; harness написан на C# и принадлежит проекту | harness языкового backend, который проверяет модуль через свойства, события и функции скриптов |
 
 Прочитайте [руководство по отладке](../../troubleshooting/debugging.md), прежде
 чем полагаться на сценарий подключения отладчика, и [контракт
 nullability](../../contributing/coding-contracts/nullability.md) для правил
-`T?`, общих для обоих backend.
+`T?`, общих для обоих языковых backend.
 
 ## Сборка и bake бок о бок
 
-Оба маршрута зависят от `ForceCodeGeneration`, поэтому метаданные, видимые
+Оба языковых маршрута зависят от `ForceCodeGeneration`, поэтому метаданные, видимые
 скриптам, актуальны до компиляции любого скрипта. Команды одинаковы в PowerShell
 и bash.
 
@@ -128,6 +139,10 @@ nullability](../../contributing/coding-contracts/nullability.md) для прав
 | Что запускается | `<DevName>_ASCompiler -ApplyConfig <project .fomain> -ApplySubConfig NONE` | `<DevName>_ManagedScriptBaker` с теми же аргументами: генерирует C# API, `.gen.csproj` и `.gen.sln`, затем компилирует сборки |
 | Bake | `BakeResources` / `ForceBakeResources`; baker `AngelScript` записывает байткод в пакет | те же цели; baker `Managed` упаковывает сборки и `ManagedRuntime/` |
 | Признак сбоя | диагностики компилятора с файлом и строкой скрипта | `ManagedScriptBakerException` для неподдерживаемых конструкций, иначе диагностики MSBuild/Roslyn |
+
+У нативных модулей нет отдельного шага компиляции: укажите в пакете baker
+`NativeScript`, и `BakeResources` сгенерирует API, скомпилирует модули и запишет
+библиотеки.
 
 Только bake доказывает доставку. Компиляция скриптов доказывает синтаксис и
 согласованность метаданных; она не доказывает, что работают пакет ресурсов,
@@ -180,7 +195,9 @@ packs](../../how-to/build/project-configuration.md#определение-resour
 точка входа скрипта должна доказать, что удерживает затрагиваемые сущности.
 AngelScript использует операции cover времени выполнения (`Game.Sync`,
 `Game.Lock`); Managed C# использует helpers `Sync`, которые проверяет анализатор
-`FOSYNC`. Контракт описан в разделе [Жизненный цикл и конкурентность
+`FOSYNC`. Нативный обратный вызов, как любой вход в скрипт, получает собственный
+контекст синхронизации, а его cover подтверждают только проверки во время
+выполнения. Контракт описан в разделе [Жизненный цикл и конкурентность
 скриптов](../../how-to/scripting/lifecycle-and-concurrency.md#серверная-синхронизация-сущностей).
 
 `Server.SingleThreadedLogic` — способ отказаться от этого. Настройка доступна
@@ -225,7 +242,10 @@ opt-out не зависит от backend и закреплён тестом
 ни одного активного игрового скрипта. Не меняйте публичные имена метаданных,
 объявления удалённых вызовов, раскладки свойств и сохраняемые идентификаторы,
 если миграция не меняет их намеренно, и не отправляйте случайно два обработчика
-одного события. Соответствие атрибутов (`[[ModuleInit]]` → `[ModuleInit]`,
+одного события. Пока включены оба языковых backend, функция правила `MigrationRule`
+вида `Transform` может остаться в AngelScript или перейти в Managed C#, но
+определять её должен только один из них
+([подробности](../../how-to/project/data-migrations.md)). Соответствие атрибутов (`[[ModuleInit]]` → `[ModuleInit]`,
 `[[Async]]`/`Yield` → `Task`/`ScriptTask.Delay`, cover времени выполнения →
 `[RequiresCover]` и родственные) описано в [разделе миграции Managed
 C#](../../how-to/scripting/managed-csharp.md#миграция-с-angelscript). Обратного
@@ -276,13 +296,31 @@ C#](../../how-to/scripting/managed-csharp.md#миграция-с-angelscript). �
     исходников, анализаторы и точные команды, как требует [граница документации
     проекта](../../how-to/scripting/managed-csharp.md#граница-документации-проекта).
 
+## Контрольный список настройки: Native C++
+
+1. Сохраните языковой backend проекта и задайте рядом `FO_NATIVE_SCRIPTING ON`.
+2. Проверьте [toolchain](../../how-to/scripting/native-cpp.md#toolchain) на каждом
+   хосте, который выполняет bake, или передайте ему готовые библиотеки через
+   `NativeScript.PrebuiltDir`.
+3. Добавьте каталоги модулей в пакет `Metadata` и укажите baker `NativeScript` в
+   пакете скриптов.
+4. Инициализируйте настройки `NativeScript.*`.
+5. Напишите один небольшой модуль, выполните bake и найдите в логе его роли
+   строку `Native scripting: <role> library started from`.
+6. Для клиента Web, iOS или Android сначала выполните bake, а затем соберите
+   приложение из сгенерированного проекта этого bake.
+7. Добавьте шаги `native-scripts-export`, `native-scripts-build` и
+   `native-scripts-install` в упаковку каждой цели, отличной от хоста bake.
+8. Проверьте, что попадает в роль Client: её библиотека поставляется игрокам.
+
 ## Контрольный список проверки
 
-- Ровно одна из `FO_ANGELSCRIPT_SCRIPTING` и `FO_MANAGED_SCRIPTING`
-  включена; `FO_NATIVE_SCRIPTING` выключена.
-- Baker пакета ресурсов (`AngelScript` или `Managed`) соответствует опции
-  CMake.
-- Цель компиляции выбранного backend проходит для каждой роли без
+- Включена одна из `FO_ANGELSCRIPT_SCRIPTING` и `FO_MANAGED_SCRIPTING`, если
+  перенос или тест межbackend-вызовов не требует обеих; `FO_NATIVE_SCRIPTING`
+  включена, только если в проекте есть нативные модули.
+- Baker-ы пакетов ресурсов (`AngelScript`, `Managed`, `NativeScript`)
+  соответствуют опциям CMake.
+- Цель компиляции выбранного языкового backend проходит для каждой роли без
   предупреждений.
 - `BakeResources` завершается, и сервер запускается из запечённого вывода.
 - `Server.SingleThreadedLogic` задана осознанно и задокументирована.

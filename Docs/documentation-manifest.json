@@ -180,6 +180,7 @@
         "engine-upgrade-guide",
         "scripting-runtime",
         "managed-csharp-scripting",
+        "native-cpp-scripting",
         "angelscript-style",
         "script-lifecycle-concurrency",
         "testing",
@@ -363,6 +364,7 @@
         "document_ids": [
           "scripting-runtime",
           "managed-csharp-scripting",
+          "native-cpp-scripting",
           "angelscript-style",
           "script-lifecycle-concurrency",
           "remote-calls",
@@ -4162,6 +4164,41 @@
         "Source/Tests/Test_ManagedScriptBaker.cpp",
         "BuildTools/tests/test_docs_managed_csharp.py",
         "BuildTools/tests/test_managed_event_collections.py"
+      ]
+    },
+    "Docs/en/how-to/scripting/native-cpp.md": {
+      "id": "native-cpp-scripting",
+      "title": "Native C++ Scripting",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "native-extension-developer",
+        "ai-agent",
+        "release-operator"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/scripting/native-cpp.md",
+      "sources": [
+        "Source/Scripting/Native",
+        "Source/Tools/NativeScriptBaker.cpp",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Applications/NativeScriptLinkedLibrary.cpp",
+        "Source/Server/ServerHooks.h",
+        "Source/Common/Settings.inc",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/native_script_libraries.py",
+        "BuildTools/package.py",
+        "Source/Tests/Test_NativeScripting.cpp",
+        "BuildTools/tests/test_docs_scripting_foundations.py"
       ]
     },
     "Docs/en/how-to/scripting/style-and-refactoring.md": {

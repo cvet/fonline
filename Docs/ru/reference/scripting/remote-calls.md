@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"d6be1253ef0469ece2a36bd1262acc9e0eee0aa5aaf5668754c1942a28229f3e"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"7a2a046b996708ebe6ba09446234dfd7553bbbade9f95e4d30714184424718aa"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
@@ -30,7 +30,6 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 - `Source/Tools/MetadataBaker.cpp`
 - `Source/Common/EngineBase.cpp`
 - `Source/Common/MetadataRegistration.cpp`
-- `Source/Common/EngineBase.cpp`
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
@@ -74,7 +73,7 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 
 Mapper не поддерживает удалённые вызовы. `[[AdminRemoteCall]]` относится к отдельному пути административных команд: его не объявляют как `///@ RemoteCall Admin` и не включают в проектные каталоги удалённых вызовов.
 
-Transport contract общий, а authoring syntax и текущее покрытие типов различаются:
+Transport contract общий, а authoring syntax и текущее покрытие типов различаются. Таблица сравнивает языковые backend; модули C++ описаны в разделе [Контракт binding нативных модулей](#контракт-binding-нативных-модулей):
 
 | Аспект | AngelScript | Managed C# |
 | --- | --- | --- |
@@ -84,7 +83,7 @@ Transport contract общий, а authoring syntax и текущее покры�
 | Возврат handler | `void`; `[[Async]]` использует AngelScript suspension | `void`, `Task` или `Task<T>`; completion/fault наблюдается, значение `Task<T>` игнорируется, потому что wire result отсутствует |
 | Текущее покрытие collections | arrays, dictionaries и dictionaries of arrays поддерживаются AngelScript serializer | только scalars и arrays; dictionaries отклоняются до расширения Managed bridge |
 
-Оба backend используют один baked `RemoteCallDesc`, native hostile-input validation, byte format, пределы аргументов, routing и authority boundary. Parity здесь означает единый network contract с явно описанными различиями возможностей, а не два несовместимых протокола.
+Все backend используют один baked `RemoteCallDesc`, native hostile-input validation, byte format, пределы аргументов, routing и authority boundary. Parity здесь означает единый network contract с явно описанными различиями возможностей, а не два несовместимых протокола.
 
 ## Грамматика объявления
 
@@ -225,13 +224,13 @@ player.ClientCall.RenameResult(true, "");
 
 ## Контракт binding нативных модулей
 
-С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы. `Send_<Name>` отправляет с аудиторией владельца. Серверный модуль для каждого клиентского вызова также получает `SendToObservers_<Name>(critter, args...)` — аналог `ObserversClientCall` с тем же набором наблюдателей и тем же правилом для payload. Нативное объявление принимает те же пределы аргументов, что и другие бэкенды: сервер проверяет каждый входящий payload по ним до обработчика библиотеки, а клиент проверяет входящие вызовы, объявляющие пределы.
+С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Нативные скрипты C++](../../how-to/scripting/native-cpp.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы. `Send_<Name>` отправляет с аудиторией владельца. Серверный модуль для каждого клиентского вызова также получает `SendToObservers_<Name>(critter, args...)` — аналог `ObserversClientCall` с тем же набором наблюдателей и тем же правилом для payload. Нативное объявление принимает те же пределы аргументов, что и другие бэкенды: сервер проверяет каждый входящий payload по ним до обработчика библиотеки, а клиент проверяет входящие вызовы, объявляющие пределы.
 
-Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба скриптовых backend регистрируют свои handlers как fallback.
+Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба языковых backend регистрируют свои handlers как fallback.
 
 ## Аргументы и сериализация
 
-Общий wire format поддерживает разрешённые metadata primitives, integer-backed enums, `string`, `hstring`, зарегистрированные reference types, fixed-layout structs, arrays, dictionaries и dictionaries of arrays. AngelScript bridge покрывает весь этот список. Текущий Managed bridge принимает scalar values и arrays, а из ref types — только dynamic managed ref types; dictionaries, dictionary-of-array shapes и native-only ref wrappers отклоняются. Поэтому известность типа metadata ещё не является полноценным backend/transport test: скомпилируйте и запеките обе стороны, затем выполните call через каждый поставляемый scripting backend и целевой network path.
+Общий wire format поддерживает разрешённые metadata primitives, integer-backed enums, `string`, `hstring`, зарегистрированные reference types, fixed-layout structs, arrays, dictionaries и dictionaries of arrays. AngelScript bridge покрывает весь этот список. Текущий Managed bridge принимает scalar values и arrays, а из ref types — только dynamic managed ref types; dictionaries, dictionary-of-array shapes и native-only ref wrappers отклоняются. Нативный bridge принимает скалярные значения, массивы и словари, а из ref types — только скриптовые с полями. Вызов, который принимает словарь массивов или ref type движка, в сгенерированный `NativeApi` не попадает: модуль не может ни отправить, ни привязать его. Поэтому известность типа metadata ещё не является полноценным backend/transport test: скомпилируйте и запеките обе стороны, затем выполните call через каждый поставляемый scripting backend и целевой network path.
 
 Правила `T?` описаны в [Nullability.md](../../../Nullability.md). Объявление является авторитетным: принимающий обработчик должен точно повторять тип и nullable-признак каждого аргумента. Не используйте nullable-синтаксис вместо необязательного поля с предметным смыслом; определите этот смысл в протоколе явно.
 

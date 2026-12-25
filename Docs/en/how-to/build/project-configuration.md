@@ -129,7 +129,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its assembly, analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract.
+Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its assembly, analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract. A pack with the `NativeScript` baker builds the `.cppm` and `.ixx` modules of its input directories into one library per role; it needs `FO_NATIVE_SCRIPTING`, and [Native C++ Scripting](../scripting/native-cpp.md#enable-the-backend) shows its configuration. One build can enable several backends.
 
 The accepted fields are:
 
@@ -199,7 +199,7 @@ The two Engine-owned examples are executable configuration fixtures:
 (cd Examples/MinimalMultiplayer && python3 validate.py)
 ```
 
-Use the `win64-` equivalents on Windows.
+On Windows, run the same `validate.py` with `python`.
 
 ## Common failures
 

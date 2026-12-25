@@ -700,6 +700,27 @@ auto EngineMetadata::ResolveDocumentProto(hstring owner, hstring target, const A
     return target;
 }
 
+void EngineMetadata::VerifyDocumentMigrators() const
+{
+    FO_TRACE_ZONE(Engine);
+
+    for (const auto& [owner, entity] : _entityTypes) {
+        for (size_t index {1}; index < entity.PropRegistrar->GetPropertiesCount(); index++) {
+            auto prop {entity.PropRegistrar->GetPropertyByIndexUnsafe(index)};
+
+            if (!prop->GetMigratorName().empty() && !prop->IsDisabled()) {
+                FO_VERIFY_AND_THROW(prop->GetMigrator(), "Property migrator function is missing in every script backend", owner, prop->GetName(), prop->GetMigratorName());
+            }
+        }
+    }
+
+    for (const auto& [owner, functions] : _protoMigrators) {
+        for (const auto& [source, migrator] : functions) {
+            FO_VERIFY_AND_THROW(migrator.Callback, "Proto migrator function is missing in every script backend", owner, source, migrator.Name);
+        }
+    }
+}
+
 auto EngineMetadata::RegisterBaseType(string_view type_str) -> ptr<BaseTypeDesc>
 {
     FO_VERIFY_AND_THROW(!_registrationFinalized, "Registration is already finalized");

@@ -14,8 +14,12 @@ LEGACY_PATH = "Docs/BakingPipeline.md"
 BAKERS = (
     ("Metadata", "MetadataBaker", 1),
     ("Config", "ConfigBaker", 2),
+    ("Managed", "ManagedScriptBaker", 3),
+    ("NativeScript", "NativeScriptBaker", 3),
     ("RawCopy", "RawCopyBaker", 4),
+    ("Audio", "AudioBaker", 4),
     ("Image", "ImageBaker", 4),
+    ("SpriteGeometry", "SpriteGeometryBaker", 4),
     ("Effect", "EffectBaker", 4),
     ("Text", "TextBaker", 4),
     ("ModelMesh", "ModelMeshBaker", 4),

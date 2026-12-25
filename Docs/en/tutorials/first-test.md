@@ -106,5 +106,5 @@ state.
   fixed delays as success criteria.
 
 For reusable fixture, marker, timeout, cleanup, and process-report semantics,
-continue with [Gameplay and Integration Testing](../../GameplayTesting.md). For
-native Catch2 ownership and coverage, use [Testing](../../Testing.md).
+continue with [Gameplay and Integration Testing](../how-to/testing/gameplay-and-integration.md). For
+native Catch2 ownership and coverage, use [Testing](../contributing/testing/index.md).

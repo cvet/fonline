@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"56f8206860c32c74ee78911ef5949d96a65310fa2ec581e2be84f92849bb0f60"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"c24db1d55cadd148c542d06ddfdedc4c51a5870363e94c1987f1a2c4852f5bfa"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -77,6 +77,7 @@ Backend сканирует клиентские resource packs и native runtime
 - `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientRuntimeApi.h`
 - `Source/Client/ClientRuntimeApi.cpp`
+- `Source/Client/ClientSessionMarker.h`
 - `Source/Client/Updater.h`
 - `Source/Client/Updater.cpp`
 - `Source/Frontend/ApplicationInit.cpp`
@@ -88,7 +89,10 @@ Backend сканирует клиентские resource packs и native runtime
 - `Source/Server/ServerConnection.h`
 - `Source/Server/ServerConnection.cpp`
 - `Source/Common/Common.h`
+- `Source/Common/FileSystem.cpp`
 - `Source/Common/Settings.inc`
+- `Source/Common/UpdateDescriptor.cpp`
+- `Source/Essentials/BaseLogging.cpp`
 - `Source/Essentials/DiskFileSystem.h`
 - `Source/Essentials/DiskFileSystem.cpp`
 - `Source/Essentials/Platform.h`
@@ -100,9 +104,11 @@ Backend сканирует клиентские resource packs и native runtime
 - `BuildTools/tests/test_package_resource_pack.py`
 - `BuildTools/tests/test_package_zip_helpers.py`
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
+- `Source/Tests/Test_ClientUpdater.cpp`
 - `Source/Tests/Test_DiskFileSystem.cpp`
 - `Source/Tests/Test_Platform.cpp`
 - `Source/Tests/Test_Settings.cpp`
+- `Source/Tests/Test_UpdaterBackend.cpp`
 - `ThirdParty/rpmalloc/rpmalloc/rpmalloc.c`
 
 ## Владение ресурсами Managed runtime
@@ -132,11 +138,11 @@ Mono/shim следуют native compatibility/restart rules, а class-library ch
 ```text
 <client-host> (host)
     │
-    │  1. Resolve runtime path (`GetClientRuntimeLivePath()` from current exe name; an installed
-    │     client may select a persisted per-user runtime bootstrap; --ClientLibPath overrides both)
+    │  1. Resolve runtime path (`GetClientRuntimeLivePath()` from current exe name; a client with a
+    │     writable root may select a persisted runtime bootstrap; --ClientLibPath overrides both)
     │  2. ApplyStagedBinaryUpdate(<runtime>) — promote pending `<runtime>-staging` over `<runtime>`
     │     (also recovers a crashed-mid-update install on first boot)
-    │  3. Platform::LoadModule(<runtime>) → FO_QueryClientRuntimeExports(...)
+    │  3. platform::load_pinned_module(<runtime>) → FO_QueryClientRuntimeExports(...)
     │  4. Validate ClientRuntimeExports.Metadata (ABI; compatibility only when explicitly requested)
     │
     ▼
@@ -149,16 +155,16 @@ Mono/shim следуют native compatibility/restart rules, а class-library ch
     │
     └─► returns ClientRuntimeResult (Shutdown / ReloadRequested / FatalError)
 
-No sibling DLL / LoadModule fails, or ForceEmbeddedRuntime is set:    ─── embedded fallback
+No sibling DLL / it fails to load, or ForceEmbeddedRuntime is set:    ─── embedded fallback
     RunEmbeddedClient runs the same frame (ClientFrame) in the host module. After it
     signals ReloadRequested, the host tears down its own Application instance and goes
     to the restart step below.
 
 Restart step (taken on either Case after ReloadRequested) — PromoteStagedReloadForRestart:
-    The runtime already asked the user to restart (ShowUpdaterRestartRequired). The host runs
+    The runtime already asked the user to restart on the update screen. The host runs
     ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
-    when a staged file exists (atomic .bak rollback). For an installed client it then persists that
-    absolute runtime path in the per-user bootstrap selector and EXITS. The update is applied on the
+    when a staged file exists (rollback through `<runtime>.fobackup`). With a writable root it then persists
+    that absolute runtime path in the bootstrap selector and EXITS. The update is applied on the
     next launch, which resolves the selector before settings and loads the promoted runtime as its
     single InitApp. The update is not applied in-process. See "Self-update applies on the next launch"
     below for why.
@@ -173,13 +179,16 @@ Restart step (taken on either Case after ReloadRequested) — PromoteStagedReloa
 - bundled runtime не загрузился; при явном `--ClientLibCompatibilityVersion` fallback разрешён только при совпадении с встроенным `FO_COMPATIBILITY_VERSION` host;
 - `Client.ForceEmbeddedRuntime` передан без явного `--ClientLibPath`, поэтому host сразу выбирает embedded path.
 
+Если DLL уже выполнялась, fallback невозможен. Недопустимый результат от неё считается `FatalError`, и host
+завершается: запущенные ею копии engine остаются в процессе, и второй набор рядом с ними небезопасен.
+
 `RunEmbeddedOrLoadedClient` использует условие
 `requested_runtime.ExplicitPath || (!ForceEmbedded && CanSelfUpdateNativeModules(...))`
 как для обычной, так и для headless-цели. Неявный bundled path рядом с executable
 вычисляется под тем же capability guard: у Android и iOS нет пригодного
 executable path для загружаемого sibling module. Поскольку runtime выбирается раньше
 обычного чтения конфигурации, `Client.ForceEmbeddedRuntime` должен прийти как
-`--ForceEmbeddedRuntime`; значение только из `.fomain` или SubConfig не влияет на
+`--Client.ForceEmbeddedRuntime`; значение только из `.fomain` или SubConfig не влияет на
 этот pre-init выбор.
 
 Загруженную по live path DLL нельзя безопасно заменить и снова загрузить в том
@@ -193,21 +202,31 @@ runtime получает ровно один `InitApp` уже в следующ�
 только для тестов и явных probes. При несовпадении embedded fallback запрещён,
 чтобы host не скрывал ошибку переходом на старый встроенный код.
 
-Диагностика handoff пишется в обычный `<host>.log`. Host создаёт global data,
-открывает лог с truncation, а затем держит дескриптор открытым во время вызова
+Диагностика handoff пишется в обычный `<host>.log` через `logging::write`. Host создаёт
+global data вызовом `global_data::create()`, открывает лог с truncation через
+`logging::to_file(log_path, false)`, а затем держит дескриптор открытым во время вызова
 runtime DLL. Host и DLL содержат независимые экземпляры engine global data и
 собственные `std::ofstream`, но разделяют файл без exclusive lock. Каждый write
-сначала выполняет seek-to-end, поэтому записи не перетирают друг друга. Runtime
+сначала выполняет seek-to-end (`write_sync`), поэтому записи не перетирают друг друга. Runtime
 передаёт `AppInitFlags::AppendLogFile` в `InitApp`. Самые ранние строки
 `FO_QueryClientRuntimeExports` и `RunClientRuntime` до создания global data DLL
 могут попасть только в stdout, но host уже записывает полный load/accept/enter
 handoff, а после `InitApp` runtime продолжает тот же файл.
 
-После `ReloadRequested` embedded-модуль выполняет `App.reset()` до возврата host,
-чтобы не держать два SDL window одновременно. Runtime из DLL также освобождает
-`App` перед `Platform::UnloadModule`. Оба пути вызывают
-`ApplicationShutdownHook()`; проект использует hook для остановки process-global
-интеграций, например crash handler, до выгрузки модуля.
+После `ReloadRequested` embedded-модуль уничтожает `Application` через `ResetApp()`, а затем host
+продвигает staged runtime и завершается. Игрового окна к этому моменту уже нет; следующий процесс
+загружает продвинутую DLL и создаёт своё.
+
+Runtime из DLL также освобождает `App` перед возвратом в host, поэтому SDL windows, renderers и другие
+frontend-ресурсы закрывает создавший их модуль. Оба пути вызывают `ApplicationShutdownHook()`; проект
+использует hook для остановки process-global интеграций, например crash handler. Затем DLL разрушает свои
+global data, и ни один её поток не работает, когда host завершается. Host никогда не выгружает DLL, даже
+отвергнутую: `platform::load_pinned_module` оставляет её в памяти, потому что её статическая инициализация
+уже зарегистрировала в ней callbacks всего процесса.
+
+Runtime из DLL записывает стадию завершения в session marker внутри writable root. Следующий запуск читает
+его и сообщает о прежнем клиенте, который не закончил выход или ещё работает. Marker и имена журналов описаны
+в [Лог-файлах среды выполнения и инструментов](../../reference/runtime/log-files.md).
 
 ### Self-update применяется при следующем запуске пользователя
 
@@ -226,17 +245,30 @@ Runtime возвращает `ReloadRequested`, а
 после чего host продвигает файл и выходит. Проверка runtime необходима, так как
 `FO_HEADLESS_APP` относится к app-target и не задаётся при компиляции `ClientLib`.
 
-Политика restart защищает не только SDL. Два engine-модуля в одном процессе имеют
-отдельные allocator, global data, logging и singleton state. Повторная
-инициализация runtime по тому же пути оставляла бы ссылки и thread-local state от
-выгруженного модуля. ABI 3 и updater generation 2 отвергают старые host, которые
-могли попытаться сделать in-process reload; для них нужен новый полный пакет.
+Перезагрузка внутри процесса небезопасна по двум независимым причинам:
 
-Для установленного клиента после promotion host проверяет, что путь абсолютный,
-basename совпадает с runtime, отсутствуют newline/NUL, а live или staging файл
-существует. Затем selector записывается через временный файл и rename. При
-следующем старте selector читается до settings. Некорректный selector не блокирует
-запуск, а возвращает клиента к runtime из install directory.
+1. **Устаревший модуль.** Загруженный runtime остаётся в памяти до конца процесса. Повторная загрузка того же
+   пути `<live>` после замены файла вернёт прежний модуль, и runtime фактически не обновится.
+2. **Второй `InitApp`.** `InitApp`
+   ([Frontend/ApplicationInit.cpp](../../../../Source/Frontend/ApplicationInit.cpp)) защищён статическим
+   `std::once_flag` модуля и `FO_STRONG_ASSERT(first_call)`. Даже для другого модуля второй `InitApp` в том же
+   процессе падает при повторной инициализации SDL: не создаётся окно, а аудиопоток прежнего `App` обращается к
+   разрушенному состоянию.
+
+Новый процесс загружает продвинутый runtime как первый и единственный `InitApp`, а его compatibility уже
+совпадает с server, поэтому он синхронизирует ресурсы и входит в игру без нового staging.
+
+Host никогда не доставляется через updater, поэтому дефект в нём не исправит ни server, ни обновление DLL:
+такому клиенту нужна ручная переустановка полного пакета. Границу безопасности образуют две проверки версии.
+Server отвергает клиента другого поколения updater до передачи native-модулей, а host не загружает runtime с
+другим host/runtime ABI.
+
+Для клиента с writable root после promotion host проверяет, что путь абсолютный,
+basename совпадает с runtime и отсутствуют newline/NUL, и записывает путь в selector
+`<writable root>/<runtime><ext>.path`. При следующем старте host с тем же writable root
+читает selector до settings и принимает его, если существует live или staging файл.
+Некорректный selector не блокирует запуск, а возвращает клиента к runtime из install
+directory. Portable-клиент selector не использует.
 
 ## Интерфейс командной строки host
 
@@ -248,9 +280,9 @@ basename совпадает с runtime, отсутствуют newline/NUL, а l
 
 Имя bundled runtime вычисляется из basename текущего executable функцией
 `GetCurrentClientRuntimeLibraryName()`, с fallback на `FO_DEV_NAME`, если
-`Platform::GetExePath()` недоступен. Live path равен
-`GetClientRuntimeLivePath() = <exe_dir>/<library_name>`, а platform extension
-добавляет `Platform::LoadModule`. Поэтому переименованные или параллельные host
+`platform::get_exe_path()` недоступен. Live path равен
+`GetClientRuntimeLivePath() = <exe_dir>/<library_name><ext>`, а platform extension
+даёт `GetClientRuntimeLibraryExtension()`. Поэтому переименованные или параллельные host
 получают свои sibling runtime (`MyAlt.exe` и `MyAlt.dll`) без config patch.
 Сгенерированная runtime-цель также копирует canonical output под host-derived
 alias, чтобы unpackaged build использовал тот же путь.
@@ -276,7 +308,7 @@ Runtime пишет новый модуль как `<live>-staging`, где `<liv
 updater пытается немедленно заменить live-файл; если он locked, staging остаётся
 до прохода host. `RequestedRuntimePath` всегда обозначает итоговый live path, а
 не staging. Rename выполняется через `MakeClientRuntimeStagingPath`, после чего
-host выходит и только новый процесс вызывает `LoadModule`.
+host выходит, и модуль загружает только новый процесс.
 
 **Изоляция модуля Linux.** Runtime `.so` должен загружаться через `dlopen`, даже
 когда host экспортирует собственные символы движка через `-rdynamic`. Поэтому
@@ -400,20 +432,20 @@ Updater connection участвует и в общем протоколе connec
 Серверная валидация в
 [UpdaterBackend.cpp](../../../../Source/Server/UpdaterBackend.cpp):
 
-- `file_index` вне range приводит к `LogType::Warning` и `HardDisconnect`;
-- `start_offset > file_size` приводит к warning и hard disconnect;
-- `requested_size` за пределами файла или несовпадающий `expected_hash` приводит к hard disconnect;
-- `update_file_max_portion_size <= 0` считается ошибкой конфигурации и разрывает соединение;
-- ошибка чтения disk-mode payload также завершает соединение. Disk mode держит открытый позиционный reader именно того artifact, который был объявлен, а memory mode — его bytes; развёртывание заменяет опубликованные файлы, но не переписывает их на месте;
-- `UpdateFileData`, который превысил бы фиксированный pre-login output ceiling, приводит к warning и `HardDisconnect` с `UpdaterError`.
+- `file_index` вне range приводит к warning и `HardDisconnect`;
+- `update_file_max_portion_size <= 0` считается ошибкой конфигурации и приводит к warning и `HardDisconnect`;
+- `start_offset` или `requested_size` за пределами файла либо `expected_hash`, отличный от объявленного, приводит к warning и `HardDisconnect`;
+- ошибка чтения disk-mode payload приводит к записи в log и `HardDisconnect`. Disk mode держит открытый позиционный reader именно того artifact, который был объявлен, а memory mode — его bytes; развёртывание заменяет опубликованные файлы, но не переписывает их на месте;
+- `UpdateFileData`, который превысил бы фиксированный pre-login output ceiling, приводит к warning и `HardDisconnect`.
+
+Причина каждого такого разрыва — `UpdaterError`.
 
 Для native files updater сохраняет загрузку во временном файле, проверяет потоковый FNV-1a hash и только затем заменяет live-файл. Для `.fores` он сравнивает логический `ContentHash` выбранной пары base/patch с descriptor, получает актуальный каталог, повторно использует локальные ресурсы по hash и размеру и скачивает лишь отсутствующие закодированные bytes. Append публикует полный каталог и footer после проверки payload; прерванный хвост может возобновить уже проверенные payload. Если итоговый patch достигнет размера полного pack или превысит его, либо base отсутствует или негодна, скачивается и проверяется полная замена. См. [формат пакетов ресурсов](../../../ResourcePackFormat.md).
 
 До подключения updater по частям проверяет каждую локальную пару, не доказанную для текущей file identity: физический `PackHash` базы и hashes payload в зафиксированном patch. `ResourcePairVerifier` ограничивает объём работы за шаг, чтобы экран продолжал обновляться. Cache хранит path, size, mtime и identity пары; изменившийся файл проверяется снова. Повреждённая база заменяется полной загрузкой, повреждённый patch payload скачивается повторно. Отдельный cache `(size, mtime, hash)` остаётся для native files. После успешной синхронизации пересоздаётся удаляемый `Resources.foindex`; его ошибка не делает авторитетные пары непригодными. Web пропускает постоянный cache и этот этап проверки.
 
-Backward-compatible fallback отсутствует. Старый протокол с server-side session
-state, file index и portion counter удалён при введении `FO_UPDATER_VERSION`.
-Client и server обязаны использовать одно поколение.
+Backward-compatible fallback отсутствует: client и server обязаны совпадать по
+`FO_UPDATER_VERSION`.
 
 Updater держит lock writable resource directory на протяжении всего запуска. Второй клиент с тем же каталогом ждёт и повторяет попытку, не соревнуясь за запись. Под lock восстанавливаются прерванные замены `.fobackup`; полная база продвигается только после проверки physical hash и каталога, а patch удаляется только после успешного продвижения. Append записывает и flush-ит payload и полный каталог до commit footer, поэтому ошибка оставляет прежний commit читаемым. Перед `ResourcesReady` повторно сверяются все объявленные ресурсы, затем — metadata. Packs фиксируются независимо; частичный набор не допускается в игру, но общего atomic switch и rollback всех packs нет. Ошибка обработчика обновления означает `Failed`, даже если вызванный ею disconnect случился при наличии ожидаемых файлов; действительно молчащий сервер ограничен `ClientNetwork.PingTimeout`. Сбой транспорта после ответа сервера на рукопожатие, например ошибка отправки UDP посреди скачивания, идёт тем же путём: `ClientConnection` сам не открывает сессию заново, потому что новое соединение — это новая серверная сессия со своим списком обновления.
 
@@ -438,19 +470,21 @@ auto GetUpdateDescriptor(string_view binary_target_name) const -> const_span<uin
 Descriptor возвращается как borrowed view `const_span<uint8_t>` на storage,
 принадлежащий backend; caller не должен сохранять его дольше lifetime storage.
 
-`LoadFromClientResources` проходит `Settings.ClientResources`, выбирает packs из
-`Settings.ClientResourceEntries`, кроме `Embedded`, и перечисляет
-`Settings.PlatformBinaries/<target>/` для target-specific binaries. По умолчанию
-это `PlatformBinaries/`, соседний с `Resources/` в package layout.
+`LoadFromClientResources` открывает `<Common.ResourcesPath>/Client/<pack>.fores` для
+каждого pack из `GetClientResourcePacks()`, кроме `Embedded`, и перечисляет
+`<Common.PlatformBinariesPath>/<target>/` для target-specific файлов. По умолчанию
+это `PlatformBinaries/`, соседний с `Resources/` в package layout. Файл с именем
+client pack там предлагается как `ClientResources` и заменяет общий pack для этого
+target; все остальные файлы предлагаются как `ClientBinaries`.
 
 Записи сохраняют size, hash и заголовок ресурса. Memory mode держит bytes, disk mode — открытый позиционный reader именно объявленного artifact, так что замена path позднее не меняет отдаваемые bytes. Descriptor кэшируется по `binary_target_name`; общие
 resource entries объединяются с target-specific, а неизвестный target получает
 только common descriptor.
 
 `VerifyClientResourcesMetadata` монтирует client packs и сравнивает их metadata
-version с версией, загруженной server. Server исполняет `Settings.ServerResources`,
-но распространяет `Settings.ClientResources`, поэтому deployment только одной
-стороны теперь завершает startup с `UpdaterException`, где названы обе версии.
+version с версией, загруженной server. Server исполняет packs из `Common.ResourcesPath`,
+но распространяет packs из его подкаталога `Client/`, поэтому deployment только одной
+стороны завершает startup с `UpdaterException`, где названы обе версии.
 
 ## Настройки
 
@@ -472,10 +506,10 @@ Portable build хранит cache, log и self-update относительно w
 `ResolveWritableRoot(args)` из `Source/Frontend/ApplicationInit.cpp` определяет этот root независимо от settings: log, cache и local-config cache сами могут находиться под ним, поэтому ни один прочитанный с disk файл не должен выбирать их расположение. Resolution выполняется до поиска config и открытия log. Приоритеты:
 
 1. **`--Common.UserWritablePath <path>` в command line**. Аргументы сканируются напрямую до settings parser. Так Android передаёт platform internal storage, а test изолирует run. Config file не может задать этот path. Значение `*` запрашивает тот же per-user directory, что и marker.
-2. **Marker `INSTALLED` рядом с executable** выбирает per-OS base через `Platform::GetUserDataBase()`: Windows `%LOCALAPPDATA%` с fallback на `%APPDATA%`, macOS/iOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` либо `~/.local/share`; затем добавляется `FO_NICE_NAME`. На Android вместо этого используется SDL internal-storage path. Compile-time project name нужен потому, что config-значение `Common.GameName` ещё неизвестно.
+2. **Marker `INSTALLED` рядом с executable** выбирает per-OS base через `platform::get_user_data_base()`: Windows `%LOCALAPPDATA%` с fallback на `%APPDATA%`, macOS/iOS `~/Library/Application Support`, Linux `$XDG_DATA_HOME` либо `~/.local/share`; затем добавляется `FO_NICE_NAME`. Compile-time project name нужен потому, что config-значение `Common.GameName` ещё неизвестно.
 3. **Иначе portable**: root остаётся пустым, а writable paths считаются от working directory — той же базы, из которой ищутся main config и относительные resource/cache directories.
 
-Resolution идемпотентен и создаёт выбранный root. После загрузки имён settings `LoadAppSettings` также создаёт cache и client-resource-overlay subdirectories. Если root нельзя определить или создать, записывается warning и процесс безопасно возвращается к working directory. Разрешённое значение доступно всем приложениям, включая server, как read-only `Common.UserWritablePath`.
+Resolution идемпотентен и создаёт выбранный root. Если root нельзя определить или создать, записывается warning и процесс безопасно возвращается к working directory. После загрузки имён settings `LoadAppSettings` также создаёт внутри root cache и client-resource-overlay subdirectories. Если этот cache directory создать нельзя, startup завершается с `SettingsException`. Разрешённое значение доступно всем приложениям, включая server, как read-only `Common.UserWritablePath`.
 
 Через `fs::make_writable_path(UserWritablePath, relative)` в writable root попадают cache, log, resource patches и self-updated native runtime. `GetClientResources()` выбирает для каждого логического pack один effective source: writable полную базу при её наличии, иначе read-only installed/APK базу, и только привязанный к ней writable `Pack.patch.fores`. Порядок настроенных packs сохраняется. Gameplay и updater проверяют одинаковую metadata version из этого вида. Splash выбирается с тем же writable-first правилом; повреждённый splash журналируется и пропускается, но не останавливает обновление, которое должно его исправить. Packaged-режим и выбор resource root
 в updater читают уже загруженный снимок `Common.Packaged`; из него же caller передаёт
@@ -505,11 +539,12 @@ Host выбирает runtime до settings, поэтому runtime возвра
 Host проверяет absolute path и basename, продвигает файл, получает путь selector
 через `MakeClientRuntimeBootstrapPath()`, записывает его через
 `WriteClientRuntimeBootstrapTarget()` и завершается. Следующий `INSTALLED` startup читает selector из
-`<Platform::GetUserDataBase()>/<FO_NICE_NAME>/ClientRuntimeHost/<runtime><ext>.path`
+`<writable root>/<runtime><ext>.path`
 до settings. Он принимает только корректный путь, для которого существует live
 или staging. Missing, oversized, relative, newline/NUL-containing,
 wrong-basename и stale selectors возвращают host к install-dir runtime.
-`--ClientLibPath` остаётся последним explicit override. Portable-клиент selector
+`--ClientLibPath` остаётся последним explicit override. Root из
+`--Common.UserWritablePath` выбирает те же layout и selector, что и marker. Portable-клиент selector
 не читает и не пишет.
 
 Bootstrap selectors публикуют полный проверенный путь через `fs::write_file` без общего фиксированного имени `.tmp`. Недопустимая цель или ошибка публикации сохраняет прежний выбор. Новые читатели получают полный новый selector, а уже открытый читатель сохраняет прежний.
@@ -526,9 +561,9 @@ command line. MSI packager добавляет marker только во врем�
 
 - client package содержит host и runtime с одинаковым basename рядом, например `<client-host>.exe` и `<client-host>.dll`;
 - соседние обычные и headless client runtime не считаются dependency companions: generic DLL/DSO scan исключает все Engine-owned input и alias `Client`/`ClientLib` и `ClientHeadless`/`ClientLibHeadless`, после чего packager копирует только явно запрошенные variants под packaged basenames; оставшийся headless build output не попадает в обычный portable, ZIP или MSI payload, а token `Headless` по-прежнему добавляет явную headless-пару;
-- server package размещает доступные runtime в `<Settings.PlatformBinaries>/<binary_target>/<output_name><runtime_ext>`, чтобы клиенты других платформ могли обновиться;
+- server package размещает доступные runtime в `<Common.PlatformBinariesPath>/<binary_target>/<output_name><runtime_ext>`, чтобы клиенты других платформ могли обновиться;
 - Managed resource payload пересобирается для каждого распространяемого client target и размещается под `PlatformBinaries/<target>/`; если несколько native binary variants разделяют updater target, один target-wide pack получает payload наименее квалифицированной подходящей entry, обычно default Release, а независимо собранные эквивалентные CoreLib не обязаны быть byte-identical;
-- Windows Client с `Wix` строит обязательный MSI из staged Raw payload, временно добавляет `INSTALLED`, регистрирует URI scheme через HKCU и падает при отсутствии toolset или ошибке generator; Windows `light` повторяется один раз с `-sval` только для точного сообщения о недоступности Windows Installer service, а прочие linker/ICE failures и failed fallback остаются фатальными;
+- Windows Client с `Wix` строит обязательный MSI из staged Raw payload, временно добавляет `INSTALLED`, по умолчанию ставит клиент в `%LOCALAPPDATA%\<FO_NICE_NAME>`, то есть в тот же каталог, который marker выбирает как writable root, регистрирует выбранный путь и URI scheme через HKCU и падает при отсутствии toolset или ошибке generator; Windows `light` повторяется один раз с `-sval` только для точного сообщения о недоступности Windows Installer service, а прочие linker/ICE failures и failed fallback остаются фатальными;
 - client binaries поставляются без символов: client package и каждый server-staged payload `PlatformBinaries/<target>/` не содержат PDB, а каждый ELF client binary проходит `llvm-strip` или `strip` либо инструмент из `FO_STRIP`; без strip tool упаковка падает. Переименованные runtime DLL и host exe сохраняют patched CodeView `RSDS` с именами `<runtime_dll>.pdb` и `<host_name>.pdb` без пути build-машины, поэтому разработчик, положивший рядом подходящий PDB, получает символы DbgHelp; неудачный patch RSDS считается ошибкой;
 - server package хранит client symbols: `package_client_symbols` копирует unstripped binaries и PDB каждой staged client build entry в `ClientSymbols/<entry>/`, а `package_managed_client_symbols` копирует client assembly и её portable PDB из `Assemblies/ClientSymbols-server/`, который managed baker пишет, а упаковка исключает из всех resource packs, в `ClientSymbols/Managed/`. `package_native_client_symbols` копирует unstripped клиентские библиотеки нативных скриптов и PDB, которые бейкер нативных скриптов пишет в `NativeScripts/ClientSymbols-server/`, в `ClientSymbols/NativeScripts/`, а каждый payload пака скриптов под `PlatformBinaries/<target>/` несёт только stripped библиотеку своей цели. Этот каталог никто не загружает и никакой update channel не раздаёт; храните его с server package той же сборки, потому что только эти файлы разрешают frames `<module>+0x<offset>` и таблицу build id `Modules:` от stripped client.
 
@@ -638,11 +673,11 @@ response. Подробная граница описана в
 
 ```text
 <client-host> main
-    ├── ResolveRequestedClientRuntime(argc, argv)        # Path + CompatibilityVersion + ExplicitPath
+    ├── ResolveRequestedClientRuntime(args)              # Path + CompatibilityVersion + ExplicitPath
     │
-    ├── RunClientFromLibrary(argc, argv, requested, *)   # CASE 2: bundled runtime exists
+    ├── RunClientFromLibrary(args, requested, marker)    # CASE 2: bundled runtime exists
     │     ├── ApplyStagedBinaryUpdate(requested.Path)    # promote <requested>-staging (no-op when missing)
-    │     ├── Platform::LoadModule + FO_QueryClientRuntimeExports
+    │     ├── platform::load_pinned_module + FO_QueryClientRuntimeExports
     │     ├── Validate exports + metadata
     │     ├── exports.Run(argc, argv, &result)           # DLL drives RunClientRuntime:
     │     │     ├── single Updater (UI) connects to the server. The connect result picks the mode:
@@ -653,14 +688,15 @@ response. Подробная граница описана в
     │     │     │                                          `<live>-staging`, try immediate promote, or verify `<live>`,
     │     │     │                                          finish BinariesStaged
     │     │     ├── On BinariesStaged: set ResultKind = ReloadRequested, RequestedRuntimePath
-    │     │     ├── On any other non-success result: ShowUpdaterFailure(result) and quit
-    │     │     └── unload of DLL (scope_exit) frees the loaded module
+    │     │     ├── On SettingsRestartRequired: quit without a reload request
+    │     │     ├── On any other non-success result: ShowUpdaterFailure(result, shortage) and quit
+    │     │     └── DLL tears down its App and global data; the module stays loaded
     │     └── If ResultKind == ReloadRequested: PromoteStagedReloadForRestart
     │           └── ApplyStagedBinaryUpdate(requested path), then exit
     │
-    └── If LoadModule failed (CASE 1: no DLL yet, packaged install):
-          if !CanFallbackToEmbeddedClient(requested): return false
-          RunEmbeddedClient(argc, argv)                  # the same run in the host module
+    └── If the DLL is missing or was rejected (CASE 1):
+          if the requested compatibility version is not the host's: return false
+          RunEmbeddedClient(args)                        # the same run in the host module
           (same single-Updater flow as the DLL; host module's App.reset() runs after
            ReloadRequested before the host promotes the runtime and exits)
           if ResultKind == ReloadRequested → promote staged runtime, then exit
@@ -694,8 +730,8 @@ compatibility на этих платформах updater возвращает `P
 | Server выключен, перезапускается или недоступен | message box `Can't connect to the server. It may be offline or restarting, please try again later.`, log `Client updater: connection failed`, затем terminal result `ConnectionFailed`; crash report намеренно не создаётся |
 | Соединение оборвалось посреди обновления | экран обновления показывает `Connection lost, reconnecting (attempt N of 5)`, log — `Client updater: connection lost, reconnecting in N ms`; запуск продолжается сам или заканчивается `ConnectionFailed` |
 | На томе нет места для обновления или для распаковки script runtime | message box `Not enough disk space. The game needs up to N MB free on drive C:, but only M MB is available. Free up some space and start the game again.`, log `Client updater: not enough disk space`, затем terminal result `NotEnoughDiskSpace` либо `Client runtime: can't start, DiskSpaceException`; crash report намеренно не создаётся |
-| Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; старый client требует base package, generation 2+ просит latest full client package |
-| Gameplay version outdated на self-update platform | resource pass сообщает compatibility outdated, binaries mode stages runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
+| Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; message box клиента `Client updater is incompatible with this server. Please install the latest full client package.` |
+| Gameplay version outdated на self-update platform | ответ на connect — `CompatibilityOutdated`; updater переходит в native binary mode, подготавливает runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
 | Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), затем exit без native self-update; статическая native script library из другой bake сначала пишет в log `Linked native script library comes from another bake than the server metadata` |
 | Неверный file index/offset | server warning `Wrong file index ...` или `Wrong update file offset ...`, затем disconnect |
 | Client data не совпадает с server data | server log `Connected client X runs metadata version A while the server runs B`; updater log называет local version, server version и resource directory. Найдите каталог из другой bake |
@@ -709,7 +745,7 @@ compatibility на этих платформах updater возвращает `P
 
 Локальная приёмка:
 
-1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, selector round-trip, validation, live selection, staging и fallback; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
+1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, selector round-trip, validation, live selection, staging и fallback; `Test_ClientUpdater.cpp` — раскладку splash, недоступный или молчащий server, directory lock, восстановление backup и запись selector; `Test_ClientServerIntegration.cpp` выполняет обновления с живым server; `Test_UpdaterBackend.cpp` — формат descriptor и platform-specific packs; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
 2. Соберите generated client host. На native platform зависимость должна построить runtime alias рядом с host. Отдельно соберите runtime target для isolated validation.
 3. Запустите host с bundled runtime и подтвердите DLL happy path, resource update и вход в игру.
 4. Запустите с `--ClientLibPath <path>` и валидным alternate runtime.
@@ -726,18 +762,10 @@ Project release gate должен дополнительно запускать 
 server missing payload, repeated outdated launches, selector на каждой
 поддерживаемой OS, postfix isolation, staging promotion, client symbols и restart.
 
-## См. также
-
-- [Упаковка и выпуск](../../how-to/release/packaging.md) - payload, signing, compatibility, rollout и rollback gates.
-- [Процесс сборки](../../how-to/build/) - переиспользуемые точки входа build/package.
-- [Архитектура движка](../architecture/) - владение engine, application и build layers.
-- [Нативная отладка и отладка AngelScript](../../troubleshooting/debugging.md) - выбор host/runtime binary для debugger.
-- Release-документация встраивающего проекта - его package profiles и альтернативные distribution channels.
-
 ## Обновление полной конфигурации
 
 Перед инициализацией упакованный клиент читает выбранный `.fomain-client`
-из `Metadata`. Прежний `--config` выбирает соответствующий профиль движка/bootstrap `.fomain-embedded-client` для встраивания в бинарник.
+из `Metadata`. `--config` упаковщика выбирает соответствующий профиль движка/bootstrap `.fomain-embedded-client` для встраивания в бинарник.
 Архив сохраняет метаданные своей стороны, общие файлы и один конфиг. Серверная
 поставка разделяет ресурсы запуска с `.fomain-server` и раздачи с `.fomain-client`.
 [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md#скачиваемая-конфигурация-клиента)
@@ -776,10 +804,9 @@ runtime libraries, затем проверьте game-only и native-change пу
 по-прежнему требует явного переноса preferences. При абсолютном installed
 resource path writable overlay остаётся в `<UserWritablePath>/Resources`.
 
-Профили относительно нуля требуют native compatibility `0.0.87`: пересоберите все
-native-роли и выполните общий rebake. Новый native runtime должен поступить раньше
-этих ресурсов; платформам без native self-update нужен новый bundle. Не сочетайте
-новые профили с runtime, восстанавливающим defaults или game metadata baseline.
+Первая строка профиля содержит native compatibility version его bake. Пересоберите
+все native-роли, выполните общий rebake и поставляйте новый native runtime вместе с
+этими ресурсами; платформам без native self-update нужен новый bundle.
 
 Optional bootstrap standalone-клиента проверяет комментарий native-совместимости
 профиля до разбора настроек. Поэтому native-first update может перезапуститься
@@ -787,3 +814,11 @@ Optional bootstrap standalone-клиента проверяет коммента
 Серверный bootstrap читает base packs без клиентских writable replacements.
 
 Встроенные игровые клиенты при interthread-соединении используют общую клиентскую раздачу, включая её managed runtime pack. Их handshake запрашивает общее описание обновлений; обычные сетевые игровые клиенты и все updater-соединения сохраняют платформенное описание. В обоих случаях хеши ресурсов проверяются относительно выбранного описания.
+
+## См. также
+
+- [Упаковка и выпуск](../../how-to/release/packaging.md) - payload, signing, compatibility, rollout и rollback gates.
+- [Процесс сборки](../../how-to/build/) - переиспользуемые точки входа build/package.
+- [Архитектура движка](../architecture/) - владение engine, application и build layers.
+- [Нативная отладка и отладка AngelScript](../../troubleshooting/debugging.md) - выбор host/runtime binary для debugger.
+- Release-документация встраивающего проекта - его package profiles и альтернативные distribution channels.

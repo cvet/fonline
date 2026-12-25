@@ -5,7 +5,7 @@ locale: ru
 document_id: first-test-tutorial
 permalink: /Docs/ru/tutorials/first-test.html
 ---
-<!-- docs-translation: {"document_id":"first-test-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-test.md","source_sha256":"a6a04fc38189630334396b16f1cc9e37436fbb7de3b9f8aa74e57a1c62a23f0d"} -->
+<!-- docs-translation: {"document_id":"first-test-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-test.md","source_sha256":"5d6ae209c9562673a8d98dc09df1267db0ba5cfbe0bb9ba87a5de1cd3ec96328"} -->
 # Первый автоматизированный тест
 
 Расширьте исполняемые проверки из трёх слоёв в примере
@@ -112,6 +112,6 @@ void RunContentTest()
   используйте фиксированные задержки как критерий успеха.
 
 Переиспользуемая семантика fixture, маркеров, таймаутов, очистки и отчётов о
-процессах описана в [Тестировании игрового процесса и интеграций](../../GameplayTesting.md).
+процессах описана в [Тестировании игрового процесса и интеграций](../how-to/testing/gameplay-and-integration.md).
 Владение нативными тестами Catch2 и покрытием описано в
-[Тестировании](../../Testing.md).
+[Тестировании](../contributing/testing/index.md).

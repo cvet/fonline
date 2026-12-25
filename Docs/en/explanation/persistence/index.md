@@ -12,7 +12,7 @@ This document explains the server-side database abstraction, collection/key mode
 
 Use it when changing `Source/Server/DataBase.*`, database settings, entity save/load code, or persistence tests.
 
-`DataBase-Json.cpp` publishes complete inserted and updated JSON records through `fs::write_file`; unique sibling staging replaces the former fixed `<record>.tmp` sequence. Record keys, JSON content and commit-queue semantics remain unchanged. SQLite snapshot restore uses the same atomic helper for its unpublished scratch database before opening it for restore.
+`DataBase-Json.cpp` publishes complete inserted and updated JSON records through `fs::write_file`, which stages each record in a unique sibling file. SQLite snapshot restore uses the same atomic helper for its unpublished scratch database before opening it for restore.
 
 ## Ownership model
 
@@ -28,10 +28,10 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 
 `Source/Server/DataBase.h` defines the public facade `DataBase`. It wraps a `DataBaseImpl` backend and exposes collection/document operations:
 
-- state/metrics: `InValidState()`, `GetDbRequestsPerMinute()`;
+- state/metrics: `InValidState()`, `GetDbRequestsPerMinute()`, `GetDbRequestsTotal()`;
 - enumeration: `GetAllIds()`, `GetAllIntIds()`, `GetAllStringIds()`;
 - reads: `Get()`, `GetMany()`, `Valid()`;
-- writes: `Insert()`, `TryInsert()`, `Update()`, `CompareExchange()`, `Delete()`;
+- writes: `Insert()`, `TryInsert()`, `Update()`, `UpdateFields()` (several fields of one record as one change), `CompareExchange()`, `Delete()`;
 - commit control: `StartCommitChanges()`, `WaitCommitChanges()`, `ClearChanges()`;
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
@@ -124,11 +124,11 @@ The public `DataBase` facade forwards write calls into this machinery. Backend w
 
 A backend without a byte representation throws `DataBaseException` in both directions, so an unsupported backend fails loudly instead of returning an empty snapshot. These operations do not select slot names, publish packages, write manifests, capture Engine/runtime state, or authorize a save; those policies belong to the embedding session controller. The caller must first stop gameplay/runtime producers and materialize any exact state that needs to enter the commit queue.
 
-`DbSQLite::CreateSnapshotData()` serializes the database with `sqlite3_serialize()` while holding the source storage lock, so the bytes are the exact page image the database would have on disk with WAL content folded in. `RestoreSnapshotData()` loads those bytes into a private in-memory database with `sqlite3_deserialize()` and copies it into the live storage with the online-backup API: deserializing straight into the live handle would detach it from its file. The buffer handed to `sqlite3_deserialize()` is allocated with `sqlite3_malloc64()` and freed on close.
+`DbSQLite::CreateSnapshotData()` serializes the database with `sqlite3_serialize()` while holding the source storage lock, so the bytes are the exact page image the database would have on disk with WAL content folded in. `RestoreSnapshotData()` writes those bytes to a scratch file `Storage.snapshot-restore` in the storage directory, opens it read-only and copies it into the live storage with the online-backup API. The scratch file is removed afterwards. A deserialized in-memory source would not work, because copying into a WAL destination needs the file of the source.
 
 `ServerEngine::CreateSnapshot()` composes these bytes with format-4 runtime state under whole-world quiescence. Named time events, their issued-id boundary and restorable movements (including leases) are serialized; delegate callbacks, unfinished script work and unsupported owners block capture. Native projects can add eligibility diagnostics for their own state. See [server pause and snapshots](../runtime/server.md#initialization-and-server-jobs) for ownership, restore ordering and strict format validation. This remains separate from atomic slot publication and does not serialize transport or arbitrary project memory.
 
-`DataBaseSnapshotDrainsAndBlocksNewProducers` pins the shared commit/producer barrier. `SQLiteDataBaseCreatesReopenableSnapshotWithoutOverwriting` pins pending-write inclusion, later-source-mutation exclusion, live-source independent reopen, no-overwrite behavior, and a failed destination that leaves no database file.
+`DataBaseSnapshotDrainsAndBlocksNewProducers` pins the shared commit/producer barrier. `SQLiteDataBaseSnapshotRoundTripsThroughBytes` pins pending-write inclusion, later-source-mutation exclusion, a restore that survives a reconnect, loading the same bytes into another storage, and rejection of empty or damaged bytes.
 
 ## Recovery logs and panic policy
 
@@ -237,6 +237,6 @@ The hidden `MongoDataBaseRecoversAfterIsolatedServerRestart` test requires `FO_T
 4. Validate commit queue drain with `StartCommitChanges()` / `WaitCommitChanges()`.
 5. Validate operation-log restore after a simulated failed commit when durability/recovery behavior changes.
 6. Validate that an enabled `DataBase.OpLogPath` is non-empty and that replacing `.oplog` with `-committed.oplog` produces a distinct committed-log path.
-7. For snapshot changes, prove pending changes are included, later source mutations are excluded, the destination reopens while the source remains live, completed destinations are not overwritten, and failed destinations leave no database artifact.
+7. For snapshot changes, prove pending changes are included, later source mutations are excluded, a restore survives a reconnect, the same bytes load into another storage, and empty or damaged bytes are rejected.
 8. Validate entity save/load paths when persistent property semantics change.
 9. Never put production credentials or live connection strings into repository docs or tests.

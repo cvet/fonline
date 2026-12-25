@@ -114,7 +114,7 @@ for proto in missing:
 sys.exit(1 if issues or missing else 0)
 ```
 
-`ResolvedPrototype.property_sources` and `text_sources` name the prototype whose own section supplied each value, which is what a "redundant override" or "field defined on the wrong layer" audit needs. `PrototypeSource.key_lines` gives the authored line span of every key.
+`ResolvedPrototype.property_sources` names the prototype whose own section supplied each property, which is what a "redundant override" or "field defined on the wrong layer" audit needs. For prototype texts, `prototype_text_entries` returns entries that carry the `path` and `line` of their source. `PrototypeSource.key_lines` gives the authored line span of every key.
 
 ## Rules the library reproduces
 

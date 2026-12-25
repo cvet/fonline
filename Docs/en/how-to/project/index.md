@@ -25,7 +25,7 @@ This section follows a game repository from the first workstation to routine mai
 | --- | --- |
 | A new machine, or a build fails before the first target | [Prepare a Workstation for an FOnline Project](workstation-setup.md), then [Troubleshoot Project Setup](../../troubleshooting/setup.md) |
 | No repository yet | [Create an FOnline Game Repository](create-repository.md), after the [first project tutorial](../../tutorials/first-project.md) has succeeded once |
-| Choosing between AngelScript and Managed C# | [Choose a Script Backend](../../explanation/scripting-runtime/choosing-a-backend.md) |
+| Choosing between AngelScript, Managed C# and Native C++ | [Choose a Script Backend](../../explanation/scripting-runtime/choosing-a-backend.md) |
 | Setting up the editor | [Set Up a VS Code Workspace for an FOnline Project](vscode-workspace.md) |
 | Deciding where a piece of game data lives | [Choose How to Represent Game Data](../../explanation/entity-and-property-model/choosing-a-representation.md) |
 | Formatting, analyzers, warnings and baselines | [Keep a Game Project Healthy](quality-gates.md) |

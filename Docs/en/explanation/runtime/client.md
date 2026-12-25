@@ -23,6 +23,7 @@ Read this page together with:
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) for 2D per-frame offsets and movement-driven walk/run cycle alignment.
 - [Video.md](../../../Video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
 - [Networking](../authority-and-networking/) for command buffers, transports, and property sync.
+- [Embed the Agent Host](../../how-to/project/agent-host.md) for the optional development endpoint that a client can carry (`ClientEngine::GetAgentHost()`).
 - [Frontend and Rendering](../rendering/) for platform windows, input, audio, and renderer backends.
 - [Web Build, Packaging, and Browser Debugging](../../how-to/platforms/web-debugging.md), [Android Build, Packaging, and Device Debugging](../../how-to/platforms/android-debugging.md), and [Native, AngelScript, and Managed C# Debugging](../../troubleshooting/debugging.md) for platform-specific validation flows.
 
@@ -143,7 +144,7 @@ On an ordinary failed connection attempt, `Net_OnConnect()` clears the pending
 request before firing `OnConnectingFailed`. The main loop does not retry every
 frame; a script or user action must request another `Game.Connect()` explicitly.
 
-For protocol format details, use [Networking](../authority-and-networking/). For client/server handshake validation, see `Source/Tests/Test_ClientServerIntegration.cpp`, especially `ClientAndServerHandshakeOverInterthreadTransport`.
+For protocol format details, use [Networking](../authority-and-networking/). For client/server handshake validation, see `Source/Tests/Test_AngelScriptClientServerIntegration.cpp`, especially `AngelScriptClientAndServerHandshakeOverInterthreadTransport`.
 
 Client-side script continuations scheduled through `ScheduleDelayedCallback()` are processed once per main-loop pass from a snapshot of callbacks already due at the start of that pass. A callback that schedules another zero-delay callback, including `Yield(0)`, resumes on the next pass instead of re-entering immediately. This prevents script wait loops from starving the next network/input tick.
 
@@ -183,20 +184,16 @@ the occupied slot with a peer when the destination is exclusive.
 Ordinary moves, prediction echoes and multi-item destinations preserve their
 existing semantics (`Test_ClientEntityLifetime.cpp`).
 
-Script GUI `ItemView` widgets cache the item handles bound to their cells. `Resort()` drops destroyed handles returned by a stale supplier, keeps a cell only when the source returns the same live handle instance, and rebinds a replacement clone with the same entity id so item draw callbacks observe its current count and other projected properties.
-
 `Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
 
 For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
 
 ## 3D model runtime architecture
 
-The former `3dAnimation` and `3dStuff` umbrella modules have been removed. The
-client 3D path now uses same-named `Model*.h` / `Model*.cpp` module pairs with
-one ownership boundary per module. There is no client-side `ModelMesh` utility
-module: mesh representation types live with `ModelHierarchy`. There is also no
-separate `ModelPoseRuntime` module: renderer-independent pose/link operations
-are part of `ModelAnimation`.
+The client 3D path uses same-named `Model*.h` / `Model*.cpp` module pairs with
+one ownership boundary per module. Mesh representation types live with
+`ModelHierarchy`; renderer-independent pose/link operations are part of
+`ModelAnimation`.
 
 | Module | Responsibility |
 | --- | --- |
@@ -206,7 +203,9 @@ are part of `ModelAnimation`.
 | `ModelInstance` | All mutable per-instance state: controller timelines, runtime pose, world-matrix snapshots, mesh state and batching, cuts, attachments, particles, procedural transforms, projection, and draw submission. |
 | `ModelAnimation` | Engine animation-controller timeline, transition, callback, reverse/freeze/play-once, and binding semantics together with the engine-owned clip/rig/pose contract, Ozz-backed sampling and blending behind PImpl, canonical-joint mapping, linked-pose resolution, and validated rest-pose matrix construction for direct raw models. |
 | `ModelBakedData` | Small defensive reader helpers shared by client model loaders, especially count-versus-unread-data preflight before allocation. |
-| `ModelSprites` | Adapter from `ModelManager` / `ModelInstance` to atlas-backed and direct-scene sprite rendering. |
+| `ModelCut` | Geometry operations of cuts: removing the inside of a cut volume and severing a skinned subtree. |
+| `ModelSpriteLayout` | Calculations for model sprites: quality level, update budget, frame size and placement, and shadow blur margins. |
+| `ModelSprites` | Adapter from `ModelManager` / `ModelInstance` to atlas-backed sprite rendering. |
 
 The ownership direction is deliberate:
 
@@ -219,7 +218,7 @@ The ownership direction is deliberate:
   canonical indexing and cross-model pose links belong to
   `ModelAnimation`, not `ModelHierarchy`.
 
-This split removes the old include-everything dependency. A caller includes the
+A caller includes the
 manager, information, hierarchy, instance, animation, or baked-data contract it
 actually consumes. Small passive types stay with their owning module instead of
 forming empty translation units.
@@ -250,15 +249,14 @@ An animation name prefixed with `~` plays the source clip in reverse: playback t
 `duration - fmod(t, duration)`, so an exact loop boundary restarts at the clip end. If interpolation is disabled, the
 same nearest-key rule is applied at that reversed source time.
 
-Every baked `.fo3d` has the required versioned `LFMODINF` schema-1 header and a
-required `LFOZZRIG` payload generated for pinned `ozz-animation` 0.16.0.
+Every baked `.fo3d` has the required versioned `LFMODINF` schema-6 header and a
+required `LFOZZRIG` schema-2 payload generated for pinned `ozz-animation` 0.16.0.
 `ModelInformation` strictly loads and owns one immutable
 `ModelAnimationRuntimeRig`. Its PImpl contains the canonical Ozz skeleton,
 unique clips, base/clip remaps, presence masks, nearest timelines, and resolved
-state/action binding table. The loader rejects old unversioned files and any
+state/action binding table. The loader rejects unversioned files and any
 partial or inconsistent rig; it never falls back to another payload after an
-Ozz load error. The final mesh-only wire transition uses compatibility marker
-`0.0.30` and requires a full resource rebake.
+Ozz load error.
 
 Ozz is the production animated-pose path. The body and movement controllers
 advance timeline/event state only. Each registered animation stores direct Ozz
@@ -314,12 +312,11 @@ stable logical model-and-layers rectangle used by names, coarse picking, and
 similar presentation. GUI preview code fits and centres the view rectangle;
 world-space overlays use the stable view rectangle as their logical anchor,
 without duplicating 3D projection rules or depending on the current atlas crop.
-The former custom pose evaluator and shared mutable matrix-output table have
-been removed. Baked model meshes now begin with the mandatory `LFMODMSH`
+Baked model meshes begin with the mandatory `LFMODMSH`
 schema-1 header and contain only the recursive hierarchy/bind/drawable mesh
 payload, with an optional tail of reduced index streams under flag `1`. The
 client consumes it exactly and rejects headerless, mismatched, truncated, or
-trailing data; no serialized TRS tail and no legacy mesh fallback remain.
+trailing data.
 Runtime clip identity, duration, joint presence, and sampling come exclusively
 from the baked Ozz rig.
 
@@ -334,7 +331,7 @@ The stock client does not decode source PNG/TGA or legacy image bytes. `Resource
 
 The complete source-format, FOFRM, baked-record, default-extension, atlas, and cache contract is [Image And Sprite Formats](../../how-to/content/image-format.md). Project code should feed supported sources through the pinned baker rather than parse the private baked stream.
 
-Particle resources follow a separate backend-neutral factory path. `ParticleManager` selects the enabled SPARK or Effekseer backend from a baked `.spk` or `.efk` extension, caches immutable backend data and failed loads by exact path, and creates independent simulation state per instance. `ParticleSpriteFactory` derives sprite framing from mandatory baked bounds and then selects atlas-backed or direct map-scene rendering; model-bone attachments use the 3D composition path. The complete authoring, baking, renderer, cache, tooling, script, and validation contract is [Particle Format And Runtime](../../how-to/content/particle-format.md).
+Particle resources follow a separate backend-neutral factory path. `ParticleManager` selects the enabled SPARK or Effekseer backend from a baked `.spk` or `.efk` extension and creates independent simulation state per instance. The SPARK backend caches parsed graphs by exact path; failed loads are not cached. `ParticleSpriteFactory` derives sprite framing from mandatory baked bounds and then selects atlas-backed or direct map-scene rendering; model-bone attachments use the 3D composition path. The complete authoring, baking, renderer, cache, tooling, script, and validation contract is [Particle Format And Runtime](../../how-to/content/particle-format.md).
 
 ## 2D sprite root motion
 
@@ -366,8 +363,8 @@ faded by an egg. Passing `true` removes that preference while retaining sprite
 alpha checks and ordinary entity draw-order selection; a tool can target the
 faded structure itself. It changes picking policy, not either render mask.
 Native `MapView::GetItemAtScreen` and `GetEntityAtScreen` expose the same
-default-false option. The script default applies to both AngelScript and Managed
-C#; an embedding project owns when its input mode opts in.
+default-false option. The script default applies to every script backend;
+an embedding project owns when its input mode opts in.
 
 `map.GetVisibleItemOnHex(itemId, hex)` resolves an exact item ID only when a
 valid, nonhidden sprite represents it at the requested occupied hex. This
@@ -436,8 +433,8 @@ light render target and are lit by it alone, so `ItemHexView::SetupSprite()`
 gives them no vertex light.
 
 No map-sized allocation or whole-map pass remains on construction, scrolling or
-lighting. Roof groups are numbered from the tracked set of roof fields, in the
-former x-major, y-minor order, so group numbers are unchanged. A map without a
+lighting. Roof groups are numbered from the tracked set of roof fields in
+x-major, y-minor order. A map without a
 scroll axial area clears only the fields it blocked before; a map with one still
 visits every cell to mark its lines. Mapper resize destroys the views outside the
 new size from the view lists. Populated blocks consume their full capacity, so a
@@ -558,7 +555,7 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
 
 For 3D critter views, idle refresh plays the identifiers, start position and flags that `OnCritterAnimationPlaybackInit` selects. A selection with `CritterAnimationFlags::Freeze` holds the pose at its `normalizedPosition` instead of playing, so embedding projects express resting poses of their own critter states, such as the last frame of a death animation, through that selection.
 
-These managers are renderer-facing but not renderer-specific. They talk through `IAppRender` / `Renderer` abstractions, so the same client logic can run against OpenGL, Direct3D, or the null renderer depending on platform/build configuration.
+These managers are renderer-facing but not renderer-specific. They talk through `IAppRender` / `Renderer` abstractions, so the same client logic can run against OpenGL, Direct3D, Vulkan, SDL GPU, or the null renderer depending on platform/build configuration.
 
 `ParticleManager` and `ParticleSystem` are backend-neutral dispatch facades used
 by sprites and model attachments. `ParticleRuntime.cpp` is the composition point:
@@ -705,6 +702,7 @@ Use the smallest relevant test scope when changing client runtime behavior:
 - `Source/Tests/Test_ClientEngine.cpp` — native client construction, entity registration and rendering resources with either scripting backend.
 - `Source/Tests/Test_AngelScriptClientEngine.cpp` — AngelScript initialization, loop callbacks and client bindings.
 - `Source/Tests/Test_ManagedScriptRuntime.cpp` — real managed client assembly loading and module initialization.
+- `Source/Tests/Test_NativeScripting.cpp` — native script library loading and calls, in builds with `FO_NATIVE_SCRIPTING`.
 - `Source/Tests/Test_ClientServerIntegration.cpp` — native transport, malformed payload and connection behavior.
 - `Source/Tests/Test_AngelScriptClientServerIntegration.cpp` — client/server handshake, login, shared maps and connection events through AngelScript.
 - `Source/Tests/Test_ClientDataValidation.cpp` — inbound remote-call payload validation for UTF-8, enums, floats, hashed strings, bools, truncation, and ref-type payloads.

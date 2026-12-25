@@ -5,7 +5,7 @@ locale: ru
 document_id: particle-authoring-tools
 permalink: /Docs/ru/how-to/tools/particle-authoring.html
 ---
-<!-- docs-translation: {"document_id":"particle-authoring-tools","locale":"ru","source_path":"Docs/en/how-to/tools/particle-authoring.md","source_sha256":"85409b73f6b3fadbcf3bb1de181be636938bfc26b2abf0fcb0fb0c8c03299bbb"} -->
+<!-- docs-translation: {"document_id":"particle-authoring-tools","locale":"ru","source_path":"Docs/en/how-to/tools/particle-authoring.md","source_sha256":"545620b0814634b2a67b59e7930a0dd50401406cf639f2659d384973ce0886b7"} -->
 # Инструменты авторинга частиц
 
 > Принадлежащий Engine workflow для Particle Preview, встроенного редактора
@@ -28,7 +28,7 @@ permalink: /Docs/ru/how-to/tools/particle-authoring.html
 3. Повторно запеките ресурс, затем закрепите backend, resource, seed, prewarm,
    direction и состояние replay перед сравнением focused preview и runtime routes.
 4. Для свидетельства ревью захватите видимое окно приложения Mapper platform
-   screenshot tool. Храните это UI-свидетельство отдельно от map-only TGA,
+   screenshot tool. Храните это UI-свидетельство отдельно от map-only PNG,
    создаваемого `Game.SaveMapperScreenshot`.
 
 ## Выберите backend до авторинга
@@ -250,8 +250,8 @@ Effekseer `1.80.5`:
 4. Запустите `BakeResources`; `EffekseerCompiler` создаст `.efk` вместе с обязательными
    metadata bounds Engine.
 5. Откройте запечённый `.efk` в Particle Preview Mapper.
-6. Откройте его в Particle Viewer для изолированного playback, камеры, фона, wireframe
-   и viewport-проверок.
+6. Откройте его в Particle Viewer для изолированной проверки playback, масштаба,
+   направления, рамки отрисовки и wireframe.
 7. Проверьте его на репрезентативной runtime-карте и каждом поддерживаемом backend.
 
 Не заменяйте редактор/компилятор более новой версией только потому, что она открывает файл.
@@ -265,8 +265,9 @@ Mapper: восстановите исходник проекта.
 ## Particle Viewer
 
 Particle Viewer может работать standalone или внутри Mapper. Он предоставляет сфокусированный
-список ресурсов, playback/restart, детерминированный seed, prewarm, scale, offset, direction,
-управление viewport/фоном и wireframe-проверку без контента карты.
+список ресурсов, повтор и зацикливание, детерминированный seed, prewarm, масштаб, сдвиг вида,
+direction, рисование в сцене, отметки корня и рамки отрисовки и wireframe-проверку без контента
+карты.
 
 Используйте его для:
 

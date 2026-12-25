@@ -105,7 +105,7 @@ null id.
 | `ping`, `status` | Liveness, readiness, queues, and the newest event sequence |
 | `tools/list`, `tools/call` | Discover the tools the session may call and call one |
 | `operations/get`, `operations/cancel` | Follow, wait for, or cancel a call |
-| `resources/list`, `resources/read` | Read published JSON documents |
+| `resources/list`, `resources/read` | Read published JSON documents; `resources/read` with `afterSeq` and `waitMs` waits for a newer version |
 | `events/read` | Read the event journal after a cursor, with topic filters and long polling |
 
 The generated [methods reference](../reference/agent-protocol/methods.md) has the

@@ -5349,9 +5349,16 @@ static void WriteGeneratedAbiFile(const std::filesystem::path& project_dir, stri
     }
 
     if (target_name == "Server") {
+        // With AngelScript compiled in, a migrator absent from the assemblies can belong to it
+#if FO_ANGELSCRIPT_SCRIPTING
+        string_view required {"false"};
+#else
+        string_view required {"true"};
+#endif
+
         for (const auto& [owner, functions] : meta.GetProtoMigrators()) {
             for (const auto& [source, migrator] : functions) {
-                out << CS_INDENT << "    global::FOnline.Native.RegisterProtoMigrator(\"" << owner.as_str() << "\", \"" << source.as_str() << "\", \"" << migrator.Name << "\");\n";
+                out << CS_INDENT << "    global::FOnline.Native.RegisterProtoMigrator(\"" << owner.as_str() << "\", \"" << source.as_str() << "\", \"" << migrator.Name << "\", " << required << ");\n";
             }
         }
 
@@ -5360,7 +5367,7 @@ static void WriteGeneratedAbiFile(const std::filesystem::path& project_dir, stri
                 auto prop {entity.PropRegistrar->GetPropertyByIndexUnsafe(index)};
 
                 if (!prop->GetMigratorName().empty() && !prop->IsDisabled()) {
-                    out << CS_INDENT << "    global::FOnline.Native.RegisterPropertyMigrator<" << MakeCsPropertyTypeName(prop) << ">(\"" << name.as_str() << "\", \"" << prop->GetName() << "\", \"" << prop->GetMigratorName() << "\");\n";
+                    out << CS_INDENT << "    global::FOnline.Native.RegisterPropertyMigrator<" << MakeCsPropertyTypeName(prop) << ">(\"" << name.as_str() << "\", \"" << prop->GetName() << "\", \"" << prop->GetMigratorName() << "\", " << required << ");\n";
                 }
             }
         }

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 ---
 
 # Создание репозитория игры на FOnline
-<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"980884d53b27f9599c3fff1586646c27f37bb433417280ce11f26da857649156"} -->
+<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"916a6cedb587d084fb42281ea8f5f23dfe70f46c5ea73aff36fb637d887da5f9"} -->
 Это руководство ведёт игровую команду от пустого каталога до репозитория,
 который конфигурируется, собирает ресурсы и проходит smoke-запуск на закреплённой
 ревизии движка. Здесь объясняется, чем владеет каждый корневой файл, как
@@ -47,7 +47,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 | Решение | Почему оно первое | Где находится |
 |---|---|---|
 | Идентичность проекта: `FO_DEV_NAME`, `FO_NICE_NAME`, имя главного файла `.fomain` | `FO_DEV_NAME` служит префиксом каждой сгенерированной цели и бинарного файла (например, `<DEV>_ServerHeadless`). Presets, CI и объявления пакетов ссылаются на эти имена, поэтому меняйте их все вместе или не меняйте совсем. | `CMakeLists.txt`, имя файла `.fomain` |
-| Скриптовый backend | У AngelScript и Managed C# разные предварительные требования к сборке, имена сборщиков ресурсов и анализаторы. Можно включить оба, но каждый включённый backend нужно собирать, компилировать и тестировать. | `FO_ANGELSCRIPT_SCRIPTING`, `FO_MANAGED_SCRIPTING`; см. [Скрипты на Managed C#](../scripting/managed-csharp.md) |
+| Скриптовый backend | У AngelScript, Managed C# и Native C++ разные предварительные требования к сборке, имена сборщиков ресурсов и анализаторы. Можно включить любую комбинацию, но каждый включённый backend нужно собирать, компилировать и тестировать. | `FO_ANGELSCRIPT_SCRIPTING`, `FO_MANAGED_SCRIPTING`, `FO_NATIVE_SCRIPTING`; см. [Выбор backend скриптов](../../explanation/scripting-runtime/choosing-a-backend.md) |
 | Форма мира | `FO_GEOMETRY`, ширина и высота гекса и угол камеры обязательны. Они входят в отпечаток сборки ресурсов, поэтому их изменение делает недействительными все собранные карты и спрайты. | `CMakeLists.txt`; см. [Отпечаток конфигурации бейкинга](../build/project-configuration.md#отпечаток-конфигурации-бейкинга) |
 | Роли приложений | `FO_BUILD_CLIENT`, `FO_BUILD_SERVER`, `FO_BUILD_MAPPER`, `FO_BUILD_BAKER` и `FO_BUILD_ASCOMPILER` выключены (OFF), пока что-то их не включит. | Presets |
 | Расположение Engine и закрепление ревизии | Каждый клон и каждый CI-раннер должны уметь получить закреплённую ревизию. | `.gitmodules`, gitlink |
@@ -56,7 +56,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 
 ## Подготовка рабочей станции
 
-Установите Git, CMake 3.22 или новее, настоящий интерпретатор Python 3 и
+Установите Git, CMake 3.22 или новее, настоящий интерпретатор Python 3.12 или новее и
 toolchain C++20. Подробный список для каждой ОС приведён в разделе
 [Предварительные требования](../build/index.md#предварительные-требования);
 полный маршрут настройки рабочей станции описан в
@@ -169,7 +169,7 @@ python3 Engine/BuildTools/buildtools.py host-check linux
 | `CMakePresets.json` | Точками входа configure и build для каждого toolchain | Принадлежит проекту; Engine не публикует список presets. См. [Presets](#presets). |
 | `<Name>.fomain` | Настройками среды выполнения и сборки ресурсов, пакетами ресурсов, подконфигурациями | Выбирается через `FO_MAIN_CONFIG`. Правила составления: [Конфигурация игрового проекта](../build/project-configuration.md). |
 | `VERSION` | Версией проекта, которую читает `Common.GameVersion` | Принадлежит проекту и отличается от `Engine/VERSION`. Создайте его сейчас с начальным значением и передайте владение генератору; см. [versioning-and-releases.md](versioning-and-releases.md). |
-| `Scripts/` | Исходниками AngelScript `.fos` или Managed C# `.cs` | Имена каталогов выбираются через `InputDirs` ваших пакетов ресурсов. |
+| `Scripts/` | Исходниками AngelScript `.fos`, Managed C# `.cs` или Native C++ `.cppm` | Имена каталогов выбираются через `InputDirs` ваших пакетов ресурсов. |
 | `SourceExt/` | Необязательным проектным нативным C++ | Регистрируется по ролям через `AddEngineSources`; см. [Нативные расширения](../native-extensions.md). |
 | `Content/`, `Maps/` | Прототипами, картами и текстами | Имена -- соглашение проекта; `MinimalMultiplayer` использует `Content`, `Maps`, `Particles`. |
 | `.gitmodules`, `Engine` | Расположением Engine и закреплённым gitlink | Записываются командой `git submodule add`. |
@@ -532,6 +532,8 @@ __pycache__/
 *.fotxt  text
 *.fos    text
 *.cs     text
+*.cppm   text
+*.ixx    text
 *.spark  text
 *.efkproj text
 

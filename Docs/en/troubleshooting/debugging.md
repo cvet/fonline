@@ -8,7 +8,7 @@ permalink: /Docs/en/troubleshooting/debugging.html
 
 # Native, AngelScript, and Managed C# Debugging
 
-This is the Engine-owned route for diagnosing native failures, mixed native/script stack traces, fatal-process diagnostics, Visual Studio data inspection, live AngelScript execution, and Managed C# compile/load/callback failures. It follows the current build configurations, platform helpers, exception and stack-trace implementation, AngelScript endpoint, managed baker/runtime sources, bundled VS Code adapter source, Engine tests, and checked embedding-project evidence.
+This is the Engine-owned route for diagnosing native failures, mixed native/script stack traces, fatal-process diagnostics, Visual Studio data inspection, live AngelScript execution, Managed C# compile/load/callback failures, and native C++ script libraries. It follows the current build configurations, platform helpers, exception and stack-trace implementation, AngelScript endpoint, managed baker/runtime sources, bundled VS Code adapter source, Engine tests, and checked embedding-project evidence.
 
 An embedding project owns concrete target names, executable paths, working directories, bake prerequisites, sub-configs, credentials, crash-storage policy, editor installation, and the scenario that reproduces its game bug.
 
@@ -24,6 +24,8 @@ An embedding project owns concrete target names, executable paths, working direc
   managed baker/runtime logs, and a focused managed test. The AngelScript `fos`
   adapter does not debug C#; attach a compatible native/managed debugger only
   after matching the generated sources, assemblies, runtime payload, and symbols.
+- For native C++ script modules, use the native debugger with the symbols of the
+  role library; see [Native C++ script libraries](#native-c-script-libraries).
 - Choose a focused Engine or project test when the failure is deterministic and
   the changed contract can be observed without an interactive attach.
 
@@ -49,7 +51,7 @@ The Engine owns:
 
 - build-configuration semantics, compiler/linker symbol flags, sanitizer variants, and generated application targets;
 - `is_run_in_debugger`, `break_into_debugger`, native stack capture/resolution, exception callbacks, crash handlers, and the diagnostic self-test;
-- mixed AngelScript/native stack layers and the current runtime debugger endpoint;
+- mixed stack layers of AngelScript, Managed C# and native code, and the current AngelScript debugger endpoint;
 - Managed C# baker/runtime diagnostics, generated project ownership, and the boundary between Engine logging and external managed-debugger tooling;
 - MSVC Natvis/NatJMC files attached to generated solutions;
 - the `BuildTools/angelscript-debugger` adapter source and its declared VS Code configuration schema;
@@ -77,6 +79,7 @@ The current contract was re-derived from:
 - `Source/Scripting/AngelScript/AngelScriptBackend.cpp`, `AngelScriptContext.cpp`, `AngelScriptGlobals.cpp`, `AngelScriptHelpers.cpp`, and `AngelScriptDebugger.*`;
 - `Source/Scripting/Managed/ManagedScriptBackend.*`, `ManagedRuntime.*`, `ManagedScripting.*`, `ManagedHost/ManagedLoadContextHost.cs`, `CoreScripts/ScriptSynchronizationContext.cs`, and `Analyzers/SyncCoverAnalyzer.cs`;
 - `Source/Tools/ManagedScriptBaker.*`, `Source/Applications/ManagedScriptBakerApp.cpp`, and `Source/Tests/Test_ManagedScriptBaker.cpp`;
+- `Source/Scripting/Native/NativeScripting.cpp`, `NativeScriptHost.*`, `Sdk/NativeScriptSdk.h`, and `Source/Tools/NativeScriptBaker.cpp`;
 - `Source/Common/Settings.inc`;
 - `Source/Tests/Test_StackTrace.cpp`, `Test_ExceptionHandling.cpp`, and `Test_AngelScriptBuiltins.cpp`;
 - `BuildTools/angelscript-debugger/package.json` and its TypeScript sources;
@@ -90,7 +93,8 @@ The current contract was re-derived from:
 | Linux native | Debug information outside `MinSizeRel`, `-rdynamic`, `--build-id`, GDB/LLDB-compatible binaries, `/proc/self/status` debugger detection, signal/terminate diagnostics | Core-dump enablement, collection, symbol storage, container permissions, and retention are host/project policy. |
 | macOS native | Debug information outside `MinSizeRel`, `-rdynamic`, `sysctl(P_TRACED)` detection, debug trap, Engine signal diagnostics | No checked Engine LLDB launch profile, crash-report archive, or release qualification is supplied. |
 | AngelScript runtime | Loopback-by-default TCP endpoint, UDP discovery, line breakpoints, pause/continue/step, script stack, read-only local values, stop/abort/error events | No authentication, encryption, published VSIX, pinned adapter dependency lock, live endpoint CI, global-value inspection, expression evaluation, or state mutation contract. |
-| Managed C# runtime | Roslyn/MSBuild compile diagnostics, generated source/project/solution, managed baker and runtime logs, native host frames, load-context and scheduler tests, and standard debugger-compatible assemblies | Engine ships no C# editor adapter, launch profile, symbol server, hot reload, or live managed-debugger acceptance gate. The `fos` adapter is AngelScript-only. |
+| Managed C# runtime | Roslyn/MSBuild compile diagnostics, generated source/project/solution, managed baker and runtime logs, native host frames, load-context and scheduler tests, and standard debugger-compatible assemblies | Engine ships no C# editor adapter, launch profile, symbol server, debugger-driven hot reload, or live managed-debugger acceptance gate. The `fos` adapter is AngelScript-only. |
+| Native C++ script libraries | Native frames in the unified trace, symbols in every build configuration of the library, overrun reports, `Test_NativeScripting.cpp` | No script stack layer, editor adapter, or launch profile. An exception that crosses the library boundary keeps its message, not its throw stack. |
 | Mixed stack in logs | Script layers plus native frames, origin/catch distinction, safe crash-path output and process-local resolution cache | Native symbol quality depends on the exact binary, libraries, debug data, platform unwinder, and execution mode. MemorySanitizer and ThreadSanitizer disable native stack capture. |
 
 `Source/Tests` validates stack and exception primitives. It does not currently exercise a real TCP/UDP AngelScript attach session. Project static checks and launch profiles prove integration shape, not the live protocol end to end.
@@ -104,8 +108,9 @@ For a runtime-facing script failure, debugger route selection starts with the ow
 | Native assertion, C++ exception, signal, SEH failure, or lifecycle invariant | Matching native symbols, original log, then the smallest native target under a debugger | Focused `Source/Tests/Test_*.cpp` case when the boundary is reusable. |
 | Script compile, binding, remote-call, or nullability failure | [Scripting Runtime](../explanation/scripting-runtime/) and [Testing](../contributing/testing/) before live attach | Minimal compile/bake fixture or owning test; use attach only for execution-state questions. |
 | AngelScript breakpoint, stepping, script stack, or local value | Development config with `AngelScript.DebuggerEnabled = True`, then a `fos` attach profile | Verified breakpoint/stop at the intended process and source revision. |
-| Managed C# compiler/analyzer failure | First diagnostic in `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln`, and the configured source/reference/analyzer set | Reproduce with the same `ManagedScriptTargetFramework`, SDK, assemblies, and generated API. |
+| Managed C# compiler/analyzer failure | First diagnostic in `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln`, and the configured source/reference/analyzer set | Reproduce with the same `ManagedScript.TargetFramework`, SDK, assemblies, and generated API. |
 | Managed C# load, callback, async, or lifetime failure | Managed baker/runtime log plus a focused `Test_ManagedScriptBaker` or `test_managed_*.py` case | Match content-hashed assemblies, runtime payload, backend load scope, target role, and continuation context before interactive attach. |
+| Native C++ script compile, load, or callback failure | First compiler diagnostic of the bake, or the `ScriptSystemException` that names the role and library; then the native debugger with the library symbols | `Source/Tests/Test_NativeScripting.cpp`, or the failing module of the same bake. |
 | Mixed script/native exception | Engine log's unified trace first, native debugger second | Preserve throw origin and catch site; isolate the reusable boundary in a native test. |
 | Memory corruption, race, uninitialized read, or undefined behavior | The narrow supported sanitizer configuration before manual watch-window inspection | Reproducer under the owning sanitizer lane; debugger evidence supplements it. |
 | Client host/runtime load failure | [Client Runtime Split and Updater](../explanation/runtime/client-updater.md) | Host/runtime ABI and selector tests before gameplay diagnosis. |
@@ -159,6 +164,7 @@ Use [Testing](../contributing/testing/) for the exact sanitizer matrix. The main
 
 - MSVC supplies `San_Address` and `Debug_San_Address`;
 - native Clang supplies Address, Memory, Memory-with-origins, Undefined, Thread, DataFlow, and Address+Undefined configurations where the toolchain supports them;
+- `FO_MANAGED_SCRIPTING` excludes the Memory, Memory-with-origins, and Thread configurations, because the embedded Mono runtime is not instrumented;
 - AddressSanitizer, MemorySanitizer, and code-coverage builds switch AngelScript to `AS_MAX_PORTABILITY` so native call trampolines do not defeat instrumentation or terminate while an instrumented frame unwinds a registered-function exception;
 - MemorySanitizer and ThreadSanitizer builds compile the stack/exception layer with `HAS_NATIVE_TRACE=0`; expect sanitizer diagnostics, not the normal native mixed-stack contract;
 - sanitizer timing, allocation, stack size, and calling-convention behavior differ from a release build, so reproduce the original configuration as well.
@@ -177,7 +183,7 @@ Use [Testing](../contributing/testing/) for the exact sanitizer matrix. The main
 
 ### Exceptions, assertions, and memory failures
 
-`ReportExceptionAndContinue` records a non-fatal caught exception. `ReportExceptionAndExit` and strong assertions record diagnostics and terminate or break according to their contract. The exception-safety tier model and entity-lifecycle throw-as-signal rules live in [Exception Safety](../contributing/coding-contracts/exception-safety.md).
+`exceptions::report_and_continue` records a non-fatal caught exception and breaks into an attached debugger that was detected at startup. `exceptions::report_and_exit` and `FO_STRONG_ASSERT` record diagnostics, break the same way, and end the process with a failure status. In an unattended process, `Common.FatalOnReportedError = True` makes a non-fatal report request a failed exit too; `Common.ReportedErrorDialog` controls the error dialog of an interactive one. See [Application initialization](../explanation/rendering/#application-initialization). The exception-safety tier model and entity-lifecycle throw-as-signal rules live in [Exception Safety](../contributing/coding-contracts/exception-safety.md).
 
 AngelScript `throw(...)` and `verify(...)` context arguments are formatted by `GetScriptObjectInfo()`. Entity handles include the declared script type, entity name, runtime id, and proto id, or `<none>` when no proto exists, so production exceptions identify the involved objects instead of reporting only a base type such as `Critter` or `AbstractItem`. Primitive, enum, string, and null context values keep their compact representation. `Test_AngelScriptBuiltins.cpp` pins this entity context through the real global `throw` binding.
 
@@ -212,6 +218,17 @@ When a debugger is detected at startup, the Engine does not install its fatal si
 
 The AngelScript debugger is independent of `is_run_in_debugger`; attaching the `fos` adapter does not make the process native-debugger-aware.
 
+## Native C++ script libraries
+
+Projects built with `FO_NATIVE_SCRIPTING` compile their script modules into one library per role. The native debugger steps through these modules like through other C++ code; [Native C++ Scripting](../how-to/scripting/native-cpp.md) owns the backend itself.
+
+- The baker builds the libraries in the configuration that `NativeScript.BuildConfig` names, `RelWithDebInfo` by default. Set `Debug` when optimized code hides locals.
+- The generated project is in `NativeScript.GeneratedDir`, or in `GeneratedSource/NativeScripts` of the build directory when the setting is empty. Its `Build/Output/` holds the libraries with their symbols: a PDB on Windows, debug information inside the library elsewhere.
+- A process does not load the library from that directory. It restores a copy from the resource pack to `NativeScripts/<content hash>/` in the cache directory (`Common.CachePath`) and loads the copy. Add `Build/Output/` to the debugger symbol path when the debugger does not find the PDB. A role linked statically has no library; its symbols are those of the executable.
+- The library is never unloaded or reloaded. Rebake and restart the process to run changed modules.
+- Only the C boundary connects the library to the Engine. An exception that leaves a callback, or an Engine error that returns to the library, crosses it as message text. The report shows the stack of the side that raised it again, so break on the C++ throw to see the origin.
+- `NativeScript.OverrunReportTime` logs `Script execution overrun` and `Script lock wait overrun` for slow callbacks. A process that started under a native debugger and an Engine built with `FO_DEBUG=1` do not log them.
+
 ## Visual Studio Visualizers
 
 Generated MSVC solutions attach these visualizers without a manual Visual Studio install step:
@@ -231,28 +248,32 @@ For MSVC CMake generators, a target should be created while its intended `CMAKE_
 
 1. Build a narrow native target outside `MinSizeRel` and confirm its matching symbol artifact exists.
 2. Launch it under the native debugger from the embedding-project root.
-3. Inspect an Engine pointer and `StackTraceData`; confirm the appropriate visualizer is loaded on MSVC.
+3. Inspect an Engine pointer and `stack_trace::data`; confirm the appropriate visualizer is loaded on MSVC.
 4. Trigger or stop at a controlled exception/assertion path and compare the debugger location with the Engine log.
 5. Run a second out-of-debugger diagnostic self-test only in an isolated workspace when the crash-log route itself must be proved.
 
 ## Stack Trace Architecture
 
-The Engine captures a bounded native return-address array and optional pre-resolved script layers in `StackTraceData`. Native symbol resolution is deferred until formatting or explicit resolution. Resolved native frames are cached process-wide by instruction address under a bounded cache so repeated reports do not reload the same symbol information unnecessarily.
+The Engine captures a bounded native return-address array and optional pre-resolved script layers in `stack_trace::data`. Native symbol resolution is deferred until formatting or explicit resolution. Resolved native frames are cached process-wide by instruction address under a bounded cache so repeated reports do not reload the same symbol information unnecessarily.
 
-Native capture now uses bundled LLVM libunwind on Linux, system libunwind on macOS, Windows unwind tables on 64-bit and frame pointers on 32-bit; a crash can start from its saved POSIX/SEH register context. Linux symbolization reads only debug information through bundled libbacktrace, so a stripped module stays unresolved even though its dynamic symbol table survives; macOS uses `dladdr`, Windows DbgHelp with executable/module directories in its search path and without its export-table guesses. An unresolved frame retains `module+offset` for offline lookup: an image-relative offset on Windows, an ELF virtual address on Linux. A normal trace starts at its requesting caller; a crash trace starts at the faulting instruction. Managed entry birth stacks are saved as resume points and unwound only if a report needs them, while the opening frame remains active.
+Native capture uses bundled LLVM libunwind on Linux, system libunwind on macOS, Windows unwind tables on 64-bit and frame pointers on 32-bit; a crash can start from its saved POSIX/SEH register context. Linux symbolization reads only debug information through bundled libbacktrace, so a stripped module stays unresolved even though its dynamic symbol table survives; macOS uses `dladdr`, Windows DbgHelp with executable/module directories in its search path and without its export-table guesses. An unresolved frame retains `module+offset` for offline lookup: an image-relative offset on Windows, an ELF virtual address on Linux. A normal trace starts at its requesting caller; a crash trace starts at the faulting instruction. Managed entry birth stacks are saved as resume points and unwound only if a report needs them, while the opening frame remains active.
 
 On macOS, resume-point storage reserves the system libunwind universal context of
 167 64-bit words for both Intel and ARM64 builds. When resume contexts are enabled,
 Linux and Windows keep their 72-word storage. The native compile-time assertion checks context size
 and alignment against the unwinder headers used by the actual build.
 
-Native call stacks come from platform capture when `GetStackTrace()` runs. `FO_TRACE_ZONE(Category)` is a separate, category-filtered Tracy timing zone, not a manual call-stack entry; see [placing zones](../how-to/quality/profiling.md#placing-zones).
+Native call stacks come from platform capture when `stack_trace::get()` runs. `FO_TRACE_ZONE(Category)` is a separate, category-filtered Tracy timing zone, not a manual call-stack entry; see [placing zones](../how-to/quality/profiling.md#placing-zones).
 
 ### AngelScript bridge
 
 `AngelScriptContext.cpp` registers a script stack provider without making Essentials depend on AngelScript headers. The provider walks the active context and parent context chain, resolves each function declaration and original `.fos` file/line through the preprocessor translator, and preserves the native birth anchors used to splice nested script re-entry into the native stack.
 
 Script frames are captured eagerly because an AngelScript context can be reused or changed after capture. The captured layers live behind immutable shared storage so copying an Engine exception remains noexcept.
+
+### Managed C# bridge
+
+`ManagedScriptBackend.cpp` registers its own provider under the name `Managed`. Providers are kept by name, so a build with both backends has both, and their layers nest by the depth of the native stack at which each script entry began. A native C++ script library needs no provider: its functions are native frames.
 
 ### Unified frame ordering
 
@@ -266,7 +287,7 @@ The formatted trace is most-recent first and can interleave native bridges with 
 [Native] caller and process entry
 ```
 
-Simple traces with no native birth anchors place script frames before the native tail. `FormatStackTrace` marks every frame `[Script]` or `[Native]`; safe crash output falls back to hexadecimal addresses when full resolution is unavailable.
+Simple traces with no native birth anchors place script frames before the native tail. `stack_trace::format` marks every frame `[Script]` or `[Native]`; safe crash output falls back to hexadecimal addresses when full resolution is unavailable.
 
 ### Traces without symbols
 
@@ -289,38 +310,39 @@ A native frame names its module and offset. A managed frame of an assembly witho
 
 | Function | Purpose |
 |---|---|
-| `GetStackTrace()` | Capture native addresses and currently available script layers. |
-| `GetStackTraceEntry(deep)` | Resolve one unified frame by zero-based depth. |
-| `ResolveStackTrace(st)` | Resolve and interleave all captured frames. |
-| `FormatStackTrace(st)` | Produce the human-readable mixed trace. |
-| `SafeWriteStackTrace(st)` | Write through the low-allocation crash/log path with address fallback. |
+| `stack_trace::get()` | Capture native addresses and currently available script layers. |
+| `stack_trace::get_from_context(os_context, os_thread)` | Capture the stack of a crash from its saved register context. |
+| `stack_trace::get_entry(deep)` | Resolve one unified frame by zero-based depth. |
+| `stack_trace::resolve(st)` | Resolve and interleave all captured frames. |
+| `stack_trace::format(st)` | Produce the human-readable mixed trace. |
+| `logging::safe_write_stack_trace(st)` | Write through the low-allocation crash/log path with address fallback. |
 | `stack_trace::clear_resolved_cache()` | Clear process-wide resolved native entries. |
 | `stack_trace::get_resolved_cache_size()` | Inspect the current cache size for tests/diagnostics. |
 | `stack_trace::has_own_symbols()` | Report whether the running binary resolves its own code; without symbols the error message box omits the trace. |
-| `SetScriptStackTraceProvider(provider)` | Install or clear the higher-layer script provider. |
-| `HasScriptStackTraceProvider()` | Observe provider registration in tests. |
+| `stack_trace::set_script_provider(name, provider)` | Install, replace, or, with an empty provider, remove the script provider of that name. |
+| `stack_trace::has_script_provider(name)` | Observe provider registration in tests. |
 
 `BaseEngineException` captures its origin trace at construction. This is why a later catch/report can retain the throw site instead of replacing it with only the reporter's stack.
 
 ### Exception reporting and deferred formatting
 
-`MakeErrorStackTrace()` produces `CatchedStackTraceData`: an optional origin from `BaseEngineException` plus a fresh catch-site trace. Formatting uses the origin when present and marks the catch location; non-Engine exceptions have only the catch-site trace.
+Both reporters in the `exceptions` namespace build a `stack_trace::catched_data`: an optional origin from `BaseEngineException` plus a fresh catch-site trace. Formatting uses the origin when present and marks the catch location; non-Engine exceptions have only the catch-site trace.
 
-The exception callback receives the message, already-captured `CatchedStackTraceData`, and fatal flag. Integrations that forward diagnostics must resolve/copy the data while its provenance is still known and must preserve script/native frame identity.
+The callback set with `exceptions::set_callback` receives the message, the already-captured `stack_trace::catched_data`, and the fatal flag. Without a callback the report goes to the base log. Integrations that forward diagnostics must resolve/copy the data while its provenance is still known and must preserve script/native frame identity.
 
 ### Logging and crash-path primitives
 
-Normal exception callbacks use the structured logging path. Immediate repeated exception messages are collapsed into a later count. Fatal and low-memory paths use synchronous base logging and `SafeWriteStackTrace`; if formatting or symbol resolution fails, raw addresses are retained instead of suppressing the report.
+Normal exception callbacks use the structured logging path. Immediate repeated exception messages are collapsed into a later count. Fatal and low-memory paths use synchronous base logging and `logging::safe_write_stack_trace`; if formatting or symbol resolution fails, raw addresses are retained instead of suppressing the report.
 
 `Common.AsyncLogWrite` controls normal asynchronous log delivery. Fatal crash output suspends it and flushes synchronously so a headless process does not depend on `stderr` or an unfinished writer thread.
 
-Explicit low-level fatal exits use `ReportFatalAndExit` or `ReportStrongAssertAndExit` from `FatalError.cpp`. This early layer follows `StackTrace` and `BaseLogging`, writes one synchronous native report, and delegates only process termination to `ExitApp(false)`, avoiding a reverse dependency on `ExceptionHandling`. Raw `ExitApp(false)` remains status-only: controlled compiler/input failures can return a non-zero status without being mislabeled as crashes, while true fatal callers report before exiting.
+Explicit low-level fatal exits use `fatal::report_and_exit` or `fatal::report_strong_assert_and_exit` from `FatalError.cpp`; `FO_BASIC_STRONG_ASSERT` calls the latter. This early layer follows `StackTrace` and `BaseLogging`, writes one synchronous native report, and delegates only process termination to `exit_app(false)`, avoiding a reverse dependency on `ExceptionHandling`. Raw `exit_app(false)` remains status-only: controlled compiler/input failures can return a non-zero status without being mislabeled as crashes, while true fatal callers report before exiting.
 
 ### Crash-to-log guarantee and self-test
 
-Outside a native debugger, the Engine's own handlers cover supported Windows SEH failures, POSIX fatal signals, and termination. POSIX signals capture from `ucontext_t`, write synchronously, restore the default action, and re-raise the signal. Windows SEH captures the exception `CONTEXT`; a reporter thread writes the report even if the faulting thread exhausted its stack. A second crash cannot recursively emit another report. Long-lived Engine worker threads install a POSIX alternate signal stack so stack-overflow diagnostics have space to run; third-party-created threads need the same setup before deeply recursive Engine work. The controlled `FO_SELFTEST_CRASH` modes also include `main_bad_call` and `thread_bad_call` for a null function-pointer call.
+Outside a native debugger, the Engine's own handlers cover supported Windows SEH failures, POSIX fatal signals, and termination. POSIX signals capture from `ucontext_t`, write synchronously, restore the default action, and re-raise the signal. Windows SEH captures the exception `CONTEXT`; a reporter thread writes the report even if the faulting thread exhausted its stack. A second crash cannot recursively emit another report. Long-lived Engine worker threads install a POSIX alternate signal stack with `exceptions::install_crash_handler_stack()` so stack-overflow diagnostics have space to run; third-party-created threads need the same call before deeply recursive Engine work. AddressSanitizer keeps these handlers; MemorySanitizer and ThreadSanitizer builds leave crash reporting to the sanitizer runtime.
 
-`FO_SELFTEST_CRASH` is an environment-only destructive diagnostic hook run during application initialization after logging and exception callbacks are ready. Supported base modes are `main_null_read`, `main_null_write`, `main_wild_write`, `main_stack_overflow`, `main_fpe`, `main_abort`, `main_noexcept_throw`, `main_throw`, `main_strong_assert`, `main_basic_strong_assert`, `main_fatal_exit`, and `main_failure_exit`; replace `main_` with `thread_` to run the corresponding worker-style thread route.
+`FO_SELFTEST_CRASH` is an environment-only destructive diagnostic hook run during application initialization after logging and exception callbacks are ready. Supported base modes are `main_null_read`, `main_null_write`, `main_wild_write`, `main_bad_call` (a call through a null function pointer), `main_stack_overflow`, `main_fpe`, `main_abort`, `main_noexcept_throw`, `main_throw`, `main_strong_assert`, `main_basic_strong_assert`, `main_fatal_exit`, and `main_failure_exit`; replace `main_` with `thread_` to run the corresponding worker-style thread route.
 
 Run it only against an isolated disposable process and workspace. It intentionally crashes or terminates the process. An unknown mode logs a warning and continues. The Engine repository does not itself provide a subprocess acceptance runner; checked Last Frontier evidence exercises the Linux headless route, but that project test is not normative Engine proof.
 
@@ -417,8 +439,8 @@ Use unique script filenames across debugger-relevant source roots. Because the E
 
 Treat Managed C# failures as four separate layers. Preserve the first failure from the owning layer instead of debugging the final wrapper exception:
 
-1. **Generation** — inspect the generated `.gen.cs`, `.gen.csproj`, and `.gen.sln` beside the configured scripts. A missing or stale native export is a code-generation problem, not a Mono problem.
-2. **Compilation and analysis** — run `CompileManagedScripts` and read the first Roslyn/MSBuild diagnostic. Confirm `ManagedScriptTargetFramework`, `ManagedScriptSourceDirs`, extra sources/references, analyzers, configured assemblies, and the selected .NET SDK. Synchronization diagnostics use the `FOSYNC` ids documented in [Managed C# Scripting](../how-to/scripting/managed-csharp.md).
+1. **Generation** — inspect the generated `.gen.cs`, `.gen.csproj`, and `.gen.sln` in `ManagedScript.GeneratedDir`, or in `GeneratedSource/Managed` of the build directory when the setting is empty. A missing or stale native export is a code-generation problem, not a Mono problem.
+2. **Compilation and analysis** — run `CompileManagedScripts` and read the first Roslyn/MSBuild diagnostic. Confirm `ManagedScript.TargetFramework`, `ManagedScript.Dirs`, extra sources/references, analyzers, configured assemblies, and the selected .NET SDK. Synchronization diagnostics use the `FOSYNC` ids documented in [Managed C# Scripting](../how-to/scripting/managed-csharp.md).
 3. **Bake and delivery** — verify that each resource pack contains the expected target assembly and ManagedRuntime payload, and that packaging selected the target-specific runtime. Missing assemblies may be tolerated by deliberately minimal Engine fixtures; an embedding project's enabled backend must treat them as a packaging/configuration defect.
 4. **Runtime execution** — use the managed backend log to distinguish assembly/load-context failures, indexed-ABI bind/hash/count mismatches, P/Invoke registration, callback signature/invocation, scheduler-context violations, synchronization-cover failures, and GC-root/lifetime defects. Generated hot paths report whether the failure came through `CallMethodIndexed`; complex fallback calls retain `CallMethodBoxed`. Both preserve the originating native exception in the active managed entry instead of letting C++ unwind through Mono. Match the content hash and process role before attaching a debugger.
 
@@ -443,6 +465,7 @@ The project should expose independent routes for:
 - native attach when process startup cannot be debugger-owned, with the cached-detection limitation documented;
 - AngelScript attach to an already running development process;
 - Managed C# compile/analyzer inspection through the generated solution and an optional project-qualified live managed attach;
+- a native launch with the symbols of the role library when the project uses native C++ scripts;
 - a compound native launch plus `fos` attach when both views are needed;
 - Web/Android launch only for platform-specific symptoms;
 - isolated unit-test launch and destructive crash-diagnostic subprocesses.
@@ -541,6 +564,7 @@ Re-audit this page in the same change when modifying:
 - `is_run_in_debugger`, `break_into_debugger`, stack capture/resolution/cache, exception callbacks, crash handlers, logging flush, alternate signal stacks, or `FO_SELFTEST_CRASH` modes;
 - Engine or third-party Natvis/NatJMC files and their CMake attachment;
 - `AngelScript.DebuggerEnabled`, `AngelScript.DebuggerBindHost`, AngelScript line cues/optimization, context setup, endpoint ports/protocol/commands/events, breakpoint keys, stack/locals, or security boundary;
+- the native script baker output layout, `NativeScript.BuildConfig`, the library load route, or the error text that crosses the C boundary;
 - Managed baker diagnostics, generated project layout, analyzer ids, assembly/load-context logging, callback scheduler checks, runtime payload identity, or managed-debugger support claims;
 - adapter schema, discovery/transport, DAP capability mapping, dependency/toolchain delivery, tests, or publication;
 - project launch/evidence files cited by `ExternalProjectEvidence.json`.
@@ -556,9 +580,9 @@ Update the canonical English and Russian pages together, refresh the normalized 
 5. Prove one native launch under a debugger and one out-of-debugger crash-log route on every platform whose behavior changed.
 6. For AngelScript, prove one live attach: endpoint log, deliberate process selection, breakpoint, pause/step, script stack, and read-only locals.
 7. For Managed C#, preserve generated-project and `CompileManagedScripts` evidence, verify the packaged assembly/runtime identity, run the focused managed tests, and label any live IDE attach as project-qualified evidence.
-7. Verify advanced adapter controls remain described according to the live Engine transport, not the mock runtime.
-8. Confirm debugger bind is loopback, no credentials are present, and dump/log evidence follows project privacy policy.
-9. Re-run exact checked project evidence and keep project-specific names out of the Engine procedure.
+8. Verify advanced adapter controls remain described according to the live Engine transport, not the mock runtime.
+9. Confirm debugger bind is loopback, no credentials are present, and dump/log evidence follows project privacy policy.
+10. Re-run exact checked project evidence and keep project-specific names out of the Engine procedure.
 
 ## See also
 
@@ -566,6 +590,7 @@ Update the canonical English and Russian pages together, refresh the normalized 
 - [Profiling](../how-to/quality/profiling.md) for Tracy capture after the correctness boundary is understood.
 - [Scripting Runtime](../explanation/scripting-runtime/) for backend ownership and execution.
 - [Managed C# Scripting](../how-to/scripting/managed-csharp.md) for the complete C# backend contract.
+- [Native C++ Scripting](../how-to/scripting/native-cpp.md) for the native script backend.
 - [Exception Safety](../contributing/coding-contracts/exception-safety.md) for invariant and termination policy.
 - [Client Runtime Split and Updater](../explanation/runtime/client-updater.md) for host/runtime diagnostics.
 - [Web Build, Packaging, and Browser Debugging](../how-to/platforms/web-debugging.md) and [Android Build, Packaging, and Device Debugging](../how-to/platforms/android-debugging.md) for platform-specific routes.

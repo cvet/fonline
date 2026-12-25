@@ -25,6 +25,7 @@ on:
           - newest-clang
           - examples
           - managed-apple
+          - native-scripting
 
 jobs:
   engine-update:
@@ -737,6 +738,21 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh ${{ matrix.prepare }}
+    - run: BuildTools/validate.sh ${{matrix.app}}
+  native-scripting:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'native-scripting'}}
+    name: Native scripting validate (${{ matrix.app }})
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [native-scripting-server, native-scripting-client]
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages
     - run: BuildTools/validate.sh ${{matrix.app}}
   examples:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'examples'}}

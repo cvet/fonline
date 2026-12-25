@@ -22608,6 +22608,78 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed and Migration.",
       "compatibility": "Only the baked texts of prototypes that define a key in a fallback language without the dependent one change. The source syntax, the pack format, script signatures and stored data do not change.",
       "owner": "localization"
+    },
+    {
+      "domain": "effect-format",
+      "change_id": "effect-format-change.model-contract.bc18b726b8a170f5",
+      "baseline_contract_sha256": "b3b1f8682dd3572f6c0072a2df1c6a2052e1e207d2373470f50b5b5b014933fb",
+      "current_contract_sha256": "576cd5451ce299e27090a1376edb781c594dfcce9bc9aba26fa85a3207537394",
+      "classification": "breaking",
+      "rationale": "The reference listed hlsl as a baked shader flavor. EffectBaker uses HLSL only as an intermediate step and writes Direct3D bytecode as the dxbc flavor. The record now names the file that the bake really writes.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "Baker output, effect sources, the runtime loader and stored data do not change. Only a tool that reads the flavor list from the generated model sees dxbc instead of hlsl.",
+      "owner": "rendering-content"
+    },
+    {
+      "domain": "effect-format",
+      "change_id": "effect-format-change.modified.2b8478310184a469",
+      "baseline_contract_sha256": "b3b1f8682dd3572f6c0072a2df1c6a2052e1e207d2373470f50b5b5b014933fb",
+      "current_contract_sha256": "576cd5451ce299e27090a1376edb781c594dfcce9bc9aba26fa85a3207537394",
+      "classification": "breaking",
+      "rationale": "The reference listed hlsl as a baked shader flavor. EffectBaker uses HLSL only as an intermediate step and writes Direct3D bytecode as the dxbc flavor. The record now names the file that the bake really writes.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "Baker output, effect sources, the runtime loader and stored data do not change. Only a tool that reads the flavor list from the generated model sees dxbc instead of hlsl.",
+      "owner": "rendering-content"
+    },
+    {
+      "domain": "effect-format",
+      "change_id": "effect-format-change.modified.bf9d9aca6f879abe",
+      "baseline_contract_sha256": "b3b1f8682dd3572f6c0072a2df1c6a2052e1e207d2373470f50b5b5b014933fb",
+      "current_contract_sha256": "576cd5451ce299e27090a1376edb781c594dfcce9bc9aba26fa85a3207537394",
+      "classification": "breaking",
+      "rationale": "The reference listed hlsl as a baked shader flavor. EffectBaker uses HLSL only as an intermediate step and writes Direct3D bytecode as the dxbc flavor. The record now names the file that the bake really writes.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "Baker output, effect sources, the runtime loader and stored data do not change. Only a tool that reads the flavor list from the generated model sees dxbc instead of hlsl.",
+      "owner": "rendering-content"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.modified.4feb61a39020cb42",
+      "baseline_contract_sha256": "9f1fbdc02bb3173e2c109ba41c00d902689767596a5ef27a443446b1e7d8ebd8",
+      "current_contract_sha256": "c71613175e3136f4e7e751814ba191936898ec409fb5a23ecfaa0d9b2b2a4aed",
+      "classification": "breaking",
+      "rationale": "The geometry viewer links ClientLib and BakerLib, as the other two viewers do, but the list of consumers left it out. The record now matches Applications.cmake.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
+      "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.modified.6851a43c8c263c9e",
+      "baseline_contract_sha256": "9f1fbdc02bb3173e2c109ba41c00d902689767596a5ef27a443446b1e7d8ebd8",
+      "current_contract_sha256": "c71613175e3136f4e7e751814ba191936898ec409fb5a23ecfaa0d9b2b2a4aed",
+      "classification": "breaking",
+      "rationale": "The geometry viewer links ClientLib and BakerLib, as the other two viewers do, but the list of consumers left it out. The record now matches Applications.cmake.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
+      "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "native-extension",
+      "change_id": "native-extension-change.modified.7368148af9a6287e",
+      "baseline_contract_sha256": "9f1fbdc02bb3173e2c109ba41c00d902689767596a5ef27a443446b1e7d8ebd8",
+      "current_contract_sha256": "c71613175e3136f4e7e751814ba191936898ec409fb5a23ecfaa0d9b2b2a4aed",
+      "classification": "breaking",
+      "rationale": "The geometry viewer links ClientLib and BakerLib, as the other two viewers do, but the list of consumers left it out. The record now matches Applications.cmake.",
+      "migration": "No migration is required: the change corrects the documentation of existing behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
+      "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
+      "owner": "Engine native extension and client runtime maintainers"
     }
   ]
 }

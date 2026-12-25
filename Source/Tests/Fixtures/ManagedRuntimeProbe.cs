@@ -20,6 +20,20 @@ public static class ManagedRuntimeProbe
 #if SERVER
     [CallableFromNative]
     internal static long ReadPackagedSetting() => Settings.PackagedProbe.Value;
+
+    [PropertyMigrator]
+    internal static bool RewriteStoredText(ref string value, DatabaseDocument document)
+    {
+        value = "managed " + value;
+        return true;
+    }
+
+    [ProtoMigrator]
+    internal static bool RewriteStoredProto(ref hstring value, DatabaseDocument document)
+    {
+        value = new hstring("UnitTestRat");
+        return true;
+    }
 #endif
 
     [CallableFromNative]

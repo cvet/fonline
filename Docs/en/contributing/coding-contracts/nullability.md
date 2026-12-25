@@ -10,7 +10,7 @@ permalink: /Docs/en/contributing/coding-contracts/nullability.html
 
 > Engine-owned documentation. This page defines the reusable compiler, runtime, and native-boundary contract. Project-side analyzers may enforce stricter authoring policy, but they are not part of the engine contract.
 
-Convention and runtime enforcement for nullable values across AngelScript, Managed C#, and the native engine boundary. For the broader scripting runtime, see [Scripting](../../explanation/scripting-runtime/); for exported native method ownership, see [Script Methods Map](../../reference/script-api/method-ownership.md).
+Convention and runtime enforcement for nullable values across AngelScript, Managed C#, native C++ scripts, and the native engine boundary. For the broader scripting runtime, see [Scripting](../../explanation/scripting-runtime/); for exported native method ownership, see [Script Methods Map](../../reference/script-api/method-ownership.md).
 
 ## Core principle
 
@@ -24,9 +24,13 @@ This applies symmetrically on both sides of the script-engine boundary.
 
 Generated Managed sources enable nullable reference types and map the same metadata nullable bit to C# `?` on entity, string, and ref-type references. Value types never carry that bit. A native `ptr<T>` becomes a non-null C# reference contract; `nptr<T>`, a nullable property flag, or a nullable event/remote-call tag becomes `T?`. Generated methods, properties, events, delegates, and remote-call caller methods preserve the spelling so Roslyn can diagnose an unchecked dereference or an incompatible assignment at compile time.
 
-C# annotations are not a runtime ownership guarantee. A managed entity wrapper remains borrowed, may refer to an entity destroyed after an `await`, and must be re-resolved/revalidated together with server cover. Narrow an expected absence with an ordinary `is null` / `is not null` branch. For an invariant, use `Game.VerifyNotNull(value, message)` or `Game.Verify(...)` and keep the narrowed non-null value; do not suppress a warning with `!` unless an external API has made the proof invisible to the compiler.
+C# annotations are not a runtime ownership guarantee. A managed entity wrapper remains borrowed, may refer to an entity destroyed after an `await`, and must be re-resolved/revalidated together with server cover. Narrow an expected absence with an ordinary `is null` / `is not null` branch. For an invariant, use `Invariant.VerifyNotNull(value, message)` or `Invariant.Verify(...)` and keep the narrowed non-null value; do not suppress a warning with `!` unless an external API has made the proof invisible to the compiler.
 
 Metadata declarations remain authoritative across backends. A nullable `///@ Event` or `///@ RemoteCall` argument generates a nullable C# parameter, and the attributed `[Event]`, `[ServerRemoteCall]`, or `[ClientRemoteCall]` handler must preserve the same semantic contract. Managed build validation consists of the generated project compile with nullable diagnostics enabled, configured Roslyn analyzers, and a runtime callback/serialization test where null is legitimate. See [Managed C# Scripting](../../how-to/scripting/managed-csharp.md) for generation, async lifetime, analyzers, and packaging.
+
+## Native C++ script side
+
+A native C++ script module receives an entity as a generated wrapper type. The C++ type does not carry the nullable bit: a wrapper converts to `false` when it is null, and using a null wrapper throws `ScriptError`. Test the wrapper wherever the declaration allows null. Calls to engine methods pass through the same `MethodDesc::Call` checks as the other backends, so a null argument for a non-null parameter still throws. See [Native C++ Scripting](../../how-to/scripting/native-cpp.md).
 
 ## AngelScript side: `T?` suffix
 
@@ -51,7 +55,7 @@ void ResolveTargetHex(Critter cr, Critter? target, mpos fallbackHex)
 }
 ```
 
-`?` is parsed by the **AngelScript front-end itself** (see `ParseType` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp), `MakeNullable`/`isNullable` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h), and the `CreateDataTypeFromNode` consumer in [../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp)). The marker is no longer rewritten by the preprocessor — the `StripNullableTypeSuffix` pass was removed once the engine learned the suffix directly. Misplaced markers (e.g. `int?`) produce a compile-time error: *"Nullable marker '?' is only allowed on handle types"*.
+`?` is parsed by the **AngelScript front-end itself** (see `ParseType` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_parser.cpp), `MakeNullable`/`isNullable` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_datatype.h), and the `CreateDataTypeFromNode` consumer in [../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_builder.cpp)). Misplaced markers (e.g. `int?`) produce a compile-time error: *"Nullable marker '?' is only allowed on handle types"*.
 
 The AS parser disambiguates the type-suffix `?` from the ternary `?` by only consuming it inside `ParseType`. Inside expressions, `cond ? a : b` continues to parse as the conditional operator.
 
@@ -77,13 +81,13 @@ void OnCritterDamaged(Critter cr, Critter? attacker, int32 damage) { ... }
 void OnCritterDamaged(Critter cr, Critter attacker, int32 damage) { ... }
 ```
 
-Because the AngelScript front-end now tracks the per-type nullable bit, the AS engine itself enforces null contracts on handle writes at runtime (see "Runtime enforcement" below). The AS engine does not enforce event and remote-call declaration parity, because it has no way to know that two otherwise unrelated declarations are supposed to share a contract; the `event-handler-nullability` and `remote-call-handler-nullability` rules of `check_script_bindings.py` check it statically.
+Because the AngelScript front-end tracks the per-type nullable bit, the AS engine itself enforces null contracts on handle writes at runtime (see "Runtime enforcement" below). The AS engine does not enforce event and remote-call declaration parity, because it has no way to know that two otherwise unrelated declarations are supposed to share a contract; the `event-handler-nullability` and `remote-call-handler-nullability` rules of `check_script_bindings.py` check it statically.
 
 ## Engine side: `ptr<T>` / `nptr<T>` and raw-pointer nullability
 
-Native methods declared with `///@ ExportMethod` in [../Source/Scripting/](../../../../Source/Scripting/), exported events, `FO_ENTITY_EVENT` payloads, `///@ ExportRefType` methods, and `///@ EngineHook` declarations express handle nullability through the smart-pointer vocabulary: a non-null entity/engine/ref pointer is `ptr<T>`, a nullable one is `nptr<T>` (see [SmartPointers.md](smart-pointers.md), "Script binding boundary"). Raw handle pointers (`T*`) are not a nullable export spelling anymore: codegen rejects them in exported/event signatures, and the native marshalling templates static-assert if a raw handle pointer reaches the ABI layer. Raw pointers that remain in generic AngelScript plumbing, generated registration strings, handle slots, process argv, or external C callbacks are ordinary low-level ABI values; bind them to `make_ptr(raw)` / `make_nptr(raw)` before engine work. The owning method files are mapped in [Script Methods Map](../../reference/script-api/method-ownership.md). (The former empty `FO_NULLABLE` marker macro has been removed; pointer nullability is now carried by the `ptr<T>` / `nptr<T>` spelling.)
+Native methods declared with `///@ ExportMethod` in [../Source/Scripting/](../../../../Source/Scripting/), exported events, `FO_ENTITY_EVENT` payloads, `///@ ExportRefType` methods, and `///@ EngineHook` declarations express handle nullability through the smart-pointer vocabulary: a non-null entity/engine/ref pointer is `ptr<T>`, a nullable one is `nptr<T>` (see [SmartPointers.md](smart-pointers.md), "Script binding boundary"). Raw handle pointers (`T*`) are not a nullable export spelling anymore: codegen rejects them in exported/event signatures, and the native marshalling templates static-assert if a raw handle pointer reaches the ABI layer. Raw pointers that remain in generic AngelScript plumbing, generated registration strings, handle slots, process argv, or external C callbacks are ordinary low-level ABI values; bind them to `make_ptr(raw)` / `make_nptr(raw)` before engine work. The owning method files are mapped in [Script Methods Map](../../reference/script-api/method-ownership.md).
 
-For native C++ code outside exported script signatures, use the pointer vocabulary in [SmartPointers.md](smart-pointers.md): `ptr<T>` for borrowed non-null values, `nptr<T>` for borrowed nullable values, and the matching `unique_*` / `refcount_*` owning forms. `nptr<T>`, `unique_nptr<T>`, and `refcount_nptr<T>` are separate nullable wrapper types; the remaining migration work is tightening nullable operations on the non-null spellings. When an owner is only borrowed to perform a dynamic cast, call `owner.dyn_cast<T>()` directly instead of building an intermediate `owner.as_ptr().dyn_cast<T>()`.
+For native C++ code outside exported script signatures, use the pointer vocabulary in [SmartPointers.md](smart-pointers.md): `ptr<T>` for borrowed non-null values, `nptr<T>` for borrowed nullable values, and the matching `unique_*` / `refcount_*` owning forms. `nptr<T>`, `unique_nptr<T>`, and `refcount_nptr<T>` are separate nullable wrapper types. When an owner is only borrowed to perform a dynamic cast, call `owner.dyn_cast<T>()` directly instead of building an intermediate `owner.as_ptr().dyn_cast<T>()`.
 
 Stored native `ScriptFunc` signatures are part of the same contract. Their pointer spellings must match the script callback declaration argument by argument: a script callback parameter declared `Item?` is stored and looked up as `nptr<Item>`, while `Item` uses `ptr<Item>`. Otherwise a legitimate `null` can cross the exported method boundary successfully and then fail later when the callback wrapper implicitly narrows it.
 
@@ -179,7 +183,7 @@ The same applies to the **codegen-generated proto/fixed-type getters** for custo
 
 ## Runtime enforcement
 
-There are now two complementary runtime gates:
+Two complementary runtime gates enforce the contract: the script-side check on handle writes and the native-boundary check on calls. Both are described below.
 
 Managed indexed interop applies the same contract to its packed ABI. Scalar and
 plain fixed-value data are non-nullable value slots. Entity, prototype, fixed
@@ -197,9 +201,9 @@ checked conversion to the signed `IntPtr` rejects them.
 
 ### Script-side: `asBC_RefCpyChk` on handle assignments
 
-The AngelScript compiler emits a new `asBC_RefCpyChk` bytecode (defined in [../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h](../../../../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h), handler in [../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp)) whenever the destination of a handle write is **non-nullable** (`T` without `?`) and the destination is **user-declared** (not a compiler-generated temporary). It is a drop-in REFCPY variant that raises a *Null assignment to non-nullable handle* exception when the source handle is null. Emission sites are `PerformAssignment` and `CompileInitializationWithAssignment` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp); `T?` declarations fall back to the original `asBC_REFCPY` and accept null silently.
+The AngelScript compiler emits the `asBC_RefCpyChk` bytecode (defined in [../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h](../../../../ThirdParty/AngelScript/sdk/angelscript/include/angelscript.h), handler in [../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_context.cpp)) whenever the destination of a handle write is **non-nullable** (`T` without `?`) and the destination is **user-declared** (not a compiler-generated temporary). It is a drop-in REFCPY variant that raises a *Null assignment to non-nullable handle* exception when the source handle is null. Emission sites are `PerformAssignment` and `CompileInitializationWithAssignment` in [../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp](../../../../ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp); `T?` declarations fall back to the original `asBC_REFCPY` and accept null silently.
 
-The non-nullable test is keyed off the **declared** type of the destination, not a smart-cast narrowed view of it: a declared-nullable local or `&` parameter that is currently narrowed (see [Smart-cast](#smart-cast-flow-sensitive-narrowing)) is still a `REFCPY` destination, so `x = null;` inside the narrowing guard is a legal *un-narrowing* write, not a null write into a non-nullable slot. `PerformAssignment` restores the declared nullability on the lvalue before choosing the copy instruction and then invalidates the narrowing, so the next read sees `T?` again. (Before this fix the instruction was chosen from the narrowed type, which compiled the branch into an always-throwing `asBC_RefCpyChk` — the *"Null assignment to non-nullable handle"* ScriptExceptions from `Combat::DeferredAttackHit` and cursor handling were this defect.)
+The non-nullable test is keyed off the **declared** type of the destination, not a smart-cast narrowed view of it: a declared-nullable local or `&` parameter that is currently narrowed (see [Smart-cast](#smart-cast-flow-sensitive-narrowing)) is still a `REFCPY` destination, so `x = null;` inside the narrowing guard is a legal *un-narrowing* write, not a null write into a non-nullable slot. `PerformAssignment` restores the declared nullability on the lvalue before choosing the copy instruction and then invalidates the narrowing, so the next read sees `T?` again.
 
 The temp guard matters because `PerformAssignment` is reused for argument-setup slots whose type is inherited from a native parameter (no `?` syntax on the AS side). Nullability of those slots is owned by the native-boundary check below — letting the AS-level check skip temporaries keeps `func(null)` working for nullable (`nptr<T>`) natives.
 
@@ -211,24 +215,24 @@ Native validation continues to be plumbed through codegen-generated `MethodDesc:
 
 ```text
 MethodDesc::Call(call)
-  → NativeDataProvider::CheckArgNotNull(call, i, "Server_Player_SetCritter", "cr", "Critter")   // for each non-nullable entity arg
+  → NativeDataProvider::CheckArgNotNull(call, i, "Server_Critter_IsSee", "cr", "Critter")   // for each non-nullable entity arg
   → native invocation
   → NativeDataProvider::CheckReturnNotNull(call, "...", "...")                                  // for non-nullable entity return
 ```
 
 Array parameters and returns are not blanket-scanned at this boundary. Script arrays can intentionally contain null handle cells (for sparse grids, nullable-element arrays, or caller-owned filtering), and the native export metadata currently has no per-element nullability bit that can distinguish `array<T>` from `array<T?>` for generated C++ wrappers. If a particular API requires non-null elements, enforce that invariant in the API-specific producer/consumer and document it there; do not rely on a global codegen check that would reject legitimate nullable arrays.
 
-Doing scalar checks at the `MethodDesc::Call` boundary means **every** caller of an `///@ ExportMethod` is covered — the AS-to-native bridge, native test harnesses, future Mono-backend dispatch, anyone. Scalar checks cost a single pointer compare.
+Doing scalar checks at the `MethodDesc::Call` boundary means **every** caller of an `///@ ExportMethod` is covered — the AngelScript, Managed C#, and native C++ script backends and native test harnesses alike. Scalar checks cost a single pointer compare.
 
-Violation surface: `ScriptException`, propagated to the calling AngelScript context. Three distinct messages:
+Violation surface: `ScriptException`, propagated to the calling script. Three distinct messages:
 
-- *"Null assignment to non-nullable handle"* — raised by `asBC_RefCpyChk` (the new AS-side check on bare-handle writes). Distinct from the generic null-deref so stack traces clearly point at the bad assignment rather than a downstream method call.
+- *"Null assignment to non-nullable handle"* — raised by `asBC_RefCpyChk` (the AS-side check on bare-handle writes). Distinct from the generic null-deref so stack traces clearly point at the bad assignment rather than a downstream method call.
 - *"Null pointer access"* — the original AS message, raised by `asBC_CHKREF` / `asBC_ChkRefS` / `asBC_ChkNullV` / `asBC_ChkNullS` for dereferences, indexing, and method calls on a null handle.
 - Native-boundary scalar checks emit the method name, parameter name when applicable, and type via the codegen-generated `NativeDataProvider::CheckArgNotNull` / `CheckReturnNotNull`.
 
 ### Compile-time guarantees
 
-In addition to the runtime `asBC_RefCpyChk`, the AS front-end raises two compile-time errors on null-unsafe assignments before any bytecode is generated:
+In addition to the runtime `asBC_RefCpyChk`, the AS front-end reports null-unsafe code at compile time. The first two diagnostics are errors, the other three are warnings:
 
 1. **Bare `null` to a non-nullable handle is always rejected.** Always-on, no engine property required. Emits:
    *"Cannot assign 'null' to a non-nullable handle of type 'T' (use 'T?' to allow null)"*.
@@ -394,7 +398,7 @@ The Engine no longer ships the former AngelScript `Core.fos` library. An embeddi
 
 When a project provides it, it states an **invariant**: a condition that holds whenever its own server and client logic behaves correctly. A failure means a bug, so it throws, and the project must keep it enabled in every configuration rather than treating it as a debug-only assertion.
 
-Managed C# has the Engine-owned equivalents `Game.Verify`, `Game.VerifyNotNull`, and `Game.Unreachable` in `Source/Scripting/Managed/CoreScripts/Verify.cs`; their nullable-flow annotations and throwing behavior are documented in [Managed C# Scripting](../../how-to/scripting/managed-csharp.md).
+Managed C# has the Engine-owned equivalents `Invariant.Verify`, `Invariant.VerifyNotNull`, `Invariant.Failed`, and `Invariant.Unreachable` in `Source/Scripting/Managed/CoreScripts/Invariant.cs`; their nullable-flow annotations and throwing behavior are documented in [Managed C# Scripting](../../how-to/scripting/managed-csharp.md).
 
 #### Verify vs. graceful recovery
 
@@ -421,9 +425,9 @@ The macro is **variadic**: `verify(cond, message, ctx...)` forwards `message` an
 **Scope of enforcement:** every **script handle** crossing the script ↔ native boundary is validated. Concretely codegen emits the check when the meta-type is one of:
 - a `///@ ExportEntity` name (`Critter`, `Item`, `Map`, `Location`, `Player`, `Game`, `ImGui`) or the generic `Entity`,
 - an entity relative (`Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>` — currently `AbstractItem`, `ProtoCritter`, `ProtoItem`, `ProtoLocation`, `ProtoMap`, `StaticItem`),
-- a `///@ ExportRefType` class (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `VideoPlayback`, `ScriptImGui`).
+- a `///@ ExportRefType` class (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `FogLayer`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
 
-On the C++ engine side the matching pointer spellings (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …) are all in scope. The membership test lives in `is_validated_pointer_meta_type(...)` in [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), which is now the sole arbiter: with no `FO_NULLABLE` marker, codegen treats exported `ptr<T>` handles as non-null and `nptr<T>` handles as nullable. Bare raw handle pointers are rejected before registration.
+On the C++ engine side the matching pointer spellings (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …) are all in scope. The membership test lives in `is_validated_pointer_meta_type(...)` in [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), which is the sole arbiter: codegen treats exported `ptr<T>` handles as non-null and `nptr<T>` handles as nullable. Bare raw handle pointers are rejected before registration.
 
 Marking `?` on a primitive value type (`int`, `bool`, `mpos`, `hstring`, …) is rejected because those types have no `null` representation.
 
@@ -465,10 +469,10 @@ Project-side rewriters must not own contract inference: they should preserve aut
 
 ## See also
 
-- [Scripting](../../explanation/scripting-runtime/) — overall engine scripting runtime, AngelScript and Managed backends, and method-export organization.
+- [Scripting](../../explanation/scripting-runtime/) — overall engine scripting runtime, its backends, and method-export organization.
 - [Managed C# Scripting](../../how-to/scripting/managed-csharp.md) — generated nullable surface, async lifetime, analyzers, and build/bake validation.
 - [Remote Calls](../../reference/scripting/remote-calls.md) - remote-call signatures, handlers, serialization, and project catalog generation.
 - [Script Methods Map](../../reference/script-api/method-ownership.md) — current `///@ ExportMethod` file map and ownership boundaries.
 - [GeneratedApiAndMetadata.md](../../reference/metadata/index.md) — generated metadata/API flow that must stay aligned with script-visible contracts.
 - [SmartPointers.md](smart-pointers.md) — native C++ pointer ownership/nullability vocabulary.
-- [Testing](../../../Testing.md) — reusable unit, script, integration, package, and smoke-test boundaries.
+- [Testing](../testing/) — reusable unit, script, integration, package, and smoke-test boundaries.

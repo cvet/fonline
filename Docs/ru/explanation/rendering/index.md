@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"eef6626457005e88902067aff2cc594d97d10b11a2d9141deb6557c379d94562"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a27b55a1a2170fdf433872c442f6ece0509860914ceda0e02c189a4cee956a1e"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -600,8 +600,9 @@ animation за lifetime. Direction в identity не входит. Новая all
 резервируется и копируется до публикации frame/crop; неудача оставляет старую
 allocation live и планирует retry.
 
-Model-attached particles после первого update используют live SPARK AABB, до
-него — advertised canvas, и выбирают весь current frame. При изменении scratch
+Model-attached particles используют live bounds, которые сообщает их runtime, пока
+есть живые частицы. Без живых частиц место не резервируется. При активных
+particles выбирается весь current frame. При изменении scratch
 frame уже emitted atlas-space particles rebased до rerender. Non-default model
 effects отключают tight crop. Это не bound для shader displacement: эффект,
 сдвигающий vertices за обычную geometry, требует отдельного conservative
@@ -848,7 +849,7 @@ validation layer. Запускайте visible client с
 
 - **Immediate-mode поверх explicit passes.** `Context` держит не более одного open render/copy pass; passes открываются lazy, clear хранится до load-op, uploads идут через cycled transfer buffers. Блокирующее `GetTextureRegion` submits и ждёт fence. `RequestTextureRegion` материализует pending clears и записывает download в текущий command buffer без такого ожидания; `Present()` получает общий submission fence только для buffers с readbacks. `TakePixels()` проверяет fence, а блокирующий flush отмечает readbacks завершённого buffer готовыми.
 - **Backbuffer proxy.** Рендеринг идёт в RGBA8 proxy, затем `Present()` blit-ит его в swapchain. Это сохраняет uniform color formats и безопасные mid-frame flushes.
-- **Pipeline cache per effect.** Immutable pipelines keyed по pass, topology, наличию depth, `DisableBlending`, `DisableCulling`.
+- **Pipeline cache per effect.** Immutable pipelines keyed по pass, topology, наличию depth, `DisableBlending`, итоговому режиму отсечения граней и итоговому варианту depth.
 - **Отдельные SDL shader flavors.** SDL_GPU требует per-stage descriptor sets (vertex sampler/UBO sets 0/1, fragment sets 2/3), поэтому baker выдаёт `-spv_sdl`, remapped `-msl_*` и `[EffectInfoSdl]`. Native Vulkan `-spv` не меняется.
 - **Push uniforms.** `SDL_PushGPU{Vertex,Fragment}UniformData` отправляет до четырёх slots per stage на каждый draw; baker проверяет limit. Public optionals effect сохраняют persistent semantics других backends.
 - **`ProjBuf`/`MainTexBuf` caller-owned при наличии.** Backend auto-fills их только при `_needX && !X.has_value()`, затем resets лишь эти два. Это критично для 3D: `ModelInstance` передаёт model projection; без проверки skinned mesh оказался бы вне atlas. Остальные externally fed buffers также не перезаписываются и сохраняются между draws.
@@ -895,15 +896,8 @@ renderer; вид, превышающий получившийся target, раз
 
 Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для обычного `FlushLight`, и для custom fog-slot path. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
 
-`Gui::CheckHit` кеширует boolean result для текущих `Game.FrameTime` и query
-position, поскольку cursor drawing, zoom и movement могут проверять одну точку
-несколько раз за frame, тогда как `FindHit` обходит все screen trees. Изменения
-GUI activation, geometry, ordering, scroll, crop, изображения для transparent
-hit и hittability инвалидируют cache. Refresh resolution и language проходит
-через `_RefreshPositionRecursive`; setters с неизменившимся значением не
-инвалидируют cache. Внутренний `_Move` намеренно не инвалидирует сам по себе,
-поскольку `Draw` использует временную пару `_Move` каждый frame, поэтому direct
-callers, меняющие persistent layout, инвалидируют явно.
+Hit testing GUI не входит в Engine. Им и любым кешем его результатов владеет
+GUI-библиотека проекта; см. [Граница интеграции GUI](../../how-to/runtime/gui.md).
 
 Model-attached SPARK systems сохраняют уже spawned particles в simulation space,
 пока emitter следует attachment point модели. Non-identity root transform
@@ -982,9 +976,9 @@ Resolution change обновляет settings **владеющего engine**, �
 render texture не resize-ятся. В standalone один engine, поэтому settings
 engine и `App->Settings` совпадают.
 
-GUI re-center выполняется через `OnScreenSizeChanged` →
-`Gui::Callback_OnResolutionChanged()`, заново layout-ящий screens по
-`Settings.View.ScreenWidth/Height`; `Anchor: None` центрируется по parent/screen.
+После смены разрешения клиент вызывает `OnScreenSizeChanged`. GUI-библиотека
+проекта обрабатывает это событие и заново раскладывает свои экраны по текущим
+`Settings.View.ScreenWidth/Height`.
 Таким образом, `_rtMain` задаёт pixels, а settings — layout coordinates.
 
 Local-map viewport при фактическом logical size change сразу recenter-ится на
@@ -1049,8 +1043,9 @@ Default mapping: `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`;
 `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` →
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
 `ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
-`Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `Particles_*`
-выбираются per draw/mesh/particle system. У `ModelShadow_Blur` нет script slot: его
+`Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px`,
+`Particles_*` выбираются per draw/mesh/particle system. `Primitive_ViewAreaFog`
+`MapView` загружает сам для ограниченной области обзора. У `ModelShadow_Blur` нет script slot: его
 рисует только factory model sprite для размытой тени модели.
 
 `FlushMap` соединяет intermediate map target с готовым viewport layer. Его RGB
@@ -1147,11 +1142,11 @@ depth attachment (UI, light, final screen flush) state является no-op.
 - Flat/background layers рисуются до standing sprites с `DepthWrite=False`, `DepthFunc=Always`; им не нужны ground projection или layer bias. Standing sprites получают per-vertex `PosZ` из относительного depth опорной точки и смещения экранной строки, без draw-order bias.
 - Единственный оставшийся layer-bias применяется direct-draw particles в конце sprite pass: малое смещение `MAP_LAYER_DEPTH_BIAS` относительно view-relative depth.
 - `Core` и `Embedded` `2D_Default.fofx` обязаны проецировать `InPosition.xyz`; flatten Z уничтожит scene depth. `2D_Default` и `2D_WithoutEgg` discard final alpha `<= 1/255`, чтобы transparent texels не писали invisible depth.
-- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. Roof range `Roof..Last` рисуется отдельным trailing pass после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
+- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. `MapView::DrawSpritesWithFog` сначала рисует `NormalBegin..NormalEnd` с эффектом `Generic`, а roof range `Roof..Last` — отдельным trailing pass с эффектом `Roof` после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
 - **Particles** используют `LessEqual`, обычно `DepthWrite=False`; color variants включают `DepthVariants`. Atlas variants discard alpha `<= 1/255`, принимают `ParticleSamplingBuf` для point sampling через texel-center snap и вручную clamp/repeat внутри atlas sub-rectangle. SPARK non-atlas variants передают готовые atlas coordinates и neutral sampling buffer.
 - **Models** (`3D_*`) используют `LessEqual` + `DepthWrite=True` внутри scratch frame модели, где mesh перекрывает сам себя; на карте модель — atlas quad стоящего спрайта.
 - `OnRenderMap_AfterSpritesAndFog` вызывается после sprite/fog pass до flush map target. Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
-- **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
+- **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Engine поставляет эффект `MapSprite_Contour_2px.fofx`; свойство `Contour` и рисующий скрипт принадлежат проекту. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
 
 Обычный проход карты пропускает спрайт с текущей alpha, равной нулю, но `Map.DrawEntitySprite` может нарисовать его с независимыми эффектом и цветом. Явно скрытые спрайты остаются скрытыми в обоих проходах. Изменение alpha не оставляет пересозданный спрайт навсегда скрытым.
 
@@ -1182,9 +1177,11 @@ Facade делегирует через `ParticleRuntimeSystem`, поэтому r
 Атласный режим сохраняет ортографический transform из `ComputeSpriteFrame`.
 
 Live bounds и rebasing emitted particles также являются capabilities facade.
-Оба backend сообщают bounds baked extent: SPARK через `.spk` `bounds`, Effekseer
-через `.efk` trailer. Rebasing нужен только SPARK world-space; Effekseer
-композитит instance transforms с root matrix и использует no-op.
+Оба backend исходят из baked extent: SPARK берёт его из `.spk` `bounds`, Effekseer —
+из `.efk` trailer. Effekseer расширяет преобразованный baked extent измеренной
+геометрией живых instances. Rebasing выпущенных частиц выполняют оба backend: SPARK
+сдвигает сами частицы, а Effekseer переносит root эффекта на накопленное базовое
+смещение.
 
 Seeded respawn детерминирован per system instance. Effekseer передаёт seed
 manager handle. Каждый `SparkParticleRuntimeBackend` владеет `SPKContext` с IO
@@ -1245,11 +1242,12 @@ UV, all Z-sort modes и 64k chunking. Strip fixtures компилируются 
 получить одновременно несколько instances, и закрепляют topology, shared
 center, continuity, UV, width и viewpoint orientation.
 
-Adapter принимает одну Default-material color texture либо renderer-owned white
-pixel. Поддержаны `Clamp` и `Repeat` внутри atlas rectangle; `Mirror` rejected.
+Adapter принимает Default material с одной color texture и distortion material.
+Без color texture узел с Default material рисуется с renderer-owned white pixel. Поддержаны `Clamp` и `Repeat` внутри atlas rectangle; `Mirror` rejected.
 `Nearest` на linearly filtered atlas реализован snap к texel center. Dormant
-non-zero distortion intensity при disabled material игнорируется; active
-distortion всё равно проходит capability gate.
+non-zero distortion intensity при disabled material игнорируется. Активный distortion material допустим только
+на узлах Sprite в сборках с `FO_ENABLE_3D` и требует конечной intensity и
+distortion texture. Остальные семейства узлов его отклоняют.
 
 Effekseer sprites всегда scene type. Direct-scene prewarm ждёт первого
 `DrawInScene`, чтобы получить current map transform. До него `Update()` не
@@ -1349,7 +1347,7 @@ depth variant. Atlas packing/dump geometry принадлежит
 `Test_TextureAtlas.cpp`, matrix/depth projection — `Test_Geometry.cpp`, а
 model/image/particle suites — соответствующим runtime paths.
 
-Requested-region sections `NullRenderer` проверяют layout строк, snapshot в точке запроса, bounds и однократную передачу результата. В `Test_ClientEngine.cpp` есть `ModelSpriteHitTestReadsItsMaskFromTheAtlas` для повторного использования CPU-mask и её обновления после redraw. Fixture требует `FO_ENABLE_3D` и выполняется с обоими скриптовыми бэкендами. Оба fixtures не доказывают fence timing и видимый picking на GPU backend.
+Requested-region sections `NullRenderer` проверяют layout строк, snapshot в точке запроса, bounds и однократную передачу результата. В `Test_ClientEngine.cpp` есть `ModelSpriteHitTestReadsItsMaskFromTheAtlas` для повторного использования CPU-mask и её обновления после redraw. Fixture требует `FO_ENABLE_3D` и не зависит от скриптового бэкенда. Оба fixtures не доказывают fence timing и видимый picking на GPU backend.
 
 Native tests доказывают backend-neutral invariants, но не реализацию GPU.
 Добавляйте visible target-specific route для каждого затронутого backend:
@@ -1361,14 +1359,13 @@ Null/headless, OpenGL/WebGL, Direct3D, Vulkan, SDL_GPU. У direct Metal нет
 `ResourceManager` владеет регистрацией фабрик, выбором по расширению, шаблонами
 копируемых спрайтов, кешем неудачных путей, инвалидацией и повторными попытками.
 `SpriteManager` владеет отрисовкой, атласами, батчами и обновлением живых спрайтов.
-`FileSystem` владеет подключёнными источниками и чтением файлов. Фабрики по-прежнему
-удерживают текстуры моделей и частиц для заимствующих их renderer callbacks; общего
-кеша текстур это изменение не вводит и их время жизни не меняет.
+`FileSystem` владеет подключёнными источниками и чтением файлов. Фабрики удерживают текстуры моделей и частиц для заимствующих их renderer callbacks;
+общего кеша текстур нет.
 
 Порядок создания: `SpriteManager`, `ResourceManager`, затем `CritterFramesCache`
 и `FontManager`; уничтожение идёт в обратном порядке. Фабрики получают оба manager.
-ResourceManager подписывается на начало сцены в прежней точке обновления фабрик,
-перед обновлением живых спрайтов, и на очистку при нехватке памяти. Обе подписки
+ResourceManager подписывается на начало сцены, которое наступает перед обновлением живых
+спрайтов, и на очистку при нехватке памяти. Обе подписки
 снимаются перед уничтожением кешей и фабрик, а также явно в `ClientEngine::Shutdown`.
 
 `CritterFramesCache` кеширует разрешённые проектом направленные sheet и теги

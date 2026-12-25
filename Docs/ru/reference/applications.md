@@ -5,7 +5,7 @@ locale: ru
 document_id: applications-entry-points
 permalink: /Docs/ru/reference/applications.html
 ---
-<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"27928de8c1057b133650d02683dfea7b8395084a7498027f96cefa9f41e7bbcf"} -->
+<!-- docs-translation: {"document_id":"applications-entry-points","locale":"ru","source_path":"Docs/en/reference/applications.md","source_sha256":"2a31a0ce70ec9766055dc5d9c5c3ffe35819e72e3d845862e85ba803d1e654c7"} -->
 # Приложения и точки входа
 
 Этот документ сопоставляет точки входа приложений в `Source/Applications/` и их wiring в BuildTools.
@@ -24,9 +24,11 @@ permalink: /Docs/ru/reference/applications.html
 - `Source/Applications/BakerLib.cpp`
 - `Source/Applications/ClientApp.cpp`
 - `Source/Applications/ClientLib.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/ManagedScriptBakerApp.cpp`
+- `Source/Applications/NativeScriptLinkedLibrary.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
 - `Source/Applications/ServerApp.cpp`
 - `Source/Applications/ServerDaemonApp.cpp`
@@ -54,6 +56,9 @@ permalink: /Docs/ru/reference/applications.html
 - `Source/Applications/ASCompilerApp.cpp` - точка входа AngelScript compiler.
 - `Source/Applications/ManagedScriptBakerApp.cpp` - standalone entrypoint генерации Managed C# API и compilation, используемый `CompileManagedScripts`.
 - `Source/Applications/TestingApp.cpp` - точка входа приложения test runner.
+- `Source/Applications/FuzzingApp.cpp` - точка входа libFuzzer для парсеров внешних данных; см. [Тестирование](../contributing/testing/index.md).
+
+`Source/Applications/NativeScriptLinkedLibrary.cpp` точкой входа не является. Его компилирует каждое приложение, и он возвращает библиотеку Native-скриптов, которую сборка прилинковала к этому исполняемому файлу; см. [Скрипты на Native C++](../how-to/scripting/native-cpp.md).
 
 ## Wiring CMake
 
@@ -61,12 +66,14 @@ permalink: /Docs/ru/reference/applications.html
 
 Наблюдаемые patterns wiring:
 
-- Client executable и client runtime library создаются, когда включены client builds.
+- Client executable создаётся, когда включены client builds. Сборки для Windows, Linux и macOS также создают client runtime library, headless client и его runtime library. Сборка клиента как библиотеки (`FO_BUILD_LIBRARY`) вместо этого создаёт одну shared library из `ClientApp.cpp`.
 - Headless variants используют headless frontend libraries, где это применимо.
-- Варианты server выбираются server/platform/service options.
+- `FO_BUILD_SERVER` создаёт GUI server, headless server и один фоновый вариант: service в Windows или daemon на остальных платформах.
 - Mapper, AnimationViewer, ParticleViewer и GeometryViewer создаются вместе при включённом `FO_BUILD_MAPPER`. Viewers переиспользуют client и baker services, но не запускают Mapper или networked client loop.
 - Test applications помечаются как testing apps для отдельной обработки от product runtime apps.
-- AngelScript compiler и Managed script baker являются отдельными script build applications. Их generated project targets существуют только при включённом соответствующем backend.
+- AngelScript compiler создаётся при `FO_BUILD_ASCOMPILER`. Managed script baker создаётся, когда включён `FO_MANAGED_SCRIPTING` и собирается библиотека baker. Запускающие их targets `CompileAngelScript` и `CompileManagedScripts` существуют только при включённом соответствующем backend.
+- Для скриптов Native C++ отдельного приложения-компилятора нет. Их библиотеки собирает baker `NativeScript` внутри `BakerApp.cpp` и `BakerLib.cpp`.
+- `FO_FUZZING` создаёт приложение для фаззинга и target `RunFuzzing`.
 
 Перед объявлением target доступным прочитайте CMake stage. Доступность может зависеть от platform и project options.
 
@@ -80,7 +87,7 @@ permalink: /Docs/ru/reference/applications.html
 
 Встроенные в server clients сохраняют отдельные settings objects на всё время жизни своего `ClientEngine`. Это позволяет встраивающему проекту менять per-client settings, включая auth identity, diagnostics или transport toggles, не изменяя server `App->Settings` или уже созданные clients. Hook предназначен только для startup-time configuration; после создания `ClientEngine` продолжают действовать обычные client/server authority и правила script-visible settings.
 
-Standalone animation и particle viewers также создают `ClientEngine`, но намеренно используют application settings напрямую и не вызывают gameplay startup hook: у них нет account, network session или embedded client index.
+Standalone animation, particle и geometry viewers также создают `ClientEngine`, но намеренно используют application settings напрямую и не вызывают gameplay startup hook: у них нет account, network session или embedded client index.
 
 ## Agent host в каждом приложении
 
@@ -98,12 +105,12 @@ Standalone animation и particle viewers также создают `ClientEngine
 - Client startup или host/runtime behavior: `ClientApp.cpp`, `ClientLib.cpp`, `ClientMainLoop.cpp`, [Client Updater](../explanation/runtime/client-updater.md).
 - Жизненный цикл сервера: `ServerApp.cpp` и серверные варианты, [Серверная среда выполнения](../explanation/runtime/server.md).
 - Resource generation: `BakerApp.cpp`, `BakerLib.cpp`, [Baking Pipeline](../explanation/content-pipeline/baking.md).
-- Script compilation: `ASCompilerApp.cpp` для AngelScript и `ManagedScriptBakerApp.cpp` для Managed C#; см. [Scripting](../explanation/scripting-runtime/), [Managed C# scripting](../how-to/scripting/managed-csharp.md) и [Generated API and Metadata](metadata/index.md).
+- Script compilation: `ASCompilerApp.cpp` для AngelScript, `ManagedScriptBakerApp.cpp` для Managed C# и `Source/Tools/NativeScriptBaker.cpp` для Native C++; см. [Scripting](../explanation/scripting-runtime/), [Managed C# scripting](../how-to/scripting/managed-csharp.md), [скрипты на Native C++](../how-to/scripting/native-cpp.md) и [Generated API and Metadata](metadata/index.md).
 - Автоматизация Mapper: `MapperApp.cpp`, [инструменты Mapper](../how-to/tools/mapper.md).
 - Animation inspection: `AnimationViewerApp.cpp`, `Source/Tools/AnimationViewer.*`, [просмотр анимации и частиц](../how-to/tools/animation-particle-viewers.md).
 - Particle inspection: `ParticleViewerApp.cpp`, `Source/Tools/ParticleViewer.*`, [просмотр анимации и частиц](../how-to/tools/animation-particle-viewers.md) и [Particle Format](../how-to/content/particle-format.md).
 - Sprite-geometry inspection: `GeometryViewerApp.cpp`, `Source/Tools/GeometryViewer.*`, [процесс проверки геометрии](../how-to/tools/animation-particle-viewers.md#процесс-проверки-геометрии) и [формат изображений](../how-to/content/image-format.md#геометрия-объекта-и-углы).
-- Tests: `TestingApp.cpp`, [Source/Tests README](../../../Source/Tests/README.ru.md) и [Testing](../../Testing.md).
+- Tests: `TestingApp.cpp`, `FuzzingApp.cpp`, [Source/Tests README](../../../Source/Tests/README.ru.md) и [Testing](../../Testing.md).
 
 ## Правило документации
 

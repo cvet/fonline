@@ -30,6 +30,26 @@ Continue with the [canonical English reference](en/reference/tools/index.md).
 
 Continue with the [canonical English reference](en/reference/tools/index.md).
 
+### Managed script compiler app
+
+Continue with the [canonical English reference](en/reference/tools/index.md).
+
+### Mapper app
+
+Continue with the [canonical English reference](en/reference/tools/index.md).
+
+### Testing app
+
+Continue with the [canonical English reference](en/reference/tools/index.md).
+
+### Fuzzing app
+
+Continue with the [canonical English reference](en/reference/tools/index.md).
+
+### Managed script compiler app
+
+Continue with the [canonical English reference](en/reference/tools/index.md).
+
 ### Mapper app
 
 Continue with the [canonical English reference](en/reference/tools/index.md).

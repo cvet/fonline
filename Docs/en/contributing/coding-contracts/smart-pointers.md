@@ -14,7 +14,7 @@ permalink: /Docs/en/contributing/coding-contracts/smart-pointers.html
 
 The engine uses small pointer wrappers to make pointer contracts visible at the type level. The long-term convention matches the script-side nullability model: absence must be explicit. A non-null type means `null` is not a normal state; a nullable type uses the `n*` spelling.
 
-The migration from the older `raw_ptr` name is intentionally staged. `raw_ptr<T>` and `nullable_raw_ptr<T>` are removed from the engine-owned API; use `ptr<T>` and `nptr<T>` instead. `nptr<T>`, `unique_nptr<T>`, and `refcount_nptr<T>` are separate nullable wrapper types. The default build enables the strict non-null contract for ordinary `ptr<T>`, `unique_ptr<T>`, and `refcount_ptr<T>` spellings; nullable state belongs in the matching `n*` type.
+The older names `raw_ptr<T>` and `nullable_raw_ptr<T>` do not exist in the engine-owned API; use `ptr<T>` and `nptr<T>` instead. `nptr<T>`, `unique_nptr<T>`, and `refcount_nptr<T>` are separate nullable wrapper types. Every build enforces the strict non-null contract for ordinary `ptr<T>`, `unique_ptr<T>`, and `refcount_ptr<T>` spellings; nullable state belongs in the matching `n*` type.
 
 ## Pointer vocabulary
 
@@ -23,10 +23,9 @@ The migration from the older `raw_ptr` name is intentionally staged. `raw_ptr<T>
 | Non-owning borrowed pointer | `ptr<T>` | `nptr<T>` |
 | Unique owning pointer | `unique_ptr<T>` | `unique_nptr<T>` |
 | Intrusive refcount owning pointer | `refcount_ptr<T>` | `refcount_nptr<T>` |
-| Unique array pointer | `unique_arr_ptr<T>` | Future `unique_arr_nptr<T>` if needed |
+| Unique array pointer | None | `unique_arr_ptr<T>`, which can be empty despite its name |
 | Custom-deleter unique pointer | `unique_del_ptr<T>` | `unique_del_nptr<T>` |
 
-`raw_ptr<T>` / `nullable_raw_ptr<T>` are legacy spellings. New engine-owned code must use `ptr<T>` or `nptr<T>`.
 
 ## Contracts
 
@@ -109,7 +108,7 @@ ptr<const char> storage_end = storage_begin.get() + _s.size();
 if (view_begin < storage_begin || !(view_begin < storage_end)) { ... }
 ```
 
-One exception: an **exported/ABI parameter whose name is fixed by an external contract** (or pinned in the smart-pointer-audit allowlist) keeps its name; narrow it to a `<name>_ptr` local rather than renaming the parameter.
+One exception: an **exported/ABI parameter whose name is fixed by an external contract** (or listed in the audit baseline `BuildTools/audit_baselines/smart-pointer.tsv`) keeps its name; narrow it to a `<name>_ptr` local rather than renaming the parameter.
 
 The same naming applies to every narrowing form (`unique_nptr<T>::take_not_null()`, `refcount_nptr<T>::take_not_null()`, custom-deleter `take_not_null(...)`, …).
 
@@ -121,11 +120,11 @@ Use `unique_nptr<T>::take_not_null()` when a nullable owner has been checked or 
 
 Use `take_not_null(unique_del_nptr<T>&)` for the matching custom-deleter case when a checked nullable custom-deleter owner must move into `unique_del_ptr<T>`. The helper keeps the stored deleter with the transferred owner, so call sites do not need to manually release raw storage or rebuild deleters.
 
-In strict builds, `unique_ptr<T>::release()` and `unique_del_ptr<T>::release()` return `ptr<T>` instead of raw `T*`. `unique_nptr<T>::release()` and `unique_del_nptr<T>::release()` return `nptr<T>` or raw ABI storage for the custom-deleter nullable owner. Unwrap with `.get()` only at an explicit ABI, allocator, or adoption boundary.
+`unique_ptr<T>::release()` and `unique_del_ptr<T>::release()` return `ptr<T>` instead of raw `T*`. `unique_nptr<T>::release()` and `unique_del_nptr<T>::release()` return `nptr<T>` or raw ABI storage for the custom-deleter nullable owner. Unwrap with `.get()` only at an explicit ABI, allocator, or adoption boundary.
 
 Helpers that can fail a type cast or lookup while transferring unique ownership must return `unique_nptr<T>`, because a failed cast is normal absence, not a valid `unique_ptr<T>` state.
 
-`unique_del_ptr<T>` / `unique_del_nptr<T>` are custom-deleter owners used at external cleanup boundaries. Use `unique_del_ptr<T>` only after a `ptr<T>` or equivalent assertion proves the custom-owned object is present; it is a strict move-only non-null owner and rejects default/null construction in strict builds. Use the `unique_del_nptr<T>` spelling for stored state that can be empty, lazily initialized, moved-from, or reset. When the custom deleter owns a typed C array or buffer, index the owner directly (`owner[index]`) instead of creating a borrowed-pointer temporary; `void` owners deliberately do not expose indexing. Opaque C resources declared as `void` may be owned directly as `unique_del_ptr<void>` / `unique_del_nptr<void>` when their cleanup function accepts the corresponding `void*`; do not introduce a C++ holder object merely to carry such a handle.
+`unique_del_ptr<T>` / `unique_del_nptr<T>` are custom-deleter owners used at external cleanup boundaries. Use `unique_del_ptr<T>` only after a `ptr<T>` or equivalent assertion proves the custom-owned object is present; it is a strict move-only non-null owner and rejects default/null construction. Use the `unique_del_nptr<T>` spelling for stored state that can be empty, lazily initialized, moved-from, or reset. When the custom deleter owns a typed C array or buffer, index the owner directly (`owner[index]`) instead of creating a borrowed-pointer temporary; `void` owners deliberately do not expose indexing. Opaque C resources declared as `void` may be owned directly as `unique_del_ptr<void>` / `unique_del_nptr<void>` when their cleanup function accepts the corresponding `void*`; do not introduce a C++ holder object merely to carry such a handle.
 
 `refcount_ptr<T>` owns an intrusive reference and is non-null in usable state. Copying increments the reference count; destruction decrements it.
 
@@ -149,9 +148,9 @@ For a low-level byte/ABI reinterpret of the pointee type (`ucolor` <-> `uint8_t`
 
 `ptr<T>::void_cast()` / `nptr<T>::void_cast()` are one-way handoff helpers for C/ABI surfaces: they return a raw `void*` directly. Recover a **concrete** typed nullable borrow from that opaque pointer with `cast_from_void<T*>(void_ptr)`, which returns `nptr<T>` and uses `static_cast` internally. Its `T*` spelling must have a non-void ultimate pointee. A **void-of-void** indirection (`void**`, `const void* const*`, ...) — the AngelScript handle-slot plumbing in `ScriptSystem.h` and the script-call bridges — is not a concrete recovery, so reinterpret the *wrapper* with `ptr<void>::reinterpret_as<void*>()` / `nptr<const void>::reinterpret_as<const void*>()` (dereference with `*` to read the stored handle). If the source is already a wrapper, call `reinterpret_as<T>()` directly on it rather than wrapping it again (`mem.reinterpret_as<T>()`, not `ptr<void> {mem}.reinterpret_as<T>()`). A concrete-to-concrete storage reinterpret (e.g. a `unique_del_ptr<uint8_t>` holding a typed object) likewise goes through an explicit deduced borrow: `auto storage = owner.as_ptr(); auto object = storage.reinterpret_as<T>();`. If the source is a raw pointer rather than a wrapper, use `auto storage = make_ptr(raw_storage);` / `auto storage = make_nptr(raw_storage);`.
 
-For reinterpreting a mutable **byte span** as a typed value span, use the shared `bytes_to_objects<T>(span<uint8_t>)` helper (`CommonHelpers.h`) — it reinterprets the whole byte span (asserting the size is a whole multiple of `sizeof(T)`) into a `span<T>` through `reinterpret_as`; take a subrange with `span::first`/`subspan` on the input or result when fewer elements are wanted. The inverse `object_to_bytes<T>(T&)` exposes one object as its `span<uint8_t>`.
+For reinterpreting a mutable **byte span** as a typed value span, use the shared `bytes_to_objects<T>(span<uint8_t>)` helper (`CommonHelpers.h`) — it reinterprets the whole byte span (asserting the size is a whole multiple of `sizeof(T)`) into a `span<T>` through `reinterpret_as`; take a subrange with `span::first`/`subspan` on the input or result when fewer elements are wanted. The inverse `object_to_bytes<T>(T&)` exposes one object as its `span<uint8_t>`. Both helpers also have read-only overloads that take and return `const` data.
 
-To build a typed **element span** from a borrowed pointer and a length, use `make_span(ptr<T>, length) -> span<T>` / `make_const_span(ptr<T>, length) -> const_span<T>` (`CommonHelpers.h`) instead of constructing `span<T>{p.get(), length}` — they keep the `.get()` unwrap inside the helper. `make_const_span` also has a raw `const T*` overload for container-data sources (`make_const_span(vec.data(), n)`). (The other `make_span(...)` overloads take a *byte* size and return a `span<uint8_t>` view; the `ptr<T>` overload counts elements.) For a `ptr<char>` / `ptr<const char>` holding text, `as_str(size_t len) -> string_view` builds the view directly rather than `string_view{p.get(), len}`.
+To build a typed **element span** from a borrowed pointer and a length, use `make_span(ptr<T>, length) -> span<T>` (`CommonHelpers.h`) instead of constructing `span<T>{p.get(), length}` — it keeps the `.get()` unwrap inside the helper. For read-only elements pass a `ptr<const T>`. This is the only overload that counts elements. The other `make_span(...)` overloads and every `make_const_span(...)` overload take a *byte* size, or a contiguous range, and return a view of `uint8_t`. For a `ptr<char>` / `ptr<const char>` holding text, `as_str(size_t len) -> string_view` builds the view directly rather than `string_view{p.get(), len}`.
 
 ### Always-on non-null enforcement
 
@@ -191,8 +190,8 @@ nptr<Entity> maybe_borrowed = maybe_held;
 When a raw pointer is unavoidable at an ABI, atomic, or allocator boundary, use the named refcount factories instead of direct construction:
 
 ```cpp
-refcount_ptr<Entity> held_from_raw = refcount_ptr<Entity>::from_add_ref(raw_entity);
-refcount_nptr<Entity> maybe_held_from_raw = refcount_ptr<Entity>::try_from_add_ref(raw_entity);
+refcount_ptr<Entity> held_from_raw = refcount_ptr<Entity>::from_addref(raw_entity);
+refcount_nptr<Entity> maybe_held_from_raw = refcount_ptr<Entity>::try_from_addref(raw_entity);
 refcount_ptr<Entity> adopted = refcount_ptr<Entity>::from_adopted_ref(raw_entity_with_existing_ref);
 ```
 
@@ -200,13 +199,13 @@ Direct `refcount_ptr<T>(T*)`, `operator=(T*)`, and public `adopt_tag` constructi
 
 ## Non-null and explicit-bridge contract
 
-These rules are the unconditional behavior of the smart-pointer types. (They were previously gated by the `FO_STRICT_*` migration flags; once the migration completed the flags were removed and the strict behavior became the only behavior — there is no permissive mode.)
+These rules are the unconditional behavior of the smart-pointer types. There is no permissive mode.
 
 - Direct raw `refcount_ptr<T>(T*)`, `operator=(T*)`, and public `adopt_tag` construction are unavailable. Use the named factories above.
 - `ptr<T>` has no default/null construction, `nullptr` assignment/comparison, `operator bool`, `get_pp()`, or `reset()` without a replacement pointer.
 - `unique_ptr<T>` / `unique_del_ptr<T>` / `refcount_ptr<T>` have no default/null construction, `nullptr` assignment/comparison, `operator bool`, or default-null `reset()`; `unique_ptr<T>::release()` and `unique_del_ptr<T>::release()` return `ptr<T>`, while nullable-owner `release()` methods keep their nullable/raw ABI return shape.
 
-Any two wrapper values (borrow or owner, same or different kind) compare directly with `==` / `!=` through a heterogeneous free `operator==` that forwards to the stored pointers — write `item == other_item` rather than unwrapping both sides with `.get()`. Project-side analyzers may reject `a.get() == b.get()` as a `DirectWrapperGetComparison` style violation, but the wrapper operators and `Test_SmartPointers.cpp` are the Engine-owned contract.
+Any two wrapper values (borrow or owner, same or different kind) compare directly with `==` / `!=` through a heterogeneous free `operator==` that forwards to the stored pointers — write `item == other_item` rather than unwrapping both sides with `.get()`. The smart-pointer audit reports `a.get() == b.get()` as the error `DirectWrapperGetComparison`.
 
 New code must be valid under this contract; the nullable siblings (`nptr<T>`, `unique_nptr<T>`, `refcount_nptr<T>`) exist for the genuinely-optional cases.
 
@@ -259,7 +258,7 @@ Inside an export body, bind any remaining raw input to a wrapper before ordinary
 
 ## Validation
 
-Use grep gates during the staged migration:
+Use grep gates when you port older code:
 
 ```powershell
 rg "\braw_ptr<" Source SourceExt

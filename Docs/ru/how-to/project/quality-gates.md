@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 ---
 
 # Поддержание здоровья игрового проекта: форматирование, анализ и проверки
-<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"140e28de0cc8d46126a1fc444dfa87d33af77aba7f8df6ce082491edce27d643"} -->
+<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"54180eb156270020f2374d058851ead8ca81bc0e0e0604fd9e09d374d85bada5"} -->
 Руководство разделяет то, что встраивающий игровой проект получает от движка без
 какой-либо работы, и то, что проект должен добавить сам. Оно описывает
 дисциплину, благодаря которой эти проверки остаются осмысленными: предупреждения
@@ -79,7 +79,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 | Managed-анализаторы | `FOnline.Analyzers.csproj` с диагностиками покрытия сущностей `FOSYNC` и [правилами контрактов движка](engine-contract-analyzers.md) `FOENTRY`, `FOVERIFY` и `FOSTATIC` | Подключение через `ManagedScript.Analyzers`; уровни серьёзности; правила проекта в анализаторе проекта |
 | Анализ потокобезопасности нативного кода | `-Wthread-safety` как ошибка в каждой конфигурации Clang, применяется к коду движка и проекта, и аудит `lock-annotations`, который находит блокировки, невидимые для анализа | Аннотирование блокировок проекта; линия сборки на Clang |
 | Предупреждения нативного кода | Предупреждения как ошибки на каждом компиляторе для целей движка и для исходников проекта, добавленных через `AddEngineSources` (`EnableSourceWarnings` в `Build.cmake`) | Чистые исходники проекта; `AddSystemIncludeDirectories` для сторонних заголовков; те же флаги для целей, которые проект создаёт сам |
-| Компиляция скриптов | Цели `CompileAngelScript` и `CompileManagedScripts` | Запуск для каждой роли и сбой при предупреждениях |
+| Компиляция скриптов | Цели `CompileAngelScript` и `CompileManagedScripts`; модули Native C++ компилируются при запекании | Запуск для каждой роли и сбой при предупреждениях |
 | Аудиты нативного кода и его безопасности | `native_source_audit.py` (выделение памяти, умные указатели, локальные переменные) и `native_safety_audit.py` (покрытие сущностей, аннотации блокировок, безопасность исключений), каждый с baseline движка ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Области, конфигурация и baseline-файлы проекта; compile database и инструменты Clang 20 для аудитов на основе Clang; политика CI |
 | Проверки скриптовых привязок и гигиены AngelScript | `check_script_bindings.py` и `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Области, конфигурация, baseline-файлы; правила только для проекта в отдельном скрипте |
 | Проверки контента и документации | `check_text_packs.py` ([текстовые пакеты](content-and-diagnostics-tools.md)), `migration_guard.py` ([защита миграций](migration-guard.md)), `markdown_links.py` ([проверка документации](documentation-checks.md)) | Языки и письменности, манифест идентичностей, набор документов и исключения с причинами |
@@ -171,7 +171,7 @@ endif()
 
 | Анализ | Что предоставляет движок | Что должен предоставить проект |
 |---|---|---|
-| Nullability | Принудительная проверка компилятором и в runtime в обоих backend; Managed-диагностика nullable через сгенерированный проект; `check_script_bindings.py` сравнивает обработчики событий и удалённых вызовов AngelScript с их объявлениями ([проверки скриптов](script-and-binding-checks.md)) | Запуск проверки на областях проекта; другие правила авторинга; см. [Nullability](../../contributing/coding-contracts/nullability.md) |
+| Nullability | Принудительная проверка компилятором и в runtime в AngelScript и Managed C#; Managed-диагностика nullable через сгенерированный проект; `check_script_bindings.py` сравнивает обработчики событий и удалённых вызовов AngelScript с их объявлениями ([проверки скриптов](script-and-binding-checks.md)) | Запуск проверки на областях проекта; другие правила авторинга; см. [Nullability](../../contributing/coding-contracts/nullability.md) |
 | Покрытие сущностей (Managed) | `FOSYNC001`-`FOSYNC005`, `FOSYNC009`-`FOSYNC011`, `FOSYNC015` в `FOnline.Analyzers.csproj`; `FOSYNC006`, `FOSYNC007` и `FOSYNC012`-`FOSYNC014` выведены из употребления | Добавить ссылку на проект (ниже), задать уровни серьёзности в `.editorconfig`, понизить правила для тестовых исходников отдельной секцией `.editorconfig` по пути |
 | Контракты движка (Managed) | `FOENTRY001`-`FOENTRY003`, `FOVERIFY001`-`FOVERIFY003` и `FOSTATIC001` в том же проекте анализаторов ([анализаторы контрактов движка](engine-contract-analyzers.md)) | Уровни серьёзности, параметры `fonline_entry.*` для атрибутов проекта, приёмочный probe |
 | Покрытие сущностей (нативный код) | `native_safety_audit.py sync-scope` со встроенными правилами движка ([аудит безопасности нативного кода](native-safety-audits.md)) | `--scope` для нативных каталогов проекта, проверенные планировщики и фабрики проекта в конфигурации, baseline с причинами |

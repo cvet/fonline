@@ -5,7 +5,7 @@ locale: ru
 document_id: source-tree
 permalink: /Docs/ru/contributing/source-tree/
 ---
-<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"b950f24f031e627f6e61d3cc3bb63e9d1d1a3a227c5fd87d4cc5341d97dee81d"} -->
+<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"907d7d485339589dc6a708c3aff7a2aac6c9b6b04b89146c6fe9c224436a017c"} -->
 # Руководство по дереву исходного кода
 
 Это руководство объясняет, откуда начинать навигацию по `Source/`. Оно дополняет краткий [Source README](../../../../Source/README.ru.md).
@@ -18,7 +18,7 @@ permalink: /Docs/ru/contributing/source-tree/
 - Изменение client-side runtime или views: `Source/Client/`.
 - Изменение authoritative world/server behavior: `Source/Server/`.
 - Изменение scripting integration или видимых скриптам native methods: `Source/Scripting/`.
-- Изменение developer tools, baking, Mapper или editors: `Source/Tools/`.
+- Изменение developer tools, baking, Mapper или viewers: `Source/Tools/`.
 - Изменение абстракции application/window/rendering: `Source/Frontend/`.
 - Поиск примеров поведения или regression coverage: `Source/Tests/`.
 
@@ -136,7 +136,7 @@ python3 Engine/BuildTools/check_native_source_layout.py --root . --source-dir So
 
 ## `Source/Applications/`
 
-Содержит точки входа приложений и библиотек. Примеры включают client, варианты server, Mapper, editor, baker, AngelScript compiler, Managed script baker и обёртки testing app. Wiring build targets находится в `BuildTools/cmake/stages/Applications.cmake`.
+Содержит точки входа приложений и библиотек. Примеры включают client, варианты server, Mapper, animation/particle/geometry viewers, baker, AngelScript compiler, Managed script baker и обёртки testing app. `NativeScriptLinkedLibrary.cpp` — точка входа статически слинкованной библиотеки нативных скриптов. Wiring build targets находится в `BuildTools/cmake/stages/Applications.cmake`.
 
 См. [Applications](../../reference/applications.md).
 
@@ -153,7 +153,9 @@ python3 Engine/BuildTools/check_native_source_layout.py --root . --source-dir So
 - База движка и общая настройка: `EngineBase.*`, `Common.*`.
 - Entities/properties/prototypes: `Entity.*`, `EntityProperties.*`, `EntityProtos.*`, `Properties.*`, `ProtoManager.*`.
 - Карты и движение: `MapLoader.*`, `Geometry.*`, `Movement.*`, `PathFinding.*`, `LineTracer.*`.
-- Сетевые примитивы: `NetBuffer.*`, `NetworkUdp.*` и общий для сервера/клиента разбор списка файлов updater в `UpdateDescriptor.*`.
+- Сетевые примитивы: `NetBuffer.*`, `NetworkUdp.*`, `RemoteCall.*` и общий для сервера/клиента разбор списка файлов updater в `UpdateDescriptor.*`.
+- Защита канала: `SecureChannel.*` поверх `NoiseProtocol.*`; см. [авторитет и сеть](../../explanation/authority-and-networking/).
+- Общий для приложений host агентского интерфейса: `AgentHost.*`; см. [Agent Protocol](../../how-to/agent-protocol.md).
 - Конфигурация и данные: `ConfigFile.*`, `DataSource.*`, `ResourcePack.*`, `ResourceIndex.*`, `FileSystem.*`, `CacheStorage.*`.
 - Общие presentation metadata и resources: `AnimationInfo.*`, `ModelBounds.*`, `ResourceDefaults.*`, `SpriteResource.*`.
 - Script bridge: `ScriptSystem.*`.
@@ -162,7 +164,7 @@ python3 Engine/BuildTools/check_native_source_layout.py --root . --source-dir So
 
 ## `Source/Client/`
 
-Client-side runtime и presentation-facing state. Он включает client startup/composition, connection handling, resource management, views для critters/items/maps/locations/player state, sprite/model/effect/font managers, render targets и варианты network-client transport. Polygonal sprite submission принадлежит `DefaultSprites.*`; автоматическая проекция model frame/view изолирована в `ModelSpriteLayout.*`. Parsing font descriptors, slot binding, measurement, wrapping и glyph drawing проходят через `FontManager.*` и [Font Format](../../how-to/content/font-format.md).
+Client-side runtime и presentation-facing state. Он включает client startup/composition, connection handling, resource management, views для critters/items/maps/locations/player state, sprite/model/effect/font managers, render targets и варианты network-client transport. Polygonal sprite submission принадлежит `DefaultSprites.*`; автоматическая проекция model frame/view изолирована в `ModelSpriteLayout.*`. Привязка TrueType-лиц, шрифт по умолчанию, glyph sheets, measurement, wrapping и glyph drawing проходят через `FontManager.*`, `FontRasterizer.*` и [Font Format](../../how-to/content/font-format.md).
 
 Чистая математика накопления дельт, проекции цикла, переноса фазы, выбора кадра и визуальной компенсации находится в `AnimationMovement.*`; `CritterHexView.*` владеет выбранным листом, контекстом движения и жизненным циклом привязки.
 
@@ -170,20 +172,20 @@ Client-side runtime и presentation-facing state. Он включает client s
 
 ## `Source/Server/`
 
-Authoritative runtime. Он включает server startup/composition, players, critters, items, maps, locations, entity managers, data validation, database backends, варианты network-server transport, server connections и поддержку updater backend.
+Authoritative runtime. Он включает server startup/composition, players, critters, items, maps, locations, entity managers, data validation, database backends, варианты network-server transport, server connections, пул рабочих потоков (`WorkerPool.*`), блокировки сущностей (`EntitySync.*`), хуки видимости (`ServerHooks.*`) и поддержку updater backend.
 
 Вопросы persistence, validation и authoritative entity lifecycle обычно начинаются с server behavior.
 
 ## `Source/Scripting/`
 
-Script integration и регистрация видимых скриптам native methods. `AngelScript/` и `Managed/` являются реализованными backend; `Managed/` также владеет C# CoreScripts, analyzers, runtime hosting и backend tests. `Native/` в текущем дереве только зарезервированный source-root placeholder, а устаревшего прототипа `Mono/` больше нет. Файлы регистрации methods сгруппированы по runtime side и entity type: common/client/server global methods и critter/item/map/player methods. Начинайте с [Scripting](../../explanation/scripting-runtime/) и переходите к [Скриптам Managed C#](../../how-to/scripting/managed-csharp.md) или [Стилю AngelScript и рефакторингу](../../how-to/scripting/style-and-refactoring.md) для выбранного backend.
+Script integration и регистрация видимых скриптам native methods. `AngelScript/`, `Managed/` и `Native/` содержат три backend. `Managed/` также владеет C# CoreScripts, analyzers, runtime hosting и backend tests. `Native/` владеет C-границей, SDK модулей, манифестом роли и хостом библиотек опционального backend на модулях C++20. Файлы регистрации methods сгруппированы по runtime side и entity type: common/client/server global methods и critter/item/map/player methods. Начинайте с [Scripting](../../explanation/scripting-runtime/) и переходите к [Скриптам Managed C#](../../how-to/scripting/managed-csharp.md), [Нативным скриптам C++](../../how-to/scripting/native-cpp.md) или [Стилю AngelScript и рефакторингу](../../how-to/scripting/style-and-refactoring.md) для выбранного backend.
 
 При изменении nullable script/native signatures используйте [Nullability](../../../Nullability.md).
 
 ## `Source/Tools/`
 
 Developer и build-time tools. Текущие tool files включают baker classes,
-config/effect/image/map/model/proto/text bakers, Mapper, AnimationViewer,
+audio/config/effect/image/map/metadata/model/particle/proto/script/text bakers, Mapper, AnimationViewer,
 ParticleViewer, GeometryViewer и размещённый в Mapper SPARK particle editor. В текущем дереве
 нет generic Editor или реализации AssetExplorer.
 
@@ -200,13 +202,13 @@ Particle authoring имеет отдельный `ParticleBaker`: работу �
 
 ## `Source/Frontend/`
 
-Абстракция application и rendering. Содержит варианты `Application*.cpp` и rendering backends, включая Direct3D, OpenGL, null rendering и общие rendering interfaces.
+Абстракция application и rendering. Содержит варианты `Application*.cpp` и rendering backends Direct3D, OpenGL, Vulkan, SDL_GPU и null, а также общие rendering interfaces.
 
 Этот слой относится к запуску native client, headless modes, testing, Web и Android platform notes.
 
 ## `Source/Tests/`
 
-Тесты являются исполняемой базой знаний для многих подсистем движка. Имена файлов сгруппированы по подсистеме (`Test_Geometry.cpp`, `Test_NetBuffer.cpp`, `Test_DataBase.cpp`, `Test_AngelScript*.cpp`, `Test_ManagedScriptBaker.cpp` и т. д.). При добавлении новых категорий расширяйте [Source/Tests README](../../../../Source/Tests/README.ru.md) и сверяйте [Testing](../../../Testing.md) с текущим runner и generated targets.
+Тесты являются исполняемой базой знаний для многих подсистем движка. Имена файлов сгруппированы по подсистеме (`Test_Geometry.cpp`, `Test_NetBuffer.cpp`, `Test_DataBase.cpp`, `Test_AngelScript*.cpp`, `Test_ManagedScript*.cpp`, `Test_NativeScripting.cpp` и т. д.). При добавлении новых категорий расширяйте [Source/Tests README](../../../../Source/Tests/README.ru.md) и сверяйте [Testing](../../../Testing.md) с текущим runner и generated targets.
 
 ## Антипаттерны навигации
 

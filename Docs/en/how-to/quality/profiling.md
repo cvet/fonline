@@ -99,7 +99,7 @@ empty (the default) enables all zone categories but neither opt-in signal;
 |---|---|
 | Process identity | `ApplicationInit` sends `FO_NICE_NAME` to Tracy. |
 | Native CPU zones | `FO_TRACE_ZONE(Category)` and `FO_TRACE_ZONE_NAMED(Category, name)` emit colored zones only for selected categories. They are not native stack traces. |
-| Script CPU zones | The `Script` category gates generated bindings, AngelScript calls, and Mono method zones. AngelScript resumes its script zone stack after suspension. |
+| Script CPU zones | The `Script` category gates generated bindings, AngelScript calls, and Mono method zones. AngelScript resumes its script zone stack after suspension. A call into a native C++ script library is one host zone; the library's own functions emit no zones. |
 | Frames | Visible and headless `Application::EndFrame()` paths emit `FrameMark`. |
 | Client plot | `Client FPS` is emitted from `ClientEngine::MainLoop()`. |
 | Server plot | `Server jobs per second` is emitted from the server statistics job. |
@@ -376,6 +376,10 @@ the most distorted zones. Call counts remain exact; treat absolute managed-zone
 times as an upper bound and compare like-for-like captures rather than comparing
 them directly with `RelWithDebInfo`.
 
+To measure the cost that an interpreter-only target such as Web pays, set
+`ManagedScript.InterpreterOnly = True` and profile the desktop application.
+The setting is off by default, and the absolute times are not browser times.
+
 The profiler-hook lifecycle, image filter, tail-call exclusion, and shared method
 metadata cache are documented in [Managed C# Scripting](../scripting/managed-csharp.md#diagnostics-and-debugging).
 
@@ -510,5 +514,5 @@ documented version or protocol claim.
 - [Frontend and Rendering](../../explanation/rendering/) for renderer/runtime
   boundaries.
 - [Server Runtime](../../explanation/runtime/server.md) for current job-throughput diagnostics.
-- [ThirdParty Maintenance](../../../ThirdPartyMaintenance.md) for vendored version and
+- [ThirdParty Maintenance](../../contributing/third-party/) for vendored version and
   pruning updates.

@@ -3,7 +3,7 @@ permalink: /Examples/MinimalMultiplayer/README.ru.html
 locale: ru
 document_id: minimal-multiplayer-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"a1440f67d078f00d762eac1ea757d72c328c335d68a234e967d7e69de3632865"} -->
+<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"16564969233502826023d99378dec8a761b36a256a430cc94d84de118e485129"} -->
 # Минимальный многопользовательский проект FOnline
 
 Отдельный первый игровой проект после
@@ -224,9 +224,10 @@ SPARK обязательным backend для downstream-игр.
 2. [Первое изменение контента](../../Docs/ru/tutorials/first-content.md)
 3. [Первый автоматизированный тест](../../Docs/ru/tutorials/first-test.md)
 
-При обычном запуске значения по умолчанию Engine применяются до конфигурации
-проекта, sub-config, локального cache, переопределений командной строки и
-производных автоматических настроек. Поэтому `.fomain` записывает намеренные
-решения проекта, а не копирует каждое runtime-значение по умолчанию.
-Ориентированный на дистрибутив `Config` baker строже и требует полный контракт
-сохраняемых настроек.
+При обычном запуске значения по умолчанию Engine не применяются. Конфигурация
+проекта накладывается на обнулённые настройки, за ней следуют sub-config,
+локальный cache, переопределения командной строки и производные автоматические
+настройки. Поэтому сгенерированный `.fomain` перечисляет каждую настройку Engine,
+а намеренные решения проекта хранит `generate_config.py`. Ориентированный на
+дистрибутив `Config` baker также отклоняет конфигурацию, в которой серверная или
+клиентская настройка не инициализирована.

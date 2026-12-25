@@ -123,9 +123,9 @@ hash, process report, exact Engine pin, and pixel regions were verified before
 the capture was admitted here. The Web record proves the packaged client loaded every required response,
 connected to the native server, reached `resources_loaded` and `world_ready`,
 created a 1280 x 800 WebGL 2 drawing buffer, and passed the same pixel-region
-checks as the native captures. The required `linux-showcase-capture` job owns
-the reproducible software-Mesa route and immutable workflow artifact; rerun it
-whenever a recapture trigger changes the checked evidence.
+checks as the native captures. The `linux-capture` preset above is the
+reproducible software-Mesa route; Engine CI does not run it. Repeat it whenever
+a recapture trigger changes the checked evidence.
 
 ## Validate the Web build
 
@@ -147,8 +147,8 @@ python3 validate.py --web-package
 ```
 
 This route force-bakes with the native Windows/Linux baker, builds the Web
-client, creates the raw and ZIP payloads, and verifies the exact six-file
-inventory, WebAssembly magic, `Resources.data`, LZ4 loader, generated Web page,
+client, creates the raw and ZIP payloads, and verifies the six required files,
+WebAssembly magic, `Resources-<index>.data` bundles, LZ4 loader, generated Web page,
 archive parity, and CRC. The explicit `FO_EMSDK` environment variable takes
 precedence over any SDK inferred from the Engine workspace.
 

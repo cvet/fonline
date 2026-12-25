@@ -5,7 +5,7 @@ locale: ru
 document_id: engine-architecture
 permalink: /Docs/ru/explanation/architecture/
 ---
-<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"5e36ad7340f58325d63cf7ea69a032b19aef4ba0fefc8eca5951f27e011e21e5"} -->
+<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"e9d30689fd5009966dbaf70b6317fd8d0d7376185f03c4dcf32c0872a2d3fff3"} -->
 # Архитектура движка
 
 Этот документ содержит основанную на исходном коде карту слоёв FOnline. Используйте её, чтобы определить владельца поведения перед переходом к документации конкретной подсистемы.
@@ -54,7 +54,7 @@ FOnline состоит из переиспользуемого движка, в�
 - **Client runtime** - presentation/resource/network-client сторона в `Source/Client/`.
 - **Server runtime** - authoritative world, managers, database backends, network-server сторона и updater backend в `Source/Server/`.
 - **Frontend** - абстракция application/window/rendering в `Source/Frontend/`.
-- **Scripting** - реализованные backend AngelScript и Managed C#, зарезервированный placeholder Native и регистрация script methods в `Source/Scripting/`.
+- **Scripting** - backend AngelScript, Managed C# и опциональный Native C++, а также регистрация script methods в `Source/Scripting/`.
 - **Tools** - baker, редактирование вокруг Mapper, asset processors и связанный developer tooling в `Source/Tools/`.
 - **BuildTools** - CMake stages, helpers, toolchains, генерация platform projects, package layout и поддержка валидации в `BuildTools/`.
 
@@ -65,7 +65,8 @@ FOnline состоит из переиспользуемого движка, в�
 - `ClientApp.cpp` и `ClientLib.cpp` для client host/runtime flows; обе точки входа выполняют кадр из `Source/Client/ClientMainLoop.cpp`.
 - `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp` и `ServerServiceApp.cpp` для вариантов server.
 - `MapperApp.cpp` для центрального интерактивного инструмента редактирования.
-- `BakerApp.cpp` и `ASCompilerApp.cpp` для поддержки generation/build.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp` для сфокусированного визуального просмотра.
+- `BakerApp.cpp`, `BakerLib.cpp`, `ASCompilerApp.cpp` и `ManagedScriptBakerApp.cpp` для поддержки generation/build.
 - `TestingApp.cpp` для выполнения тестов.
 
 `BuildTools/cmake/stages/Applications.cmake` подключает эти файлы к project-specific targets в зависимости от build options, включая режимы client/server/tool/platform/library/headless. Не фиксируйте target names в документации движка: они часто выводятся из `FO_DEV_NAME` и presets встраивающего проекта.
@@ -136,9 +137,11 @@ FOnline состоит из переиспользуемого движка, в�
 `Source/Common/ScriptSystem.*` определяет общую абстракцию script system. `Source/Scripting/` предоставляет runtime-specific регистрацию methods и integration folders:
 
 - `Source/Scripting/AngelScript/`
-- `Source/Scripting/Native/`
-- `Source/Scripting/Managed/` — реализованный backend Managed C#, bridge CoreScripts, analyzers, load-context host и tests
+- `Source/Scripting/Managed/` — backend Managed C#, bridge CoreScripts, analyzers, load-context host и tests
+- `Source/Scripting/Native/` — опциональный backend Native C++: C-граница и заголовки SDK, манифест роли и хост библиотеки
 - `Source/Scripting/*ScriptMethods.cpp`
+
+Backend включаются в сборку независимо и могут работать вместе. Их сравнивает [Выбор backend для скриптов](../scripting-runtime/choosing-a-backend.md), а контракты описывают [Скрипты Managed C#](../../how-to/scripting/managed-csharp.md) и [Нативные скрипты C++](../../how-to/scripting/native-cpp.md).
 
 Движок владеет переиспользуемым script/native bridge. Игровой проект владеет конкретными game script modules и gameplay logic.
 

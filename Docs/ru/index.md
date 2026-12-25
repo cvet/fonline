@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"b9c61a0bb17e2fc2abbdc95130daff663c92fb0ece383610643386c61d97a828"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"0ecafcf56afe557b0b1a18a81b0a2f020d21334822516ee9344d6edae1ab21d8"} -->
 # Документация движка FOnline
 
 [Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
@@ -126,6 +126,7 @@ FOnline. Она предназначена для разработчиков и�
   описывают процессы и слой представления.
 - [Среда выполнения скриптов](explanation/scripting-runtime/index.md),
   [скрипты Managed C#](how-to/scripting/managed-csharp.md),
+  [нативные скрипты C++](how-to/scripting/native-cpp.md),
   [жизненный цикл и конкурентность скриптов](how-to/scripting/lifecycle-and-concurrency.md),
   [стиль и рефакторинг AngelScript](how-to/scripting/style-and-refactoring.md) и
   [удалённые вызовы](reference/scripting/remote-calls.md) задают переиспользуемый

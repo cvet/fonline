@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/project/data-migrations.html
 
 # Migrate Saved Data and Content in a Game Project
 
-A live game keeps data written by older builds. This guide explains which names and values count as persisted identities, how to declare `///@ MigrationRule` entries when one of them changes, how to organize the rules and migrator functions in a project for both script backends, how to prove a migration on an isolated copy of production-shaped data, and how Engine updates and project migrations interleave.
+A live game keeps data written by older builds. This guide explains which names and values count as persisted identities, how to declare `///@ MigrationRule` entries when one of them changes, how to organize the rules and migrator functions in a project for AngelScript and Managed C#, how to prove a migration on an isolated copy of production-shaped data, and how Engine updates and project migrations interleave.
 
 The Engine implements the rule grammar and the loading hooks. A game owns the decisions: which saves it supports, how long, and what a transformation means for its players.
 
@@ -78,7 +78,7 @@ Constraints enforced by the Engine:
 - A property `Rename` needs the destination to exist. A property `Transform` needs an existing `Persistent` property. A rule whose source name is still a live declared property on that owner is rejected at bake time, which prevents retiring a name that is still in use.
 - `Property Remove` is a permanent name tombstone: baking rejects a property still declared under the removed name, and loading skips the old value. Obsolete top-level keys may remain in the database.
 - One source has one action. Rename chains resolve transitively with cycle detection.
-- `Transform` functions are synchronous and are bound at startup; an unbound function refuses document migration instead of skipping it. They run while the stored document is loaded and edit a detached value before the document is decoded into the entity's properties and before any event or script sees the restored entity; every callback for a document reads the same original document. Return `true` to store the result, `false` to keep the original encoded value exactly.
+- `Transform` functions are synchronous and are bound at startup; a rule without a bound function stops the server before it loads any document. They run while the stored document is loaded and edit a detached value before the document is decoded into the entity's properties and before any event or script sees the restored entity; every callback for a document reads the same original document. Return `true` to store the result, `false` to keep the original encoded value exactly.
 - Rules for a server-only owner are omitted from the other roles' metadata.
 - The `Enum` form remaps by name when a stored enum value no longer resolves; without a rule an unknown name throws `EnumResolveException`.
 
@@ -142,7 +142,7 @@ public static partial class GameMigrations
 {
     // The legacy build stored -1 for "not started"; the current build stores 0
     [PropertyMigrator]
-    public static bool RewriteQuestStage(ref int value, DatabaseDocument document)
+    internal static bool RewriteQuestStage(ref int value, DatabaseDocument document)
     {
         if (value != -1) {
             return false;
@@ -155,7 +155,7 @@ public static partial class GameMigrations
 }
 ```
 
-A project uses one gameplay backend; the two forms above are alternatives, not a pair. The signature, including the unused document parameter, is fixed by the binder.
+The two forms above are alternatives, not a pair. A server build that enables both languages can keep different functions in different languages, but each function belongs to exactly one of them. At startup every backend binds the `Transform` functions it finds in its own scripts. The server then checks every rule and does not start when no backend has its function. It also does not start when both languages define the same function. Native C++ modules cannot supply a migrator. The other rule forms need no function and work with any combination of backends. The signature, including the unused document parameter, is fixed by the binder.
 
 Write each migrator so that it is idempotent by inspecting the value it converts: a converted value no longer has the legacy shape, so a second load returns `false` and keeps it. Do not depend on a marker field set by the migrator. Only the migrated property's value is committed, and the document is read-only context.
 

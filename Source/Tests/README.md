@@ -29,7 +29,7 @@ matching digests connect.
 
 Generated filenames/count: [source-inventory.json](https://fonline.ru/Docs/generated/source-inventory.json); ownership and validation: [Testing](../../Docs/en/contributing/testing/).
 
-`Test_ClientEntityLifetime.cpp` runs with either scripting backend. It verifies that registry lookups
+`Test_ClientEntityLifetime.cpp` runs with any scripting backend. It verifies that registry lookups
 retain their result across another thread's final release and that an older entity cannot unregister
 a successor with the same id.
 
@@ -38,9 +38,11 @@ inclusive warning and disconnect ages, warning throttling, call accounting and t
 bounded input-arrival coalescing, queued-frame arbitration and preservation of the full 64-bit queued
 hash. Its explicit `nanotime` fixtures include zero timestamps.
 
-`FO_TESTS_SOURCE` is unconditional. Backend-specific translation units own complete guards; general native suites run with either backend. Shared header fixtures keep AS compilation guarded. See the [backend ownership contract](../../Docs/en/contributing/testing/#test-runner-model).
+`FO_TESTS_SOURCE` is unconditional. Backend-specific translation units own complete guards; general native suites run with any backend. Shared header fixtures keep AS compilation guarded. See the [backend ownership contract](../../Docs/en/contributing/testing/#test-runner-model).
 
 `Test_ManagedScriptRuntime.cpp` compiles `Fixtures/ManagedRuntimeProbe.cs` with the real baker/SDK and runs server/client/mapper bridges and two-server isolation. It requires the configured SDK/runtime; the [test map](../../Docs/en/contributing/testing/#test-runner-model) owns coverage and limits.
+
+`Test_NativeScripting.cpp` covers the native C++ script backend and needs `FO_NATIVE_SCRIPTING`.
 
 After adding, removing, or renaming a `Test_*.cpp` file, regenerate the inventory from the engine root:
 
@@ -49,7 +51,7 @@ python BuildTools/docs_inventory.py --write
 python BuildTools/docs_inventory.py --check
 ```
 
-The attachment teardown regressions run with either scripting backend: `CritterAttachmentTeardown`
+The attachment teardown regressions run with any scripting backend: `CritterAttachmentTeardown`
 checks server links, native reports and delivery to the surviving player; `ClientCritterFinalizationDropsAttachmentIds`
 checks client cache release while keeping the peer alive. They live in the existing server/client entity-lifetime suites.
 
@@ -67,7 +69,7 @@ From a configured build directory:
 cmake --build . --config RelWithDebInfo --target RunUnitTests
 ```
 
-After the main suite, `RunUnitTests` runs the hidden database panic and recovery cases in separate processes with a 45-second limit per case. Direct executable and coverage runs do not include these hidden cases automatically.
+`RunUnitTests` runs the default suite. Cases with the hidden Catch2 tag `[.]`, such as the console-interrupt and non-interactive error probes in `Test_ApplicationHeadless.cpp`, run only when you pass their name or tag to the executable.
 
 Pass Catch2 arguments directly to the executable under `Binaries/Tests-*`:
 
@@ -101,7 +103,7 @@ Header-only helpers live next to the suites and are not listed in `FO_TESTS_SOUR
 - `Source/Tests/Test_ImGuiHarness.h` - presses ImGui widgets by label so the branch behind a button,
   checkbox, selectable or folded section runs in a headless frame. Pinned by
   `ImGuiTestHarnessPressesWidgetsByLabel` in `Test_ImGui.cpp`; usage rules are in
-  [../../Docs/Testing.md](../../Docs/Testing.md).
+  [Testing](../../Docs/en/contributing/testing/).
 - `Source/Tests/Test_DumpArtifacts.h` - records the `TexDump_*` directories present in the working
   directory so a suite that triggers an atlas dump removes only the ones its own run wrote.
 
