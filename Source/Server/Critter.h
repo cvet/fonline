@@ -95,7 +95,7 @@ public:
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
     void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
-    void MoveAttachedCritters();
+    FO_RUNS_SCRIPTS void MoveAttachedCritters();
     void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);
     void ClearVisibleEnitites();
@@ -111,7 +111,7 @@ public:
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
 
-    void SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback);
+    void SendAndBroadcast(nptr<const Player> ignore_player, FO_NO_SCRIPTS const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
     // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
     void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);

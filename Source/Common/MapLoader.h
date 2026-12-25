@@ -24,7 +24,7 @@ namespace MapLoader
     using CrLoadFunc = function<void(ident_t id, ptr<const ProtoCritter> proto, ptr<const map<string_view, string_view>> kv)>;
     using ItemLoadFunc = function<void(ident_t id, ptr<const ProtoItem> proto, ptr<const map<string_view, string_view>> kv)>;
 
-    void Load(string_view name, string_view file_name, const string& buf, const EngineMetadata& meta, hash_resolver& hashes, const CrLoadFunc& cr_load, const ItemLoadFunc& item_load);
+    void Load(string_view name, string_view file_name, const string& buf, const EngineMetadata& meta, hash_resolver& hashes, FO_NO_SCRIPTS const CrLoadFunc& cr_load, FO_NO_SCRIPTS const ItemLoadFunc& item_load);
     auto EnumerateMaps(string_view file_name, const string& buf) -> vector<string>;
     auto CanOverrideItemProperty(bool is_static, ptr<const Property> prop) -> bool;
     void ValidateItemProperties(const Properties& props, const Properties& proto_props, string_view proto_name = {}, ident_t id = {});

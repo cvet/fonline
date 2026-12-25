@@ -111,18 +111,18 @@ auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>;
 
 // Wire encoding of an engine value read through the accessor of the call that produced it; `add_entity_refs`
 // hands every encoded entity handle a reference the library adopts, as result values require
-void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs);
-void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs);
+FO_RUNS_SCRIPTS void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs);
+FO_RUNS_SCRIPTS void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs);
 
 // Decodes a library value into storage owned by another backend: simple values in place, collections through
 // the accessor of the call that owns `destination`
-void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage);
+FO_RUNS_SCRIPTS void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage);
 
 // Entities, prototypes and fixed-type references travel as entity handles in calls, events and callbacks
 auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool;
 
 // Runs a RefType export that takes only the object, as reference counting does
-void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object);
+FO_RUNS_SCRIPTS void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object);
 
 FO_END_NAMESPACE
 

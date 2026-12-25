@@ -1874,7 +1874,7 @@ FO_SCRIPT_API int32_t Server_Game_GetTextCount(ptr<ServerEngine> server, TextPac
 
 // Server-only on purpose: the subprocess-spawning Win32 path (CreateProcessW with a hidden window + pipe
 // capture) must not land in the client binary, where antivirus heuristics would flag it
-static auto SystemCall(string_view command, const function<void(string_view)>& log_callback) -> int32_t
+static auto SystemCall(string_view command, FO_NO_SCRIPTS const function<void(string_view)>& log_callback) -> int32_t
 {
     auto print_log {[&log_callback](string& log, bool last_call) {
         log = strex(log).replace('\r', '\n', '\n').erase('\r');

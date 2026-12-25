@@ -288,7 +288,7 @@ private:
     static auto GetCellIndex(TPos pos) noexcept -> size_t { return numeric_cast<size_t>(safe_numeric_cast<int64_t>(pos.y) % CHUNK_SIDE * CHUNK_SIDE + safe_numeric_cast<int64_t>(pos.x) % CHUNK_SIDE); }
 
     template<typename TCallback>
-    void ForEachChunk(TCallback&& callback)
+    void ForEachChunk(FO_NO_SCRIPTS TCallback&& callback)
     {
         for (size_t super_index {0}; super_index < _superBlocks.size(); super_index++) {
             auto& super_block {_superBlocks[super_index]};

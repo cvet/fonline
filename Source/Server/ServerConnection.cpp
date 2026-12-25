@@ -916,7 +916,7 @@ auto ServerConnection::AsyncSendData() -> vector<uint8_t>
 
 void ServerConnection::AsyncReceiveData(const_span<uint8_t> buf)
 {
-    DataArrivedCallback callback {};
+    FO_NO_SCRIPTS DataArrivedCallback callback {};
     bool has_handshake_output {false};
 
     {

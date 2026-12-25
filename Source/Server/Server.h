@@ -191,12 +191,12 @@ public:
     auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomInnerEntity(holder, entry, pid); }
     auto CreateCustomEntity(hstring type_name, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomEntity(type_name, pid); }
     auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<Entity> override;
-    void DestroyEntity(ptr<Entity> entity) override { EntityMngr.DestroyEntity(entity); }
+    void DestroyEntity(FO_ACCEPTS_DESTROYED ptr<Entity> entity) override { EntityMngr.DestroyEntity(entity); }
 
     auto Lock(optional<timespan> max_wait_time) -> bool;
     void Unlock();
-    bool RunInQuiescence(optional<timespan> max_wait_time, const QuiescenceCallback& callback) FO_TSA_EXCLUDES(_quiescenceLocker);
-    auto CreateSnapshot(optional<timespan> max_wait_time) -> ServerSnapshotCaptureResult;
+    FO_RUNS_SCRIPTS bool RunInQuiescence(optional<timespan> max_wait_time, const QuiescenceCallback& callback) FO_TSA_EXCLUDES(_quiescenceLocker);
+    FO_RUNS_SCRIPTS auto CreateSnapshot(optional<timespan> max_wait_time) -> ServerSnapshotCaptureResult;
     // Structural restore preflight without a world; compatibility and content identity remain the caller's checks
     static void ValidateServerSnapshotState(const ServerSnapshotState& state);
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
@@ -211,22 +211,22 @@ public:
     auto NextRevision() noexcept -> uint64_t { return _revisionCounter.fetch_add(1, std::memory_order_relaxed) + 1; }
 
     auto CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>;
-    auto LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> ptr<Player>;
-    auto LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player, ident_t player_id) -> ptr<Player>;
-    auto LoginPlayerToTempSession(ptr<Player> not_logged_in_player) -> ptr<Player>;
+    FO_RUNS_SCRIPTS auto LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> ptr<Player>;
+    FO_RUNS_SCRIPTS auto LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player, ident_t player_id) -> ptr<Player>;
+    FO_RUNS_SCRIPTS auto LoginPlayerToTempSession(ptr<Player> not_logged_in_player) -> ptr<Player>;
 
-    auto CreateCritter(hstring pid, bool for_player, nptr<const Properties> props = nullptr) -> ptr<Critter>;
-    auto LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map = nullptr) -> ptr<Critter>;
-    void UnloadCritter(ptr<Critter> cr);
+    FO_RUNS_SCRIPTS auto CreateCritter(hstring pid, bool for_player, nptr<const Properties> props = nullptr) -> ptr<Critter>;
+    FO_RUNS_SCRIPTS auto LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map = nullptr) -> ptr<Critter>;
+    FO_RUNS_SCRIPTS void UnloadCritter(ptr<Critter> cr);
     void UnloadCritterInnerEntities(ptr<Critter> cr);
-    void SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr);
-    void ReturnPlayerFromViewMap(ptr<Player> player);
+    FO_RUNS_SCRIPTS void SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr);
+    FO_RUNS_SCRIPTS void ReturnPlayerFromViewMap(ptr<Player> player);
     void DestroyUnloadedCritter(ident_t cr_id);
 
-    void StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContext> moving, nptr<const Player> initiator, uint32_t plan_seq = 0, float32_t plan_distance_shift = 0.0f);
-    void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
-    void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, MovingStopNotice notice = MovingStopNotice::Everyone);
-    void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
+    FO_RUNS_SCRIPTS void StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContext> moving, nptr<const Player> initiator, uint32_t plan_seq = 0, float32_t plan_distance_shift = 0.0f);
+    FO_RUNS_SCRIPTS void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
+    FO_RUNS_SCRIPTS void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, MovingStopNotice notice = MovingStopNotice::Everyone);
+    FO_RUNS_SCRIPTS void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
     // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
@@ -412,16 +412,16 @@ private:
     void RestoreSnapshotCritterMovements();
     auto CaptureCritterMovements() -> vector<SerializableCritterMovement>;
     auto CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) const -> bool;
-    auto CollectSnapshotBlockers() -> vector<ServerSnapshotBlocker>;
+    FO_RUNS_SCRIPTS auto CollectSnapshotBlockers() -> vector<ServerSnapshotBlocker>;
 
-    void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
+    void StartConnectionServer(string_view what, FO_NO_SCRIPTS const function<unique_ptr<NetworkServer>()>& start);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
-    void SyncPlayerInput(ptr<Player> player);
-    void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
-    void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
+    void SyncPlayerInput(FO_ACCEPTS_DESTROYED ptr<Player> player);
+    FO_RUNS_SCRIPTS void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
+    FO_RUNS_SCRIPTS void ProcessPlayer(ptr<Player> player, ptr<ServerConnection> connection);
     void ProcessConnection(ptr<Player> player, ptr<ServerConnection> connection);
     void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) override;
-    void ReportRemoteCallHandlerFault(hstring name, nptr<Entity> caller, const std::exception& ex) const noexcept override;
+    void ReportRemoteCallHandlerFault(hstring name, FO_ACCEPTS_DESTROYED nptr<Entity> caller, const std::exception& ex) const noexcept override;
 
     void RegisterClientReportedHash(ptr<ServerConnection> connection, hstring::hash_t hash);
     void ProcessPendingUnresolvedHash(ptr<ServerConnection> connection);
@@ -433,52 +433,52 @@ private:
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
     void Process_SendLanguage(ptr<ServerConnection> connection);
     void ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time);
-    void Process_Move(ptr<Player> player);
-    void Process_MoveLease(ptr<Player> player);
-    void Process_StopMove(ptr<Player> player);
-    void Process_MoveFinished(ptr<Player> player);
-    void Process_Dir(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_Move(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_MoveLease(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_StopMove(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_MoveFinished(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_Dir(ptr<Player> player);
     void Process_Property(ptr<Player> player);
-    void Process_RemoteCall(ptr<Player> player);
+    FO_RUNS_SCRIPTS void Process_RemoteCall(ptr<Player> player);
 
     void OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop);
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);
-    void OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop);
+    FO_RUNS_SCRIPTS void OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendCritterValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendMapValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendLocationValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Property> prop);
 
-    void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
-    void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
+    FO_RUNS_SCRIPTS void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
+    FO_RUNS_SCRIPTS void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);
 
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
-    auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority = {});
-    auto ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, const function<bool()>& validate_authority) -> bool;
-    auto MoveCritterAlongStopCorrectionPath(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, mpos target_hex, int32_t max_hex_distance, const function<bool()>& validate_authority) -> bool;
-    auto MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool;
-    void SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr);
+    FO_RUNS_SCRIPTS auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
+    FO_RUNS_SCRIPTS void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority = {});
+    FO_RUNS_SCRIPTS auto ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, const function<bool()>& validate_authority) -> bool;
+    FO_RUNS_SCRIPTS auto MoveCritterAlongStopCorrectionPath(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, mpos target_hex, int32_t max_hex_distance, const function<bool()>& validate_authority) -> bool;
+    FO_RUNS_SCRIPTS auto MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool;
+    FO_RUNS_SCRIPTS void SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr);
 
     auto InitHealthFileJob() -> std::optional<timespan>;
     auto HealthFileJob() -> std::optional<timespan>;
     auto RpcWatchdogJob() -> std::optional<timespan>;
     auto HealthFileWriteJob(const string& health_info) -> std::optional<timespan>;
     auto WriteHealthFile(string_view text) -> bool;
-    auto InitScriptSystemJob() -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS auto InitScriptSystemJob() -> std::optional<timespan>;
     auto InitNetworkingJob() -> std::optional<timespan>;
     auto InitStorageJob() -> std::optional<timespan>;
     auto InitMetadataJob() -> std::optional<timespan>;
     auto InitLanguageJob() -> std::optional<timespan>;
     auto InitMapsJob() -> std::optional<timespan>;
     auto InitClientPacksJob() -> std::optional<timespan>;
-    auto InitGameLogicJob() -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS auto InitGameLogicJob() -> std::optional<timespan>;
     auto InitDoneJob() -> std::optional<timespan>;
 #if FO_HAVE_AGENT_SERVER
     void CreateAgentHost();
@@ -496,15 +496,15 @@ private:
     auto CalculateBusyCpuLoad(uint64_t previous_idle, uint64_t current_idle, uint64_t previous_total, uint64_t current_total) noexcept -> float32_t;
 
     void OnTimeEventSchedule(refcount_ptr<Entity> entity, uint32_t event_id, timespan delay);
-    auto TimeEventJob(ptr<Entity> entity, uint32_t event_id) -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS auto TimeEventJob(FO_ACCEPTS_DESTROYED ptr<Entity> entity, uint32_t event_id) -> std::optional<timespan>;
     void OnTimeEventCancel(uint32_t event_id);
     void OnPlayerConnected(ptr<Player> not_logged_in_player);
-    void RequirePlayerPreLogin(ptr<Player> not_logged_in_player);
-    auto NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS void RequirePlayerPreLogin(ptr<Player> not_logged_in_player);
+    FO_RUNS_SCRIPTS auto NotLoggedInPlayerJob(FO_ACCEPTS_DESTROYED ptr<Player> not_logged_in_player) -> std::optional<timespan>;
     void OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_in_player);
-    auto PlayerJob(ptr<Player> player) -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS auto PlayerJob(FO_ACCEPTS_DESTROYED ptr<Player> player) -> std::optional<timespan>;
     void RejectMalformedInput(ptr<ServerConnection> connection, const NetBufferException& ex);
-    auto CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>;
+    FO_RUNS_SCRIPTS auto CritterMovingJob(FO_ACCEPTS_DESTROYED ptr<Critter> cr) -> std::optional<timespan>;
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;
     void CountServerStatsJob() noexcept;
 

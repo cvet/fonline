@@ -168,7 +168,7 @@ void NetworkServerConnection::Disconnect()
     // A previous transport-only request leaves notification for the next ordinary disconnect.
     // Nested closure must finish before its pending callback can be consumed
     if (_transportCloseComplete.load()) {
-        DisconnectCallback disconnect_callback {std::move(_disconnectCallback)};
+        FO_NO_SCRIPTS DisconnectCallback disconnect_callback {std::move(_disconnectCallback)};
         _disconnectCallback = {};
 
         if (disconnect_callback) {

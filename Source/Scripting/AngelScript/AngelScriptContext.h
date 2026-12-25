@@ -75,7 +75,7 @@ public:
         size_t OtherBusyContexts {};
     };
 
-    explicit AngelScriptContextManager(ptr<AngelScript::asIScriptEngine> as_engine, ptr<BaseEngine> engine, timespan overrun_timeout, function<void(string_view, string_view, string_view, optional<uint32_t>, string_view)> debugger_stop_callback = nullptr);
+    explicit AngelScriptContextManager(ptr<AngelScript::asIScriptEngine> as_engine, ptr<BaseEngine> engine, timespan overrun_timeout, FO_NO_SCRIPTS function<void(string_view, string_view, string_view, optional<uint32_t>, string_view)> debugger_stop_callback = nullptr);
     AngelScriptContextManager(const AngelScriptContextManager&) noexcept = delete;
     auto operator=(const AngelScriptContextManager&) noexcept -> AngelScriptContextManager& = delete;
     AngelScriptContextManager(AngelScriptContextManager&&) noexcept = delete;
@@ -85,15 +85,15 @@ public:
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
 
     auto RequestContext() -> ptr<AngelScript::asIScriptContext>;
-    void ReturnContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation) noexcept;
+    FO_RUNS_SCRIPTS void ReturnContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation) noexcept;
     auto GetContextGeneration(ptr<AngelScript::asIScriptContext> ctx) const noexcept -> uint64_t;
-    auto PrepareContext(ptr<AngelScript::asIScriptFunction> func) -> ptr<AngelScript::asIScriptContext>;
-    void SetContextSetupCallback(function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> context_setup_callback);
-    auto RunContext(ptr<AngelScript::asIScriptContext> ctx, bool can_suspend, bool execution_reserved = false) -> bool;
-    void SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time);
-    void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx);
+    FO_RUNS_SCRIPTS auto PrepareContext(ptr<AngelScript::asIScriptFunction> func) -> ptr<AngelScript::asIScriptContext>;
+    void SetContextSetupCallback(FO_NO_SCRIPTS function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> context_setup_callback);
+    FO_RUNS_SCRIPTS auto RunContext(ptr<AngelScript::asIScriptContext> ctx, bool can_suspend, bool execution_reserved = false) -> bool;
+    FO_RUNS_SCRIPTS void SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time);
+    FO_RUNS_SCRIPTS void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx);
 
-    void SetDelayedScheduler(DelayedScheduler scheduler) { _delayedScheduler = std::move(scheduler); }
+    void SetDelayedScheduler(FO_NO_SCRIPTS DelayedScheduler scheduler) { _delayedScheduler = std::move(scheduler); }
 
 private:
     void CreateContext() FO_TSA_REQUIRES(_poolLocker);
@@ -104,9 +104,9 @@ private:
     mutable mutex _poolLocker {};
     vector<refcount_ptr<AngelScript::asIScriptContext>> _freeContexts FO_TSA_GUARDED_BY(_poolLocker) {};
     vector<refcount_ptr<AngelScript::asIScriptContext>> _busyContexts FO_TSA_GUARDED_BY(_poolLocker) {};
-    function<void(string_view, string_view, string_view, optional<uint32_t>, string_view)> _debuggerStopCallback {};
-    function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> _contextSetupCallback {};
-    DelayedScheduler _delayedScheduler {};
+    FO_NO_SCRIPTS function<void(string_view, string_view, string_view, optional<uint32_t>, string_view)> _debuggerStopCallback {};
+    FO_NO_SCRIPTS function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> _contextSetupCallback {};
+    FO_NO_SCRIPTS DelayedScheduler _delayedScheduler {};
 };
 
 FO_END_NAMESPACE

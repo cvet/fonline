@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 namespace DataBaseMongo
 {
-    auto Create(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
+    auto Create(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
 }
 
 FO_END_NAMESPACE

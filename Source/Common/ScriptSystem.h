@@ -90,11 +90,11 @@ public:
     [[nodiscard]] virtual auto GetArrayElement(ptr<void> /*data*/, size_t /*index*/) const -> ptr<void> { throw InvalidCallException(FO_LINE_STR); }
     [[nodiscard]] virtual auto GetDictSize(ptr<void> /*data*/) const -> size_t { throw InvalidCallException(FO_LINE_STR); }
     [[nodiscard]] virtual auto GetDictElement(ptr<void> /*data*/, size_t /*index*/) const -> pair<ptr<void>, ptr<void>> { throw InvalidCallException(FO_LINE_STR); }
-    [[nodiscard]] virtual auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<ScriptFuncDesc> { throw InvalidCallException(FO_LINE_STR); }
+    FO_RUNS_SCRIPTS [[nodiscard]] virtual auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<ScriptFuncDesc> { throw InvalidCallException(FO_LINE_STR); }
     virtual void ClearArray(ptr<void> /*data*/) const { throw InvalidCallException(FO_LINE_STR); }
-    virtual void AddArrayElement(ptr<void> /*data*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
+    FO_RUNS_SCRIPTS virtual void AddArrayElement(ptr<void> /*data*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
     virtual void ClearDict(ptr<void> /*data*/) const { throw InvalidCallException(FO_LINE_STR); }
-    virtual void AddDictElement(ptr<void> /*data*/, ptr<void> /*key*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
+    FO_RUNS_SCRIPTS virtual void AddDictElement(ptr<void> /*data*/, ptr<void> /*key*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
     virtual auto ReadArrayRaw(ptr<void> /*data*/, span<uint8_t> /*dest*/) const -> bool { return false; }
     virtual auto WriteArrayRaw(ptr<void> /*data*/, const_span<uint8_t> /*src*/) const -> bool { return false; }
     virtual ~DataAccessor() = default;
@@ -104,7 +104,7 @@ class ScriptCallReturnValueOwner final
 {
 public:
     ScriptCallReturnValueOwner() noexcept = default;
-    explicit ScriptCallReturnValueOwner(function<void()>&& cleanup) noexcept :
+    explicit ScriptCallReturnValueOwner(FO_NO_SCRIPTS function<void()>&& cleanup) noexcept :
         _cleanup {std::move(cleanup)}
     {
     }
@@ -130,9 +130,9 @@ public:
 
     ~ScriptCallReturnValueOwner() noexcept { Reset(); }
 
-    void Reset(function<void()>&& cleanup = {}) noexcept
+    void Reset(FO_NO_SCRIPTS function<void()>&& cleanup = {}) noexcept
     {
-        function<void()> previous {std::move(_cleanup)};
+        FO_NO_SCRIPTS function<void()> previous {std::move(_cleanup)};
         _cleanup = std::move(cleanup);
 
         if (previous) {
@@ -141,14 +141,14 @@ public:
     }
 
 private:
-    function<void()> _cleanup {};
+    FO_NO_SCRIPTS function<void()> _cleanup {};
 };
 
 // Detached RPC accounting token; captured by the backend-independent completion callback
 class ScriptCallCompletion final
 {
 public:
-    explicit ScriptCallCompletion(function<void()> cleanup) :
+    explicit ScriptCallCompletion(FO_NO_SCRIPTS function<void()> cleanup) :
         _cleanup {std::move(cleanup)}
     {
         FO_VERIFY_AND_THROW(_cleanup, "Script call completion requires cleanup");
@@ -158,7 +158,7 @@ public:
     ~ScriptCallCompletion() noexcept { _cleanup(); }
 
 private:
-    function<void()> _cleanup;
+    FO_NO_SCRIPTS function<void()> _cleanup;
 };
 
 struct FuncCallData
@@ -207,10 +207,10 @@ namespace NativeDataProvider
         void Clear() { _clearCallback(); }
 
     private:
-        function<size_t()> _sizeCallback {};
-        function<ptr<void>(size_t)> _getCallback {};
-        function<void()> _clearCallback {};
-        function<void(ptr<void>)> _addCallback {};
+        FO_NO_SCRIPTS function<size_t()> _sizeCallback {};
+        FO_NO_SCRIPTS function<ptr<void>(size_t)> _getCallback {};
+        FO_NO_SCRIPTS function<void()> _clearCallback {};
+        FO_NO_SCRIPTS function<void(ptr<void>)> _addCallback {};
     };
 
     class DictDataProxy
@@ -289,9 +289,9 @@ namespace NativeDataProvider
 
         mutable vector<pair<ptr<void>, ptr<void>>> _ptrs {};
         mutable bool _dirty {true};
-        function<void(vector<pair<ptr<void>, ptr<void>>>&)> _refreshCallback {};
-        function<void()> _clearCallback {};
-        function<void(ptr<void>, ptr<void>)> _addCallback {};
+        FO_NO_SCRIPTS function<void(vector<pair<ptr<void>, ptr<void>>>&)> _refreshCallback {};
+        FO_NO_SCRIPTS function<void()> _clearCallback {};
+        FO_NO_SCRIPTS function<void(ptr<void>, ptr<void>)> _addCallback {};
     };
 
     using StorageEntryType = variant<int32_t, ArrayDataProxy, DictDataProxy, nptr<Entity>>;
@@ -354,8 +354,8 @@ struct ScriptFuncDesc
     vector<ArgDesc> Args {};
     ComplexTypeDesc Ret {};
     CallType Call {};
-    AttributeCheckerType AttributeChecker {};
-    ReturnValueCleanerType ReturnValueCleaner {};
+    FO_NO_SCRIPTS AttributeCheckerType AttributeChecker {};
+    FO_NO_SCRIPTS ReturnValueCleanerType ReturnValueCleaner {};
     uintptr_t DelegateObj {};
 };
 
@@ -480,9 +480,9 @@ public:
         }
     }
 
-    auto Call(const Args&... args) noexcept -> bool { return CallWithCompletion({}, args...); }
+    FO_RUNS_SCRIPTS auto Call(FO_ACCEPTS_DESTROYED const Args&... args) noexcept -> bool { return CallWithCompletion({}, args...); }
 
-    auto CallWithCompletion(function<void(bool)> completion, const Args&... args) noexcept -> bool
+    FO_RUNS_SCRIPTS auto CallWithCompletion(function<void(bool)> completion, FO_ACCEPTS_DESTROYED const Args&... args) noexcept -> bool
     {
         if (!_func) {
             if (completion) {
@@ -546,7 +546,7 @@ private:
     using ReturnValueCleanerStorage = std::conditional_t<std::is_same_v<TRet, void>, std::nullptr_t, ScriptFuncDesc::ReturnValueCleanerType>;
 
     unique_del_nptr<ScriptFuncDesc> _func {};
-    FO_NO_UNIQUE_ADDRESS ReturnValueCleanerStorage _returnValueCleaner {};
+    FO_NO_SCRIPTS FO_NO_UNIQUE_ADDRESS ReturnValueCleanerStorage _returnValueCleaner {};
     ReturnStorage _ret {};
 };
 
@@ -686,7 +686,7 @@ namespace NativeDataCaller
     // AllowDestroyedEntityArgs exists for the synchronization primitives, which answer "is this entity still
     // reachable": rejecting the argument would make their recoverable-false contract impossible to honour
     template<typename T, typename U, bool AllowDestroyedEntityArgs = false>
-    auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
+    FO_RUNS_SCRIPTS auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -799,7 +799,7 @@ namespace NativeDataCaller
     }
 
     template<typename T, typename U>
-    void ReturnArg(ptr<void> data, const DataAccessor& accessor, U& temp)
+    FO_RUNS_SCRIPTS void ReturnArg(ptr<void> data, const DataAccessor& accessor, U& temp)
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -860,7 +860,7 @@ namespace NativeDataCaller
     }
 
     template<bool AllowDestroyedEntityArgs, typename R, typename... Args, size_t... I>
-    auto NativeCallImpl(R (*fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
+    FO_RUNS_SCRIPTS auto NativeCallImpl(R (*fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
     {
         tuple<optional<std::remove_cvref_t<Args>>...> temp_data {};
         ptr<const DataAccessor> accessor {call.Accessor};
@@ -982,7 +982,7 @@ public:
     }
 
     void MapScriptTypes(ptr<EngineMetadata> meta);
-    void InitModules();
+    FO_RUNS_SCRIPTS void InitModules();
     void FreezeGlobalVars() noexcept { _globalVarsFrozen.store(true, std::memory_order_release); }
     void UnfreezeGlobalVars() noexcept { _globalVarsFrozen.store(false, std::memory_order_release); }
 
@@ -1143,7 +1143,7 @@ namespace ScriptHelpers
 }
 
 template<typename T, typename TContainer, typename TResolver>
-auto MakeScriptHandleVectorWith(const TContainer& entries, TResolver&& resolver)
+auto MakeScriptHandleVectorWith(const TContainer& entries, FO_NO_SCRIPTS TResolver&& resolver)
 {
     vector<ptr<T>> result {};
     result.reserve(entries.size());

@@ -109,8 +109,8 @@ public:
 
     struct DispatcherHooks
     {
-        function<void(refcount_ptr<Entity> entity, uint32_t event_id, timespan delay)> Schedule {};
-        function<void(uint32_t event_id)> Cancel {};
+        FO_NO_SCRIPTS function<void(refcount_ptr<Entity> entity, uint32_t event_id, timespan delay)> Schedule {};
+        FO_NO_SCRIPTS function<void(uint32_t event_id)> Cancel {};
     };
 
     explicit TimeEventManager(ptr<BaseEngine> engine);
@@ -133,21 +133,21 @@ public:
     void ReserveTimeEventIds(uint32_t last_event_id);
     void ModifyTimeEvent(ptr<Entity> entity, ScriptFuncName func_name, uint32_t id, optional<timespan> repeat, optional<vector<any_t>> data);
     void StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_name, uint32_t id);
-    void ProcessTimeEvents();
+    FO_RUNS_SCRIPTS void ProcessTimeEvents();
     void ClearTimeEvents();
     void CancelAllForEntity(ptr<Entity> entity) noexcept;
     auto CollectReadyTimeEvents(optional<timespan>& time_until_next) -> vector<ReadyTimeEvent>;
-    auto FireAndAdvance(ptr<Entity> entity, uint32_t event_id) -> optional<timespan>;
+    FO_RUNS_SCRIPTS auto FireAndAdvance(FO_ACCEPTS_DESTROYED ptr<Entity> entity, uint32_t event_id) -> optional<timespan>;
     auto CaptureSerializableTimeEvents() const -> TimeEventCapture;
 
 private:
-    void FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
-    void PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
+    FO_RUNS_SCRIPTS void FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
+    void PostFireTimeEvent(FO_ACCEPTS_DESTROYED ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
     auto StartTimeEventWithId(ptr<Entity> entity, Entity::TimeEventData::FuncType func, optional<uint32_t> restored_id, timespan delay, timespan repeat, vector<any_t> data) -> uint32_t;
     void AddEntityTimeEventPolling(ptr<Entity> entity);
-    void RemoveEntityTimeEventPolling(ptr<Entity> entity);
-    void ProcessEntityTimeEvents(ptr<Entity> entity);
-    void NotifySchedule(ptr<Entity> entity, uint32_t event_id, timespan delay);
+    void RemoveEntityTimeEventPolling(FO_ACCEPTS_DESTROYED ptr<Entity> entity);
+    FO_RUNS_SCRIPTS void ProcessEntityTimeEvents(ptr<Entity> entity);
+    void NotifySchedule(FO_ACCEPTS_DESTROYED ptr<Entity> entity, uint32_t event_id, timespan delay);
     void NotifyCancel(uint32_t event_id);
     auto ResolveTimeEventFunc(ptr<const Entity> entity, hstring func_name, size_t alternative) const -> optional<Entity::TimeEventData::FuncType>;
     static auto TimeEventDeadline(nanotime now, timespan delay) -> nanotime;

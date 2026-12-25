@@ -25,7 +25,7 @@ public:
     auto operator=(const AngelScriptBackend&) noexcept -> AngelScriptBackend& = delete;
     AngelScriptBackend(AngelScriptBackend&&) noexcept = delete;
     auto operator=(AngelScriptBackend&&) noexcept -> AngelScriptBackend& = delete;
-    ~AngelScriptBackend() override;
+    FO_RUNS_SCRIPTS ~AngelScriptBackend() override;
 
     [[nodiscard]] auto GetMetadata() const noexcept -> nptr<const EngineMetadata> { return _meta; }
     [[nodiscard]] auto GetScriptSys() const noexcept -> nptr<const ScriptSystem> { return _scriptSys; }
@@ -39,7 +39,7 @@ public:
     [[nodiscard]] auto GetExceptionCounter() const noexcept -> int32_t { return _exceptionCounter.load(); }
 
     void RegisterMetadata(ptr<EngineMetadata> meta);
-    void SetMessageCallback(function<void(string_view)> message_callback);
+    void SetMessageCallback(FO_NO_SCRIPTS function<void(string_view)> message_callback);
     void SendMessage(string_view message) const;
     void LoadBinaryScripts(const FileSystem& resources);
     auto CompileTextScripts(const vector<File>& files) -> vector<uint8_t>;
@@ -59,7 +59,7 @@ private:
     nptr<EntityManagerApi> _entityMngr {}; // Maybe null
     nptr<AngelScript::asIScriptEngine> _asEngine {};
     optional<AngelScriptContextManager> _contextMngr {};
-    function<void(string_view)> _messageCallback {};
+    FO_NO_SCRIPTS function<void(string_view)> _messageCallback {};
     vector<function<void()>> _cleanupCallbacks {};
     vector<function<void()>> _postCleanupCallbacks {};
     optional<DebuggerEndpointServer> _debuggerEndpointServer {};

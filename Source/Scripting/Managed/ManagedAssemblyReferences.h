@@ -27,7 +27,7 @@ auto ReadManagedAssemblyIdentity(const_span<uint8_t> image) -> ManagedAssemblyId
 
 // Names every runtime class-library assembly the pack assemblies reach through assembly references; CoreLib must
 // resolve and is always included, and a pack reference that neither the pack nor the runtime satisfies throws
-auto CollectReferencedRuntimeAssemblies(const vector<ManagedAssemblyIdentity>& pack_assemblies, const FindManagedRuntimeAssemblyCallback& find_runtime_assembly) -> set<string>;
+auto CollectReferencedRuntimeAssemblies(const vector<ManagedAssemblyIdentity>& pack_assemblies, FO_NO_SCRIPTS const FindManagedRuntimeAssemblyCallback& find_runtime_assembly) -> set<string>;
 
 FO_END_NAMESPACE
 

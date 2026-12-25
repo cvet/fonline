@@ -16,8 +16,8 @@ using TextKeyHashes = array<hstring::hash_t, 4>;
 // Receives what an outbound value carries: every hash, and each TextPackKey value when TextKey is set
 struct OutboundValueSink
 {
-    function<void(hstring::hash_t)> Hash {};
-    function<void(const TextKeyHashes&)> TextKey {};
+    FO_NO_SCRIPTS function<void(hstring::hash_t)> Hash {};
+    FO_NO_SCRIPTS function<void(const TextKeyHashes&)> TextKey {};
     nptr<const StructLayoutDesc> TextKeyLayout {};
 };
 

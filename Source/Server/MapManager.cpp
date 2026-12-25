@@ -628,7 +628,6 @@ auto MapManager::GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos
             FO_VERIFY_AND_THROW(item_cont, "Missing required item container");
 
             item_cont->AddItemToContainer(item, any_t {string {base_item->GetContainerStack()}});
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         }
         else {
             FO_UNREACHABLE_PLACE();
@@ -1390,8 +1389,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
         if (map) {
             ValidateEntityAccess(map);
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot add a critter to an already destroyed map", map->GetId(), cr->GetId());
-            FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a critter to a map that is being destroyed", map->GetId(), cr->GetId());
+            FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a critter to a map that is destroyed or being destroyed", map->GetId(), cr->GetId());
 
             if (safe_radius.has_value()) {
                 int32_t multihex {cr->GetMultihex()};
@@ -1412,13 +1410,6 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         DetachCritterFromMap(cr, prev_map_ref);
         announce_riders();
         AttachCritterToMap(cr, map, start_hex, dir, std::move(off_map_group));
-
-        if (cr->IsDestroyed()) {
-            return;
-        }
-        if (map && map->IsDestroyed()) {
-            return;
-        }
 
         cr->Send_LoadMap(map);
         cr->Send_AddCritter(cr);

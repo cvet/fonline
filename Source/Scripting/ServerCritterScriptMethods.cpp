@@ -407,7 +407,7 @@ FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, ptr<Item> item)
 }
 
 // Creation events may destroy the critter, and the new item would then stay without a holder
-static auto AddCreatedItemToCritter(ptr<Critter> cr, ptr<Item> item) -> ptr<Item>
+static auto AddCreatedItemToCritter(FO_ACCEPTS_DESTROYED ptr<Critter> cr, ptr<Item> item) -> ptr<Item>
 {
     if (cr->IsDestroying()) {
         cr->GetEngine()->ItemMngr.DestroyItem(item);

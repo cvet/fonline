@@ -108,21 +108,21 @@ public:
     void RefreshAreaSpectators(ptr<const Critter> cr, bool removed = false);
     void RefreshAreaSpectators(ptr<const Item> item, bool removed = false);
     void ValidateCanAddItem(ptr<const Item> item, mpos hex) const;
-    void AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper);
+    FO_RUNS_SCRIPTS void AddItem(ptr<Item> item, mpos hex, mdir dir, FO_ACCEPTS_DESTROYED nptr<Critter> dropper);
     void SetItem(ptr<Item> item);
-    void RemoveItem(ident_t item_id);
+    FO_RUNS_SCRIPTS void RemoveItem(ident_t item_id);
     void RefreshItemFootprint(ptr<Item> item);
     void SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEntity> entity);
-    void SendItemProperty(ptr<const Property> prop, ptr<Item> item);
-    void ChangeViewItem(ptr<Item> item);
+    FO_RUNS_SCRIPTS void SendItemProperty(ptr<const Property> prop, ptr<Item> item);
+    FO_RUNS_SCRIPTS void ChangeViewItem(ptr<Item> item);
     void SetHexManualBlock(mpos hex, bool enable, bool full);
     void AddCritterToField(ptr<Critter> cr);
     void RemoveCritterFromField(ptr<Critter> cr);
     void MoveCritterOnField(ptr<Critter> cr, mpos hex);
     void RecacheHexFlags(mpos hex);
-    void VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir);
-    auto CheckGagItems(mpos hex, int32_t radius, const function<bool(ptr<const Item>)>& gag_callback) const -> bool;
-    auto CheckGagItem(mpos hex, const function<bool(ptr<const Item>)>& gag_callback) const -> bool;
+    FO_RUNS_SCRIPTS void VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir);
+    auto CheckGagItems(mpos hex, int32_t radius, FO_NO_SCRIPTS const function<bool(ptr<const Item>)>& gag_callback) const -> bool;
+    auto CheckGagItem(mpos hex, FO_NO_SCRIPTS const function<bool(ptr<const Item>)>& gag_callback) const -> bool;
     void ClearAllAssociations() noexcept;
 
     // Runs while this map is being finished
@@ -168,7 +168,7 @@ private:
     void RegisterItemFootprint(ptr<Item> item);
     void UnregisterItemFootprint(ptr<Item> item);
     void RecacheHexFlags(ptr<Field> field);
-    auto IsMapItemContextChanged(ptr<const Item> item, ident_t map_id, mpos hex) const -> bool;
+    auto IsMapItemContextChanged(FO_ACCEPTS_DESTROYED ptr<const Item> item, ident_t map_id, mpos hex) const -> bool;
     auto GetSpectatorAreas() -> vector<pair<refcount_ptr<Player>, shared_ptr<SpectatorArea>>>;
     auto HasSpectatorContextCover(const SpectatorArea& area) const -> bool;
     auto GetSpectatorCritterVisibility(const SpectatorArea& area, ptr<const Critter> cr) const -> CritterVisibilityMode;

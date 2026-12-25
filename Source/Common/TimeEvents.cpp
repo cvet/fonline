@@ -530,7 +530,7 @@ void TimeEventManager::FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::Time
         te->Execution = execution;
     }
 
-    auto complete {[this, engine = _engine.hold_ref(), entity = entity.hold_ref(), te, execution](bool success) mutable {
+    auto complete {[this, engine = _engine.hold_ref(), entity = entity.hold_ref(), te, execution](bool success) mutable FO_DEFERRED {
         uint32_t event_id {0};
 
         {

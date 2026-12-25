@@ -39,7 +39,7 @@ public:
     void Process() override;
     void SignalContinuationsReady();
     auto RegisterCallCompletion(function<void(bool)>& completion) -> uint64_t;
-    void CompleteCall(uint64_t id, bool success);
+    FO_RUNS_SCRIPTS void CompleteCall(uint64_t id, bool success);
     void AddManagedGlobalFunc(unique_ptr<ScriptFuncDesc> desc);
     void AdoptPersistentGcHandle(uint32_t gc_handle);
     void BuildAbiTables();

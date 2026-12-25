@@ -51,7 +51,7 @@ class DataBaseImpl;
 
 class DataBase
 {
-    friend auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, DataBasePanicCallback panic_callback) -> DataBase;
+    friend auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) -> DataBase;
 
 public:
     using Collection = DataBaseCollection;
@@ -93,7 +93,7 @@ private:
     unique_nptr<DataBaseImpl> _impl {};
 };
 
-auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, DataBasePanicCallback panic_callback) -> DataBase;
+auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) -> DataBase;
 
 class DataBaseImpl
 {
@@ -127,7 +127,7 @@ public:
         vector<string> _content {};
     };
 
-    explicit DataBaseImpl(ptr<DataBaseSettings> db_settings, DataBasePanicCallback panic_callback);
+    explicit DataBaseImpl(ptr<DataBaseSettings> db_settings, FO_NO_SCRIPTS DataBasePanicCallback panic_callback);
     DataBaseImpl(const DataBaseImpl&) = delete;
     DataBaseImpl(DataBaseImpl&&) noexcept = delete;
     auto operator=(const DataBaseImpl&) = delete;
@@ -241,7 +241,7 @@ private:
     timespan _panicShutdownTimeout {};
     timespan _reconnectRetryPeriod {};
     nanotime _reconnectRetryTime {};
-    DataBasePanicCallback _panicCallback {};
+    FO_NO_SCRIPTS DataBasePanicCallback _panicCallback {};
     mutable mutex _dbRequestsMetricLocker {};
     mutable vector<DbRequestsPerMinuteBucket> _dbRequestsPerMinuteBuckets FO_TSA_GUARDED_BY(_dbRequestsMetricLocker) {vector<DbRequestsPerMinuteBucket>(60)};
     mutable std::atomic_size_t _dbRequestsPerMinute {};

@@ -40,7 +40,7 @@ FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 }
 
 // Creation events may destroy the container, and the new item would then stay without a holder
-static auto AddCreatedItemToContainer(ptr<Item> cont, ptr<Item> item, const any_t& stack_id) -> ptr<Item>
+static auto AddCreatedItemToContainer(FO_ACCEPTS_DESTROYED ptr<Item> cont, ptr<Item> item, const any_t& stack_id) -> ptr<Item>
 {
     if (cont->IsDestroying()) {
         cont->GetEngine()->ItemMngr.DestroyItem(item);

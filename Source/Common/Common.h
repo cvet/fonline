@@ -21,10 +21,30 @@ extern bool IsTestingInProgress;
 
 #define FO_DEFERRED // Lambda annotation
 
+// Contracts for the entity-lifetime audit, empty in every ordinary build. The audit treats all entities as unchecked
+// after a call that runs scripts, see the native source audit guide
+#ifndef FO_ENTITY_LIFETIME_ANALYSIS
+#define FO_ENTITY_LIFETIME_ANALYSIS 0
+#endif
+
+#if FO_ENTITY_LIFETIME_ANALYSIS
+#define FO_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]] // Function: reaches scripts; `--mode apply` writes it
+#define FO_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]] // Function object: runs no script able to destroy entities
+#define FO_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter: the function checks it itself
+#define FO_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
+#define FO_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: lives for the whole session
+#else
+#define FO_RUNS_SCRIPTS
+#define FO_NO_SCRIPTS
+#define FO_ACCEPTS_DESTROYED
+#define FO_OWNS_DESTRUCTION
+#define FO_NEVER_DESTROYED
+#endif
+
 // Every entity method declares its call-time preconditions with FO_VALIDATE_ENTITY(<flags>); the FO_VE_CHECK_*
 // macros below name each flag and what it does on violation
 class Entity;
-inline void ValidateEntityAccess(nptr<const Entity> entity);
+inline void ValidateEntityAccess(FO_ACCEPTS_DESTROYED nptr<const Entity> entity);
 
 #define FO_VE_CHECK_LOCKED ValidateEntityAccess(this);
 #define FO_VE_CHECK_NOT_DESTROYING FO_VERIFY_AND_THROW(!this->IsDestroying(), "Entity method called while the entity is being destroyed", this->GetName());
@@ -237,11 +257,11 @@ public:
 
 private:
     using Callback = function<void()>;
-    explicit EventUnsubscriberCallback(Callback cb) noexcept :
+    explicit EventUnsubscriberCallback(FO_NO_SCRIPTS Callback cb) noexcept :
         _unsubscribeCallback {std::move(cb)}
     {
     }
-    Callback _unsubscribeCallback {};
+    FO_NO_SCRIPTS Callback _unsubscribeCallback {};
 };
 
 class EventUnsubscriber final
@@ -338,7 +358,7 @@ public:
     auto operator=(EventDispatcher&&) noexcept -> EventDispatcher& = default;
     ~EventDispatcher() = default;
 
-    auto operator()(Args&&... args) -> EventDispatcher&
+    FO_RUNS_SCRIPTS auto operator()(Args&&... args) -> EventDispatcher&
     {
         if (!_observer->_subscriberCallbacks.empty()) {
             for (auto& cb : _observer->_subscriberCallbacks) {
@@ -675,7 +695,7 @@ enum class RemoteCallAudience : uint8_t
 };
 
 template<typename Fn>
-void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
+void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, FO_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -757,7 +777,7 @@ void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
 }
 
 template<typename Fn>
-void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, const Fn& fn)
+void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, FO_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -839,7 +859,7 @@ void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, const Fn& f
 }
 
 template<typename Fn>
-decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, Fn&& fn)
+decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, FO_NO_SCRIPTS Fn&& fn)
 {
     if (type.IsBool) {
         return fn(*cast_from_void<const bool*>(a.get()), *cast_from_void<const bool*>(b.get()));

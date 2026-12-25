@@ -945,7 +945,7 @@ void ServerEngine::OnTimeEventSchedule(refcount_ptr<Entity> entity, uint32_t eve
 {
     auto key {WorkerJobKey {.Type = WorkerJobType::TimeEvent, .Id = static_cast<size_t>(event_id)}};
 
-    _workerPool->Submit(key, delay, [this, entity_hold = std::move(entity), event_id]() mutable -> std::optional<timespan> { return TimeEventJob(entity_hold, event_id); });
+    _workerPool->Submit(key, delay, [this, entity_hold = std::move(entity), event_id]() mutable FO_DEFERRED -> std::optional<timespan> { return TimeEventJob(entity_hold, event_id); });
 }
 
 auto ServerEngine::TimeEventJob(ptr<Entity> entity, uint32_t event_id) -> std::optional<timespan>
@@ -1043,7 +1043,7 @@ void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
     // The session is listed but uncovered on the network thread, so its own lock is captured before the
     // connection callback and the worker job can reach it
     ctx.GetContext().EnsureFreshEntitySynced(not_logged_in_player);
-    not_logged_in_player->GetConnection()->SetDataArrivedCallback([this, key]() { _workerPool->Wake(key); });
+    not_logged_in_player->GetConnection()->SetDataArrivedCallback([this, key]() FO_DEFERRED { _workerPool->Wake(key); });
 
     scope_fail rollback_publication {[&]() noexcept {
         safe_call([&] {
@@ -1056,7 +1056,7 @@ void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
         safe_call([&] { not_logged_in_player->MarkAsDestroyed(); });
     }};
 
-    _workerPool->Submit(key, [this, not_logged_in_player_ = not_logged_in_player.hold_ref()]() mutable -> std::optional<timespan> { return NotLoggedInPlayerJob(not_logged_in_player_); });
+    _workerPool->Submit(key, [this, not_logged_in_player_ = not_logged_in_player.hold_ref()]() mutable FO_DEFERRED -> std::optional<timespan> { return NotLoggedInPlayerJob(not_logged_in_player_); });
     rollback_publication.release();
 }
 
@@ -1110,9 +1110,9 @@ void ServerEngine::OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_
 
     auto key {WorkerJobKey {.Type = WorkerJobType::Player, .Id = static_cast<size_t>(player->GetId().underlying_value())}};
 
-    player->GetConnection()->SetDataArrivedCallback([this, key]() { _workerPool->Wake(key); });
+    player->GetConnection()->SetDataArrivedCallback([this, key]() FO_DEFERRED { _workerPool->Wake(key); });
 
-    _workerPool->Submit(key, [this, player_ = player.hold_ref()]() mutable -> std::optional<timespan> { return PlayerJob(player_); });
+    _workerPool->Submit(key, [this, player_ = player.hold_ref()]() mutable FO_DEFERRED -> std::optional<timespan> { return PlayerJob(player_); });
 }
 
 auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
@@ -1875,7 +1875,7 @@ void ServerEngine::RestoreSnapshotCritterMovements()
 
         // Restoring a plan does not fire OnCritterStartMoving again, but it must restore its driver
         auto key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = numeric_cast<size_t>(record.CritterId.underlying_value())}};
-        _workerPool->Submit(key, [this, owner = critter.take_not_null()]() mutable { return CritterMovingJob(owner); });
+        _workerPool->Submit(key, [this, owner = critter.take_not_null()]() mutable FO_DEFERRED { return CritterMovingJob(owner); });
     }
 }
 
@@ -5876,10 +5876,6 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
         player->Send_Dir(cr);
     }
 
-    if (cr->IsDestroyed() || map->IsDestroyed()) {
-        return false;
-    }
-
     if (cr->HasAttachedCritters()) {
         cr->MoveAttachedCritters();
     }
@@ -5917,9 +5913,6 @@ auto ServerEngine::MoveCritterAlongStopCorrectionPath(string_view request_name, 
             return false;
         }
         if (!MoveCritterToStopHex(cr, map, step_hex, validate_authority)) {
-            return false;
-        }
-        if (cr->IsDestroyed() || map->IsDestroyed()) {
             return false;
         }
     }
@@ -6075,7 +6068,7 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
         TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
     }
 
-    _workerPool->Submit(movement_key, [this, cr_ = cr.hold_ref()]() mutable -> std::optional<timespan> { return CritterMovingJob(cr_); });
+    _workerPool->Submit(movement_key, [this, cr_ = cr.hold_ref()]() mutable FO_DEFERRED -> std::optional<timespan> { return CritterMovingJob(cr_); });
     retire_unstarted.release();
 
     cr->SendAndBroadcast(initiator, [cr](ptr<Player> p) { p->Send_Moving(cr); });

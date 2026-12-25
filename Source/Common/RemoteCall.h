@@ -61,10 +61,10 @@ struct RemoteCallDesc
 struct RemoteCallWireHooks
 {
     // Write: produce the raw bytes for the ref-type value at `arg` (the FuncCallData argument pointer).
-    function<vector<uint8_t>(const BaseTypeDesc&, ptr<void>)> RefTypeToRaw {};
+    FO_NO_SCRIPTS function<vector<uint8_t>(const BaseTypeDesc&, ptr<void>)> RefTypeToRaw {};
     // Read: create a backend ref-type value from raw bytes and return the FuncCallData argument pointer. The
     // backend owns the created object's lifetime (e.g. via storage captured in the callback).
-    function<ptr<void>(const BaseTypeDesc&, span<const uint8_t>)> RawToRefType {};
+    FO_NO_SCRIPTS function<ptr<void>(const BaseTypeDesc&, span<const uint8_t>)> RawToRefType {};
 };
 
 // Owns the deserialized scalar storage of one inbound call: ReadRemoteCallSimple returns pointers into this

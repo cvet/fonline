@@ -18,9 +18,9 @@ auto NextSyncTicket() noexcept -> uint64_t;
 
 // The read-path coverage check — reparenting is stricter and needs the entity's own lock. `diagnose` dumps the
 // parent chain before the caller throws, which the non-throwing Game.IsEntityLocked probe turns off
-auto IsEntityAccessValid(nptr<const ServerEntity> entity, bool diagnose = true) noexcept -> bool;
+auto IsEntityAccessValid(FO_ACCEPTS_DESTROYED nptr<const ServerEntity> entity, bool diagnose = true) noexcept -> bool;
 // True when the owning engine runs its logic on a single worker, which is when the cover model is bypassed
-auto IsSingleThreadedLogic(nptr<const ServerEntity> entity) noexcept -> bool;
+auto IsSingleThreadedLogic(FO_ACCEPTS_DESTROYED nptr<const ServerEntity> entity) noexcept -> bool;
 
 class EntityLock final
 {
@@ -182,8 +182,8 @@ public:
     void SyncEntities(const_span<ptr<ServerEntity>> entities);
     // Keeps the live held set and adds `extras`; held entries that are gone are dropped on the way
     void WidenEntities(const_span<ptr<ServerEntity>> extras);
-    void SyncEntity(nptr<ServerEntity> entity);
-    void EnsureEntitySynced(nptr<ServerEntity> entity);
+    void SyncEntity(FO_ACCEPTS_DESTROYED nptr<ServerEntity> entity);
+    void EnsureEntitySynced(FO_ACCEPTS_DESTROYED nptr<ServerEntity> entity);
     // Hands every lock this thread holds, outer contexts included, to the threads queued on it and takes the same set
     // back, so a retry waits for another thread's progress in place; state read before it may have changed
     void YieldLocks();
@@ -208,7 +208,7 @@ private:
     void EnsureFreshEntitySynced(nptr<ServerEntity> entity);
     // One all-or-nothing state-mutex transaction, retried until it lands; TSA cannot follow the
     // try-lock/roll-back batch, hence FO_TSA_NO_ANALYSIS
-    void FO_TSA_NO_ANALYSIS EnsureEntitySyncedImpl(ptr<ServerEntity> entity);
+    void FO_TSA_NO_ANALYSIS EnsureEntitySyncedImpl(FO_ACCEPTS_DESTROYED ptr<ServerEntity> entity);
     // Takes a request that only adds already covered entities to the held set in place, without the release that
     // would hand a contended ancestor to the next queued job; false leaves the context untouched
     auto TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requested) -> bool;
@@ -269,6 +269,6 @@ private:
 
 // Retains the own lock of an already-covered entity without ever releasing the caller's cover or parking on a
 // lock; the bounded retry absorbs in-flight acquire/release windows
-void EnsureEntitySynced(nptr<ServerEntity> entity);
+void EnsureEntitySynced(FO_ACCEPTS_DESTROYED nptr<ServerEntity> entity);
 
 FO_END_NAMESPACE

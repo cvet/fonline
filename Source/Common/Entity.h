@@ -209,7 +209,7 @@ public:
     void UnsubscribeAllEvent(string_view event_name) noexcept;
     void UnsubscribeAllEvents() noexcept;
     void ClearAllTimeEvents() noexcept;
-    auto FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult;
+    FO_RUNS_SCRIPTS auto FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult;
     void AddInnerEntity(hstring entry, ptr<Entity> entity);
     void RemoveInnerEntity(hstring entry, ptr<Entity> entity);
     void ClearInnerEntities();
@@ -245,7 +245,7 @@ protected:
     void MarkAsUnloading() noexcept;
 
 protected:
-    virtual auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult;
+    FO_RUNS_SCRIPTS virtual auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult;
 
 private:
     // An entity only moves forward here and reports IsDestroying from the first step after Alive
@@ -288,7 +288,7 @@ public:
 
 protected:
     EntityEvent(ptr<Entity> entity, string_view callback_name) noexcept;
-    auto FireEvent(FuncCallData& call) noexcept -> Entity::EventResult;
+    FO_RUNS_SCRIPTS auto FireEvent(FuncCallData& call) noexcept -> Entity::EventResult;
     auto CheckCallbacks() -> bool;
 
     ptr<Entity> _entity;
@@ -309,7 +309,7 @@ public:
     auto operator=(const EntityEventWrapper&) = delete;
     auto operator=(EntityEventWrapper&&) noexcept = delete;
 
-    auto Fire(Args... args) noexcept -> Entity::EventResult
+    FO_RUNS_SCRIPTS auto Fire(FO_ACCEPTS_DESTROYED Args... args) noexcept -> Entity::EventResult
     {
         // Many events fire every frame or tick with nobody subscribed, so only a fire that reaches callbacks opens the zone
         if (!CheckCallbacks()) {
@@ -320,7 +320,7 @@ public:
     }
 
 private:
-    auto FireSubscribed(Args... args) noexcept -> Entity::EventResult
+    FO_RUNS_SCRIPTS auto FireSubscribed(FO_ACCEPTS_DESTROYED Args... args) noexcept -> Entity::EventResult
     {
         FO_TRACE_ZONE_NAMED(Script, Name.c_str());
 
@@ -354,12 +354,12 @@ public:
     virtual auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> nptr<Entity> = 0;
     virtual auto CreateCustomEntity(hstring type_name, hstring pid) -> nptr<Entity> = 0;
     virtual auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<Entity> = 0;
-    virtual void DestroyEntity(ptr<Entity> entity) = 0;
+    FO_RUNS_SCRIPTS virtual void DestroyEntity(ptr<Entity> entity) = 0;
     virtual ~EntityManagerApi() = default;
 };
 
 // Null-tolerant convenience wrapper around `Entity::ValidateAccess()`
-inline void ValidateEntityAccess(nptr<const Entity> entity)
+inline void ValidateEntityAccess(FO_ACCEPTS_DESTROYED nptr<const Entity> entity)
 {
     if (entity) {
         entity->ValidateAccess();

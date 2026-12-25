@@ -151,7 +151,7 @@ public:
     static auto IsRuntimeStateActive(ptr<const RuntimeState> state) -> bool;
     static void CheckRuntimeState(ptr<RuntimeState> state, nanotime now);
 
-    void SetDataArrivedCallback(DataArrivedCallback callback);
+    void SetDataArrivedCallback(FO_NO_SCRIPTS DataArrivedCallback callback);
     void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
     void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery);
     void MarkHandshakeComplete() noexcept;
@@ -242,7 +242,7 @@ private:
     ActivityState _activity {};
     LinkDelayEstimator _uplinkDelay;
     UpdateFileTransferState _updateFileTransfer {};
-    DataArrivedCallback _dataArrivedCallback {};
+    FO_NO_SCRIPTS DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
     std::atomic<int32_t> _hashReportLogs {};
