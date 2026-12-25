@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"903953e90f3bb076e8b50bd495e7f57709b80533672cd58668b2535bea7c55b8"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"762c99d8ad20b5710a2e63a8d8cb555b1b76e398e0e01a879547f55c38739e32"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Исправлено
+
+- Модульные тесты движка снова собираются с Visual C++ 19.51. Этот компилятор видит, что `FAIL` не возвращает управление, и считал запасной `return` после него в тесте `GeometryViewer` недостижимым кодом.
+- Проверки документации снова проходят: они ждут нынешнее число описаний API и состояние жизненного цикла, которое заменило два признака уничтожения сущности. Тест завершения управляемых скриптов больше не объявляет заглушку кэша обёрток дважды.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.271-dev - 2026-12-25
 
 ### Добавлено
 

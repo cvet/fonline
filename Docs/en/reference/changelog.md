@@ -14,6 +14,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Fixed
+
+- The engine unit tests build again with Visual C++ 19.51. This compiler sees that `FAIL` never returns and reported the fallback `return` after it in a `GeometryViewer` test as unreachable code.
+- The documentation checks pass again: they expect the current number of API descriptions and the lifecycle state that replaced the two destruction flags of an entity. The managed shutdown test no longer declares its wrapper cache stub twice.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.271-dev - 2026-12-25
+
 ### Added
 
 - `Critter.ReleaseExplicitPersistence(map)` withdraws only the critter's own persistence request. On a persistent map the critter stays saved together with the map; on a temporary map it becomes temporary with everything it holds. The caller covers the critter, its current map and its persistent descendants in advance. Another map, or a descendant with a request of its own, is rejected before anything changes. The method is experimental. See [releasing explicit persistence](../explanation/entity-and-property-model/index.md#releasing-explicit-critter-persistence).
