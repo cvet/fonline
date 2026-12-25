@@ -611,8 +611,9 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
     vector<int32_t> calls(property_names.size(), 0);
 
     auto register_valid {[&](int32_t slot, int32_t form) {
-        INFO(strex("register {} form {}", property_names[slot], form).str());
-        REQUIRE(register_callback.Call(slot, form, property_indices[slot]));
+        size_t slot_index {numeric_cast<size_t>(slot)};
+        INFO(strex("register {} form {}", property_names[slot_index], form).str());
+        REQUIRE(register_callback.Call(slot, form, property_indices[slot_index]));
         string error {register_callback.GetResult()};
         INFO(error);
         CHECK(error.empty());
@@ -627,10 +628,11 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
         CHECK(error.find("Managed property not found") != string::npos);
     }};
     auto exercise {[&](int32_t slot, int32_t form, int32_t input) {
-        INFO(strex("execute {} form {} input {}", property_names[slot], form, input).str());
-        int32_t expected_calls {++calls[slot]};
+        size_t slot_index {numeric_cast<size_t>(slot)};
+        INFO(strex("execute {} form {} input {}", property_names[slot_index], form, input).str());
+        int32_t expected_calls {++calls[slot_index]};
         int32_t expected_value {form == 0 ? 731 + slot : input + (form == 5 ? 10 : (form == 6 ? 20 : 0))};
-        auto prop {registrar->FindProperty(property_names[slot])};
+        auto prop {registrar->FindProperty(property_names[slot_index])};
         REQUIRE(prop);
 
         if (form == 0) {
@@ -666,7 +668,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
                 CHECK(observed[1] == expected_value);
 
                 if (form == 6) {
-                    CHECK(observed[3] == property_indices[slot]);
+                    CHECK(observed[3] == property_indices[slot_index]);
                     CHECK(observed[4] == 1);
                 }
 

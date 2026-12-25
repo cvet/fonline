@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"290cb85fa30364f6dd47856c9f3cea4fde506d087b2f49af7df6fc74f64d7d73"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"78529938cfb25b6043a20b4dbffce46f19a40fa1dd891cb8603ad736029f1399"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Исправлено
+
+- Сборка модульных тестов с Managed C# снова проходит в Clang. Тест колбэков свойств обращался к спискам по знаковому номеру слота, а `-Wconversion` это запрещает.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.276-dev - 2026-12-25
 
 ### Исправлено
 

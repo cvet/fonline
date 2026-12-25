@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Unit test builds with Managed C# compile again with Clang. The property callback test indexed its lists with a signed slot, which `-Wconversion` rejects.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.276-dev - 2026-12-25
+
+### Fixed
+
 - The client no longer crashes when a sprite update starts other sprites, for example when a footstep event of a model plays a particle effect. `SpriteManager::BeginScene` walked its update registry while such a start inserted into it. Started sprites still update in the same pass, a sprite restarted during its final update stays registered, and a sprite created at the address of a released one is no longer skipped.
 
 ### Migration
