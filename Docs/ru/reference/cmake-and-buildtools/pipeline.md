@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"3be9b0003819e86777abe65d93a0c050d5bfd07ed946d58c997032c6807d2e40"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"f58d2641e222b7ad96fc89da054c1ea945c08e3ea769877b9357c1f64a48f45b"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -273,7 +273,7 @@ stderr в `<build-dir>/Testing/<target>-<config>.log` и завершает CMak
 в output нет сводки Catch2. Положительная переменная окружения
 `FO_TEST_SHARD_COUNT` заставляет его запустить столько же шардов Catch2 в
 отдельных процессах, каждый со своим log `-shard<index>` и теми же условиями
-успеха. Так ожидаемая диагностика negative tests
+успеха. `FO_TEST_SHARD_JOBS` задаёт, сколько из них идут одновременно, по умолчанию один. Так ожидаемая диагностика negative tests
 сохраняется, а MSBuild не трактует строки со словом `error` как build failures.
 Run targets покрытия кода вместо этого вызывают `BuildTools/codecoverage.py`.
 

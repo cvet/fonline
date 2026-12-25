@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Added
+
+- `RunUnitTests` can run its shards at the same time. `FO_TEST_SHARD_JOBS` sets how many Catch2 shards of `FO_TEST_SHARD_COUNT` run in parallel, and each shard keeps its user data in a directory of its own. See [running unit tests](../contributing/testing/index.md).
+
+### Migration
+
+- No project migration is required. Without `FO_TEST_SHARD_JOBS` the shards still run one after another.
+
+## 2026.1.273-dev - 2026-12-25
+
 ### Fixed
 
 - The engine unit tests compile as a unity build again. Helpers with one name in several test namespaces are called by their full name in `ClientEngine`, `ClientServerIntegration` and `EntityLifecycle`.

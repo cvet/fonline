@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d0d62cb129f484680e66fdf0561b0a81bf4c0331bc21407b5c92e03aff157195"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d749422b2c23eb05c98fc9d3b367642a38b953255ed800008db7f5677629d49f"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Добавлено
+
+- `RunUnitTests` умеет запускать шарды одновременно. `FO_TEST_SHARD_JOBS` задаёт, сколько шардов Catch2 из `FO_TEST_SHARD_COUNT` идут параллельно, и каждый шард хранит пользовательские данные в своём каталоге. См. [запуск модульных тестов](../contributing/testing/index.md).
+
+### Миграция
+
+- Миграция проекта не требуется. Без `FO_TEST_SHARD_JOBS` шарды по-прежнему идут один за другим.
+
+## 2026.1.273-dev - 2026-12-25
 
 ### Исправлено
 

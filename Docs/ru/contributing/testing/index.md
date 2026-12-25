@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"d8249949b85f4a21afd47d21d61739b14b8de49bb410878791e6a47372c6393f"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"e6e6772e488da28d9ba4af23bb086446adb87f67409280ebcfb20872d72b0691"} -->
 > Документация принадлежит движку. Страница описывает текущий test executable,
 > сгенерированные test/coverage targets и полный набор suites из
 > `Source/Tests/Test_*.cpp`.
@@ -312,7 +312,11 @@ captured output перед остановкой, поэтому CI log назы�
 seed перемешивания (`--rng-seed`), каждый в отдельном процессе со своим `<ProjectDevName>_UnitTests-<config>-shard<index>.log`.
 Каждый шард обязан пройти и напечатать сводку, поэтому runtime, чья память только
 растёт за время жизни процесса, начинает каждый шард заново, и ни один тест не
-выпадает.
+выпадает. Шарды идут один за другим. `FO_TEST_SHARD_JOBS` разрешает запускать столько
+шардов одновременно, и на машине со свободными ядрами прогон становится короче. У каждого
+шарда свой каталог пользовательских данных `<build-dir>/Testing/UserData/shard<index>`. На
+Windows инструменты хранят настройки в реестре, общем и для параллельных шардов, поэтому там
+переменную не задают.
 
 BuildTools может запускать выбранные широкие сценарии:
 
