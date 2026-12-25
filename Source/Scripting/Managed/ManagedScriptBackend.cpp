@@ -7687,7 +7687,7 @@ static auto GetPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> 
             throw ScriptSystemException("Property getter not set", prop->GetName());
         }
 
-        prop_data = (*getter)(entity, prop);
+        prop_data = prop->CallGetter(entity);
     }
     else {
         auto props {entity->GetProperties()};

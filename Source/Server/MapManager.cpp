@@ -810,6 +810,7 @@ void MapManager::RegenerateMap(ptr<Map> map)
 
     ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+    EntityDestructionBan::VerifyInactive();
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
@@ -866,6 +867,8 @@ void MapManager::DestroyLocation(ptr<Location> loc)
     if (loc->IsDestroying() || loc->IsDestroyed()) {
         return;
     }
+
+    EntityDestructionBan::VerifyInactive();
 
     for (ptr<Map> map : loc->GetMaps()) {
         ValidateEntityAccess(map);
@@ -932,6 +935,7 @@ void MapManager::DestroyMap(ptr<Map> map)
         return;
     }
 
+    EntityDestructionBan::VerifyInactive();
     map->MarkAsDestroying();
 
     _engine->OnMapFinish.Fire(map);

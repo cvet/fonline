@@ -1685,7 +1685,7 @@ static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) ->
     if (prop->IsVirtual()) {
         auto getter {prop->GetGetter()};
         FO_VERIFY_AND_THROW(*getter, "Native script property getter is not set", prop->GetName());
-        prop_data = (*getter)(entity, prop);
+        prop_data = prop->CallGetter(entity);
     }
     else {
         auto props {entity->GetProperties()};

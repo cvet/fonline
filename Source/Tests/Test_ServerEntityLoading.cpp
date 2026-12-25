@@ -276,6 +276,11 @@ TEST_CASE("ServerNonPersistentCustomEntityDoesNotLeaveRestoreDependency", "[serv
     CHECK(CollectCustomEntityIds(cr, record_entry) == vector<ident_t> {kept_id, temporary_id});
     CHECK(cr->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {kept_id});
 
+    {
+        EntityDestructionBan destruction_ban {};
+        CHECK_THROWS_AS(server->EntityMngr.DestroyCustomEntity(temporary), EntityDestructionBanException);
+    }
+
     REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(temporary));
     server->UnloadCritter(cr);
     bool is_error {false};

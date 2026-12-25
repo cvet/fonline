@@ -3,6 +3,7 @@
 
 #include "Properties.h"
 
+#include "EntityDestructionBan.h"
 #include "PropertiesSerializer.h"
 
 FO_BEGIN_NAMESPACE
@@ -270,6 +271,12 @@ void Property::ClampRawDataToValueRange(span<uint8_t> raw_data) const noexcept
     for (size_t data_pos {0}; data_pos < raw_data.size(); data_pos += _baseType.Size) {
         ClampRawBaseTypeValue(*this, raw_data.subspan(data_pos, _baseType.Size));
     }
+}
+
+auto Property::CallGetter(nptr<Entity> entity) const -> PropertyRawData
+{
+    EntityDestructionBan destruction_ban {};
+    return _getter(entity, this);
 }
 
 void Property::SetGetter(PropertyGetCallback getter) const

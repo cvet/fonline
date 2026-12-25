@@ -188,6 +188,8 @@ public:
 
     void ClampRawDataToValueRange(span<uint8_t> raw_data) const noexcept;
 
+    // Runs the getter under a destruction ban, so reading a virtual property leaves every entity alive
+    auto CallGetter(nptr<Entity> entity) const -> PropertyRawData;
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
     void AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction = false) const;
@@ -514,7 +516,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
         if (prop->_getter) {
-            PropertyRawData prop_data {prop->_getter(_entity, prop)};
+            PropertyRawData prop_data {prop->CallGetter(_entity)};
             return prop_data.GetAs<T>();
         }
         else {
@@ -541,7 +543,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
         if (prop->_getter) {
-            PropertyRawData prop_data {prop->_getter(_entity, prop)};
+            PropertyRawData prop_data {prop->CallGetter(_entity)};
             auto hash {prop_data.GetAs<hstring::hash_t>()};
             return ResolveHash(hash);
         }
@@ -567,7 +569,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
         if (prop->_getter) {
-            PropertyRawData prop_data {prop->_getter(_entity, prop)};
+            PropertyRawData prop_data {prop->CallGetter(_entity)};
             return string(prop_data.GetPtrAs<char>().get(), prop_data.GetSize());
         }
         else {
@@ -597,7 +599,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
         if (prop->_getter) {
-            prop_data = prop->_getter(_entity, prop);
+            prop_data = prop->CallGetter(_entity);
         }
     }
     else {

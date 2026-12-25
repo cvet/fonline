@@ -232,7 +232,7 @@ static void Entity_GetPropertyValue(AngelScript::asIScriptGeneric* gen)
             throw ScriptException("Getter not set");
         }
 
-        prop_data = (*getter)(entity.get(), prop.get());
+        prop_data = prop->CallGetter(entity);
     }
     else {
         auto props {entity->GetProperties()};

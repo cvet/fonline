@@ -13,6 +13,13 @@
 
 FO_BEGIN_NAMESPACE
 
+// The engine keeps using the holder and its entities after the write, so its handlers must leave them alive
+static void SetHolderEntityIds(ptr<Properties> holder_props, ptr<const Property> holder_prop, const vector<ident_t>& entity_ids)
+{
+    EntityDestructionBan destruction_ban {};
+    holder_props->SetValue(holder_prop, entity_ids);
+}
+
 EntityManager::EntityManager(ptr<ServerEngine> engine) :
     _engine {engine},
     _playerTypeName {engine->Hashes.to_hashed_string(Player::ENTITY_TYPE_NAME)},
@@ -908,10 +915,10 @@ void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bo
             }
 
             if (auto server_holder {holder.dyn_cast<ServerEntity>()}) {
-                PruneRestoredEntityIds(server_holder, is_error, [&] { holder_props->SetValue(holder_prop, actual_inner_entity_ids); });
+                PruneRestoredEntityIds(server_holder, is_error, [&] { SetHolderEntityIds(holder_props, holder_prop, actual_inner_entity_ids); });
             }
             else {
-                holder_props->SetValue(holder_prop, actual_inner_entity_ids);
+                SetHolderEntityIds(holder_props, holder_prop, actual_inner_entity_ids);
             }
         }
     }
@@ -1394,15 +1401,9 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
 
     // The holder's restore index changes together with the persistence, so its cover is proved before any mutation
     ValidateEntityAccess(GetRestoreIndexHolder(entity));
-    auto entity_holder {entity.hold_ref()};
 
     if (explicitly_requested) {
         entity->SetExplicitlyPersistent(persistent);
-
-        if (entity->IsDestroyed() || entity->IsDestroying()) {
-            throw EntityManagerException("Persistence callback ended an entity lifetime");
-        }
-
         ValidateEntityAccess(entity);
         ValidateEntityAccess(GetRestoreIndexHolder(entity));
     }
@@ -1465,16 +1466,10 @@ void EntityManager::ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> 
         return;
     }
 
-    auto cr_holder {cr.hold_ref()};
-    auto map_holder {map.hold_ref()};
     cr->ServerEntity::SetExplicitlyPersistent(false);
 
     ValidateEntityAccess(cr);
     ValidateEntityAccess(map);
-
-    if (cr->IsDestroyed() || cr->IsDestroying() || map->IsDestroyed() || map->IsDestroying()) {
-        throw EntityManagerException("Persistence release callback ended an entity lifetime");
-    }
 
     current_map = cr->GetParent<Map>();
 
@@ -1566,7 +1561,7 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
         auto holder_props {holder->GetPropertiesForEdit()};
         auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
         update_ids(inner_entity_ids);
-        holder_props->SetValue(holder_prop, inner_entity_ids);
+        SetHolderEntityIds(holder_props, holder_prop, inner_entity_ids);
     }
     else if (entity.dyn_cast<Item>()) {
         if (auto holder_map {holder.dyn_cast<Map>()}) {
@@ -1935,7 +1930,7 @@ auto EntityManager::CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, h
         auto holder_props {holder->GetPropertiesForEdit()};
         auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
         vec_add_unique_value(inner_entity_ids, entity->GetId());
-        holder_props->SetValue(holder_prop, inner_entity_ids);
+        SetHolderEntityIds(holder_props, holder_prop, inner_entity_ids);
     }
 
     if (auto holder_entity {holder.dyn_cast<ServerEntity>()}) {
@@ -2169,6 +2164,7 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
         return;
     }
 
+    EntityDestructionBan::VerifyInactive();
     entity->MarkAsDestroying();
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; entity->HasInnerEntities();) {
@@ -2197,7 +2193,7 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
         auto holder_props {holder->GetPropertiesForEdit()};
         auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
         vec_remove_unique_value(inner_entity_ids, entity->GetId());
-        holder_props->SetValue(holder_prop, inner_entity_ids);
+        SetHolderEntityIds(holder_props, holder_prop, inner_entity_ids);
     }
 
     _engine->TimeEventMngr.CancelAllForEntity(entity);

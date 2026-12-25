@@ -16,8 +16,8 @@ class Map;
 class Critter;
 class Item;
 
-// Gameplay rules the server asks of its project on hot paths. Each hook has at most one owner, set while the server
-// initializes: a native script library from its module initializers or a native extension from `ServerInitHook`
+// Gameplay rules the server asks of its project on hot paths, each under a destruction ban. A hook has at most one owner,
+// set while the server initializes: a native script library's module initializer or an extension's `ServerInitHook`
 class ServerHooks final
 {
 public:

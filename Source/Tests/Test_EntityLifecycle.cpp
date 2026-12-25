@@ -2080,11 +2080,10 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
     }
 
-    SECTION("PropertyCallbackDestructionIsRetainedWithoutStaleAccess")
+    SECTION("PropertyCallbackCannotDestroyTheCritter")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained {cr.hold_ref()};
         auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         prop->AddPostSetter([cr_id, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
@@ -2095,20 +2094,19 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("callback ended an entity lifetime"));
-        CHECK(retained->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(map->GetCritter(cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_THROWS_AS(Server_Critter_ReleaseExplicitPersistence(cr, map), EntityDestructionBanException);
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK_FALSE(cr->IsExplicitlyPersistent());
+        CHECK(cr->IsPersistent());
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
-    SECTION("PropertyCallbackMayDestroyTheCurrentMapWithoutStaleAccess")
+    SECTION("PropertyCallbackCannotDestroyTheCurrentMap")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained_cr {cr.hold_ref()};
-        auto retained_map {map.hold_ref()};
         ident_t map_id {map->GetId()};
         auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
@@ -2118,14 +2116,14 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("callback ended an entity lifetime"));
-        CHECK(retained_cr->IsDestroyed());
-        CHECK(retained_map->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_THROWS_AS(Server_Critter_ReleaseExplicitPersistence(cr, map), EntityDestructionBanException);
+        CHECK_FALSE(map->IsDestroying());
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(server->EntityMngr.GetMap(map_id) == map);
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(cr->IsPersistent());
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
     SECTION("PostSetterCannotSilentlyKeepTheExplicitRequest")
@@ -2226,7 +2224,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 }
 #endif
 
-TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
+TEST_CASE("MakePersistentPropertyCallbackCannotDestroyEntities", "[persistence][entity]")
 {
     bool persistent {GENERATE(true, false)};
     CAPTURE(persistent);
@@ -2261,13 +2259,11 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
         REQUIRE(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
-    auto retained_cr {cr.hold_ref()};
-    auto retained_map {map.hold_ref()};
     auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
     REQUIRE(prop);
     bool callback_fired {false};
 
-    SECTION("DestroyingTheCritterKeepsDatabaseRecordsAbsent")
+    SECTION("DestroyingTheCritterKeepsItsRecords")
     {
         prop->AddPostSetter([cr_id, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
@@ -2278,16 +2274,16 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityManagerException);
+        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityDestructionBanException);
         CHECK(callback_fired);
-        CHECK(retained_cr->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(map->GetCritter(cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(cr->IsPersistent() == !persistent);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id) == !persistent);
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id) == !persistent);
     }
 
-    SECTION("DestroyingTheCurrentMapKeepsCritterRecordsAbsent")
+    SECTION("DestroyingTheCurrentMapKeepsTheCritterRecords")
     {
         prop->AddPostSetter([cr_id, map, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
@@ -2296,15 +2292,14 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityManagerException);
+        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityDestructionBanException);
         CHECK(callback_fired);
-        CHECK(retained_cr->IsDestroyed());
-        CHECK(retained_map->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_FALSE(map->IsDestroying());
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(server->EntityMngr.GetMap(map_id) == map);
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id) == !persistent);
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id) == !persistent);
     }
 }
 

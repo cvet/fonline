@@ -160,6 +160,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
         return;
     }
 
+    EntityDestructionBan::VerifyInactive();
     item->MarkAsDestroying();
 
     // Finish events

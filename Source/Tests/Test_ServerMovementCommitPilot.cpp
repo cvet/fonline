@@ -81,7 +81,7 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
     control->Scenario = scenario;
     auto previous_reporter {exceptions::get_callback()};
     exceptions::set_callback([control, previous_reporter](string_view message, const stack_trace::catched_data& trace, bool fatal) mutable {
-        if (!fatal && message.find("COMMIT_PILOT_INJECT") != string_view::npos) {
+        if (!fatal && (message.find("COMMIT_PILOT_INJECT") != string_view::npos || message.find("Entities cannot be destroyed") != string_view::npos)) {
             control->Reports.fetch_add(1, std::memory_order_release);
         }
         else {
@@ -285,14 +285,10 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
             server, locked,
             [&] {
                 cover();
-                if (scenario == 21) {
-                    return !server->EntityMngr.GetCritter(critter_id);
-                }
-
                 return scenario == 0 ? !critter->IsMoving() : control->Reports.load(std::memory_order_acquire) == 1;
             },
             std::chrono::milliseconds {1500}));
-        REQUIRE(control->Reports.load() == (scenario == 0 || scenario == 21 ? uint32_t {0} : uint32_t {1}));
+        REQUIRE(control->Reports.load() == (scenario == 0 ? uint32_t {0} : uint32_t {1}));
 
         if (scenario == 0) {
             REQUIRE(critter->GetMovingState() == MovingState::Success);
@@ -302,12 +298,9 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
         else {
             REQUIRE(control->Post.load() == 1);
             REQUIRE(control->Actions.load() == 1);
-
-            if (scenario != 21) {
-                REQUIRE(critter->GetHex() != initial_hex);
-                REQUIRE(critter->IsMoving());
-                REQUIRE(critter->GetMovingRevision() == active_revision);
-            }
+            REQUIRE(critter->GetHex() != initial_hex);
+            REQUIRE(critter->IsMoving());
+            REQUIRE(critter->GetMovingRevision() == active_revision);
         }
     }
     else if (scenario == 15) {
@@ -323,13 +316,17 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
         logging::write("MOVEMENT_COMMIT_FINISH calls=1 moved=1 destroyed=true registry_absent=true field_absent=true");
     }
     else if (scenario >= 26 && scenario <= 29) {
-        REQUIRE_NOTHROW(server->MapMngr.TransferToMap(critter, source, requested, mdir {60}, std::nullopt));
+        if (scenario == 29) {
+            REQUIRE_THROWS_AS(server->MapMngr.TransferToMap(critter, source, requested, mdir {60}, std::nullopt), EntityDestructionBanException);
+        }
+        else {
+            REQUIRE_NOTHROW(server->MapMngr.TransferToMap(critter, source, requested, mdir {60}, std::nullopt));
+        }
+
         REQUIRE(control->DirCalls.load() == 1);
         REQUIRE(control->Actions.load() == 1);
+        REQUIRE_FALSE(critter->IsMapTransfersLocked());
 
-        if (scenario != 29) {
-            REQUIRE_FALSE(critter->IsMapTransfersLocked());
-        }
         if (scenario == 27) {
             REQUIRE(critter->GetHex() == initial_hex);
             REQUIRE(critter->IsMoving());
@@ -354,22 +351,16 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
         REQUIRE(control->Actions.load() == (scenario == 11 ? uint32_t {0} : uint32_t {1}));
     }
 
-    bool destroyed {scenario == 6 || scenario == 19 || scenario == 21 || scenario == 29 || scenario == 30};
-    bool map_destroyed {scenario == 19};
+    // Scenarios 6, 19, 21 and 29 try to destroy the critter or its map from a property callback, which is refused
+    bool destroyed {scenario == 30};
     bool relocated {scenario == 8 || scenario == 17 || scenario == 26};
 
     if (destroyed) {
         REQUIRE_FALSE(server->EntityMngr.GetCritter(critter_id));
         REQUIRE_FALSE(destination->GetCritter(critter_id));
-
-        if (map_destroyed) {
-            REQUIRE_FALSE(server->EntityMngr.GetMap(source_id));
-        }
-        else {
-            REQUIRE_FALSE(source->GetCritter(critter_id));
-            REQUIRE_FALSE(source->IsCritterOnHex(initial_hex, CritterFindType::Any));
-            REQUIRE_FALSE(source->IsCritterOnHex(requested, CritterFindType::Any));
-        }
+        REQUIRE_FALSE(source->GetCritter(critter_id));
+        REQUIRE_FALSE(source->IsCritterOnHex(initial_hex, CritterFindType::Any));
+        REQUIRE_FALSE(source->IsCritterOnHex(requested, CritterFindType::Any));
     }
     else {
         REQUIRE_FALSE(critter->IsDestroyed());
@@ -415,7 +406,7 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
     }
 
     REQUIRE(control->UnexpectedReports.load() == 0);
-    logging::write("MOVEMENT_COMMIT_RESULT scenario={} grid={} post={} post_consistent={} actions={} reports={} destroyed={} relocated={} map_destroyed={}", scenario, grid_name, control->Post.load(), control->PostConsistent.load(), control->Actions.load(), control->Reports.load(), destroyed, relocated, map_destroyed);
+    logging::write("MOVEMENT_COMMIT_RESULT scenario={} grid={} post={} post_consistent={} actions={} reports={} destroyed={} relocated={}", scenario, grid_name, control->Post.load(), control->PostConsistent.load(), control->Actions.load(), control->Reports.load(), destroyed, relocated);
     cleanup_fixture();
     cleanup.release();
     REQUIRE_FALSE(repaired);

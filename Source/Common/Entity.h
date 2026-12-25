@@ -5,6 +5,7 @@
 
 #include "Common.h"
 
+#include "EntityDestructionBan.h"
 #include "Properties.h"
 #include "ScriptSystem.h"
 #include "TextPack.h"
@@ -31,6 +32,7 @@ FO_BEGIN_NAMESPACE
     inline void Set##prop(const prop_type& value) \
     { \
         FO_VALIDATE_ENTITY_ACCESS_VALUE(_propsRef->GetEntity()); \
+        EntityDestructionBan destruction_ban {}; \
         _propsRef->SetValue(GetProperty##prop(), value); \
     } \
     inline bool IsNonEmpty##prop() const noexcept \

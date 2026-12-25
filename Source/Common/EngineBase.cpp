@@ -685,6 +685,7 @@ auto EngineMetadata::ResolveDocumentProto(hstring owner, hstring target, const A
             if (auto function {functions->second.find(target)}; function != functions->second.end()) {
                 FO_VERIFY_AND_THROW(function->second.Callback, "Proto migrator is not bound", owner, target, function->second.Name);
 
+                EntityDestructionBan destruction_ban {};
                 auto replacement {function->second.Callback(target, document)};
 
                 if (replacement.has_value() && *replacement != target) {

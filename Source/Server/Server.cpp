@@ -3286,6 +3286,8 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
         throw GenericException("Player critter not detached from player before unloading");
     }
 
+    EntityDestructionBan::VerifyInactive();
+
     // Leaving the map demotes persistence derived from it, so the unloaded critter takes ownership of its record
     if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
         EntityMngr.MakePersistent(cr, true, true);
@@ -4144,6 +4146,9 @@ void ServerEngine::RequirePlayerPreLogin(ptr<Player> not_logged_in_player)
 {
     ValidateEntityAccess(not_logged_in_player);
     FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed() && !not_logged_in_player->IsDestroying(), "Cannot admit a destroyed player");
+    // A refused login destroys the player
+    EntityDestructionBan::VerifyInactive();
+
     auto player_holder {not_logged_in_player.hold_ref()};
     ignore_unused(player_holder);
 

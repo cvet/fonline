@@ -209,6 +209,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
         return;
     }
 
+    EntityDestructionBan::VerifyInactive();
     cr->MarkAsDestroying();
 
     // Finish event

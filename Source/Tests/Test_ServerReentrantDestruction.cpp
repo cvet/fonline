@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "EntityDestructionBan.h"
 #include "Server.h"
 #include "Test_ServerMapOperationsHelpers.h"
 
@@ -21,6 +22,7 @@ FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t s
 FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto, any_t stackId);
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self);
 FO_SCRIPT_API void Server_Location_Regenerate(ptr<Location> self);
+FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, mpos fromHex, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<Item>> gagCallabck);
 FO_SCRIPT_API void Server_Map_Regenerate(ptr<Map> self);
 
 // Runs an action once, on the given dispatch of an event, the way a script handler re-enters the server
@@ -77,6 +79,12 @@ private:
     int32_t _skipCalls {};
     bool _done {};
 };
+
+static auto DestroyGagInPredicate(ptr<Item> item) -> bool
+{
+    item->GetEngine()->ItemMngr.DestroyItem(item);
+    return true;
+}
 
 static auto CreateTestLocation(ptr<ServerEngine> server, int32_t maps_count) -> ptr<Location>
 {
@@ -301,7 +309,8 @@ TEST_CASE("ReentrantObserverDestructionSkipsItInItemPropertyFanOut", "[server][l
         }));
     }
 
-    CHECK_NOTHROW(item->SetLightIntensity(numeric_cast<int8_t>(50)));
+    // A script writes through the property index; the accessor of native code would refuse the destruction
+    CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyLightIntensity(), 50));
 
     CHECK(notified_count == 2);
     CHECK_FALSE(observers[0]->IsDestroyed());
@@ -542,6 +551,148 @@ TEST_CASE("ReentrantTargetDestructionInPreLoadFailsTheRestore", "[server][lifeti
         CHECK_FALSE(restored);
         CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
     }
+}
+
+TEST_CASE("DestructionBanStopsEveryEntryPointBeforeAnyChange", "[server][lifetime][reentrant]")
+{
+    MAKE_SERVER;
+
+    auto loc {CreateTestLocation(server, 1)};
+    auto loc_holder {loc.hold_ref()};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto map_holder {map.hold_ref()};
+    auto cr {CreateTestCritter(server, map, mpos {20, 20}).hold_ref()};
+    auto item {Server_Critter_AddItem(cr, get_func("TestItem")).hold_ref()};
+    ptr<Item> map_item {server->ItemMngr.CreateItemOnHex(map, mpos {30, 20}, mdir {}, get_func("TestItem"), nullptr)};
+
+    {
+        EntityDestructionBan destruction_ban {};
+
+        {
+            EntityDestructionBan nested_ban {};
+            CHECK_THROWS_AS(server->CrMngr.DestroyCritter(cr), EntityDestructionBanException);
+        }
+
+        CHECK_THROWS_AS(server->CrMngr.DestroyCritter(cr), EntityDestructionBanException);
+        CHECK_THROWS_AS(server->UnloadCritter(cr), EntityDestructionBanException);
+        CHECK_THROWS_AS(server->ItemMngr.DestroyItem(item), EntityDestructionBanException);
+        CHECK_THROWS_AS(server->MapMngr.RegenerateMap(map), EntityDestructionBanException);
+        CHECK_THROWS_AS(server->MapMngr.DestroyMap(map), EntityDestructionBanException);
+        CHECK_THROWS_AS(server->MapMngr.DestroyLocation(loc), EntityDestructionBanException);
+    }
+
+    CHECK_FALSE(cr->IsDestroying());
+    CHECK_FALSE(item->IsDestroying());
+    CHECK_FALSE(map->IsDestroying());
+    CHECK_FALSE(loc->IsDestroying());
+    CHECK(cr->GetInvItems().size() == 1);
+    CHECK(map->GetItem(map_item->GetId()) == map_item);
+    CHECK(map->GetCritter(cr->GetId()) == cr);
+
+    CHECK_NOTHROW(server->MapMngr.DestroyLocation(loc));
+    CHECK(loc->IsDestroyed());
+    CHECK(map->IsDestroyed());
+}
+
+TEST_CASE("NativePropertyWriteRefusesDestructionInItsEvents", "[server][lifetime][reentrant]")
+{
+    MAKE_SERVER;
+
+    bool by_script {GENERATE(false, true)};
+    CAPTURE(by_script);
+
+    auto loc {CreateTestLocation(server, 1)};
+    ptr<Map> map {loc->GetMaps().front()};
+    ptr<Critter> cr {CreateTestCritter(server, map, mpos {20, 20})};
+    auto item {server->ItemMngr.CreateItemOnHex(map, mpos {24, 20}, mdir {}, get_func("TestItem"), nullptr).hold_ref()};
+    bool refused {false};
+    EventReaction reaction {cr, &cr->OnItemOnMapAppeared, [&] {
+                                try {
+                                    server->ItemMngr.DestroyItem(item);
+                                }
+                                catch (const EntityDestructionBanException&) {
+                                    refused = true;
+                                }
+                            }};
+
+    // The post-setter shows the item to the critter again, and only a script may lose the item on the way
+    REQUIRE(cr->RemoveVisibleItem(item->GetId()));
+
+    if (by_script) {
+        item->SetValueAsInt(item->GetPropertyHidden(), 1);
+    }
+    else {
+        item->SetHidden(true);
+    }
+
+    CHECK(reaction.IsDone());
+    CHECK(refused == !by_script);
+    CHECK(item->IsDestroyed() == by_script);
+    CHECK(cr->IsSeeItem(item->GetId()) == !by_script);
+}
+
+TEST_CASE("QuestionsOfNativeCodeCannotDestroyEntities", "[server][lifetime][reentrant]")
+{
+    MAKE_SERVER;
+
+    auto loc {CreateTestLocation(server, 1)};
+    ptr<Map> map {loc->GetMaps().front()};
+    ptr<Critter> cr {CreateTestCritter(server, map, mpos {20, 20})};
+    auto item {server->ItemMngr.CreateItemOnHex(map, mpos {24, 20}, mdir {}, get_func("TestItem"), nullptr).hold_ref()};
+
+    SECTION("PropertyGetter")
+    {
+        ptr<const Property> prop {item->GetPropertyLightIntensity()};
+        prop->SetGetter([&](nptr<Entity>, ptr<const Property>) -> PropertyRawData {
+            server->ItemMngr.DestroyItem(item);
+            return {};
+        });
+        auto reset_getter {scope_exit([prop]() noexcept { prop->SetGetter({}); })};
+
+        CHECK_THROWS_AS(prop->CallGetter(item), EntityDestructionBanException);
+    }
+
+    SECTION("VisibilityHook")
+    {
+        ServerHooks hooks {};
+        hooks.SetCritterVisibility("Test", [&](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) {
+            server->ItemMngr.DestroyItem(item);
+            return CritterVisibilityMode::Full;
+        });
+        hooks.SetItemVisibility("Test", [&](ptr<const Map>, ptr<const Critter>, ptr<const Item>) {
+            server->ItemMngr.DestroyItem(item);
+            return true;
+        });
+        hooks.SetViewMapCritterVisibility("Test", [&](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) {
+            server->ItemMngr.DestroyItem(item);
+            return CritterVisibilityMode::Full;
+        });
+        hooks.SetViewMapItemVisibility("Test", [&](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Item>) {
+            server->ItemMngr.DestroyItem(item);
+            return true;
+        });
+
+        CHECK_THROWS_AS(hooks.CheckCritterVisibility(map, cr, cr), EntityDestructionBanException);
+        CHECK_THROWS_AS(hooks.CheckItemVisibility(map, cr, item), EntityDestructionBanException);
+        CHECK_THROWS_AS(hooks.CheckViewMapCritterVisibility(map, nullptr, mpos {20, 20}, cr), EntityDestructionBanException);
+        CHECK_THROWS_AS(hooks.CheckViewMapItemVisibility(map, nullptr, mpos {20, 20}, item), EntityDestructionBanException);
+    }
+
+    SECTION("PathPredicate")
+    {
+        ScriptFuncDesc gag_desc {};
+        gag_desc.Call = NativeDataCaller::NativeCall<&DestroyGagInPredicate>;
+        item->SetIsGag(true);
+        item->SetNoBlock(false);
+        map->RecacheHexFlags(item->GetHex());
+        REQUIRE_FALSE(map->IsHexMovable(item->GetHex()));
+
+        // The failed predicate refuses the hex of the item, which is also the end of the way
+        CHECK(Server_Map_GetPathLength(map, mpos {20, 24}, item->GetHex(), 0, ScriptFunc<bool, ptr<Item>> {&gag_desc}) == 0);
+    }
+
+    CHECK_FALSE(item->IsDestroying());
+    CHECK(map->GetItem(item->GetId()) == item);
 }
 
 FO_END_NAMESPACE
