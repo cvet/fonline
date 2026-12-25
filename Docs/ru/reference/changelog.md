@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c392d1e77027cea70606c2ec0d3e7782f6d9bcecd77dd7e4289ef9d920df4c09"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"290cb85fa30364f6dd47856c9f3cea4fde506d087b2f49af7df6fc74f64d7d73"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-25
+
+### Исправлено
+
+- Клиент больше не падает, когда обновление спрайта запускает другие спрайты, например когда событие шага модели проигрывает эффект частиц. `SpriteManager::BeginScene` обходил реестр обновлений, а такой запуск добавлял в него запись. Запущенные спрайты по-прежнему обновляются в том же проходе, спрайт, перезапущенный во время последнего обновления, остаётся в реестре, а спрайт, созданный по адресу освобождённого, больше не пропускается.
+
+### Миграция
+
+- Миграция проекта не требуется.
+
+## 2026.1.275-dev - 2026-12-25
 
 ### Добавлено
 

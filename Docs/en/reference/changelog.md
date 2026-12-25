@@ -14,6 +14,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-25
 
+### Fixed
+
+- The client no longer crashes when a sprite update starts other sprites, for example when a footstep event of a model plays a particle effect. `SpriteManager::BeginScene` walked its update registry while such a start inserted into it. Started sprites still update in the same pass, a sprite restarted during its final update stays registered, and a sprite created at the address of a released one is no longer skipped.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.275-dev - 2026-12-25
+
 ### Added
 
 - [Native C++ Scripting](../how-to/scripting/native-cpp.md) is a guide to gameplay modules in C++20: enabling the backend, modules and roles, the generated `NativeApi`, game hooks, prebuilt libraries, packaging, debugging and limits. The backend existed, but several pages still called it a reserved placeholder.

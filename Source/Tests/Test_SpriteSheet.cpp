@@ -154,11 +154,18 @@ namespace
         using Sprite::StartUpdate;
 
         function<void()> OnUpdate {};
+        bool Active {true};
+        int32_t UpdateCount {};
 
         auto Update() -> bool override
         {
-            OnUpdate();
-            return true;
+            UpdateCount++;
+
+            if (OnUpdate) {
+                OnUpdate();
+            }
+
+            return Active;
         }
 
         auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
@@ -702,6 +709,98 @@ TEST_CASE("ResourceManagerUpdatesFactoriesBeforeSpriteInstances", "[sprite]")
     fixture.GetSprites().BeginScene();
     fixture.GetSprites().EndScene();
     CHECK(phase == 2);
+}
+
+TEST_CASE("SpriteManagerUpdateToleratesSpritesStartedByUpdate", "[sprite]")
+{
+    SpriteSheetFixture fixture {};
+    auto make_sprite {[&fixture] { return safe_alloc::make_shared<UpdatingTestSprite>(&fixture.GetSprites(), isize32 {1, 1}, ipos32 {}); }};
+    auto update_scene {[&fixture] {
+        fixture.GetSprites().BeginScene();
+        fixture.GetSprites().EndScene();
+    }};
+
+    SECTION("StartedSpritesJoinTheRunningPassOnce")
+    {
+        constexpr size_t started_count {2000};
+        vector<shared_ptr<UpdatingTestSprite>> started {};
+        auto source {make_sprite()};
+        auto neighbour {make_sprite()};
+
+        source->OnUpdate = [&] {
+            while (started.size() < started_count) {
+                started.emplace_back(make_sprite());
+                started.back()->StartUpdate();
+            }
+        };
+
+        source->StartUpdate();
+        neighbour->StartUpdate();
+
+        for (int32_t pass {1}; pass <= 2; pass++) {
+            update_scene();
+            CHECK(source->UpdateCount == pass);
+            CHECK(neighbour->UpdateCount == pass);
+            CHECK(started.size() == started_count);
+            CHECK(std::ranges::all_of(started, [pass](const auto& spr) { return spr->UpdateCount == pass; }));
+        }
+    }
+
+    SECTION("RestartDuringTheFinalUpdateKeepsTheSprite")
+    {
+        auto sprite {make_sprite()};
+        sprite->Active = false;
+        sprite->OnUpdate = [&sprite] {
+            if (sprite->UpdateCount == 1) {
+                sprite->StartUpdate();
+            }
+        };
+
+        sprite->StartUpdate();
+        update_scene();
+        CHECK(sprite->UpdateCount == 1);
+        update_scene();
+        CHECK(sprite->UpdateCount == 2);
+        update_scene();
+        CHECK(sprite->UpdateCount == 2);
+
+        sprite->StartUpdate();
+        sprite->StartUpdate();
+        update_scene();
+        CHECK(sprite->UpdateCount == 3);
+    }
+
+    SECTION("ReleasedAndFinishedSpritesLeaveTheOthersUpdating")
+    {
+        auto first {make_sprite()};
+        auto released {make_sprite()};
+        auto last {make_sprite()};
+        first->Active = false;
+        first->OnUpdate = [&released] { released = nullptr; };
+
+        first->StartUpdate();
+        released->StartUpdate();
+        last->StartUpdate();
+        update_scene();
+        update_scene();
+        CHECK(first->UpdateCount == 1);
+        CHECK(last->UpdateCount == 2);
+    }
+
+    SECTION("FailedUpdateKeepsTheRegistry")
+    {
+        auto failing {make_sprite()};
+        auto other {make_sprite()};
+        failing->OnUpdate = [] { throw InvalidCallException("Sprite update failed"); };
+
+        failing->StartUpdate();
+        other->StartUpdate();
+        CHECK_THROWS_AS(fixture.GetSprites().BeginScene(), InvalidCallException);
+        failing->OnUpdate = nullptr;
+        update_scene();
+        CHECK(failing->UpdateCount == 2);
+        CHECK(other->UpdateCount == 1);
+    }
 }
 
 TEST_CASE("ResourceManagerFactoryFailurePreservesSceneRollback", "[sprite]")

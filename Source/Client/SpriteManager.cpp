@@ -35,6 +35,13 @@ Sprite::Sprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset) :
 {
 }
 
+Sprite::Sprite(Sprite&& other) noexcept :
+    Sprite(other._sprMngr, other._size, other._offset)
+{
+    // The update registry refers to the source sprite, so its registration does not move
+    _drawEffect = other._drawEffect;
+}
+
 auto Sprite::GetDrawEffectOr(ptr<RenderEffect> default_effect) const noexcept -> ptr<RenderEffect>
 {
     if (_drawEffect) {
@@ -52,7 +59,12 @@ auto Sprite::IsHitTest(ipos32 pos) const -> bool
 
 void Sprite::StartUpdate()
 {
-    _sprMngr->_updateSprites.emplace(make_ptr(this), weak_from_this());
+    _updateRequested = true;
+
+    if (!_updateRegistered) {
+        _sprMngr->_updateSprites.emplace_back(weak_from_this());
+        _updateRegistered = true;
+    }
 }
 
 SpriteManager::SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> window, ptr<GameTimer> game_time, ptr<EffectManager> effect_mngr, ptr<hash_resolver> hashes) :
@@ -237,13 +249,36 @@ void SpriteManager::BeginScene()
 
     EventDispatcher<> {&_onBeginScene}();
 
-    for (auto it {_updateSprites.begin()}; it != _updateSprites.end();) {
-        if (auto spr {it->second.lock()}; spr && spr->Update()) {
-            ++it;
+    UpdateSprites();
+}
+
+void SpriteManager::UpdateSprites()
+{
+    FO_TRACE_ZONE(Render);
+
+    size_t index {0};
+
+    // Update can run script callbacks that start other sprites. Only the index survives such an insertion,
+    // and the started sprites still update in this pass
+    while (index < _updateSprites.size()) {
+        auto spr {_updateSprites[index].lock()};
+
+        if (spr) {
+            spr->_updateRequested = false;
+
+            if (spr->Update() || spr->_updateRequested) {
+                index++;
+                continue;
+            }
+
+            spr->_updateRegistered = false;
         }
-        else {
-            it = _updateSprites.erase(it);
+
+        if (index + 1 < _updateSprites.size()) {
+            _updateSprites[index] = std::move(_updateSprites.back());
         }
+
+        _updateSprites.pop_back();
     }
 }
 
