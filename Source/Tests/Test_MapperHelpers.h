@@ -158,7 +158,7 @@ namespace MapperTests
 
     private:
         static constexpr array<string_view, 4> STRING_KEYS {"ImGuiLayout", "SelectedPicture", "SelectedProto", "FigureProto"};
-        static constexpr array<string_view, 6> INT_KEYS {"Layers", "Tab", "SelectedDir", "FigureDir", "FigureHexX", "FigureHexY"};
+        static constexpr array<string_view, 8> INT_KEYS {"Layers", "Tab", "SelectedDir", "FigureDir", "FigureHexX", "FigureHexY", "FigureOffsetX", "FigureOffsetY"};
         static constexpr array<string_view, 2> FLOAT_KEYS {"Zoom", "ListWidth"};
         static constexpr array<string_view, 2> BOOL_KEYS {"Grid", "FigureShown"};
 

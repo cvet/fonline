@@ -47814,7 +47814,7 @@
       "description": "Completes the map item's current fade at once and shows its target alpha, for example when a received item replaces a broken one; does nothing for a finishing item or an item outside the map view",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.278-dev",
+      "since": "2026.1.279-dev",
       "deprecated": null,
       "examples": [],
       "source": {

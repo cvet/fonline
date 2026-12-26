@@ -12,7 +12,12 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-25
+## Current - 2026-12-26
+
+### Added
+
+- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+- `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.
 
 ### Changed
 
@@ -20,28 +25,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-No project migration is required: scripts, resources and saved data are unaffected. Rebuild the client, Mapper and tools that draw a map.
-
-## 2026.1.279-dev - 2026-12-25
-
-### Added
-
-- `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.
-
-### Migration
-
-- Rebuild the client, Mapper and Particle Viewer, regenerate the script bindings and rebake client scripts. The field is `false` by default, so existing effects look as before.
+- Rebuild the client, Mapper and Particle Viewer, regenerate the script bindings and rebake client scripts. Items that do not call `Item.CompleteFade` fade as before, and `LitParticle` is `false` by default, so existing effects look as before. Resources and saved data are unaffected.
 - A custom particle backend must implement `ParticleRuntimeSystem::SetTint(ucolor)`: multiply the color of every live and future particle by the tint, where white leaves the authored colors. A class derived from `Sprite` that overrides `DrawInScene` takes the tint as its third argument.
 
-## 2026.1.278-dev - 2026-12-25
+## 2026.1.278-dev - 2026-12-26
 
-### Added
+### Fixed
 
-- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+- `Game.GetLocation` and `Game.GetMap` by prototype no longer return a location or map that is being destroyed. The lookup by identifier already skipped such entities. The occurrence index now counts only live entities.
+- The client login tests read server script globals only while the server is stopped, so ThreadSanitizer no longer reports a race with a worker.
+- The geometry viewer tests also clear the saved figure offset, so a value left by an earlier run no longer reaches the next one.
+- Builds without native scripting compile again with Visual C++ 19.51. The metadata check for a native script library was a loop that always threw on its first record, which C4702 reports as unreachable code. The error itself is unchanged.
 
 ### Migration
 
-- Rebuild the client and Mapper, regenerate the script bindings and rebake client scripts. Items that do not call the method fade as before.
+- No project migration is required.
 
 ## 2026.1.277-dev - 2026-12-25
 

@@ -803,7 +803,7 @@ auto MapManager::GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept 
     vector<refcount_ptr<Location>> locations {_engine->EntityMngr.GetLocations()};
 
     for (size_t i {0}; i < locations.size(); i++) {
-        if (locations[i]->GetProtoId() == loc_pid) {
+        if (!locations[i]->IsDestroying() && locations[i]->GetProtoId() == loc_pid) {
             if (skip_count <= 0) {
                 return std::move(locations[i]);
             }
@@ -820,7 +820,7 @@ auto MapManager::GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> re
     vector<refcount_ptr<Map>> maps {_engine->EntityMngr.GetMaps()};
 
     for (size_t i {0}; i < maps.size(); i++) {
-        if (maps[i]->GetProtoId() == map_pid) {
+        if (!maps[i]->IsDestroying() && maps[i]->GetProtoId() == map_pid) {
             if (skip_count <= 0) {
                 return std::move(maps[i]);
             }

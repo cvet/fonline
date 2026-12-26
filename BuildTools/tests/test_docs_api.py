@@ -520,7 +520,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
                             for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids))
         fade = next(symbol for symbol in experimental_symbols if symbol["id"] == fade_id)
-        self.assertEqual(fade["since"], "2026.1.278-dev")
+        self.assertEqual(fade["since"], "2026.1.279-dev")
         self.assertEqual(fade["runtime_sides"], ["client", "mapper"])
         self.assertEqual(fade["contract"]["selector"], fade_id)
         self.assertEqual(fade["signature"], "void Item.CompleteFade()")
