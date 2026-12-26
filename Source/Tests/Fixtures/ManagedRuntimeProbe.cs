@@ -381,7 +381,8 @@ public static class ManagedRuntimeProbe
                 Native.FireEventBoxed(eventId, IntPtr.Zero, Array.Empty<object?>());
             }
         }
-        catch (NativeCallException ex) when (ex.Message.Contains("Only the engine can fire an exported event", StringComparison.Ordinal)) {
+        catch (NativeCallException ex)
+            when (ex.Message.Contains("Only the engine can fire an exported event", StringComparison.Ordinal)) {
             return true;
         }
 
@@ -734,7 +735,8 @@ public static class ManagedRuntimeProbe
     }
 
     // Both halves of every pair must cross in one pass
-    private sealed class SinglePassDictionary<TKey, TValue> : Dictionary<TKey, TValue>, IDictionary where TKey : notnull
+    private sealed class SinglePassDictionary<TKey, TValue> : Dictionary<TKey, TValue>, IDictionary
+        where TKey : notnull
     {
         internal SinglePassDictionary(Dictionary<TKey, TValue> source) : base(source)
         {
@@ -750,7 +752,7 @@ public static class ManagedRuntimeProbe
                 throw new InvalidOperationException("Dictionary enumerated more than once");
             }
 
-            return ((IDictionary)new Dictionary<TKey, TValue>(this)).GetEnumerator();
+            return ((IDictionary) new Dictionary<TKey, TValue>(this)).GetEnumerator();
         }
     }
 
@@ -801,8 +803,7 @@ public static class ManagedRuntimeProbe
 
         int ICollection.Count
         {
-            get
-            {
+            get {
                 GC.Collect();
                 Collected = true;
                 return Count;

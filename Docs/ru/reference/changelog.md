@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"dcc279fe69c9a6be649c736ba9c4e1ce1983316dca13d8575e48b46295826293"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"5c73e893ef5a2e6d814c588e014e7b1637f620817598acd14e721d5d282e3456"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-26
+
+### Изменено
+
+- Два тестовых файла, изменённых в `2026.1.282-dev`, приведены к форматированию репозитория, и задание `Check formatting` снова проходит. Поведение движка не изменилось.
+
+### Миграция
+
+- Миграция проекта не требуется: изменилось только оформление исходников тестов.
+
+## 2026.1.282-dev - 2026-12-26
 
 ### Изменено
 

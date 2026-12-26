@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Two test sources changed in `2026.1.282-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+
+### Migration
+
+- No project migration is required because only test source layout changed.
+
+## 2026.1.282-dev - 2026-12-26
+
+### Changed
+
 - Only the engine can fire an `ExportEvent`. For these events the [native C++ API](../how-to/scripting/native-cpp.md) now exposes only `Subscribe` and `Unsubscribe`. AngelScript and Managed C# already limit scripts to managing subscriptions. Project events keep `Fire`. A global event can use every argument slot in C++ because its handlers receive no extra owner argument.
 - Managed C# passes a dictionary to the engine in one traversal per conversion. Property writes, callback results and mutable event arguments keep keys paired with their values in enumeration order.
 - The Managed and native manifests use the same metadata spelling for full method and event signatures. Their hashes distinguish arrays from dictionaries and mutable arguments from inputs. They also account for whether arguments and results admit `null`, nested callback signatures and ownership transfer on return. A matching frame size alone cannot establish compatibility.
