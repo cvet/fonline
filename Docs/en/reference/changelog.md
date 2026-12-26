@@ -12,6 +12,14 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- [ADR-0008](../contributing/decisions/0008-server-network-foundation.md) records the design of a server network: ownership of world parts, the storage contract, working copies in a local database, release of a failed node, the node link, player transfer and the switch between builds. Nothing is implemented yet, and the rule against two servers on one database stays in force.
+
+### Migration
+
+- No project migration is required. The record describes planned work and changes no code, settings or data.
+
 ## Current - 2026-12-26
 
 ### Added

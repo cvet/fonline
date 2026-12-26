@@ -7,10 +7,18 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"85c74f62cf8f796afb1f94dfee0d4011681c40a9043e73c56aff3a2a1f26e142"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ea12100c06cb051cbcf64d2eca397bc5e6826845244b6ecf5ccaa80dd9bfa79b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
+
+### Добавлено
+
+- [ADR-0008](../contributing/decisions/0008-server-network-foundation.md) описывает устройство сети серверов: владение частями мира, требования к хранилищу, рабочие копии в локальной базе, освобождение упавшего узла, связь узлов, переход игрока и смену сборки. Пока ничего не реализовано, и запрет держать два сервера на одной базе действует.
+
+### Миграция
+
+- Миграция проектов не требуется. Запись описывает будущую работу и не меняет код, настройки и данные.
 
 ## Current - 2026-12-26
 

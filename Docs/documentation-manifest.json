@@ -502,7 +502,8 @@
           "adr-manifest-backed-site-navigation-search",
           "adr-public-example-repository-ownership",
           "adr-documentation-version-locale-routing",
-          "adr-agent-interface-for-engine-applications"
+          "adr-agent-interface-for-engine-applications",
+          "adr-server-network-foundation"
         ]
       }
     ]
@@ -13629,6 +13630,37 @@
         "BuildTools/agent_mcp/cli.py",
         "Docs/en/how-to/agent-protocol.md",
         "Docs/en/how-to/project/agent-host.md",
+        "Docs/en/contributing/decisions/0002-public-api-stability-contract.md"
+      ]
+    },
+    "Docs/en/contributing/decisions/0008-server-network-foundation.md": {
+      "id": "adr-server-network-foundation",
+      "title": "ADR-0008: Server Network Foundation",
+      "audiences": [
+        "game-developer",
+        "native-extension-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/contributing/decisions/0008-server-network-foundation.md",
+      "sources": [
+        "Source/Server/DataBase.h",
+        "Source/Server/DataBase.cpp",
+        "Source/Server/EntityManager.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Common/NoiseProtocol.h",
+        "Docs/en/explanation/persistence/index.md",
+        "Docs/en/how-to/release/operations.md",
         "Docs/en/contributing/decisions/0002-public-api-stability-contract.md"
       ]
     },
