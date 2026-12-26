@@ -811,7 +811,8 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
     FO_VERIFY_AND_THROW(size.width > 0, "Size width must be positive", size.width);
     FO_VERIFY_AND_THROW(size.height > 0, "Size height must be positive", size.height);
 
-    auto atlas_spr {spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
+
     if (!atlas_spr) {
         return;
     }
@@ -836,7 +837,7 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
 
     color = ApplyColorBrightness(color);
 
-    auto effect {atlas_spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
+    auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
     float32_t end_x {numeric_cast<float32_t>(pos.x + size.width)};
     float32_t end_y {numeric_cast<float32_t>(pos.y + size.height)};
 

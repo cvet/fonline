@@ -541,6 +541,46 @@ TEST_CASE("ServerEngineSimulationPauseOwners")
     CheckServerSimulationOwnership(*server);
 }
 
+TEST_CASE("ServerTimeEventsReleaseTheLastOwnerWithoutPolling")
+{
+    ScriptFuncDesc desc {};
+    auto settings {MakeServerTestSettings()};
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    desc = BakerTests::MakeNoopCallbackDesc(server->Hashes.to_hashed_string("ServerEngineTest::OwnerTimer"));
+    auto& timers {server->TimeEventMngr};
+    auto start {[&] { return timers.StartTimeEvent(server.get(), ScriptFunc<void> {&desc}, timespan {std::chrono::hours {1}}, {}, {}); }};
+    auto before {timers.GetDiagnostics()};
+    uint32_t first {start()};
+    uint32_t last {start()};
+    timers.StopTimeEvent(server.get(), {}, first);
+    CHECK(timers.GetDiagnostics().EntityCount == before.EntityCount + 1);
+    CHECK(timers.GetDiagnostics().EventCount == before.EventCount + 1);
+
+    SECTION("Stopped")
+    {
+        timers.StopTimeEvent(server.get(), {}, last);
+    }
+
+    SECTION("Completed")
+    {
+        auto events {server->GetTimeEvents()};
+        REQUIRE(events);
+        REQUIRE(events->size() == 1);
+        events->front()->FireTime = nanotime {};
+        CHECK_FALSE(timers.FireAndAdvance(server.get(), last).has_value());
+    }
+
+    CHECK(timers.GetDiagnostics().EventCount == before.EventCount);
+    CHECK(timers.GetDiagnostics().EntityCount == before.EntityCount);
+}
+
 TEST_CASE("ServerEngineSnapshotAcceptsNamedTimeEvents")
 {
     auto settings {MakeServerTestSettings()};

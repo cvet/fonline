@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"b38cf7759c37d306277c5992d6cfa5ed92c0c15c6cdf4c2d6f3eb919d298f96c"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"9d92cd3ee56bd58e8050ec6c0a97b021ceb241ba01ed7c0750411cd70c3a6bf5"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -232,6 +232,17 @@ AngelScript хранит значение `bool` в одном байте чет
 Lookup текста следует той же модели владения. Клиентские и mapper-скрипты могут получать строки и менять язык; серверные скрипты предоставляют только проверку наличия текста и число вариантов. Полный поведенческий контракт и семантика отсутствующих данных находятся в [руководстве по тексту и локализации](../../how-to/content/text-and-localization.md).
 
 Client render helpers `Game.DrawSprite`, `Game.DrawSpritePattern` и `Game.DrawSpriteRegion` допустимы только в render-facing callbacks (`RenderIface` и GUI draw callbacks). `Game.DrawSpriteRegion(sprId, uv0, uv1, pos, size, color)` рисует нормализованный подпрямоугольник `[0, 1]` исходного логического изображения sprite в destination rectangle; polygon-cropped atlas frames преобразуются через исходный offset, а прозрачные обрезанные поля остаются прозрачными в результате. `Game.DrawSpritePattern` использует тот же контракт логического изображения для каждой полной или частичной tile. Region drawing предназначен для переиспользуемой GUI composition, например script-side 9-slice panels, и возвращает `false`, когда sprite не поддерживает atlas-region drawing.
+
+При отрисовке части изображения и при заполнении области повторяющимся рисунком
+из `SpriteSheet` движок берёт текущий кадр из атласа и эффект самого `SpriteSheet`.
+За один вызов все плитки используют один и тот же кадр.
+
+`Game.GetTextLines` считает полные строки. Для первой нужна высота строки шрифта,
+для каждой следующей — шаг строки с учётом межстрочного интервала, который может
+быть отрицательным. При `FontFlag::AlignBottom` параметр `TextFormat.SkipLines`
+убирает последние строки после переноса текста, до обрезки по высоте. Если
+оставшийся текст не помещается, с флагом `FontFlag::KeepTail` видны его последние
+строки, а по умолчанию — первые.
 
 ## Паритет backend и владение
 

@@ -141,7 +141,7 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
         int32_t hexes_around {GeometryHelper::HexesInRadius(2)};
         auto map_size {map->GetSize()};
 
-        for (int32_t i {1}; i <= hexes_around; i++) {
+        for (int32_t i {1}; i < hexes_around; i++) {
             mpos check_hex {hex};
 
             if (!GeometryHelper::MoveHexAroundAway(check_hex, i, map_size)) {

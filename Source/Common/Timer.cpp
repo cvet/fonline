@@ -106,13 +106,14 @@ void GameTimer::FrameAdvance(bool clamp_to_cap)
     _frameDeltaTime.store(new_frame_time - prev_frame_time, std::memory_order_relaxed);
 
     // FPS counter (main-worker-only state)
-    if (new_frame_time - _fpsMeasureTime >= FPS_MEASURE_INTERVAL) {
-        _fps.store(_fpsMeasureCounter, std::memory_order_relaxed);
+    _fpsMeasureCounter++;
+    timespan elapsed {new_frame_time - _fpsMeasureTime};
+
+    if (elapsed >= FPS_MEASURE_INTERVAL) {
+        float64_t rate {numeric_cast<float64_t>(_fpsMeasureCounter) / elapsed.to_sec<float64_t>()};
+        _fps.store(iround<int32_t>(rate), std::memory_order_relaxed);
         _fpsMeasureTime = new_frame_time;
         _fpsMeasureCounter = 0;
-    }
-    else {
-        _fpsMeasureCounter++;
     }
 }
 

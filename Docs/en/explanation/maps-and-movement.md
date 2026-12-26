@@ -185,6 +185,17 @@ The engine caches each single-hex `CheckHex` answer, while multihex footprints
 are checked for the entry direction, so an actor can enter the same center hex
 from one side but not another.
 
+The step limit applies independently of cost. The first pass keeps only the
+cheapest route to each hex. Its answer stands unless the pass met an obstacle
+that costs extra and the limit cut a route that could have ended cheaper than
+the one found. If the first pass found no route, a second pass by steps alone
+tells whether any fits the limit. The last pass keeps every route that is
+cheaper or shorter than the others through the same hex. A detour that exceeds
+the limit therefore cannot displace a shorter route through an obstacle, and an
+ordinary request does not pay for the extra routes. The passes share the cached
+`CheckHex` answers. The `PathFindingCost` benchmark covers obstacles, a tight
+limit and multihex actors.
+
 After finding the cheapest goal, the search settles all equally cheap choices
 and backtracks along the straightest cheapest route. For equally cheap goals
 within `Cut`, it prefers the one nearest the direct start-to-target line. The

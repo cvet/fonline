@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a27b55a1a2170fdf433872c442f6ece0509860914ceda0e02c189a4cee956a1e"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"ff585682bd1ff25275452a8dc89cb7c0c04439ea759d35f0e6fae5f07e108dec"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -1155,7 +1155,7 @@ depth attachment (UI, light, final screen flush) state является no-op.
 `Sprite` может переопределить `IsDirectDraw()` и рисовать geometry прямо в
 current scene target с общим depth вместо atlas quad batch. Чтобы не разрывать
 batch вокруг каждого такого sprite, `SpriteManager::DrawSprites` собирает их и
-после общего `Flush()` выполняет `Sprite::DrawInScene(scene_pos, depth)`.
+после общего `Flush()` выполняет `Sprite::DrawInScene(scene_pos, depth, tint)`.
 Opaque sprites пишут depth (`Always`, write), direct transparents test-ят его
 (`LessEqual`, no write). Anchor использует projected
 `hex + HexOffset + SpriteOffset/TweakOffset + Elevation`, исключает viewport

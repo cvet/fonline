@@ -251,6 +251,15 @@ in [Text and Localization](../../how-to/content/text-and-localization.md).
 
 Client render helpers such as `Game.DrawSprite`, `Game.DrawSpritePattern`, and `Game.DrawSpriteRegion` are valid only during render-facing script callbacks (`RenderIface` / GUI draw callbacks). `Game.DrawSpriteRegion(sprId, uv0, uv1, pos, size, color)` draws a normalized `[0, 1]` sub-rectangle of the sprite's original logical image into a destination rectangle; polygon-cropped atlas frames are remapped through their source offset and transparent cropped margins remain transparent in the destination. `Game.DrawSpritePattern` follows the same logical-image contract for every complete or partial tile. Region drawing is intended for reusable GUI composition such as script-side 9-slice panels, and returns `false` when the sprite cannot provide atlas-region drawing.
 
+For a `SpriteSheet`, both region and pattern drawing sample the current atlas
+frame and use the sheet's draw effect. All tiles in one pattern use the same frame.
+
+`Game.GetTextLines` counts complete lines. The first requires the font's line
+height and each additional line takes one line step, including the signed gap.
+With `FontFlag::AlignBottom`, `TextFormat.SkipLines` discards trailing lines
+after wrapping and before vertical clipping. If the remaining text overflows,
+`FontFlag::KeepTail` shows its last lines and the default shows its first lines.
+
 ## Backend parity and ownership
 
 The backend-neutral metadata and native export surface is shared, but language syntax and runtime mechanics are not interchangeable:

@@ -1,5 +1,20 @@
 # Documentation Verification Report
 
+## 2026-12-26 - Map, rendering and timer corrections
+
+Reviewed `9f307d025f40d069057fd6911b5996eae843201b` through
+`ae21f7fb625ad916a0708e4082bab3d0a1e78c91`. The client gained
+`Item.CompleteFade()` and `MapSpriteHolder.LitParticle`. The generated API
+and both script references match the source. The contract check found four
+changes across 17 domains and both required dispositions. The rendering guide
+in both languages now includes the tint argument of `Sprite::DrawInScene`.
+
+The 2026.1.280-dev corrections add no further changes to those contracts.
+The map, server, scripting and Mapper guides describe the step limit, map
+callbacks, text layout, animated sprite tiling and selection bounds. Only the
+changelogs cover the frame rate and timer accounting. The version check, API and reference
+generators, documentation preparation and translation checks passed.
+
 ## 2026-12-25 - Audit of the guides against the sources
 
 Reviewed the guides, explanations, tutorials and reference introductions at

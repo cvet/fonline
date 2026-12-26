@@ -14,6 +14,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-26
 
+### Fixed
+
+- Pathfinding keeps shorter routes through costly obstacles when a cheaper detour would exceed the step limit. Critter placement stays within the requested search radius. A distant observer no longer sees a path because of integer overflow.
+- Removing a map item clears visibility for every observer even when the first disappearance handler destroys the item. A walk handler can remove another trigger, static or not, before its turn in the same step. A trigger item destroyed or taken off the map by an earlier handler no longer receives `OnCritterWalk`. One moved from under the critter or no longer marked as a trigger does not receive the entry.
+- Text layout counts the gaps between lines and applies bottom skips before clipping. Tiled drawing uses the active frame of an animated sprite. Axial selection in Mapper includes the starting row.
+- The frame rate includes the frame that ends the measurement interval and accounts for elapsed time. The time event manager releases an owner when its last event leaves the registry.
+
+### Migration
+
+- No project migration is required. Script signatures, settings, saved data, resource formats and network messages are unchanged.
+
+## 2026.1.279-dev - 2026-12-26
+
 ### Added
 
 - `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.

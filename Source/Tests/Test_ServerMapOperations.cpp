@@ -193,6 +193,228 @@ TEST_CASE("StaticTriggersFollowCritterFootprintAndMergeIdenticalNeighbors")
     server->MapMngr.DestroyLocation(location);
 }
 
+TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
+{
+    bool entering {GENERATE(false, true)};
+    string action {GENERATE(as<string> {}, "keep", "remove", "replace", "remove by own script")};
+    CAPTURE(entering, action);
+
+    array<ScriptFuncDesc, 2> scripts {};
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    // One edge of the footprint crosses the two distinct triggers at the start of the second row. Only runtime statics
+    // can be loaded again under the same ids, so the replacement runs on a map without baked ones
+    hstring trigger_map_pid {server->Hashes.to_hashed_string("TriggerMap")};
+    auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {action == "replace" ? server->Hashes.to_hashed_string("TestMap") : trigger_map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    auto load_triggers {[&] {
+        auto trigger_map_proto {server->GetProtoMap(trigger_map_pid)};
+        FO_VERIFY_AND_THROW(trigger_map_proto, "Trigger map prototype is missing");
+        return server->MapMngr.LoadRuntimeStaticItems(map, trigger_map_proto, mpos {0, 0}, 0);
+    }};
+    vector<ident_t> runtime_ids {};
+
+    if (action == "replace") {
+        runtime_ids = load_triggers();
+    }
+
+    mpos from {GameSettings::HEXAGONAL_GEOMETRY ? mpos {19, 38} : mpos {17, 38}};
+    mpos to {GameSettings::HEXAGONAL_GEOMETRY ? mpos {19, 39} : mpos {18, 39}};
+
+    if (!entering) {
+        std::swap(from, to);
+    }
+
+    auto cr {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestMultihexCritter"), nullptr, map, from, mdir {0})};
+    small_vector<ptr<ServerEntity>, 3> cover {location, map, cr};
+    server->RequireCurrentSyncContext()->SyncEntities(cover);
+    REQUIRE(cr->GetMultihex() == 2);
+    REQUIRE(cr->GetHex() == from);
+
+    // Whichever trigger is called first acts on the other one, which only the running step may still hold
+    array<ident_t, 2> triggers {ident_t {201}, ident_t {202}};
+    array<int32_t, 2> outside_refs {};
+    vector<ident_t> invoked {};
+    vector<ident_t> scripted {};
+    bool other_held {};
+    uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&invoked)};
+    Entity::EventCallbackData walk {};
+    walk.SubscriptionPtr = subscription_id;
+    walk.Callback = [&](FuncCallData& call) {
+        ptr<void> data {call.ArgsData[0]};
+        auto item {make_nptr(*cast_from_void<Entity**>(data.get())).dyn_cast<Item>()};
+        FO_VERIFY_AND_THROW(item, "Static trigger event carries no item");
+        ident_t id {item->GetId()};
+        invoked.emplace_back(id);
+
+        if (invoked.size() == 1) {
+            size_t other_index {id == triggers[0] ? size_t {1} : size_t {0}};
+            auto other {map->GetStaticItem(triggers[other_index])};
+            FO_VERIFY_AND_THROW(other, "The other trigger is not on the map");
+            other_held = other->GetRefCount() > outside_refs[other_index];
+
+            if (action == "remove") {
+                map->RemoveStaticItem(triggers[other_index]);
+            }
+            else if (action == "replace") {
+                server->MapMngr.UnloadRuntimeStaticItems(map, runtime_ids);
+                runtime_ids = load_triggers();
+            }
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnStaticItemWalk.Subscribe(std::move(walk));
+    auto unsubscribe {scope_exit([&]() noexcept { safe_call([&] { server->OnStaticItemWalk.Unsubscribe(subscription_id); }); })};
+
+    for (size_t i {0}; i < triggers.size(); i++) {
+        auto static_item {map->GetStaticItem(triggers[i])};
+        REQUIRE(static_item);
+
+        if (action == "remove by own script") {
+            scripts[i].Name = server->Hashes.to_hashed_string("ServerMapOperationsTest::TriggerScript");
+            scripts[i].Call = [&, id = triggers[i]](FuncCallData&) {
+                scripted.emplace_back(id);
+
+                if (scripted.size() == 1) {
+                    map->RemoveStaticItem(id);
+                }
+            };
+            static_item->TriggerScriptFunc = ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> {&scripts[i]};
+        }
+
+        outside_refs[i] = static_item->GetRefCount();
+    }
+
+    map->VerifyTrigger(cr, from, to, mdir {GeometryHelper::GetHexDir(from, to)});
+    CHECK(invoked.size() == (action == "keep" ? 2 : 1));
+    CHECK(scripted.size() == (action == "remove by own script" ? 2 : 0));
+
+    // The own script removes the first trigger before any event, so the only event has no other trigger ahead
+    if (action != "remove by own script") {
+        CHECK(other_held);
+    }
+
+    for (ident_t id : invoked) {
+        CHECK(map->GetStaticItem(id));
+    }
+}
+
+TEST_CASE("ItemTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
+{
+    bool entering {GENERATE(false, true)};
+    string action {GENERATE(as<string> {}, "keep", "destroy", "pick up", "move away", "turn off")};
+    CAPTURE(entering, action);
+
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+    ptr<Map> map {location->GetMaps().front()};
+    mpos outside {20, 20};
+    mpos trigger_hex {outside};
+    REQUIRE(GeometryHelper::MoveHexByDir(trigger_hex, hdir::East, map->GetSize()));
+
+    auto cr {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, entering ? trigger_hex : outside, mdir {0})};
+    small_vector<ptr<ServerEntity>, 3> cover {location, map, cr};
+    server->RequireCurrentSyncContext()->SyncEntities(cover);
+
+    // Whichever trigger is called first acts on the other one, which only the running step may still hold
+    vector<ident_t> triggers {};
+    vector<int32_t> outside_refs {};
+    vector<ident_t> invoked {};
+    bool other_held {};
+    uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&invoked)};
+
+    for (string_view pid : {"TestItem", "TestItem2"}) {
+        auto item {server->ItemMngr.CreateItemOnHex(map, trigger_hex, mdir {0}, server->Hashes.to_hashed_string(pid), nullptr)};
+        item->SetIsTrigger(true);
+
+        Entity::EventCallbackData walk {};
+        walk.SubscriptionPtr = subscription_id;
+        walk.Callback = [&, index = triggers.size(), id = item->GetId()](FuncCallData&) {
+            invoked.emplace_back(id);
+
+            if (invoked.size() == 1) {
+                auto other {map->GetItem(triggers[1 - index])};
+                FO_VERIFY_AND_THROW(other, "The other trigger is not on the map");
+                other_held = other->GetRefCount() > outside_refs[1 - index];
+
+                if (action == "destroy") {
+                    server->ItemMngr.DestroyItem(other);
+                }
+                else if (action == "pick up") {
+                    server->ItemMngr.MoveItem(other, cr);
+                }
+                else if (action == "move away") {
+                    server->ItemMngr.MoveItem(other, map, mpos {40, 40}, mdir {0});
+                }
+                else if (action == "turn off") {
+                    other->SetIsTrigger(false);
+                }
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        item->OnCritterWalk.Subscribe(std::move(walk));
+        triggers.emplace_back(item->GetId());
+    }
+
+    REQUIRE(map->GetTriggerItemsOnHex(trigger_hex).size() == 2);
+
+    for (ident_t id : triggers) {
+        auto item {map->GetItem(id)};
+        REQUIRE(item);
+        outside_refs.emplace_back(item->GetRefCount());
+    }
+
+    if (entering) {
+        map->VerifyTrigger(cr, outside, trigger_hex, mdir {hdir::East});
+    }
+    else {
+        map->VerifyTrigger(cr, trigger_hex, outside, mdir {hdir::West});
+    }
+
+    // The critter has left a trigger wherever that one is now, but enters only what still lies under it
+    bool other_called {action == "keep" || (!entering && (action == "move away" || action == "turn off"))};
+    CHECK(invoked.size() == (other_called ? 2 : 1));
+    CHECK(other_held);
+
+    for (ident_t id : invoked) {
+        CHECK(map->GetItem(id));
+    }
+    for (ident_t id : triggers) {
+        if (auto item {server->EntityMngr.GetItem(id)}) {
+            item->OnCritterWalk.Unsubscribe(subscription_id);
+        }
+    }
+}
+
 // Cost of a walk step through static triggers: open ground, bands, chains of touching items and a row of blocks,
 // walked with a footprint of 0 and of 2. The numbers are not asserted: select it explicitly and read TRIGGER_STEP_COST
 TEST_CASE("StaticTriggerWalkStepCost", "[.][server][map][triggers][benchmark]")
@@ -1096,6 +1318,107 @@ TEST_CASE("ServerMapGeometryMoves")
         REQUIRE(observer->CanSeeItemOnMap(item));
         return item;
     }};
+
+    SECTION("StartHexSearchEndsOnTheLastHexInRadius")
+    {
+        bool last_free {GENERATE(false, true)};
+        CAPTURE(last_free);
+        int32_t count {GeometryHelper::HexesInRadius(2)};
+        mpos last {origin};
+        REQUIRE(GeometryHelper::MoveHexAroundAway(last, count - 1, map_size));
+        REQUIRE(GeometryHelper::GetDistance(origin, last) == 2);
+        mpos outside {origin};
+        REQUIRE(GeometryHelper::MoveHexAroundAway(outside, count, map_size));
+        REQUIRE(map->IsHexMovable(outside));
+
+        for (int32_t i {0}; i < count; i++) {
+            mpos pos {origin};
+            REQUIRE(GeometryHelper::MoveHexAroundAway(pos, i, map_size));
+            map->SetHexManualBlock(pos, !last_free || pos != last, true);
+        }
+
+        auto found {map->FindStartHex(origin, 0, 2, false)};
+        REQUIRE(found.has_value() == last_free);
+
+        if (found) {
+            CHECK(*found == last);
+        }
+
+        auto cr {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, origin, mdir {0})};
+        CHECK(cr->GetHex() == (last_free ? last : origin));
+    }
+
+    SECTION("EveryObserverLosesVisibilityBeforeRemovalCallbacks")
+    {
+        string action {GENERATE(as<string> {}, "keep", "destroy item", "place item", "destroy observer", "move observer")};
+        CAPTURE(action);
+        auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
+        auto held_other {other.hold_ref()};
+        other->SetLookDistance(10);
+        auto other_location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+        ptr<Map> other_map {other_location->GetMaps().front()};
+        auto item {add_item(geometry_pid, mdir(0))};
+        auto held_item {item.hold_ref()};
+        ident_t id {item->GetId()};
+        REQUIRE(observer->CheckVisibleItem(id));
+        REQUIRE(other->CheckVisibleItem(id));
+
+        bool visible_during_callback {};
+        int32_t calls {};
+        int32_t other_calls {};
+        uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&calls)};
+        Entity::EventCallbackData on_remove {};
+        on_remove.SubscriptionPtr = subscription_id;
+        on_remove.Callback = [&](FuncCallData&) {
+            calls++;
+            visible_during_callback = other->CheckVisibleItem(id);
+
+            if (action == "destroy item") {
+                server->ItemMngr.DestroyItem(item);
+            }
+            else if (action == "place item") {
+                server->ItemMngr.MoveItem(item, other);
+            }
+            else if (action == "destroy observer") {
+                server->CrMngr.DestroyCritter(other);
+            }
+            else if (action == "move observer") {
+                server->MapMngr.TransferToMap(other, other_map, mpos {20, 20}, mdir {0}, std::nullopt);
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        observer->OnItemOnMapDisappeared.Subscribe(std::move(on_remove));
+
+        Entity::EventCallbackData on_other_remove {};
+        on_other_remove.SubscriptionPtr = subscription_id;
+        on_other_remove.Callback = [&other_calls](FuncCallData&) {
+            other_calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        other->OnItemOnMapDisappeared.Subscribe(std::move(on_other_remove));
+        auto unsubscribe_remove {scope_exit([&]() noexcept { safe_call([&] { observer->OnItemOnMapDisappeared.Unsubscribe(subscription_id); }); })};
+
+        auto moved {server->ItemMngr.MoveItem(item, observer)};
+        CHECK(calls == 1);
+        CHECK(other_calls == (action == "keep" ? 1 : 0));
+        CHECK_FALSE(visible_during_callback);
+        CHECK(held_item->IsDestroyed() == (action == "destroy item"));
+        CHECK(static_cast<bool>(moved) == (action == "keep" || action == "destroy observer" || action == "move observer"));
+        CHECK_FALSE(map->GetItem(id));
+        CHECK_FALSE(observer->CheckVisibleItem(id));
+
+        if (action == "move observer") {
+            CHECK(other->GetMapId() == other_map->GetId());
+        }
+        if (action == "place item") {
+            CHECK(held_item->GetCritterId() == other->GetId());
+        }
+        if (action != "destroy observer") {
+            CHECK_FALSE(other->CheckVisibleItem(id));
+            other->OnItemOnMapDisappeared.Unsubscribe(subscription_id);
+        }
+    }
 
     SECTION("SameHexOtherDirReplaces")
     {
