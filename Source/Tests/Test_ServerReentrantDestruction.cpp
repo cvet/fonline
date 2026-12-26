@@ -494,6 +494,44 @@ TEST_CASE("ReentrantTargetMapDestructionLeavesRemainingRidersInPlace", "[server]
     CHECK(riders[1]->GetMapId() == source_map->GetId());
 }
 
+TEST_CASE("MapWithEnteringPlayerRefusesDestruction", "[server][lifetime][reentrant]")
+{
+    MAKE_SERVER;
+
+    auto loc {CreateTestLocation(server, 1)};
+    ptr<Map> map {loc->GetMaps()[0]};
+    ptr<Critter> cr {server->CreateCritter(get_func("TestCritter"), true)};
+    REQUIRE(cr->GetControlledByPlayer());
+
+    function<void()> destroy {};
+
+    SECTION("Map")
+    {
+        destroy = [&] { server->MapMngr.DestroyMap(map); };
+    }
+    SECTION("Location")
+    {
+        destroy = [&] { server->MapMngr.DestroyLocation(loc); };
+    }
+    SECTION("Content")
+    {
+        destroy = [&] { server->MapMngr.RegenerateMap(map); };
+    }
+
+    EventReaction reaction {server, &server->OnMapCritterIn, [&] { CHECK_THROWS_AS(destroy(), GenericException); }};
+    server->MapMngr.TransferToMap(cr, map, mpos {30, 30}, mdir {}, std::nullopt);
+
+    CHECK(reaction.IsDone());
+    CHECK_FALSE(map->IsDestroying());
+    CHECK_FALSE(loc->IsDestroying());
+    CHECK(cr->GetMapId() == map->GetId());
+
+    // The same request succeeds once the critter has arrived
+    CHECK_NOTHROW(destroy());
+    CHECK_FALSE(cr->IsDestroyed());
+    CHECK_FALSE(cr->GetMapId());
+}
+
 TEST_CASE("ReentrantTargetDestructionInPreLoadFailsTheRestore", "[server][lifetime][reentrant]")
 {
     MAKE_SERVER;

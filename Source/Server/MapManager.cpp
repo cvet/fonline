@@ -803,6 +803,17 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
     return map;
 }
 
+// A player's critter leaves a destroyed map alive, which is impossible while its transfer or view update is running.
+// Refused before anything changes, because the destruction itself could never finish
+static void VerifyPlayerCrittersCanLeave(ptr<Map> map)
+{
+    for (ptr<Critter> cr : map->GetCritters()) {
+        if (cr->GetControlledByPlayer() && cr->IsMapTransfersLocked()) {
+            throw GenericException("Map content cannot be destroyed while a player critter on it is being transferred", map->GetId(), cr->GetId());
+        }
+    }
+}
+
 void MapManager::RegenerateMap(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
@@ -810,6 +821,7 @@ void MapManager::RegenerateMap(ptr<Map> map)
     ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
     EntityDestructionBan::VerifyInactive();
+    VerifyPlayerCrittersCanLeave(map);
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
@@ -873,6 +885,7 @@ void MapManager::DestroyLocation(ptr<Location> loc)
         ValidateEntityAccess(map);
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is already being destroyed");
+        VerifyPlayerCrittersCanLeave(map);
     }
 
     // Destroy location in couple with maps
@@ -935,6 +948,7 @@ void MapManager::DestroyMap(ptr<Map> map)
     }
 
     EntityDestructionBan::VerifyInactive();
+    VerifyPlayerCrittersCanLeave(map);
     map->MarkAsDestroying();
 
     _engine->OnMapFinish.Fire(map);
