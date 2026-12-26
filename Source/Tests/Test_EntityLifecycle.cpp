@@ -12,6 +12,8 @@ using namespace EntityLifecycleTests;
 
 // Same declaration shape as the other script exports driven directly from native tests
 bool Server_Critter_MapTransfersLocked(ptr<Critter> self);
+void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr);
+void Server_Critter_LeaveOffMapGroup(ptr<Critter> self);
 void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, ptr<Map> map);
 map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id);
 
@@ -478,6 +480,89 @@ TEST_CASE("IndependentRootCoverEnumeration")
         cr->UnmarkIsForPlayer();
         server->CrMngr.DestroyCritter(group_member);
         server->CrMngr.DestroyCritter(cr);
+    }
+
+    SECTION("OffMapRegroupReplacesPeersOnBothSidesWithoutReloadingTheMap")
+    {
+        auto traveller_link {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+        auto old_link {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+        auto new_link {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+        array<ptr<TestNetworkConnection>, 3> links {traveller_link, old_link, new_link};
+
+        auto traveller_player {EntityLifecycleTests::CreateLoggedPlayer(server, traveller_link, "Traveller")};
+        auto old_player {EntityLifecycleTests::CreateLoggedPlayer(server, old_link, "OldLeader")};
+        auto new_player {EntityLifecycleTests::CreateLoggedPlayer(server, new_link, "NewLeader")};
+        auto traveller {server->CreateCritter(fn("TestCritter"), true)};
+        auto old_leader {server->CreateCritter(fn("TestCritter"), true)};
+        auto new_leader {server->CreateCritter(fn("TestCritter"), true)};
+
+        auto ctx {server->RequireCurrentSyncContext()};
+        small_vector<ptr<ServerEntity>, 6> cover {traveller_player, old_player, new_player, traveller, old_leader, new_leader};
+        ctx->SyncEntities(cover);
+        server->SwitchPlayerCritter(traveller_player, traveller);
+        server->SwitchPlayerCritter(old_player, old_leader);
+        server->SwitchPlayerCritter(new_player, new_leader);
+
+        Server_Critter_TransferToOffMapGroup(traveller, old_leader);
+
+        for (ptr<TestNetworkConnection> link : links) {
+            link->Dispatch();
+            link->ResetSentPacketCount();
+        }
+
+        // A missing target or a repeated join must not discard the former peers
+        server->MapMngr.RegroupOffMap(traveller, ident_t {999999});
+        Server_Critter_TransferToOffMapGroup(traveller, old_leader);
+
+        small_vector<ptr<ServerEntity>, 4> incomplete_cover {traveller_player, new_player, traveller, new_leader};
+        ctx->SyncEntities(incomplete_cover);
+        CHECK_THROWS_WITH(Server_Critter_TransferToOffMapGroup(traveller, new_leader), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        ctx->SyncEntities(cover);
+        REQUIRE(traveller->GetRawOffMapGroup() == old_leader->GetRawOffMapGroup());
+
+        for (ptr<TestNetworkConnection> link : links) {
+            link->Dispatch();
+            CHECK(link->GetSentTrackedMessageCount() == 0);
+        }
+
+        Server_Critter_TransferToOffMapGroup(traveller, new_leader);
+        REQUIRE(traveller->GetRawOffMapGroup() == new_leader->GetRawOffMapGroup());
+
+        for (ptr<TestNetworkConnection> link : links) {
+            link->Dispatch();
+        }
+
+        REQUIRE(traveller_link->GetSentTrackedMessageCount() == 2);
+        CHECK(traveller_link->GetSentTrackedMessage(0) == NetMessage::RemoveCritter);
+        CHECK(traveller_link->GetSentTrackedCritterId(0) == old_leader->GetId());
+        CHECK(traveller_link->GetSentTrackedMessage(1) == NetMessage::AddCritter);
+        CHECK(traveller_link->GetSentTrackedCritterId(1) == new_leader->GetId());
+        REQUIRE(old_link->GetSentTrackedMessageCount() == 1);
+        CHECK(old_link->GetSentTrackedMessage(0) == NetMessage::RemoveCritter);
+        CHECK(old_link->GetSentTrackedCritterId(0) == traveller->GetId());
+        REQUIRE(new_link->GetSentTrackedMessageCount() == 1);
+        CHECK(new_link->GetSentTrackedMessage(0) == NetMessage::AddCritter);
+        CHECK(new_link->GetSentTrackedCritterId(0) == traveller->GetId());
+
+        traveller_link->ResetSentPacketCount();
+        Server_Critter_LeaveOffMapGroup(traveller);
+        Server_Critter_TransferToOffMapGroup(traveller, old_leader);
+        traveller_link->Dispatch();
+
+        REQUIRE(traveller_link->GetSentTrackedMessageCount() == 2);
+        CHECK(traveller_link->GetSentTrackedMessage(0) == NetMessage::RemoveCritter);
+        CHECK(traveller_link->GetSentTrackedCritterId(0) == new_leader->GetId());
+        CHECK(traveller_link->GetSentTrackedMessage(1) == NetMessage::AddCritter);
+        CHECK(traveller_link->GetSentTrackedCritterId(1) == old_leader->GetId());
+
+        server->SwitchPlayerCritter(traveller_player, nullptr);
+        server->SwitchPlayerCritter(old_player, nullptr);
+        server->SwitchPlayerCritter(new_player, nullptr);
+
+        for (ptr<Critter> cr : {traveller, old_leader, new_leader}) {
+            cr->UnmarkIsForPlayer();
+            server->CrMngr.DestroyCritter(cr);
+        }
     }
 
     SECTION("CoveringTheReportedSpectatorsLetsTheMapDestroySucceed")

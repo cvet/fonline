@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- When a critter joins another off-map group, its client removes the former group members before receiving the new ones. The server checks cover for both groups after the exit event and before sending membership changes.
+- A nested visibility refresh during item placement no longer sends the same appearance twice. A map item property update skips observers that an earlier callback destroyed or moved to another map.
+
+### Migration
+
+- No data, script API or protocol migration is required. Callers of `Critter.TransferToOffMapGroup` must hold both groups during regrouping. Cover both groups before calling and preserve that cover through exit handlers.
+
+## 2026.1.280-dev - 2026-12-26
+
+### Fixed
+
 - Pathfinding keeps shorter routes through costly obstacles when a cheaper detour would exceed the step limit. Critter placement stays within the requested search radius. A distant observer no longer sees a path because of integer overflow.
 - Removing a map item clears visibility for every observer even when the first disappearance handler destroys the item. A walk handler can remove another trigger, static or not, before its turn in the same step. A trigger item destroyed or taken off the map by an earlier handler no longer receives `OnCritterWalk`. One moved from under the critter or no longer marked as a trigger does not receive the entry.
 - Text layout counts the gaps between lines and applies bottom skips before clipping. Tiled drawing uses the active frame of an animated sprite. Axial selection in Mapper includes the starting row.
