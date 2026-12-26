@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- The tutorials distinguish the starter server from the multiplayer game and trace a content edit and a failing test. The API index links directly to the method, event and property groups for each receiver.
+- The guides connect startup, entity visibility, remote actions, persistence, map editing, package selection and upgrades to their implementation and verification steps.
+
+### Migration
+
+- No game migration is required. Only documentation, its navigation, reference rendering and tests change. Existing document IDs, addresses and runtime contracts are preserved.
+
+## 2026.1.283-dev - 2026-12-26
+
+### Changed
+
 - Two test sources changed in `2026.1.282-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
 
 ### Migration

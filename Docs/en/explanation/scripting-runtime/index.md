@@ -29,6 +29,28 @@ Read this page together with:
 - [Script Methods Map](../../reference/script-api/method-ownership.md) for the native script method file map.
 - [Text and Localization](../../how-to/content/text-and-localization.md) for `TextPackKey`, `LanguageName`, `Game.GetText`, language switching, and the boundary from project-owned lexem formatting.
 
+## Why a lookup can succeed on just one side
+
+Open the [API index](../../reference/script-api/index.md) and follow the `Game`
+method groups for `client` and `server`. Both declare `Critter? Game.GetCritter(ident crId)`.
+The signature describes a nullable result. The receiver's world determines which IDs can resolve.
+
+| Where the call runs | What the lookup examines | How to use the result |
+|---|---|---|
+| Server | `Server_Game_GetCritter` queries the entity manager. A zero ID, a missing critter or one being destroyed gives null. | Check the caller's authority separately. Obtain the [required cover](../../how-to/scripting/lifecycle-and-concurrency.md) and recheck the conditions of the action. |
+| Client or Mapper | `Client_Game_GetCritter` searches the current local map. Only when there is no local map does it search the off-map group. | A missing view can mean the critter left this client's field of view. Leave the marker hidden until the view exists again. |
+
+For a targeted action, send the ID as part of the [request](../../reference/scripting/remote-calls.md).
+A client view is local to that engine instance. Even a server lookup that succeeds
+does not establish visibility, range or permission. The [validated action](../../how-to/mechanics/validated-action.md)
+shows where to enforce game rules.
+
+Use **Runtime** to check the available roles and **Source** to find the native implementation.
+For this example compare `Source/Scripting/ClientGlobalScriptMethods.cpp` with
+`Source/Scripting/ServerGlobalScriptMethods.cpp`. For the exact spelling in a language,
+inspect that role's generated API in the game build. The Engine inventory excludes
+your own metadata and extensions.
+
 ## Source paths inspected
 
 - `Source/Common/ScriptSystem.h`

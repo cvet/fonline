@@ -760,7 +760,7 @@
       "entries": {
         "/scope/contract/notes": {
           "source_sha256": "0a5837615db1ac52964f25bff754d87473c2533c0ae678b8914e21b1f7c5e5b3",
-          "translation": "Поверхность native-codegen предлагается только для оценки и остаётся привязанной к ревизии до появления поддерживаемых веток выпусков.\nSymbolCount и InventorySha256 требуют проверки владельцем каждого добавления, удаления или изменения стабильного ID."
+          "translation": "API из области native-codegen доступен только для оценки. До появления поддерживаемых веток выпусков он привязан к конкретной ревизии.\nБлагодаря проверкам SymbolCount и InventorySha256 владелец должен рассмотреть каждое добавление или удаление символа и каждое изменение стабильного идентификатора."
         },
         "/symbols/@id=migration.Property.Critter.IsControlledByPlayer/description": {
           "source_sha256": "9d90725abb538f2b9625a7d62ad75882261ebb986df8fafb5cca7a8ef823ad7b",

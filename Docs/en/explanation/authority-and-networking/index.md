@@ -8,17 +8,15 @@ permalink: /Docs/en/explanation/authority-and-networking/
 
 # Networking
 
-This document explains the reusable engine networking layers: the secure channel, message buffers, hash handling, client/server connection abstractions, and the ordered UDP transport.
+For gameplay, follow a [validated action](../../how-to/mechanics/validated-action.md) from client intent to server decision. Use [remote calls](../../reference/scripting/remote-calls.md) for individual messages, [property replication](#relationship-to-entity-and-property-state) for state a viewer needs on arrival and [movement authority](#player-movement-authority) for predicted motion.
 
-Use it when changing `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, client/server connections, or network tests.
+For connection failures, start with the [disconnect reason](#disconnect-reasons), then check [transport selection](#transport-selection) and the [secure channel](#secure-channel). The sections below trace the message buffers, hash delivery and connection lifetimes on each side.
 
 ## Ownership model
 
 The engine owns the secure channel, transport abstractions, message framing, ordered UDP behavior, and client/server connection interfaces. An embedding project owns deployment topology, pinned production keys, rotation and operational policy, and game-specific command usage.
 
 Do not document project-specific hosts, ports, or release infrastructure here.
-
-[Client RPC readiness/errors](../../reference/scripting/remote-calls.md): complete handshake; refuse offline calls before buffering.
 
 ## Source paths inspected
 
@@ -44,6 +42,11 @@ Do not document project-specific hosts, ports, or release infrastructure here.
 - `Source/Server/NetworkServer-Asio.cpp`
 - `Source/Server/NetworkServer-WebSockets.cpp`
 - `Source/Server/Server.cpp`
+- `Source/Server/Player.cpp`
+- `Source/Server/Critter.cpp`
+- `Source/Server/Map.cpp`
+- `Source/Server/Item.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Server/ServerConnection.h`
 - `Source/Server/ServerConnection.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
@@ -128,7 +131,9 @@ The server treats all inbound bytes as hostile. Several complementary layers gua
 - **Per-pass message budget.** The server drains at most `ServerNetwork.MaxMessagesPerProcessPass` messages per connection per worker-job pass, then yields; the periodic player job reschedules, so leftover buffered messages drain on the next pass and one flooding connection cannot monopolize a worker thread shared with world jobs.
 - **UDP reorder window.** `UdpTransportOptions.MaxReorderAhead` (server: `ServerNetwork.MaxUdpReorderAhead`) bounds how far ahead of the next expected sequence the out-of-order reassembly map (`_receivedPackets`) buffers; payloads beyond the window are dropped (the sender retransmits), so a peer that never sends the in-order packet cannot grow the map without limit.
 - **Malformed peer frames stay operational noise at every stage of a session.** A `NetBufferException` (including `UnknownMessageException` and `ClientDataValidationException`) raised while `NotLoggedInPlayerJob()` or `PlayerJob()` reads its connection's input means the peer broke the framing, whether that happens before the handshake, after it, or after login. The job logs one warning with the remote host/port plus the exception's message and context values, hard-disconnects that connection with `ProtocolError`, and does not invoke the global exception reporter. Before login, an `UnknownMessageException` logs only the host and port. In non-interactive mode the reporter ends the application on any report, and the public handshake is enough to reach these jobs, so a reported frame fault would let one peer end a headless server for every other connection. `ClientDataValidationException` derives from `NetBufferException`: a remote call naming a call the server does not declare, carrying a negative or oversized length or failing `ValidateInboundRemoteCallData()`, and a property write failing `ValidateInboundPropertyData()`, end that connection the same way. A first application message other than `Handshake` is also rejected as a protocol error: the incomplete input is discarded before the peer is disconnected. Other exception types, including internal verification failures, still reach the reporter. A `Ping` is exactly the answer flag and the sender clock; a shorter or longer frame is rejected this way, so the same-length rule for every fixed-layout message is enforced by `NetInBuffer` and not by the handler. The `NetBufferException` context values are captured before the buffer is reset, so the warning shows the real read position, frame end and buffered end. `ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport`, `ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport` and `ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` and `PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport` in `Source/Tests/Test_EntityLifecycle.cpp` pin the rule, and `ServerRejectsForgedRemoteCallWithoutExceptionReport` pins it for forged remote calls.
-- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data larger than `ServerNetwork.MaxPropertyDataSize`; a write naming an entity that no longer exists stays a logged, ignored stale update. Before it writes, `Process_Property()` syncs the player with the target and the map and location the target belongs to, then rechecks the relationship the message claims: a `MapItem` must be a visible item on a map hex, a `CritterItem` or `ChosenItem` a visible item in that critter's inventory, and `Chosen`, `ChosenItem`, `Map` and `Location` follow the critter the player controls. A target that fails these checks after the sync is also a logged, ignored stale update, so a write never reaches an entity the worker does not cover. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
+- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or a property or movement message before login. A [remote call](../../reference/scripting/remote-calls.md#when-a-client-can-send) is allowed after the handshake even before login.
+- **Property writes.** `Process_Property()` rejects an unknown property index or entity kind, a disabled or virtual property, an unauthorized write or data larger than the configured nonzero `ServerNetwork.MaxPropertyDataSize`. See [write permissions](#relationship-to-entity-and-property-state). The server synchronizes the relevant entities and rechecks the target relationship. A `MapItem` must be a non-hidden item on a map hex. A `CritterItem` or `ChosenItem` must be a non-hidden inventory item of that critter. `Chosen`, `ChosenItem`, `Map` and `Location` follow the controlled critter. A vanished target or a relationship that went stale during synchronization results in a logged, ignored update.
+- **Movement.** The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
 
 The per-type *content* validator (`ClientDataValidation.*`, invoked for client property writes and inbound remote-call payloads) is the complementary layer: it enforces finite floats, valid UTF-8, rejection of embedded NUL bytes in strings (a NUL is valid UTF-8 but never legitimate client text and is dangerous for C-string/log/DB consumers), non-negative sizes, count-to-payload consistency, enum/hash/proto resolution, and the declared remote-call collection ceiling. Absolute input and flood ceilings still live in the buffer/transport layer above.
 
@@ -560,20 +565,22 @@ When changing UDP behavior, validate cookie admission, session and receive-pass 
 
 ## Relationship to entity and property state
 
-Entity/property synchronization uses property metadata to decide what can be sent and network buffers to serialize the data.
+First check the [property declaration](../entity-and-property-model/index.md#property-runtime), then the recipient. `Player` builds an initial snapshot with `StoreData(owned)`. Later, the server's `OnSend*Value` post-setters route individual changes. A client entering view later receives the current snapshot. It needs no replay of prior changes.
 
-Relevant property flags from [Entity Model](../entity-and-property-model/):
+| Subject | Recipient of `OwnerSync` | Recipient of `PublicSync` |
+| --- | --- | --- |
+| `Player` | That player's client | Same client |
+| `Critter` | Its controlling player, if any | Controller and current observers |
+| Direct inventory item | Controller if the item can be sent | Controller and eligible observers, subject to slot rules |
+| Dynamic item on a map hex | None | Players who see the item and eligible map spectators |
+| `Map` or `Location` | None | Players and spectators on the corresponding map or maps |
+| `Game` | None | Connected players receiving global state |
 
-- `Synced`
-- `OwnerSync`
-- `PublicSync`
-- `NoSync`
-- `ModifiableByClient`
-- `ModifiableByAnyClient`
+`Item::CanSendItem` excludes hidden items. Inventory delivery also requires an enabled slot (`Critter.CritterSlotEnabled`). Sending to observers additionally requires `Critter.CritterSlotSendData` for that slot. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
 
-Initial dynamic-item snapshots transfer only declared synchronized properties. Common availability alone never enables network transfer; values without a declared sync mode and NoSync values remain local or come from the shared prototype. The [Entity Model](../entity-and-property-model/) owns the synchronization and owner/private filtering rules.
+**Writes from clients** have a separate permission check. `Player`, `Chosen` and `ChosenItem` accept a synchronized property with `ModifiableByClient` or `ModifiableByAnyClient`. Public targets require both `PublicSync` and `ModifiableByAnyClient`. The usual client property path has no custom-entity write route. During a client write, the server suppresses an immediate echo of that entity and property to the sender. If the game needs an explicit acceptance or refusal, send a request and a separate reply.
 
-A network change that affects property replication should be reviewed together with entity/property docs and tests.
+**Check both deliveries.** In the [device example](../../how-to/mechanics/validated-action.md), let another player observe an activation and a third enter afterwards. Both should see the updated `DeviceActivations`. Only the controller should receive the actor's `ActionEnergy`. Neither observer should receive the server's `DeviceOwnerId` or the caller's reply. This extends the sandbox test, which uses one client.
 
 ## Transport selection
 

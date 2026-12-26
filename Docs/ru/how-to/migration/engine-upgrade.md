@@ -7,15 +7,34 @@ permalink: /Docs/ru/how-to/migration/engine-upgrade.html
 ---
 
 # Обновление Engine во встраивающем проекте
-<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"615f4af7e0295f9be634c10c532202cb2e06a99c53adac36d1d3a398bcf2a03d"} -->
-Это руководство задаёт повторяемую процедуру обновления Engine в игровом
-репозитории. Она охватывает интеграцию исходников, сгенерированные контракты,
-контент, сохранения, сеть, client runtime и документацию. Кроме того, оно
-приводит команды Git, которые перемещают закрепление, команду
-`engine_upgrade_report.py`, которая записывает идентичности, входящий диапазон,
-миграции из истории изменений и поиск влияния на потребителей, правила
-разбиения длинных диапазонов на серии и скелет плана, парный к записи о
-завершении.
+<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"2d4e1240a78c780a8046822dff7b051e40e6c12b990ecb3cadafbddcb005ffb7"} -->
+Начните в **корне репозитория игры**. Здесь разобрана смена ревизии Engine,
+с которой собирается игра. Если нужно доставить новую сборку уже установленному
+клиенту, см. [упаковку](../release/packaging.md) и [обновление клиента](../../explanation/runtime/client-updater.md).
+
+## Как оценить обновление до смены ревизии
+
+Получите целевой коммит в репозитории Engine. Если в текущей копии уже есть
+инструмент подготовки отчёта, выполните `python3 Engine/BuildTools/engine_upgrade_report.py --new <target-sha>`,
+подставив настоящий SHA. Отчёт появится в терминале. По умолчанию отсчёт ведётся
+от ревизии Engine, записанной в текущем коммите игры. Для сравнения прошлых
+ревизий добавьте `--old <baseline-sha>`. Утилита читает историю изменений целевой
+ревизии из Git, даже если на диске ещё старые файлы. Описанный ниже инструмент
+сравнения контрактов берёт новые модели из **рабочего дерева**. Запускайте его
+после переключения на целевую ревизию.
+
+Например, сравните `2026.1.281-dev` и `2026.1.282-dev` в
+[истории изменений](../../reference/changelog.md). Разберите три независимых вопроса.
+
+| Вопрос | Что изменилось на этом шаге | Действие |
+|---|---|---|
+| Какие вызовы исправить? | В нативных скриптах уведомления движка потеряли `Fire`. У событий игры он остался. | Проверьте объявление каждого события. Подпишитесь на `OnStart` и дайте серверу вызвать его. Проверьте, что события игры по-прежнему можно вызвать. |
+| Что пересобрать вместе? | Хеши манифестов изменились, хотя номер ABI нативных скриптов сохранился. | Пересоберите сборщик ресурсов и приложения, обновите привязки ролей, заново запеките ресурсы, замените готовые библиотеки, перекомпонуйте статические клиенты и повторите упаковку. Откатывайте весь комплект вместе. |
+| Что делать с сохранениями? | Этот шаг не меняет хранимые свойства. | Загрузите копию старого сохранения. Для этого шага преобразование не требуется. При пропуске нескольких ревизий проверьте каждую, прежде чем сделать вывод обо всём диапазоне. |
+
+Отчёт даёт исходные данные для анализа. Команде игры предстоит найти места
+использования, выбрать проверки и записать результаты. Ревизия, с которой
+работает игра, меняется на следующих шагах при переключении подмодуля и обновлении индекса.
 
 ## Проверенные исходные пути
 
@@ -192,16 +211,16 @@ git -C Engine stash push --include-untracked --message engine-update-safety
    предком, относится к другой линии истории, а не обновляет текущую; тогда
    запись помечает проверку предка как `FAILED`, а команда завершается с кодом
    `1`.
-3. Извлеките цель в submodule в режиме detached и добавьте новый gitlink в
-   индекс.
+3. При любой ошибке остановитесь. Только после успешного создания отчёта
+   переключите подмодуль на выбранный коммит в режиме detached и добавьте новый
+   gitlink в индекс.
 
 ```bash
 new='<new-engine-sha>'
 
-python3 Engine/BuildTools/engine_upgrade_report.py --new "$new" --output Workspace/engine-update/record.md
-
-git -C Engine checkout --detach "$new"
-git add Engine
+python3 Engine/BuildTools/engine_upgrade_report.py --new "$new" --output Workspace/engine-update/record.md &&
+git -C Engine checkout --detach "$new" &&
+git add Engine &&
 git diff --cached --submodule=log -- Engine
 ```
 
@@ -209,9 +228,14 @@ git diff --cached --submodule=log -- Engine
 $new = '<new-engine-sha>'
 
 py -3 Engine/BuildTools/engine_upgrade_report.py --new $new --output Workspace/engine-update/record.md
+if ($LASTEXITCODE -ne 0) { throw 'Engine update report failed' }
 
 git -C Engine checkout --detach $new
+if ($LASTEXITCODE -ne 0) { throw 'Engine checkout failed' }
+
 git add Engine
+if ($LASTEXITCODE -ne 0) { throw 'Staging the Engine gitlink failed' }
+
 git diff --cached --submodule=log -- Engine
 ```
 

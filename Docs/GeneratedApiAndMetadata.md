@@ -6,6 +6,14 @@ The canonical reference moved to locale-specific paths.
 
 [English](en/reference/metadata/index.md) | [Russian](ru/reference/metadata/index.md)
 
+## Which API are you changing?
+
+[Choose the source for a project or Engine change](en/reference/metadata/index.md#which-api-are-you-changing).
+
+### From an Engine declaration to published reference pages
+
+[Follow the declaration through the generators](en/reference/metadata/index.md#from-an-engine-declaration-to-published-reference-pages).
+
 ## Ownership model
 
 Continue with the [canonical English reference](en/reference/metadata/).

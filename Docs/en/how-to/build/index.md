@@ -61,46 +61,21 @@ Reasons:
 
 ## Engine-owned first build
 
-The repository includes one stable exception to project-specific target naming: [Examples/MinimalProject](../../../../Examples/MinimalProject/README.md). It proves a clean headless embedding path without Last Frontier, TLA, or another game checkout.
+Each checked-in example is a project root. There is no game preset to run
+at the top of the Engine checkout. Choose a row and follow its linked
+instructions, including the one-time `Engine/` link **inside that example**.
 
-From the engine root, use the host-specific validation target:
+| Goal | Start here | What constitutes a pass |
+|---|---|---|
+| Start a server without a client | [MinimalProject](../../tutorials/first-project.md) | `RunStarterSmoke` sees the script call a native method and checks both metadata files |
+| Run a client/server pair | [MinimalMultiplayer](../../tutorials/first-client.md) | `RunTutorialChecks` checks baked metadata, a server content scenario and a headless client interaction. Launch the desktop client separately to check rendering and input |
+| Exercise a game mechanic | [Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.md) | Follow the scenario and backend evidence for [the chosen recipe](../mechanics/index.md) |
 
-```powershell
-cd Examples\MinimalProject
-python validate.py
-```
-
-```bash
-cd Examples/MinimalProject
-python3 validate.py
-```
-
-Both routes configure and build the baker plus headless server, bake the
-minimal AngelScript project, run the server with networking disabled and an
-in-memory database, and require the lifecycle markers documented in
-[First FOnline Headless Project](../../tutorials/first-project.md). This
-validator is a local check. The required workflow does not run it.
-
-The next Engine-owned route builds the desktop client, headless client,
-headless server, and baker, then tests metadata, content, login, map loading,
-localized text, remote calls, and replicated state:
-
-```powershell
-cd Examples\MinimalMultiplayer
-python validate.py
-```
-
-```bash
-cd Examples/MinimalMultiplayer
-python3 validate.py
-```
-
-The source and manual launch path are documented in
-[Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) and
-[First Playable Client](../../tutorials/first-client.md). The required workflow
-runs this validator and the one of
-[Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.md) on Windows
-and Ubuntu.
+The required example workflow runs the Minimal Multiplayer and Mechanics
+Sandbox validators on Windows and Ubuntu. The starter is an opt-in local
+check. Package checks are separate. See [workstation setup](../project/workstation-setup.md)
+for host preparation and [generated content](generated-content.md) for
+what to rebuild after an edit.
 
 ## Prerequisites
 

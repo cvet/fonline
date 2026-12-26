@@ -8,41 +8,50 @@ permalink: /Docs/en/tutorials/getting-started.html
 
 # Getting Started with FOnline Engine
 
-This guide is the first route for a developer who opens the engine repository and wants to understand what to read, what to build, and what belongs to the engine versus the game.
+Choose a starting point by what is already on disk. A checkout of the
+Engine repository includes runnable examples. A game repository supplies
+its own presets, assets and scripts.
 
 ## Mental model
 
-FOnline is not a complete game by itself. It is a reusable engine that is normally checked out as an `Engine/` submodule inside a game repository.
+A typical game keeps FOnline in an `Engine/` submodule. The game's
+`CMakeLists.txt` selects features and application targets. Its `.fomain`
+selects settings and resource packs. FOnline generates bindings for
+that build, bakes the selected inputs and runs the result in the
+appropriate applications.
 
-The split is:
-
-- **Engine repository:** runtime, tools, build modules, resource pipeline, scripting bridge, platform packaging, third-party code, and engine documentation.
-- **Game repository:** content, scripts, project configuration, presets, branding, native game extensions, deployment choices, and game-specific documentation.
-
-If a question is about reusable runtime behavior, engine tools, platform build mechanics, or script/native contracts, document it here in `Engine/Docs/`. If a question is about a concrete game's content, balance, quests, text, maps, or release policy, document it in that game's docs.
+| You have | Start here | Check before continuing |
+|---|---|---|
+| An Engine checkout | Follow the lessons below | Each example has its own `CMakeLists.txt` and a local `Engine/` link |
+| An existing game | Use its build guide and [trace the generated files](../how-to/build/generated-content.md) | Confirm the Engine revision, preset, script backend and working directory |
+| A working build and an idea | [Choose a mechanic](../how-to/mechanics/index.md) or [change content](first-content.md) | Identify the authoritative state, who sees it and how to verify it |
+| An Engine change | [Source tree](../contributing/source-tree/) and [contract changes](../contributing/contract-change-management.md) | Find the consuming role, generated surface and focused test |
 
 ## First reading path
 
-1. Read the repository overview in [README.md](../../../README.md).
-2. Complete the tested [first headless project tutorial](first-project.md).
-3. Run [First Playable Client](first-client.md), then make the
-   [first content change](first-content.md) and add the
-   [first automated test](first-test.md).
-4. Read [Embedding FOnline](../how-to/build/embedding-project.md) to understand how a game project composes the engine.
-5. Read [Build Workflow](../how-to/build/) before running other CMake or platform package steps.
-6. Open [Source/README.md](../../../Source/README.md) when you need source-tree orientation.
-7. Open [BuildTools/README.md](../../../BuildTools/README.md) when touching generated files, CMake stages, packaging, or platform workspaces.
+1. [Run a server without a window](first-project.md). In `MinimalProject`,
+   make a script call a native extension and inspect the startup markers.
+2. [Connect a desktop client](first-client.md). Switch to `MinimalMultiplayer`
+   and trace one request across the client/server boundary.
+3. [Rename an item](first-content.md) in that same project and check the
+   English and Russian names through the client.
+4. [Add an automated check](first-test.md) and deliberately break an
+   assertion to learn how to read the failure report.
+
+Keep the examples intact as references for your own project. See the
+[repository overview](../../../README.md), [Source guide](../../../Source/README.md)
+and [BuildTools guide](../../../BuildTools/README.md) when you need the
+implementation or build stages behind a lesson.
 
 ## Common tasks
 
 ### I want to create or inspect a game project
 
-Run [First FOnline Headless Project](first-project.md), inspect the complete
-[minimal project](../../../Examples/MinimalProject/README.md), and continue through
-the playable [Minimal Multiplayer](../../../Examples/MinimalMultiplayer/README.md)
-lessons. Then read [Embedding FOnline](../how-to/build/embedding-project.md). The game
-repository should own its root CMake files, `.fomain`, content folders,
-scripts, and release-specific settings. The engine should stay reusable.
+[Create a repository](../how-to/project/create-repository.md) from a working
+example. [Embedding FOnline](../how-to/build/embedding-project.md) explains
+how to register game-owned sources and dependencies. For an existing
+repository, follow the [Engine upgrade guide](../how-to/migration/engine-upgrade.md)
+before changing the submodule revision.
 
 ### I want to build or run tests
 
@@ -50,7 +59,17 @@ Start with [Build Workflow](../how-to/build/). Prefer the embedding project's pr
 
 ### I want to work on gameplay scripts
 
-Start with [Scripting](../explanation/scripting-runtime/) for the shared lifecycle and backend matrix. Use [AngelScript Style and Refactoring](../how-to/scripting/style-and-refactoring.md) for `.fos` modules or [Managed C# Scripting](../how-to/scripting/managed-csharp.md) for `.cs` assemblies, async/cover analysis, build, bake, runtime, and packaging. Use [Native C++ Scripting](../how-to/scripting/native-cpp.md) for C++20 modules (`.cppm`, `.ixx`) that the baker compiles into role libraries. That backend is optional: `FO_NATIVE_SCRIPTING` is `OFF` by default. One build may enable any combination of the backends.
+Compare [backend requirements](../explanation/scripting-runtime/choosing-a-backend.md)
+and [script lifecycles](../explanation/scripting-runtime/). A project can
+enable several backends. Follow the guide for the files you are editing.
+
+- [AngelScript](../how-to/scripting/style-and-refactoring.md) covers `.fos` modules.
+- [Managed C#](../how-to/scripting/managed-csharp.md) covers `.cs` assemblies, async access and analyzers.
+- [Native C++ scripting](../how-to/scripting/native-cpp.md) compiles
+  `.cppm` and `.ixx` modules during baking. `FO_NATIVE_SCRIPTING` defaults to `OFF`.
+- [Native extensions](../how-to/native-extensions.md) are C++ sources
+  linked into selected Engine targets. This is how the first server exposes
+  a method to AngelScript.
 
 ### I want to debug native code
 

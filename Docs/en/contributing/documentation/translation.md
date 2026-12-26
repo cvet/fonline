@@ -24,19 +24,16 @@ explicit entrypoint mapping below. Every public human page has:
 - one derived `Docs/ru/...` mirror path, or an explicit README pair;
 - one canonical English content hash in the generated translation-status model.
 
-All 194 required Russian counterparts are present, and
-`localization.enforcement` is `complete`. Every page must remain complete,
-hash-current, code-preserving, and correctly paired. The generated report is
-the authoritative inventory; adding a new translation-required English page
-without its Russian counterpart fails validation immediately.
+With `localization.enforcement` set to `complete`, adding a translation-required
+English document without its Russian counterpart fails validation. Read the
+current counts in `translation_status.summary` in the
+[delivery manifest](https://fonline.ru/docs-manifest.json). For a local change
+use `Workspace/Documentation/docs-manifest.json` after preparation.
 
-The current machine report is [docs-manifest.json#/translation_status](https://fonline.ru/docs-manifest.json#/translation_status).
-
-This 194/194 result proves physical page parity. Generated Russian pages can
-also contain reader-facing prose supplied by machine models rather than by the
-Markdown template. That semantic layer has a separate catalog and gate,
-described below; physical parity must not be reported as complete semantic
-translation of generated content.
+The physical page parity check covers document pairs, source hashes, code fences and links.
+Generated descriptions have a separate translation catalog. Read both pages
+in context before attesting the English hash, including examples, negative
+conditions, units and role names.
 
 ## Directory convention
 
@@ -124,20 +121,13 @@ positions are forbidden identities. Reordering source records therefore keeps
 translations attached, while changing English text makes the owning entry
 stale immediately.
 
-`BuildTools/docs_description_translations.py` inventories 19 generated models,
-rejects duplicate, unknown, stale, type-changing, and inline-code-changing
-records, and writes
-[description-translation-status.json](https://fonline.ru/Docs/generated/description-translation-status.json).
-Generators apply the overlay to a deep copy of the model: canonical JSON and
-English Markdown remain unchanged, while Russian Markdown receives translated
-descriptions before its fixed labels and headings are localized.
-
-The catalog uses `complete`: all 4,811 reader-facing values in all 19 generated
-domains, including the native API, have current reviewed records. CI and local
-validation reject any missing, unknown, stale, type-changing, list-shape-changing,
-or inline-code-changing entry. When a generator exposes another reader-facing
-value, add its reviewed translation in the same change; an incomplete catalog
-is not an accepted intermediate state.
+`BuildTools/docs_description_translations.py` inventories the models in
+`MODEL_PATHS`. The [description report](https://fonline.ru/Docs/generated/description-translation-status.json)
+gives the current coverage by domain. In `complete` mode missing, duplicate,
+unknown or stale entries and changes to type, list shape or inline code fail
+validation. Update descriptions with their source. Generators apply the
+overlay to a deep copy before translating fixed headings and labels, leaving
+the canonical JSON and English Markdown unchanged.
 
 Exact-source translation memory avoids duplicating reviewed prose when one
 generated contract projects another. A missing locator may reuse a catalog
@@ -187,11 +177,10 @@ Within a Russian page:
 
 The site language switcher must resolve by stable document ID and fall back visibly when a counterpart is still missing. It must not silently send a Russian reader to an unrelated index.
 
-Search is locale-scoped. English pages load `Docs/Site/Assets/docs-search.json`; Russian
-pages load `Docs/Site/Assets/docs-search.ru.json`. Each index has the same fail-closed
-byte limit, contains only documents available in that locale, and must return
-locale-preserving result URLs. This keeps the complete future Russian mirror
-bounded independently from the English corpus.
+Search is locale-scoped. English pages use `Docs/Site/Assets/docs-search.json`
+and Russian pages use `Docs/Site/Assets/docs-search.ru.json`. Both indexes
+include all eligible documents in their own language and have no byte limit.
+Check the result URL and the language of the destination page.
 
 ## Review checklist
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/native-extensions.html
 ---
 
 # Нативные расширения
-<!-- docs-translation: {"document_id":"native-extensions-guide","locale":"ru","source_path":"Docs/en/how-to/native-extensions.md","source_sha256":"3d51be9ad8e77238f538fa1a03c159b7e8104eeb7d5d0db996d14bb2ab9e4338"} -->
+<!-- docs-translation: {"document_id":"native-extensions-guide","locale":"ru","source_path":"Docs/en/how-to/native-extensions.md","source_sha256":"601cb938d02951aeb8ff28a617d6f59b232a873060822f90bd4829b730204734"} -->
 Нативные расширения позволяют подключающему проекту добавлять код на C++ в FOnline, не перенося игровую логику в репозиторий переиспользуемого движка. Они компилируются из исходного кода в составе общей сборки, проходят через тот же конвейер метаданных и кодогенерации и линкуются с библиотеками выбранных ролей движка.
 
 Это руководство описывает архитектуру, разработку и проверку. Точные актуальные объявления приведены в сгенерированных справочниках [ролей](../reference/native-extension/roles.md), [хуков](../reference/native-extension/hooks.md), [правил биндинга](../reference/native-extension/bindings.md) и в [канонической JSON-модели](../../generated/native-extension.json).
@@ -33,6 +33,35 @@ permalink: /Docs/ru/how-to/native-extensions.html
 - проектные тесты и документацию видимого игроку поведения.
 
 `FO_NATIVE_SCRIPTING` включает бэкенд нативных скриптов C++. Это не переключатель проектных нативных расширений, и проверять по нему доступность расширения нельзя. Руководство [Нативные скрипты C++](scripting/native-cpp.md) сравнивает скриптовые модули с расширениями и показывает, что подходит для конкретной задачи.
+
+## От CMake до вызова из скрипта
+
+Начните с [сервера без графики](../tutorials/first-project.md). Все пути в этом
+упражнении отсчитываются от [MinimalProject](../../../Examples/MinimalProject/README.ru.md).
+
+1. В `CMakeLists.txt` найдите `AddEngineSources(SERVER ...)` перед `RegisterEngineSources()`.
+   Файл участвует в сборе метаданных и в сборке серверной библиотеки. Отдельная
+   зависимость `StarterProjectDependency` задаёт макрос, который проверяет этот файл.
+2. Откройте `StarterServerExtension.cpp`. У объявления `Server_Game_NativeStarterValue`
+   стоит метка `///@ ExportMethod`. Первый аргумент передаёт экземпляр движка.
+   В `Scripts/Starter.fos` на AngelScript достаточно вызвать `Game.NativeStarterValue()`
+   без явной передачи этого аргумента.
+3. Соберите `RunStarterSmoke`. Найдите `starter_native_extension_value=42` в выводе
+   сервера. В отдельной копии замените только возвращаемое значение `42` на `43` и повторите сборку.
+   Привязка метода сохранится, но `run_starter_smoke.py` сообщит об отсутствии
+   ожидаемой строки. Верните константу и повторите проверку перед добавлением метода.
+4. Если методу нужно состояние, изучите [NativeExtensionSample](../../../Examples/NativeExtensionSample/README.ru.md).
+   В `ServerInitHook` пример занимает `ServerEngine::UserData` и задаёт функцию удаления.
+   Если это поле уже занято, объедините службы в объекте, который им владеет.
+
+Если после генерации метод не найден, поищите `NativeStarterValue` в
+`Build/<host>/GeneratedSource/MetadataRegistration-Server.gen.cpp`
+(вместо `<host>` подставьте `windows` или `linux`). Запись сервера ссылается на
+`Server_Game_NativeStarterValue`. Одного совпадения в `MetadataRegistration-ServerStub.gen.cpp`
+недостаточно для проверки реализации. Проверьте регистрацию файла и написание имени.
+Ошибка компоновки после генерации может означать, что генератор увидел объявление,
+но реализация не вошла в выбранную библиотеку. Экспорт проекта не появится в
+[справочнике API самого движка](../reference/script-api/index.md).
 
 ## Проверенные исходные пути
 

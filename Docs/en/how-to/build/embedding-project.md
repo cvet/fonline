@@ -69,14 +69,23 @@ Keep these in the engine repository:
 
 ## What belongs in the game project
 
-Keep these in the embedding project:
+Keep game-specific rules, maps, prototypes, dialogues, translations, GUI
+definitions, presets, signing and deployment choices in the game repository.
+An extension also needs an owner for building and shipping it.
 
-- Game rules, content, maps, prototypes, dialogs, localization, and GUI definitions.
-- Game-specific AngelScript, Managed C#, or [Native C++](../scripting/native-cpp.md) modules, with exactly the baker/runtime backend(s) enabled and packaged by the project.
-- Project-level native extension implementations and dependencies; [Native Extensions](../../../NativeExtensions.md) owns composition, hooks, and bindings, while [Project Dependencies](../../../ProjectDependencies.md) owns library/SDK selection, role-scoped linking, package delivery, and updates.
-- Project agent tools, resource documents, readiness conditions, gateway modules, and which roles compile the agent host; [Agent Protocol](../agent-protocol.md) owns only the reusable host, wire protocol, operation lifecycle, security boundary, reference client, gateway, and protocol evidence.
-- Project presets, product identifiers, package names, signing/deployment choices, and CI policy.
-- Game design and content workflow documentation.
+| Goal | Integration point | Check |
+|---|---|---|
+| Implement a game rule | A script module using one of the [enabled backends](../../explanation/scripting-runtime/choosing-a-backend.md) | Compile the affected roles and run a gameplay scenario |
+| Expose C++ to a script or supply an Engine hook | Register the source with `AddEngineSources` before `RegisterEngineSources()`. Choose the [native extension role](../native-extensions.md) that needs it | Reconfigure, build the consuming target and call the method or exercise the hook |
+| Add a library or SDK | Select and link [project dependencies](../native-extensions/project-dependencies.md) for the consuming role | Check both linking and runtime files in the package |
+| Add an automation tool | Define project tools, resource documents, gateway modules and readiness rules against the [Agent Protocol](../agent-protocol.md) | Verify the intended host roles, operations and failure behavior |
+
+For a small working example, compare [the server source](../../../../Examples/MinimalProject/StarterServerExtension.cpp)
+and [its registration](../../../../Examples/MinimalProject/CMakeLists.txt).
+The server extension participates in the native build and AngelScript
+calls its exported method. [Native C++ script modules](../scripting/native-cpp.md)
+go through the `NativeScript` baker. Choose the build path before selecting
+the file extension and dependencies.
 
 ## Project-Owned Game-System Formats
 
