@@ -571,12 +571,14 @@ First check the [property declaration](../entity-and-property-model/index.md#pro
 | --- | --- | --- |
 | `Player` | That player's client | Same client |
 | `Critter` | Its controlling player, if any | Controller and current observers |
-| Direct inventory item | Controller if the item can be sent | Controller and eligible observers, subject to slot rules |
+| Direct inventory item | Controller if the item can be sent | Controller and observers allowed by the inventory visibility rule |
 | Dynamic item on a map hex | None | Players who see the item and eligible map spectators |
 | `Map` or `Location` | None | Players and spectators on the corresponding map or maps |
 | `Game` | None | Connected players receiving global state |
 
-`Item::CanSendItem` excludes hidden items. Inventory delivery also requires an enabled slot (`Critter.CritterSlotEnabled`). Sending to observers additionally requires `Critter.CritterSlotSendData` for that slot. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
+`Item::CanSendItem` excludes hidden items. Observers receive an inventory item only if the optional `CheckInventoryItemVisibility(item)` rule permits it. The default is private. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
+
+The property payload of an initial item snapshot contains only synchronized properties. Sharing a Common declaration alone never enables network transfer. An inventory entry carries `InventoryData` in a separate payload, including in the initial snapshot. Other unsynchronized values stay local or come from the shared prototype. The [Entity Model](../entity-and-property-model/) owns the synchronization and owner/private filtering rules.
 
 **Writes from clients** have a separate permission check. `Player`, `Chosen` and `ChosenItem` accept a synchronized property with `ModifiableByClient` or `ModifiableByAnyClient`. Public targets require both `PublicSync` and `ModifiableByAnyClient`. The usual client property path has no custom-entity write route. During a client write, the server suppresses an immediate echo of that entity and property to the sender. If the game needs an explicit acceptance or refusal, send a request and a separate reply.
 
@@ -634,18 +636,11 @@ Relevant tests include:
 
 ## Change routing
 
-`CritterMoveItem` carries the previous and current slots and the moved item's id, which is zero
-when the receiver is not the owner and the item is not public; an observer also
-receives the critter's public inventory snapshot. Equal slots mark a refresh.
-For the chosen inventory, the client also moves the occupant of an exclusive
-destination slot into the previous slot. Inventory and other multi-item slots
-keep their other occupants. Applying the message after a predicted local swap
-is idempotent: a peer already in the previous slot stays there.
-`ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers` covers both
-directions, predicted echoes, missing item IDs and multi-item destinations
-through the production `CritterView` helper with either scripting backend.
-The AngelScript integration case `AngelScriptClientLogsInThroughARemoteCall` additionally
-exercises server-initiated swaps and predicted echoes over the real connection.
+`NetMessage::CritterInventory` (93) starts with the critter id, an ownership flag and a `uint32` count. `Critter.RefreshInventory(changedItems)` validates every item before sending. List each affected inventory item exactly once. An empty list still refreshes observers.
+
+- The owner receives an id and the fixed-width `InventoryData` fields in registration order for each listed non-hidden item. A regular property write alone sends no such message.
+- Observers receive a complete replacement snapshot of the public inventory. Each entry supplies its id, prototype, the same inventory fields, public properties and visible inner entities. An empty replacement clears the last visible item. A server extension must opt items in via `ServerEngine::Hooks.SetInventoryItemVisibility`. The default admits none. Hidden items stay private.
+- Inventory additions also carry the inventory fields. Changing the marked fields changes the wire layout. Build both ends from one metadata bake. Keep sensitive data out of these fields because every recipient of the item sees them.
 
 - Binary framing and hash serialization: `Source/Common/NetBuffer.*`.
 - Encryption and peer authentication: `Source/Common/SecureChannel.*` and `Source/Common/NoiseProtocol.*`.

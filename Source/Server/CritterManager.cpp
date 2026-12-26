@@ -30,10 +30,6 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
     ValidateEntityAccess(cr);
     EnsureEntitySynced(item);
 
-    if (item->GetOwnership() != ItemOwnership::CritterInventory) {
-        item->SetCritterSlot(CritterItemSlot::Inventory);
-    }
-
     item->SetOwnership(ItemOwnership::CritterInventory);
     item->SetCritterId(cr->GetId());
 
@@ -53,12 +49,12 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
     if (send && !item->GetHidden()) {
         cr->Send_ChosenAddItem(item);
 
-        if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-            cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
+        if (item->CanSendItem(true)) {
+            cr->SendAndBroadcast_Inventory({});
         }
     }
 
-    _engine->OnCritterItemMoved.Fire(cr, item, CritterItemSlot::Outside);
+    _engine->OnItemInvIn.Fire(cr, item);
 
     if (cr->IsDestroyed() || item->IsDestroyed()) {
         throw CritterManagerException("Critter item add event destroyed the committed entity", cr->GetId(), item->GetId());
@@ -77,6 +73,8 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     ValidateEntityAccess(cr);
     EnsureEntitySynced(item);
 
+    bool was_public {item->CanSendItem(true)};
+
     cr->RemoveItem(item);
 
     if (item->IsPersistent()) {
@@ -86,25 +84,25 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     }
 
     item->SetOwnership(ItemOwnership::Nowhere);
-
-    if (send) {
-        cr->Send_ChosenRemoveItem(item);
-    }
-    if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
-    }
-
-    auto prev_slot {item->GetCritterSlot()};
-
     item->SetCritterId(ident_t {});
-    item->SetCritterSlot(CritterItemSlot::Inventory);
 
     if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(item, false);
     }
 
+    if (send) {
+        cr->Send_ChosenRemoveItem(item);
+    }
+    if (was_public) {
+        cr->SendAndBroadcast_Inventory({});
+    }
+
     if (!cr->IsDestroying()) {
-        _engine->OnCritterItemMoved.Fire(cr, item, prev_slot);
+        _engine->OnItemInvOut.Fire(cr, item);
+    }
+    else {
+        // Finish handlers can transfer an item to another owner while the exit event is suppressed
+        item->GetPropertiesForEdit()->ResetInventoryData();
     }
 }
 

@@ -39,7 +39,7 @@ Choose a [recipe](#recipes), read its [backend status](#status-badges) and [run 
 | [Validated action request](validated-action.md) | `primitive` | `runtime-verified` | `shape` | A client intent that the server re-derives and validates before acting |
 | [Timed effect that survives a restart](timed-effect.md) | `primitive` | `runtime-verified` | `shape` | A persisted deadline, a re-arm on load and a `CountTimeEvent` guard |
 | [Item behavior selected by data](data-driven-item.md) | `primitive` | `runtime-verified` | `shape` | A property component as the item kind, an `InitScript` and a proto-level setting |
-| [Equip into a slot with one shared rule](equip-slot.md) | `primitive` | `runtime-verified` | `shape` | A rule compiled for both sides and enforced on the server, because the Engine has no pre-move veto |
+| [Equip into a slot with one shared rule](equip-slot.md) | `primitive` | `runtime-verified` | `shape` | The server validates a change, sends both affected items and fires one project event |
 | [Derived stats with getters and setters](derived-stats.md) | `primitive` | `runtime-verified` | `shape` | Virtual getters, transforming and post setters, and what a client sees |
 | [Put and take between a critter and a container](container-transfer.md) | `primitive` | `runtime-verified` | `shape` | Cover over both holders, reach checks and a restart proof of both holders |
 | [A trigger that sends a critter to another map](map-transition.md) | `primitive` | `runtime-verified` | `shape` | A trigger item, a deferred `TransferToMap`, locks and persistence across maps |
@@ -118,7 +118,7 @@ The front matter field `recipe_kind` has one of two values:
 | `primitive` | The Engine provides the core primitive, for example persistent properties, time events or validated remote calls. The recipe shows its correct use and its traps. |
 | `pattern` | The Engine has no primitive for the mechanic. The recipe teaches a project-side structure built from Engine primitives and says that the policy belongs to the project. |
 
-Mechanics without an Engine primitive include dialog runtimes, quests and journals, trade flows, stats and skills, combat resolution, factions, AI decisions, crafting, and equipment slots beyond the three `CritterItemSlot` values `Inventory`, `Main` and `Outside`. A hook for such a mechanic is a project event that the project declares and fires; see [Events and callback ownership](../scripting/lifecycle-and-concurrency.md#events-and-callback-ownership).
+Mechanics without an Engine primitive include dialog runtimes, quests and journals, trade flows, stats and skills, combat resolution, factions, AI decisions, crafting, and equipment slots. A hook for such a mechanic is a project event that the project declares and fires; see [Events and callback ownership](../scripting/lifecycle-and-concurrency.md#events-and-callback-ownership).
 
 ## Page template
 

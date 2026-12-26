@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"36fa1c16bfd9b016affa7adddbb6334ce6b1dec9789216ccbe4019db3ab2264a"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"a7caf886cbb5c79a98032f28a2109c06baaca8677b843888c41bc1b17214975f"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -290,7 +290,9 @@ Managed-обёртки native ref-type с `HasFactory` имеют открыты
 
 `Game.CreateItem(protoId, properties)` принимает `Dictionary<ItemProperty, any>` и применяет переопределения к копии прототипа через `Properties::SetValueAsAnyProps` до `OnItemInit` и `InitScript`. Каждый ключ должен обозначать включённое хранимое свойство с Mutable; неизменяемые, отключённые и виртуальные свойства отклоняются до регистрации предмета. Значения разбираются существующим текстовым парсером свойств, включая составные значения вроде `Offset`. Создание сбрасывает native-поля размещения и владения; разместите предмет через `MoveItem`. Прежние целочисленные перегрузки сохраняют семантику. Для выбора перегрузки указывайте тип значения словаря явно.
 
-Начальный снимок предмета соблюдает обычный объявленный фильтр синхронизации. `PicMap` и `Offset` имеют Mutable PublicSync и приходят до создания спрайта. Неизменяемые Common, Common NoSync и серверные значения не передаются; OwnerSync остаётся только владельцу. `CreateItem` не меняет эти правила: синхронизируемые значения экземпляра задаются при создании, а общая несинхронизируемая структура — в прототипе предмета.
+Начальный снимок предмета соблюдает обычный объявленный фильтр синхронизации. `PicMap` и `Offset` имеют Mutable PublicSync и приходят до создания спрайта. В снимок свойств не входят неизменяемые Common, Common NoSync и серверные значения. OwnerSync получает только владелец. Синхронизируемые значения экземпляра задавайте в `CreateItem`, а общую несинхронизируемую структуру в прототипе предмета.
+
+Запись инвентаря отдельно передаёт поля [`InventoryData`](../../explanation/entity-and-property-model/index.md), хотя им требуется `NoSync`. После изменения этих полей на сервере один раз вызовите `cr.RefreshInventory(changedItems)` со всеми затронутыми предметами. Каждый клиент, получивший запись инвентаря, может прочесть отмеченные поля.
 
 ### Изменяемые коллекции событий
 

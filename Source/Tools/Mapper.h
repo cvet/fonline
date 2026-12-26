@@ -60,7 +60,6 @@ public:
         mdir Dir {};
         bool IsCritter {};
         bool IsItem {};
-        CritterItemSlot Slot {CritterItemSlot::Inventory};
         any_t StackId {};
         nptr<const ProtoEntity> Proto {};
         optional<Properties> Props {};

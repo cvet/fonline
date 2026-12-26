@@ -537,7 +537,7 @@ namespace MapperMergeTest
 
         // The critter carries nothing, so every inventory query must answer empty rather than fail
         if (!cr.GetItems().isEmpty()) return -2;
-        if (cr.GetItem("MapperMergeTileA".hstr()) !is null) return -3;
+        if (!cr.GetItems("MapperMergeTileA".hstr()).isEmpty()) return -3;
 
         ipos textPos;
         cr.GetTextPos(textPos);
@@ -552,8 +552,7 @@ namespace MapperMergeTest
         ipos boneOffset;
         if (cr.GetBonePos("Head".hstr(), boneOffset)) return -21;
 
-        ProtoItem tileProto = Game.GetProtoItem("MapperMergeTileA".hstr());
-        if (cr.GetItem(tileProto) !is null) return -12;
+        if (cr.GetItem(cr.Id) !is null) return -12;
         if (cr.GetItem(ItemProperty::LightDistance, 1) !is null) return -13;
         if (!cr.GetItems(ItemProperty::LightDistance, 1).isEmpty()) return -14;
 
@@ -958,6 +957,7 @@ namespace MapperMergeTest
                 {"Item", "Common", "int32", "AuthoringOwner", "Mutable", "OwnerSync", "Persistent"},
                 {"Item", "Server", "int32", "AuthoringServer", "Mutable", "Persistent"},
                 {"Item", "Common", "int32", "AuthoringPrivate", "Mutable", "NoSync", "Persistent"},
+                {"Item", "Common", "int32", "AuthoringInventory", "Mutable", "NoSync", "Persistent", "InventoryData"},
             }}})};
 
         auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("MapperMergeCompilerResources")};

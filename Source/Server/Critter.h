@@ -45,8 +45,6 @@ public:
     [[nodiscard]] auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
     [[nodiscard]] auto GetInvItems() noexcept -> vector<ptr<Item>>;
     [[nodiscard]] auto GetInvItems() const noexcept -> vector<ptr<const Item>>;
-    [[nodiscard]] auto GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>;
-    [[nodiscard]] auto GetInvItemBySlot(CritterItemSlot slot) noexcept -> nptr<Item>;
     [[nodiscard]] auto GetVisibleItems() const noexcept -> const unordered_set<ident_t>&;
     [[nodiscard]] auto IsSeeItem(ident_t item_id) const noexcept -> bool;
     [[nodiscard]] auto IsSeeCritter(ident_t cr_id) const -> bool;
@@ -113,8 +111,7 @@ public:
 
     void SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
-    // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
-    void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);
+    void SendAndBroadcast_Inventory(const_span<ptr<const Item>> changed_items);
     void SendAndBroadcast_Attachments();
 
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
@@ -132,7 +129,6 @@ public:
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
     void Send_TimeSync();
     void Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text = "");
-    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot);
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
     void Send_Attachments(ptr<const Critter> from_cr);

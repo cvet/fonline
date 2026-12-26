@@ -434,7 +434,20 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 21)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2670)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2656)
+        signatures = {symbol["id"]: symbol["signature"] for symbol in model["symbols"]}
+        for side in ("client", "server"):
+            self.assertIn(
+                "Item[] Critter.GetItems(hstring protoId)",
+                {value for key, value in signatures.items() if key.startswith(f"script.method.{side}.Critter.GetItems#")},
+            )
+            for event in ("OnItemInvIn", "OnItemInvOut"):
+                arguments = "Critter cr, Item item" if side == "server" else "Item item"
+                self.assertEqual(signatures[f"script.event.{side}.Game.{event}"], f"event Game.{event}({arguments})")
+        self.assertEqual(
+            signatures["script.method.server.Critter.RefreshInventory"],
+            "void Critter.RefreshInventory(Item[] changedItems)",
+        )
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
@@ -452,7 +465,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2669, "internal": 1},
+            {"experimental": 2655, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

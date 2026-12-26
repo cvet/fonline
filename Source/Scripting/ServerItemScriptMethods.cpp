@@ -113,7 +113,7 @@ FO_SCRIPT_API vector<mpos> Server_Item_GetFootprintHexes(ptr<Item> self)
     return self->GetFootprintHexes();
 }
 
-// Reports whether players who see the holder or the hex receive this item: not hidden, and on a map hex or in a critter slot that sends public data
+// Reports whether players who see the holder or the hex receive this item: not hidden, and on a map hex or in an inventory that admits the item to observers
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Item_IsPublic(ptr<Item> self)
 {

@@ -187,9 +187,6 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-critterid-15f2518642"></a>
 - [`symbol-script-property-item-critterid-15f2518642`](../../en/reference/script-api/properties.md#symbol-script-property-item-critterid-15f2518642)
 
-<a id="symbol-script-property-item-critterslot-b202f24690"></a>
-- [`symbol-script-property-item-critterslot-b202f24690`](../../en/reference/script-api/properties.md#symbol-script-property-item-critterslot-b202f24690)
-
 <a id="symbol-script-property-item-customholderentry-3f78b912f4"></a>
 - [`symbol-script-property-item-customholderentry-3f78b912f4`](../../en/reference/script-api/properties.md#symbol-script-property-item-customholderentry-3f78b912f4)
 

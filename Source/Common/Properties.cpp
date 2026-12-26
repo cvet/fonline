@@ -1077,6 +1077,45 @@ void Properties::RestoreAllData(const vector<uint8_t>& all_data)
     _storeDataRevision++;
 }
 
+auto Properties::StoreInventoryData() const -> vector<uint8_t>
+{
+    vector<uint8_t> data {};
+    data.reserve(_registrar->GetInventoryDataSize());
+
+    for (auto prop : _registrar->GetInventoryProperties()) {
+        auto bytes {GetRawData(prop)};
+        data.insert(data.end(), bytes.begin(), bytes.end());
+    }
+
+    return data;
+}
+
+void Properties::RestoreInventoryData(const vector<uint8_t>& data)
+{
+    FO_VERIFY_AND_THROW(data.size() == _registrar->GetInventoryDataSize(), "Inventory data size mismatch", data.size(), _registrar->GetInventoryDataSize());
+
+    size_t offset {};
+
+    for (auto prop : _registrar->GetInventoryProperties()) {
+        PropertyRawData value {};
+        auto bytes {const_span<uint8_t> {data}.subspan(offset, prop->GetBaseSize())};
+        if (prop->IsBaseTypeBool()) {
+            FO_VERIFY_AND_THROW(bytes.front() <= 1, "Invalid boolean inventory value", prop->GetName());
+        }
+
+        value.Set(bytes.data(), bytes.size());
+        SetValue(prop, value);
+        offset += bytes.size();
+    }
+}
+
+void Properties::ResetInventoryData()
+{
+    for (auto prop : _registrar->GetInventoryProperties()) {
+        SetPlainDataValueAsInt(prop, 0);
+    }
+}
+
 auto Properties::StoreData(bool with_protected) const -> StoredData
 {
     FO_TRACE_ZONE(Entity);
@@ -2705,6 +2744,10 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             FO_VERIFY_AND_THROW(!prop->_isPublicSync, "Property declaration contains duplicate PublicSync tag", _typeName, prop->GetName(), i);
             prop->_isPublicSync = true;
         }
+        else if (tokens[i] == "InventoryData") {
+            FO_VERIFY_AND_THROW(!prop->_isInventoryData, "Property declaration contains duplicate InventoryData tag", _typeName, prop->GetName(), i);
+            prop->_isInventoryData = true;
+        }
         else if (tokens[i] == "NoSync") {
             FO_VERIFY_AND_THROW(!prop->_isNoSync, "Property declaration contains duplicate NoSync tag", _typeName, prop->GetName(), i);
             prop->_isNoSync = true;
@@ -2793,6 +2836,15 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isNullable || prop->IsBaseTypeProtoReference(), "Nullable property must reference a proto type");
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeInt() || prop->_minValueInt <= prop->_maxValueInt, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueInt, prop->_maxValueInt);
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeFloat() || prop->_minValueFloat <= prop->_maxValueFloat, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueFloat, prop->_maxValueFloat);
+
+    if (prop->_isInventoryData) {
+        FO_VERIFY_AND_THROW(_typeName.as_str() == "Item" && prop->_isCommon && prop->_isMutable && prop->_isNoSync && !prop->_isVirtual, "InventoryData requires a Common Mutable NoSync stored Item property", _typeName, prop->GetName());
+        FO_VERIFY_AND_THROW(prop->IsPlainData() && (prop->IsBaseTypeInt() || prop->IsBaseTypeEnum() || prop->IsBaseTypeBool()), "InventoryData requires a scalar integer, boolean or enum", prop->GetName());
+
+        if (prop->IsBaseTypeEnum()) {
+            (void)_nameResolver->ResolveEnumValueName(prop->GetBaseType().Name, 0);
+        }
+    }
 
     auto reg_index {numeric_cast<uint16_t>(_registeredProperties.size())};
 
@@ -2976,6 +3028,11 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         else {
             _propertyGroups.emplace(group, vector<pair<ptr<const Property>, int32_t>> {pair {ptr<const Property> {prop}, priority}});
         }
+    }
+
+    if (prop->_isInventoryData) {
+        _inventoryDataSize += prop->GetBaseSize();
+        _inventoryProperties.emplace_back(ptr<const Property> {prop});
     }
 
     _registeredProperties.emplace_back(std::move(prop));

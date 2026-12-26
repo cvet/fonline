@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-native-extension-index","locale":"ru","source_path":"Docs/en/reference/native-extension/index.md","source_sha256":"373b0bfe3b6f2ed25ea0cdc155cbd2b0e612ff3fe4ddc2ec158babff3d03a714"} -->
+<!-- docs-translation: {"document_id":"generated-native-extension-index","locale":"ru","source_path":"Docs/en/reference/native-extension/index.md","source_sha256":"a4d370bb6fc29d2bfdddfe44736fc3e6e577263f2ca6b50e5b9d64a4351b4c53"} -->
 
 # Сгенерированный интерфейс нативных расширений
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Использование с совместимостью исходного кода документировано для закреплённой ревизии движка; бинарная совместимость независимо собранных компонентов не обещается. |
 | Исходный манифест | [BuildTools/NativeExtensionInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/NativeExtensionInterface.json) |
-| Дайджест контракта | <code>5ef2e329ca8997a895c433b1e35c0650d4da21dc6d909c8c7e7c09eb47d6aaaa</code> |
+| Дайджест контракта | <code>35d4143995eb74bde9dbe97814bb693d420835cf587acb1b444d742ce850e89d</code> |
 
 | Справочник | Записей | Назначение |
 | --- | --- | --- |

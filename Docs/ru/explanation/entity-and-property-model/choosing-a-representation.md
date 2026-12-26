@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/entity-and-property-model/choosing-a-representat
 ---
 
 # Выбор представления игровых данных
-<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"7fbe83584bcdd294de40b8f84b34f30b95951f2ac91af64dba95ee7e6cec14dc"} -->
+<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"836e2658f7cb3146fb26a432f8e422b6fa5932cb80deac7efdb6d6b1ae4ce79a"} -->
 Engine предлагает несколько способов придать игровому понятию форму: стартовая
 настройка (setting), строка каталога FixedType, свойство или компонент
 прототипа, запись RefType, раскладка ValueType или полноценная сущность. Они
@@ -114,7 +114,7 @@ baker, прежде чем полагаться на сочетание флаг
   каждой сущности. Свойство, сохраняемое вместе с сущностью, должно быть
   `Mutable` и `Persistent`; baker отклоняет `Persistent` без `Mutable`, у
   свойства только для клиента или у виртуального свойства.
-- **Репликация.** Для хранимого свойства `Common` с флагом `Mutable` нужен ровно один режим из `PublicSync`, `OwnerSync` и `NoSync`. У `Virtual` эти режимы запрещены. Если клиенту разрешена запись, нужна синхронизация. Если при запуске обеим сторонам нужны общие константы и начальные значения `NoSync`, они должны поступать из согласованных прототипов. См. [сочетания флагов](index.md#runtime-свойств) и [фактических получателей](../authority-and-networking/index.md#связь-с-состоянием-сущностей-и-свойств).
+- **Репликация.** Для хранимого свойства `Common` с флагом `Mutable` нужен ровно один режим из `PublicSync`, `OwnerSync` и `NoSync`. У `Virtual` эти режимы запрещены. Если клиенту разрешена запись, нужна синхронизация. Если при запуске обеим сторонам нужны общие константы и начальные значения `NoSync`, они должны поступать из согласованных прототипов. Запись инвентаря отдельно передаёт поля `InventoryData` предмета. Их видят все получатели предмета. См. [сочетания флагов](index.md#runtime-свойств) и [фактических получателей](../authority-and-networking/index.md#связь-с-состоянием-сущностей-и-свойств).
 - **Изменяемость:** неизменяемое (авторское), изменяемое и сохраняемое либо
   изменяемое и временное (только во время выполнения).
 - **Идентичность:** принадлежит владеющей сущности. Компонент её не добавляет: он

@@ -448,20 +448,6 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> s
     return item;
 }
 
-// Return the highest-priority inventory item with the given prototype id
-///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, hstring protoId)
-{
-    return self->GetItemByPidInvPriority(protoId);
-}
-
-// Return the highest-priority inventory item with the given prototype descriptor
-///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ptr<ProtoItem> proto)
-{
-    return self->GetItemByPidInvPriority(proto->GetProtoId());
-}
-
 // Return the first inventory item whose integer property equals the value
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ItemProperty property, int32_t propertyValue)
@@ -540,74 +526,29 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
     return result;
 }
 
-// Move an inventory item to an enabled critter slot, swapping the occupant and firing item-moved events
+// Publish inventory data for distinct owned items and replace the inventory visible to observers
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t itemId, CritterItemSlot slot)
+FO_SCRIPT_API void Server_Critter_RefreshInventory(ptr<Critter> self, readonly_vector<ptr<Item>> changedItems)
 {
-    if (!itemId) {
-        throw ScriptException("Item id arg is zero");
-    }
+    vector<ptr<const Item>> items {};
+    items.reserve(changedItems.size());
+    unordered_set<ident_t> seen {};
 
-    auto self_holder {self.hold_ref()};
-    ignore_unused(self_holder);
-
-    auto item {self->GetInvItem(itemId)};
-
-    if (!item) {
-        throw ScriptException("Item not found");
-    }
-
-    refcount_ptr item_holder {item.hold_ref()};
-    ignore_unused(item_holder);
-
-    // To slot arg is equal of current item slot
-    if (item->GetCritterSlot() == slot) {
-        return;
-    }
-
-    if (static_cast<size_t>(slot) >= self->GetEngine()->Settings->Critter.CritterSlotEnabled.size() || !self->GetEngine()->Settings->Critter.CritterSlotEnabled[static_cast<size_t>(slot)]) {
-        throw ScriptException("Slot is not allowed");
-    }
-
-    bool is_multi_item_allowed {static_cast<size_t>(slot) < self->GetEngine()->Settings->Critter.CritterSlotMultiItem.size() && self->GetEngine()->Settings->Critter.CritterSlotMultiItem[static_cast<size_t>(slot)]};
-
-    if (is_multi_item_allowed) {
-        auto from_slot {item->GetCritterSlot()};
-
-        item->SetCritterSlot(slot);
-
-        self->SendAndBroadcast_MoveItem(item, from_slot);
-
-        ValidateEntityAccess(self);
+    for (auto item : changedItems) {
         ValidateEntityAccess(item);
-        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);
-    }
-    else {
-        auto item_swap {self->GetInvItemBySlot(slot)};
-        auto from_slot {item->GetCritterSlot()};
 
-        item->SetCritterSlot(slot);
-
-        if (item_swap) {
-            item_swap->SetCritterSlot(from_slot);
+        if (self->GetInvItem(item->GetId()) != item) {
+            throw ScriptException("Inventory item does not belong to this critter", self->GetId(), item->GetId());
         }
-
-        self->SendAndBroadcast_MoveItem(item, from_slot);
-
-        if (item_swap) {
-            refcount_ptr item_swap_holder {item_swap.hold_ref()};
-            ignore_unused(item_swap_holder);
-
-            ValidateEntityAccess(self);
-            ValidateEntityAccess(item_swap);
-            self->GetEngine()->OnCritterItemMoved.Fire(self, item_swap, slot);
+        if (!seen.emplace(item->GetId()).second) {
+            throw ScriptException("Inventory item is listed more than once", item->GetId());
         }
-
-        // ValidateEntityAccess and event dispatch tolerate destroyed entity arguments
-        ValidateEntityAccess(self);
-        ValidateEntityAccess(item);
-        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);
+        if (item->CanSendItem(false)) {
+            items.emplace_back(item);
+        }
     }
+
+    self->SendAndBroadcast_Inventory(items);
 }
 
 // Send the listed non-null items to this critter's player with ownership and inner-entity flags

@@ -147,9 +147,6 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-critterid-d326a60244"></a>
 - [`entry-prototype-format-property-item-critterid-d326a60244`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-critterid-d326a60244)
 
-<a id="entry-prototype-format-property-item-critterslot-9fcb03a6ce"></a>
-- [`entry-prototype-format-property-item-critterslot-9fcb03a6ce`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-critterslot-9fcb03a6ce)
-
 <a id="entry-prototype-format-property-item-customholderentry-4a632f9347"></a>
 - [`entry-prototype-format-property-item-customholderentry-4a632f9347`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-customholderentry-4a632f9347)
 

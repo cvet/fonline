@@ -298,10 +298,9 @@
           "required_markers": [
             "[Testing] START",
             "[Testing] PASS equip_slot.shared_rule_decides_each_slot",
-            "[Testing] PASS equip_slot.finer_slot_is_enabled_by_settings_and_swaps_its_occupant",
-            "[Testing] PASS equip_slot.engine_accepts_a_script_move_and_the_audit_repairs_it",
-            "[Testing] COMPLETE status=passed",
-            "equip_slot_repaired item="
+            "[Testing] PASS equip_slot.exchange_publishes_the_complete_result",
+            "[Testing] PASS equip_slot.refusal_and_transfer_preserve_ownership_rules",
+            "[Testing] COMPLETE status=passed"
           ]
         }
       ]

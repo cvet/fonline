@@ -261,23 +261,18 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     }
 }
 
-auto Item::CanSendItem(bool as_public) const noexcept -> bool
+auto Item::CanSendItem(bool as_public) const -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
+    if (GetHidden()) {
+        return false;
+    }
+
     switch (GetOwnership()) {
     case ItemOwnership::CritterInventory: {
-        auto slot {GetCritterSlot()};
-        size_t slot_num {static_cast<size_t>(slot)};
-
-        if (slot_num >= _engine->Settings->Critter.CritterSlotEnabled.size() || !_engine->Settings->Critter.CritterSlotEnabled[slot_num]) {
+        if (as_public && !_engine->Hooks.CheckInventoryItemVisibility(this)) {
             return false;
-        }
-
-        if (as_public) {
-            if (slot_num >= _engine->Settings->Critter.CritterSlotSendData.size() || !_engine->Settings->Critter.CritterSlotSendData[slot_num]) {
-                return false;
-            }
         }
     } break;
     case ItemOwnership::MapHex:
@@ -285,10 +280,6 @@ auto Item::CanSendItem(bool as_public) const noexcept -> bool
     case ItemOwnership::ItemContainer:
         return false;
     default:
-        return false;
-    }
-
-    if (GetHidden()) {
         return false;
     }
 

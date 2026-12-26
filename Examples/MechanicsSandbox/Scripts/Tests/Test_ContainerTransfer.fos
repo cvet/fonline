@@ -311,7 +311,7 @@ void ContainerDrillSent(Player player, int32 testId)
     }
 
     Testing::ExpectEq(ctx, checkedChests, 2, "Both chests were checked");
-    Testing::Expect(ctx, actor.GetItem(OrePid) != null, "The stored ore was taken into the inventory");
+    Testing::Expect(ctx, actor.GetItems(OrePid).length() == 1, "The stored ore was taken into the inventory");
     Testing::ExpectEq(ctx, actor.GetItems(HerbPid).length(), 1, "Only the far herb is still carried");
     Testing::Pass(ctx);
 }

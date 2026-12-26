@@ -1,5 +1,25 @@
 # Documentation Verification Report
 
+## 2026-12-26 - Inventory and project equipment
+
+Compared the working changes for `2026.1.285-dev` with
+`7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8`. Reviewed `Properties`,
+`ItemManager`, the server and client inventory paths, `ServerHooks`,
+the script bindings and the map override check. The English and Russian
+guides now explain when inventory data is reset, who receives it and how
+the owner update differs from an observer snapshot. The Mechanics Sandbox
+defines its own equipment state and event in both scripting examples.
+
+Reconciled the three incoming changes from `f984e379af` through `7eeea2c7f5`.
+Kept the event lifetime and collection writeback rules, test corrections,
+new receiver links, recipe order and property access tables. The compatibility
+marker now advances from 103 to 104. Regenerated the affected contract models
+and references. The aggregate
+comparison found 71 changes across 17 domains and all 63 required
+dispositions. The version and migration check, native extension interface
+check, four example configuration checks and AngelScript hygiene passed.
+Preparation checked 656 normative snippets and 5,599 translations.
+
 ## 2026-12-26 - Following a game change through the Engine
 
 Reviewed the English and Russian entry points and task guides against

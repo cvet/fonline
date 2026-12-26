@@ -99,12 +99,12 @@ auto ItemManager::CreateItem(hstring pid, nptr<const Properties> props) -> ptr<I
         item->SetMapId({});
         item->SetHex({});
         item->SetCritterId({});
-        item->SetCritterSlot({});
         item->SetContainerId({});
         item->SetContainerStack({});
         item->SetInnerItemIds({});
     }
 
+    item->GetPropertiesForEdit()->ResetInventoryData();
     _engine->EntityMngr.CallInit(item, true);
 
     if (item->IsDestroyed()) {

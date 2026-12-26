@@ -1458,11 +1458,9 @@ void MapperEngine::CaptureEntityBuf(EntityBuf& entity_buf, ptr<ClientEntity> ent
     }
     else if (auto item {entity.dyn_cast<ItemHexView>()}) {
         entity_buf.Hex = item->GetHex();
-        entity_buf.Slot = item->GetCritterSlot();
         entity_buf.StackId = any_t {string(item->GetContainerStack())};
     }
     else if (item_view) {
-        entity_buf.Slot = item_view->GetCritterSlot();
         entity_buf.StackId = any_t {string(item_view->GetContainerStack())};
     }
 
@@ -1494,7 +1492,7 @@ auto MapperEngine::RestoreEntityBuf(const EntityBuf& entity_buf, nptr<Entity> ow
             auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), entity_buf.Hex, entity_buf.Dir, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr), entity_buf.Id)};
 
             for (const auto& child_buf : entity_buf.Children) {
-                auto inv_item {cr->AddMapperInvItem(child_buf->Id, child_buf->Proto.dyn_cast<const ProtoItem>(), child_buf->Slot, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                auto inv_item {cr->AddMapperInvItem(child_buf->Id, child_buf->Proto.dyn_cast<const ProtoItem>(), (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
                 RestoreEntityBufChildren(*child_buf, inv_item);
             }
 
@@ -1511,7 +1509,7 @@ auto MapperEngine::RestoreEntityBuf(const EntityBuf& entity_buf, nptr<Entity> ow
     }
 
     if (auto cr {owner.dyn_cast<CritterView>()}) {
-        auto item {cr->AddMapperInvItem(entity_buf.Id, entity_buf.Proto.dyn_cast<const ProtoItem>(), entity_buf.Slot, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+        auto item {cr->AddMapperInvItem(entity_buf.Id, entity_buf.Proto.dyn_cast<const ProtoItem>(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
         RestoreEntityBufChildren(entity_buf, item);
         return item;
     }
@@ -2338,35 +2336,6 @@ void MapperEngine::DrawContentWindowImGui()
                 if (next_entity) {
                     SelectClear();
                     SelectAdd(next_entity);
-                }
-            }
-
-            if (InContItem && !SelectedEntities.empty()) {
-                if (auto cr {SelectedEntities.front().dyn_cast<CritterHexView>()}) {
-                    ImGui::SameLine();
-
-                    if (ImGui::Button("Next slot")) {
-                        size_t to_slot {static_cast<size_t>(InContItem->GetCritterSlot()) + 1};
-
-                        while (numeric_cast<size_t>(to_slot) >= Settings->Critter.CritterSlotEnabled.size() || !Settings->Critter.CritterSlotEnabled[to_slot % 256]) {
-                            to_slot++;
-                        }
-
-                        to_slot %= 256;
-
-                        span<refcount_ptr<ItemView>> inv_items {cr->GetInvItems()};
-
-                        for (size_t i {0}; i < inv_items.size(); i++) {
-                            auto item {inv_items[i].as_ptr()};
-
-                            if (item->GetCritterSlot() == static_cast<CritterItemSlot>(to_slot)) {
-                                item->SetCritterSlot(CritterItemSlot::Inventory);
-                            }
-                        }
-
-                        InContItem->SetCritterSlot(static_cast<CritterItemSlot>(to_slot));
-                        cr->RefreshView();
-                    }
                 }
             }
         }
@@ -5023,7 +4992,7 @@ auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optiona
 
     if (owner) {
         if (auto cr {owner.dyn_cast<CritterHexView>()}) {
-            created_item = cr->AddMapperInvItem(cr->GetMap()->GenTempEntityId(), proto, CritterItemSlot::Inventory, {});
+            created_item = cr->AddMapperInvItem(cr->GetMap()->GenTempEntityId(), proto, {});
         }
         if (auto cont {owner.dyn_cast<ItemHexView>()}) {
             created_item = cont->AddMapperInnerItem(cont->GetMap()->GenTempEntityId(), proto, {}, nullptr);
@@ -5114,7 +5083,7 @@ auto MapperEngine::CloneEntity(ptr<Entity> entity) -> nptr<Entity>
             auto inv_item_proto {inv_item->GetProto().dyn_cast<const ProtoItem>()};
             FO_VERIFY_AND_THROW(inv_item_proto, "Inventory item prototype is not an item prototype");
 
-            auto inv_item_clone {cr_clone->AddMapperInvItem(cur_map->GenTempEntityId(), inv_item_proto, inv_item->GetCritterSlot(), {})};
+            auto inv_item_clone {cr_clone->AddMapperInvItem(cur_map->GenTempEntityId(), inv_item_proto, inv_item->GetProperties())};
             CloneInnerItems(cur_map, inv_item_clone, inv_item);
         }
 
@@ -5182,7 +5151,7 @@ void MapperEngine::CloneInnerItems(ptr<MapView> map, ptr<ItemView> to_item, ptr<
         auto inner_item_proto {inner_item->GetProto().dyn_cast<const ProtoItem>()};
         FO_VERIFY_AND_THROW(inner_item_proto, "Inner item prototype is not an item prototype");
 
-        auto inner_item_clone {to_item->AddMapperInnerItem(map->GenTempEntityId(), inner_item_proto, stack_id, from_item->GetProperties())};
+        auto inner_item_clone {to_item->AddMapperInnerItem(map->GenTempEntityId(), inner_item_proto, stack_id, inner_item->GetProperties())};
         CloneInnerItems(map, inner_item_clone, inner_item);
     }
 }
@@ -5815,41 +5784,9 @@ void MapperEngine::BufferCopy()
     BufferRawHex = cur_map->GetScreenRawHex();
     EntitiesBuffer.clear();
 
-    // Add entities to buffer
-    function<void(EntityBuf&, ptr<ClientEntity>)> add_entity {};
-    add_entity = [&add_entity, this](EntityBuf& entity_buf, ptr<ClientEntity> entity) {
-        mpos hex {};
-
-        auto cr {entity.dyn_cast<CritterHexView>()};
-        auto item {entity.dyn_cast<ItemHexView>()};
-        auto entity_with_proto {entity.dyn_cast<EntityWithProto>()};
-        FO_VERIFY_AND_THROW(entity_with_proto, "Buffered entity does not have an associated prototype");
-
-        if (cr) {
-            hex = cr->GetHex();
-        }
-        else if (item) {
-            hex = item->GetHex();
-        }
-
-        entity_buf.Hex = hex;
-        entity_buf.IsCritter = !!cr;
-        entity_buf.IsItem = !!item;
-        entity_buf.Proto = entity_with_proto->GetProto();
-        entity_buf.Props.emplace(entity->GetProperties()->Copy());
-
-        vector<refcount_ptr<ItemView>> children {GetEntityInnerItems(entity)};
-
-        for (size_t i {0}; i < children.size(); i++) {
-            auto child_buf {safe_alloc::make_unique<EntityBuf>()};
-            add_entity(*child_buf, children[i]);
-            entity_buf.Children.emplace_back(std::move(child_buf));
-        }
-    };
-
     for (size_t i {0}; i < SelectedEntities.size(); i++) {
         EntitiesBuffer.emplace_back();
-        add_entity(EntitiesBuffer.back(), SelectedEntities[i]);
+        CaptureEntityBuf(EntitiesBuffer.back(), SelectedEntities[i]);
     }
 }
 
@@ -5896,7 +5833,7 @@ void MapperEngine::BufferPaste()
 
             add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
                 for (const auto& child_buf : item_entity_buf.Children) {
-                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), {}, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), child_buf->StackId, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
                     add_item_inner_items(*child_buf, inner_item);
                 }
             };
@@ -5905,7 +5842,7 @@ void MapperEngine::BufferPaste()
                 auto cr {cur_map->AddMapperCritter(entity_buf.Proto->GetProtoId(), hex, mdir(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
 
                 for (const auto& child_buf : entity_buf.Children) {
-                    auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), CritterItemSlot::Inventory, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    auto inv_item {cr->AddMapperInvItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
                     add_item_inner_items(*child_buf, inv_item);
                 }
 

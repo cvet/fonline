@@ -2820,6 +2820,58 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         CHECK_FALSE(mapper->LoadMapFromText("InvalidDynamic", "InvalidDynamic.fomap", MakeMapText(MakeItemBlock(30, SCENERY_A, 10, 10, "AuthoringNumber = 0"))));
     }
 
+    SECTION("Inventory data follows the item through copies and history")
+    {
+        bool paste {GENERATE(false, true)};
+        auto cr {map->AddMapperCritter(mapper->Hashes.to_hashed_string(CRITTER_A), mpos {12, 12}, mdir {}, nullptr)};
+        auto proto {mapper->GetProtoItem(item->GetProtoId())};
+        REQUIRE(proto);
+        auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
+        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
+        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        REQUIRE(prop);
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, carried->GetPropertyLightDistance(), "7"));
+        REQUIRE(mapper->ApplyEntityPropertyText(child, child->GetPropertyLightDistance(), "5"));
+
+        mapper->SelectClear();
+
+        if (paste) {
+            mapper->SelectAdd(cr);
+            mapper->BufferCopy();
+            mapper->BufferPaste();
+        }
+        else {
+            REQUIRE(mapper->CloneEntity(cr));
+        }
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        ident_t copy_id {mapper->SelectedEntities.front()->GetId()};
+        REQUIRE(copy_id != cr->GetId());
+
+        auto verify_copy {[&] {
+            auto copy {map->GetCritter(copy_id)};
+            REQUIRE(copy);
+            REQUIRE(copy->GetInvItems().size() == 1);
+            auto copy_item {copy->GetInvItems().front().as_ptr()};
+            CHECK(copy_item->GetId() != carried->GetId());
+            CHECK(copy_item->GetCritterId() == copy_id);
+            CHECK(copy_item->GetProperties()->GetValueFast<int32_t>(prop) == 257);
+            CHECK(copy_item->GetLightDistance() == 7);
+            REQUIRE(copy_item->GetInnerItems().size() == 1);
+            auto copy_child {copy_item->GetInnerItems().front().as_ptr()};
+            CHECK(copy_child->GetContainerId() == copy_item->GetId());
+            CHECK(copy_child->GetContainerStack() == "contents");
+            CHECK(copy_child->GetLightDistance() == 5);
+        }};
+
+        verify_copy();
+        REQUIRE(mapper->ExecuteUndo());
+        CHECK_FALSE(map->GetCritter(copy_id));
+        REQUIRE(mapper->ExecuteRedo());
+        verify_copy();
+    }
+
     SECTION("Save and clone creation reject direct raw property bypasses")
     {
         auto prop {item->GetProperties()->GetRegistrar()->FindProperty("AuthoringList")};
@@ -2833,7 +2885,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         auto cr {map->AddMapperCritter(mapper->Hashes.to_hashed_string(CRITTER_A), mpos {12, 12}, mdir {}, nullptr)};
         auto proto {mapper->GetProtoItem(item->GetProtoId())};
         REQUIRE(proto);
-        CHECK_THROWS_AS(cr->AddMapperInvItem(ident_t {101}, proto, CritterItemSlot::Inventory, item->GetProperties()), MapLoaderException);
+        CHECK_THROWS_AS(cr->AddMapperInvItem(ident_t {101}, proto, item->GetProperties()), MapLoaderException);
         CHECK(cr->GetInvItems().empty());
         CHECK_THROWS_AS(item->AddMapperInnerItem(ident_t {102}, proto, any_t {}, item->GetProperties()), MapLoaderException);
         CHECK(item->GetInnerItems().empty());

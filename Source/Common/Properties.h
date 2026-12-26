@@ -161,6 +161,7 @@ public:
     [[nodiscard]] auto IsServerOnly() const noexcept -> bool { return _isServerOnly; }
     [[nodiscard]] auto IsClientOnly() const noexcept -> bool { return _isClientOnly; }
     [[nodiscard]] auto IsSynced() const noexcept -> bool { return _isSynced; }
+    [[nodiscard]] auto IsInventoryData() const noexcept -> bool { return _isInventoryData; }
     [[nodiscard]] auto IsOwnerSync() const noexcept -> bool { return _isOwnerSync; }
     [[nodiscard]] auto IsPublicSync() const noexcept -> bool { return _isPublicSync; }
     [[nodiscard]] auto IsModifiableByClient() const noexcept -> bool { return _isModifiableByClient; }
@@ -246,6 +247,7 @@ private:
     bool _isOwnerSync {};
     bool _isPublicSync {};
     bool _isNoSync {};
+    bool _isInventoryData {};
     bool _isModifiableByClient {};
     bool _isModifiableByAnyClient {};
     bool _isHistorical {};
@@ -355,6 +357,10 @@ public:
     void ApplyPropertyFromText(ptr<const Property> prop, string_view text);
     void StoreAllData(vector<uint8_t>& all_data, set<hstring>& str_hashes) const;
     void RestoreAllData(const vector<uint8_t>& all_data);
+    // Placement data travels only with an inventory entry, never in detached item lists
+    auto StoreInventoryData() const -> vector<uint8_t>;
+    void RestoreInventoryData(const vector<uint8_t>& data);
+    void ResetInventoryData();
     auto StoreData(bool with_protected) const -> StoredData;
     void RestoreData(const vector<nptr<const uint8_t>>& all_data, const vector<uint32_t>& all_data_sizes);
     void RestoreData(const vector<vector<uint8_t>>& all_data);
@@ -453,6 +459,8 @@ public:
     [[nodiscard]] auto FindPersistedProperty(string_view property_name) const -> nptr<const Property>;
     [[nodiscard]] auto GetPropertyByIndex(int32_t property_index) const noexcept -> nptr<const Property>;
     [[nodiscard]] auto GetPropertyByIndexUnsafe(size_t property_index) const noexcept -> ptr<const Property>;
+    [[nodiscard]] auto GetInventoryDataSize() const noexcept -> size_t { return _inventoryDataSize; }
+    [[nodiscard]] auto GetInventoryProperties() const noexcept -> const_span<ptr<const Property>> { return _inventoryProperties; }
     [[nodiscard]] auto GetWholeDataSize() const noexcept -> size_t { return _wholePodDataSize; }
     [[nodiscard]] auto GetPropertyGroups() const noexcept -> map<string, vector<ptr<const Property>>>;
     [[nodiscard]] auto GetComponents() const noexcept -> const unordered_map<string, ptr<const Property>>& { return _registeredComponents; }
@@ -493,6 +501,8 @@ private:
 
     // Complex types info
     vector<ptr<Property>> _complexProperties {};
+    vector<ptr<const Property>> _inventoryProperties {};
+    size_t _inventoryDataSize {};
     vector<uint16_t> _publicComplexDataProps {};
     unordered_set<uint16_t> _publicComplexDataPropsLookup {};
     vector<uint16_t> _protectedComplexDataProps {};

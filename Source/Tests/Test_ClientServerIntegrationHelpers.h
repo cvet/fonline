@@ -32,10 +32,6 @@ namespace TestClientServerIntegration
     static constexpr ident_t STATIC_ITEM_ID {5003};
     static constexpr mpos STATIC_ITEM_HEX {20, 20};
 
-    // The exclusive equipped slot both metadata blobs declare as CritterItemSlot::Main; the engine names only
-    // the inventory and outside slots
-    static constexpr CritterItemSlot TEST_MAIN_SLOT {static_cast<CritterItemSlot>(1)};
-
 #if FO_ANGELSCRIPT_SCRIPTING
     inline auto MakeServerScriptBinary(const FileSystem& metadata_resources) -> vector<uint8_t>
     {
@@ -82,7 +78,9 @@ namespace ClientServerIntegrationServer
         cr.TransferToMap(map, mpos(10, 10));
 
         // Inventory and map items each take their own send path to the owning client
-        cr.AddItem("UnitTestSharedItem".hstr());
+        Item carried = cr.AddItem("UnitTestSharedItem".hstr());
+        carried.InventoryMark = -17;
+        cr.RefreshInventory({carried});
         Item groundItem = map.AddItem(mpos(10, 10), "UnitTestSharedItem".hstr());
         // A draw sub-layer of the item's own, which only its synced data can carry to the client
         groundItem.DrawOrderSubLayer = 3;
@@ -90,6 +88,13 @@ namespace ClientServerIntegrationServer
         // A second critter on the same map arrives at the client as a foreign critter, which is a different
         // send path from the controlled one, and moving it drives the position updates
         Critter npc = Game.CreateCritter("UnitTestSharedCritter".hstr(), false);
+        // The map already contains a baked NPC, so mark the one whose inventory we change
+        npc.UnitTestClientMark = 23;
+        Item npcItem = npc.AddItem("UnitTestSharedItem".hstr());
+        npcItem.InventoryMark = 257;
+        npc.AddItem("UnitTestSharedItem".hstr());
+        WatchedNpcId = npc.Id;
+        WatchedItemId = npcItem.Id;
         npc.TransferToMap(map, mpos(10, 11));
         NpcCritters++;
 
@@ -97,10 +102,6 @@ namespace ClientServerIntegrationServer
         // verification when the session tears down with attached critters still linked
         npc.AttachToCritter(cr);
         npc.DetachFromCritter();
-
-        // A watched critter's slot move names its item, which the client resolves in that critter's public inventory
-        Item npcItem = npc.AddItem("UnitTestSharedItem".hstr());
-        npc.ChangeItemSlot(npcItem.Id, CritterItemSlot::Main);
 
         cr.SendItems(cr.GetItems(), true, false);
     }
@@ -201,18 +202,23 @@ namespace ClientServerIntegrationServer
             Item second = cr.AddItem("UnitTestSharedItem".hstr());
             first.UnitTestItemMark = 71;
             second.UnitTestItemMark = 72;
-            SlotSwapFirstId = first.Id;
-            SlotSwapSecondId = second.Id;
-            cr.ChangeItemSlot(first.Id, CritterItemSlot::Main);
-            cr.ChangeItemSlot(second.Id, CritterItemSlot::Main);
+            FirstInventoryId = first.Id;
+            SecondInventoryId = second.Id;
+            first.InventoryMark = 65539;
+            cr.RefreshInventory({first});
+            first.InventoryMark = 0;
+            second.InventoryMark = 65539;
+            cr.RefreshInventory({first, second});
             player.ClientCall.UnitTestClientPing(1);
         }
-        else if (step == 8) {
-            cr.ChangeItemSlot(SlotSwapFirstId, CritterItemSlot::Main);
-            player.ClientCall.UnitTestClientPing(1);
-        }
-        else if (step == 9) {
-            cr.ChangeItemSlot(SlotSwapSecondId, CritterItemSlot::Main);
+        else if (step == 8 || step == 9) {
+            Item? first = cr.GetItem(FirstInventoryId);
+            Item? second = cr.GetItem(SecondInventoryId);
+            if (first is null || second is null) return;
+
+            first.InventoryMark = step == 8 ? 65539 : 0;
+            second.InventoryMark = step == 9 ? 65539 : 0;
+            cr.RefreshInventory({first, second});
             player.ClientCall.UnitTestClientPing(1);
         }
         else if (step == 6) {
@@ -251,20 +257,46 @@ namespace ClientServerIntegrationServer
             cr.PlayerClientCall.UnitTestClientPing(1);
         }
         else if (step == 11) {
-            // One slot move, then two public-inventory refreshes that leave every slot as it is; the trailing ping
-            // tells the client that every message of the step has arrived
-            Item moved = cr.AddItem("UnitTestSharedItem".hstr());
-            moved.UnitTestItemMark = 111;
-            cr.ChangeItemSlot(moved.Id, CritterItemSlot::Main);
-            moved.Hidden = true;
-            moved.Hidden = false;
+            Item changed = cr.AddItem("UnitTestSharedItem".hstr());
+            changed.UnitTestItemMark = 111;
+            changed.InventoryMark = 513;
+            cr.RefreshInventory({changed});
+            changed.Hidden = true;
+            changed.Hidden = false;
+            player.ClientCall.UnitTestClientPing(1);
+        }
+        else if (step >= 12 && step <= 17 && crMapCover !is null) {
+            Critter? npc = crMapCover.GetCritter(WatchedNpcId);
+            if (npc is null) return;
+
+            Game.Sync(npc);
+            Item? watched = npc.GetItem(WatchedItemId);
+            if (watched is null) return;
+
+            if (step == 13 || step == 14) {
+                watched.Hidden = step == 13;
+            }
+            else if (step == 17) {
+                Game.DestroyItem(watched);
+            }
+            else {
+                watched.InventoryMark = step == 15 ? -1 : 513;
+                npc.RefreshInventory({watched});
+
+                if (step == 12) {
+                    watched.UnitTestItemMark = 27;
+                }
+            }
+
             player.ClientCall.UnitTestClientPing(1);
         }
     }
 
     ident SpawnedNpcId;
-    ident SlotSwapFirstId;
-    ident SlotSwapSecondId;
+    ident WatchedNpcId;
+    ident WatchedItemId;
+    ident FirstInventoryId;
+    ident SecondInventoryId;
 
     int UnitTestGetWorldSteps()
     {
@@ -413,9 +445,7 @@ namespace ClientServerIntegrationClient
     int LoginSuccessCalls = 0;
     int DisconnectedCalls = 0;
     int ReceivedItemCount = 0;
-    int ReceivedMapOwnedItemCount = 0;
-    int ObservedMoveItemCount = 0;
-    int ObservedMoveMapOwnedItemCount = 0;
+    int InvalidDetachedItemCount = 0;
 
     [[ModuleInit]]
     void InitClientServerIntegrationClient()
@@ -425,7 +455,6 @@ namespace ClientServerIntegrationClient
         Game.OnLoginSuccess.Subscribe(OnLoginSuccess);
         Game.OnDisconnected.Subscribe(OnDisconnected);
         Game.OnReceiveItems.Subscribe(OnReceiveItems);
-        Game.OnCritterItemMoved.Subscribe(OnCritterItemMoved);
     }
 
     // Items sent through Critter.SendItems arrive as detached views: ownership is not a synchronized
@@ -436,26 +465,9 @@ namespace ClientServerIntegrationClient
         ReceivedItemCount += items.length();
 
         for (int i = 0; i < int(items.length()); i++) {
-            if (items[i].Ownership == ItemOwnership::MapHex) {
-                ReceivedMapOwnedItemCount++;
+            if (items[i].Ownership != ItemOwnership::Nowhere || items[i].InventoryMark != 0) {
+                InvalidDetachedItemCount++;
             }
-        }
-    }
-
-    // A watched critter's moved item is resolved in that critter's public inventory, so it carries the
-    // inventory ownership stamp: a weapon in another critter's hands is not a map item
-    [[Event]]
-    void OnCritterItemMoved(Critter cr, Item? item, CritterItemSlot fromSlot, CritterItemSlot toSlot, bool localCall)
-    {
-        if (localCall || cr.IsChosen || item is null) {
-            return;
-        }
-
-        Item movedItem = item;
-        ObservedMoveItemCount++;
-
-        if (movedItem.Ownership == ItemOwnership::MapHex) {
-            ObservedMoveMapOwnedItemCount++;
         }
     }
 
@@ -513,19 +525,32 @@ namespace ClientServerIntegrationClient
         return ReceivedItemCount;
     }
 
-    int UnitTestGetReceivedMapOwnedItemCount()
+    int UnitTestGetInvalidDetachedItemCount()
     {
-        return ReceivedMapOwnedItemCount;
+        return InvalidDetachedItemCount;
     }
 
-    int UnitTestGetObservedMoveItemCount()
+    int UnitTestReadObservedInventory()
     {
-        return ObservedMoveItemCount;
-    }
+        if (!HasCurMap) return -1;
 
-    int UnitTestGetObservedMoveMapOwnedItemCount()
-    {
-        return ObservedMoveMapOwnedItemCount;
+        Critter[] others = CurMap.GetCritters(CritterFindType::NonPlayers);
+        uint watched = others.length();
+        for (uint i = 0; i < others.length(); i++) {
+            if (others[i].UnitTestClientMark == 23) {
+                if (watched != others.length()) return -7;
+                watched = i;
+            }
+        }
+
+        if (watched == others.length()) return -2;
+        Item[] items = others[watched].GetItems();
+        if (items.isEmpty()) return 0;
+        if (items.length() != 1) return -3;
+        if (items[0].Ownership != ItemOwnership::CritterInventory || items[0].CritterId != others[watched].Id) return -4;
+        if (items[0].InventoryMark == 513 && items[0].UnitTestItemMark != 27) return -5;
+        if (items[0].InventoryMark <= 0) return -6;
+        return items[0].InventoryMark;
     }
 
     string UnitTestReadCritterModelName(Critter cr)
@@ -598,21 +623,18 @@ namespace ClientServerIntegrationClient
         return ClientPings;
     }
 
-    // A local prediction puts the item the server equipped back into the inventory without asking the server
-    int UnitTestMoveMarkedItemLocally()
+    int UnitTestCheckPrivateInventory()
     {
         if (!HasChosen) return -1;
 
-        Item[] ownItems = Chosen.GetItems();
-
-        for (uint i = 0; i < ownItems.length(); i++) {
-            if (ownItems[i].UnitTestItemMark == 111) {
-                Chosen.MoveItemLocally(ownItems[i].Id, ident(), CritterItemSlot::Inventory);
-                return 0;
-            }
-        }
-
-        return -2;
+        Item[] ownItems = Chosen.GetItems("UnitTestSharedItem".hstr());
+        if (ownItems.length() != 2) return -2;
+        Item? original = Chosen.GetItem(ItemProperty::InventoryMark, -17);
+        if (original is null) return -3;
+        Item? refreshed = Chosen.GetItem(ItemProperty::UnitTestItemMark, 111);
+        if (refreshed is null || refreshed.InventoryMark != 513) return -4;
+        if (refreshed.CritterId != Chosen.Id || refreshed.Ownership != ItemOwnership::CritterInventory) return -5;
+        return 0;
     }
 
     int UnitTestDriveChosen()
@@ -832,8 +854,7 @@ namespace ClientServerIntegrationClient
         Game.GetDistance(Chosen.Hex, Chosen);
 
         // The inventory side of the same surface
-        Chosen.GetItem("UnitTestSharedItem".hstr());
-        Chosen.GetItems();
+        if (Chosen.GetItems("UnitTestSharedItem".hstr()).length() != Chosen.GetItems().length()) return -20;
         Chosen.GetBodyAngle();
 
         ipos bonePos;
@@ -1201,17 +1222,13 @@ namespace ClientServerIntegrationClient
         // The login handshake is a remote call, so both sides declare it: inbound on the server, outbound on
         // the client. The subsystem hint is the owning script file, whose stem becomes the handler namespace
         auto metadata_blob {BakerTests::MakeMetadataBlob({
-            // The scripts move items into an equipped slot, which is project vocabulary the engine leaves undeclared
-            {"Enum",
-                {
-                    {"CritterItemSlot", "", "Main", "1"},
-                }},
             {"Property",
                 {
                     {"Player", "Server", "int32", "UnitTestLoginMark", "Mutable", "Persistent"},
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
@@ -1272,16 +1289,13 @@ namespace ClientServerIntegrationClient
     inline auto MakeClientTestResources() -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({
-            {"Enum",
-                {
-                    {"CritterItemSlot", "", "Main", "1"},
-                }},
             {"Property",
                 {
                     {"Player", "Server", "int32", "UnitTestLoginMark", "Mutable", "Persistent"},
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
@@ -1343,7 +1357,13 @@ namespace ClientServerIntegrationClient
 
     inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerTestResources());
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerTestResources(), std::nullopt, [](ServerHooks& hooks) {
+            hooks.SetInventoryItemVisibility("IntegrationTest", [](ptr<const Item> item) {
+                auto mark {item->GetProperties()->GetRegistrar()->FindProperty("InventoryMark")};
+                FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
+                return item->GetProperties()->GetValue<int32_t>(mark) > 0;
+            });
+        });
     }
 
     inline auto MakeClientEngine(GlobalSettings& settings) -> refcount_ptr<ClientEngine>

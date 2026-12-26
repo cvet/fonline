@@ -5,7 +5,7 @@ document_id: prototype-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/prototype-format.html
 ---
-<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"41076783586a33dce86fe69326e0eaa29fdd9753aa20d97946535290c2bb6c1f"} -->
+<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"01d9a1b0ae65f3270f026fdc8ce0a4ecdc4cf0bc05903b913fe5797c428578b4"} -->
 # Формат прототипов
 
 Прототип FOnline — именованный набор свойств, описанных в метаданных. Сборщик готовит отдельные данные для сервера, клиента и Mapper. Прототип задаёт общие значения по умолчанию для сущностей или фиксированные определения проекта. Размещения на карте, состояние сохранённой игры и классификация контента в конкретной игре описываются отдельно.
@@ -55,6 +55,7 @@ permalink: /Docs/ru/how-to/content/prototype-format.html
 - `Source/Tools/ProtoTextBaker.cpp`
 - `Source/Scripting/ServerCritterScriptMethods.cpp`
 - `Source/Scripting/ServerItemScriptMethods.cpp`
+- `Source/Server/ItemManager.cpp`
 - `Source/Scripting/ServerLocationScriptMethods.cpp`
 - `Source/Scripting/ServerMapScriptMethods.cpp`
 - `Source/Tests/Test_ConfigFile.cpp`
@@ -303,6 +304,8 @@ void Function(Location location, bool firstTime)
 - Статические предметы карты обрабатываются отдельно. `MapManager::ReadStaticMap` связывает `StaticScript` и `TriggerScript` с функциями. Проверки требуют соответственно `ItemStatic` и `ItemTrigger`. Для обычной инициализации и жизненного цикла предмета используйте динамическое размещение.
 
 `CallInit` помечает сущность инициализированной и вызывает соответствующее событие `Game.On*Init` до `InitScript`. Если обработчик уничтожает сущность, последующие шаги пропускаются. Если имя функции не удаётся разрешить в игре, возникает `ScriptException`. Флаг инициализации уже установлен, поэтому действует гарантия `Basic` без отката. Исключение из самого скрипта регистрирует `ScriptFunc::Call`, возвращая `false` вызывающему коду.
+
+`ItemManager::CreateItem` обнуляет все [поля `InventoryData`](../../explanation/entity-and-property-model/index.md) перед `CallInit`. Значение из прототипа или карты не задаёт начальное состояние вещи в инвентаре. Храните начальное значение в отдельном серверном свойстве и применяйте его при добавлении вещи в инвентарь. При восстановлении вещи из сохранения её постоянные поля сохраняют свои значения.
 
 `firstTime` равен `true` для новых сущностей и немедленного вызова из `SetupScript` / `SetupScriptEx`. Восстановленные сущности получают `false`. Эти методы сначала вызывают функцию и сохраняют её имя только после успешного вызова. Типизированная перегрузка отклоняет делегаты. Обе перегрузки выбрасывают исключение, если функцию найти не удалось или вызов сообщил об ошибке.
 

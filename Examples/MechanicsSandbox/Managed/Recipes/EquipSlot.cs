@@ -2,27 +2,32 @@
 // Parsed by Engine tests for declaration parity; not compiled by Engine CI
 namespace MechanicsSandbox;
 
+using System.Collections.Generic;
 using FOnline;
 
-///@ Enum CritterItemSlot Main = 1
-///@ Enum CritterItemSlot Armor = 2
+///@ Enum EquipmentSlot Inventory = 0
+///@ Enum EquipmentSlot Main = 1
+///@ Enum EquipmentSlot Armor = 2
 
-///@ Property Item Common CritterItemSlot EquipSlot
+///@ Property Item Common EquipmentSlot EquipSlot
+///@ Property Item Common EquipmentSlot EquippedAt Mutable NoSync Persistent InventoryData
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ Event Server Game OnEquipmentChanged(Critter cr, Item item, EquipmentSlot previous)
+
+///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)
 ///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 
 public static class EquipSlot
 {
     // The one rule, compiled for both sides: the UI predicts exactly what the server will decide
-    public static bool CanEquip(Critter cr, Item item, CritterItemSlot slot)
+    public static bool CanEquip([RequiresCover] Critter cr, [RequiresCover] Item item, EquipmentSlot slot)
     {
         if (item.CritterId != cr.Id) {
             return false;
         }
 
         // Putting an item back in the plain inventory is always allowed
-        if (slot == CritterItemSlot.Inventory) {
+        if (slot == EquipmentSlot.Inventory) {
             return true;
         }
 
@@ -33,12 +38,12 @@ public static class EquipSlot
     [ModuleInit]
     internal static void InitEquipSlot()
     {
-        Game.OnCritterItemMoved.Subscribe(OnCritterItemMoved);
+        Game.OnItemInvOut.Subscribe(OnItemInvOut);
     }
 
     // The only request path: the engine supplies the player, the critter and its inventory are derived from it
     [ServerRemoteCall]
-    internal static void EquipItem([RequiresCover] Player player, ident itemId, CritterItemSlot slot)
+    internal static void EquipItem([RequiresCover] Player player, ident itemId, EquipmentSlot slot)
     {
         Critter? cr = player.GetControlledCritter();
         if (cr == null) {
@@ -53,12 +58,11 @@ public static class EquipSlot
             return;
         }
 
-        if (!CanEquip(cr, item, slot)) {
+        if (!TryEquip(cr, item, slot)) {
             Refuse(player, itemId, "slot_rule");
             return;
         }
 
-        cr.ChangeItemSlot(itemId, slot);
         Game.Log("equip_slot_accepted item=" + itemId + " slot=" + (int)slot);
         player.ClientCall.EquipResult(itemId, true);
     }
@@ -69,23 +73,45 @@ public static class EquipSlot
         player.ClientCall.EquipResult(itemId, false);
     }
 
-    // The engine fires this after the move is committed, so it cannot veto: it repairs a move that bypassed the request path
-    [Event]
-    internal static void OnCritterItemMoved([RequiresCover] Critter cr, [RequiresCover] Item item, CritterItemSlot fromSlot)
+    public static bool TryEquip([RequiresCover] Critter cr, [RequiresCover] Item item, EquipmentSlot slot)
     {
-        // An item that left the inventory has no slot to audit
-        if (item.CritterId != cr.Id || CanEquip(cr, item, item.CritterSlot)) {
-            return;
+        if (!CanEquip(cr, item, slot)) {
+            return false;
         }
 
-        Game.Log("equip_slot_repaired item=" + item.Id + " slot=" + (int)item.CritterSlot);
-        cr.ChangeItemSlot(item.Id, CritterItemSlot.Inventory);
+        EquipmentSlot previous = item.EquippedAt;
+        if (previous == slot) {
+            return true;
+        }
+
+        List<Item> changed = new() { item };
+
+        // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
+        if (slot != EquipmentSlot.Inventory) {
+            Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
+            if (occupant != null) {
+                changed.Add(occupant);
+                occupant.EquippedAt = EquipmentSlot.Inventory;
+            }
+        }
+
+        item.EquippedAt = slot;
+        cr.RefreshInventory(changed);
+
+        Game.OnEquipmentChanged.Fire(cr, item, previous);
+        return true;
+    }
+
+    [Event]
+    internal static void OnItemInvOut([RequiresCover] Critter cr, [RequiresCover] Item item)
+    {
+        item.EquippedAt = EquipmentSlot.Inventory;
     }
 #endif
 
 #if CLIENT
     // The client asks only for what the shared rule allows; the server repeats the check
-    public static void RequestEquip(Item item, CritterItemSlot slot)
+    public static void RequestEquip(Item item, EquipmentSlot slot)
     {
         if (!CanEquip(Game.Chosen, item, slot)) {
             Game.Log("equip_slot_client_refused item=" + item.Id);

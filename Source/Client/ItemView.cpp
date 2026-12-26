@@ -25,7 +25,7 @@ void ItemView::OnDestroySelf()
 {
     SetOwnership(ItemOwnership::Nowhere);
     SetCritterId(ident_t {});
-    SetCritterSlot(CritterItemSlot::Inventory);
+    GetPropertiesForEdit()->ResetInventoryData();
 
     for (auto& inner_item : _innerItems) {
         safe_call([&] { inner_item->DestroySelf(); });

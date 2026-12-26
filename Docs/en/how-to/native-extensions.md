@@ -205,6 +205,8 @@ Hook bodies run at lifecycle or policy boundaries. They must preserve engine inv
 
 Visibility rules are not `///@ EngineHook` entry points. They live in the gameplay hook table `ServerEngine::Hooks`. A server extension claims a rule from `ServerInitHook`, for example with `server->Hooks.SetCritterVisibility(owner, fn)`. Each hook has at most one owner, which may also be a native script library; a second claim stops the server start, and no hook can change after initialization. The callbacks run on any server thread, so they must not introduce unsynchronized mutable global state.
 
+To show inventory items to observers, call `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The callback has signature `bool(ptr<const Item> item)` and makes one visibility decision for all observers. With no callback the inventory is private. Hidden items stay hidden even when the callback returns true. All observers who receive an item can read its `InventoryData` fields. This optional rule is separate from the four map visibility rules checked by `HasAllVisibilityHooks()`.
+
 Map-view visibility has its own critter and item hooks, separate from ordinary observer visibility. They receive a nullable Entity context and view center; the project casts/interprets the context and chooses null behavior. The server supplies complete cover and requires synchronous read-only hooks. See [map-view visibility](../explanation/runtime/server.md#bounded-map-views).
 
 ## State and lifetime

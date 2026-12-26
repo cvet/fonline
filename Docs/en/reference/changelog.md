@@ -16,6 +16,40 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Projects own equipment rules, moves within one inventory and their notifications. The Engine tracks the holder, signals membership changes and delivers project data for inventory items. The [equipment example](../how-to/mechanics/equip-slot.md) commits both items of an exchange and sends one update.
+
+### Migration
+
+For `2026.1.284-dev` to `2026.1.285-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+
+1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for both script backends.
+
+```angelscript
+///@ Enum CritterItemSlot Inventory = 0
+///@ Enum CritterItemSlot Outside = 255
+///@ MigrationRule Property Item Rename CritSlot CritterSlot
+///@ MigrationRule Property Item Rename Slot CritterSlot
+///@ Property Item Common CritterItemSlot CritterSlot Mutable NoSync Persistent InventoryData
+```
+
+   `InventoryData` requires a stored `Common Mutable NoSync` scalar `Item` property of integer, boolean or enum type. An enum must name zero. The server resets these fields before initializing a new item, including one created from a map. Restore retains stored values. Mapper edits project properties through its inspector. The `Next slot` button is gone. Keep `CritterSlot = Main` in maps only if that value exists. For starting equipment apply a separate project rule on entry. Script references without declarations fail to compile and an unknown property or enum in text fails to bake. A missing property can be skipped during database restore, so verify the declarations before opening the database.
+
+   Removing the native property shifts 40 later built-in `ItemProperty` indices down by one. Use the generated names. Convert any raw numeric copies through the old name table before loading them with the new metadata.
+
+2. **Policy and visibility.** Remove `Critter.CritterSlotEnabled` (default `true true`), `Critter.CritterSlotMultiItem` (`true false`) and `Critter.CritterSlotSendData` (`false true`) from all profiles. Implement the enabled and shared positions in the project. Reject disabled positions before a move and migrate any saved occupants before retiring a position. By default the owner receives every non-hidden item and observers receive none. To retain public equipment, register `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The function `bool(ptr<const Item> item)` should reproduce the enabled and public flags for the item's current position. `Item.IsPublic()` uses the same decision. Every recipient sees all `InventoryData` on that item. Check for obsolete settings explicitly, including generated configurations.
+
+3. **Server.** Replace `cr.ChangeItemSlot(itemId, slot)` with a project operation. Validate ownership and both destinations, update the moving item and any displaced item, call `cr.RefreshInventory(changedItems)` once, then fire project events. To preserve swap ordering, notify the displaced item first. Duplicate ids fail with `Inventory item is listed more than once` and foreign items with `Inventory item does not belong to this critter`. Replace server `Game.OnCritterItemMoved(cr, item, fromSlot)` membership cases with `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)`. On exit `CritterId` is zero and `Ownership` is `Nowhere`. Clear the previous project value there. If the previous owner is already `Destroying`, the Engine skips `OnItemInvOut` and resets every `InventoryData` field to zero. This also applies when `OnCritterFinish` transfers the item to a live critter. Apply any new owner-specific values on entry. A saved inventory loads directly.
+
+4. **Client and Mapper.** Remove `cr.MoveItemLocally(itemId, swapItemId, toSlot)` and client `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, localCall)`. Use the existing client `OnItemInvIn(item)` and `OnItemInvOut(item)` for membership. Request moves through a project remote call. Render the delivered values and use a project notification for actions that require the complete result. A setter may run during the first write. The Engine no longer predicts a drop or swap. Native `AddMapperInvItem(id, proto, props)` reads project properties. `AddReceivedInvItem(id, proto, inventory_data, props_data)` takes the inventory bytes instead of a slot.
+
+5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
+
+6. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104`. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.284-dev - 2026-12-26
+
+### Changed
+
 - The tutorials distinguish the starter server from the multiplayer game and trace a content edit and a failing test. The API index links directly to the method, event and property groups for each receiver.
 - The guides connect startup, entity visibility, remote actions, persistence, map editing, package selection and upgrades to their implementation and verification steps.
 

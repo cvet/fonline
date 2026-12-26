@@ -70,7 +70,7 @@ auto GetServerResources(GlobalSettings& settings) -> FileSystem
     return resources;
 }
 
-ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot) :
+ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot, function<void(ServerHooks&)> configure_hooks) :
     BaseEngine(settings, std::move(resources), [&] { RegisterServerMetadata(this, &resources); }),
     EntityMngr(make_ptr(this)),
     MapMngr(make_ptr(this)),
@@ -102,6 +102,10 @@ ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         catch (const std::exception& ex) {
             throw ServerSnapshotException("Snapshot random state is invalid", ex.what());
         }
+    }
+
+    if (configure_hooks) {
+        configure_hooks(Hooks);
     }
 
     // Scripts and native hooks register their agent tools while the starter initializes them
@@ -2338,7 +2342,6 @@ void ServerEngine::DrawGui()
                 info_row("Id", strex("{}", item->GetId()).str());
                 info_row("Proto", strex("{}", item->GetProtoId()).str());
                 info_row("Ownership", strex("{}", item->GetOwnership()).str());
-                info_row("Critter slot", strex("{}", item->GetCritterSlot()).str());
                 info_row("Critter id", strex("{}", item->GetCritterId()).str());
                 info_row("Map id", strex("{}", item->GetMapId()).str());
                 info_row("Hex", strex("{}", item->GetHex()).str());
@@ -5454,7 +5457,7 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
             cr->Send_ChosenAddItem(item);
         }
 
-        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
+        cr->SendAndBroadcast_Inventory({});
     }
 }
 

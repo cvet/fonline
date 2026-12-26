@@ -2918,6 +2918,61 @@ TEST_CASE("NoDataBasePropertyStaysInTextAndLeavesDataBaseDocuments")
     CHECK_THROWS_AS(registrar.RegisterProperty({"Common", "int32", "Orphan", "Mutable", "NoSync", "NoDataBase"}), VerificationException);
 }
 
+TEST_CASE("InventoryDataIsPersistentButAbsentFromOrdinaryItemSnapshots")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"Item", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto mark {registrar.RegisterProperty({"Common", "int32", "InventoryMark", "Mutable", "Persistent", "NoSync", "InventoryData"})};
+    auto flag {registrar.RegisterProperty({"Common", "bool", "InventoryFlag", "Mutable", "Persistent", "NoSync", "InventoryData"})};
+    auto counter {registrar.RegisterProperty({"Common", "int32", "Counter", "Mutable", "Persistent", "PublicSync"})};
+    Properties source {&registrar};
+    source.SetValue<int32_t>(mark, 513);
+    source.SetValue<bool>(flag, true);
+    source.SetValue<int32_t>(counter, 9);
+
+    auto doc {PropertiesSerializer::SaveToDocument(&source, nullptr, hashes, resolver)};
+    Properties restored {&registrar};
+    REQUIRE(PropertiesSerializer::LoadFromDocument(&restored, doc, hashes, resolver));
+    CHECK(restored.GetValue<int32_t>(mark) == 513);
+    CHECK(restored.GetValue<bool>(flag));
+
+    for (bool owned : {false, true}) {
+        auto chunks {MakeOwnedStoreData(source.StoreData(owned))};
+        Properties view {&registrar};
+        view.RestoreData(chunks);
+        CHECK(view.GetValue<int32_t>(counter) == 9);
+        CHECK(view.GetValue<int32_t>(mark) == 0);
+        CHECK_FALSE(view.GetValue<bool>(flag));
+
+        view.RestoreInventoryData(source.StoreInventoryData());
+        CHECK(view.GetValue<int32_t>(mark) == 513);
+        CHECK(view.GetValue<bool>(flag));
+        view.ResetInventoryData();
+        CHECK(view.GetValue<int32_t>(mark) == 0);
+        CHECK_FALSE(view.GetValue<bool>(flag));
+        CHECK(view.GetValue<int32_t>(counter) == 9);
+    }
+}
+
+TEST_CASE("InventoryDataRejectsNonItemAndUnsupportedPropertyDeclarations")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar critter {"Critter", EngineSideKind::ServerSide, &hashes, &resolver};
+    PropertyRegistrar item {"Item", EngineSideKind::ServerSide, &hashes, &resolver};
+    CHECK_THROWS(critter.RegisterProperty({"Common", "uint8", "Mark", "Mutable", "NoSync", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "uint8", "Public", "Mutable", "PublicSync", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "uint8", "Owner", "Mutable", "OwnerSync", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "uint8", "Repeated", "Mutable", "NoSync", "InventoryData", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "string", "Name", "Mutable", "NoSync", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "int32[]", "List", "Mutable", "NoSync", "InventoryData"}));
+    CHECK_THROWS(item.RegisterProperty({"Common", "float32", "Weight", "Mutable", "NoSync", "InventoryData"}));
+    CHECK(item.GetInventoryProperties().empty());
+    CHECK(item.GetInventoryDataSize() == 0);
+    CHECK(critter.GetInventoryDataSize() == 0);
+}
+
 TEST_CASE("PropertiesSnapshotNeverTransmitsUnsyncedProperties")
 {
     hash_storage hashes {};

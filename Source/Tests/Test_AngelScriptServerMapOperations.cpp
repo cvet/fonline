@@ -716,21 +716,6 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestAttachedCritterTransferEventMayDestroyLeaderBeforeFinalTransfer");
     }
 
-    SECTION("CritterAppearedEventMayDestroyTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
-    }
-
-    SECTION("CritterAppearedEventMayTransferTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
-    }
-
-    SECTION("CritterDisappearedEventMayTransferTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
-    }
-
     SECTION("ItemOnMapAppearedEventMayDestroyItem")
     {
         RUN_FUNC("MapOpsTest::TestItemOnMapAppearedEventMayDestroyItem");
@@ -771,24 +756,24 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestItemOnMapChangedEventMayMoveItemAwayBeforeNextObserver");
     }
 
-    SECTION("CritterItemMovedEventMayDestroyItem")
+    SECTION("InventoryRemovalMayDestroyItem")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedEventMayDestroyItem");
+        RUN_FUNC("MapOpsTest::TestInventoryRemovalMayDestroyItem");
     }
 
-    SECTION("CritterItemMovedAddEventMayMoveItemAway")
+    SECTION("InventoryAddMayMoveItemAway")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedAddEventMayMoveItemAway");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMoveItemAway");
     }
 
-    SECTION("CritterItemMovedSwapEventMayMoveOriginalItem")
+    SECTION("InventoryAddMayMovePeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayMoveOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMovePeer");
     }
 
-    SECTION("CritterItemMovedSwapEventMayDestroyOriginalItem")
+    SECTION("InventoryAddMayDestroyPeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayDestroyOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayDestroyPeer");
     }
 
     SECTION("CritterWalkEventMayDestroyCritter")
@@ -834,6 +819,31 @@ TEST_CASE("AngelScriptMapReentrantEvents")
     SECTION("MapAddedEventMayDestroyMap")
     {
         RUN_FUNC("MapOpsTest::TestMapAddedEventMayDestroyMap");
+    }
+}
+
+TEST_CASE("AngelScriptMapReentrantVisibilityEvents")
+{
+    // Only these cases drive visibility transitions by changing the observer's look distance
+    MAKE_SERVER_WITH_HOOKS([](ServerHooks& hooks) {
+        hooks.SetCritterVisibility("MapReentrantVisibility", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) {
+            return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None;
+        });
+    });
+
+    SECTION("CritterAppearedEventMayDestroyTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
+    }
+
+    SECTION("CritterAppearedEventMayTransferTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
+    }
+
+    SECTION("CritterDisappearedEventMayTransferTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
     }
 }
 
