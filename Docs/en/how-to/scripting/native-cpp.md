@@ -164,7 +164,7 @@ A role gets a library only when some module is active in it. Code of one side th
 | Property | `Get<Name>()`, and `Set<Name>(value)` for a mutable property |
 | Component | `Has<Component>()`, and its members as `Get<Component>_<Property>()` |
 | Method | A member function with the declared arguments; a mutable argument is a reference |
-| Event | `On<Name>()`, which returns an event with `Subscribe`, `Unsubscribe` and `Fire` |
+| Event | `On<Name>()` has `Subscribe` and `Unsubscribe`. Script-declared events also have `Fire` |
 | Remote call | `ctx.Send_<Name>`, `ctx.SendToObservers_<Name>`, `ctx.Bind_<Name>` and `ctx.Loopback_<Name>` |
 | Setting | `ctx.GetSettings().Get_<Group>_<Key>()`, read-only |
 | Engine RefType | `class <Name>` derived from `NativeApi::RefObject`; `ctx.Create<Name>()` when the type has a factory |
@@ -198,7 +198,9 @@ A failure in the library or a refused host call surfaces as `NativeApi::ScriptEr
 
 ## Subscribe, call and compute
 
-An event handler returns `void` or `NativeApi::EventResult`; `StopChain` stops the handlers of lower priority. `Subscribe` takes an optional `NativeApi::EventPriority`. A mutable event argument is a non-const reference that the handler changes in place, and `Fire` reads the values back into the variables it was given.
+Subscribe to an engine notification such as `game.OnPlayerLogin()`. Keep the token from `Subscribe` and pass it to `Unsubscribe` on the same entity and event. The host checks the subscription owner. Each native subscription has its own token. Removing all subscriptions from C# or AngelScript leaves native handlers in place.
+
+For a `///@ Event` declaration, `Fire` takes the declared arguments. An entity handler receives the owner as an additional first argument. A global handler receives only the declared arguments. A handler returns `void` or `NativeApi::EventResult`. `Subscribe` accepts an optional `NativeApi::EventPriority`. On `StopChain`, dispatch skips the remaining handlers and `Fire` returns `true`. Mutable arguments travel by non-const reference. The caller receives the final values even when the chain stops, including an empty map if a handler cleared it.
 
 Script functions connect the backends:
 

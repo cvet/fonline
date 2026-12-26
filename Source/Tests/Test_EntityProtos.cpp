@@ -153,4 +153,56 @@ TEST_CASE("EntityProtos")
     }
 }
 
+TEST_CASE("EntityEventSubscriptionsAreScopedByIssuer", "[events]")
+{
+    EngineMetadata meta {[] { }};
+    InitEntityProtoTestMetadata(meta);
+    auto registrar {meta.GetPropertyRegistrar("TestEntity")};
+    REQUIRE(registrar);
+
+    vector<int32_t> trace {};
+    auto entity {safe_alloc::make_refcounted<TestLifecycleEntity>(registrar)};
+    EntityEventWrapper<fixed_string("OnProbe")> event {entity};
+    auto subscribe {[&](uintptr_t owner, uintptr_t token, int32_t mark) {
+        Entity::EventCallbackData callback {};
+        callback.SubscriptionOwner = owner;
+        callback.SubscriptionPtr = token;
+        callback.Callback = [&trace, mark](FuncCallData&) {
+            trace.emplace_back(mark);
+            return Entity::EventResult::ContinueChain;
+        };
+        event.Subscribe(std::move(callback));
+    }};
+
+    // Two backends and the engine issued the same token. One backend subscribed the same function twice
+    subscribe(11, 7, 1);
+    subscribe(22, 7, 2);
+    subscribe(0, 7, 3);
+    subscribe(22, 7, 4);
+    subscribe(22, 8, 5);
+
+    entity->UnsubscribeEvent("OnProbe", 7, 22);
+    CHECK(event.Fire() == Entity::EventResult::ContinueChain);
+    CHECK(trace == vector<int32_t> {1, 3, 4, 5});
+
+    trace.clear();
+    entity->UnsubscribeAllEvent("OnProbe", 22);
+    CHECK(event.Fire() == Entity::EventResult::ContinueChain);
+    CHECK(trace == vector<int32_t> {1, 3});
+
+    trace.clear();
+    event.Unsubscribe(7);
+    CHECK(event.Fire() == Entity::EventResult::ContinueChain);
+    CHECK(trace == vector<int32_t> {1});
+
+    event.UnsubscribeAll();
+    CHECK_FALSE(entity->HasEventCallbacks("OnProbe"));
+
+    subscribe(11, 7, 1);
+    subscribe(22, 7, 2);
+    entity->MarkAsDestroying();
+    entity->MarkAsDestroyed();
+    CHECK_FALSE(entity->HasEventCallbacks("OnProbe"));
+}
+
 FO_END_NAMESPACE

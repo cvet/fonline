@@ -22707,13 +22707,25 @@
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.7ff2afcb33650ceb",
+      "change_id": "api-change.modified.9b2c44f1527c9da4",
       "baseline_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
-      "current_contract_sha256": "6b432228b60fc25af9ecef26ce21a3db06932b8c4c22d19815a6a69149d27f7d",
+      "current_contract_sha256": "7cc4fddec0cb2e0f791338acfc91af03c3702f69d1b03a3db31cdb3dc59d15e5",
+      "classification": "breaking",
+      "rationale": "The managed dictionary bridge now binds a single helper for paired entries. Both manifests identify complete method and event signatures and restrict the producer of exported events.",
+      "migration": "Rebuild all enabled roles and the baker, regenerate bindings and rebake together. In C++ replace scripted firing of engine notifications with subscriptions or declare a separate project event.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.282-dev, Migration.",
+      "compatibility": "Runtime compatibility advances from 0.0.102 to 0.0.103. Deploy matching binaries, resources and script libraries together. Stored data needs no conversion.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.7ff2afcb33650ceb",
+      "baseline_contract_sha256": "7cc4fddec0cb2e0f791338acfc91af03c3702f69d1b03a3db31cdb3dc59d15e5",
+      "current_contract_sha256": "131ea79bb617a341983beb73744ff5bfeefb672c1d2daf97eb1a0dd83efff698",
       "classification": "breaking",
       "rationale": "The client setting View.MapRenderDensity limits how many pixels per map unit the zoomed map is drawn with. It extends the settings inventory; no other public symbol changes.",
-      "migration": "Add View.MapRenderDensity = 1 to the main config; the value keeps the current picture. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Migration.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Added.",
+      "migration": "Add View.MapRenderDensity = 1 to the main config; the value keeps the current picture. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.283-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.283-dev, Added.",
       "compatibility": "The default value 1 draws the map as before. Script API and existing settings do not change.",
       "owner": "Engine client rendering maintainers"
     },
@@ -22724,8 +22736,8 @@
       "current_contract_sha256": "13b375974d27b61e623d5fad8194e30b6f8c17ee6da18f423b597d1aabf0b846",
       "classification": "breaking",
       "rationale": "FOFRM accepts a root Density from 1 to 4, and the baked sprite resource stores it, which raises the container to version 5.",
-      "migration": "No source migration is required: a recipe without Density has density 1. Images bake again on the first bake. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Migration.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Added and Changed.",
+      "migration": "No source migration is required: a recipe without Density has density 1. Images bake again on the first bake. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.283-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.283-dev, Added and Changed.",
       "compatibility": "Client and baked resources ship together. A client rejects sprite resources of another container version.",
       "owner": "Engine image baking and client rendering maintainers"
     }

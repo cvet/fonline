@@ -178,6 +178,7 @@ private:
     auto ResolveRefType(int32_t ref_type_id) const -> const NativeScriptManifestRefType&;
     auto InvokeMethod(const NativeScriptManifestMethod& entry, ptr<void> self_slot, const_span<uint8_t> args) -> vector<uint8_t>;
     auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
+    auto AllocateEventSubscription() -> uintptr_t;
     auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;
     auto ResolveRemoteCall(int32_t remote_call_id, bool inbound) const -> const NativeScriptManifestRemoteCall&;
     auto ResolveCallbackSignature(string_view signature) const -> ComplexTypeDesc;
@@ -193,6 +194,7 @@ private:
     FONativeScriptHostApi _api {};
     shared_ptr<std::atomic_bool> _alive;
     NativeScriptFuncRegistry _scriptFuncs {};
+    std::atomic<uintptr_t> _lastEventSubscription {};
     vector<shared_ptr<NativeScriptHook>> _hooks {};
     bool _libraryInitializing {};
     mutex _lastErrorsLocker {};

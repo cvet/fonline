@@ -881,7 +881,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
 
                 out << CS_INDENT << "}\n";
 
-                if (!event.Exported) {
+                if (!abi_event->Exported) {
                     out << "\n";
                     AppendCsCallableDeclaration(out, CS_INDENT, "public EventResult ", "Fire", MakeCsArgumentDeclarations(event.Args), "");
                     out << CS_INDENT << "{\n";
@@ -4027,7 +4027,8 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
     else if (use_scalar_bridge) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyValue<" << decl_type << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
-    else if (use_array_bridge) {
+    // The raw list reader can retry with a larger buffer. A virtual getter must produce just one snapshot per read
+    else if (use_array_bridge && !prop->IsVirtual()) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyList<" << MakeCsTypeName(base_type) << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
     else if (prop->IsArray() || prop->IsDict()) {

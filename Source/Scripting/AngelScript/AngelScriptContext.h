@@ -91,12 +91,12 @@ public:
     void SetContextSetupCallback(function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> context_setup_callback);
     auto RunContext(ptr<AngelScript::asIScriptContext> ctx, bool can_suspend, bool execution_reserved = false) -> bool;
     void SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time);
-    void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx);
 
     void SetDelayedScheduler(DelayedScheduler scheduler) { _delayedScheduler = std::move(scheduler); }
 
 private:
     void CreateContext() FO_TSA_REQUIRES(_poolLocker);
+    void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation);
 
     ptr<AngelScript::asIScriptEngine> _asEngine;
     ptr<BaseEngine> _engine;
