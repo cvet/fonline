@@ -238,6 +238,14 @@ Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
 Engine/BuildTools/validate.sh linux-newest-clang
 ```
 
+The `entity-lifetime` job runs the validator of the same name: it configures the Linux server with AngelScript and native scripting, generates the code, builds nothing else, and proves with libclang that server code checks its entities again after every script launch ([entity lifetime and cover](../coding-contracts/entity-lifetime.md)). The Managed backend is left out, because its runtime headers are not available there; a project that enables Managed scripting audits those files in its own CI. The job runs for `all` and can be selected manually with `job: entity-lifetime`. To repeat it on an Ubuntu host:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages
+python3 -m pip install "clang==21.1.7"
+Engine/BuildTools/validate.sh entity-lifetime
+```
+
 The `examples` job runs the runnable examples end to end instead of checking them only statically. On `ubuntu-24.04` and `windows-2025` it links each example to the checkout as the example README describes and runs `Examples/MinimalMultiplayer/validate.py` and `Examples/MechanicsSandbox/validate.py`: the host preset configure, the server, client and baker build, a forced bake and the example smoke scenarios through the gameplay test runner. The Linux legs install Ninja for the `linux` preset and build with two parallel jobs, like the other GitHub-hosted Linux builds. A failed leg uploads the smoke reports (`Workspace/*smoke*`, `Build/*/*smoke*`) as an artifact. It runs for `all` and can be selected manually with `job: examples`.
 
 Keep test-only helper names distinct across translation units and qualify calls to shared fixture namespaces when Unity lookup could admit another owner. Give file-owned test macros distinct names too; do not remove test sources or change assertions to make a Unity batch compile.

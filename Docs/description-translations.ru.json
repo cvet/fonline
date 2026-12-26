@@ -15240,6 +15240,46 @@
           "source_sha256": "e8bd09f6abedcaf7c700421b39e31913d847bfee4f013ea7a6370a85f34c052b",
           "translation": "Сообщить о стандартных контейнерах, выделяющих память функциях std:: и выделении памяти C вне системы памяти."
         },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.compilation_database/description": {
+          "source_sha256": "d06dbd4645532a528023df58be4e152883423543263aea5a5c5bdeb3bb04582e",
+          "translation": "Каталог с compile_commands.json или проектами Visual Studio (по умолчанию compilation_database из конфигурации)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.jobs/description": {
+          "source_sha256": "05755c28576ad867333da79643fcc33c8c20f952e5d135b82db5ffce8db98f57",
+          "translation": "Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.libclang/description": {
+          "source_sha256": "509d1803362b735bd415deebe3bbfa13cfff345e19f4b2e47b0e8b7f4414e895",
+          "translation": "Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.mode/description": {
+          "source_sha256": "2c06a71d0ee25fa2949cb0957690afd0c12b6c53af137d61a0a2bfce56ec992d",
+          "translation": "check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_RUNS_SCRIPTS."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling/description": {
+          "source_sha256": "c99379dd3d8f49ac365a60568ddc63bc60983b14b44cf241a31fa00b4629fc68",
+          "translation": "Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.self_check/description": {
+          "source_sha256": "2df21f8475c21848c43bf5dd896f2fb3ae3f2018e76f462ca2c7548ddd2526a8",
+          "translation": "Дополнительно убрать существующие проверки на уничтожение по одной и сообщить о тех, пропажу которых аудит не заметил; его файлы --report и --emit-baseline получают суффикс -self-check."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.timeout/description": {
+          "source_sha256": "0ae97d4e13ae611279d0eddd0a5c65cc34b9858e407aa35c33d55bc8400e34fc",
+          "translation": "Число секунд на один файл (по умолчанию 900)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern/description": {
+          "source_sha256": "5895cf0e340f0f4886837a6d1e3ab5776838391fc43c3ba91bc11d6e97f26ea6",
+          "translation": "Читать только файлы, чей отображаемый путь соответствует этому регулярному выражению; остальные файлы заменяют объявленные отметки."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/description": {
+          "source_sha256": "25f76bb08f015972cb548e84aaf87fe26224d0b52ff43a9f14e555c3289659fe",
+          "translation": "Разобрать через libclang исходники, которые работают с серверными сущностями, и сообщить о сущностях, использованных после вызова, способного запустить скрипты, без новой проверки IsDestroyed()."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/summary": {
+          "source_sha256": "5cf1f59c09787de92157717a94303830ff5413382c385eb853262f7ffc541a40",
+          "translation": "Доказать, что серверный код не использует сущности, которые могли уничтожить скрипты (libclang)."
+        },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.explicit-local-types/arguments/@id=helper-cli.native-source-audit.command.explicit-local-types.argument.also_redundant_local_const/description": {
           "source_sha256": "c256e8eb4e69bea5233ad1c6ba5ad2739300cd0804d25ad6cf18485a9ace0f59",
           "translation": "Запустить сопоставитель redundant-local-const в том же проходе AST."
@@ -15597,8 +15637,8 @@
           "translation": "Проверить словарь умных указателей ptr/nptr/unique/refcount и границы сырых указателей."
         },
         "/helpers/@id=helper-cli.native-source-audit/description": {
-          "source_sha256": "c6c0cd022cc1cb3bb6d9a5106b0708a412f23a3d41b0e2ad342c994cd05e9af2",
-          "translation": "Проверяет нативные области C++ на нарушения контрактов аллокаторов, умных указателей и локальных переменных с baseline движка и проекта."
+          "source_sha256": "18292517cd0415d4d00d9b173ccf4a2d45973d8c49baf8d4a0e2197a03c19c7e",
+          "translation": "Проверяет нативные области C++ на нарушения контрактов аллокаторов, умных указателей, локальных переменных и времени жизни сущностей с baseline движка и проекта."
         },
         "/helpers/@id=helper-cli.native-source-audit/invocation_owner": {
           "source_sha256": "58e558be4a1a0e5f9cae11a46bb00abffd520abdfcab1b602f23ff402d1a6d21",

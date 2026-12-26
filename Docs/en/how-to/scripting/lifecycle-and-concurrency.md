@@ -212,15 +212,25 @@ The ID lists that the engine maintains accept no script callbacks at all: `Locat
 
 Managed callbacks resolve component enum identifiers to exact dotted metadata names: `ItemProperty.Component_Value` selects `Component.Value`. Getters, transforming setters and sync/async post-set callbacks share this rule. Flat names retain underscores unchanged.
 
+### Property callbacks that cannot destroy entities
+
+A callback that the engine runs inside its own operation cannot destroy server entities. This covers the reactions to a
+property that native code writes, the getters of virtual properties, the property and prototype migrators, the server
+visibility hooks and the `gag` callbacks of path search. A destruction there throws
+`Entities cannot be destroyed while the engine writes a property or asks a predicate, do it from an event or a time event`
+into the callback, before anything has changed. Destroy the entity from an event, or start a time event and destroy it
+there.
+
+A reaction to a property that a script writes has no such limit. It may destroy the owner, so the script that wrote the
+property checks the entity again before it continues.
+
 ### Persistence property callbacks
 
 `MakePersistent` changes `ExplicitlyPersistent` through the normal property
-setter before recursively updating the entity graph's persistence. A post-set
-reaction may destroy the root entity or its current map. The native owner retains
-the root across that callback, then checks its lifetime and validates current
-entity access before entering either recursive persistence pass. An ended root
-lifetime raises a lifecycle exception instead of continuing into the database
-pass and recreating deleted records.
+setter before recursively updating the entity graph's persistence. The write comes
+from native code, so a post-set reaction may relocate the root entity but cannot
+destroy it or its map. The native owner validates current entity access before
+entering either recursive persistence pass.
 
 A request for an entity that is already being destroyed or unloaded, for example
 from `Game.OnCritterFinish` or `Game.OnCritterUnload`, is rejected before
@@ -230,7 +240,7 @@ the entity.
 A surviving relocation is not itself a failure. The operation can continue on
 the live entity under the caller's valid current cover; it does not acquire an
 omitted lock. This is a `Basic` exception guarantee: a failure does not roll back
-the property change or valid callback effects, including relocation or destruction.
+the property change or valid callback effects, including relocation.
 Recheck lifetime, current parent links and required cover before continuing or
 retrying; a retained handle is not proof that the original entity graph survived.
 
@@ -532,6 +542,8 @@ Script expression temporaries, returned object handles, delegates, arrays, and d
 `ScriptFunc` writes handle returns to its nullable slot, separate from normalized arguments. `GetResult()` restores the declared type, constructing non-nullable pointers on read. Results borrow without cover. AngelScript retains the cached reference until replacement/cleanup through that slot; moves transfer cleanup. Managed wrappers retain their existing lifetime without another native reference.
 
 A suspended continuation can outlive the gameplay assumptions under which it started. On resumption, a destroyed handle must be treated as invalid even if the local variable is still non-null at the script-language level; the normal entity access guard is expected to reject destroyed access. Prefer explicit resolution and nullable narrowing where destruction is a normal outcome.
+
+A player's critter outlives its map: destroying the map moves the critter off it. While that critter is being transferred or its view is being updated (`Critter.MapTransfersLocked`), it cannot be moved, so `Game.DestroyMap`, `Game.DestroyLocation` and `Map.Regenerate` throw before they change anything. In a handler such as `OnMapCritterIn` start a time event and destroy the map there.
 
 ### Client destruction happens between script calls
 

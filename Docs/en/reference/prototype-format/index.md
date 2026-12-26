@@ -20,7 +20,7 @@ This reference describes the engine-owned prototype grammar and the built-in met
 | Stability | <code>experimental</code> |
 | Support policy | The grammar is documented for a pinned engine revision. Concrete project entity types, properties, file extensions, ids, and gameplay semantics remain project-owned. |
 | Source manifest | [BuildTools/PrototypeFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/PrototypeFormatInterface.json) |
-| Contract digest | <code>438b20aca7d7ebb6f2ff81214075c7f9f4cd57946a7754de4daefc2c1783821c</code> |
+| Contract digest | <code>b1440370fa2969978557ba244ed82722815b264c164d4d8fdb2696762340c622</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |

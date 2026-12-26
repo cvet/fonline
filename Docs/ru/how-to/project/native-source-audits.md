@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 ---
 
 # Аудит правил нативного кода в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"b3c1e38087fadc7effe14b2425934d01f095d10f9c888fd4b26399a347d37326"} -->
-`BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей и локальных переменных. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
+<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"930db3fb36c867a2a7623069093bf61477bbb8c6131c8f81962b1540079bbfe4"} -->
+`BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей, локальных переменных и времени жизни серверных сущностей. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
 
 ## Проверенные исходные пути
 
@@ -21,21 +21,29 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 - `BuildTools/native_source_audit/raw_pointer_ast.py`
 - `BuildTools/native_source_audit/local_variables.py`
 - `BuildTools/native_source_audit/explicit_local_types.py`
+- `BuildTools/native_source_audit/entity_lifetime.py`
+- `BuildTools/native_source_audit/entity_lifetime_ast.py`
+- `BuildTools/native_source_audit/entity_lifetime_flow.py`
+- `BuildTools/native_source_audit/entity_lifetime_cover.py`
 - `BuildTools/native_source_audit/clang_support.py`
 - `BuildTools/native_source_audit/clang_audits.py`
 - `BuildTools/native_source_audit/queries/redundant_local_const.query.in`
 - `BuildTools/native_source_audit/queries/explicit_local_types.query.in`
 - `BuildTools/audit_baselines/allocator.tsv`
 - `BuildTools/audit_baselines/smart-pointer.tsv`
+- `BuildTools/audit_baselines/entity-lifetime-self-check.tsv`
 - `BuildTools/HelperCliInterface.json`
 - `BuildTools/tests/test_native_source_audit.py`
 - `BuildTools/tests/test_native_source_audit_smart_pointer.py`
 - `BuildTools/tests/test_native_source_audit_clang.py`
+- `BuildTools/tests/test_native_source_audit_entity_lifetime.py`
+- `Source/Common/Common.h`
 - `Source/Essentials/Containers.h`
 - `Source/Essentials/MemorySystem.h`
 - `Source/Essentials/SmartPointers.h`
 - `Docs/en/contributing/coding-contracts/smart-pointers.md`
 - `Docs/en/contributing/coding-contracts/local-variables.md`
+- `Docs/en/contributing/coding-contracts/entity-lifetime.md`
 - `Docs/en/contributing/coding-contracts/exception-safety.md`
 - `Docs/en/contributing/coding-contracts/nullability.md`
 - `Docs/en/reference/native/essentials.md`
@@ -50,6 +58,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 | `smart-pointer-ast` | То же правило сырых указателей по AST: сырые указатели в переменных, полях, параметрах и возвращаемых значениях на добавленных строках | `clang-query` из Clang 20+, `compile_commands.json` |
 | `local-variables` | [Избыточный локальный `const`](../../contributing/coding-contracts/local-variables.md#избыточный-локальный-const) и [использование после перемещения](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения) | `clang-query` и `clang-tidy` из Clang 20+, `compile_commands.json` |
 | `explicit-local-types` | [Явные простые локальные типы](../../contributing/coding-contracts/local-variables.md#явные-простые-локальные-типы) вместо `auto` | `clang-query` из Clang 20+, `compile_commands.json` |
+| `entity-lifetime` | Код сервера заново проверяет сущность после вызова, запускающего скрипты, а отметки покрытия у экспортов соответствуют их коду ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | libclang 20+ и пакет Python `clang`, `compile_commands.json` или проекты Visual Studio |
 
 Раскладка классов, размещение `[[nodiscard]]`, инициализация фигурными скобками и группировка пустыми строками этими аудитами не проверяются и остаются правилами ревью. Текстовые аудиты проверяют устойчивые синтаксические маркеры и не заменяют компиляцию.
 
@@ -93,6 +102,31 @@ python3 Engine/BuildTools/native_source_audit.py smart-pointer-ast --scope Sourc
 
 Без `clang-query`/`clang-tidy` (они ищутся через `--clang-query`, `--clang-tidy`, `FO_CLANG_QUERY`, `FO_CLANG_TIDY` или `PATH`) или без базы компиляции эти аудиты печатают `skipped: <reason>` и завершаются с кодом 0. В линии CI, где установлен Clang, добавьте `--require-tooling`, чтобы отсутствие инструмента приводило к сбою. `smart-pointer-ast --diff-base` сравнивает один git-репозиторий; запускайте его из репозитория, которому принадлежат области проверки, потому что файлы движка в подмодуле не входят в diff проекта. `smart-pointer-ast` разбирает обе формы положения: GNU `file:line:column:` и MSVC `file(line,column):`, которую `clang-query` печатает для базы, собранной драйвером MSVC, и сообщает об объявлении один раз, даже если его назвали несколько привязок одного совпадения.
 
+### Аудит времени жизни сущностей
+
+`entity-lifetime` разбирает каждый нативный файл, который работает с серверными сущностями, поэтому ему нужен весь сервер:
+передавайте исходники движка вместе с расширениями проекта. Нужны генерация кода и заголовки управляемой среды
+выполнения (`CodeGeneration`, `SetupManagedRuntime`), собирать приложения не нужно.
+
+```bash
+python3 -m pip install "clang==21.1.7"
+python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/Source --scope SourceExt --compilation-database Build/ClangAnalysis --self-check --jobs 8
+```
+
+- Анализ работает через Python-привязки libclang. Сама libclang входит в пакет Clang; другую библиотеку задают
+  `--libclang` или `FO_LIBCLANG`. Привязки могут быть новее библиотеки.
+- `--compilation-database` принимает каталог с `compile_commands.json` или каталог сборки генератора Visual Studio: в его
+  файлах проектов записаны те же параметры.
+- Настраивайте эту сборку с `FO_UNITY_BUILD=OFF`. Объединённая сборка перечисляет объединённые файлы вместо настоящих, и
+  аудит падает, не найдя исходники.
+- `--mode apply` расставляет и убирает `FO_RUNS_SCRIPTS`. Запускайте его на всём сервере, а не на его части.
+- `--self-check` ещё и убирает существующие проверки уничтожения по одной и сообщает о каждой, чьё исчезновение осталось
+  незамеченным. Такая проверка либо ничего не защищает, либо показывает, что аудит ослеп. Строка в
+  `entity-lifetime-self-check.tsv` объясняет, почему проверка остаётся.
+- Файл, который не удалось разобрать, — это провал аудита: непрочитанный файл выглядел бы чистым.
+- Почти всё время уходит на разбор, до 700 МБ на задание: около полутора минут на весь сервер на рабочей станции в восемь
+  заданий.
+
 Полезные параметры, общие для всех аудитов:
 
 | Параметр | Действие |
@@ -105,7 +139,7 @@ python3 Engine/BuildTools/native_source_audit.py smart-pointer-ast --scope Sourc
 | `--report` | Записывает оставшиеся находки и устаревшие строки в TSV |
 | `--emit-baseline` | Записывает строки-кандидаты baseline для оставшихся находок с пустой колонкой причины |
 | `--fail-on` | Только текстовые аудиты: `error` (по умолчанию), `warning` или `none` |
-| `--mode` | Аудиты Clang: `check` (по умолчанию) падает на любой активной находке, `report` никогда не падает, `apply` переписывает исходники (`local-variables` требует `--checks redundant-local-const`) |
+| `--mode` | Аудиты Clang: `check` (по умолчанию) падает на любой активной находке, `report` никогда не падает, `apply` переписывает исходники (`local-variables` требует `--checks redundant-local-const`; `entity-lifetime` расставляет только `FO_RUNS_SCRIPTS`) |
 
 Точный список параметров приведён в сгенерированном [справочнике helper CLI](../../reference/helper-cli/index.md).
 
@@ -171,7 +205,7 @@ SourceExt/Json/	StdContainerType	*	Translation layer whose whole job is building
 python3 Engine/BuildTools/native_source_audit.py allocator --config Tools/NativeAudits/native-audits.json --emit-baseline Workspace/allocator-candidates.tsv
 ```
 
-Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения).
+Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения), и `FO_ENTITY_LIFETIME_SUPPRESS: <reason>`, описанный во [времени жизни сущностей](../../contributing/coding-contracts/entity-lifetime.md#проверенное-исключение-записывайте-в-коде).
 
 ## Подключение к локальной задаче и CI
 
@@ -195,7 +229,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE_TOOL = ROOT / 'Engine' / 'BuildTools' / 'native_source_audit.py'
 CONFIG = 'Tools/NativeAudits/native-audits.json'
-AUDITS = ('allocator', 'smart-pointer', 'local-variables', 'explicit-local-types')
+AUDITS = ('allocator', 'smart-pointer', 'local-variables', 'explicit-local-types', 'entity-lifetime')
 
 
 def main() -> int:
@@ -223,5 +257,7 @@ if __name__ == '__main__':
 - У каждой строки baseline есть причина, и `StaleBaselineEntry` не сообщается.
 - Вендорные и сторонние каталоги исключены в конфигурации, а не занесены в baseline.
 - Аудиты на основе Clang выполняются как минимум в одной линии CI с `--require-tooling`, после генерации кода, на `compile_commands.json` с одним реальным разбором на единицу трансляции.
+- `entity-lifetime --self-check` завершается с кодом 0 сразу на `Source` движка и расширениях проекта, на сборке без
+  объединённых файлов.
 - `smart-pointer-ast --diff-base` запускается из репозитория, которому принадлежат проверяемые файлы.
 - Обёртка возвращает ненулевой код, если падает любой аудит, а локальная задача и CI вызывают одну и ту же обёртку.

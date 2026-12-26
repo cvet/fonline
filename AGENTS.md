@@ -221,6 +221,12 @@ in versioned docs; sanitize evidence.
   `copy_hold_ref`, revalidate retained entities after callbacks, and fire events only
   after non-revocable state is consistent. An async boundary also requires renewed
   lifetime/identity/cover proof; a convenient sample caller is not the owning policy.
+- `native_source_audit.py entity-lifetime` proves that revalidation and the cover marks of
+  script exports. A new function that reaches scripts gets `FO_RUNS_SCRIPTS` from
+  `--mode apply`; place the other marks by hand after reading the code they describe.
+  Callbacks of native property writes and predicates cannot destroy entities
+  (`EntityDestructionBan`). Full owner:
+  [entity lifetime and cover](Docs/en/contributing/coding-contracts/entity-lifetime.md).
 - On the client, script calls never destroy entities: client script APIs detach at once
   and destroy through `DeferTeardown` between calls. Within one call recheck membership
   and state, not destruction; Mapper editing calls stay synchronous. See

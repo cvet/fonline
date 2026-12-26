@@ -390,7 +390,7 @@
       "stability": "internal",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 18
+        "line": 19
       }
     },
     {
@@ -412,7 +412,7 @@
       "stability": "internal",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 19
+        "line": 20
       }
     },
     {
@@ -434,7 +434,7 @@
       "stability": "internal",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 16
+        "line": 17
       }
     },
     {
@@ -456,7 +456,7 @@
       "stability": "internal",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 17
+        "line": 18
       }
     }
   ],
@@ -538,7 +538,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 61
+        "line": 63
       }
     },
     {
@@ -566,7 +566,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 58
+        "line": 60
       }
     },
     {
@@ -679,7 +679,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 64
+        "line": 66
       }
     },
     {
@@ -1603,7 +1603,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 61
+        "line": 63
       }
     },
     {
@@ -1631,7 +1631,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 58
+        "line": 60
       }
     },
     {
@@ -1854,7 +1854,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 64
+        "line": 66
       }
     },
     {
@@ -2824,7 +2824,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 61
+        "line": 63
       }
     },
     {
@@ -2852,7 +2852,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 58
+        "line": 60
       }
     },
     {
@@ -2880,7 +2880,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 64
+        "line": 66
       }
     },
     {
@@ -2998,7 +2998,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 61
+        "line": 63
       }
     },
     {
@@ -3026,7 +3026,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 58
+        "line": 60
       }
     },
     {
@@ -3054,7 +3054,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 64
+        "line": 66
       }
     },
     {
@@ -3551,5 +3551,5 @@
       "Map": 12
     }
   },
-  "contract_digest": "438b20aca7d7ebb6f2ff81214075c7f9f4cd57946a7754de4daefc2c1783821c"
+  "contract_digest": "b1440370fa2969978557ba244ed82722815b264c164d4d8fdb2696762340c622"
 }

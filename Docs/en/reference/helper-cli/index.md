@@ -21,7 +21,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | Since | Not declared |
 | Support policy | Helper command lines are revision-pinned implementation interfaces; automation must pin an engine revision. |
 | Source manifest | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Contract digest | <code>08272da4e60e817354629af904f23ac42787642c837288f8a1f083985e141e6b</code> |
+| Contract digest | <code>290a262e8ec2ee9d9493c9599a0d9f62be115e993b08213ff40841bc9a677b5a</code> |
 
 ## Inventory
 
@@ -38,7 +38,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | <a id="entry-helper-cli-agent-release-guard-17473ceb7c"></a><code>helper-cli.agent-release-guard</code> | [Agent interface release guard](commands.md#entry-helper-cli-agent-release-guard-17473ceb7c) | <code>build-release</code> | embedding-project release and package jobs before the build and after packaging | [BuildTools/agent_release_guard.py](https://github.com/cvet/fonline/blob/master/BuildTools/agent_release_guard.py) | 2 / 0 |
 | <a id="entry-helper-cli-windows7-import-check-a0c7e4cb59"></a><code>helper-cli.windows7-import-check</code> | [Windows 7 import validation](commands.md#entry-helper-cli-windows7-import-check-a0c7e4cb59) | <code>quality</code> | embedding-project Windows 7 CI and release validation | [BuildTools/check_windows7_imports.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_windows7_imports.py) | 0 / 2 |
 | <a id="entry-helper-cli-markdown-links-dd3ef679c3"></a><code>helper-cli.markdown-links</code> | [Markdown link check](commands.md#entry-helper-cli-markdown-links-dd3ef679c3) | <code>quality</code> | embedding-project documentation wrappers, local tasks, and CI documentation jobs | [BuildTools/markdown_links.py](https://github.com/cvet/fonline/blob/master/BuildTools/markdown_links.py) | 0 / 11 |
-| <a id="entry-helper-cli-native-source-audit-b6c759ee81"></a><code>helper-cli.native-source-audit</code> | [Native source audits](commands.md#entry-helper-cli-native-source-audit-b6c759ee81) | <code>quality</code> | Engine validation CI, embedding-project native audit wrappers and direct developer use | [BuildTools/native_source_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_source_audit.py) | 5 / 0 |
+| <a id="entry-helper-cli-native-source-audit-b6c759ee81"></a><code>helper-cli.native-source-audit</code> | [Native source audits](commands.md#entry-helper-cli-native-source-audit-b6c759ee81) | <code>quality</code> | Engine validation CI, embedding-project native audit wrappers and direct developer use | [BuildTools/native_source_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_source_audit.py) | 6 / 0 |
 | <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a><code>helper-cli.native-safety-audit</code> | [Native safety audits](commands.md#entry-helper-cli-native-safety-audit-2f4598f1d2) | <code>quality</code> | Engine validate workflow, embedding-project native validation tasks and CI | [BuildTools/native_safety_audit.py](https://github.com/cvet/fonline/blob/master/BuildTools/native_safety_audit.py) | 3 / 0 |
 | <a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a><code>helper-cli.run-fuzzing</code> | [Fuzzing runner](commands.md#entry-helper-cli-run-fuzzing-f70b3348f6) | <code>quality</code> | generated CMake RunFuzzing target | [BuildTools/run_fuzzing.py](https://github.com/cvet/fonline/blob/master/BuildTools/run_fuzzing.py) | 0 / 4 |
 | <a id="entry-helper-cli-android-device-ab99179ae9"></a><code>helper-cli.android-device</code> | [Android device control](commands.md#entry-helper-cli-android-device-ab99179ae9) | <code>platform</code> | embedding-project Android tasks and direct developer use | [BuildTools/android_device.py](https://github.com/cvet/fonline/blob/master/BuildTools/android_device.py) | 7 / 1 |
@@ -58,7 +58,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 
 ## Coverage
 
-The model contains 28 helpers, 35 subcommands, 175 global arguments, and 191 subcommand arguments.
+The model contains 28 helpers, 36 subcommands, 175 global arguments, and 209 subcommand arguments.
 
 Included:
 

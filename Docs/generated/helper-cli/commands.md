@@ -1057,6 +1057,67 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 <a id="entry-helper-cli-native-source-audit-command-explicit-local-types-argument-apply-report-d7e1a78868"></a>
 - [`entry-helper-cli-native-source-audit-command-explicit-local-types-argument-apply-report-d7e1a78868`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-explicit-local-types-argument-apply-report-d7e1a78868)
 
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-e68fdbb2c5"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-e68fdbb2c5`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-e68fdbb2c5)
+
+### `entity-lifetime`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-root-e6dda674a0"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-root-e6dda674a0`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-root-e6dda674a0)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-scope-f3d0846136"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-scope-f3d0846136`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-scope-f3d0846136)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-exclude-c300b63ce9"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-exclude-c300b63ce9`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-exclude-c300b63ce9)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-engine-root-d3b2eb15d3"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-engine-root-d3b2eb15d3`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-engine-root-d3b2eb15d3)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-compilation-database-27cc015076"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-compilation-database-27cc015076`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-compilation-database-27cc015076)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d)
+
+<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-timeout-b7c5e37053"></a>
+- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-timeout-b7c5e37053`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-timeout-b7c5e37053)
+
 <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a>
 - [`entry-helper-cli-native-safety-audit-2f4598f1d2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-2f4598f1d2)
 

@@ -12,6 +12,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- The `entity-lifetime` audit proves at build time that native server code checks its entities again after a call that ran scripts. A handler of such a call may destroy any entity it covers. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. The rules and the marks (`FO_RUNS_SCRIPTS`, `FO_NO_SCRIPTS`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
+- The same audit derives `FO_REQUIRES_COVER` and `FO_PROVIDES_COVER` of the server script exports from the code. 79 parameters now carry the first mark instead of three, for example both critters of `Game.GetDistance` and the entity of every `Game.Destroy*` function. The generated accessors of entity holder entries declare that the records they return are covered.
+- The managed cover analyzer keeps the cover of a collection through `Where`, `First`, `OrderBy`, `ToList` and similar operators, through `Find` and `FindAll` of `List<T>`, and through collection literals. It no longer reports an entity that is set to `null` beside the `await` that lost its cover.
+
+### Changed
+
+- A callback that the engine runs inside its own operation cannot destroy server entities. This covers reactions to a property that native code writes, getters of virtual properties, property and prototype migrators, server visibility hooks and the `gag` callbacks of path search. The destruction throws an exception into the callback before anything has changed. A reaction to a property that a script writes is not limited. See [property callbacks that cannot destroy entities](../how-to/scripting/lifecycle-and-concurrency.md#property-callbacks-that-cannot-destroy-entities).
+
+### Fixed
+
+- The server no longer throws in the middle of an operation, hangs or stops when an event handler destroys an entity that the operation still uses. This was possible when an item was added, moved or refreshed, a critter attached or transferred, a map generated or regenerated, a location created, a player logged in and a movement stopped.
+- `Game.DestroyMap`, `Game.DestroyLocation` and `Map.Regenerate` throw an exception while a player's critter on that map is being transferred or its view is being updated, for example in `OnMapCritterIn`. The map stays as it was. The server used to stop, because the player's critter could not leave the map.
+- The managed analyzer no longer takes a conditional acquisition for a proof. A helper that starts with `if (near && !await Sync.Widen(cr)) { return; }` used to count as one that gives the caller its cover back.
+
+### Migration
+
+- A callback listed under Changed that destroys an entity must do it from an event or a time event instead. Run the gameplay tests: the exception names the reason.
+- The managed analysis of server scripts reports more calls with `FOSYNC002` and `FOSYNC009`. Lock the entity before the call, or declare `[RequiresCover]` on the helper that receives it. Only `FO_REQUIRES_COVER` parameters that the engine already checked at run time are reported, so no working call changes its behavior.
+- A project with native server code adds `native_source_audit.py entity-lifetime` to its checks, runs `--mode apply` once and places the other marks by hand.
+
 ## Current - 2026-12-25
 
 ### Fixed

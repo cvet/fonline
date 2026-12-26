@@ -333,6 +333,11 @@ version got wrong and that the self-tests pin:
 - **Guard branches.** `if (bad) { await Report(...); return; }` puts an await before the work in the text, and
   nothing flows out of it. The check asks the compiler (`AnalyzeControlFlow().EndPointIsReachable`) rather
   than pattern-matching the shape.
+- **A value dropped beside the await.** `if (!await Sync.WidenCritters(npc, leader)) { await Sync.Widen(npc); leader =
+  null; }` leaves no stale `leader`: the assignment sits in the await's own block, so a path that ran the await and
+  goes on ran the assignment too. Such an await is skipped. An assignment inside a further branch, one that a `break`,
+  `continue` or `goto` can jump over, and one in a `try` with a `catch` prove nothing. Before the await only a null
+  counts, because anything else loses its cover there.
 
 A value the await itself produced, or one declared after it, is fresh and exempt — the await held no cover for
 it to lose. That includes both deconstruction spellings, `(T x, bool y) = await ...` and
@@ -444,6 +449,12 @@ either as the returned value or as an `if (!await …) return false;` at the top
 contract. In the embedding project that separated 93 provable parameters from 38 conditional ones that need a
 human. It is the same distinction FOSYNC009 itself has to make: source position is not control flow.
 
+The guard has to mean success as well as stand at the top. Passing `if (near && !await Sync.Widen(cr)) { return; }` or
+`if (await Sync.Widen(cr)) { return; }` proves nothing, and neither does `bool ok = far || await Sync.Widen(cr);`, while
+`if (gone || !await Sync.Widen(cr)) { return; }` does. The mirrored form `if (await Sync.Lock(set)) { return true; }`
+counts when every return after it reports a failure with `false` or `null`. The proof serves `FOSYNC009` only, where the
+caller had the cover to begin with. For `FOSYNC002` the helper declares `[ProvidesCover]` on its parameter.
+
 Provider inference checks that a candidate runs on every returning path before inspecting its callees.
 Calls in conditional branches cannot prove the contract, and traversing their cyclic dependencies first can
 repeat an exponential amount of work. The analyzer self-tests include a dense conditional call cycle with
@@ -456,6 +467,11 @@ acquisition actually covered: `Map.GetCrittersInRadius(...)` is `[RequiresCover]
 `[return: ProvidesCover]` on the result, so the map had to be covered to call it and the map's cover reaches
 the critters standing on it. Taking one out — by index or through `foreach` — therefore yields a covered
 value, and a local bound to it stays covered.
+
+The operators that only select or reorder keep that cover: `Where`, `First`, `OrderBy`, `ToList` and their kind from
+`System.Linq`, and `Find` and `FindAll` of `List<T>`. `Concat`, `Union`, `Append` and `Prepend` need cover for both
+sides. An overload with a default value proves nothing, because the result may be that value. A collection literal is
+covered when each of its elements is, and an empty one owes nothing.
 
 This is what lets a caller hand a covered set to a helper without every element reading as a violation. The
 helper still has to say it takes one: an element of an **undeclared** collection parameter is reported as
@@ -665,7 +681,9 @@ FO_SCRIPT_API void Server_Map_VerifyTrigger(ptr<Map> self, FO_REQUIRES_COVER ptr
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_GetCritter(ptr<Map> self, ident_t crId)
 ```
 
-Both expand to nothing — the compiler never sees them, codegen does — and each has to be stripped before its
+In an ordinary build both expand to nothing: the compiler never sees them, codegen does. The `entity-lifetime` audit
+compiles them as annotations and checks them against the code
+([below](#the-native-marks-are-proved-not-trusted)). Each has to be stripped before its
 type is parsed: `parse_method_args` splits a parameter on its last space, and the return type is joined from
 the tokens between `FO_SCRIPT_API` and the function name. They then travel as `MethodArg.requires_cover` →
 `ArgDesc::RequiresCover` → a C# parameter attribute, and `ExportMethodTag.ret_provides_cover` →
@@ -683,8 +701,8 @@ parameter position is the natural extension when those primitives get declared.
 the receiver's cover already covers them, and the value discharges the obligation at the next call that takes
 it. The direction has to be declared rather than inferred: `Map.GetCritters` provides cover for what it
 returns, while `Critter.GetMap` returns a *parent* and provides nothing (acquisition takes the requested
-entities plus their sync-widen partners and nothing else). 44 accessors on `Map`, `Location`, `Critter` and
-`Item` are declared.
+entities plus their sync-widen partners and nothing else). 82 exports are declared: the accessors of `Map`,
+`Location`, `Critter`, `Item` and `Player`, and the `Game` functions that create an entity.
 
 The upward accessors carry the other half of the direction. `FO_RETURNS_PARENT` marks an export returning the
 receiver's immediate sync-hierarchy parent (`Critter.GetMap`, `Map.GetLocation`), and `FO_RETURNS_ANCESTOR` one
@@ -698,8 +716,20 @@ does: a value from a `[ProvidesCover(CoverReach.Parent)]` source covers its `[Re
 a provider already declares worth declaring: `Testing.SpawnNpc` has said `CoverReach.Parent` since it was written,
 and until the accessors stated their direction nothing could use it.
 
-Declared so far: `Map.VerifyTrigger`, `Player.SwitchCritter`, `Game.LoginPlayerToNewRecord`. Each reports at
-real call sites, independently of the receiver default.
+The generated accessors of [holder entries](en/explanation/entity-and-property-model/index.md#inner-entities-and-holders)
+have no native export of their own, so the baker declares them: `Add<Entry>`, `Get<Entry>` and `Get<Entry>s` return
+covered records, and `Get<Entry>s(buffer)` covers what it wrote into the buffer. The native side checks that the caller
+covers the holder, and a record has no other lock owner above it. Records of `Game` are covered under `GameLock`.
+
+### The native marks are proved, not trusted
+
+A missing `FO_REQUIRES_COVER` used to surface only on a running server, as an access without cover, and in a `noexcept`
+property getter that stops the process. Three parameters carried the mark until the
+[`entity-lifetime` audit](en/contributing/coding-contracts/entity-lifetime.md#cover-marks-on-script-exports) derived the
+rest from the code: 79 parameters now carry it, among them both critters of `Game.GetDistance` and the entity of every
+`Game.Destroy*` function. The audit fails when an export reaches the access check with an unmarked parameter, when a
+marked one never gets there, and when a function with `FO_PROVIDES_COVER` returns an entity from anywhere else than its
+receiver, a covered argument or a new entity.
 
 ### What the native contracts cost in diagnostics
 
