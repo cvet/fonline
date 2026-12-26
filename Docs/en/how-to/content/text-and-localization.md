@@ -201,9 +201,19 @@ bare later language falls back to the first language. For example,
 Engine default is `engl`; embedding projects normally override it in their
 `.fomain`.
 
-For a changed raw pack, `TextBaker` gathers all configured language files for
-that pack. The base-language source must be present. Unsupported filename
-suffixes are warned and skipped.
+Each raw collection handled by `TextBaker` needs its own base-language file.
+For example, with `russ engl ru18:russ en18:engl`, both `Game` and `Notes`
+need a `.russ.fotxt` source. The baker warns and skips files with unsupported
+language suffixes.
+
+On every run, `TextBaker` registers one output per configured language for
+each collection. Even without `Game.en18.fotxt`, the `en18` pack remains in
+the resource usage manifest. Its freshness check uses the latest write time
+of `Game.engl.fotxt` (if present), `Game.russ.fotxt` and excluded content.
+An authored `Game.en18.fotxt` also contributes its own write time. If any
+output is missing or stale, the baker reads all configured sources of that
+collection and rebuilds all its languages. Other collections stay current
+unless their own checks require a rebake.
 
 `TextPack::FixPacks` then normalizes every non-base language against its explicit
 parent, or against the first language when no parent is declared:

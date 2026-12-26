@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/embedding-project.html
 ---
 
 # Встраивание FOnline в игровой проект
-<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"f162098ea9344a36c37d3adfc26413323be2e0e8dc621ab44831652693e42885"} -->
+<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"d62a37d8fd35d7a0ebd9fbe2cd59ff18818a7045a4bb48f8bf444416feaa0c22"} -->
 FOnline подключается как подмодуль с исходным кодом. Репозиторий движка
 поставляет переиспользуемую технологию, а репозиторий игры создает конкретный
 продукт. Раздел [Жизненный цикл проекта](../project/index.md) шаг за шагом
@@ -151,7 +151,7 @@ BuildPackages()
 ```
 
 Добавляйте `FORCE`, только если эта цель всегда должна запрашивать полное
-запекание. Helper сохраняет стандартные зависимость от `ForceCodeGeneration`,
+запекание. Helper сохраняет стандартные зависимость от `CodeGeneration`,
 рабочий каталог `FO_OUTPUT_PATH`, аргумент главной конфигурации и обновление
 resource build hash. Имя цели, содержимое subconfig и последующая политика
 CI/пакетов должны оставаться в репозитории игры.

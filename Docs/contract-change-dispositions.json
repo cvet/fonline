@@ -22728,6 +22728,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, sections Changed and Migration.",
       "compatibility": "No setting name, packet format, UDP_PACKET_VERSION or compatibility marker changes. Clients and servers built before and after the change work together.",
       "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.a8fcf934c7c76fa0",
+      "baseline_contract_sha256": "b1b31cd0d1c9ed5f0deac554dcf3bc0fea23019431d0e58b9b2a4a51fe8244aa",
+      "current_contract_sha256": "4b0a89228ae0204399d60cb5c4f70200c9981fb7f00ee42b1b7efdad428cd8b1",
+      "classification": "compatible",
+      "rationale": "The first language provides each collection's keys. Checking it before any writes prevents a valid base source in another collection from concealing a missing source on incremental runs.",
+      "migration": "An incomplete collection must supply its own first-language file. Collections that already satisfy the base-source requirement need no edits.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Changed and Migration.",
+      "compatibility": "Only incremental checks and diagnostics change. The authored syntax, language resolution, binary text format and runtime compatibility are unchanged.",
+      "owner": "localization"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.3c0e8258a19ba013",
+      "baseline_contract_sha256": "b1b31cd0d1c9ed5f0deac554dcf3bc0fea23019431d0e58b9b2a4a51fe8244aa",
+      "current_contract_sha256": "4b0a89228ae0204399d60cb5c4f70200c9981fb7f00ee42b1b7efdad428cd8b1",
+      "classification": "compatible",
+      "rationale": "Every configured language needs an output even when all its keys come from fallback. Registering those outputs on cache hits and checking their dependencies prevents the sweep from removing them.",
+      "migration": "Rebake the affected collections to restore missing fallback outputs. The existing language order and authored text files remain valid.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Changed and Migration.",
+      "compatibility": "Only incremental checks and diagnostics change. The authored syntax, language resolution, binary text format and runtime compatibility are unchanged.",
+      "owner": "localization"
     }
   ]
 }

@@ -16,6 +16,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Native source generation preserves line boundaries and shares its incremental dependencies across build and bake targets.
+- Mono Debug and Release use separate P/Invoke tables. Changing a shim archive or symbol reader refreshes its table. The Managed assembly timestamp now includes analyzer sources and release records.
+- A standalone Managed build takes the bake output lock and invalidates the previous package selection before writing. Incremental baking tracks conversion settings and aggregate inputs, including text outputs supplied by language fallback.
+- TextBaker checks the first-language file of each collection before writing and reports the missing language and collection together.
+
+### Migration
+
+- Reconfigure, rebuild the tools and run a complete bake before packaging. The previous internal content selection is invalidated automatically. After compiling Managed scripts separately, bake again to publish a matching manifest. Supply the missing base file for any incomplete collection. Complete collections, saved games, network compatibility and runtime resource formats need no changes.
+
+## 2026.1.285-dev - 2026-12-26
+
+### Changed
+
 - Client updates over UDP use most of the link instead of a fixed 64 KiB per round trip, and packet loss no longer stops them. `UdpOrderedChannel` resends a packet as soon as three later sends have arrived, keeps the timeout for the end of a stream, and spreads its sends over the round trip. `UdpSendWindow` adapts the bytes in flight to the loss and queueing delay of the link, from 16 KiB up to `Network.UdpWindowSize`, whose default grows from `65536` to `1048576`. A `KeepAlive` reports up to 2,048 packets past the 32 bits of the header. The UDP client and server ask for socket buffers of twice the window. In the unit model of a 10 MB/s link the speed at 60 ms and 0, 1 and 5% of loss grows from 1023, 508 and 25 KB/s to about 7700, 6900 and 7000 KB/s, and at 250 ms from 256, 174 and 21 KB/s to about 2800, 2600 and 2500 KB/s. Clients built before this version gain most of it too, because the server is the sender: about 2070, 1950 and 750 KB/s at 60 ms, and 1800, 570 and 200 KB/s at 250 ms.
 - `Network.UdpRedundancy` copies accompany only new data that fits the send window. A long stream no longer carries them.
 

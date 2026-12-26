@@ -164,6 +164,8 @@ including a repeat call on a previously used `MasterBaker`. Check the running
 owner and directory permissions, then retry after it exits. Parent directories
 and the empty sibling lock may be created even when acquisition fails.
 
+The standalone Managed script compiler uses the same lock. When a Metadata or Managed pack is requested it invalidates `Resources.build-hash` and `Resources.usage.json` before processing the first pack. Both a partial failure and a successful compilation require another bake before packaging. The previous report describes the last full pipeline run.
+
 The native baker alone writes `Resources.build-hash`, using its compiled
 `FO_BUILD_HASH`, before releasing the output lock. `AddBakingTarget` has no
 post-process resource-marker writer; an unlocked CMake write could otherwise
@@ -265,8 +267,8 @@ Current target responsibilities:
 - `BakeResources` is created through `AddBakingTarget(BakeResources)` and runs the project baker with `-Baking.ForceBaking False`.
 - `ForceBakeResources` is created through `AddBakingTarget(ForceBakeResources FORCE)` and runs it with `-Baking.ForceBaking True`.
 - Both standard targets apply the embedding project's main config through `-ApplyConfig <FO_MAIN_CONFIG>` and use the default subconfig `NONE`.
-- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `ForceCodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
-- `CompileAngelScript` and `CompileManagedScripts` depend on `ForceCodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
+- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `CodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
+- `CompileAngelScript` and `CompileManagedScripts` depend on `CodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
 
 After `SetupScriptsAndBaking()` has run, an embedding project can add a target for a project-owned subconfig without copying the baker command:
 
@@ -400,10 +402,11 @@ The top-level lifecycle fields are:
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, and
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
-  `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
-  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
-  as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
-  look current, and a text collection moved between sides would keep its output under the other extension.
+  `missing_build_hash`. A missing build hash forces all checks even if the remaining markers permit keeping the cache.
+
+`Resources.content-selection` is a private, versioned record. A missing record or a change to the pack definitions, sides, bakers, resolved inputs, filters or conversion settings triggers a full rebuild. These settings include the ordered language fallback declarations, prototype routing and parent policy, client text collections, audio quality, shader level and model bounds. A profile switch can change them even when the complete set of baked configuration files stays identical. Archive compression and scheduling alone do not invalidate conversions.
+
+For aggregate script, metadata, prototype, map and text inputs the record also tracks each pack's sorted source names and providers. A membership change rechecks that pack even when the newest timestamp has not advanced. Text filters also depend on excluded names across packs. A changed output or removal of the final metadata or prototype aggregate invalidates later orders. The output sweep distinguishes text collections and languages and removes obsolete files before scanning map and prototype references for export. Editing a file in place while preserving its timestamp may still require a forced bake.
 
 `measurementScope` prevents incremental samples from being mistaken for corpus
 statistics. Input counts always describe the complete configured input
@@ -1373,7 +1376,7 @@ memory results.
 `ScriptsAndBaking.cmake` also creates script compilation commands:
 
 - `CompileAngelScript` runs the project AS compiler target when `FO_ANGELSCRIPT_SCRIPTING` is enabled.
-- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `ForceCodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
+- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `CodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
 
 Every packed managed assembly, including copied package/project-reference DLLs, is claimed as an output of the bake. An up-to-date target reclaims the assemblies it previously shipped from the pack output; the temporary MSBuild output directory inside that pack may be removed by the outdated sweep and is not a freshness source. Dependency closure reads assembly identity and references through `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 

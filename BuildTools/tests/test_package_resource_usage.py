@@ -153,3 +153,22 @@ def test_usage_cache_reloads_selection_after_new_manifest(tmp_path: Path) -> Non
     path.write_text(json.dumps(data), encoding="utf-8")
 
     assert packager.collect_resource_files("Art", "Client") == [str(tmp_path / "Art/Unused.png")]
+
+
+def test_reports_use_the_same_verified_manifest_as_packaging(tmp_path: Path) -> None:
+    packager = usage_fixture(tmp_path)
+    path = tmp_path / "Resources.usage.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    data = package.resource_usage.load_usage_manifest(str(tmp_path), "fixture")
+    assert data.packs == packager.get_resource_usage_allowlists()
+    assert data.reasons is None
+
+    manifest["Reasons"] = {"Art/Used.png": ["Proto Item A property PicMap"]}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    data = package.resource_usage.load_usage_manifest(str(tmp_path), "fixture")
+    assert data.reasons == manifest["Reasons"]
+    assert data.packs == packager.get_resource_usage_allowlists()
+
+    (tmp_path / "Art/Used.png").unlink()
+    with pytest.raises(AssertionError, match="was not baked"):
+        package.resource_usage.load_usage_manifest(str(tmp_path), "fixture")

@@ -397,15 +397,21 @@
     {
       "id": "text-format.language.default-source-required",
       "name": "Base source required",
-      "requirement": "For every changed raw text pack, the selected file set must contain the base-language source.",
-      "rationale": "TextBaker cannot normalize a changed pack without the base language and throws before parsing output.",
+      "requirement": "Each raw text collection handled by TextBaker must have its own source file in the first language of Baking.BakeLanguages.",
+      "rationale": "The base file defines the keys of that collection. TextBaker reports the collection and missing language before writing any packs.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
             "if (languages.count(default_lang) == 0)",
-            "throw TextBakerException(\"Default language not found\")"
+            "throw TextBakerException(\"Default language not found\", text_pack_name, default_lang);"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_TextBaker.cpp",
+          "anchors": [
+            "RequiresTheDefaultLanguageForEachCollection"
           ]
         }
       ]
@@ -413,21 +419,23 @@
     {
       "id": "text-format.language.incremental-pack-set",
       "name": "Incremental pack completion",
-      "requirement": "When one language file of a text pack changes, TextBaker includes every configured language file for that same pack in the rebake.",
-      "rationale": "A partial language update must still pass complete-pack normalization.",
+      "requirement": "TextBaker checks every configured language output for each collection, including languages supplied entirely by fallback. The check uses the latest write time of the language source, its fallback chain and excluded content. A missing or stale output triggers a rebake of all languages of that collection.",
+      "rationale": "Output discovery and the resource usage manifest need the complete set of language packs even when the baker writes no files.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "// Ensure full language set for changed text packs",
-            "packs_to_complete.contains(text_pack_name)"
+            "string_view fallback {TextPack::GetFallbackLanguage(bake_languages, lang_name)};",
+            "changed |= _context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), write_time);"
           ]
         },
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "BakeCheckerCompletesChangedPackLanguages"
+            "BakeCheckerCompletesChangedPackLanguages",
+            "RegistersFallbackOutputsWithoutRebaking",
+            "RestoresMissingFallbackOutputAndItsWholeCollection"
           ]
         }
       ]
