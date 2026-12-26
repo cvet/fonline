@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"b22e7eeb50df05502d81f2fa6770033056b4953f9dec33be5de2ce8a3c4b3b6b"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"0be94a4d699000da6c649d08dea60c07b70f49e8da783d4b3529d85c76f0ae04"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -124,7 +124,11 @@ clear selection, delete, copy, cut и paste работают с сущностя
 
 Переключатели видимости охватывают Items, Scenery, Walls, Critters, Tiles, Roof
 и Fast. При изменении любого из них текущая карта пересобирается, поэтому
-результат виден сразу. `Axial grid selection` выбирает решётку выделения.
+результат виден сразу. Если включён режим `Axial grid selection`, рамка идёт
+параллельно краям экрана от центра начальной клетки до центра конечной.
+В выделение входят все клетки, центры которых лежат внутри рамки или на её
+границе. При выделении горизонтального ряда в него входят оба конца. Если
+режим выключен, рамка идёт вдоль координатных осей X и Y карты.
 `Select entire entity` определяет, должно ли выделение визуального компонента
 распространяться на владеющую им сущность.
 

@@ -34,6 +34,35 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Add `View.MapRenderDensity = 1` to the main config: the bake rejects a config that leaves a setting out. An embedding project that replaces the tile effect and raises `View.MapRenderDensity` should take tile coverage from the nearest texel as `2D_NoDepth` does.
 
+## 2026.1.280-dev - 2026-12-26
+
+### Fixed
+
+- Pathfinding keeps shorter routes through costly obstacles when a cheaper detour would exceed the step limit. Critter placement stays within the requested search radius. A distant observer no longer sees a path because of integer overflow.
+- Removing a map item clears visibility for every observer even when the first disappearance handler destroys the item. A walk handler can remove another trigger, static or not, before its turn in the same step. A trigger item destroyed or taken off the map by an earlier handler no longer receives `OnCritterWalk`. One moved from under the critter or no longer marked as a trigger does not receive the entry.
+- Text layout counts the gaps between lines and applies bottom skips before clipping. Tiled drawing uses the active frame of an animated sprite. Axial selection in Mapper includes the starting row.
+- The frame rate includes the frame that ends the measurement interval and accounts for elapsed time. The time event manager releases an owner when its last event leaves the registry.
+
+### Migration
+
+- No project migration is required. Script signatures, settings, saved data, resource formats and network messages are unchanged.
+
+## 2026.1.279-dev - 2026-12-26
+
+### Added
+
+- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+- `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.
+
+### Changed
+
+- When a few map sprites are added, moved to another hex or removed, the client puts only those sprites into their places in the draw order. It used to sort all sprites of the map again in every such frame, so any moving picture or short particle effect cost as much as a full sort. The draw order itself does not change.
+
+### Migration
+
+- Rebuild the client, Mapper and Particle Viewer, regenerate the script bindings and rebake client scripts. Items that do not call `Item.CompleteFade` fade as before, and `LitParticle` is `false` by default, so existing effects look as before. Resources and saved data are unaffected.
+- A custom particle backend must implement `ParticleRuntimeSystem::SetTint(ucolor)`: multiply the color of every live and future particle by the tint, where white leaves the authored colors. A class derived from `Sprite` that overrides `DrawInScene` takes the tint as its third argument.
+
 ## 2026.1.278-dev - 2026-12-26
 
 ### Fixed

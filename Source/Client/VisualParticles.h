@@ -53,6 +53,7 @@ public:
 
     void RebaseWorldParticles(vec3 delta) noexcept;
     void SetWindTransform(const mat44& wind_to_placement);
+    void SetTint(ucolor tint);
     void Setup(const mat44& proj, const mat44& world, const vec3& pos_offset, float32_t look_dir_angle, const vec3& view_offset, bool tilt_in_proj = false);
     void Prewarm();
     void Respawn();

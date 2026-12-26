@@ -403,6 +403,11 @@ void ParticleSystem::Draw()
     _runtimeSystem->Draw();
 }
 
+void ParticleSystem::SetTint(ucolor tint)
+{
+    _runtimeSystem->SetTint(tint);
+}
+
 void ParticleSystem::SetScale(float32_t scale)
 {
     FO_VERIFY_AND_THROW(std::isfinite(scale) && scale > 0.0f, "Particle scale must be finite and positive", scale);

@@ -121,9 +121,11 @@ buffer, not an interchange format or the operating-system clipboard.
 
 Visibility toggles cover Items, Scenery, Walls, Critters, Tiles, Roof, and
 Fast. Changing one rebuilds the current map so the result is immediate.
-`Axial grid selection` chooses the selection lattice. `Select entire entity`
-controls whether selection expands from a visual component to its owning
-entity.
+With `Axial grid selection` on, dragging selects every cell whose centre lies
+inside or on the edges of the screen-aligned rectangle between the two cell
+centres. A horizontal drag includes both ends of the row. With the option off,
+the rectangle follows the map's X and Y coordinates. `Select entire entity`
+controls whether selection expands from a visual component to its owning entity.
 
 The four geometry entries (`Geometry box`, `Geometry footprint`, `Geometry
 strips`, `Exploded strips`) switch the debug layers of

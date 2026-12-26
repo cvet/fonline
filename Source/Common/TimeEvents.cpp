@@ -285,6 +285,10 @@ void TimeEventManager::StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_nam
                 break;
             }
         }
+
+        if (time_events->empty()) {
+            RemoveEntityTimeEventPolling(entity);
+        }
     }
 
     for (auto cid : cancelled_ids) {
@@ -474,6 +478,10 @@ void TimeEventManager::PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::
         te->Id = 0;
         te->Execution.reset();
         time_events->erase(it);
+
+        if (time_events->empty()) {
+            RemoveEntityTimeEventPolling(entity);
+        }
     }};
 
     // A failed deadline cannot retain a record whose dispatcher job has terminated

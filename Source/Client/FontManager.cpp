@@ -271,6 +271,7 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
     bool skip_from_bottom {is_enum_set(flags, FontFlag::AlignBottom)};
     int32_t skip_line {skip_from_bottom ? 0 : fi.Format.SkipLines};
     int32_t skip_line_end {skip_from_bottom ? fi.Format.SkipLines : 0};
+    size_t clip_end {string::npos};
 
     // Format
     curx = r.x;
@@ -404,15 +405,19 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
 
                 if (!infinity_h && cury + font->LineHeight > r.y + r.height && fi.LinesInRect == 0) {
                     fi.LinesInRect = fi.LinesAll;
-                }
 
-                if (mode == FormatMode::Draw) {
-                    if (fi.LinesInRect != 0 && !is_enum_set(flags, FontFlag::KeepTail)) {
-                        str.resize(numeric_cast<size_t>(i));
-                        break;
+                    if (mode == FormatMode::Draw && !is_enum_set(flags, FontFlag::KeepTail)) {
+                        // Trailing skips count from the end of the wrapped text, even beyond the visible rectangle
+                        clip_end = numeric_cast<size_t>(i);
+
+                        if (skip_line_end == 0) {
+                            str.resize(clip_end);
+                            break;
+                        }
                     }
                 }
-                else if (mode == FormatMode::Split) {
+
+                if (mode == FormatMode::Split) {
                     if (fi.LinesInRect != 0 && fi.LinesAll % fi.LinesInRect == 0) {
                         fi.Lines.emplace_back(str.substr(0, numeric_cast<size_t>(i)));
                         str.erase(0, numeric_cast<size_t>(i + i_advance));
@@ -464,13 +469,17 @@ void FontManager::FormatText(FontFormatInfo& fi, FormatMode mode) const
             }
         }
 
-        str.resize(numeric_cast<size_t>(cut_pos));
         FO_VERIFY_AND_THROW(skip_line_end == 0, "Text layout ended before all requested trailing lines were skipped", skip_line_end, fi.LinesAll, str.size());
+        str.resize(std::min(numeric_cast<size_t>(cut_pos), clip_end));
+
+        if (clip_end != string::npos) {
+            fi.LinesAll = std::min(fi.LinesAll, fi.LinesInRect);
+        }
     }
 
     FO_VERIFY_AND_THROW(skip_line == 0, "Text layout ended before all requested leading lines were skipped", skip_line, fi.LinesAll, str.size());
 
-    if (fi.LinesInRect == 0) {
+    if (fi.LinesInRect == 0 || fi.LinesInRect > fi.LinesAll) {
         fi.LinesInRect = fi.LinesAll;
     }
 
@@ -930,7 +939,11 @@ auto FontManager::GetLinesCount(isize32 size, string_view str, FontType num_font
     auto font {GetFont(num_font)};
 
     if (str.empty()) {
-        return size.height / (font->LineHeight + font->YAdvance);
+        if (size.height < font->LineHeight) {
+            return 0;
+        }
+
+        return 1 + (size.height - font->LineHeight) / (font->LineHeight + font->YAdvance);
     }
 
     TextFormat format {};

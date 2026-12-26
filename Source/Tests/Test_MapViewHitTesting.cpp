@@ -218,6 +218,37 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         CHECK(map->GetEntityAtScreen(pixel, 0, true).first == wall);
     }
 
+    SECTION("CompletedFadeShowsTheTargetAlphaAtOnce")
+    {
+        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        wall->FadeUp();
+        CHECK(wall->IsFading());
+        CHECK(wall->GetCurAlpha() == 0);
+
+        wall->CompleteFade();
+        CHECK_FALSE(wall->IsFading());
+        CHECK(wall->GetCurAlpha() == 255);
+        CHECK(wall->IsMapSpriteVisible());
+
+        wall->SetTargetAlpha(100);
+        CHECK(wall->IsFading());
+        CHECK(wall->GetCurAlpha() == 255);
+
+        wall->CompleteFade();
+        CHECK_FALSE(wall->IsFading());
+        CHECK(wall->GetCurAlpha() == 100);
+    }
+
+    SECTION("CompletedFadeLeavesAFinishingItemAlone")
+    {
+        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        wall->Finish();
+        wall->CompleteFade();
+        CHECK(wall->IsFinishing());
+        CHECK(wall->IsFading());
+        CHECK(wall->GetCurAlpha() == 255);
+    }
+
     SECTION("BoundedViewFiltersStaticItemsAndScreenQueries")
     {
         ipos32 edge {8, 8};

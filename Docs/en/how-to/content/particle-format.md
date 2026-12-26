@@ -318,6 +318,14 @@ may use either atlas or direct-scene rendering. Model-bone particles follow the
 model atlas/direct-scene route, including GUI atlas previews. Both routes still depend on the embedding project's
 effect state, image resources, camera settings, and draw order.
 
+A standalone particle sprite drawn directly into the scene keeps its authored
+colors in any light, which suits fire, sparks and other effects that glow. For
+snow, dust, steam or smoke, set `MapSpriteHolder.LitParticle` before
+`Map.DrawMapSprite`: the client then multiplies the effect by the day color and
+the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the
+authored colors even when `LitParticle` is set. A backend applies the color
+through `ParticleRuntimeSystem::SetTint`.
+
 Before prewarming model-bone particles, the root model prepares its frame layout
 and poses the whole hierarchy. It then prewarms emitters on the root and its
 descendants. World-space particles keep the position they had at birth.
