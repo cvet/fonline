@@ -113611,7 +113611,7 @@
       ],
       "receiver": null,
       "signature": "int32 Network.UdpRedundancy = 1",
-      "description": "Number of previous UDP packets redundantly resent with new data",
+      "description": "Number of previous UDP packets redundantly resent with new data that fits the send window",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -113736,8 +113736,8 @@
         "mapper"
       ],
       "receiver": null,
-      "signature": "int32 Network.UdpWindowSize = 65536",
-      "description": "Reliable UDP send window size in bytes",
+      "signature": "int32 Network.UdpWindowSize = 1048576",
+      "description": "Most unacknowledged bytes a reliable UDP sender keeps on the way; the send window adapts to the link below it",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -113762,7 +113762,7 @@
       "setting_kind": "read-only",
       "mutability": "read-only",
       "default_values": [
-        "65536"
+        "1048576"
       ],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"

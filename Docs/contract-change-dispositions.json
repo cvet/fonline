@@ -22716,6 +22716,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.282-dev, Migration.",
       "compatibility": "Runtime compatibility advances from 0.0.102 to 0.0.103. Deploy matching binaries, resources and script libraries together. Stored data needs no conversion.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.fffa71cc1bec8b50",
+      "baseline_contract_sha256": "7cc4fddec0cb2e0f791338acfc91af03c3702f69d1b03a3db31cdb3dc59d15e5",
+      "current_contract_sha256": "f01e86854e64c9d87776065338527e3b5c938b5a3c67f40c557b18b4fda2e2fa",
+      "classification": "breaking",
+      "rationale": "The default of Network.UdpWindowSize grows from 65536 to 1048576. The setting is still the most unacknowledged bytes a reliable UDP sender keeps, but the channel now adapts the window below it to the loss and queueing delay of the link, so a wide ceiling no longer floods a slow link and a narrow one only bounds the speed.",
+      "migration": "Set Network.UdpWindowSize = 1048576 in every config that carries the old default. A config that keeps 65536 stays valid and bounded by 64 KiB per round trip. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, sections Changed and Migration.",
+      "compatibility": "No setting name, packet format, UDP_PACKET_VERSION or compatibility marker changes. Clients and servers built before and after the change work together.",
+      "owner": "Engine networking maintainers"
     }
   ]
 }

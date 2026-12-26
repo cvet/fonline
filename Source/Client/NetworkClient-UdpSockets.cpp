@@ -78,6 +78,11 @@ NetworkClientConnection_UdpSockets::NetworkClientConnection_UdpSockets(ptr<Clien
         throw NetworkClientException("Can't bind UDP client socket");
     }
 
+    // Input is read once per frame, and a whole send window may arrive in between
+    if (!_socket.set_buffer_size(MakeOptions().MaxPendingBytes * 2)) {
+        logging::write(logging::type::warning, "Can't enlarge UDP client socket buffers");
+    }
+
     _connectStartTime = nanotime::now();
     logging::write("Connecting to server '{}:{}' over UDP", _requestHost, _remotePort);
 }
@@ -118,7 +123,7 @@ auto NetworkClientConnection_UdpSockets::CheckStatusImpl(bool for_write) -> bool
     }
 
     if (for_write) {
-        return _channel.CanAcceptPayload() && _socket.can_write();
+        return _channel.CanAcceptPayload(now) && _socket.can_write();
     }
 
     return _channel.HasReadyData();

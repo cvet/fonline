@@ -16,6 +16,21 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Client updates over UDP use most of the link instead of a fixed 64 KiB per round trip, and packet loss no longer stops them. `UdpOrderedChannel` resends a packet as soon as three later sends have arrived, keeps the timeout for the end of a stream, and spreads its sends over the round trip. `UdpSendWindow` adapts the bytes in flight to the loss and queueing delay of the link, from 16 KiB up to `Network.UdpWindowSize`, whose default grows from `65536` to `1048576`. A `KeepAlive` reports up to 2,048 packets past the 32 bits of the header. The UDP client and server ask for socket buffers of twice the window. In the unit model of a 10 MB/s link the speed at 60 ms and 0, 1 and 5% of loss grows from 1023, 508 and 25 KB/s to about 7700, 6900 and 7000 KB/s, and at 250 ms from 256, 174 and 21 KB/s to about 2800, 2600 and 2500 KB/s. Clients built before this version gain most of it too, because the server is the sender: about 2070, 1950 and 750 KB/s at 60 ms, and 1800, 570 and 200 KB/s at 250 ms.
+- `Network.UdpRedundancy` copies accompany only new data that fits the send window. A long stream no longer carries them.
+
+### Migration
+
+- **Introducing version and scope.** The adaptive send window lands in the version that replaces this entry's `Current` heading, on top of `2026.1.284-dev`. It affects `UdpOrderedChannel`, `UdpPacketInfo` and the new `UdpSendWindow` (`Source/Common/NetworkUdp.h`), `udp_socket::set_buffer_size()` (`Source/Essentials/NetSockets.h`), the UDP server and the UDP client. TCP, WebSockets and the interthread transport are unchanged.
+- **`Network.UdpWindowSize`.** It is still the most unacknowledged bytes a sender keeps, in bytes. The channel used to fill it at once, and now it is the ceiling of the adaptive window. A main config that sets it keeps its own value.
+- **Steps.** Set `Network.UdpWindowSize = 1048576` in every config that carries the old default `65536`, as the four example configs do; with the old value the speed stays bounded by 64 KiB per round trip. Keep the window below `ServerNetwork.MaxUdpReorderAhead` packets of `Network.UdpPacketSize`, or the server drops what a client sends ahead. Native code passes the current time to `UdpOrderedChannel::CanAcceptPayload()`.
+- **Data, network and rollback.** No setting is added or renamed. The packet format and `UDP_PACKET_VERSION` 2 stay, because older peers ignore the payload of a `KeepAlive`. Old and new clients and servers work together, and a rollback needs no other change.
+- **Acceptance.** `NetworkUdp::LossRecovery` covers the resend by later deliveries, reordering, the extended acknowledgements, a peer that reports only the header bits and the pacing. `NetworkUdp::SendWindow` covers the growth and shrinking of the window. `NetworkUdp::BulkThroughput` bounds the speed and the extra packets on fast, lossy and slow links.
+
+## 2026.1.284-dev - 2026-12-26
+
+### Changed
+
 - The tutorials distinguish the starter server from the multiplayer game and trace a content edit and a failing test. The API index links directly to the method, event and property groups for each receiver.
 - The guides connect startup, entity visibility, remote actions, persistence, map editing, package selection and upgrades to their implementation and verification steps.
 
