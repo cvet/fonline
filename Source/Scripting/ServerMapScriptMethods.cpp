@@ -1023,7 +1023,7 @@ FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, mpos fromHex, mpos
 
 // Return the path length in steps for a critter to a valid hex, or zero when no path exists
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, ptr<Critter> cr, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
+FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, FO_REQUIRES_COVER ptr<Critter> cr, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
     if (!self->GetSize().is_valid_pos(toHex)) {
         throw ScriptException("Invalid to hex args");
@@ -1088,7 +1088,7 @@ FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, mpos fromHex, readonl
 
 // Find a path for a critter to any target and write its length and chosen target
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, ptr<Critter> cr, readonly_vector<mpos> targetHexes, int32_t& pathLength, mpos& targetHex, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback)
+FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, FO_REQUIRES_COVER ptr<Critter> cr, readonly_vector<mpos> targetHexes, int32_t& pathLength, mpos& targetHex, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback)
 {
     if (targetHexes.empty()) {
         throw ScriptException("Empty target hexes arg");

@@ -56,9 +56,9 @@ public:
     auto TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, int32_t max_dist = 0, float32_t angle = 0.0f, nptr<const Critter> find_cr = nullptr, CritterFindType find_type = CritterFindType::Any, bool check_last_movable = false, bool collect_critters = false) const -> TraceResult;
 
     void LoadFromResources();
-    FO_RUNS_SCRIPTS auto CreateLocation(hstring proto_id, const_span<hstring> map_pids = {}, nptr<const Properties> props = {}) -> ptr<Location>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateLocation(hstring proto_id, const_span<hstring> map_pids = {}, nptr<const Properties> props = {}) -> ptr<Location>;
     FO_RUNS_SCRIPTS void DestroyLocation(FO_ACCEPTS_DESTROYED ptr<Location> loc);
-    FO_RUNS_SCRIPTS auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
     FO_RUNS_SCRIPTS void DestroyMap(FO_ACCEPTS_DESTROYED ptr<Map> map);
     FO_RUNS_SCRIPTS void RegenerateMap(ptr<Map> map);
     void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t group_cr_id);

@@ -451,7 +451,8 @@ class Extractor:
         display, owner = self.place(cursor)
         entry = {
             "name": name, "parent": parent, "path": display, "owner": owner, "line": cursor.location.line, "runs_scripts": False,
-            "accepts": set(), "no_scripts": set(), "owns": set(), "pack": None, "template": template.get_usr() if template is not None else "",
+            "accepts": set(), "no_scripts": set(), "owns": set(), "covers": set(), "provides_cover": False, "pack": None,
+            "template": template.get_usr() if template is not None else "",
         }
         self.callees[usr] = entry
 
@@ -459,7 +460,9 @@ class Extractor:
             if source is None:
                 continue
 
-            entry["runs_scripts"] |= "runs_scripts" in self.annotations(source)
+            marks = self.annotations(source)
+            entry["runs_scripts"] |= "runs_scripts" in marks
+            entry["provides_cover"] |= "provides_cover" in marks
             self.read_parameters(source, entry)
 
     def template_of(self, cursor):
@@ -479,7 +482,7 @@ class Extractor:
         for index, parameter in enumerate(parameters):
             marks = self.annotations(parameter)
 
-            for mark, field in (("accepts_destroyed", "accepts"), ("no_scripts", "no_scripts"), ("owns_destruction", "owns")):
+            for mark, field in (("accepts_destroyed", "accepts"), ("no_scripts", "no_scripts"), ("owns_destruction", "owns"), ("requires_cover", "covers")):
                 if mark in marks:
                     entry[field].add(index)
 
@@ -633,7 +636,7 @@ class Extractor:
 
         self.declarations.setdefault(usr, []).append({
             "name": qualified, "path": display, "line": line, "column": column, "definition": cursor.is_definition(),
-            "runs_scripts": "runs_scripts" in marks,
+            "runs_scripts": "runs_scripts" in marks, "provides_cover": "provides_cover" in marks,
             "template": cursor.kind == self.kinds.FUNCTION_TEMPLATE or (
                 bool(parent) and parent_cursor.kind not in (self.kinds.CLASS_DECL, self.kinds.STRUCT_DECL)),
         })
@@ -648,7 +651,7 @@ class Extractor:
         if body is None:
             return
 
-        contract = {"accepts": set(), "no_scripts": set(), "owns": set(), "pack": None}
+        contract = {"accepts": set(), "no_scripts": set(), "owns": set(), "covers": set(), "pack": None}
         self.read_parameters(cursor, contract)
 
         if cursor.canonical is not None and cursor.canonical != cursor:
@@ -666,7 +669,8 @@ class Extractor:
             "export": EXPORT.search(text.split("{", maxsplit=1)[0]) is not None,
             "entity_this": bool(parent) and self.is_entity_class(parent_cursor),
             "body": ("seq", [*initializers, statement]) if initializers else statement,
-            "accepts": contract["accepts"], "owns": contract["owns"],
+            "accepts": contract["accepts"], "owns": contract["owns"], "covers": contract["covers"],
+            "types": [item.type.spelling for item in parameters],
         }
 
     def initializers(self, cursor, line: int) -> list:

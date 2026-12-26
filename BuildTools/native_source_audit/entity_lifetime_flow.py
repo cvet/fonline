@@ -180,8 +180,9 @@ class Program:
         for usr, callee in response["callees"].items():
             known = self.callees.setdefault(usr, callee)
             known["runs_scripts"] |= callee["runs_scripts"]
+            known["provides_cover"] |= callee["provides_cover"]
 
-            for name in ("accepts", "no_scripts", "owns"):
+            for name in ("accepts", "no_scripts", "owns", "covers"):
                 known[name] |= callee[name]
 
         for usr, declarations in response["declarations"].items():
@@ -309,6 +310,15 @@ class Program:
 
         return self.callees.get(usr, {}).get("runs_scripts", False)
 
+    def provides_cover(self, usr: str) -> bool:
+        """Whether a declaration of the function or of a method it overrides promises covered results."""
+
+        items = {usr, *self.ancestors(self.resolve(usr))}
+        return any(
+            self.callees.get(item, {}).get("provides_cover") or any(entry["provides_cover"] for entry in self.declarations.get(item, {}).values())
+            for item in items
+        )
+
     def is_template(self, usr: str) -> bool:
         return any(item["template"] for item in self.declarations.get(usr, {}).values())
 
@@ -342,7 +352,7 @@ class Program:
 
         return target[0] == "var" and target[1] in unit.quiet_variables
 
-    def immediate_calls(self, unit: Unit, tree) -> Iterator[tuple]:
+    def immediate_calls(self, unit: Unit, tree, *, banned_too: bool = False) -> Iterator[tuple]:
         """Calls that run before the tree finishes and may destroy: lambdas kept for later and banned scopes are left out."""
 
         seen: set[str] = set()
@@ -373,7 +383,7 @@ class Program:
                 continue
             if item[0] == "assign" and isinstance(item[1], tuple) and item[1][0] == "member" and self.is_lambda(item[2]):
                 continue
-            if item[0] == "seq":
+            if item[0] == "seq" and not banned_too:
                 stack.extend(item[1][:next((index for index, child in enumerate(item[1]) if is_ban(child)), None)])
                 continue
 

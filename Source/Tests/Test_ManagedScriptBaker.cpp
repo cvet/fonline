@@ -1247,7 +1247,7 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("Native.CallMethod(\n") == string::npos);
     CHECK(server_entities.find("\"TraceHexLine\"") == string::npos);
     CHECK(server_entities.find("return (List<mpos>)__result;") != string::npos);
-    CHECK(server_entities.find("public static void DestroyEntities(List<Entity> entities)") != string::npos);
+    CHECK(server_entities.find("public static void DestroyEntities([RequiresCover] List<Entity> entities)") != string::npos);
     CHECK(server_entities.find("public static void DestroyEntities(List<ident> ids)") == string::npos);
     CHECK(server_entities.find("\"DestroyEntities\"") == string::npos);
     CHECK(server_entities.find("Convert.ToInt32") == string::npos);
@@ -1274,6 +1274,13 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("public System.Collections.Generic.List<ManagedInner> GetManagedEntrys()") != string::npos);
     CHECK(server_entities.find("public ManagedInner? GetManagedEntry(ident id)") != string::npos);
     CHECK(server_entities.find("global::FOnline.Native.GetInnerEntity(_entityPtr, ") != string::npos);
+    // The holder's cover reaches the records it owns, so the cover analyzer accepts them as covered
+    CHECK(server_entities.find("    [return: ProvidesCover]\n    public static ManagedGlobal AddManagedGlobal()") != string::npos);
+    CHECK(server_entities.find("    [return: ProvidesCover]\n    public static System.Collections.Generic.List<ManagedGlobal> GetManagedGlobals()") != string::npos);
+    CHECK(server_entities.find("    [return: ProvidesCover]\n    public ManagedInner AddManagedEntry(hstring pid)") != string::npos);
+    CHECK(server_entities.find("    [return: ProvidesCover]\n    public System.Collections.Generic.List<ManagedInner> GetManagedEntrys()") != string::npos);
+    CHECK(server_entities.find("    [return: ProvidesCover]\n    public ManagedInner? GetManagedEntry(ident id)") != string::npos);
+    CHECK(server_entities.find("public int GetManagedEntrys([ProvidesCover] ManagedInner[] buffer)") != string::npos);
     CHECK(server_entities.find("GetInnerEntity(_entityPtr, \"ManagedEntry\"") == string::npos);
     CHECK(server_entities.find("public static void AddPropertySetter(CritterProperty property, global::System.Func<Critter, global::System.Threading.Tasks.Task> setter)") != string::npos);
     CHECK(server_entities.find("public static void AddPropertyDeferredSetter(CritterProperty property, global::System.Func<Critter, global::System.Threading.Tasks.Task> setter)") != string::npos);

@@ -40,8 +40,8 @@ public:
     ~Player() override;
 
     [[nodiscard]] auto GetName() const noexcept -> string_view override;
-    [[nodiscard]] auto GetControlledCritter() noexcept -> nptr<Critter>;
-    [[nodiscard]] auto GetControlledCritter() const noexcept -> nptr<const Critter>;
+    [[nodiscard]] FO_PROVIDES_COVER auto GetControlledCritter() noexcept -> nptr<Critter>;
+    [[nodiscard]] FO_PROVIDES_COVER auto GetControlledCritter() const noexcept -> nptr<const Critter>;
     [[nodiscard]] auto GetMovementControlRevision() const noexcept -> uint64_t { return _movementControlRevision; }
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;

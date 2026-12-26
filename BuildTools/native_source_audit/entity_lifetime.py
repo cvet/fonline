@@ -25,6 +25,7 @@ from typing import Callable, Iterable, Sequence
 
 from native_source_audit.clang_support import MINIMUM_CLANG_MAJOR, ToolMissing
 from native_source_audit.common import PROJECT_KEY_PREFIX, AuditContext, Finding, normalize_code
+from native_source_audit.entity_lifetime_cover import cover_findings
 from native_source_audit.entity_lifetime_flow import Flow, Program, Use, walk
 
 
@@ -373,7 +374,10 @@ def check(analysis: Analysis, read_lines: Callable[[str], list[str]]) -> None:
     """Fill ``analysis.findings`` with every rule and apply the suppressions written in the sources."""
 
     program = analysis.program
-    findings = [*mark_findings(program, analysis.partial, analysis.unbuilt), *callback_findings(program), *entity_findings(program)]
+    findings = [
+        *mark_findings(program, analysis.partial, analysis.unbuilt), *callback_findings(program), *entity_findings(program),
+        *cover_findings(program, analysis.partial),
+    ]
     analysis.findings, analysis.suppressed = apply_suppressions(findings, sorted({item["path"] for item in program.functions.values()}), read_lines)
     analysis.findings = [
         item if item.code else replace(item, code=_source_line(read_lines(item.path), item.line)) for item in analysis.findings

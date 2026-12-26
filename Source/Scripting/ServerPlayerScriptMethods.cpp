@@ -79,7 +79,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Player_GetControlledCritter
 
 // Send movement state for a critter on the player's current map
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, ptr<Critter> cr)
+FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, FO_REQUIRES_COVER ptr<Critter> cr)
 {
     ValidateEntityAccess(cr);
 
@@ -112,7 +112,7 @@ FO_SCRIPT_API nptr<Map> Server_Player_GetViewMapTarget(ptr<Player> self)
 
 // Load the map for a player without a controlled critter and open a full map view
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, ptr<Map> map, mpos hex)
+FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, FO_REQUIRES_COVER ptr<Map> map, mpos hex)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot view a map for a player that is being destroyed", self->GetId());
@@ -140,7 +140,7 @@ FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, ptr<Map> map, mpos he
 
 // Open a bounded view of the map after validating the player, hex and positive int16_t radius
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpos hex, int32_t radius, nptr<ServerEntity> context)
+FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, FO_REQUIRES_COVER ptr<Map> map, mpos hex, int32_t radius, FO_REQUIRES_COVER nptr<ServerEntity> context)
 {
     ValidateEntityAccess(map);
 
@@ -161,7 +161,7 @@ FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpo
 ///@ ApiContract script.method.server.Player.RefreshViewMapVisibility experimental Since=2026.1.83-dev
 // Recomputes visible subjects for the retained view context without reloading the map
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_RefreshViewMapVisibility(ptr<Player> self, ptr<Map> map)
+FO_SCRIPT_API void Server_Player_RefreshViewMapVisibility(ptr<Player> self, FO_REQUIRES_COVER ptr<Map> map)
 {
     ValidateEntityAccess(map);
     self->RefreshViewMapVisibility(map);

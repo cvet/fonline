@@ -31,9 +31,9 @@ public:
     auto operator=(ItemManager&&) noexcept = delete;
     ~ItemManager() = default;
 
-    FO_RUNS_SCRIPTS auto CreateItem(hstring pid, nptr<const Properties> props) -> ptr<Item>;
-    FO_RUNS_SCRIPTS auto CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>;
-    FO_RUNS_SCRIPTS auto CloneItem(ptr<Item> source) -> ptr<Item>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateItem(hstring pid, nptr<const Properties> props) -> ptr<Item>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CloneItem(ptr<Item> source) -> ptr<Item>;
     FO_RUNS_SCRIPTS void DestroyItem(FO_ACCEPTS_DESTROYED ptr<Item> item);
     // For a holder that goes away: an item already being destroyed further up the stack only leaves the holder
     FO_RUNS_SCRIPTS void DestroyHeldItem(ptr<Item> item);

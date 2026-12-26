@@ -88,6 +88,7 @@ public:
     bool IsDestroyed() const;
     bool IsDestroying() const;
     void MarkAsDestroying();
+    void ValidateAccess() const;
 };
 // Clang gives no identity to a member of a class with a class-type template argument, which is how events are named
 template<int Size> struct fixed_string
@@ -219,6 +220,71 @@ CASES = [
     ("suppression_unused", "static void Run(ptr<Critter> cr) { Quiet(cr); // FO_ENTITY_LIFETIME_SUPPRESS: nothing happens here\n}", "covers no finding"),
 ]
 
+COVER_HEADER = r'''
+#pragma once
+#include "ServerEntity.h"
+#define FO_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]]
+#define FO_PROVIDES_COVER __attribute__((annotate("fo::provides_cover")))
+inline void ValidateEntityAccess(FO_ACCEPTS_DESTROYED nptr<const Entity> entity) { if (entity) { entity->ValidateAccess(); } }
+class Properties
+{
+public:
+    Entity* GetEntity() const;
+};
+class ItemProperties
+{
+public:
+    int GetCount() const { ValidateEntityAccess(_propsRef->GetEntity()); return 0; }
+    ptr<Properties> _propsRef;
+};
+class Item : public Entity, public ItemProperties
+{
+public:
+    Item();
+    int GetId() const;
+};
+class StaticItem : public Entity, public ItemProperties
+{
+};
+class Bag : public Entity
+{
+public:
+    FO_PROVIDES_COVER vector<ptr<Item>> GetItems() const;
+    FO_PROVIDES_COVER nptr<Item> GetFirst() const { return _items[0]; }
+    nptr<Item> GetOwner() const;
+    vector<ptr<Item>> _items {};
+};
+template<typename T> ptr<T> make_refcounted();
+FO_PROVIDES_COVER ptr<Item> Keep(FO_REQUIRES_COVER ptr<Item> item);
+'''
+
+# The same for the cover contracts of script exports
+COVER_CASES = [
+    ("requires_property", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return item->GetCount(); }", "needs FO_REQUIRES_COVER"),
+    ("requires_check", "FO_SCRIPT_API void Run(ptr<Bag> self, ptr<Item> item) { ValidateEntityAccess(item.get()); }", "reads item under its lock"),
+    ("requires_marked", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { return item->GetCount(); }", ""),
+    ("requires_nothing", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return item->GetId(); }", ""),
+    ("requires_receiver", "FO_SCRIPT_API int Run(ptr<Item> self) { return self->GetCount(); }", ""),
+    ("requires_internal", "int Run(ptr<Bag> bag, ptr<Item> item) { return item->GetCount(); }", ""),
+    ("requires_static_item", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<StaticItem> item) { return item->GetCount(); }", ""),
+    ("requires_redundant", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { return item->GetId(); }", "never needs the lock of item"),
+    ("requires_helper", "static int Count(ptr<Item> item) { return item->GetCount(); }\nFO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return Count(item); }", "Count at line"),
+    ("requires_element", "FO_SCRIPT_API int Run(ptr<Bag> self, vector<ptr<Item>> items) { int sum = 0; for (ptr<Item> item : items) { sum += item->GetCount(); } return sum; }", "reads items under"),
+    ("requires_in_ban", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { EntityDestructionBan ban {}; return item->GetCount(); }", "needs FO_REQUIRES_COVER"),
+    ("provides_accessor", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetFirst(); }", ""),
+    ("provides_unknown", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "the result of Bag::GetOwner promises nothing"),
+    ("provides_extern", "FO_SCRIPT_API extern FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "Bag::GetOwner"),
+    ("provides_element", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { for (ptr<Item> item : self->GetItems()) { return item; } return nptr<Item> {}; }", ""),
+    ("provides_one_branch", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self, bool own) { return own ? self->GetFirst() : self->GetOwner(); }", "Bag::GetOwner"),
+    ("provides_parameter", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, ptr<Item> item) { return item; }", "parameter item promises nothing"),
+    ("provides_marked_parameter", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { item->GetCount(); return item; }", ""),
+    ("provides_new", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { ptr<Item> item {make_refcounted<Item>()}; return Keep(item); }", ""),
+    ("provides_through", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { return Keep(self->GetOwner().take_not_null()); }", "Bag::GetOwner"),
+    ("provides_helper", "static nptr<Item> Pick(ptr<Bag> bag) { return bag->GetOwner(); }\nFO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return Pick(self); }", "Bag::GetOwner"),
+    ("provides_lambda", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return [&]() { return self->GetOwner(); }(); }", "Bag::GetOwner"),
+    ("provides_method", "FO_PROVIDES_COVER nptr<Item> Run(const vector<ptr<Item>>& items) { return items[0]; }", "parameter items promises nothing"),
+]
+
 MARKS_HEADER = r'''
 #pragma once
 #include "ServerEntity.h"
@@ -309,6 +375,32 @@ def case_findings(tooling, tmp_path_factory) -> dict[str, list[dict[str, str]]]:
 @pytest.mark.parametrize("name, expected", [(name, expected) for name, _body, expected in CASES], ids=[case[0] for case in CASES])
 def test_rule(case_findings, name: str, expected: str) -> None:
     messages = [row["message"] for row in case_findings[name]]
+
+    if expected:
+        assert len(messages) == 1 and expected in messages[0], messages
+    else:
+        assert messages == []
+
+
+@pytest.fixture(scope="module")
+def cover_findings(tooling, tmp_path_factory) -> dict[str, list[dict[str, str]]]:
+    root = tmp_path_factory.mktemp("entity-cover")
+    # Exports are visible to the whole program, so every case needs a name of its own
+    sources = {f"Server/{name}.cpp": f'#include "Cover.h"\n{body.replace(" Run(", f" Run_{name}(")}\n' for name, body, _expected in COVER_CASES}
+    write_tree(root, {"Server/Cover.h": COVER_HEADER, **sources})
+    code, rows = run_audit(root)
+    assert code == 1
+    result: dict[str, list[dict[str, str]]] = {name: [] for name, _body, _expected in COVER_CASES}
+
+    for row in rows:
+        result[Path(row["path"]).stem].append(row)
+
+    return result
+
+
+@pytest.mark.parametrize("name, expected", [(name, expected) for name, _body, expected in COVER_CASES], ids=[case[0] for case in COVER_CASES])
+def test_cover_rule(cover_findings, name: str, expected: str) -> None:
+    messages = [row["message"] for row in cover_findings[name]]
 
     if expected:
         assert len(messages) == 1 and expected in messages[0], messages

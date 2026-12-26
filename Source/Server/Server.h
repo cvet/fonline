@@ -210,13 +210,13 @@ public:
     // sessions or kinds, so a snapshot of it proves the state it was taken from is still current
     auto NextRevision() noexcept -> uint64_t { return _revisionCounter.fetch_add(1, std::memory_order_relaxed) + 1; }
 
-    auto CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>;
+    FO_PROVIDES_COVER auto CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>;
     FO_RUNS_SCRIPTS auto LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> ptr<Player>;
     FO_RUNS_SCRIPTS auto LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player, ident_t player_id) -> ptr<Player>;
     FO_RUNS_SCRIPTS auto LoginPlayerToTempSession(ptr<Player> not_logged_in_player) -> ptr<Player>;
 
-    FO_RUNS_SCRIPTS auto CreateCritter(hstring pid, bool for_player, nptr<const Properties> props = nullptr) -> ptr<Critter>;
-    FO_RUNS_SCRIPTS auto LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map = nullptr) -> ptr<Critter>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateCritter(hstring pid, bool for_player, nptr<const Properties> props = nullptr) -> ptr<Critter>;
+    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map = nullptr) -> ptr<Critter>;
     FO_RUNS_SCRIPTS void UnloadCritter(ptr<Critter> cr);
     void UnloadCritterInnerEntities(ptr<Critter> cr);
     FO_RUNS_SCRIPTS void SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr);

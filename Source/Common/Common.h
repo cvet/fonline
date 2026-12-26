@@ -33,12 +33,16 @@ extern bool IsTestingInProgress;
 #define FO_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter: the function checks it itself
 #define FO_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
 #define FO_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: lives for the whole session
+#define FO_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
+#define FO_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
 #else
 #define FO_RUNS_SCRIPTS
 #define FO_NO_SCRIPTS
 #define FO_ACCEPTS_DESTROYED
 #define FO_OWNS_DESTRUCTION
 #define FO_NEVER_DESTROYED
+#define FO_REQUIRES_COVER
+#define FO_PROVIDES_COVER
 #endif
 
 // Every entity method declares its call-time preconditions with FO_VALIDATE_ENTITY(<flags>); the FO_VE_CHECK_*
@@ -605,10 +609,8 @@ inline auto operator==(const ComplexTypeDesc& left, const ComplexTypeDesc& right
     return left.Kind == right.Kind && left.BaseType == right.BaseType && left.KeyType == right.KeyType && left.CallbackArgs == right.CallbackArgs && left.IsMutable == right.IsMutable;
 }
 
-// Synchronization-cover markers for script exports. All expand to nothing: the compiler never sees them, codegen
-// does
-#define FO_REQUIRES_COVER
-#define FO_PROVIDES_COVER
+// More synchronization-cover markers for script exports: like FO_REQUIRES_COVER and FO_PROVIDES_COVER above, they
+// reach codegen and never the compiler
 #define FO_RETURNS_PARENT
 #define FO_RETURNS_ANCESTOR
 

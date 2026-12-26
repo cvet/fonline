@@ -4861,7 +4861,10 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
 
     std::ranges::sort(holder_entries, {}, [](const auto& entry) -> const string& { return entry.first; });
 
-    bool can_create_inner_entities {target_name == "Server"};
+    bool is_server {target_name == "Server"};
+    // The holder's cover reaches the records it owns, so its accessors hand them back covered
+    string_view covered_result {"[return: ProvidesCover]\n"};
+    string_view covered_buffer {is_server ? "[ProvidesCover] " : ""};
     string entity_ptr {string {MakeTargetPtrExpression(is_static, false)}};
 
     for (const auto& [entry_name, holder_entry] : holder_entries) {
@@ -4878,7 +4881,8 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
         int32_t entry_id {abi_entry->Id};
         ignore_unused(entry_literal);
 
-        if (can_create_inner_entities && member_names.emplace(add_method_name).second) {
+        if (is_server && member_names.emplace(add_method_name).second) {
+            out << CS_INDENT << covered_result;
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4926,7 +4930,7 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
                 out << "static ";
             }
 
-            out << "int " << get_all_method_name << "(" << escaped_target_type << "[] buffer)\n";
+            out << "int " << get_all_method_name << "(" << covered_buffer << escaped_target_type << "[] buffer)\n";
             out << CS_INDENT << "{\n";
             out << CS_INDENT << "    global::FOnline.InnerEntityFillFrame __scratch = default;\n";
             out << CS_INDENT << "    int __required = global::FOnline.Native.FillInnerEntities(" << entity_ptr << ", " << entry_id << ", ref __scratch[0], 256);\n";
@@ -4945,6 +4949,10 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
             out << CS_INDENT << "    }\n";
             out << CS_INDENT << "    return __required;\n";
             out << CS_INDENT << "}\n\n";
+
+            if (is_server) {
+                out << CS_INDENT << covered_result;
+            }
 
             out << CS_INDENT << "public ";
 
@@ -4974,6 +4982,10 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
         }
 
         if (!is_static && member_names.emplace(get_one_method_name).second) {
+            if (is_server) {
+                out << CS_INDENT << covered_result;
+            }
+
             out << CS_INDENT << "public " << escaped_target_type << "? " << get_one_method_name << "(ident id)\n";
             out << CS_INDENT << "{\n";
             out << CS_INDENT << "    IntPtr __ptr = global::FOnline.Native.GetInnerEntity(" << entity_ptr << ", " << entry_id << ", id.value);\n";
