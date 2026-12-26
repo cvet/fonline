@@ -7,6 +7,7 @@
 
 #include "CacheStorage.h"
 #include "ClientConnection.h"
+#include "DeliveredResources.h"
 #include "DiskSpace.h"
 #include "EffectManager.h"
 #include "FileSystem.h"
@@ -101,6 +102,8 @@ private:
         bool IsClientBinary {};
         bool RetriedWholeFile {};
         bool TryPatch {true};
+        bool PatchContentKept {};
+        bool PackContentKept {};
         ResourcePackHeader PackHeader {};
     };
 
@@ -160,6 +163,8 @@ private:
     void FinishPackVerification(const PackVerification& verification);
     void GetNextFile();
     void RemoveUpdatedFile();
+    auto StartKeepingDeliverable(const UpdateFile& file, bool whole_pack) -> bool;
+    void ProcessKeepingDeliverable();
     void FinishResourcesUpdate();
     void RebuildResourceIndex() const;
     auto ReadLocalMetadataVersion() const -> string;
@@ -223,6 +228,7 @@ private:
     uint64_t _rangeSize {};
     vector<uint8_t> _rangeData {};
     size_t _patchDownloadIndex {};
+    unique_nptr<InstalledResourceKeeper> _deliverableKeeper {};
     unique_nptr<fs::disk_directory_lock> _directoryLock {};
     fs::disk_write_file _tempFile {};
     vector<uint8_t> _updateFileBuf {};

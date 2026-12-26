@@ -6,9 +6,11 @@
 #include "catch_amalgamated.hpp"
 
 #include "DataSource.h"
+#include "DeliveredResources.h"
 #include "FileSystem.h"
 #include "ResourceIndex.h"
 #include "ResourcePack.h"
+#include "Test_BakerHelpers.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -197,6 +199,35 @@ TEST_CASE("ResourcePackInApkRegion")
     CHECK_FALSE(index.IsFileExists("Old.txt"));
     CHECK_FALSE(index.IsFileExists("Deleted.txt"));
     CHECK(IsResourceIndexCurrent(index_path, {apk_dir, dir}, {"Art"}));
+}
+
+TEST_CASE("SupersededPackIsFoundInsideAnApk")
+{
+    string dir {MakeTempIndexDir("apk_superseded")};
+    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(dir); })};
+    WritePack(dir, "Art", {{"Old.txt", "content"}});
+    string pack_path {strex(dir).combine_path("Art.fores").str()};
+    string apk_path {strex(dir).combine_path("client.apk").str()};
+    auto bytes {fs::read_file(pack_path)};
+    REQUIRE(bytes);
+    WriteStoredZip(apk_path, {{"assets/Resources/Art.fores", *bytes}});
+    string apk_dir {strex("{}!/assets/Resources", apk_path).str()};
+    string writable {strex(dir).combine_path("Writable").str()};
+
+    GlobalSettings settings {GlobalSettings(false)};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::OverrideSetting(settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(settings.Common.ResourcesPath, apk_dir);
+    auto pack_config {ConfigFile("[ResourcePack]\nName = Art\nClientOnly = True\n")};
+    settings.ApplyConfigFile(pack_config, "");
+    settings.ApplyWritableRoot(writable);
+    CHECK(GetSupersededPackFiles(settings).empty());
+
+    string updated {GetClientWritableResourceDir(settings)};
+    REQUIRE(fs::create_directories(updated));
+    WritePack(updated, "Art", {{"New.txt", "content"}});
+    CHECK(GetSupersededPackFiles(settings) == vector<string> {strex(apk_dir).combine_path("Art.fores").str()});
 }
 
 TEST_CASE("ResourcePackUnderDirectoryEndingInBang")

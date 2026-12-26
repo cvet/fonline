@@ -1,5 +1,17 @@
 # Documentation Verification Report
 
+## 2026-12-27 - Resource delivery on demand
+
+Reviewed the changes of 2026.1.289-dev against the sources. The new page
+`Docs/en/explanation/runtime/resource-delivery.md` owns the delivery of client
+resources while the game runs. The baking, map baking, packaging, updater, client, server and
+networking pages link to it or describe their part, in both languages.
+
+The API gained five settings, three `Player` methods and the enum
+`ResourceWaitResult`. The runtime compatibility marker moved to 0.0.104, and the
+model and image format contracts name it. The contract check found 16 changes
+across 17 domains and the three dispositions they require.
+
 ## 2026-12-26 - Following a game change through the Engine
 
 Reviewed the English and Russian entry points and task guides against

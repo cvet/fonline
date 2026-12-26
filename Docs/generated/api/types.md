@@ -2530,6 +2530,25 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-renderprimitivetype-trianglestrip-a4efe1c6ce"></a>
 - [`symbol-script-enum-value-renderprimitivetype-trianglestrip-a4efe1c6ce`](../../en/reference/script-api/types.md#symbol-script-enum-value-renderprimitivetype-trianglestrip-a4efe1c6ce)
 
+<a id="symbol-script-enum-resourcewaitresult-3248de1b6b"></a>
+- [`symbol-script-enum-resourcewaitresult-3248de1b6b`](../../en/reference/script-api/types.md#symbol-script-enum-resourcewaitresult-3248de1b6b)
+
+### <code>ResourceWaitResult</code>
+
+Continue with the [canonical reference](../../en/reference/script-api/types.md).
+
+<a id="symbol-script-enum-value-resourcewaitresult-failed-102b7202f6"></a>
+- [`symbol-script-enum-value-resourcewaitresult-failed-102b7202f6`](../../en/reference/script-api/types.md#symbol-script-enum-value-resourcewaitresult-failed-102b7202f6)
+
+<a id="symbol-script-enum-value-resourcewaitresult-playerleft-eae85318c8"></a>
+- [`symbol-script-enum-value-resourcewaitresult-playerleft-eae85318c8`](../../en/reference/script-api/types.md#symbol-script-enum-value-resourcewaitresult-playerleft-eae85318c8)
+
+<a id="symbol-script-enum-value-resourcewaitresult-received-1df49e9db2"></a>
+- [`symbol-script-enum-value-resourcewaitresult-received-1df49e9db2`](../../en/reference/script-api/types.md#symbol-script-enum-value-resourcewaitresult-received-1df49e9db2)
+
+<a id="symbol-script-enum-value-resourcewaitresult-stalled-f403581d3f"></a>
+- [`symbol-script-enum-value-resourcewaitresult-stalled-f403581d3f`](../../en/reference/script-api/types.md#symbol-script-enum-value-resourcewaitresult-stalled-f403581d3f)
+
 <a id="symbol-script-enum-scrolldirection-84a219b51c"></a>
 - [`symbol-script-enum-scrolldirection-84a219b51c`](../../en/reference/script-api/types.md#symbol-script-enum-scrolldirection-84a219b51c)
 

@@ -15,7 +15,7 @@ Use the generated [package interface](../../reference/packages/index.md) for the
 ## Resource selection
 
 `package.py` requires a valid `Resources.usage.json` from the successful full
-bake. It validates version 1, exact build/configuration hashes against the success
+bake. It validates version 2, exact build/configuration hashes against the success
 markers, canonical case-sensitive paths, duplicate keys/entries and the existence
 of every listed file. Missing or invalid selection fails packaging; there is no
 implicit full-content fallback. The exact allowlist is intersected with existing
@@ -23,6 +23,16 @@ target suffix restrictions at the shared collection hook, including Client,
 server-served client resources and Embedded. Platform-specific managed runtime
 replacement remains mandatory after resource collection. A pack with no selected
 art files is a valid empty `.fores` archive.
+
+When the bake leaves [on-demand resources](../../explanation/content-pipeline/baking.md#on-demand-resources)
+out of the installation, the server [sends them](../../explanation/runtime/resource-delivery.md) while the game runs. Client packs keep their names and lose those entries. A
+server package then also gets:
+
+- `OnDemand/<Pack>.fores` in its resource directory with the entries themselves;
+- `OnDemand/Resources.ondemand`, the index of these entries.
+
+The updater does not offer this directory for download. The client `Metadata` pack
+gets `Resources.ondemand-digests`, which holds no names.
 
 Use the full loose bake tree for development and Mapper workflows. Resource-free
 tool payloads retain their existing `NoRes` behavior; this manifest does not add a

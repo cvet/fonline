@@ -57,6 +57,11 @@ public:
     auto CreateQuadSprite(AtlasType atlas_type, isize32 size, const_span<ucolor> pixels) -> shared_ptr<AtlasSprite>;
     void LoadDefaultSprites(const RenderSettings& settings);
     void ForgetFailedSprite(string_view path);
+    void ForgetFailedSprites() { _nonFoundSprites.clear(); }
+    // A server delivers a part of the sprites while the game runs, so an absent one is no longer a fault by itself
+    void ExpectLateSprites() noexcept { _lateSpritesExpected = true; }
+    // Sprites asked for since the last call and absent so far
+    auto TakeLateSprites() -> vector<hstring>;
     void InvalidateSpriteResource(string_view path);
     void RetryFailedSpriteLoads();
     void CleanupSpriteCache();
@@ -71,6 +76,8 @@ private:
     vector<unique_ptr<SpriteFactory>> _spriteFactories {};
     unordered_map<string, ptr<SpriteFactory>> _spriteFactoryMap {};
     unordered_set<hstring> _nonFoundSprites {};
+    bool _lateSpritesExpected {};
+    vector<hstring> _lateSprites {};
     // Direction is the baked direction index of a sprite with geometry; -1 is the whole sprite
     unordered_map<tuple<hstring, AtlasType, int32_t>, shared_ptr<Sprite>> _copyableSpriteCache {};
     shared_ptr<SpriteSheet> _critterDummyAnimFrames {};

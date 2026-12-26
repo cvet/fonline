@@ -384,6 +384,54 @@ TEST_CASE("ResourcePack")
         CHECK(fs::remove_file(pack_path));
     }
 
+    SECTION("TakesOverPayloadsOfAnotherPack")
+    {
+        string source_path {MakeTempPackPath("encoded_source")};
+        string target_path {MakeTempPackPath("encoded_target")};
+        auto cleanup {scope_exit([&]() noexcept {
+            (void)fs::remove_file(source_path);
+            (void)fs::remove_file(target_path);
+        })};
+        vector<uint8_t> compressible {MakeCompressiblePayload()};
+        vector<uint8_t> incompressible {MakeIncompressiblePayload()};
+
+        {
+            ResourcePackWriter writer {source_path};
+            writer.AddFile("Compressible.bin", compressible);
+            writer.AddFile("Incompressible.bin", incompressible);
+            writer.Finish();
+        }
+
+        ResourcePackSource source {source_path};
+
+        {
+            ResourcePackWriter writer {target_path};
+            writer.AddFile("Own.txt", MakePackBytes("own"));
+
+            for (const ResourcePackEntryRef& entry : source.GetEntryRefs()) {
+                vector<uint8_t> stored {source.ReadStoredEntry(entry)};
+                vector<uint8_t> tail {vector<uint8_t>(stored.size() - 10)};
+                source.ReadStoredRange(entry, 10, tail);
+                CHECK(std::ranges::equal(tail, const_span<uint8_t> {stored}.subspan(10)));
+                CHECK_THROWS(source.ReadStoredRange(entry, 11, tail));
+                CHECK_THROWS(writer.AddEncodedFile(entry, tail));
+
+                writer.AddEncodedFile(entry, stored);
+            }
+
+            writer.Finish();
+        }
+
+        ResourcePackSource target {target_path};
+        CHECK(target.GetEntryRefs().size() == 3);
+        CHECK(ReadWholeFile(target, "Compressible.bin") == compressible);
+        CHECK(ReadWholeFile(target, "Incompressible.bin") == incompressible);
+
+        ResourcePackHeader header {};
+        REQUIRE(ReadResourcePackHeader(target_path, header));
+        CHECK(VerifyResourcePackFile(target_path, header.PackHash));
+    }
+
     SECTION("RefusesADuplicatePath")
     {
         string pack_path {MakeTempPackPath("duplicate")};

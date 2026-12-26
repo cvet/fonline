@@ -4,6 +4,7 @@
 #include "ServerConnection.h"
 
 #include "ClientDataValidation.h"
+#include "ResourcePack.h"
 #include "ScriptSystem.h"
 #include "TextPack.h"
 
@@ -866,6 +867,48 @@ void ServerConnection::ClearUpdateOutputLimit()
     _updateFileTransfer.SentPortionSize = 0;
 }
 
+auto ServerConnection::GetUnsentOutputSize() -> size_t
+{
+    scoped_lock locker {_outBufLocker};
+
+    return _outBuf.GetDataSize() + _netConnection->GetUnsentSize();
+}
+
+void ServerConnection::SendResourceData(uint32_t resource_index, const ResourcePackEntryRef& entry, uint64_t offset, const_span<uint8_t> data)
+{
+    FO_TRACE_ZONE(Network);
+
+    {
+        scoped_lock locker {_outBufLocker};
+
+        _outBuf.StartMsg(NetMessage::ResourceData);
+        auto abort_message {scope_fail([this]() noexcept { _outBuf.AbortMsg(); })};
+
+        _outBuf.Write(resource_index);
+        _outBuf.Write(offset);
+
+        if (offset == 0) {
+            _outBuf.Write(entry.Path);
+            _outBuf.Write(entry.StoredSize);
+            _outBuf.Write(entry.DecodedSize);
+            _outBuf.Write(entry.Codec);
+            _outBuf.Write(entry.FileContentHash);
+        }
+
+        _outBuf.Write(numeric_cast<uint32_t>(data.size()));
+
+        if (!data.empty()) {
+            _outBuf.Push(data);
+        }
+
+        _outBuf.EndMsg();
+        abort_message.release();
+        _outputResourceBytes += data.size();
+    }
+
+    StartAsyncSend();
+}
+
 void ServerConnection::StartAsyncSend()
 {
     _netConnection->Dispatch();
@@ -901,7 +944,9 @@ auto ServerConnection::AsyncSendData() -> vector<uint8_t>
         auto raw_buf {_outBuf.GetData()};
 
         if (!_settings->Network.DisableZlibCompression) {
-            _compressor.compress(raw_buf, _compressedBuf);
+            // One level serves the whole batch, and a few portions are not worth sending the state of a map as it is
+            bool store_only {_outputResourceBytes > raw_buf.size() / 2};
+            _compressor.compress(raw_buf, _compressedBuf, store_only);
             _channel.Seal(_compressedBuf, send_buf);
         }
         else {
@@ -909,6 +954,7 @@ auto ServerConnection::AsyncSendData() -> vector<uint8_t>
         }
 
         _outBuf.DiscardWriteBuf(raw_buf.size());
+        _outputResourceBytes = 0;
     }
 
     return send_buf;

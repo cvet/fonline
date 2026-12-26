@@ -738,6 +738,12 @@ auto ServerEngine::InitClientPacksJob() -> std::optional<timespan>
 
         _updaterBackend.emplace();
         _updaterBackend->LoadFromClientResources(*Settings, GetMetadataVersion());
+
+        string on_demand_dir {strex(Settings->Common.ResourcesPath).combine_path(ON_DEMAND_PACKS_SUBDIR).str()};
+
+        if (ResourceDelivery::HasResources(on_demand_dir)) {
+            _resourceDelivery = safe_alloc::make_unique<ResourceDelivery>(Settings, on_demand_dir);
+        }
     }
     else {
         logging::write("Skip updater backend initialization in unpackaged mode");
@@ -1068,7 +1074,8 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
 
     SyncPlayerInput(not_logged_in_player);
 
-    if (not_logged_in_player->IsDestroyed()) {
+    // A login that ran elsewhere while this job waited for the player leaves the input to the job of the logged-in one
+    if (not_logged_in_player->IsDestroyed() || not_logged_in_player->GetLoggedIn()) {
         return std::nullopt;
     }
 
@@ -1318,6 +1325,12 @@ void ServerEngine::Shutdown()
     StopAgentHost();
 #endif
 
+    // Its thread ends the waits of scripts through the pool as well
+    if (_resourceDelivery) {
+        logging::write("Shutdown stage: resource delivery");
+        _resourceDelivery->Stop();
+    }
+
     // Pending time events are cancelled before the drain, because a periodic event keeps re-scheduling itself
     // and would never let the pool go idle
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (entityCount={})", EntityMngr.GetEntitiesCount());
@@ -1410,6 +1423,7 @@ void ServerEngine::Shutdown()
 #if FO_HAVE_AGENT_SERVER
     _agentHost.reset();
 #endif
+    _resourceDelivery.reset();
 
     logging::write("Shutdown stage: UnsubscribeAllEvents");
     UnsubscribeAllEvents();
@@ -2951,6 +2965,8 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
             StopCritterMoving(cr);
         }
 
+        EndResourceDelivery(player);
+
         OnPlayerLogout.Fire(player);
         FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player is already destroyed during server operation");
 
@@ -3046,6 +3062,15 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
             break;
         case NetMessage::SendLanguage:
             Process_SendLanguage(connection);
+            break;
+        case NetMessage::SendHeldResources:
+            Process_HeldResources(player);
+            break;
+        case NetMessage::SendResourceState:
+            Process_ResourceState(player);
+            break;
+        case NetMessage::SendResourceBytesReceived:
+            Process_ResourceBytesReceived(player);
             break;
         default:
             throw UnknownMessageException("Unexpected player message", msg);
@@ -3836,6 +3861,69 @@ void ServerEngine::Process_Ping(ptr<Player> player)
     }
 }
 
+void ServerEngine::Process_HeldResources(ptr<Player> player)
+{
+    auto connection {player->HoldConnection()};
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    uint64_t fingerprint {in_buf->Read<uint64_t>()};
+    uint32_t bitmap_size {in_buf->Read<uint32_t>()};
+
+    if (bitmap_size > in_buf->GetUnreadSize()) {
+        throw ClientDataValidationException("List of held resources exceeds its message", bitmap_size);
+    }
+
+    vector<uint8_t> bitmap {vector<uint8_t>(bitmap_size)};
+    in_buf->Pop(bitmap.data(), bitmap.size());
+
+    in_buf.Unlock();
+
+    if (_resourceDelivery) {
+        _resourceDelivery->ProcessHeldResources(player->GetId(), connection, fingerprint, bitmap);
+    }
+}
+
+void ServerEngine::Process_ResourceState(ptr<Player> player)
+{
+    auto connection {player->HoldConnection()};
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    uint32_t resource_index {in_buf->Read<uint32_t>()};
+    uint8_t state {in_buf->Read<uint8_t>()};
+
+    if (state > static_cast<uint8_t>(OnDemandResourceState::Dropped)) {
+        throw ClientDataValidationException("Client reports an unknown state of an on-demand resource", resource_index, state);
+    }
+
+    in_buf.Unlock();
+
+    if (_resourceDelivery) {
+        _resourceDelivery->ProcessResourceState(player->GetId(), connection, resource_index, static_cast<OnDemandResourceState>(state));
+    }
+}
+
+void ServerEngine::Process_ResourceBytesReceived(ptr<Player> player)
+{
+    auto connection {player->HoldConnection()};
+    ServerConnection::InBufAccessor in_buf {connection};
+
+    uint64_t received_bytes {in_buf->Read<uint64_t>()};
+
+    in_buf.Unlock();
+
+    if (_resourceDelivery) {
+        _resourceDelivery->ProcessBytesReceived(player->GetId(), connection, received_bytes);
+    }
+}
+
+// Called wherever a registered player goes away, so every script that waits for its resources learns about it
+void ServerEngine::EndResourceDelivery(ptr<Player> player) noexcept
+{
+    if (_resourceDelivery) {
+        safe_call([&] { _resourceDelivery->RemovePlayer(player->GetId()); });
+    }
+}
+
 auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> ptr<Player>
 {
     FO_TRACE_ZONE(Entity);
@@ -3865,6 +3953,7 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
 
         if (registered_player) {
+            EndResourceDelivery(player);
             safe_call([&] { player->DetachCritter(); });
             safe_call([&] { player->ResetViewMap(); });
             safe_call([&] { player->MarkAsDestroyed(); });
@@ -3894,6 +3983,7 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
         DbStorage.Delete(PlayersCollectionName, player->GetId());
         inserted_player_record = false;
         player->SetLoggedIn(false);
+        EndResourceDelivery(player);
         player->DetachCritter();
         player->ResetViewMap();
         player->MarkAsDestroyed();
@@ -3941,6 +4031,7 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         safe_call([&] { not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
 
         if (registered_player) {
+            EndResourceDelivery(not_logged_in_player);
             safe_call([&] { not_logged_in_player->DetachCritter(); });
             safe_call([&] { not_logged_in_player->ResetViewMap(); });
             safe_call([&] { not_logged_in_player->MarkAsDestroyed(); });
@@ -3994,6 +4085,7 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
             auto connection {player->GetConnection()};
             player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
             player->SetLoggedIn(false);
+            EndResourceDelivery(player);
             player->DetachCritter();
             player->ResetViewMap();
             player->MarkAsDestroyed();
@@ -4016,6 +4108,11 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         // Kick previous
         player->SwapConnection(not_logged_in_player);
         reconnect_swapped = true;
+
+        if (_resourceDelivery) {
+            _resourceDelivery->ReplaceConnection(player_id, player->HoldConnection());
+        }
+
         not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ReplacedByReconnect);
         player->Send_LoginSuccess();
 
@@ -4080,6 +4177,7 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
 
         if (registered_player) {
+            EndResourceDelivery(player);
             safe_call([&] { player->DetachCritter(); });
             safe_call([&] { player->MarkAsDestroyed(); });
             safe_call([&] { EntityMngr.UnregisterPlayer(player); });
@@ -4100,6 +4198,7 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
         auto connection {player->GetConnection()};
         player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
         player->SetLoggedIn(false);
+        EndResourceDelivery(player);
         player->DetachCritter();
         player->MarkAsDestroyed();
         EntityMngr.UnregisterPlayer(player);

@@ -26,10 +26,11 @@ def write_usage_manifest(baking_path: Path, packs: dict[str, list[str]]) -> None
     (baking_path / 'Resources.build-hash').write_text(BUILD_HASH, encoding='utf-8')
     (baking_path / 'Resources.baking-config-hash').write_text(BAKING_CONFIG_HASH, encoding='utf-8')
     (baking_path / 'Resources.usage.json').write_text(json.dumps({
-        'Version': 1,
+        'Version': 2,
         'BuildHash': BUILD_HASH,
         'BakingConfigHash': BAKING_CONFIG_HASH,
         'Packs': packs,
+        'OnDemand': {},
     }), encoding='utf-8')
 
 

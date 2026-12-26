@@ -2138,6 +2138,148 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     CHECK((restarted.SpriteMesh.MaxTriangles == client_settings.SpriteMesh.MaxTriangles) == (config_case != LocalConfigCase::EngineSettingsChange));
 }
 
+TEST_CASE("ClientUpdaterKeepsWhatTheNewBuildDeliversOnDemand")
+{
+    using namespace TestClientServerIntegration;
+
+    // An installed base stays under the downloaded one, while a base in the writable directory is replaced by it. What an
+    // earlier update has put into a patch is lost both with the next append to it and with the pack that replaces it
+    bool replaced_base {false};
+    bool patched {false};
+    bool appended {false};
+
+    SECTION("InstalledBase") { }
+    SECTION("ReplacedBase") { replaced_base = true; }
+    SECTION("ReplacedPatch") { patched = true; }
+    SECTION("AppendedPatch")
+    {
+        patched = true;
+        appended = true;
+    }
+
+    CAPTURE(replaced_base, patched, appended);
+
+    string install {PrepareClientUpdaterBakeOutput()};
+    string published_root {MakeTempClientUpdaterBakeDir("published")};
+    string published {strex(published_root).combine_path("Client").str()};
+    string writable {MakeTempClientUpdaterBakeDir("writable")};
+    string writable_resources {strex(writable).combine_path("Resources").str()};
+    auto cleanup {scope_exit([&]() noexcept {
+        (void)fs::remove_dir_tree(install);
+        (void)fs::remove_dir_tree(published_root);
+        (void)fs::remove_dir_tree(writable);
+    })};
+    REQUIRE(fs::create_directories(published));
+    REQUIRE(fs::create_directories(writable_resources));
+
+    vector<uint8_t> placed {vector<uint8_t>(60000)};
+    // An append is chosen while the patch stays smaller than the whole pack
+    vector<uint8_t> common {vector<uint8_t>(appended ? 200000 : 1)};
+    random_generator generator {7};
+
+    for (uint8_t& value : placed) {
+        value = numeric_cast<uint8_t>(generator.next_between(0, 255));
+    }
+    for (uint8_t& value : common) {
+        value = numeric_cast<uint8_t>(generator.next_between(0, 255));
+    }
+
+    vector<uint64_t> digests {MakeOnDemandResourceDigest("Placed.fofrm", numeric_cast<uint64_t>(placed.size()), HashResourceBytes(RESOURCE_PACK_HASH_SEED, placed))};
+
+    auto write_pack {[](string_view directory, string_view name, const vector<pair<string, vector<uint8_t>>>& files) {
+        ResourcePackWriter writer {strex(directory).combine_path(name).str()};
+
+        for (const auto& [path, content] : files) {
+            writer.AddFile(path, content);
+        }
+
+        writer.Finish();
+    }};
+
+    vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({})};
+    vector<uint8_t> config {'R', 'e', 'n', 'd', 'e', 'r', '.', 'S', 'l', 'e', 'e', 'p', '=', '7', '\n'};
+    write_pack(install, "TestMetadata.fores", {{"Metadata.fometa-client", metadata}});
+    write_pack(published, "TestMetadata.fores", {{"Metadata.fometa-client", metadata}});
+    write_pack(install, "Metadata.fores", {{"Config.fomain-client", config}});
+    write_pack(published, "Metadata.fores", {{"Config.fomain-client", config}, {string {ON_DEMAND_DIGESTS_FILE_NAME}, EncodeOnDemandResourceDigests(digests)}});
+    write_pack(published, "Art.fores", {{"Common.bin", common}, {"New.txt", {4, 5, 6}}});
+
+    string patch_path {strex(writable_resources).combine_path("Art.patch.fores").str()};
+
+    if (patched) {
+        write_pack(install, "Art.fores", {{"Common.bin", common}, {"Old.txt", {1, 2, 3}}});
+        write_pack(writable, "Earlier.fores", {{"Common.bin", common}, {"Old.txt", {1, 2, 3}}, {"Placed.fofrm", placed}});
+        ResourcePackSource earlier {strex(writable).combine_path("Earlier.fores").str()};
+        ResourcePatchWriter writer {strex(install).combine_path("Art.fores").str(), patch_path, earlier.GetEntryRefs(), earlier.GetContentHash()};
+        fs::disk_directory_lock patch_lock {writable_resources};
+        writer.Begin(patch_lock);
+        REQUIRE(writer.GetDownloads().size() == 1);
+        writer.AddEncodedFile(earlier.ReadStoredEntry(writer.GetDownloads().front()));
+        writer.Finish();
+    }
+    else {
+        write_pack(replaced_base ? writable_resources : install, "Art.fores", {{"Common.bin", common}, {"Old.txt", {1, 2, 3}}, {"Placed.fofrm", placed}});
+    }
+
+    // The pack that shrinks is listed before the metadata that tells what is taken out of it
+    string pack_config_text {"[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n"};
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
+    BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
+    auto server_pack_config {ConfigFile(pack_config_text)};
+    server_settings.ApplyConfigFile(server_pack_config, "");
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept { safe_call([&] { server->Shutdown(); }); })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
+    auto client_pack_config {ConfigFile(strex("[ResourcePack]\nName = Embedded\nClientOnly = True\n{}", pack_config_text).str())};
+    client_settings.ApplyConfigFile(client_pack_config, "");
+    client_settings.ApplyWritableRoot(writable);
+
+    {
+        Updater updater {&client_settings, &GetApp()->MainWindow};
+
+        // The configuration of this fixture never matches the packed one, so a finished update asks for a restart
+        for (int32_t i {0}; i < 2000 && updater.GetResult() != UpdaterResult::SettingsRestartRequired; i++) {
+            if (updater.Process()) {
+                break;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+
+        REQUIRE(updater.GetResult() == UpdaterResult::SettingsRestartRequired);
+    }
+
+    if (appended) {
+        CHECK_FALSE(fs::exists(strex(writable_resources).combine_path("Art.fores").str()));
+        CHECK(fs::exists(patch_path));
+    }
+    else {
+        CHECK(fs::read_file(strex(writable_resources).combine_path("Art.fores").str()) == fs::read_file(strex(published).combine_path("Art.fores").str()));
+        CHECK_FALSE(fs::exists(patch_path));
+    }
+
+    bool segments_written {fs::is_dir(GetDeliveredResourcesDir(client_settings))};
+    CHECK(segments_written == (replaced_base || patched));
+
+    DeliveredResources store {digests, MakeDeliveredResourcesOptions(client_settings)};
+    size_t size {0};
+    uint64_t write_time {0};
+    auto kept {store.OpenFile("Placed.fofrm", size, write_time)};
+    REQUIRE(kept);
+    const_span<uint8_t> kept_data {make_const_span(kept.get(), size)};
+    CHECK(vector<uint8_t> {kept_data.begin(), kept_data.end()} == placed);
+    CHECK_FALSE(store.IsFileExists("Old.txt"));
+}
+
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")
 {
     using namespace TestClientServerIntegration;

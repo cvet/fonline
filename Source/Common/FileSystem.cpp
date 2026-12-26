@@ -582,6 +582,57 @@ void FileSystem::AddCustomSource(unique_ptr<DataSource> data_source)
     _dataSources.emplace(_dataSources.begin(), std::move(data_source));
 }
 
+void FileSystem::AddFallbackSource(unique_ptr<DataSource> data_source)
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    FO_VERIFY_AND_THROW(!_fallbackSource, "File system already has a fallback source", data_source->GetPackName());
+
+    if (_indexed) {
+        if (auto snapshot {data_source->GetIndexSnapshot()}; snapshot.has_value()) {
+            for (auto& file : snapshot.value()) {
+                _index.try_emplace(std::move(file.Path), ResourceIndexEntry {data_source.as_ptr(), file.Size, file.WriteTime});
+            }
+        }
+        else {
+            _indexed = false;
+            _index.clear();
+        }
+    }
+
+    _fallbackSource = data_source.as_ptr();
+    _dataSources.emplace_back(std::move(data_source));
+}
+
+void FileSystem::ReindexFallbackFiles(const_span<string> paths)
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    FO_VERIFY_AND_THROW(_fallbackSource, "File system has no fallback source", paths.size());
+
+    if (!_indexed) {
+        return;
+    }
+
+    for (const string& path : paths) {
+        auto it {_index.find(path)};
+
+        if (it != _index.end() && it->second.Source != _fallbackSource) {
+            continue;
+        }
+
+        size_t size {0};
+        uint64_t write_time {0};
+
+        if (_fallbackSource->GetFileInfo(path, size, write_time)) {
+            _index.insert_or_assign(path, ResourceIndexEntry {_fallbackSource, size, write_time});
+        }
+        else if (it != _index.end()) {
+            _index.erase(it);
+        }
+    }
+}
+
 // A newly mounted source goes in front of the others, so it claims every path it holds away from them
 void FileSystem::IndexMountedSource(ptr<const DataSource> ds)
 {
@@ -650,6 +701,7 @@ auto FileSystem::ReindexDataSources() -> bool
 void FileSystem::CleanDataSources()
 {
     _dataSources.clear();
+    _fallbackSource = nullptr;
     _index.clear();
     _indexed = true;
 }

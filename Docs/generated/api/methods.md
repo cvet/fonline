@@ -3415,6 +3415,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-player-gethost-178ea84611"></a>
 - [`symbol-script-method-server-player-gethost-178ea84611`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-gethost-178ea84611)
 
+<a id="symbol-script-method-server-player-getmissingresourcessize-9be2f0b980"></a>
+- [`symbol-script-method-server-player-getmissingresourcessize-9be2f0b980`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-getmissingresourcessize-9be2f0b980)
+
 <a id="symbol-script-method-server-player-getport-25f8dff62f"></a>
 - [`symbol-script-method-server-player-getport-25f8dff62f`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-getport-25f8dff62f)
 
@@ -3424,11 +3427,17 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-player-harddisconnect-821a951287"></a>
 - [`symbol-script-method-server-player-harddisconnect-821a951287`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-harddisconnect-821a951287)
 
+<a id="symbol-script-method-server-player-preloadresources-74d651f6e3"></a>
+- [`symbol-script-method-server-player-preloadresources-74d651f6e3`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-preloadresources-74d651f6e3)
+
 <a id="symbol-script-method-server-player-refreshcrittermoving-e12f7da641"></a>
 - [`symbol-script-method-server-player-refreshcrittermoving-e12f7da641`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-refreshcrittermoving-e12f7da641)
 
 <a id="symbol-script-method-server-player-refreshviewmapvisibility-f779e15fbd"></a>
 - [`symbol-script-method-server-player-refreshviewmapvisibility-f779e15fbd`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-refreshviewmapvisibility-f779e15fbd)
+
+<a id="symbol-script-method-server-player-requireresources-1b23b5e200"></a>
+- [`symbol-script-method-server-player-requireresources-1b23b5e200`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-requireresources-1b23b5e200)
 
 <a id="symbol-script-method-server-player-resetviewmap-0e49d3eb65"></a>
 - [`symbol-script-method-server-player-resetviewmap-0e49d3eb65`](../../en/reference/script-api/methods.md#symbol-script-method-server-player-resetviewmap-0e49d3eb65)

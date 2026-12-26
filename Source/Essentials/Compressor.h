@@ -31,12 +31,14 @@ public:
     auto operator=(stream_compressor&&) noexcept -> stream_compressor&;
     ~stream_compressor();
 
-    void compress(const_span<uint8_t> buf, vector<uint8_t>& result);
+    // Data that would not shrink may go into the stream as it is; the other side reads both the same way
+    void compress(const_span<uint8_t> buf, vector<uint8_t>& result, bool store_only = false);
     void reset() noexcept;
 
 private:
     struct impl;
     unique_nptr<impl> _impl {};
+    int32_t _level {};
 };
 
 class stream_decompressor final

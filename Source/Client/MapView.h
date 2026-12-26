@@ -239,6 +239,8 @@ public:
     auto AddFog(mpos hex, DrawOrderType draw_order, nptr<RenderEffect> custom_flush_effect) -> ptr<FogLayer>;
     auto MeasureMapBorders(ptr<const Sprite> spr, ipos32 offset) -> bool;
     auto MeasureMapBorders(ptr<const ItemHexView> item) -> bool;
+    // Draws the pictures that have arrived after their items. Returns whether any item was waiting for one of them
+    auto ReplaceItemStubs(const unordered_set<hstring>& pictures) -> bool;
     void RecacheHexFlags(mpos hex);
     void Resize(msize size);
 

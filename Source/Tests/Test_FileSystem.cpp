@@ -99,6 +99,34 @@ private:
     map<string, string> _files;
 };
 
+// A pack whose content the test changes while the file system keeps it mounted
+class ChangingTestSource final : public DataSource
+{
+public:
+    explicit ChangingTestSource(shared_ptr<map<string, string>> files) :
+        _files {std::move(files)}
+    {
+    }
+    ChangingTestSource(const ChangingTestSource&) = delete;
+    ChangingTestSource(ChangingTestSource&&) noexcept = delete;
+    auto operator=(const ChangingTestSource&) = delete;
+    auto operator=(ChangingTestSource&&) noexcept = delete;
+    ~ChangingTestSource() override = default;
+
+    [[nodiscard]] auto IsDiskDir() const -> bool override { return false; }
+    [[nodiscard]] auto GetPackName() const -> string_view override { return "Changing"; }
+    [[nodiscard]] auto IsFileExists(string_view path) const -> bool override { return MakeSnapshot().IsFileExists(path); }
+    [[nodiscard]] auto GetFileInfo(string_view path, size_t& size, uint64_t& write_time) const -> bool override { return MakeSnapshot().GetFileInfo(path, size, write_time); }
+    [[nodiscard]] auto OpenFile(string_view path, size_t& size, uint64_t& write_time) const -> unique_del_nptr<const uint8_t> override { return MakeSnapshot().OpenFile(path, size, write_time); }
+    [[nodiscard]] auto GetFileNames(string_view dir, bool recursive, string_view ext) const -> vector<string> override { return MakeSnapshot().GetFileNames(dir, recursive, ext); }
+    [[nodiscard]] auto GetIndexSnapshot() const -> optional<vector<IndexedFile>> override { return MakeSnapshot().GetIndexSnapshot(); }
+
+private:
+    [[nodiscard]] auto MakeSnapshot() const -> SnapshotTestSource { return SnapshotTestSource {"Changing", *_files}; }
+
+    shared_ptr<map<string, string>> _files;
+};
+
 TEST_CASE("FileSystem")
 {
     // The index has to reproduce the probe order exactly: a source mounted later sits in front of the
@@ -170,6 +198,36 @@ TEST_CASE("FileSystem")
         auto header {resources.ReadFileHeader("shared.txt")};
         REQUIRE(header);
         CHECK(header.GetDataSource()->GetPackName() == "Upper");
+    }
+
+    SECTION("FallbackSourceAnswersOnlyForPathsNobodyElseHolds")
+    {
+        auto fallback_files {safe_alloc::make_shared<map<string, string>>(map<string, string> {{"shared.txt", "fallback"}, {"old.txt", "old"}})};
+        FileSystem resources {};
+        resources.AddCustomSource(safe_alloc::make_unique<SnapshotTestSource>("Pack", map<string, string> {{"shared.txt", "pack"}}));
+        resources.AddFallbackSource(safe_alloc::make_unique<ChangingTestSource>(fallback_files));
+        CHECK_THROWS(resources.AddFallbackSource(safe_alloc::make_unique<ChangingTestSource>(fallback_files)));
+
+        CHECK(resources.ReadFileText("shared.txt") == "pack");
+        CHECK(resources.ReadFileText("old.txt") == "old");
+
+        // The index learns about a change only through the paths it is told
+        *fallback_files = {{"shared.txt", "changed"}, {"new.txt", "new"}, {"later.txt", "fallback"}};
+        CHECK_FALSE(resources.IsFileExists("new.txt"));
+        resources.ReindexFallbackFiles(vector<string> {"shared.txt", "old.txt", "new.txt", "later.txt", "unknown.txt"});
+
+        CHECK(resources.ReadFileText("shared.txt") == "pack");
+        CHECK(resources.ReadFileText("new.txt") == "new");
+        CHECK_FALSE(resources.IsFileExists("old.txt"));
+        CHECK_FALSE(resources.IsFileExists("unknown.txt"));
+
+        resources.AddCustomSource(safe_alloc::make_unique<SnapshotTestSource>("Later", map<string, string> {{"later.txt", "pack"}}));
+        CHECK(resources.ReadFileText("later.txt") == "pack");
+
+        ignore_unused(resources.ReindexDataSources());
+        CHECK(resources.ReadFileText("shared.txt") == "pack");
+        CHECK(resources.ReadFileText("later.txt") == "pack");
+        CHECK(resources.ReadFileText("new.txt") == "new");
     }
 
     SECTION("CleanedFileSystemAnswersNothing")

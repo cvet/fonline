@@ -2040,6 +2040,85 @@ TEST_CASE("ClientRefreshesFootprintOnPicMap")
     CHECK(map->IsDestroyed());
 }
 
+TEST_CASE("MapViewReplacesStubsOnceThePictureArrives")
+{
+    BakerTests::TestRig rig {};
+    rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
+    BakerClientEngine proto_engine {rig.BakedFiles};
+
+    vector<pair<string, function<void(ProtoItem&)>>> item_protos {};
+    item_protos.emplace_back("LateItem", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("Late.png")); });
+    item_protos.emplace_back("PlainItem", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("LifetimeSprite.png")); });
+    item_protos.emplace_back("BareItem", [](ProtoItem&) { });
+    item_protos.emplace_back("DamagedItem", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("Damaged.png")); });
+
+    vector<pair<string, vector<uint8_t>>> extra_resources {};
+    extra_resources.emplace_back("LateItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), item_protos));
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings, std::move(extra_resources))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    ProtoMap map_proto {client->Hashes.to_hashed_string("LateMap"), client->GetPropertyRegistrar("Map")};
+    map_proto.SetSize(msize {32, 32});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9004}, make_ptr(&map_proto), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+
+    auto add_item {[&](int64_t id, string_view pid) { return map->AddReceivedItem(ident_t {id}, client->Hashes.to_hashed_string(pid), mpos {16, 16}, mdir {}, {}, false); }};
+    auto damaged {add_item(5300, "DamagedItem")};
+    auto late {add_item(5301, "LateItem")};
+    auto stopped {add_item(5302, "LateItem")};
+    auto plain {add_item(5303, "PlainItem")};
+    auto bare {add_item(5304, "BareItem")};
+    auto placed {add_item(5305, "LateItem")};
+    stopped->StopAnim();
+    placed->SetAnimPhase(0.5f);
+    placed->SetAnimDir(mdir {});
+
+    CHECK(late->IsPictureMissing());
+    CHECK(stopped->IsPictureMissing());
+    CHECK_FALSE(plain->IsPictureMissing());
+    // An item without a picture waits for nothing
+    CHECK_FALSE(bare->IsPictureMissing());
+
+    hstring late_picture {client->Hashes.to_hashed_string("Late.png")};
+    hstring other_picture {client->Hashes.to_hashed_string("Other.png")};
+    hstring damaged_picture {client->Hashes.to_hashed_string("Damaged.png")};
+    auto late_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("LateSprites")};
+    late_source->AddFile("Late.png", BakerTests::MakeMultiFrameBakedSprite(3, 10, 6, 120));
+    late_source->AddFile("Damaged.png", vector<uint8_t> {1, 2, 3});
+    client->Resources.AddCustomSource(std::move(late_source));
+    client->ResMngr.ForgetFailedSprite("Late.png");
+    client->ResMngr.ForgetFailedSprite("Damaged.png");
+
+    CHECK_FALSE(map->ReplaceItemStubs({other_picture}));
+    CHECK(late->IsPictureMissing());
+
+    // The picture that cannot be loaded is met first and stops none of the others
+    auto plain_sprite {plain->GetSprite()};
+    auto damaged_sprite {damaged->GetSprite()};
+    REQUIRE(map->ReplaceItemStubs({damaged_picture, late_picture, other_picture}));
+    CHECK(damaged->IsPictureMissing());
+    CHECK(damaged->GetSprite() == damaged_sprite);
+    CHECK_FALSE(late->IsPictureMissing());
+    CHECK(late->GetSprite()->GetSize() == isize32 {10, 6});
+    CHECK(plain->GetSprite() == plain_sprite);
+
+    // It starts as if the picture had been there from the beginning, unless a script has decided otherwise
+    CHECK(late->GetAnim()->IsPlaying());
+    CHECK_FALSE(stopped->GetAnim()->IsPlaying());
+    CHECK(placed->GetAnim()->IsPlaying());
+    CHECK(is_float_equal(placed->GetAnim()->GetPhase(), 0.5f));
+    CHECK_FALSE(map->ReplaceItemStubs({late_picture}));
+
+    // A client that is sent sprites names each absent one once, however many times it is asked for
+    client->ResMngr.ExpectLateSprites();
+    CHECK_FALSE(client->ResMngr.LoadSprite("Absent.png", AtlasType::MapSprites));
+    CHECK_FALSE(client->ResMngr.LoadSprite("Absent.png", AtlasType::MapSprites));
+    CHECK(client->ResMngr.TakeLateSprites() == vector<hstring> {client->Hashes.to_hashed_string("Absent.png")});
+    CHECK(client->ResMngr.TakeLateSprites().empty());
+}
+
 TEST_CASE("ClientStaticItemKeepsAuthoredDir")
 {
     float32_t hex_step {numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH)};

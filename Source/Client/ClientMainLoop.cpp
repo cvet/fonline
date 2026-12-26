@@ -41,6 +41,7 @@ void ClientFrame() noexcept
             ClientStartupSettingsHook(GetApp()->Settings, 1, false);
             auto settings {make_ptr(&GetApp()->Settings)};
             ClientLoop->Client = safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), &GetApp()->MainWindow);
+            GetClient()->SetupResourceDelivery(MakeDeliveredResourcesOptions(*settings));
 
             // A headless client has no interface to connect from
             if (GetApp()->IsHeadless()) {

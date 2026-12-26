@@ -46,6 +46,10 @@ Continue with the [canonical English explanation](en/explanation/content-pipelin
 
 Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#forced-inclusion-for-opaque-runtime-names).
 
+### On-demand resources
+
+Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#on-demand-resources).
+
 ## CMake entry points
 
 Continue with the [canonical English explanation](en/explanation/content-pipeline/baking.md#cmake-entry-points).

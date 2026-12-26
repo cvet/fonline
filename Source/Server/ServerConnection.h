@@ -35,6 +35,7 @@ enum class DisconnectReason : uint8_t
 auto GetDisconnectReasonName(DisconnectReason reason) noexcept -> string_view;
 
 class ScriptCallCompletion;
+struct ResourcePackEntryRef;
 
 class ServerConnection final
 {
@@ -144,6 +145,8 @@ public:
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
     [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
+    // Everything written for the peer that it is still owed, as far as the transport can tell without asking the peer
+    [[nodiscard]] auto GetUnsentOutputSize() -> size_t;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
     static auto GetRuntimeDisconnectReason(ptr<const RuntimeState> state) -> DisconnectReason;
@@ -174,6 +177,8 @@ public:
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
     auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
     void ClearUpdateOutputLimit();
+    // One portion of a resource as its pack stores it; the first one also describes the resource
+    void SendResourceData(uint32_t resource_index, const ResourcePackEntryRef& entry, uint64_t offset, const_span<uint8_t> data);
 
     // These factories deliberately return a guard that still holds the buffer lock (released when the caller's
     // accessor leaves scope); TSA cannot express "returns holding a lock", so the trivial bodies are exempt
@@ -228,6 +233,7 @@ private:
     mutex _outBufLocker {};
     NetOutBuffer _outBuf;
     optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
+    size_t _outputResourceBytes FO_TSA_GUARDED_BY(_outBufLocker) {}; // The part of the buffer that is compressed already
     stream_compressor _compressor {};
     vector<uint8_t> _compressedBuf {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input

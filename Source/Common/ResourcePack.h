@@ -112,6 +112,8 @@ auto ReadResourcePatchInfo(const fs::disk_read_file& file, const ResourcePackHea
 // Deflates a blob and keeps the result only when it gives back the configured minimum. Both formats encode
 // through this, so an index section and a payload obey one rule
 auto EncodeResourceBlob(const_span<uint8_t> data, const ResourcePackWriteSettings& settings, uint32_t& codec) -> vector<uint8_t>;
+// Throws unless the stored payload gives exactly the content its entry describes
+auto DecodeResourceData(const_span<uint8_t> stored, const ResourcePackEntryRef& entry) -> vector<uint8_t>;
 
 // Reads only the header, without touching the index or the payloads
 auto ReadResourcePackHeader(string_view path, ResourcePackHeader& header) noexcept -> bool;
@@ -134,9 +136,12 @@ public:
     ~ResourcePackWriter();
 
     void AddFile(string_view path, const_span<uint8_t> data);
+    // Takes a payload over from another pack as it is stored there. The caller has already proved it by decoding it
+    void AddEncodedFile(const ResourcePackEntryRef& entry, const_span<uint8_t> stored);
     void Finish();
 
 private:
+    void WriteEntry(ResourcePackEntryRef entry, const_span<uint8_t> stored);
     void WriteBody(const_span<uint8_t> data);
 
     string _path;
@@ -173,11 +178,14 @@ public:
     [[nodiscard]] auto GetContentHash() const noexcept -> uint64_t { return _header.ContentHash; }
     [[nodiscard]] auto GetPatchInfo() const noexcept -> const optional<ResourcePatchInfo>& { return _patchInfo; }
     [[nodiscard]] auto GetEntryRefs() const -> vector<ResourcePackEntryRef>;
+    // The payload of one of this source's entries as the file holds it, still encoded and not checked
+    [[nodiscard]] auto ReadStoredEntry(const ResourcePackEntryRef& entry) const -> vector<uint8_t>;
+
+    void ReadStoredRange(const ResourcePackEntryRef& entry, uint64_t offset, span<uint8_t> stored) const;
 
 private:
     void ParseIndex();
     auto FindEntry(string_view path) const -> nptr<const ResourcePackEntryRef>;
-    auto ReadEntryData(const ResourcePackEntryRef& entry) const -> vector<uint8_t>;
 
     string _fileName;
     fs::disk_read_file _file;

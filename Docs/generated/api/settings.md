@@ -448,6 +448,15 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4"></a>
 - [`symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-modelattachmentminextent-6c1ec343b4)
 
+<a id="symbol-setting-common-baking-ondemandowners-59444bcff5"></a>
+- [`symbol-setting-common-baking-ondemandowners-59444bcff5`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-ondemandowners-59444bcff5)
+
+<a id="symbol-setting-common-baking-ondemandpacks-6dd7ae6e82"></a>
+- [`symbol-setting-common-baking-ondemandpacks-6dd7ae6e82`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-ondemandpacks-6dd7ae6e82)
+
+<a id="symbol-setting-common-baking-ondemandreferences-78346aedd4"></a>
+- [`symbol-setting-common-baking-ondemandreferences-78346aedd4`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-ondemandreferences-78346aedd4)
+
 <a id="symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4"></a>
 - [`symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4`](../../en/reference/script-api/settings.md#symbol-setting-common-baking-prebakeonstartup-a9f2fb4be4)
 
@@ -1208,6 +1217,12 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-servernetwork-remotecallwarningtimems-e388346ec3"></a>
 - [`symbol-setting-server-servernetwork-remotecallwarningtimems-e388346ec3`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-remotecallwarningtimems-e388346ec3)
+
+<a id="symbol-setting-server-servernetwork-resourcedeliveryrate-2fc58f24be"></a>
+- [`symbol-setting-server-servernetwork-resourcedeliveryrate-2fc58f24be`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-resourcedeliveryrate-2fc58f24be)
+
+<a id="symbol-setting-server-servernetwork-resourcedeliverystalltime-229951267f"></a>
+- [`symbol-setting-server-servernetwork-resourcedeliverystalltime-229951267f`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-resourcedeliverystalltime-229951267f)
 
 <a id="symbol-setting-server-servernetwork-updatefilesinmemory-c297f8bf43"></a>
 - [`symbol-setting-server-servernetwork-updatefilesinmemory-c297f8bf43`](../../en/reference/script-api/settings.md#symbol-setting-server-servernetwork-updatefilesinmemory-c297f8bf43)

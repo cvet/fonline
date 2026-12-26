@@ -112,6 +112,7 @@ private:
     auto MakeOutputPath(string_view path) const -> string;
     auto MakeContentSelection() const -> string;
     void AppendInputSelection(string& selection, string_view previous_inputs, vector<unique_ptr<PackBakeContext>>& contexts) const;
+    auto MakeResourceSelectionRules() const -> ResourceSelectionRules;
     auto CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const -> ExpectedOutputs;
 
     void BakeAllInternal();
@@ -123,7 +124,8 @@ private:
     void RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts, FileSystem& baking_output, std::atomic_bool& force_baking);
     void VerifyExcludedContentClosure(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const;
     void ValidateImageEffects(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const;
-    auto CreateResourceUsageManifest(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const -> string;
+    void WriteOnDemandResourceFiles(const vector<unique_ptr<PackBakeContext>>& contexts, const ResourceSelection& selection) const;
+    auto SelectResources(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources, const ResourceSelectionRules& rules) const -> ResourceSelection;
     void ReconcileStaleCasedOutputDirs(const ExpectedOutputs& expected);
     void SweepOutdatedOutputs(const ExpectedOutputs& expected);
     void SweepOutdatedBakerCache(const ExpectedOutputs& expected);

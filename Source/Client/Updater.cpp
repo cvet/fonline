@@ -38,6 +38,7 @@ static constexpr string_view StrMetadataMismatch {"Game data on the server does 
 static constexpr string_view StrServerUnavailable {"Can't connect to the server. It may be offline or restarting, please try again later."};
 static constexpr string_view StrWaitingForAnotherClient {"Waiting for another game window to finish its update"};
 static constexpr string_view StrCheckLocalFiles {"Check local game files"};
+static constexpr string_view StrKeepLocalFiles {"Keep local game files"};
 static constexpr string_view StrErrorMessageCaption {""};
 
 static constexpr string_view ClientBinaryStagingSuffix {"-staging"};
@@ -269,6 +270,13 @@ auto Updater::Process() -> bool
         update_text += strex("\n{} {:.2f} / {:.2f} MB\n\n", verification.PackName, cur, max);
     }
 
+    if (_deliverableKeeper) {
+        float32_t cur {numeric_cast<float32_t>(_deliverableKeeper->GetKeptBytes()) / (1024.0f * 1024.0f)};
+        float32_t max {std::max(numeric_cast<float32_t>(_deliverableKeeper->GetTotalBytes()) / (1024.0f * 1024.0f), 0.01f)};
+
+        update_text += strex("\n{} {:.2f} / {:.2f} MB\n\n", StrKeepLocalFiles, cur, max);
+    }
+
     int32_t elapsed_time {(nanotime::now() - _startTime).to_ms<int32_t>()};
     int32_t dots {iround<int32_t>(std::fmod((nanotime::now() - _startTime).to_ms<float64_t>() / 100.0, 50.0)) + 1};
 
@@ -307,6 +315,9 @@ auto Updater::Process() -> bool
         }
         else if (_stage == Stage::Reconnecting && nanotime::now() >= _nextConnectAttempt) {
             StartSynchronization();
+        }
+        else if (_deliverableKeeper) {
+            ProcessKeepingDeliverable();
         }
 
         _conn.Process();
@@ -496,6 +507,7 @@ void Updater::HandleConnectionLoss()
     // The next session sends its own list, and the saved bytes are picked up from disk as after a restart
     _tempFile.close();
     _patchWriter.reset();
+    _deliverableKeeper.reset();
     _patchDownloadIndex = 0;
     _resourceRange = ResourceRange::None;
     _rangeData.clear();
@@ -850,6 +862,15 @@ void Updater::GetNextFile()
     if (!_filesToUpdate.empty()) {
         auto& next_update_file {_filesToUpdate.front()};
         if (!next_update_file.IsClientBinary && next_update_file.TryPatch) {
+            // An append leaves the old content in the patch, but nothing names it any more
+            if (!next_update_file.PatchContentKept) {
+                next_update_file.PatchContentKept = true;
+
+                if (StartKeepingDeliverable(next_update_file, false)) {
+                    return;
+                }
+            }
+
             next_update_file.TryPatch = false;
             string base_path {GetClientResourcePackPath(*_settings, string_view(next_update_file.Name).substr(0, next_update_file.Name.size() - 6))};
             ResourcePackHeader base_header {};
@@ -860,6 +881,15 @@ void Updater::GetNextFile()
                 _rangeSize = next_update_file.PackHeader.IndexStoredSize;
                 _rangeData.clear();
                 RequestResourceRange();
+                return;
+            }
+        }
+
+        // The pack is downloaded whole from here on, and that leaves nothing of the files it replaces
+        if (!next_update_file.IsClientBinary && !next_update_file.PackContentKept) {
+            next_update_file.PackContentKept = true;
+
+            if (StartKeepingDeliverable(next_update_file, true)) {
                 return;
             }
         }
@@ -991,6 +1021,85 @@ void Updater::RemoveUpdatedFile()
     // A list received again after a reconnect must not replace a repaired pack once more
     _damagedPacks.erase(strex(_filesToUpdate.front().Name).erase_file_extension().str());
     _filesToUpdate.erase(_filesToUpdate.begin());
+}
+
+auto Updater::StartKeepingDeliverable(const UpdateFile& file, bool whole_pack) -> bool
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    string pack_name {strex(file.Name).erase_file_extension().str()};
+    string patch_path {GetClientResourcePatchPath(*_settings, pack_name)};
+    string download_path {strex(GetClientWritableResourceDir(*_settings)).combine_path(file.Name).str()};
+
+    // Only a download replaces a base, and only the one in its own directory. The game reads another one where it lies
+    bool base_stays {!whole_pack || !fs::exists(download_path)};
+
+    if (build_condition<FO_WEB>() || pack_name == METADATA_PACK_NAME || (base_stays && !fs::exists(patch_path))) {
+        return false;
+    }
+
+    // What is not kept is received again when a place needs it, so nothing here may fail the update
+    try {
+        FileSystem metadata_source {};
+        AddClientPackSource(metadata_source, *_settings, METADATA_PACK_NAME, true);
+        vector<uint64_t> digests {ReadOnDemandResourceDigests(metadata_source)};
+
+        if (digests.empty()) {
+            return false;
+        }
+
+        string base_path {GetClientResourcePackPath(*_settings, pack_name)};
+        auto keeper {safe_alloc::make_unique<InstalledResourceKeeper>(base_path, patch_path, GetDeliveredResourcesDir(*_settings), digests, base_stays)};
+
+        if (keeper->GetEntryCount() == 0) {
+            return false;
+        }
+
+        auto available {fs::available_space(strex(download_path).extract_dir().str())};
+        uint64_t update_size {0};
+
+        // How much a patch needs is not known yet, but one that needs more than the whole pack gives way to it
+        for (const UpdateFile& update_file : _filesToUpdate) {
+            update_size += update_file.Size;
+        }
+
+        if (available.has_value() && *available < keeper->GetTotalBytes() + update_size) {
+            logging::write(logging::type::warning, "Client updater: not enough free space to keep {} bytes of {}, available {}", keeper->GetTotalBytes(), file.Name, *available);
+            return false;
+        }
+
+        logging::write("Client updater: keeping {} resources of {} that are delivered on demand now, bytes {}", keeper->GetEntryCount(), file.Name, keeper->GetTotalBytes());
+        _deliverableKeeper = std::move(keeper);
+        return true;
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Client updater: can't keep anything of {}, {}", file.Name, ex.what());
+        return false;
+    }
+}
+
+void Updater::ProcessKeepingDeliverable()
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    nanotime deadline {nanotime::now() + std::chrono::milliseconds {VerificationFrameBudgetMs}};
+
+    try {
+        while (!_deliverableKeeper->IsFinished() && nanotime::now() < deadline) {
+            _deliverableKeeper->Step(VerificationStepBytes);
+        }
+
+        if (!_deliverableKeeper->IsFinished()) {
+            return;
+        }
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Client updater: kept only a part of the local files, {}", ex.what());
+    }
+
+    // Closes the pack before it is replaced
+    _deliverableKeeper.reset();
+    GetNextFile();
 }
 
 void Updater::RequestUpdateFile(const UpdateFile& update_file)
@@ -1345,6 +1454,9 @@ void Updater::Net_OnInitData()
     }
 
     RemoveStaleTempPacks();
+
+    // The metadata tells what the new build delivers on demand, and that decides what is kept of the packs after it
+    std::ranges::stable_partition(_filesToUpdate, [](const UpdateFile& file) { return strex(file.Name).erase_file_extension() == METADATA_PACK_NAME; });
 
     if (!_filesToUpdate.empty()) {
         logging::write("Client updater: {} files need update in {} mode", _filesToUpdate.size(), _binariesMode ? "binaries" : "resources");

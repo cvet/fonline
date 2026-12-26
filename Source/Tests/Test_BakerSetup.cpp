@@ -64,6 +64,11 @@ TEST_CASE("Baking report rejects duration overflow before changing invocation st
     CHECK(json.at("bakers").at(0).at("durationMs") == std::numeric_limits<int64_t>::max() / 1000000);
 }
 
+static auto MakeUsageManifest(const ResourceUsage& usage, bool filter_resources, const ResourceUsage::OutputAvailable& available, const ResourceUsage::Dependencies& dependencies) -> string
+{
+    return MakeResourceUsageManifest(usage.Select({.FilterResources = filter_resources}, available, dependencies), "build", "config");
+}
+
 static auto MakeTempBakerSetupDir(string_view name) -> string
 {
     auto base {std::filesystem::temp_directory_path() / std::format("lf_{}_{}", name, std::chrono::steady_clock::now().time_since_epoch().count())};
@@ -1794,7 +1799,7 @@ Bakers = RawCopy
     REQUIRE(first_usage.has_value());
     nlohmann::json manifest {};
     manifest = nlohmann::json::parse(*first_usage);
-    CHECK(manifest.at("Version") == 1);
+    CHECK(manifest.at("Version") == 2);
     CHECK(manifest.at("BuildHash") == FO_BUILD_HASH);
     CHECK(manifest.at("BakingConfigHash") == FO_BAKING_CONFIG_HASH);
     CHECK(manifest.at("Packs").at("Art").empty());
@@ -1807,6 +1812,41 @@ Bakers = RawCopy
     MasterBaker failed {&settings};
     CHECK_FALSE(failed.BakeAll());
     CHECK_FALSE(fs::exists(usage_path));
+}
+
+TEST_CASE("BakerMasterWritesTheOnDemandIndexBesideThePacks")
+{
+    string temp_dir {MakeTempBakerSetupDir("on_demand_index")};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string index_path {strex(output_dir).combine_path(ON_DEMAND_INDEX_FILE_NAME).str()};
+    string digests_path {strex(output_dir).combine_path(ON_DEMAND_DIGESTS_FILE_NAME).str()};
+    string usage_path {strex(output_dir).combine_path("Resources.usage.json").str()};
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Unused.json"), "unused"));
+    REQUIRE(fs::write_file(index_path, "stale"));
+    REQUIRE(fs::write_file(digests_path, "stale"));
+
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    auto bake {[&](string_view on_demand_settings) {
+        GlobalSettings settings {true};
+        settings.SetupDefaultSettings();
+        ConfigFile config {strex("Baking.BakeOutput = {}\nBaking.SingleThreadBaking = True\nBaking.FilterResources = True\n{}[ResourcePack]\nName = Art\nInputDirs = input\nBakers = RawCopy\n", output_dir, on_demand_settings).str()};
+        settings.ApplyConfigFile(config, temp_dir);
+        MasterBaker baker {&settings};
+        return baker.BakeAll();
+    }};
+
+    REQUIRE(bake(""));
+    CHECK_FALSE(fs::exists(index_path));
+    CHECK_FALSE(fs::exists(digests_path));
+    CHECK(fs::exists(usage_path));
+
+    // A pack nobody declared and a rule nothing matches both fail the bake instead of installing everything in silence
+    CHECK_FALSE(bake("Baking.OnDemandPacks = Typo\nBaking.OnDemandReferences = Item.PicMap\n"));
+    CHECK(fs::exists(usage_path));
+    CHECK_FALSE(bake("Baking.OnDemandPacks = Art\nBaking.OnDemandReferences = Item.PicMap\n"));
+    CHECK_FALSE(fs::exists(usage_path));
+    CHECK_FALSE(fs::exists(index_path));
 }
 
 TEST_CASE("BakerMasterClientTextCollections")
@@ -2055,7 +2095,7 @@ TEST_CASE("ResourceUsageFilteringModes")
     SECTION("DisabledSelectsEveryAvailableOutput")
     {
         nlohmann::json manifest {};
-        manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", false, available, dependencies));
+        manifest = nlohmann::json::parse(MakeUsageManifest(usage, false, available, dependencies));
         CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"A.png", "Z.png"}));
         CHECK(manifest.at("Packs").at("Other") == nlohmann::json::array({"B.png"}));
         CHECK(manifest.at("Packs").at("Required") == nlohmann::json::array({"Metadata.fometa-client"}));
@@ -2065,20 +2105,20 @@ TEST_CASE("ResourceUsageFilteringModes")
     SECTION("DisabledIgnoresDanglingReferences")
     {
         usage.AddReference("Dangling.png", "Filtering-only root");
-        CHECK_NOTHROW(usage.CreateManifest("build", "config", false, available, dependencies));
+        CHECK_NOTHROW(MakeUsageManifest(usage, false, available, dependencies));
         CHECK(dependency_calls == 0);
     }
     SECTION("DisabledRejectsUnavailableRequiredOutput")
     {
         auto unavailable_required {[](const ResourceOutput& output) { return output.Path != "Metadata.fometa-client"; }};
-        CHECK_THROWS_WITH(usage.CreateManifest("build", "config", false, unavailable_required, dependencies), Catch::Matchers::ContainsSubstring("Required baked output is missing"));
+        CHECK_THROWS_WITH(MakeUsageManifest(usage, false, unavailable_required, dependencies), Catch::Matchers::ContainsSubstring("Required baked output is missing"));
         CHECK(dependency_calls == 0);
     }
     SECTION("EnabledUsesRootsAndDependencies")
     {
         usage.AddReference("A.png", "Root A");
         nlohmann::json manifest {};
-        manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+        manifest = nlohmann::json::parse(MakeUsageManifest(usage, true, available, dependencies));
         CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"A.png", "Z.png"}));
         CHECK(manifest.at("Packs").at("Other").empty());
         CHECK(manifest.at("Packs").at("Required") == nlohmann::json::array({"Metadata.fometa-client"}));
@@ -2090,7 +2130,7 @@ TEST_CASE("ResourceUsageFilteringModes")
     SECTION("EnabledRejectsMissingRoots")
     {
         usage.AddReference("Dangling.png", "Filtering-only root");
-        CHECK_THROWS_WITH(usage.CreateManifest("build", "config", true, available, dependencies), Catch::Matchers::ContainsSubstring("Dangling.png"));
+        CHECK_THROWS_WITH(MakeUsageManifest(usage, true, available, dependencies), Catch::Matchers::ContainsSubstring("Dangling.png"));
         CHECK(dependency_calls == 0);
     }
 }
@@ -2117,7 +2157,7 @@ TEST_CASE("ResourceUsageFollowsRuntimeClosureAndPreservesRequiredOutputs")
         return {};
     }};
     nlohmann::json manifest {};
-    manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+    manifest = nlohmann::json::parse(MakeUsageManifest(usage, true, available, dependencies));
     CHECK(manifest.at("Packs").at("Empty").empty());
     CHECK(manifest.at("Packs").at("Metadata") == nlohmann::json::array({"Metadata.fometa-client"}));
     CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"A.fofrm"}));
@@ -2127,17 +2167,17 @@ TEST_CASE("ResourceUsageFollowsRuntimeClosureAndPreservesRequiredOutputs")
     SECTION("ExplicitSourceReferenceKeepsStandaloneOutput")
     {
         usage.AddReference("Source.png", "ResourceSet Direct");
-        manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, available, dependencies));
+        manifest = nlohmann::json::parse(MakeUsageManifest(usage, true, available, dependencies));
         CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"A.fofrm", "Source.png"}));
     }
     SECTION("MissingReferenceIsAnError")
     {
         usage.AddReference("Missing.png", "ResourceSet Typo");
-        CHECK_THROWS_WITH(usage.CreateManifest("build", "config", true, available, dependencies), Catch::Matchers::ContainsSubstring("Missing.png"));
+        CHECK_THROWS_WITH(MakeUsageManifest(usage, true, available, dependencies), Catch::Matchers::ContainsSubstring("Missing.png"));
     }
     SECTION("UnavailableRequiredOutputIsAnError")
     {
-        CHECK_THROWS(usage.CreateManifest("build", "config", true, [](const ResourceOutput&) { return false; }, dependencies));
+        CHECK_THROWS(MakeUsageManifest(usage, true, [](const ResourceOutput&) { return false; }, dependencies));
     }
 }
 
@@ -2189,7 +2229,7 @@ ClientFile = Client.png
         usage.RegisterOutput("Art", "Client.png", "Image", BakingOutputKind::Resource);
         usage.CollectReferences(rig.BakedFiles);
         nlohmann::json manifest {};
-        manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; }));
+        manifest = nlohmann::json::parse(MakeUsageManifest(usage, true, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; }));
         CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"Client.png", "Image With Space.png", "Server.png"}));
         CHECK(manifest.at("Packs").at("Sound") == nlohmann::json::array({"Music.ogg"}));
     }
@@ -2226,9 +2266,24 @@ $Id = 22
 $Proto = Derived
 Hex = 13 13
 PicMap = Placed.png
+Hidden = True
+[$Name/Item]
+$Id = 23
+$Proto = Derived
+Hex = 14 13
+PicMap = Concealed.png
+Hidden = True
+)");
+    rig.AddSourceFile("Deleted.fomap", R"([ProtoMap]
+$Name = Deleted
+[$Name/Item]
+$Id = 21
+$Proto = Derived
+Hex = 12 13
+PicMap = Unused.png
 )");
 
-    for (string_view path : {"Inherited.png", "Inventory.png", "Placed.png"}) {
+    for (string_view path : {"Concealed.png", "Inherited.png", "Inventory.png", "Placed.png", "Unused.png"}) {
         rig.AddBakedFile(path, "image");
     }
 
@@ -2252,15 +2307,206 @@ PicMap = Placed.png
 
     ResourceUsage usage {};
 
-    for (string_view path : {"Inherited.png", "Inventory.png", "Placed.png", "Unused.png"}) {
+    for (string_view path : {"Concealed.png", "Inherited.png", "Inventory.png", "Placed.png", "Unused.png"}) {
         usage.RegisterOutput("Art", path, "Image", BakingOutputKind::Resource);
     }
 
+    // The output of a map that has left the sources stays in the directory until the end of a bake, but says nothing
+    usage.RegisterOutput("Maps", "Example.fomap-bin-server", "Map", BakingOutputKind::Required);
+    usage.RegisterOutput("Maps", "Example.fomap-bin-client", "Map", BakingOutputKind::Required);
     usage.CollectReferences(rig.BakedFiles);
     nlohmann::json manifest {};
-    manifest = nlohmann::json::parse(usage.CreateManifest("build", "config", true, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; }));
-    CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"Inherited.png", "Inventory.png", "Placed.png"}));
-    CHECK(manifest.at("Reasons").at("Art/Placed.png") == nlohmann::json::array({"Map Example.fomap-bin-server Item property PicMap"}));
+    manifest = nlohmann::json::parse(MakeUsageManifest(usage, true, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; }));
+    CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"Concealed.png", "Inherited.png", "Inventory.png", "Placed.png"}));
+    CHECK(manifest.at("Reasons").at("Art/Placed.png") == nlohmann::json::array({"Map Example.fomap-bin-server Item Derived property PicMap"}));
+
+    ResourceSelectionRules rules {.FilterResources = true, .OnDemandPacks = {"Art"}, .OnDemandReferences = {"Item.PicMap"}, .OnDemandOwners = {"Map", "Item"}};
+    ResourceSelection selection {};
+    selection = usage.Select(rules, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; });
+    // What only a concealed item shows stays installed, since no list of a map may tell of it
+    CHECK(selection.OnDemand == set<string> {"Art/Inherited.png", "Art/Placed.png"});
+    CHECK(selection.OnDemandOwners.at({"Map", "Example"}) == set<string> {"Art/Placed.png"});
+    CHECK(selection.OnDemandOwners.at({"Item", "Base"}) == set<string> {"Art/Inherited.png"});
+    CHECK(selection.OnDemandOwners.at({"Item", "Derived"}) == set<string> {"Art/Inherited.png"});
+    CHECK(selection.OnDemandOwners.size() == 3);
+
+    // Without the prototype owners only the art placed on the map is ever asked for
+    rules.OnDemandOwners = {"Map"};
+    selection = usage.Select(rules, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; });
+    CHECK(selection.OnDemand == set<string> {"Art/Placed.png"});
+    CHECK(selection.OnDemandOwners.size() == 1);
+
+#if FO_WINDOWS
+    // A map renamed only by letter case is still listed under its former name when the references are collected
+    string renamed_dir {MakeTempBakerSetupDir("usage_case_rename")};
+    ignore_unused(fs::remove_dir_tree(renamed_dir));
+    auto cleanup {scope_exit([&]() noexcept { ignore_unused(fs::remove_dir_tree(renamed_dir)); })};
+
+    for (const FileHeader& header : rig.BakedFiles.GetAllFiles()) {
+        string disk_path {strex(renamed_dir).combine_path(strex(header.GetPath()).replace("Example.fomap", "example.fomap").str()).str()};
+        REQUIRE(fs::write_file(disk_path, File::Load(header).GetStr()));
+    }
+
+    FileSystem renamed_files {};
+    renamed_files.AddDirSource(renamed_dir, true, true);
+    ResourceUsage renamed_usage {};
+
+    for (const ResourceOutput& output : usage.GetOutputs()) {
+        renamed_usage.RegisterOutput(output.Pack, output.Path, output.Baker, output.Kind);
+    }
+
+    renamed_usage.CollectReferences(renamed_files);
+    manifest = nlohmann::json::parse(MakeUsageManifest(renamed_usage, true, [](const ResourceOutput&) { return true; }, [](const ResourceOutput&) { return vector<string> {}; }));
+    CHECK(manifest.at("Packs").at("Art") == nlohmann::json::array({"Concealed.png", "Inherited.png", "Inventory.png", "Placed.png"}));
+#endif
+}
+
+TEST_CASE("ResourceUsageLeavesResourcesForDeliveryOnDemand")
+{
+    ResourceUsage usage {};
+    usage.RegisterOutput("Maps", "Town.fomap-bin-server", "Map", BakingOutputKind::Required);
+    usage.RegisterOutput("Maps", "Town.fomap-bin-client", "Map", BakingOutputKind::Required);
+
+    for (string_view path : {"Wall.fofrm", "Wall.png", "Shared.png", "Icon.fofrm", "Sign.png", "Twice.png", "Side-mapper/Grid.png"}) {
+        usage.RegisterOutput("Art", path, "Image", BakingOutputKind::Resource);
+    }
+
+    usage.RegisterOutput("Interface", "Twice.png", "Image", BakingOutputKind::Resource);
+    usage.RegisterOutput("Interface", "Panel.png", "Image", BakingOutputKind::Resource);
+
+    ResourceReference placed_wall {.Map = "Town.fomap-bin-server", .Type = "Item", .Id = "WallProto", .Property = "PicMap"};
+    ResourceReference wall {.Type = "Item", .Id = "WallProto", .Property = "PicMap"};
+    ResourceReference sign {.Type = "Item", .Id = "SignProto", .Property = "PicMap"};
+    ResourceReference icon {.Type = "Item", .Id = "WallProto", .Property = "PicInv"};
+    usage.AddReference("Wall.fofrm", "Placed wall", placed_wall);
+    usage.AddReference("Wall.fofrm", "Wall", wall);
+    usage.AddReference("Sign.png", "Sign", sign);
+    usage.AddReference("Icon.fofrm", "Icon", icon);
+    usage.AddReference("Twice.png", "Twice", sign);
+    usage.AddReference("Panel.png", "Panel", sign);
+    usage.AddReference("Side-mapper/Grid.png", "Grid", sign);
+
+    auto available {[](const ResourceOutput&) { return true; }};
+    auto dependencies {[](const ResourceOutput& output) -> vector<string> {
+        if (output.Path == "Wall.fofrm") {
+            return {"Shared.png", "Wall.png"};
+        }
+        if (output.Path == "Icon.fofrm") {
+            return {"Shared.png"};
+        }
+
+        return {};
+    }};
+
+    ResourceSelectionRules rules {.FilterResources = true, .OnDemandPacks = {"Art", "Maps"}, .OnDemandReferences = {"Item.PicMap", "Map"}, .OnDemandOwners = {"Map", "Item"}};
+
+    SECTION("OnlyResourcesReachedThroughListedReferencesAreLeftOut")
+    {
+        ResourceSelection selection {usage.Select(rules, available, dependencies)};
+
+        // Installed: a frame the icon shares, a path of two packs, a pack that is not listed and other sides' outputs
+        CHECK(selection.OnDemand == set<string> {"Art/Sign.png", "Art/Wall.fofrm", "Art/Wall.png", "Maps/Town.fomap-bin-client"});
+        CHECK(selection.OnDemandDependencies.size() == 1);
+        CHECK(selection.OnDemandDependencies.at("Art/Wall.fofrm") == set<string> {"Art/Wall.png"});
+        CHECK(selection.OnDemandOwners.size() == 3);
+        CHECK(selection.OnDemandOwners.at({"Map", "Town"}) == set<string> {"Art/Wall.fofrm", "Maps/Town.fomap-bin-client"});
+        CHECK(selection.OnDemandOwners.at({"Item", "WallProto"}) == set<string> {"Art/Wall.fofrm"});
+        CHECK(selection.OnDemandOwners.at({"Item", "SignProto"}) == set<string> {"Art/Sign.png"});
+
+        nlohmann::json manifest {};
+        manifest = nlohmann::json::parse(MakeResourceUsageManifest(selection, "build", "config"));
+        CHECK(manifest.at("OnDemand") == nlohmann::json {{"Art", {"Sign.png", "Wall.fofrm", "Wall.png"}}, {"Maps", {"Town.fomap-bin-client"}}});
+        CHECK(manifest.at("Packs").at("Art").size() == 7);
+
+        OnDemandResourceIndex index {MakeOnDemandResourceIndex(selection, [](const ResourceOutput& output) { return vector<uint8_t> {output.Path.begin(), output.Path.end()}; })};
+        REQUIRE(index.Resources.size() == 4);
+        CHECK(index.Resources[1].Pack == "Art");
+        CHECK(index.Resources[1].Path == "Wall.fofrm");
+        CHECK(index.Resources[1].Size == string_view {"Wall.fofrm"}.size());
+        CHECK(index.Resources[1].ContentHash != index.Resources[2].ContentHash);
+        CHECK(index.Resources[1].Dependencies == vector<uint32_t> {2});
+        REQUIRE(index.Owners.size() == 3);
+        CHECK(index.Owners[2].Type == "Map");
+        CHECK(index.Owners[2].Id == "Town");
+        CHECK(index.Owners[2].Resources == vector<uint32_t> {1, 3});
+    }
+    SECTION("AnyOtherReferenceKeepsTheResourceInstalled")
+    {
+        usage.AddReference("Sign.png", "Setting Render.ItemStubSpriteName");
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Wall.fofrm", "Art/Wall.png", "Maps/Town.fomap-bin-client"});
+    }
+    SECTION("PrototypeRuleCoversOnlyItsPrototype")
+    {
+        rules.OnDemandReferences = {"Item:SignProto.PicMap"};
+        rules.OnDemandPacks = {"Art"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Sign.png"});
+    }
+    SECTION("ResourcesOfNoListedOwnerStayInstalled")
+    {
+        rules.OnDemandOwners = {"Map"};
+        ResourceSelection selection {usage.Select(rules, available, dependencies)};
+        CHECK(selection.OnDemand == set<string> {"Art/Wall.fofrm", "Art/Wall.png", "Maps/Town.fomap-bin-client"});
+
+        // The remaining resources still name every owner, the prototypes included
+        CHECK(selection.OnDemandOwners.size() == 2);
+        CHECK(selection.OnDemandOwners.contains({"Item", "WallProto"}));
+
+        // An installed resource takes along the dependency it shares with an on-demand one
+        usage.AddReference("Shared.png", "Sign", sign);
+        rules.OnDemandReferences = {"Item.PicMap", "Item.PicInv", "Map"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Wall.fofrm", "Art/Wall.png", "Maps/Town.fomap-bin-client"});
+    }
+    SECTION("ExceptionsKeepTheirResourcesInstalled")
+    {
+        rules.OnDemandReferences = {"Item.PicMap", "Map", "!Item:SignProto.PicMap"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Wall.fofrm", "Art/Wall.png", "Maps/Town.fomap-bin-client"});
+
+        // An excepted map keeps its data and all that is placed on it
+        rules.OnDemandReferences = {"Item.PicMap", "Map", "!Map:Town"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Sign.png"});
+
+        rules.OnDemandReferences = {"Item.PicMap", "Map:Town"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand.contains("Maps/Town.fomap-bin-client"));
+
+        rules.OnDemandReferences = {"Item.PicMap", "Map", "!Map:Twon"};
+        CHECK_THROWS_WITH(usage.Select(rules, available, dependencies), Catch::Matchers::ContainsSubstring("!Map:Twon"));
+
+        // The prototype of the map is a part of it as well
+        usage.RegisterOutput("Art", "Poster.png", "Image", BakingOutputKind::Resource);
+        usage.AddReference("Poster.png", "Poster", {.Type = "Map", .Id = "Town", .Property = "Poster"});
+        rules.OnDemandReferences = {"Item.PicMap", "Map", "Map.Poster"};
+        CHECK(usage.Select(rules, available, dependencies).OnDemand.contains("Art/Poster.png"));
+        rules.OnDemandReferences.emplace_back("!Map:Town");
+        CHECK(usage.Select(rules, available, dependencies).OnDemand == set<string> {"Art/Sign.png"});
+    }
+    SECTION("NothingIsLeftOutByDefault")
+    {
+        ResourceSelection selection {usage.Select({.FilterResources = true}, available, dependencies)};
+        CHECK(selection.OnDemand.empty());
+        CHECK(nlohmann::json::parse(MakeResourceUsageManifest(selection, "build", "config")).at("OnDemand").empty());
+    }
+    SECTION("UnusedRuleIsAnError")
+    {
+        rules.OnDemandReferences.emplace_back("Item.PicMpa");
+        CHECK_THROWS_WITH(usage.Select(rules, available, dependencies), Catch::Matchers::ContainsSubstring("Item.PicMpa"));
+    }
+    SECTION("MalformedRulesAreErrors")
+    {
+        for (string_view reference : {"", "!", "Item", "Item:Id", "Item.", ".PicMap", "Item:.PicMap", ":Id.PicMap", "Map:", "!!Map"}) {
+            rules.OnDemandReferences = {string {reference}};
+            CHECK_THROWS(VerifyResourceSelectionRules(rules));
+        }
+
+        rules.OnDemandReferences = {"Item.Container.Sound", "Item:Box.Container.Sound", "Map", "!Map:Town", "!Item:Box.PicMap"};
+        CHECK_NOTHROW(VerifyResourceSelectionRules(rules));
+        rules.FilterResources = false;
+        CHECK_THROWS(VerifyResourceSelectionRules(rules));
+        rules.FilterResources = true;
+        rules.OnDemandOwners = {};
+        CHECK_THROWS(VerifyResourceSelectionRules(rules));
+        CHECK_THROWS(VerifyResourceSelectionRules({.FilterResources = true, .OnDemandPacks = {"Art"}, .OnDemandOwners = {"Map"}}));
+        CHECK_THROWS(VerifyResourceSelectionRules({.FilterResources = true, .OnDemandReferences = {"Item.PicMap"}, .OnDemandOwners = {"Map"}}));
+    }
 }
 
 TEST_CASE("ResourceUsageOwnersKeepOnlyCurrentEffectPasses")

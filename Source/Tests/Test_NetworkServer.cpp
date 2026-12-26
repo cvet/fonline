@@ -1274,6 +1274,96 @@ TEST_CASE("NetworkServerAsioPeerHangupDuringDispatchIsSafe")
     CHECK(WaitForCondition([&disconnect_count] { return disconnect_count.load() == ROUNDS; }, std::chrono::milliseconds {5000}));
 }
 
+// What is written while a send ends must not wait for the next dispatch, which may never come
+TEST_CASE("NetworkServerAsioDeliversEveryDispatchedBatchInOrder")
+{
+    static constexpr int32_t WRITER_COUNT {4};
+    static constexpr int32_t WRITES_PER_THREAD {2000};
+
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    mutex output_locker {};
+    string output {};
+    int32_t next_value {};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_promise {};
+    auto accepted_future {accepted_promise.get_future()};
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+    string startup_error {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestServerPort.fetch_add(1);
+        BakerTests::OverrideSetting(settings.Network.ServerPort, port);
+
+        try {
+            server = NetworkServer::StartAsioServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) {
+                conn->SetAsyncCallbacks(
+                    [&]() -> vector<uint8_t> {
+                        scoped_lock locker {output_locker};
+                        vector<uint8_t> batch {output.begin(), output.end()};
+                        output.clear();
+                        return batch;
+                    },
+                    [](const_span<uint8_t>) {}, []() {});
+                accepted_promise.set_value(std::move(conn));
+            });
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    shared_ptr<NetworkServerConnection> connection {accepted_future.get()};
+    vector<std::thread> writers {};
+
+    for (int32_t writer {0}; writer != WRITER_COUNT; ++writer) {
+        writers.emplace_back([&] {
+            for (int32_t i {0}; i != WRITES_PER_THREAD; ++i) {
+                {
+                    scoped_lock locker {output_locker};
+                    output += std::format("{}\n", next_value++);
+                }
+
+                connection->Dispatch();
+            }
+        });
+    }
+
+    auto join_writers {scope_exit([&writers]() noexcept {
+        for (auto& writer : writers) {
+            safe_call([&writer] { writer.join(); });
+        }
+    })};
+
+    string expected {};
+
+    for (int32_t value {0}; value != WRITER_COUNT * WRITES_PER_THREAD; ++value) {
+        expected += std::format("{}\n", value);
+    }
+
+    string received {};
+    vector<uint8_t> buffer {vector<uint8_t>(4096)};
+
+    while (received.size() < expected.size()) {
+        CAPTURE(received.size());
+        REQUIRE(client.can_read(timespan {std::chrono::seconds {5}}));
+        int32_t size {client.receive(buffer)};
+        REQUIRE(size > 0);
+        received.append(buffer.begin(), buffer.begin() + size);
+    }
+
+    CHECK((received == expected));
+}
+
 #if FO_LINUX && !FO_UNDEFINED_SANITIZER
 // A failed accept must not end the listener: the peer that waits in the backlog is served once descriptors are free again
 TEST_CASE("NetworkServerAsioResumesAcceptAfterDescriptorExhaustion")

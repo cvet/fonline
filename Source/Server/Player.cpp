@@ -456,6 +456,11 @@ void Player::Send_LoadMap(nptr<const Map> map)
 
     // The accessor can throw while finalizing or dispatching; publish the context only after it completes
     _sentMapId = map_id;
+
+    // Pictures the client lacks follow the map even when no script has waited for them. Off the map nothing is shown
+    if (auto delivery {_engine->GetResourceDelivery()}) {
+        delivery->ShowPlace(GetId(), _connection, Map::ENTITY_TYPE_NAME, pid_map.as_str());
+    }
 }
 
 void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity)
@@ -474,6 +479,15 @@ void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const
     _engine->GetOutboundHashes().CollectPropertyRefs(prop, prop_raw_data, refs);
 
     scoped_lock conn_lock {_connectionLock};
+
+    if (type == NetProperty::MapItem) {
+        auto item {entity.dyn_cast<Item>()};
+        FO_VERIFY_AND_THROW(item, "Missing item instance");
+
+        if (prop == item->GetPropertyPicMap()) {
+            DeliverItemPicture(item);
+        }
+    }
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::Property};
 
@@ -673,6 +687,8 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
     FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
 
     scoped_lock conn_lock {_connectionLock};
+
+    DeliverItemPicture(item);
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddItemOnMap};
 
@@ -941,6 +957,14 @@ void Player::Send_RemoveCustomEntity(ident_t id)
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoveCustomEntity};
 
     out_buf->Write(id);
+}
+
+// Maps know the pictures of their own items; this one may have come from anywhere
+void Player::DeliverItemPicture(ptr<const Item> item)
+{
+    if (auto delivery {_engine->GetResourceDelivery()}) {
+        delivery->ShowResource(GetId(), _connection, item->GetPicMap().as_str());
+    }
 }
 
 // The client resolves every hash and server text key it receives; the strings and texts it lacks travel ahead of the

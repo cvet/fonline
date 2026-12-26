@@ -433,8 +433,8 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 21)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2671)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 24)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2684)
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
@@ -452,7 +452,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2670, "internal": 1},
+            {"experimental": 2683, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -503,10 +503,15 @@ class DocumentationApiModelTests(unittest.TestCase):
             "script.method.client.Game.ReleaseDepartedMap",
             "script.method.client.Map.IsDeparted",
         }
+        resource_delivery_ids = {
+            "script.method.server.Player.GetMissingResourcesSize",
+            "script.method.server.Player.PreloadResources",
+            "script.method.server.Player.RequireResources",
+        }
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id, fade_id}))
+                            | move_destination_ids | departed_map_ids | resource_delivery_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id, fade_id}))
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
@@ -517,8 +522,12 @@ class DocumentationApiModelTests(unittest.TestCase):
             {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.220-dev"},
             departed_map_ids,
         )
+        self.assertEqual(
+            {symbol["id"] for symbol in experimental_symbols if symbol["since"] == "2026.1.289-dev"},
+            resource_delivery_ids,
+        )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
-                            for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids))
+                            for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids | resource_delivery_ids))
         fade = next(symbol for symbol in experimental_symbols if symbol["id"] == fade_id)
         self.assertEqual(fade["since"], "2026.1.279-dev")
         self.assertEqual(fade["runtime_sides"], ["client", "mapper"])
@@ -558,7 +567,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id, fade_id}))
+                            | move_destination_ids | departed_map_ids | resource_delivery_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id, fade_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(
@@ -644,11 +653,14 @@ class DocumentationApiModelTests(unittest.TestCase):
                 "script.method.server.Player.GetControlledCritter",
                 "script.method.server.Player.GetDisconnectReason",
                 "script.method.server.Player.GetHost",
+                "script.method.server.Player.GetMissingResourcesSize",
                 "script.method.server.Player.GetPort",
                 "script.method.server.Player.GetViewMapTarget",
                 "script.method.server.Player.HardDisconnect",
+                "script.method.server.Player.PreloadResources",
                 "script.method.server.Player.RefreshCritterMoving",
                 "script.method.server.Player.RefreshViewMapVisibility",
+                "script.method.server.Player.RequireResources",
                 "script.method.server.Player.ResetViewMap",
                 "script.method.server.Player.ReturnFromViewMap",
                 "script.method.server.Player.SetName",

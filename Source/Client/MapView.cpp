@@ -2560,6 +2560,32 @@ auto MapView::MeasureMapBorders(ptr<const ItemHexView> item) -> bool
     return MeasureMapBorders(item_spr, item->GetSpriteOffset());
 }
 
+auto MapView::ReplaceItemStubs(const unordered_set<hstring>& pictures) -> bool
+{
+    FO_TRACE_ZONE(Map);
+
+    bool replaced {false};
+
+    for (auto& item : _items) {
+        if (item->IsPictureMissing() && pictures.contains(item->GetPicMap())) {
+            // A picture that cannot be loaded leaves this item with its stub and holds up no other one
+            safe_call([&item] { item->RefreshAnim(); });
+
+            if (!item->IsPictureMissing()) {
+                MeasureMapBorders(item);
+                replaced = true;
+            }
+        }
+    }
+
+    // The footprint and the light come from properties and geometry, so only the drawn sprites are built again
+    if (replaced) {
+        RebuildMap();
+    }
+
+    return replaced;
+}
+
 void MapView::RecacheHexFlags(mpos hex)
 {
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Client map cannot recache flags for a hex outside map bounds", GetId(), hex, _mapSize);

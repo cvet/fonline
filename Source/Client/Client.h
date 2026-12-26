@@ -29,6 +29,7 @@
 #include "PlayerView.h"
 #include "ProtoManager.h"
 #include "ResourceManager.h"
+#include "ResourceReceiver.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
 #include "SpriteManager.h"
@@ -135,6 +136,8 @@ public:
     auto AnimGetSpr(uint32_t anim_id) -> nptr<Sprite>;
     auto AnimGetScreenShift(uint32_t anim_id) const -> ipos32;
 
+    // Does nothing when the installation has everything, so every client that may meet such a server calls it once
+    void SetupResourceDelivery(DeliveredResourcesOptions options);
     void Connect();
     void Disconnect();
     void RequestDisconnect();
@@ -435,6 +438,7 @@ protected:
 
     void Net_SendProperty(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
     void Net_SendLanguage();
+    void Net_SendHeldResources();
     void Net_SendDir(ptr<CritterHexView> cr);
     void Net_SendMove(ptr<CritterHexView> cr);
     void Net_SendMoveLease(ptr<CritterHexView> cr, uint32_t plan_seq, float32_t lease_distance);
@@ -446,6 +450,10 @@ protected:
     void Net_OnInitData();
     void Net_OnHashList();
     void Net_OnTextList();
+    void Net_OnResourceData();
+    void ProcessDeliveredResources();
+    void ReplaceItemStubs();
+    void ReportLateSprites();
     void Net_OnLoginSuccess();
     void Net_OnAddCritter();
     void Net_OnRemoveCritter();
@@ -503,6 +511,9 @@ protected:
     void OnSetItemSpriteEffect(ptr<Entity> entity, ptr<const Property> prop);
 
     ClientConnection _conn;
+    unique_nptr<ResourceReceiver> _resourceReceiver {}; // Exists only when the installation leaves something to the server
+    unordered_set<hstring> _deliveredPictures {}; // Items of the map may still draw stubs in place of these
+    nanotime _stubsReplaceTime {};
     bool _connectionRequest {};
     EventUnsubscriber _eventUnsubscriber {};
     TextPack _curLang {make_ptr(&Hashes)};

@@ -133,7 +133,7 @@ Name = Beta
         (baked / f"Metadata/LocalTest.fomain-embedded-{target}").write_bytes(embedded_text.replace("\n", newline).encode("utf-8"))
     (baked / "Resources.baking-config-hash").write_text("fixture-config", encoding="utf-8")
     (baked / "Resources.usage.json").write_text(json.dumps({
-        "Version": 1,
+        "Version": 2,
         "BuildHash": "fixture",
         "BakingConfigHash": "fixture-config",
         "Packs": {
@@ -141,6 +141,7 @@ Name = Beta
             "Metadata": ["LocalTest.fomain-client", "LocalTest.fomain-embedded-client",
                          "LocalTest.fomain-embedded-server", "LocalTest.fomain-server"],
         },
+        "OnDemand": {},
     }), encoding="utf-8")
     binaries = tmp_path / "Binaries/Server-Linux-x64"
     binaries.mkdir(parents=True)
@@ -290,3 +291,37 @@ def test_selected_profile_places_server_packs_and_client_distribution_separately
     assert len(list(distribution.glob('*.fores'))) == 3
     if directory != 'Resources':
         assert not (target / 'Resources').exists()
+
+
+def test_server_package_keeps_on_demand_resources_out_of_the_client_distribution(tmp_path: Path) -> None:
+    arguments = raw_fixture(tmp_path)
+    baking = tmp_path / 'Baking'
+    main_config = tmp_path / 'Game.fomain'
+    main_config.write_text(main_config.read_text() + '\n[ResourcePack]\nName = Metadata\n')
+    source(tmp_path, 'Alpha', 'Town/Wall.png', b'wall' * 1000)
+    source(tmp_path, 'Beta', 'Sign.png', b'sign' * 1000)
+    (baking / 'Resources.ondemand').write_bytes(b'index')
+    (baking / 'Resources.ondemand-digests').write_bytes(b'digests')
+    manifest = baking / 'Resources.usage.json'
+    usage = json.loads(manifest.read_text())
+    usage['Packs']['Alpha'] = ['Town/Wall.png', 'payload']
+    usage['Packs']['Beta'] = ['Sign.png']
+    usage['OnDemand'] = {'Alpha': ['Town/Wall.png'], 'Beta': ['Sign.png']}
+    manifest.write_text(json.dumps(usage))
+    output = tmp_path / 'packaged'
+    result = subprocess.run(arguments + ['-output', str(output)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    resources = output / 'Game-Server-LocalTest-Linux/Resources'
+
+    # The client keeps the very pack list it always had, a pack left empty included
+    package.validate_resource_pack(resources / 'Client/Alpha.fores', ['payload'])
+    package.validate_resource_pack(resources / 'Client/Beta.fores', [])
+    package.validate_resource_pack(resources / 'Client/Metadata.fores', ['LocalTest.fomain-client', 'Resources.ondemand-digests'])
+    package.validate_resource_pack(resources / 'OnDemand/Alpha.fores', ['Town/Wall.png'])
+    package.validate_resource_pack(resources / 'OnDemand/Beta.fores', ['Sign.png'])
+    assert (resources / 'OnDemand/Resources.ondemand').read_bytes() == b'index'
+    assert sorted(path.name for path in (resources / 'Client').iterdir()) == ['Alpha.fores', 'Beta.fores', 'Metadata.fores']
+
+    # The server's own copy stays whole, and the digests are of no use to it
+    package.validate_resource_pack(resources / 'Alpha.fores', ['Town/Wall.png', 'payload'])
+    package.validate_resource_pack(resources / 'Metadata.fores', ['LocalTest.fomain-server'])

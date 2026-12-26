@@ -43,6 +43,52 @@ FO_SCRIPT_API DisconnectReason Server_Player_GetDisconnectReason(ptr<Player> sel
     return self->GetConnection()->GetDisconnectReason();
 }
 
+///@ ApiContract script.method.server.Player.PreloadResources experimental Since=2026.1.289-dev
+// Send this player the resources of the owners that its client lacks, without waiting and only while nothing else is waited for; a later call replaces the owners of an earlier one
+///@ ExportMethod
+FO_SCRIPT_API void Server_Player_PreloadResources(ptr<Player> self, string_view ownerType, readonly_vector<string> ownerIds)
+{
+    if (auto delivery {self->GetEngine()->GetResourceDelivery()}) {
+        delivery->Preload(self->GetId(), self->HoldConnection(), ownerType, ownerIds);
+    }
+}
+
+///@ ApiContract script.method.server.Player.RequireResources experimental Since=2026.1.289-dev
+// Send this player the resources of the owners that its client lacks and call back exactly once when the wait is over; the callback runs in its own script context
+///@ ExportMethod
+FO_SCRIPT_API void Server_Player_RequireResources(ptr<Player> self, string_view ownerType, readonly_vector<string> ownerIds, ScriptFunc<void, ResourceWaitResult> callback)
+{
+    auto engine {self->GetEngine()};
+    auto shared_callback {safe_alloc::make_shared<ScriptFunc<void, ResourceWaitResult>>(std::move(callback))};
+
+    // A wait may end under the locks of a message handler, so the script gets a job without them
+    auto finish_wait {[engine, shared_callback](ResourceWaitResult result) mutable FO_DEFERRED {
+        engine->ScheduleDelayedCallback(timespan::zero, [shared_callback, result]() mutable FO_DEFERRED { (void)shared_callback->Call(result); });
+    }};
+
+    if (auto delivery {engine->GetResourceDelivery()}) {
+        delivery->Require(self->GetId(), self->HoldConnection(), ownerType, ownerIds, std::move(finish_wait));
+    }
+    else {
+        finish_wait(ResourceWaitResult::Received);
+    }
+}
+
+///@ ApiContract script.method.server.Player.GetMissingResourcesSize experimental Since=2026.1.289-dev
+// Return how many bytes this player still has to receive for the owners, or -1 until its client has told what it holds
+///@ ExportMethod
+FO_SCRIPT_API int64_t Server_Player_GetMissingResourcesSize(ptr<Player> self, string_view ownerType, readonly_vector<string> ownerIds)
+{
+    auto delivery {self->GetEngine()->GetResourceDelivery()};
+
+    if (!delivery) {
+        return 0;
+    }
+
+    optional<uint64_t> missing_size {delivery->GetMissingSize(self->GetId(), self->HoldConnection(), ownerType, ownerIds)};
+    return missing_size.has_value() ? numeric_cast<int64_t>(*missing_size) : -1;
+}
+
 // Set the player name after rejecting empty, untrimmed or invalid UTF-8 input; a player with a database record stores it there
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Player_SetName(ptr<Player> self, string_view name)

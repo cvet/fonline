@@ -28,6 +28,7 @@ public:
     [[nodiscard]] auto IsNeedProcess() const -> bool { return _isMoving || IsFading(); }
     [[nodiscard]] auto GetAnim() const -> ptr<const Sprite>;
     [[nodiscard]] auto IsMoving() const noexcept -> bool { return _isMoving; }
+    [[nodiscard]] auto IsPictureMissing() const noexcept -> bool { return _pictureMissing; }
     [[nodiscard]] auto HasMultihexEntries() const noexcept -> bool { return !!_multihexEntries; }
     [[nodiscard]] auto GetMultihexEntries() const noexcept -> nptr<const vector<mpos>> { return _multihexEntries ? nptr<const vector<mpos>> {&*_multihexEntries} : nullptr; }
     [[nodiscard]] auto GetFootprintHexes() const -> vector<mpos>;
@@ -56,12 +57,14 @@ private:
     auto GetGeometryScreenShift() const -> ipos32;
 
     shared_ptr<Sprite> _anim {};
+    bool _pictureMissing {}; // The stub stands in for a picture that could not be loaded
+    bool _animControlled {}; // Scripts have already played or stopped it, so the default animation does not start by itself
     hstring _animName {};
     bool _animLooped {};
     bool _animReversed {};
     bool _animStopped {};
-    float32_t _animPhase {};
-    mdir _animDir {};
+    optional<float32_t> _animPhase {};
+    optional<mdir> _animDir {};
     float32_t _animSpeed {1.0f};
     float32_t _animWeight {1.0f};
 

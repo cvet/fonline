@@ -507,6 +507,10 @@ void MasterBaker::BakeAllInternal()
 
     FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because BakeOutput is empty", _settings->GetResourcePacks().size());
 
+    // Checked up front: the rules apply only after every pack is baked
+    ResourceSelectionRules selection_rules {MakeResourceSelectionRules()};
+    VerifyResourceSelectionRules(selection_rules);
+
     size_t packs_total {_settings->GetResourcePacks().size()};
     ReportProgress("prepare", 0, 0, packs_total);
 
@@ -519,6 +523,13 @@ void MasterBaker::BakeAllInternal()
     string usage_path {MakeOutputPath("Resources.usage.json")};
     bool usage_removed {fs::remove_file(usage_path)};
     FO_VERIFY_AND_THROW(usage_removed, "Unable to invalidate the resource usage manifest", usage_path);
+
+    for (string_view name : {ON_DEMAND_INDEX_FILE_NAME, ON_DEMAND_DIGESTS_FILE_NAME}) {
+        string on_demand_path {MakeOutputPath(name)};
+        bool on_demand_removed {fs::remove_file(on_demand_path)};
+        FO_VERIFY_AND_THROW(on_demand_removed, "Unable to invalidate an on-demand resource file", on_demand_path);
+    }
+
     string build_hash_path {MakeOutputPath("Resources.build-hash")};
     string content_selection {MakeContentSelection()};
     string previous_inputs {};
@@ -546,10 +557,16 @@ void MasterBaker::BakeAllInternal()
     SweepOutdatedBakerCache(expected);
 
     // Root discovery reads the mounted map and prototype files, including any obsolete ones left on disk
-    string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
+    ResourceSelection selection {SelectResources(pack_bake_contexts, baking_output, selection_rules)};
+    string usage_manifest {MakeResourceUsageManifest(selection, FO_BUILD_HASH, FO_BAKING_CONFIG_HASH)};
 
     logging::write("Time {}", backing_time.get_duration());
     logging::write("Baking complete!");
+
+    // Written before the manifest: a published manifest promises that everything it describes is in place
+    if (!selection_rules.OnDemandPacks.empty()) {
+        WriteOnDemandResourceFiles(pack_bake_contexts, selection);
+    }
 
     string temporary_usage_path {usage_path + ".tmp"};
     bool usage_written {fs::write_file(temporary_usage_path, usage_manifest)};
@@ -666,6 +683,24 @@ void MasterBaker::AppendInputSelection(string& selection, string_view previous_i
 
         previous_inputs.remove_prefix(std::min(previous_inputs.size(), record.size()));
     }
+}
+
+auto MasterBaker::MakeResourceSelectionRules() const -> ResourceSelectionRules
+{
+    ResourceSelectionRules rules {};
+    rules.FilterResources = _settings->Baking.FilterResources;
+    rules.OnDemandPacks = _settings->Baking.OnDemandPacks;
+    rules.OnDemandReferences = _settings->Baking.OnDemandReferences;
+    rules.OnDemandOwners = _settings->Baking.OnDemandOwners;
+
+    for (const string& name : rules.OnDemandPacks) {
+        const auto& packs {_settings->GetResourcePacks()};
+        auto pack {std::ranges::find_if(packs, [&](const ResourcePackInfo& info) { return info.Name == name; })};
+        FO_VERIFY_AND_THROW(pack != packs.end(), "On-demand pack is not a resource pack of this project", name);
+        FO_VERIFY_AND_THROW(!pack->ServerOnly && !pack->MapperOnly && pack->Name != "Embedded", "On-demand pack is not installed on clients", name);
+    }
+
+    return rules;
 }
 
 auto MasterBaker::MakeOutputPath(string_view path) const -> string
@@ -1233,8 +1268,10 @@ void MasterBaker::ValidateImageEffects(const vector<unique_ptr<PackBakeContext>>
     }
 }
 
-auto MasterBaker::CreateResourceUsageManifest(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources) const -> string
+auto MasterBaker::SelectResources(const vector<unique_ptr<PackBakeContext>>& contexts, const FileSystem& resources, const ResourceSelectionRules& rules) const -> ResourceSelection
 {
+    FO_TRACE_ZONE(Baking);
+
     shared_ptr<ResourceUsage> usage {_resourceUsage};
 
     if (_settings->Baking.FilterResources) {
@@ -1270,14 +1307,41 @@ auto MasterBaker::CreateResourceUsageManifest(const vector<unique_ptr<PackBakeCo
         return found != providers.end() ? found->second : vector<ptr<const FileSystem>> {};
     }};
 
-    return _resourceUsage->CreateManifest(
-        FO_BUILD_HASH, FO_BAKING_CONFIG_HASH, _settings->Baking.FilterResources, [&](const ResourceOutput& output) { return packs.at(output.Pack)->PackBakedFiles.IsFileExists(output.Path); },
+    return usage->Select(
+        rules, [&](const ResourceOutput& output) { return packs.at(output.Pack)->PackBakedFiles.IsFileExists(output.Path); },
         [&](const ResourceOutput& output) {
             auto pack {packs.at(output.Pack)};
             auto owner {std::ranges::find_if(pack->Bakers, [&](const auto& baker) { return baker->GetName() == output.Baker; })};
             FO_VERIFY_AND_THROW(owner != pack->Bakers.end(), "Resource usage output owner is missing", output.Pack, output.Path, output.Baker);
             return (*owner)->CollectResourceDependencies(pack->AllInputFiles, output.Path, resolve);
         });
+}
+
+void MasterBaker::WriteOnDemandResourceFiles(const vector<unique_ptr<PackBakeContext>>& contexts, const ResourceSelection& selection) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    map<string, ptr<const PackBakeContext>> packs {};
+
+    for (const auto& context : contexts) {
+        packs.emplace(context->PackName, context);
+    }
+
+    OnDemandResourceIndex index {MakeOnDemandResourceIndex(selection, [&packs](const ResourceOutput& output) {
+        File file {packs.at(output.Pack)->PackBakedFiles.ReadFile(output.Path)};
+        FO_VERIFY_AND_THROW(file, "On-demand resource has no baked file", output.Pack, output.Path);
+        return file.GetData();
+    })};
+
+    auto write_file {[this](string_view name, const vector<uint8_t>& data) {
+        string path {MakeOutputPath(name)};
+        bool written {fs::write_file(path, data)};
+        FO_VERIFY_AND_THROW(written, "Unable to write an on-demand resource file", path);
+    }};
+
+    write_file(ON_DEMAND_INDEX_FILE_NAME, EncodeOnDemandResourceIndex(index));
+    write_file(ON_DEMAND_DIGESTS_FILE_NAME, EncodeOnDemandResourceDigests(MakeOnDemandResourceDigests(index)));
+    logging::write("Resources left for delivery on demand: {} of {}", selection.OnDemand.size(), selection.Outputs.size());
 }
 
 auto MasterBaker::CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const -> ExpectedOutputs

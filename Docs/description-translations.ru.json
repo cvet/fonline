@@ -3710,6 +3710,22 @@
           "source_sha256": "2235a646d6b30a13f8ed788445ea8216f57fc66aea2a79077f329c982ecce71c",
           "translation": "Рисует связанную полосу треугольников и включает перезапуск примитива там, где он поддерживается."
         },
+        "/symbols/@id=script.enum-value.ResourceWaitResult.Failed/description": {
+          "source_sha256": "f9402acf59d0e53945970f57e54a82da87aa0af8a75d7be3903e826d63f303dd",
+          "translation": "Указывает, что сервер не смог прочитать ресурс, клиент от него отказался или ресурс не помещается в память клиента"
+        },
+        "/symbols/@id=script.enum-value.ResourceWaitResult.PlayerLeft/description": {
+          "source_sha256": "7e352c70250b5a4a8ea49e07df45287ac547c0169dfcf632ecb5cf067e731be3",
+          "translation": "Указывает, что игрок отключился или не был допущен"
+        },
+        "/symbols/@id=script.enum-value.ResourceWaitResult.Received/description": {
+          "source_sha256": "56e557686b01cb306230e156d808cd2f6b8c7bab5fccb9dd2a202a1ae6f614c3",
+          "translation": "Указывает, что у клиента есть всё, что запрашивало ожидание"
+        },
+        "/symbols/@id=script.enum-value.ResourceWaitResult.Stalled/description": {
+          "source_sha256": "c0d3ca19b7f8e2c464192432c6ef2ebefc9a8adab3ff501452247a9c99697ca9",
+          "translation": "Указывает, что клиент ничего не получал в течение ServerNetwork.ResourceDeliveryStallTime"
+        },
         "/symbols/@id=script.enum-value.ScrollDirection.Down/description": {
           "source_sha256": "ebd57eacbdf43fb70e1f32d936dc302ab10001dea0905d263fcad9616f391af0",
           "translation": "Прокручивать к нижнему краю."
@@ -3973,6 +3989,10 @@
         "/symbols/@id=script.enum.RenderPrimitiveType/description": {
           "source_sha256": "314827843004fb519fffb12f5f8403b69cf1c8d367d5742b777c1d0d734fc605",
           "translation": "Топология сборки вершин при отправке буферов графических примитивов."
+        },
+        "/symbols/@id=script.enum.ResourceWaitResult/description": {
+          "source_sha256": "6b725d92e4198a983be482ca68d7fdd1ee81a8fe3f30fdf128c3cf09a2fd9a6c",
+          "translation": "Чем закончилось ожидание ресурсов одного игрока. Каждое ожидание заканчивается ровно один раз"
         },
         "/symbols/@id=script.enum.ScrollDirection/description": {
           "source_sha256": "deb545adbc94d2ce8b627efa2d2496b6a787d9e0e0c768965512ea2f6cf150c5",
@@ -8838,6 +8858,10 @@
           "source_sha256": "e008d9c43f8bdb5d5aa013d61cd47ccb70c718649249d04d1a8b1f4aacaacdca",
           "translation": "Возвращает адрес соединения игрока"
         },
+        "/symbols/@id=script.method.server.Player.GetMissingResourcesSize/description": {
+          "source_sha256": "27dac1f0d4b8a76ebf60e32cf776985b306453d24ec5a6c892da67a815ffeb32",
+          "translation": "Возвращает, сколько байтов этому игроку ещё предстоит получить для владельцев, или -1, пока его клиент не сообщил, что у него есть"
+        },
         "/symbols/@id=script.method.server.Player.GetPort/description": {
           "source_sha256": "0f8e7a2dc2e77508ca5d27533ee25d17324016826fcdeb9a07f9ae35f6510534",
           "translation": "Возвращает порт соединения игрока"
@@ -8850,6 +8874,10 @@
           "source_sha256": "2971710bfde821b40610ac32d2fe673c2689cac81531a458c4f81efc18a84528",
           "translation": "Принудительно закрывает соединение игрока с причиной ScriptRequest"
         },
+        "/symbols/@id=script.method.server.Player.PreloadResources/description": {
+          "source_sha256": "e1f0b8faf4dd6712b058f5dabe497e02984132644a5e01c354ec131780397830",
+          "translation": "Отправляет этому игроку ресурсы владельцев, которых нет у его клиента, без ожидания и только пока никто не ждёт ничего другого; более поздний вызов заменяет владельцев из предыдущего"
+        },
         "/symbols/@id=script.method.server.Player.RefreshCritterMoving/description": {
           "source_sha256": "00f4688d1b19868ef7137b1b080afc9b6f202235802b495894b09b7ec58e9e3c",
           "translation": "Отправляет состояние движения существа на текущей карте игрока"
@@ -8857,6 +8885,10 @@
         "/symbols/@id=script.method.server.Player.RefreshViewMapVisibility/description": {
           "source_sha256": "f79e701955c43e5d8803b8d140b4a14ded02d901d74f04c20965deccbd6562d6",
           "translation": "Пересчитывает видимые объекты для удерживаемого контекста обзора без перезагрузки карты"
+        },
+        "/symbols/@id=script.method.server.Player.RequireResources/description": {
+          "source_sha256": "dae925136bacb7936f8d1ccec0832644acc7eb077a0184230b45886ba2f87583",
+          "translation": "Отправляет этому игроку ресурсы владельцев, которых нет у его клиента, и вызывает функцию обратного вызова ровно один раз, когда ожидание закончится; она выполняется в собственном контексте скрипта"
         },
         "/symbols/@id=script.method.server.Player.ResetViewMap/description": {
           "source_sha256": "fd48d2daf7d2c3da0149d5e947f82e96098ba3a660072c3b281579ab4cdab5e4",
@@ -10554,6 +10586,18 @@
           "source_sha256": "d6cb08b61f6ec170195e8646b85c2ba32bd0eaf76c7004342263e5ebe29d6d0e",
           "translation": "Наименьший мировой размер напрямую присоединённой модели; ниже него экспорт использует пространство единиц меньшего масштаба, чем движок."
         },
+        "/symbols/@id=setting.common.Baking.OnDemandOwners/description": {
+          "source_sha256": "a10f5b7ed47d355fab739f3abec6be5e8a02499df0e002e9a5a67adc06c378cc",
+          "translation": "Типы владельцев, для которых проект запрашивает контент: `Map` для всего, что размещено на карте, или тип прототипа; ресурс по требованию, который не нужен ни одному из них, остаётся в установке, потому что его никто не запросит"
+        },
+        "/symbols/@id=setting.common.Baking.OnDemandPacks/description": {
+          "source_sha256": "38a7d3a344c97bbb9b21dff5ac12e4cef22540d485c28afd6c770b75e054c5a5",
+          "translation": "Ресурсные пакеты, выходы которых клиент может получить во время игры, а не при установке; запекание не включает в установку только те, на которые ведут лишь ссылки из Baking.OnDemandReferences, и требует Baking.FilterResources"
+        },
+        "/symbols/@id=setting.common.Baking.OnDemandReferences/description": {
+          "source_sha256": "f5b7ba8aa197e875c06262c50f2acd3894e6c0847fa3387727f252fe5b383aa8",
+          "translation": "Ссылки, которые не требуют установки: `Type.Property` или `Type:Id.Property` для свойств прототипов и сущностей, размещённых на картах, `Map` или `Map:Id` для запечённых клиентских данных карт; `!` в начале отменяет ссылку, а `!Map:Id` — всё, что нужно этой карте; любая другая ссылка оставляет ресурс в установке"
+        },
         "/symbols/@id=setting.common.Baking.PrebakeOnStartup/description": {
           "source_sha256": "937bb52fe511828480b24b13c2bc63e438ecb5b466f2fa2fb4b96fca3e2d3d65",
           "translation": "Если false, непакетированное приложение использует уже запечённые ресурсы вместо запуска baker; применяется при запуске нескольких процессов из одного только что запечённого checkout"
@@ -11437,6 +11481,14 @@
         "/symbols/@id=setting.server.ServerNetwork.RemoteCallWarningTimeMs/description": {
           "source_sha256": "f25a0430bdca29b47f86c17684b4d68e0413c4babf0e985eabd522d30112ad44",
           "translation": "Возраст незавершённых RPC или готовых входных фреймов для предупреждения (0 = отключено)."
+        },
+        "/symbols/@id=setting.server.ServerNetwork.ResourceDeliveryRate/description": {
+          "source_sha256": "f7fb0914914c48a8897375357faaebb2c09a4c4c701cc48d9d27343f8dbfc2fe",
+          "translation": "Сколько байтов ресурсов по требованию отправляется всем клиентам вместе за секунду (0 = без ограничения)"
+        },
+        "/symbols/@id=setting.server.ServerNetwork.ResourceDeliveryStallTime/description": {
+          "source_sha256": "f1538b5f10f3d7db18f2285feba6349d2703fc843b7c51bc5b281a1557859d6d",
+          "translation": "Время в миллисекундах, за которое клиент не получил ни одного байта и после которого ожидание ресурсов по требованию заканчивается как застрявшее (0 = без ограничения)"
         },
         "/symbols/@id=setting.server.ServerNetwork.UpdateFilesInMemory/description": {
           "source_sha256": "9b6391264a204d9b382df76c411e871aee19babc3c0518090d8c8bef2925270e",
@@ -18086,8 +18138,8 @@
           "translation": "Общие атрибуты вершин сохраняют скиннинг, UV и привязки материалов при изменении числа существ на экране."
         },
         "/rules/@id=model-format.rule.reduced-indices/requirement": {
-          "source_sha256": "23ab84c8a97d4edd553bbb6b88ea4639ef4c1f43af691996e36ac5c8cddebd1a",
-          "translation": "В схеме 1 LFMODMSH флаг 1 добавляет в конец файла два массива индексов с длинами для каждого отрисовываемого узла в прямом порядке обхода дерева. Пустой массив оставляет более подробный уровень. Число индексов должно быть кратно трём и не превышать исходное. Индексы могут ссылаться только на исходные вершины. Флаг 0 сохраняет исходную раскладку. Для совместимости 0.0.102 нужны согласованные сборки и повторное запекание мешей."
+          "source_sha256": "87a986e90a82a4837eadf99b48b7f65dc3519cc8c1ea486a713c9f0384cf9a04",
+          "translation": "В схеме 1 LFMODMSH флаг 1 добавляет в конец файла два массива индексов с длинами для каждого отрисовываемого узла в прямом порядке обхода дерева. Пустой массив оставляет более подробный уровень. Число индексов должно быть кратно трём и не превышать исходное. Индексы могут ссылаться только на исходные вершины. Флаг 0 сохраняет исходную раскладку. Для совместимости 0.0.104 нужны согласованные сборки и повторное запекание мешей."
         },
         "/rules/@id=model-format.rule.relative-paths/name": {
           "source_sha256": "9a719c6ba18e53c9bd70a34481fd79162911e915a3c4df2245f455608dad0603",

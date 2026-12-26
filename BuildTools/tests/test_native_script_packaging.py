@@ -262,7 +262,7 @@ def make_native_only_pack(packager, tmp_path: Path) -> Path:
     (baking_dir / 'Resources.build-hash').write_text('build', encoding='utf-8')
     (baking_dir / 'Resources.baking-config-hash').write_text('fixture-config', encoding='utf-8')
     (baking_dir / 'Resources.usage.json').write_text(json.dumps({
-        'Version': 1, 'BuildHash': 'build', 'BakingConfigHash': 'fixture-config', 'Packs': {'Scripts': []},
+        'Version': 2, 'BuildHash': 'build', 'BakingConfigHash': 'fixture-config', 'Packs': {'Scripts': []}, 'OnDemand': {},
     }), encoding='utf-8')
     add_native_libraries(scripts_dir)
     packager.get_target_resource_packs = lambda requested_target: ['Scripts'] if requested_target == 'Client' else []

@@ -22760,10 +22760,46 @@
       "current_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
       "classification": "breaking",
       "rationale": "The native-codegen inventory gains the additive server setting Server.MoveBridgeCatchUpMaxMs, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
-      "migration": "Add Server.MoveBridgeCatchUpMaxMs = 2000 to a main config that lists every setting; 0 restores the previous behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-27, Migration.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-27, sections Changed and Migration.",
+      "migration": "Add Server.MoveBridgeCatchUpMaxMs = 2000 to a main config that lists every setting; 0 restores the previous behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev, sections Changed and Migration.",
       "compatibility": "Existing scripts, persisted data and the wire protocol keep their meaning; strict API-model consumers adopt the regenerated inventory.",
       "owner": "Engine networking maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.de6c9fdd8d902ada",
+      "baseline_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
+      "current_contract_sha256": "557f1dcde65eae88630a38daa231e4d5a2fe70233550110cbbbeb44eb9878b4c",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the settings Baking.OnDemandPacks, Baking.OnDemandReferences, Baking.OnDemandOwners, ServerNetwork.ResourceDeliveryRate and ServerNetwork.ResourceDeliveryStallTime, the server methods Player.PreloadResources, Player.RequireResources and Player.GetMissingResourcesSize, and the enum ResourceWaitResult with four values, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required for scripts: nothing is delivered on demand until a project fills the Baking settings, and the new methods end at once without such resources. A main config that initializes every exported setting adds the five new ones, which the changelog lists.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.289-dev, Added and Migration.",
+      "compatibility": "No script or save format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "resource-delivery"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.a56e19b64e86960f",
+      "baseline_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
+      "current_contract_sha256": "557f1dcde65eae88630a38daa231e4d5a2fe70233550110cbbbeb44eb9878b4c",
+      "classification": "breaking",
+      "rationale": "Advance the runtime compatibility marker from 0.0.103 to 0.0.104. The session protocol gains the messages SendHeldResources, SendResourceState, SendResourceBytesReceived and ResourceData.",
+      "migration": "Rebuild the client, the server and the tools at the same revision, rebake and ship them together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.289-dev, Added and Migration.",
+      "compatibility": "A client and a server on different sides of the marker refuse each other. Save files are unchanged.",
+      "owner": "resource-delivery"
+    },
+    {
+      "domain": "model-format",
+      "change_id": "model-format-change.modified.45b3d60e7e5b58d9",
+      "baseline_contract_sha256": "2a3df5212e4f7a459e01e60f3e08a75e6af07f1bc1e8e0226636ec964965f975",
+      "current_contract_sha256": "0cb44ac9d1d02a2a48f025b41332865acf432a8a8ddb37bb211b26cc4833d1b4",
+      "classification": "breaking",
+      "rationale": "The rule names the runtime compatibility marker of the build, which is now 0.0.104. The byte layout, the limits and flag 1 of LFMODMSH schema 1 do not change.",
+      "migration": "Rebake the model meshes together with all other resources. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.289-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.289-dev, Migration.",
+      "compatibility": "The mesh format is the one of 0.0.103; only the marker that builds and resources must share differs.",
+      "owner": "rendering"
     }
   ]
 }

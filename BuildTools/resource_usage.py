@@ -9,13 +9,15 @@ from typing import Any, NamedTuple
 USAGE_MANIFEST_NAME = 'Resources.usage.json'
 BUILD_HASH_MARKER_NAME = 'Resources.build-hash'
 CONFIG_HASH_MARKER_NAME = 'Resources.baking-config-hash'
-MANIFEST_VERSION = 1
-MANIFEST_KEYS = frozenset({'Version', 'BuildHash', 'BakingConfigHash', 'Packs', 'Reasons'})
+MANIFEST_VERSION = 2
+MANIFEST_KEYS = frozenset({'Version', 'BuildHash', 'BakingConfigHash', 'Packs', 'OnDemand', 'Reasons'})
 
 
 class UsageManifest(NamedTuple):
     packs: dict[str, frozenset[str]]
     reasons: object
+    # The part of the packs a client installs without and receives from the server while the game runs
+    on_demand: dict[str, frozenset[str]]
 
 
 def load_usage_allowlists(baking_path: str, expected_build_hash: str) -> dict[str, frozenset[str]]:
@@ -78,7 +80,27 @@ def load_usage_manifest(baking_path: str, expected_build_hash: str) -> UsageMani
         validate_pack_files_exist(baking_path, pack_name, used_paths, directory_names)
         allowlists[pack_name] = frozenset(used_paths)
 
-    return UsageManifest(allowlists, manifest.get('Reasons'))
+    return UsageManifest(allowlists, manifest.get('Reasons'), read_on_demand_paths(manifest.get('OnDemand'), allowlists))
+
+
+def read_on_demand_paths(on_demand: Any, allowlists: dict[str, frozenset[str]]) -> dict[str, frozenset[str]]:
+    assert isinstance(on_demand, dict), 'Resource usage manifest OnDemand must be an object'
+    on_demand_paths: dict[str, frozenset[str]] = {}
+
+    for pack_name, pack_paths in on_demand.items():
+        assert pack_name in allowlists, 'Resource usage manifest has on-demand files of an unknown pack: ' + str(pack_name)
+        assert isinstance(pack_paths, list) and pack_paths, (
+            'Resource usage manifest on-demand file list must be a nonempty array: ' + pack_name)
+        assert all(isinstance(relative_path, str) for relative_path in pack_paths), (
+            'Resource usage manifest on-demand file path must be a string in pack ' + pack_name)
+        paths = frozenset(pack_paths)
+        assert len(paths) == len(pack_paths), 'Resource usage manifest lists the same on-demand file twice in pack ' + pack_name
+        unused_paths = sorted(paths - allowlists[pack_name])
+        assert not unused_paths, (
+            'Resource usage manifest leaves out a file the build does not use: ' + pack_name + '/' + unused_paths[0])
+        on_demand_paths[pack_name] = paths
+
+    return on_demand_paths
 
 
 def reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

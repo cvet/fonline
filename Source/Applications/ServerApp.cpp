@@ -708,6 +708,8 @@ static void StartClient()
         ClientStartupSettingsHook(*settings, client_index, true);
 
         auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), window)};
+        // Several clients of one process share the directory of the server, so each keeps what it receives to itself
+        client->SetupResourceDelivery({});
         Data->ClientSettings.emplace_back(std::move(settings));
         Data->Clients.emplace_back(std::move(client));
         Data->ClientWindows.emplace_back(window);

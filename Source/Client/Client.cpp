@@ -18,6 +18,8 @@ FO_BEGIN_NAMESPACE
 static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>;
 
 static constexpr timespan FRAME_HEALTH_REPORT_INTERVAL {std::chrono::seconds {1}};
+static constexpr std::chrono::milliseconds STUBS_REPLACE_PERIOD {250};
+static constexpr size_t LATE_SPRITES_NAMED {5};
 
 void ClientInitHook(ptr<ClientEngine>);
 
@@ -184,6 +186,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _conn.AddMessageHandler(NetMessage::RemoveCustomEntity, [this]() FO_DEFERRED { Net_OnRemoveCustomEntity(); });
     _conn.AddMessageHandler(NetMessage::HashList, [this]() FO_DEFERRED { Net_OnHashList(); });
     _conn.AddMessageHandler(NetMessage::TextList, [this]() FO_DEFERRED { Net_OnTextList(); });
+    _conn.AddMessageHandler(NetMessage::ResourceData, [this]() FO_DEFERRED { Net_OnResourceData(); });
 
     // Properties that sending to clients
     {
@@ -320,11 +323,32 @@ ClientEngine::~ClientEngine()
     FO_VERIFY_AND_CONTINUE(live_entities == 0, "Client entities outlived the client engine", live_entities);
 }
 
+void ClientEngine::SetupResourceDelivery(DeliveredResourcesOptions options)
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    FO_VERIFY_AND_THROW(!_resourceReceiver, "Resource delivery is already set up", options.Directory);
+
+    vector<uint64_t> digests {ReadOnDemandResourceDigests(Resources)};
+
+    if (!digests.empty()) {
+        _resourceReceiver = safe_alloc::make_unique<ResourceReceiver>(&Resources, std::move(digests), std::move(options));
+
+        // Scripts have already started and may have asked for what is visible only from now on
+        ResMngr.ForgetFailedSprites();
+        ResMngr.ExpectLateSprites();
+    }
+}
+
 void ClientEngine::Shutdown()
 {
     FO_TRACE_ZONE(Engine);
 
     Disconnect();
+
+    if (_resourceReceiver) {
+        _resourceReceiver->EndSession();
+    }
 
     OnFinish.Fire();
 
@@ -552,6 +576,7 @@ void ClientEngine::MainLoop()
     }
 
     _conn.Process();
+    ProcessDeliveredResources();
 
     _mapArrivalFrameWork = arriving || _mapArriving ? nanotime::now() - network_start : timespan {};
     ProcessInputEvents();
@@ -853,6 +878,10 @@ void ClientEngine::Net_OnDisconnect()
     // The next connection delivers its texts anew
     _deliveredTexts.Clear();
 
+    if (_resourceReceiver) {
+        _resourceReceiver->EndSession();
+    }
+
     _connectionRequest = false;
     OnDisconnected.Fire();
 }
@@ -875,6 +904,16 @@ void ClientEngine::Net_SendLanguage()
     _conn.OutBuf->EndMsg();
 
     _reportedLangName = GetCurLangName();
+}
+
+void ClientEngine::Net_SendHeldResources()
+{
+    if (_resourceReceiver) {
+        _resourceReceiver->StartSession(*_conn.OutBuf);
+    }
+    else {
+        WriteHeldResources(*_conn.OutBuf, {}, {});
+    }
 }
 
 void ClientEngine::HandleUnresolvedHash(hstring::hash_t hash)
@@ -1137,6 +1176,82 @@ void ClientEngine::Net_OnTextList()
     }
 }
 
+void ClientEngine::Net_OnResourceData()
+{
+    FO_TRACE_ZONE(Core);
+
+    // The server sends resources only to a client that has counted its own ones
+    if (!_resourceReceiver) {
+        throw NetBufferException("Received an on-demand resource while everything is installed");
+    }
+
+    _resourceReceiver->ReceiveData(*_conn.InBuf);
+}
+
+void ClientEngine::ProcessDeliveredResources()
+{
+    if (!_resourceReceiver) {
+        return;
+    }
+
+    for (const string& path : _resourceReceiver->Process(_conn.IsConnected() ? nptr<NetOutBuffer> {_conn.OutBuf} : nullptr)) {
+        ResMngr.ForgetFailedSprite(path);
+        _deliveredPictures.emplace(Hashes.to_hashed_string(path));
+    }
+
+    if (!_deliveredPictures.empty()) {
+        ReplaceItemStubs();
+    }
+
+    ReportLateSprites();
+}
+
+void ClientEngine::ReportLateSprites()
+{
+    vector<hstring> sprites {ResMngr.TakeLateSprites()};
+
+    if (sprites.empty()) {
+        return;
+    }
+
+    // An arriving map asks for hundreds at once, and a line for each would push everything else out of the log
+    string names {};
+
+    for (size_t i {0}; i < std::min(sprites.size(), LATE_SPRITES_NAMED); i++) {
+        names += strex("{}'{}'", i != 0 ? ", " : "", sprites[i]);
+    }
+
+    logging::write("Sprites are not here yet: {}, {}{}", sprites.size(), names, sprites.size() > LATE_SPRITES_NAMED ? " and others" : "");
+}
+
+void ClientEngine::ReplaceItemStubs()
+{
+    FO_TRACE_ZONE(Map);
+
+    // Items of an arriving map are still being created, and the ones that exist already are looked through once it is here
+    if (_mapArriving) {
+        return;
+    }
+
+    // Every replacement rebuilds the visible part of the map, so pictures that arrive one after another go together
+    nanotime now {nanotime::now()};
+
+    if (_curMap && now - _stubsReplaceTime < timespan {STUBS_REPLACE_PERIOD}) {
+        return;
+    }
+
+    unordered_set<hstring> pictures {std::exchange(_deliveredPictures, {})};
+
+    if (_curMap) {
+        auto map {GetCurMap()};
+        FO_VERIFY_AND_THROW(map, "Map is null");
+
+        if (map->ReplaceItemStubs(pictures)) {
+            _stubsReplaceTime = now;
+        }
+    }
+}
+
 void ClientEngine::Net_OnLoginSuccess()
 {
     FO_TRACE_ZONE(Entity);
@@ -1158,6 +1273,7 @@ void ClientEngine::Net_OnLoginSuccess()
 
     FO_VERIFY_AND_THROW(!HasInnerEntities(), "Has inner entities is already set");
     ReceiveCustomEntities(this);
+    Net_SendHeldResources();
 
     OnLoginSuccess.Fire();
 }

@@ -108,6 +108,8 @@ private:
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
     void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
     void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
+    // Not under an accessor of the output: the delivery takes its lock before the one of the output
+    void DeliverItemPicture(ptr<const Item> item) FO_TSA_REQUIRES(_connectionLock);
 
     mutex _connectionLock {};
     shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);

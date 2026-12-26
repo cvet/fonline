@@ -354,7 +354,8 @@
           "generated-cmake-index",
           "generated-cli-index",
           "generated-helper-cli-index",
-          "generated-package-index"
+          "generated-package-index",
+          "resource-delivery"
         ]
       },
       {
@@ -2976,6 +2977,9 @@
         "Source/Tools/BakingReport.cpp",
         "Source/Tools/ResourceUsage.h",
         "Source/Tools/ResourceUsage.cpp",
+        "Source/Common/OnDemandResources.h",
+        "Source/Common/OnDemandResources.cpp",
+        "Source/Tests/Test_OnDemandResources.cpp",
         "BuildTools/resource_usage.py",
         "Source/Tools/MetadataBaker.h",
         "Source/Tools/MetadataBaker.cpp",
@@ -3863,6 +3867,48 @@
         "Source/Tests/Test_ResourcePack.cpp",
         "Source/Tests/Test_ResourceIndex.cpp",
         "BuildTools/package.py"
+      ]
+    },
+    "Docs/en/explanation/runtime/resource-delivery.md": {
+      "id": "resource-delivery",
+      "title": "Resource Delivery on Demand",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "build-release",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/runtime/resource-delivery.md",
+      "sources": [
+        "Source/Common/OnDemandResources.h",
+        "Source/Common/OnDemandResources.cpp",
+        "Source/Common/Settings.inc",
+        "Source/Server/ResourceDelivery.h",
+        "Source/Server/ResourceDelivery.cpp",
+        "Source/Server/Server.cpp",
+        "Source/Server/Player.cpp",
+        "Source/Server/ServerConnection.cpp",
+        "Source/Scripting/ServerPlayerScriptMethods.cpp",
+        "Source/Scripting/Managed/CoreScripts/ResourceDelivery.cs",
+        "Source/Client/DeliveredResources.h",
+        "Source/Client/DeliveredResources.cpp",
+        "Source/Client/ResourceReceiver.h",
+        "Source/Client/ResourceReceiver.cpp",
+        "Source/Client/Client.cpp",
+        "Source/Client/MapView.cpp",
+        "Source/Client/Updater.cpp",
+        "Source/Tests/Test_ResourceDelivery.cpp",
+        "Source/Tests/Test_DeliveredResources.cpp",
+        "Source/Tests/Test_OnDemandResources.cpp"
       ]
     },
     "Docs/en/explanation/runtime/client-updater.md": {

@@ -181,6 +181,10 @@ public:
     void AddPackSource(bool packaged, string_view dir, string_view pack, bool maybe_not_available = false);
     void AddPacksSource(bool packaged, string_view dir, const vector<string>& packs);
     void AddCustomSource(unique_ptr<DataSource> data_source);
+    // Answers only for the paths no other source holds, whenever those are mounted. There is one such source at most
+    void AddFallbackSource(unique_ptr<DataSource> data_source);
+    // Takes over what the fallback source has gained or lost, without looking at anything else
+    void ReindexFallbackFiles(const_span<string> paths);
     auto ReindexDataSources() -> bool;
     void CleanDataSources();
 
@@ -196,6 +200,7 @@ private:
     void RebuildIndex();
 
     vector<unique_ptr<DataSource>> _dataSources {};
+    nptr<const DataSource> _fallbackSource {};
     unordered_map<string, ResourceIndexEntry> _index {};
     bool _indexed {true};
 };

@@ -338,6 +338,7 @@ void NetworkServerConnection_WebSockets<Secured>::SendNextBatch()
     while (true) {
         _outputState = OutputState::Busy;
         vector<uint8_t> batch {SendCallback()};
+        _unsentSize = batch.size();
 
         if (!batch.empty()) {
             EnqueueBatch(std::move(batch));

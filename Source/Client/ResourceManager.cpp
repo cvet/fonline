@@ -171,7 +171,10 @@ auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, mdir dir, b
     }
 
     if (!spr) {
-        if (!no_warn_if_not_exists) {
+        if (!no_warn_if_not_exists && _lateSpritesExpected) {
+            _lateSprites.emplace_back(path);
+        }
+        else if (!no_warn_if_not_exists) {
             break_into_debugger();
             logging::write(logging::type::warning, "Sprite not found: '{}'", path);
         }
@@ -187,6 +190,11 @@ auto ResourceManager::LoadSprite(hstring path, AtlasType atlas_type, mdir dir, b
     }
 
     return spr;
+}
+
+auto ResourceManager::TakeLateSprites() -> vector<hstring>
+{
+    return std::exchange(_lateSprites, {});
 }
 
 void ResourceManager::ForgetFailedSprite(string_view path)

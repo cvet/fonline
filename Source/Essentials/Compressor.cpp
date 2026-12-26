@@ -109,6 +109,7 @@ auto stream_compressor::operator=(stream_compressor&& other) noexcept -> stream_
     if (this != &other) {
         reset();
         _impl = std::move(other._impl);
+        _level = other._level;
     }
 
     return *this;
@@ -119,7 +120,7 @@ stream_compressor::~stream_compressor()
     reset();
 }
 
-void stream_compressor::compress(const_span<uint8_t> buf, vector<uint8_t>& result)
+void stream_compressor::compress(const_span<uint8_t> buf, vector<uint8_t>& result, bool store_only)
 {
     FO_TRACE_ZONE(Core);
 
@@ -139,15 +140,26 @@ void stream_compressor::compress(const_span<uint8_t> buf, vector<uint8_t>& resul
 
         int32_t deflate_init {deflateInit(&_impl->stream, Z_BEST_SPEED)};
         FO_VERIFY_AND_THROW(deflate_init == Z_OK, "Failed to initialize zlib deflate stream", deflate_init);
+        _level = Z_BEST_SPEED;
     }
 
     result.resize(std::max(result.capacity(), compressor::calculate_max_compressed_buf_size(buf.size())));
 
-    _impl->stream.next_in = const_cast<Bytef*>(buf.data());
-    _impl->stream.avail_in = numeric_cast<uInt>(buf.size());
     auto output_begin {make_nptr(result.data())};
     _impl->stream.next_out = output_begin.get();
     _impl->stream.avail_out = numeric_cast<uInt>(result.size());
+
+    int32_t level {store_only ? Z_NO_COMPRESSION : Z_BEST_SPEED};
+
+    // Every batch ends flushed, so nothing is left over from the previous level and the switch itself writes nothing
+    if (level != _level) {
+        int32_t deflate_params {deflateParams(&_impl->stream, level, Z_DEFAULT_STRATEGY)};
+        FO_VERIFY_AND_THROW(deflate_params == Z_OK, "Failed to change the level of a zlib deflate stream", deflate_params, level);
+        _level = level;
+    }
+
+    _impl->stream.next_in = const_cast<Bytef*>(buf.data());
+    _impl->stream.avail_in = numeric_cast<uInt>(buf.size());
 
     int32_t deflate_result {deflate(&_impl->stream, Z_SYNC_FLUSH)};
     FO_VERIFY_AND_THROW(deflate_result == Z_OK, "Zlib deflate did not finish with Z_OK", deflate_result, Z_OK, buf.size(), result.size());

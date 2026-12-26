@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"73b9b81c986d0c09765554f738ebd50ffb759ac375496fbe6b0672d039db880b"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"04fa0ec94182d652a0bbb14a367c8c4516240dfc1563b039e796c514c95a80d3"} -->
 # Документация движка FOnline
 
 ## С чего начать
@@ -125,8 +125,9 @@ permalink: /Docs/ru/
   переиспользуемую модель мира.
 - [Клиентская среда выполнения](explanation/runtime/client.md),
   [серверная среда выполнения](explanation/runtime/server.md),
-  [frontend и рендеринг](explanation/rendering/index.md) и
-  [разделение клиента и обновление](explanation/runtime/client-updater.md)
+  [frontend и рендеринг](explanation/rendering/index.md),
+  [разделение клиента и обновление](explanation/runtime/client-updater.md) и
+  [доставка ресурсов по требованию](explanation/runtime/resource-delivery.md)
   описывают процессы и слой представления.
 - [Среда выполнения скриптов](explanation/scripting-runtime/index.md),
   [скрипты Managed C#](how-to/scripting/managed-csharp.md),

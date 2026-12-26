@@ -122,8 +122,9 @@ balance, quests, dialog content, visual policy, and localization policy.
   world model.
 - [Client Runtime](explanation/runtime/client.md),
   [Server Runtime](explanation/runtime/server.md),
-  [Frontend and Rendering](explanation/rendering/index.md), and
-  [Client Runtime Split and Updater](explanation/runtime/client-updater.md) cover
+  [Frontend and Rendering](explanation/rendering/index.md),
+  [Client Runtime Split and Updater](explanation/runtime/client-updater.md), and
+  [Resource Delivery on Demand](explanation/runtime/resource-delivery.md) cover
   the process and presentation layers.
 - [Scripting Runtime](explanation/scripting-runtime/index.md),
   [Managed C# Scripting](how-to/scripting/managed-csharp.md),

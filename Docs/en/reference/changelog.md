@@ -14,6 +14,32 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-27
 
+### Added
+
+- A server can send part of the client resources while the game runs, so a client installation does not need them. `Baking.OnDemandPacks`, `Baking.OnDemandReferences` and `Baking.OnDemandOwners` choose the resources, and a server package carries them in `OnDemand/` of its resource directory. The client keeps what it has received between sessions. Nothing is chosen by default. See [Resource Delivery on Demand](../explanation/runtime/resource-delivery.md).
+- `Player.PreloadResources()`, `Player.RequireResources()` and `Player.GetMissingResourcesSize()` on the server, the enum `ResourceWaitResult`, and the managed `Player.RequireResourcesAsync()`. The server also sends by itself the resources of a map a player loads and the pictures of map items it shows.
+- `ServerNetwork.ResourceDeliveryRate` limits the delivery to all players together, 10 MiB per second by default. `ServerNetwork.ResourceDeliveryStallTime` ends a wait of a player who receives nothing, after 60 seconds by default.
+- A map item whose picture arrives late replaces its stub without loading the map again.
+
+### Changed
+
+- `Resources.usage.json` has version 2. It gains the `OnDemand` object, which lists the paths a client installs without; `Packs` still lists everything the build uses.
+- The map placement reasons of `Resources.usage.json` name the placed prototype: `Map <baked map> <entity type> <prototype> property <property>` instead of `Map <baked map> <entity type> property <property>`. Reasons stay grouped per map, entity type, prototype and property, not per placement ID. A project tool can now derive the resource closure of each map and tell which placed prototype selected an output, which is the input for splitting content by map.
+
+### Fixed
+
+- A message that a client sends right after its login no longer reaches the handler of players who are not logged in when both jobs run at the same moment.
+- A message written while the last send of a TCP connection ends is sent at once instead of waiting for the next message.
+
+### Migration
+
+- Rebuild the server, the client, the mapper and the tools together and ship the client and the server of one build: the network messages changed, and the compatibility marker is `0.0.104`. Native code that creates a `ClientEngine` itself calls `SetupResourceDelivery()` once before `Connect()`; without the call the client gets nothing on demand.
+- A main config that initializes every exported setting, as the shipped examples do, adds `Baking.OnDemandPacks =`, `Baking.OnDemandReferences =`, `Baking.OnDemandOwners = Map`, `ServerNetwork.ResourceDeliveryRate = 10485760` and `ServerNetwork.ResourceDeliveryStallTime = 60000`. Without them the config bake stops with `Uninitialized server setting Baking.OnDemandPacks` and the same line for the others.
+- Rebake before packaging: `package.py` refuses a version 1 manifest. A project tool that reads the manifest accepts `Version` 2, and a tool that checks what a client gets subtracts `OnDemand` from `Packs`.
+- `Reasons` is diagnostic and packaging ignores it, so packaging, runtime and saved data need no migration. A project tool that parses map placement reasons must accept the prototype field between the entity type and `property`.
+
+## 2026.1.288-dev - 2026-12-27
+
 ### Changed
 
 - The server's copy of a running player no longer falls behind for the rest of the run. When a new movement plan starts further on than the server holds the critter, the server walks the way between at once, with the usual blocking checks, triggers and visibility updates, and then plays the plan as sent. Before, that way was put in front of the plan and walked again, so every turn could add to the lag and the critter jumped back by all of it when the server stopped it. `Server.MoveBridgeCatchUpMaxMs` bounds the walking time gained this way; it comes back at a quarter of real time.

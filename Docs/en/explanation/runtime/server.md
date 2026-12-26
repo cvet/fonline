@@ -41,6 +41,7 @@ Read this page together with:
 - [Backup and Recovery](../../how-to/release/backup-and-recovery.md) for durable backup sets, oplog limits, isolated restore, and disaster-recovery evidence.
 - [Client Runtime](client.md) for the client-side view of server messages.
 - [Client Updater](client-updater.md) for the updater backend that is hosted by `ServerEngine`.
+- [Resource Delivery on Demand](resource-delivery.md) for the resources the server sends to running clients.
 
 ## Source paths inspected
 
@@ -644,6 +645,10 @@ During server construction, `ServerEngine` can create and load `UpdaterBackend` 
 - expose target-specific descriptors selected by binary target name.
 
 The client host/runtime updater flow is documented in [Client Updater](client-updater.md). Keep protocol-level details there and runtime hosting/ownership details here.
+
+## Resource delivery
+
+A packaged server whose resource directory has `OnDemand/Resources.ondemand` creates `ResourceDelivery` next to the updater backend. It reads packs and writes portions on a thread of its own, knows players by ids and takes no entity locks. `Player::Send_LoadMap()`, `Send_AddItemOnMap()` and a changed `PicMap` tell it what a player sees; scripts tell it the rest. Its lock is taken after the connection lock of a player and before the lock of the output buffer. See [Resource Delivery on Demand](resource-delivery.md).
 
 ## Tests and validation map
 

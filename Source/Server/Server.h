@@ -22,6 +22,7 @@
 #include "OutboundHashes.h"
 #include "Player.h"
 #include "ProtoManager.h"
+#include "ResourceDelivery.h"
 #include "ScriptSystem.h"
 #include "ServerConnection.h"
 #include "ServerHooks.h"
@@ -159,6 +160,8 @@ public:
 #if FO_HAVE_AGENT_SERVER
     [[nodiscard]] auto GetAgentHost() noexcept -> nptr<AgentHost> { return _agentHost; }
 #endif
+    // Nothing when clients install everything
+    [[nodiscard]] auto GetResourceDelivery() noexcept -> nptr<ResourceDelivery> { return _resourceDelivery; }
     [[nodiscard]] auto GetLangPack() const -> const TextPack& { return _defaultLang; }
     [[nodiscard]] auto FindServerTexts(string_view lang_name) const -> shared_ptr<const TextPack>;
     [[nodiscard]] auto GetOutboundHashes() const -> const OutboundHashCollector&;
@@ -424,6 +427,10 @@ private:
     void Process_Ping(ptr<Player> player);
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
     void Process_SendLanguage(ptr<ServerConnection> connection);
+    void Process_HeldResources(ptr<Player> player);
+    void Process_ResourceState(ptr<Player> player);
+    void Process_ResourceBytesReceived(ptr<Player> player);
+    void EndResourceDelivery(ptr<Player> player) noexcept;
     void ApplyLanguageChange(ptr<ServerConnection> connection, nanotime time);
     void Process_Move(ptr<Player> player);
     void Process_MoveLease(ptr<Player> player);
@@ -528,6 +535,8 @@ private:
     std::atomic<size_t> _rejectedByRate {};
     ServerStats _stats {};
     optional<UpdaterBackend> _updaterBackend {};
+    // Exists only when the server package leaves something to delivery on demand; holds script functions of open waits
+    unique_nptr<ResourceDelivery> _resourceDelivery {};
     TextPack _defaultLang {make_ptr(&Hashes)};
     // The collections the server keeps to itself, in every bake language; loaded before any listener starts and unchanged after
     vector<pair<string, shared_ptr<const TextPack>>> _serverTexts {};

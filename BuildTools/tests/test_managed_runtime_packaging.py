@@ -107,7 +107,7 @@ def add_managed_runtime_pack(
     (baking_dir / 'Resources.build-hash').write_text('build', encoding='utf-8')
     (baking_dir / 'Resources.baking-config-hash').write_text('fixture-config', encoding='utf-8')
     (baking_dir / 'Resources.usage.json').write_text(json.dumps({
-        'Version': 1, 'BuildHash': 'build', 'BakingConfigHash': 'fixture-config',
+        'Version': 2, 'BuildHash': 'build', 'BakingConfigHash': 'fixture-config', 'OnDemand': {},
         'Packs': {'Scripts': sorted(path.relative_to(scripts_dir).as_posix()
                                     for path in scripts_dir.rglob('*') if path.is_file())},
     }), encoding='utf-8')

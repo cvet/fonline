@@ -166,7 +166,8 @@ void NetworkServerConnection_UdpSockets::TickSend(udp_socket& socket, nanotime n
         return;
     }
 
-    if (_sendRequested) {
+    // Taken before the pull, so a message written during it asks for the next one
+    if (_sendRequested.exchange(false)) {
         auto buf {SendCallback()};
 
         if (!buf.empty()) {
@@ -174,8 +175,6 @@ void NetworkServerConnection_UdpSockets::TickSend(udp_socket& socket, nanotime n
             _pendingOutputPos = 0;
             _pendingOutput.insert(_pendingOutput.end(), buf.begin(), buf.end());
         }
-
-        _sendRequested = false;
     }
 
     if (!_pendingOutput.empty() || _channel.NeedSend(now)) {
@@ -187,6 +186,8 @@ void NetworkServerConnection_UdpSockets::TickSend(udp_socket& socket, nanotime n
             _pendingOutputPos = 0;
         }
     }
+
+    _unsentSize = _pendingOutput.size() - _pendingOutputPos + _channel.GetPendingBytes();
 
     SendPackets(socket, packets);
 }

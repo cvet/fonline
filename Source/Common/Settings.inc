@@ -127,6 +127,8 @@ SETTING(int32_t, ServerNetwork, MaxConnections, 1000); // Max simultaneous conne
 SETTING(int32_t, ServerNetwork, MaxPreLoginConnections, 100); // Max simultaneous connections that have not logged in (0 = unlimited); over this, new connections are rejected before session allocation
 SETTING(int32_t, ServerNetwork, MaxPlayers, 900); // Max simultaneous logined players (0 = unlimited); over this, new connections are rejected at accept
 SETTING(int32_t, ServerNetwork, NewConnectionRatePerSec, 20); // Max new connections accepted per source host per second (0 = unlimited); bursts above this are dropped at accept
+SETTING(int32_t, ServerNetwork, ResourceDeliveryRate, 10485760); // Bytes of on-demand resources sent to all clients together in a second (0 = unlimited)
+SETTING(int32_t, ServerNetwork, ResourceDeliveryStallTime, 60000); // Time in milliseconds without a single byte received by the client after which a wait for on-demand resources ends as stalled (0 = unlimited)
 SETTING(int32_t, ServerNetwork, ListenRetryTime, 30000); // Time in milliseconds to keep retrying a listener whose port is still held by the previous process (0 = do not retry)
 SETTING(int32_t, ServerNetwork, ListenRetryDelay, 500); // Delay in milliseconds between listener bind attempts
 SETTING(string, ServerNetwork, WssPrivateKey, ""); // WebSocket Secure private key
@@ -308,6 +310,9 @@ SETTING_GROUP_END(Timer);
 SETTING_GROUP(Baking, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual NativeScriptSettings, virtual SpriteMeshSettings, virtual AnimationSettings, virtual BaseSettings)
 SETTING(bool, Baking, ForceBaking, false); // If true, baking of all packs are forced
 SETTING(bool, Baking, FilterResources, false); // If true, resource packs contain only outputs reachable from authored resource references instead of every baked output
+SETTING(vector<string>, Baking, OnDemandPacks); // Resource packs whose outputs a client may receive while playing instead of at installation; the bake leaves out only those reached solely through Baking.OnDemandReferences, and needs Baking.FilterResources
+SETTING(vector<string>, Baking, OnDemandReferences); // References that do not require installation: `Type.Property` or `Type:Id.Property` for prototype properties and entities placed on maps, `Map` or `Map:Id` for the baked client data of maps; a leading `!` takes a reference back, and `!Map:Id` everything that map needs; any other reference keeps its resource installed
+SETTING(vector<string>, Baking, OnDemandOwners, "Map"); // Owner types whose content the project asks for: `Map` for everything placed on a map, or a prototype type; an on-demand resource that none of them needs stays installed, since nothing would ever request it
 SETTING(bool, Baking, SingleThreadBaking, false); // If true, single-threaded baking is enabled
 SETTING(bool, Baking, IgnoreMissingBakerWarning, false); // If true, missing baker warning is suppressed when stale baked resources already exist
 SETTING(bool, Baking, PrebakeOnStartup, true); // If false, an unpackaged application starts on the resources already baked instead of running the baker first; for launching several processes from one freshly baked checkout

@@ -25,6 +25,7 @@ private:
     void DispatchImpl() override;
     void DisconnectImpl() override;
 
+    mutex _dispatchLocker {};
     mutex _sendLocker {};
     InterthreadDataCallback _send FO_TSA_GUARDED_BY(_sendLocker);
 };
@@ -79,6 +80,9 @@ void NetworkServerConnection_Interthread::Receive(const_span<uint8_t> buf)
 
 void NetworkServerConnection_Interthread::DispatchImpl()
 {
+    // Parts of the stream leave in the order they are taken, whichever thread takes them
+    scoped_lock dispatch_locker {_dispatchLocker};
+
     auto buf {SendCallback()};
 
     if (!buf.empty()) {

@@ -157,6 +157,7 @@ void ItemHexView::PlayAnim(hstring anim_name, bool looped, bool reversed)
     _animLooped = looped;
     _animReversed = reversed;
     _animStopped = false;
+    _animControlled = true;
     _animPhase = reversed ? 0.0f : 1.0f;
 
     if (_anim) {
@@ -167,6 +168,7 @@ void ItemHexView::PlayAnim(hstring anim_name, bool looped, bool reversed)
 void ItemHexView::StopAnim()
 {
     _animStopped = true;
+    _animControlled = true;
 
     if (_anim) {
         _anim->Stop();
@@ -180,7 +182,7 @@ void ItemHexView::SetAnimPhase(float32_t normalized_phase)
     _animPhase = normalized_phase;
 
     if (_anim) {
-        _anim->SetPhase(_animPhase);
+        _anim->SetPhase(normalized_phase);
     }
 }
 
@@ -189,7 +191,7 @@ void ItemHexView::SetAnimDir(mdir dir)
     _animDir = dir;
 
     if (_anim) {
-        _anim->SetDirection(_animDir);
+        _anim->SetDirection(dir);
     }
 }
 
@@ -213,9 +215,10 @@ void ItemHexView::SetAnimWeight(float32_t weight)
 
 void ItemHexView::RefreshAnim()
 {
-    bool is_anim_init {!_anim};
+    bool is_anim_init {!_anim || (_pictureMissing && !_animControlled)};
     auto pic_name {GetPicMap()};
     shared_ptr<Sprite> anim {};
+    bool picture_missing {false};
 
     if (pic_name) {
         anim = _engine->ResMngr.LoadSprite(pic_name, AtlasType::MapSprites, GetDir());
@@ -230,12 +233,20 @@ void ItemHexView::RefreshAnim()
             anim->SetSpeed(_animSpeed);
             anim->SetWeight(_animWeight);
             anim->PlayDefault();
+
+            // What scripts have asked of the stub, which could not show it
+            if (_animPhase.has_value()) {
+                anim->SetPhase(*_animPhase);
+            }
+            if (_animDir.has_value()) {
+                anim->SetDirection(*_animDir);
+            }
         }
         else {
             anim->SetSpeed(_animSpeed);
             anim->SetWeight(_animWeight);
-            anim->SetPhase(_animPhase);
-            anim->SetDirection(_animDir);
+            anim->SetPhase(_animPhase.value_or(0.0f));
+            anim->SetDirection(_animDir.value_or(mdir {}));
 
             if (!_animStopped && _animLooped) {
                 anim->Play(_animName, _animLooped, _animReversed);
@@ -244,10 +255,12 @@ void ItemHexView::RefreshAnim()
     }
     else {
         anim = _engine->ResMngr.GetItemDefaultSpr();
+        picture_missing = !!pic_name;
     }
 
     std::swap(_anim, anim);
     _spr = _anim;
+    _pictureMissing = picture_missing;
     RefreshOffs();
 }
 

@@ -32,6 +32,9 @@ public:
     [[nodiscard]] virtual auto GetHost() const noexcept -> string_view { return _host; }
     [[nodiscard]] virtual auto GetPort() const noexcept -> uint16_t { return _port; }
     [[nodiscard]] virtual auto NeedsPingWatchdog() const noexcept -> bool { return true; }
+    // Taken from the send callback, but still owed to the peer: not acknowledged by it over UDP, not handed to the system
+    // otherwise. The peer cannot lower this number by claiming anything
+    [[nodiscard]] auto GetUnsentSize() const noexcept -> size_t { return _unsentSize; }
     [[nodiscard]] auto GetConnectionTime() const noexcept -> nanotime { return _connectionTime; }
     [[nodiscard]] auto GetLastDeliveryTime() const noexcept -> nanotime { return _lastDeliveryTime; }
     [[nodiscard]] auto IsDisconnected() const noexcept -> bool { return _isDisconnected; }
@@ -56,6 +59,7 @@ protected:
     ptr<ServerNetworkSettings> _settings;
     string _host {};
     uint16_t _port {};
+    std::atomic<size_t> _unsentSize {};
 
 private:
     nanotime _connectionTime {nanotime::now()};

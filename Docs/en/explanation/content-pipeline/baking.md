@@ -194,7 +194,7 @@ over the produced resource set.
 
 `Baking.FilterResources` defaults to `False`: export every available output registered by current bakers. `True` enables typed-root/runtime-dependency filtering. `MasterBaker::BakeAllInternal()` registers each pack in `ResourceUsage` (`Source/Tools/ResourceUsage.h` / `.cpp`) and publishes `Resources.usage.json` after baking. In both modes, `BuildTools/resource_usage.py` validates it and `package.py` packages its lists, subject to pack roles and target suffix restrictions.
 
-The manifest carries integer `Version = 1`, `BuildHash` and `BakingConfigHash`. `Packs` maps every configured pack to sorted, exact pack-relative paths, retaining empty arrays. Diagnostic `Reasons` maps `<pack>/<path>` to inclusion reasons; packaging ignores it.
+The manifest carries integer `Version = 2`, `BuildHash` and `BakingConfigHash`. `Packs` maps every configured pack to sorted, exact pack-relative paths, retaining empty arrays. `OnDemand` lists, for the packs that have any, the part of those paths a client installs without; see [on-demand resources](#on-demand-resources). Diagnostic `Reasons` maps `<pack>/<path>` to inclusion reasons; packaging ignores it.
 
 ### Manifest lifecycle
 
@@ -210,7 +210,7 @@ With `Baking.FilterResources = True`, `ResourceUsage::CollectReferences()` re-re
 - every resource-typed property of every typed baked prototype — server and client metadata, including `FixedType` rows from authored prototype containers — through `ResourceUsage::AddProperties()`;
 - the same resource-typed properties of placed map entities (critters on the server side, items on both sides), restored from the baked map blobs.
 
-`AddProperties` is a typed property read, not a scan of arbitrary strings: it visits only properties whose base type is resource, and only a nonempty scalar `hstring` or a nonempty `hstring[]` array; any other resource-typed shape is a baking error. Each root must name an actual baked output path — a reference with no baked provider fails manifest creation with `Referenced resource has no baked output`, so root paths always map to the names bakers actually wrote.
+`AddProperties` is a typed property read, not a scan of arbitrary strings: it visits only properties whose base type is resource, and only a nonempty scalar `hstring` or a nonempty `hstring[]` array; any other resource-typed shape is a baking error. Each root must name an actual baked output path — a reference with no baked provider fails the selection with `Referenced resource has no baked output`, so root paths always map to the names bakers actually wrote.
 
 Each metadata pass skips properties disabled for its role. A server-only or client-only `Resource` field is collected by its active role and contributes to the shared selection.
 
@@ -223,7 +223,7 @@ Every baker output is registered as `Required` or `Resource`:
 
 ### Selection and dependency closure
 
-With filtering enabled, `ResourceUsage::CreateManifest()` first checks `Required` outputs, failing with `Required baked output is missing` when absent. Roots select every available provider of their path, preserving pack identity. Selected outputs contribute their owner's `CollectResourceDependencies()` transitively to a fixed point.
+With filtering enabled, `ResourceUsage::Select()` first checks `Required` outputs, failing with `Required baked output is missing` when absent. Roots select every available provider of their path, preserving pack identity. Selected outputs contribute their owner's `CollectResourceDependencies()` transitively to a fixed point.
 
 That dependency edge is the runtime closure: what the output loads at runtime beyond itself. The default implementation returns no dependencies, so a custom baker that owns runtime companions must override it; the built-in closure covers effect current-pass companions, the render effect named by a FOFRM, model meshes, attachments, textures and effects, and the textures, effects and external files of particles. FOFRM composition inputs are bake-time dependencies only: after flattening, the composed `.fofrm` output is the export edge, and a source image a flattened sprite consumed does not become an export edge merely by having been read.
 
@@ -233,8 +233,10 @@ Model and particle descriptors are read from their own physical pack. A
 `ResourceProviderCallback` exposes every current, available provider of a dependency
 path; model collectors combine their meshes and child descriptions, including
 relative texture overrides. The resulting shared allowlist is a conservative union.
-Unclaimed stale files cannot become resolver candidates. Map inclusion reasons are
-grouped by source map, entity type and property rather than repeated for placement IDs.
+Unclaimed stale files cannot become resolver candidates. Map inclusion reasons read
+`Map <baked map> <entity type> <prototype> property <property>`: grouped by source map,
+entity type, prototype and property rather than repeated for placement IDs, so a tool can
+derive each map's closure and tell which placed prototype selected an output.
 
 ### Forced inclusion for opaque runtime names
 
@@ -257,6 +259,43 @@ Files = "Interface/Example With Space.png" \
 ```
 
 These rows are ordinary prototype sections. The `Proto` baker reads them only in a pack whose `Bakers` include `Proto`, and only from files whose extension is listed in `Baking.ProtoFileExtensions` (default `fopro`). Rows in a `.foinfo` file therefore need `foinfo` added to that list, such as `Baking.ProtoFileExtensions = fopro foinfo` in `BuildTools/tests/check_resource_usage_pipeline.py` (keep the extensions the project already lists, such as `fomap`); otherwise author them in a `.fopro` file. The `.foinfo` files that Engine bakers write, `SpriteInfo/<PackName>.foinfo` and `ModelAnimationInfo.foinfo`, are baked sprite and model-animation indexes, not authored catalogs.
+
+### On-demand resources
+
+A project can leave part of the selected resources out of the client installation, so that the server hands them over while the player moves through the world. The bake decides which resources qualify; packaging splits them off. Nothing is left out by default. [Resource Delivery on Demand](../runtime/resource-delivery.md) describes how the resources reach a running client, and which kinds a client can use before they arrive.
+
+Three settings describe the choice, and they need `Baking.FilterResources = True`:
+
+- `Baking.OnDemandPacks` lists the packs whose resources may be left out. A pack that clients do not install is an error.
+- `Baking.OnDemandReferences` lists the references that do not require installation. Any other reference keeps its resource installed.
+- `Baking.OnDemandOwners` lists the owner types the project will ask content for, `Map` by default.
+
+| Reference rule | Meaning |
+| --- | --- |
+| `Item.PicMap` | The property of any `Item` prototype and of any `Item` placed on a map. |
+| `Item:Barrel.PicMap` | The same property of one prototype and of its placements. |
+| `Map` | The baked client data of every map. |
+| `Map:Harbor` | The baked client data of one map. |
+| `!Item:Barrel.PicMap` | An exception: this reference requires installation whatever the other rules say. |
+| `!Map:Harbor` | An exception: the map data, what the map prototype names and everything placed on that map stay installed. |
+
+A resource is left out only when all of these hold:
+
+- its pack is listed and no other pack provides the same path;
+- every reference to it is allowed, and nothing installed depends on it;
+- it is client content, not a path of one side such as `-server`;
+- an owner of a listed type needs it, directly or through a dependency.
+
+The last condition keeps installed what only a prototype names: nobody would ask for it. An item that a map places out of sight, `Hidden` or inside a container, does not make the map an owner either, since the list of a map must not reveal it. A rule that matches nothing fails the bake, as does a malformed one.
+
+The bake cannot see a name composed in a script. When a script and a map use the same resource, declare it in a [forced inclusion](#forced-inclusion-for-opaque-runtime-names) row, which then keeps it installed.
+
+`MasterBaker` writes two files beside the packs before it publishes the manifest, and removes both at the start of a bake (`Source/Common/OnDemandResources.h`):
+
+- `Resources.ondemand` describes each resource left out: its pack, path, size, content hash and dependencies, and the owners that need it. It names every such resource and map, so it goes to the server only.
+- `Resources.ondemand-digests` is a sorted list of 8-byte digests, each made from the path, size and content of one resource. A client can tell by it whether a resource it already holds belongs to this build. It contains no names.
+
+The [packaging guide](../../how-to/release/packaging.md#resource-selection) describes where both files and the resources go.
 
 ## CMake entry points
 

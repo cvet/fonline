@@ -41,7 +41,6 @@ static constexpr uint32_t PATCH_FOOTER_MAGIC {0x54524F46};
 static auto BuildIndexBytes(const_span<ResourcePackEntryRef> entries) -> vector<uint8_t>;
 static auto ReadPatchCatalog(const fs::disk_read_file& file, const ResourcePackHeader& base_header, ResourcePatchInfo& info, vector<ResourcePackEntryRef>& entries) -> bool;
 static auto IsPatchHeaderBound(const_span<uint8_t> header, uint64_t base_pack_hash) noexcept -> bool;
-static auto DecodeResourceData(const_span<uint8_t> stored, const ResourcePackEntryRef& entry) -> vector<uint8_t>;
 static auto IsEncodedResourceIntact(const_span<uint8_t> stored, const ResourcePackEntryRef& entry) -> bool;
 static auto FindArchiveSeparator(string_view path) noexcept -> size_t;
 
@@ -307,14 +306,31 @@ void ResourcePackWriter::AddFile(string_view path, const_span<uint8_t> data)
 
     ResourcePackEntryRef entry {};
     entry.Path = strex(path).normalize_path_slashes();
-    FO_VERIFY_AND_THROW(IsResourcePathCanonical(entry.Path), "Resource path is not canonical", entry.Path);
-    entry.DataOffset = _bodyOffset;
     entry.StoredSize = numeric_cast<uint64_t>(blob.size());
     entry.DecodedSize = numeric_cast<uint64_t>(data.size());
     entry.Codec = codec;
     entry.FileContentHash = HashResourceBytes(RESOURCE_PACK_HASH_SEED, data);
 
-    WriteBody(const_span<uint8_t> {blob.data(), blob.size()});
+    WriteEntry(std::move(entry), const_span<uint8_t> {blob.data(), blob.size()});
+}
+
+void ResourcePackWriter::AddEncodedFile(const ResourcePackEntryRef& entry, const_span<uint8_t> stored)
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    FO_VERIFY_AND_THROW(!_finished && !_failed, "Pack writer is not accepting entries", _path, entry.Path);
+    FO_VERIFY_AND_THROW(stored.size() == entry.StoredSize, "Resource payload length mismatch", _path, entry.Path);
+
+    WriteEntry(entry, stored);
+}
+
+void ResourcePackWriter::WriteEntry(ResourcePackEntryRef entry, const_span<uint8_t> stored)
+{
+    FO_VERIFY_AND_THROW(IsResourcePathCanonical(entry.Path), "Resource path is not canonical", entry.Path);
+    entry.DataOffset = _bodyOffset;
+    entry.Source = 0;
+
+    WriteBody(stored);
     _entries.push_back(std::move(entry));
 }
 
@@ -445,13 +461,20 @@ auto ResourcePackSource::FindEntry(string_view path) const -> nptr<const Resourc
     return make_ptr(&_entries[it->second]);
 }
 
-auto ResourcePackSource::ReadEntryData(const ResourcePackEntryRef& entry) const -> vector<uint8_t>
+auto ResourcePackSource::ReadStoredEntry(const ResourcePackEntryRef& entry) const -> vector<uint8_t>
 {
-    const fs::disk_read_file& file {entry.Source == 0 ? _file : _patchFile};
     vector<uint8_t> stored {vector<uint8_t>(numeric_cast<size_t>(entry.StoredSize))};
-    bool payload_read {file.read_at(entry.DataOffset, stored)};
+    ReadStoredRange(entry, 0, stored);
+    return stored;
+}
+
+void ResourcePackSource::ReadStoredRange(const ResourcePackEntryRef& entry, uint64_t offset, span<uint8_t> stored) const
+{
+    FO_VERIFY_AND_THROW(offset <= entry.StoredSize && stored.size() <= entry.StoredSize - offset, "Range is outside of the resource payload", _fileName, entry.Path, offset, stored.size(), entry.StoredSize);
+
+    const fs::disk_read_file& file {entry.Source == 0 ? _file : _patchFile};
+    bool payload_read {file.read_at(entry.DataOffset + offset, stored)};
     FO_VERIFY_AND_THROW(payload_read, "Can't read resource pack payload", _fileName, entry.Path);
-    return DecodeResourceData(stored, entry);
 }
 
 auto ResourcePackSource::IsFileExists(string_view path) const -> bool
@@ -482,7 +505,7 @@ auto ResourcePackSource::OpenFile(string_view path, size_t& size, uint64_t& writ
         return nullptr;
     }
 
-    vector<uint8_t> data {ReadEntryData(*entry)};
+    vector<uint8_t> data {DecodeResourceData(ReadStoredEntry(*entry), *entry)};
 
     size = data.size();
     write_time = _writeTime;
@@ -649,7 +672,7 @@ auto DecodeResourcePackIndex(const_span<uint8_t> stored, const ResourcePackHeade
     return entries;
 }
 
-static auto DecodeResourceData(const_span<uint8_t> stored, const ResourcePackEntryRef& entry) -> vector<uint8_t>
+auto DecodeResourceData(const_span<uint8_t> stored, const ResourcePackEntryRef& entry) -> vector<uint8_t>
 {
     FO_VERIFY_AND_THROW(stored.size() == entry.StoredSize, "Resource payload length mismatch", entry.Path);
     vector<uint8_t> data {};

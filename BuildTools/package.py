@@ -95,6 +95,10 @@ RESOURCE_TARGET_EXCLUDED_SUFFIXES = {
 	'Mapper': ('-server',),
 }
 CLIENT_RESOURCE_DIRECTORY = 'Client'
+# Client resources a server delivers while the game runs; mirrors the names in Source/Common/OnDemandResources.h
+ON_DEMAND_RESOURCE_DIRECTORY = 'OnDemand'
+ON_DEMAND_INDEX_NAME = 'Resources.ondemand'
+ON_DEMAND_DIGESTS_NAME = 'Resources.ondemand-digests'
 PACKAGED_BUILD_NAME_MARKER = b'###NotPackaged###'
 PACKAGED_BUILD_NAME_CAPACITY = 128
 WEB_ASSET_BUNDLE_LIMIT = 256 * 1024 * 1024
@@ -1069,7 +1073,7 @@ class Packager:
 	resource_pack_hash_library: str | None = field(init=False, default=None)
 	resource_pack_hasher: resource_pack_hash.ResourcePackHasher | None = field(init=False, default=None)
 	resource_usage_cache_key: tuple | None = field(init=False, default=None)
-	resource_usage_allowlists: dict[str, frozenset[str]] | None = field(init=False, default=None)
+	loaded_resource_usage: resource_usage.UsageManifest | None = field(init=False, default=None)
 	linked_client_payload_targets: frozenset[str] = field(init=False, default=frozenset())
 
 	def __post_init__(self) -> None:
@@ -1242,7 +1246,7 @@ class Packager:
 	def package_baked_client_symbols(self, entry: str, is_symbol_resource: Callable[[str], bool]) -> None:
 		assert self.baking_path, 'Baking path is not initialized'
 		symbols_dir = os.path.join(self.target_output_path, CLIENT_SYMBOLS_DIRECTORY, entry)
-		allowlists = self.get_resource_usage_allowlists()
+		allowlists = self.get_resource_usage().packs
 		for pack_name in self.get_target_resource_packs('Client'):
 			for relative_path in sorted(allowlists[pack_name]):
 				if not is_symbol_resource(relative_path):
@@ -1466,7 +1470,7 @@ class Packager:
 		assert self.baking_path, 'Baking path is not initialized'
 		pack_base = os.path.join(self.baking_path, pack_name)
 		files = self.collect_resource_files(pack_name, 'Client', self.native_script_payload_targets(request_target_name))
-		entries = [(os.path.relpath(file_path, pack_base).replace(os.sep, '/'), file_path) for file_path in files]
+		entries = [(self.resource_entry_name(file_path, pack_base), file_path) for file_path in files]
 		self.write_target_resource_pack_entries(archive_path, entries, 'Client')
 
 	def find_native_script_pack(self, target: Literal['Client', 'Server']) -> str | None:
@@ -1655,23 +1659,35 @@ class Packager:
 		resource_path = os.path.relpath(file_path, self.baking_path) if self.baking_path else file_path
 		return resource_path_matches_target(target, resource_path)
 
-	def get_resource_usage_allowlists(self) -> dict[str, frozenset[str]]:
+	def get_resource_usage(self) -> resource_usage.UsageManifest:
 		assert self.baking_path, 'Baking path is not initialized'
 		cache_key = resource_usage.usage_cache_key(self.baking_path, self.args.buildhash)
-		cached = getattr(self, 'resource_usage_allowlists', None)
+		cached = getattr(self, 'loaded_resource_usage', None)
 
 		if cached is not None and getattr(self, 'resource_usage_cache_key', None) == cache_key:
 			return cached
 
-		allowlists = resource_usage.load_usage_allowlists(self.baking_path, self.args.buildhash)
+		usage = resource_usage.load_usage_manifest(self.baking_path, self.args.buildhash)
 		self.resource_usage_cache_key = cache_key
-		self.resource_usage_allowlists = allowlists
-		return allowlists
+		self.loaded_resource_usage = usage
+		return usage
+
+	def collect_on_demand_files(self, pack_name: str) -> list[str]:
+		assert self.baking_path, 'Baking path is not initialized'
+		pack_root = os.path.join(self.baking_path, pack_name)
+		files = [os.path.join(pack_root, *relative_path.split('/'))
+			for relative_path in sorted(self.get_resource_usage().on_demand.get(pack_name, ()))]
+		for file_path in files:
+			assert self.filter_resource_file('Client', file_path), 'On-demand resource is not a client one: ' + file_path
+		return files
 
 	def collect_resource_files(self, pack_name: str, target: str, native_targets: set[str] | None = None) -> list[str]:
 		assert self.baking_path, 'Baking path is not initialized'
-		used_paths = self.get_resource_usage_allowlists().get(pack_name)
+		usage = self.get_resource_usage()
+		used_paths = usage.packs.get(pack_name)
 		assert used_paths is not None, 'Resource pack is not listed in the resource usage manifest: ' + pack_name
+		if target == 'Client':
+			used_paths -= usage.on_demand.get(pack_name, frozenset())
 		pack_root = os.path.join(self.baking_path, pack_name)
 		selected_config_relative_path: str | None = None
 
@@ -1693,7 +1709,25 @@ class Packager:
 
 		files = [os.path.join(pack_root, *relative_path.split('/')) for relative_path in selected_paths]
 		files = [file_path for file_path in files if self.filter_resource_file(target, file_path)]
-		return self.select_native_script_libraries(pack_root, files, native_targets)
+		files = self.select_native_script_libraries(pack_root, files, native_targets)
+
+		# A client proves by the digests that a payload it already holds belongs to this very build
+		if target == 'Client' and pack_name == METADATA_PACK_NAME and usage.on_demand:
+			files.append(self.get_on_demand_file(ON_DEMAND_DIGESTS_NAME))
+		return files
+
+	def resource_entry_name(self, file_path: str, pack_root: str) -> str:
+		assert self.baking_path, 'Baking path is not initialized'
+		# The digests lie beside the packs, since no baker of a pack produces them
+		if file_path == os.path.join(self.baking_path, ON_DEMAND_DIGESTS_NAME):
+			return ON_DEMAND_DIGESTS_NAME
+		return os.path.relpath(file_path, pack_root).replace(os.sep, '/')
+
+	def get_on_demand_file(self, name: str) -> str:
+		assert self.baking_path, 'Baking path is not initialized'
+		file_path = os.path.join(self.baking_path, name)
+		assert os.path.isfile(file_path), 'On-demand resource file is not baked: ' + file_path
+		return file_path
 
 	def native_script_targets(self) -> set[str]:
 		return native_script_target_names(self.args.platform, (resolve_binary_entry_arch(self.args.platform, arch) for arch in self.iter_arches()))
@@ -1951,7 +1985,7 @@ class Packager:
 		pack_base = os.path.join(self.baking_path, pack_name)
 		baked_runtime_base = os.path.realpath(os.path.join(pack_base, MANAGED_RUNTIME_DIRECTORY))
 		entries = [
-			(os.path.relpath(file_path, pack_base).replace(os.sep, '/'), file_path)
+			(self.resource_entry_name(file_path, pack_base), file_path)
 			for file_path in self.collect_resource_files(pack_name, target, native_targets)
 			if os.path.commonpath((baked_runtime_base, os.path.realpath(file_path))) != baked_runtime_base
 		]
@@ -2034,7 +2068,7 @@ class Packager:
 		archive_path = os.path.join(self.target_output_path, base_res_name, archive_name)
 		log('Make pack', pack_name, '=>', archive_name, '(' + str(len(files)) + ')')
 
-		entries = [(os.path.relpath(file_path, base_path).replace(os.sep, '/'), file_path) for file_path in files]
+		entries = [(self.resource_entry_name(file_path, base_path), file_path) for file_path in files]
 		if any(native_script_library_target(arcname) is not None for arcname, _ in entries):
 			# Libraries reach only the packs of the package target, the generic client packs of a server leave them out
 			self.write_target_resource_pack_entries(archive_path, entries, self.args.target)
@@ -2130,11 +2164,28 @@ class Packager:
 				files = self.collect_resource_files(pack_name, 'Client', native_targets=set())
 				packs.append((pack_name, files, client_resources_dir))
 
+			packs.extend(self.prepare_on_demand_resources())
 			self.package_managed_client_symbols()
 			self.package_native_client_symbols()
 
 		self.package_resource_packs(packs)
 		log('Embedded data length', len(self.embedded_data))
+
+	def prepare_on_demand_resources(self) -> list[tuple[str, Sequence[str], str]]:
+		"""Lay out what the server delivers itself, outside the client packs its updater offers for download."""
+		on_demand = self.get_resource_usage().on_demand
+		if not on_demand:
+			return []
+
+		client_packs = [pack_name for pack_name in self.get_target_resource_packs('Client') if pack_name != EMBEDDED_PACK_NAME]
+		foreign_packs = sorted(set(on_demand) - set(client_packs))
+		assert not foreign_packs, 'On-demand resources belong to a pack clients do not install: ' + ', '.join(foreign_packs)
+
+		on_demand_dir = os.path.join(self.resources_dir, ON_DEMAND_RESOURCE_DIRECTORY)
+		output_dir = os.path.join(self.target_output_path, on_demand_dir)
+		os.makedirs(output_dir, exist_ok=True)
+		shutil.copy(self.get_on_demand_file(ON_DEMAND_INDEX_NAME), os.path.join(output_dir, ON_DEMAND_INDEX_NAME))
+		return [(pack_name, self.collect_on_demand_files(pack_name), on_demand_dir) for pack_name in client_packs if pack_name in on_demand]
 
 	def patch_embedded(self, file_path: str) -> None:
 		assert self.embedded_data, 'Embedded data is not prepared'
