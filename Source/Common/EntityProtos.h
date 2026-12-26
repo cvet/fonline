@@ -11,7 +11,7 @@
 
 FO_BEGIN_NAMESPACE
 
-class FO_NEVER_DESTROYED ProtoEntity : public Entity
+class FO_LTA_NEVER_DESTROYED ProtoEntity : public Entity
 {
 public:
     [[nodiscard]] auto GetName() const noexcept -> string_view override { return _protoId.as_str(); }

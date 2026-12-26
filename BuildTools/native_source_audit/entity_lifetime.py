@@ -31,9 +31,9 @@ from native_source_audit.entity_lifetime_flow import Flow, Program, Use, walk
 
 NAME = "entity-lifetime"
 SELF_CHECK_NAME = "entity-lifetime-self-check"
-SUPPRESSION_MARKER = "FO_ENTITY_LIFETIME_SUPPRESS:"
-MARK = "FO_RUNS_SCRIPTS"
-ANALYSIS_DEFINE = "FO_ENTITY_LIFETIME_ANALYSIS"
+SUPPRESSION_MARKER = "FO_LTA_SUPPRESS:"
+MARK = "FO_LTA_RUNS_SCRIPTS"
+ANALYSIS_DEFINE = "FO_LTA_ENABLED"
 CONFIGURATION = "RelWithDebInfo"
 
 UNCHECKED_ENTITY = "UncheckedEntityAfterScripts"
@@ -431,7 +431,7 @@ def mark_findings(program: Program, partial: bool, unbuilt: Sequence[str] = ()) 
 
 
 def callback_findings(program: Program) -> list[Finding]:
-    """A callback declared ``FO_NO_SCRIPTS`` must get code that cannot run scripts."""
+    """A callback declared ``FO_LTA_NO_SCRIPTS`` must get code that cannot run scripts."""
 
     findings = []
 
@@ -444,7 +444,7 @@ def callback_findings(program: Program) -> list[Finding]:
                 reason = program.loud_callback(unit, value)
 
                 if reason:
-                    message = f"{target} is FO_NO_SCRIPTS, but the callback given to it can run scripts ({reason})"
+                    message = f"{target} is FO_LTA_NO_SCRIPTS, but the callback given to it can run scripts ({reason})"
                     findings.append(Finding(function["path"], line, "error", QUIET_CALLBACK, message))
 
     return sorted(set(findings), key=lambda item: (item.path, item.line, item.message))
@@ -555,7 +555,7 @@ def _source_line(lines: list[str], line: int) -> str:
     return normalize_code(lines[line - 1]) if 0 < line <= len(lines) else ""
 
 
-# Placement of FO_RUNS_SCRIPTS
+# Placement of FO_LTA_RUNS_SCRIPTS
 
 def apply_marks(analysis: Analysis, resolve: Callable[[str], Path]) -> tuple[int, int]:
     """Write the marks that ``mark_findings`` asks for; returns the numbers of added and removed marks."""

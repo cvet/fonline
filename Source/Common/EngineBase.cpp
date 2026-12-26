@@ -739,7 +739,7 @@ auto EngineMetadata::RegisterBaseType(string_view type_str) -> ptr<BaseTypeDesc>
     type.HashedName = Hashes.to_hashed_string(type_str);
 
     if (auto it {Data->BuiltinTypes.find(type_str)}; it != Data->BuiltinTypes.end()) {
-        FO_NO_SCRIPTS const auto& setup_builtin_type {it->second};
+        FO_LTA_NO_SCRIPTS const auto& setup_builtin_type {it->second};
         setup_builtin_type(type);
     }
     else if (auto it2 {_enumsUnderlyingType.find(type_str)}; it2 != _enumsUnderlyingType.end()) {

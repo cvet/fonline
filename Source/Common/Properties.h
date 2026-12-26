@@ -389,15 +389,15 @@ public:
 
     template<typename T>
         requires(std::is_arithmetic_v<T> || std::is_enum_v<T> || some_property_plain_type<T> || some_strong_type<T>)
-    FO_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
     template<typename T>
         requires(std::same_as<T, hstring>)
-    FO_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
     template<typename T>
         requires(std::same_as<T, string> || std::same_as<T, any_t>)
-    FO_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const T& new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const T& new_value);
     template<typename T>
-    FO_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const vector<T>& new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const vector<T>& new_value);
     template<typename T, typename U>
     void SetValue(ptr<const Property> prop, const map<T, U>& new_value) = delete;
 

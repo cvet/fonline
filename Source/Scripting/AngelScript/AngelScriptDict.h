@@ -33,7 +33,7 @@ public:
     {
     public:
         explicit ScriptDictComparator(ptr<ScriptDict> owner);
-        FO_RUNS_SCRIPTS auto operator()(ptr<void> a, ptr<void> b) const -> bool;
+        FO_LTA_RUNS_SCRIPTS auto operator()(ptr<void> a, ptr<void> b) const -> bool;
 
     private:
         ptr<ScriptDict> _owner;
@@ -132,7 +132,7 @@ public:
         return ValueAs<T>(GetValue(numeric_cast<int32_t>(index)).get());
     }
 
-    FO_RUNS_SCRIPTS auto operator==(const ScriptDict& other) const -> bool;
+    FO_LTA_RUNS_SCRIPTS auto operator==(const ScriptDict& other) const -> bool;
 
     void AddRef() const;
     void Release() const;
@@ -149,7 +149,7 @@ public:
     void Set(ptr<void> key, ptr<void> value);
     void SetIfNotExist(ptr<void> key, ptr<void> value);
     auto Remove(ptr<void> key) -> bool;
-    FO_RUNS_SCRIPTS auto RemoveValues(ptr<void> value) -> int32_t;
+    FO_LTA_RUNS_SCRIPTS auto RemoveValues(ptr<void> value) -> int32_t;
     void Clear();
 
     void SetFlag() const;

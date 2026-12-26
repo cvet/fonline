@@ -33,7 +33,7 @@ public:
     auto operator=(const DbMongo&) = delete;
     auto operator=(DbMongo&&) noexcept = delete;
 
-    explicit DbMongo(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) :
+    explicit DbMongo(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
         _escapeDot {db_settings->DataBase.MongoEscapeChar.empty() ? '\0' : db_settings->DataBase.MongoEscapeChar.front()}
     {

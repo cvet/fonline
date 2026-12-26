@@ -40,7 +40,7 @@ FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 }
 
 // Creation events may destroy the container, and the new item would then stay without a holder
-static auto AddCreatedItemToContainer(FO_ACCEPTS_DESTROYED ptr<Item> cont, ptr<Item> item, const any_t& stack_id) -> ptr<Item>
+static auto AddCreatedItemToContainer(FO_LTA_ACCEPTS_DESTROYED ptr<Item> cont, ptr<Item> item, const any_t& stack_id) -> ptr<Item>
 {
     if (cont->IsDestroying()) {
         cont->GetEngine()->ItemMngr.DestroyItem(item);
@@ -52,7 +52,7 @@ static auto AddCreatedItemToContainer(FO_ACCEPTS_DESTROYED ptr<Item> cont, ptr<I
 
 // Create an item from a prototype id and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId = any_t {})
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId = any_t {})
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
@@ -66,7 +66,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hs
 
 // Create an item from a prototype descriptor and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto, any_t stackId = any_t {})
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto, any_t stackId = any_t {})
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
@@ -77,7 +77,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, pt
 
 // Return inner items of this container, optionally limited to a stack id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self, any_t stackId = any_t {})
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self, any_t stackId = any_t {})
 {
     vector<ptr<Item>> items {self->GetInnerItems(stackId)};
 

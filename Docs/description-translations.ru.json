@@ -15253,8 +15253,8 @@
           "translation": "Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM)."
         },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.mode/description": {
-          "source_sha256": "2c06a71d0ee25fa2949cb0957690afd0c12b6c53af137d61a0a2bfce56ec992d",
-          "translation": "check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_RUNS_SCRIPTS."
+          "source_sha256": "6447ab0937f842d3243c6cb9b01ea218dda2c117991a4a4f6858ceb27874d7e9",
+          "translation": "check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS."
         },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling/description": {
           "source_sha256": "c99379dd3d8f49ac365a60568ddc63bc60983b14b44cf241a31fa00b4629fc68",

@@ -67,7 +67,7 @@ FO_SCRIPT_API uint64_t Server_Critter_GetLastMovingRevision(ptr<Critter> self)
 
 // Return the player controlling this critter when one is attached
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Critter> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Critter> self)
 {
     auto player {self->GetPlayer()};
     return player;
@@ -77,7 +77,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Critte
 ///@ ApiContract script.method.server.Critter.ReleaseExplicitPersistence experimental Since=2026.1.271-dev
 // Releases this critter's explicit persistence request while preserving inherited persistence
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, FO_REQUIRES_COVER ptr<Map> map)
+FO_SCRIPT_API void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Map> map)
 {
     self->GetEngine()->EntityMngr.ReleaseCritterExplicitPersistence(self, map);
 }
@@ -188,7 +188,7 @@ FO_SCRIPT_API void Server_Critter_TransferToHex(ptr<Critter> self, mpos hex, mdi
 
 // Transfer this critter to a valid hex on another map, keeping its direction; the destination map's location must also be covered
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_REQUIRES_COVER ptr<Map> map, mpos hex)
+FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Map> map, mpos hex)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -206,7 +206,7 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_REQUIRES_C
 
 // Transfer this critter with the given direction, using exact placement or a search within radius two; a different map needs its location covered
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_REQUIRES_COVER ptr<Map> map, mpos hex, mdir dir, bool preciseHex = false)
+FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Map> map, mpos hex, mdir dir, bool preciseHex = false)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -246,7 +246,7 @@ FO_SCRIPT_API void Server_Critter_TransferOffMap(ptr<Critter> self)
 
 // Move this critter off the map into a new group, then move each live non-null group member into it
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferOffMapWithGroup(ptr<Critter> self, FO_REQUIRES_COVER readonly_vector<nptr<Critter>> group)
+FO_SCRIPT_API void Server_Critter_TransferOffMapWithGroup(ptr<Critter> self, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Critter>> group)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -271,7 +271,7 @@ FO_SCRIPT_API void Server_Critter_TransferOffMapWithGroup(ptr<Critter> self, FO_
 
 // Join this critter to an off-map critter's group, transferring it off the map when mapped
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, FO_REQUIRES_COVER ptr<Critter> groupCr)
+FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> groupCr)
 {
     if (self->IsMapTransfersLocked()) {
         throw ScriptException("Transfers locked");
@@ -360,7 +360,7 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetCritters(ptr<Critter> self,
 
 // Return whether this critter sees the critter, true for itself
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     if (self == cr) {
         return true;
@@ -373,7 +373,7 @@ FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_REQUIRES_COVER ptr
 
 // Return whether the critter sees this critter, true for itself
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsSeenBy(ptr<Critter> self, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API bool Server_Critter_IsSeenBy(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     if (self == cr) {
         return true;
@@ -386,7 +386,7 @@ FO_SCRIPT_API bool Server_Critter_IsSeenBy(ptr<Critter> self, FO_REQUIRES_COVER 
 
 // Return this critter's visibility mode for the critter, full for itself
 ///@ ExportMethod
-FO_SCRIPT_API CritterVisibilityMode Server_Critter_GetVisibilityMode(ptr<Critter> self, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API CritterVisibilityMode Server_Critter_GetVisibilityMode(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     if (self == cr) {
         return CritterVisibilityMode::Full;
@@ -399,7 +399,7 @@ FO_SCRIPT_API CritterVisibilityMode Server_Critter_GetVisibilityMode(ptr<Critter
 
 // Return whether this critter's visible-item cache contains the item
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_REQUIRES_COVER ptr<Item> item)
+FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Item> item)
 {
     ValidateEntityAccess(item);
 
@@ -407,7 +407,7 @@ FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_REQUIRES_COVER ptr
 }
 
 // Creation events may destroy the critter, and the new item would then stay without a holder
-static auto AddCreatedItemToCritter(FO_ACCEPTS_DESTROYED ptr<Critter> cr, ptr<Item> item) -> ptr<Item>
+static auto AddCreatedItemToCritter(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, ptr<Item> item) -> ptr<Item>
 {
     if (cr->IsDestroying()) {
         cr->GetEngine()->ItemMngr.DestroyItem(item);
@@ -419,7 +419,7 @@ static auto AddCreatedItemToCritter(FO_ACCEPTS_DESTROYED ptr<Critter> cr, ptr<It
 
 // Create an inventory item from a prototype id and attach it to a critter
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> self, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> self, hstring pid)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a critter that is being destroyed", self->GetId());
@@ -436,7 +436,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> se
 
 // Create an inventory item from a prototype descriptor and attach it to a critter
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> self, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> self, ptr<ProtoItem> proto)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a critter that is being destroyed", self->GetId());
@@ -447,7 +447,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter> se
 
 // Return an inventory item by id, or null when it is absent or the id is zero
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ident_t itemId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ident_t itemId)
 {
     if (!itemId) {
         return nullptr;
@@ -459,21 +459,21 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> s
 
 // Return the highest-priority inventory item with the given prototype id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, hstring protoId)
 {
     return self->GetItemByPidInvPriority(protoId);
 }
 
 // Return the highest-priority inventory item with the given prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ptr<ProtoItem> proto)
 {
     return self->GetItemByPidInvPriority(proto->GetProtoId());
 }
 
 // Return the first inventory item whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> self, ItemProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
 
@@ -488,7 +488,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Critter_GetItem(ptr<Critter> s
 
 // Return all inventory items of this critter
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self)
 {
     vector<ptr<Item>> items {self->GetInvItems()};
     return items;
@@ -496,7 +496,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
 
 // Return inventory items whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, ItemProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
     vector<ptr<Item>> items {self->GetInvItems()};
@@ -515,7 +515,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
 
 // Return inventory items with the given prototype id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, hstring protoId)
 {
     vector<ptr<Item>> items {self->GetInvItems()};
 
@@ -533,7 +533,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
 
 // Return inventory items with the given prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Critter> self, ptr<ProtoItem> proto)
 {
     vector<ptr<Item>> items {self->GetInvItems()};
 
@@ -621,7 +621,7 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
 
 // Send the listed non-null items to this critter's player with ownership and inner-entity flags
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_SendItems(ptr<Critter> self, FO_REQUIRES_COVER readonly_vector<nptr<Item>> items, bool owned = false, bool withInnerEntities = false, any_t contextParam = any_t {})
+FO_SCRIPT_API void Server_Critter_SendItems(ptr<Critter> self, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, bool owned = false, bool withInnerEntities = false, any_t contextParam = any_t {})
 {
     vector<ptr<const Item>> send_items {};
     send_items.reserve(items.size());
@@ -848,7 +848,7 @@ FO_SCRIPT_API void Server_Critter_ChangeMovingSpeed(ptr<Critter> self, int32_t s
 
 // Attach this critter to a critter on the same map, detaching it from a previous master first
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_AttachToCritter(ptr<Critter> self, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API void Server_Critter_AttachToCritter(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot attach a critter that is being destroyed", self->GetId());

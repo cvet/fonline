@@ -23,7 +23,7 @@ public:
     auto operator=(const DbJson&) = delete;
     auto operator=(DbJson&&) noexcept = delete;
 
-    explicit DbJson(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) :
+    explicit DbJson(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
         _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)},
         _jsonIndent {db_settings->DataBase.JsonIndent}

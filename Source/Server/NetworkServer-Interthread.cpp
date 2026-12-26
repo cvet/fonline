@@ -10,7 +10,7 @@ FO_BEGIN_NAMESPACE
 class NetworkServerConnection_Interthread : public NetworkServerConnection
 {
 public:
-    explicit NetworkServerConnection_Interthread(ptr<ServerNetworkSettings> settings, FO_NO_SCRIPTS InterthreadDataCallback send);
+    explicit NetworkServerConnection_Interthread(ptr<ServerNetworkSettings> settings, FO_LTA_NO_SCRIPTS InterthreadDataCallback send);
     NetworkServerConnection_Interthread(const NetworkServerConnection_Interthread&) = delete;
     NetworkServerConnection_Interthread(NetworkServerConnection_Interthread&&) noexcept = delete;
     auto operator=(const NetworkServerConnection_Interthread&) = delete;
@@ -26,7 +26,7 @@ private:
     void DisconnectImpl() override;
 
     mutex _sendLocker {};
-    FO_NO_SCRIPTS InterthreadDataCallback _send FO_TSA_GUARDED_BY(_sendLocker);
+    FO_LTA_NO_SCRIPTS InterthreadDataCallback _send FO_TSA_GUARDED_BY(_sendLocker);
 };
 
 class InterthreadServer : public NetworkServer

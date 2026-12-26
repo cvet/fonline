@@ -119,7 +119,7 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
   generator, whose project files hold the same options.
 - Configure that build with `FO_UNITY_BUILD=OFF`. A unity build lists the combined files instead of the real ones, and the
   audit fails because it cannot find the sources.
-- `--mode apply` writes and removes `FO_RUNS_SCRIPTS`. Run it over the whole server, not over a part of it.
+- `--mode apply` writes and removes `FO_LTA_RUNS_SCRIPTS`. Run it over the whole server, not over a part of it.
 - `--self-check` also removes the existing destruction checks one at a time and reports each one whose removal goes
   unnoticed. Such a check either protects nothing or shows that the audit became blind. A row in
   `entity-lifetime-self-check.tsv` says why the check stays.
@@ -139,7 +139,7 @@ Useful options common to every audit:
 | `--report` | Writes remaining findings and stale rows as TSV |
 | `--emit-baseline` | Writes candidate baseline rows for the remaining findings, with an empty reason column |
 | `--fail-on` | Text audits only: `error` (default), `warning` or `none` |
-| `--mode` | Clang audits: `check` (default) fails on any active finding, `report` never fails, `apply` rewrites sources (`local-variables` needs `--checks redundant-local-const`; `entity-lifetime` writes only `FO_RUNS_SCRIPTS`) |
+| `--mode` | Clang audits: `check` (default) fails on any active finding, `report` never fails, `apply` rewrites sources (`local-variables` needs `--checks redundant-local-const`; `entity-lifetime` writes only `FO_LTA_RUNS_SCRIPTS`) |
 
 The exact option list is in the generated [helper CLI reference](../../reference/helper-cli/index.md).
 
@@ -205,7 +205,7 @@ To add a row, inspect the code behind the finding first, then generate a candida
 python3 Engine/BuildTools/native_source_audit.py allocator --config Tools/NativeAudits/native-audits.json --emit-baseline Workspace/allocator-candidates.tsv
 ```
 
-Copy only the reviewed rows into the project baseline and fill in the reason column. Prefer exact `code` rows; use `*` and directory rows for a whole translation layer whose purpose is the boundary. Clang audits also accept the in-source markers `FO_REDUNDANT_CONST_SUPPRESS: <reason>` and `FO_USE_AFTER_MOVE_SUPPRESS: <reason>` described in [local variables](../../contributing/coding-contracts/local-variables.md#use-after-move), and `FO_ENTITY_LIFETIME_SUPPRESS: <reason>` described in [entity lifetime](../../contributing/coding-contracts/entity-lifetime.md#keep-a-reviewed-exception-in-the-code).
+Copy only the reviewed rows into the project baseline and fill in the reason column. Prefer exact `code` rows; use `*` and directory rows for a whole translation layer whose purpose is the boundary. Clang audits also accept the in-source markers `FO_REDUNDANT_CONST_SUPPRESS: <reason>` and `FO_USE_AFTER_MOVE_SUPPRESS: <reason>` described in [local variables](../../contributing/coding-contracts/local-variables.md#use-after-move), and `FO_LTA_SUPPRESS: <reason>` described in [entity lifetime](../../contributing/coding-contracts/entity-lifetime.md#keep-a-reviewed-exception-in-the-code).
 
 ## Wire it into a local task and CI
 

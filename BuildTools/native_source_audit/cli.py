@@ -91,7 +91,7 @@ def make_parser() -> argparse.ArgumentParser:
     lifetime_parser.add_argument('--libclang', help='libclang shared library (default: FO_LIBCLANG, then the installed LLVM).')
     lifetime_parser.add_argument('--require-tooling', action='store_true', help='Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.')
     lifetime_parser.add_argument('--mode', choices=('check', 'report', 'apply'), default='check',
-                                 help='check fails on findings; report never fails; apply writes and removes FO_RUNS_SCRIPTS.')
+                                 help='check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.')
     lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the existing destruction checks one at a time and report the ones whose removal goes unnoticed; its --report and --emit-baseline files get the suffix -self-check.')
     lifetime_parser.add_argument('--unit-pattern', help='Only read files whose display path matches this regex; the declared marks stand in for the other files.')
     lifetime_parser.add_argument('--jobs', type=int, default=4, help='Files parsed in parallel, up to 700 MB each (default: 4).')

@@ -29,10 +29,10 @@ public:
     [[nodiscard]] auto GetName() const noexcept -> string_view override;
     [[nodiscard]] auto GetProtoLoc() const noexcept -> ptr<const ProtoLocation>;
     [[nodiscard]] auto HasMaps() const -> bool;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetMaps() const -> vector<ptr<const Map>>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetMaps() -> vector<ptr<Map>>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetMaps() const -> vector<ptr<const Map>>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetMaps() -> vector<ptr<Map>>;
     [[nodiscard]] auto GetRawMaps() noexcept -> vector<refcount_ptr<Map>>&;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetMapByIndex(int32_t index) noexcept -> nptr<Map>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetMapByIndex(int32_t index) noexcept -> nptr<Map>;
     [[nodiscard]] auto GetMapsCount() const -> size_t;
     [[nodiscard]] auto GetMapByPid(hstring map_pid) noexcept -> nptr<Map>;
     [[nodiscard]] auto GetMapIndex(hstring map_pid) const -> size_t;

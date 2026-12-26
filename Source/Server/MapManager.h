@@ -50,26 +50,26 @@ public:
     [[nodiscard]] auto GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept -> refcount_nptr<Location>;
     [[nodiscard]] auto GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> refcount_nptr<Map>;
 
-    auto FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset = {}, FO_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}, int32_t max_length = 0) const -> FindPathOutput;
-    auto FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, const_span<mpos> target_hexes, int32_t multihex, FO_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}) const -> FindPathOutput;
-    auto FindReachableHexes(ptr<const Map> map, mpos from_hex, const_span<mpos> target_hexes, FO_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}) const -> vector<mpos>;
+    auto FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset = {}, FO_LTA_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}, int32_t max_length = 0) const -> FindPathOutput;
+    auto FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, const_span<mpos> target_hexes, int32_t multihex, FO_LTA_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}) const -> FindPathOutput;
+    auto FindReachableHexes(ptr<const Map> map, mpos from_hex, const_span<mpos> target_hexes, FO_LTA_NO_SCRIPTS function<bool(ptr<const Item>)> gag_callback = {}) const -> vector<mpos>;
     auto TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, int32_t max_dist = 0, float32_t angle = 0.0f, nptr<const Critter> find_cr = nullptr, CritterFindType find_type = CritterFindType::Any, bool check_last_movable = false, bool collect_critters = false) const -> TraceResult;
 
     void LoadFromResources();
-    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateLocation(hstring proto_id, const_span<hstring> map_pids = {}, nptr<const Properties> props = {}) -> ptr<Location>;
-    FO_RUNS_SCRIPTS void DestroyLocation(FO_ACCEPTS_DESTROYED ptr<Location> loc);
-    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
-    FO_RUNS_SCRIPTS void DestroyMap(FO_ACCEPTS_DESTROYED ptr<Map> map);
-    FO_RUNS_SCRIPTS void RegenerateMap(ptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateLocation(hstring proto_id, const_span<hstring> map_pids = {}, nptr<const Properties> props = {}) -> ptr<Location>;
+    FO_LTA_RUNS_SCRIPTS void DestroyLocation(FO_LTA_ACCEPTS_DESTROYED ptr<Location> loc);
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
+    FO_LTA_RUNS_SCRIPTS void DestroyMap(FO_LTA_ACCEPTS_DESTROYED ptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS void RegenerateMap(ptr<Map> map);
     void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t group_cr_id);
     void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, hdir dir, ident_t group_cr_id) { AddCritterToMap(cr, map, hex, mdir(dir), group_cr_id); }
-    FO_RUNS_SCRIPTS void RemoveCritterFromMap(ptr<Critter> cr, nptr<Map> map);
-    FO_RUNS_SCRIPTS void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius);
-    FO_RUNS_SCRIPTS void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, hdir dir, optional<int32_t> safe_radius) { TransferToMap(cr, map, hex, mdir(dir), safe_radius); }
-    FO_RUNS_SCRIPTS void TransferOffMap(ptr<Critter> cr, ident_t group_cr_id);
-    FO_RUNS_SCRIPTS void RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id);
-    FO_RUNS_SCRIPTS void ProcessVisibleCritters(FO_ACCEPTS_DESTROYED ptr<Critter> cr);
-    FO_RUNS_SCRIPTS void ProcessVisibleItems(FO_ACCEPTS_DESTROYED ptr<Critter> cr);
+    FO_LTA_RUNS_SCRIPTS void RemoveCritterFromMap(ptr<Critter> cr, nptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius);
+    FO_LTA_RUNS_SCRIPTS void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, hdir dir, optional<int32_t> safe_radius) { TransferToMap(cr, map, hex, mdir(dir), safe_radius); }
+    FO_LTA_RUNS_SCRIPTS void TransferOffMap(ptr<Critter> cr, ident_t group_cr_id);
+    FO_LTA_RUNS_SCRIPTS void RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id);
+    FO_LTA_RUNS_SCRIPTS void ProcessVisibleCritters(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
+    FO_LTA_RUNS_SCRIPTS void ProcessVisibleItems(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
     void ViewMap(ptr<Player> view_player, ptr<Map> map);
     void LoadStaticMap(ptr<const ProtoMap> proto, bool async_load);
     void LoadStaticMaps(const_span<ptr<const ProtoMap>> protos, bool async_load);
@@ -78,7 +78,7 @@ public:
     auto LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex, int64_t id_offset) -> vector<ident_t>;
     auto LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex, mpos source_hex, msize source_size, int64_t id_offset) -> vector<ident_t>;
     void UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runtime_static_item_ids);
-    FO_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex) -> vector<ident_t>;
+    FO_LTA_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex) -> vector<ident_t>;
     void AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size);
 
 private:
@@ -92,23 +92,23 @@ private:
     };
 
     auto IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode;
-    FO_RUNS_SCRIPTS void ProcessCritterLook(FO_ACCEPTS_DESTROYED ptr<Map> map, FO_ACCEPTS_DESTROYED ptr<Critter> cr, FO_ACCEPTS_DESTROYED ptr<Critter> target);
-    FO_RUNS_SCRIPTS void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id);
+    FO_LTA_RUNS_SCRIPTS void ProcessCritterLook(FO_LTA_ACCEPTS_DESTROYED ptr<Map> map, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> target);
+    FO_LTA_RUNS_SCRIPTS void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id);
     auto PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
     auto FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
     auto NextOffMapGroupRevision() noexcept -> uint64_t;
     void AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, shared_ptr<OffMapGroup> off_map_group);
-    FO_RUNS_SCRIPTS auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
+    FO_LTA_RUNS_SCRIPTS auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
-    FO_RUNS_SCRIPTS void GenerateMapContent(ptr<Map> map);
-    FO_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    FO_LTA_RUNS_SCRIPTS void GenerateMapContent(ptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>;
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
     auto AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>;
-    FO_RUNS_SCRIPTS void DestroyMapContent(ptr<Map> map);
-    FO_RUNS_SCRIPTS void DestroyMapInternal(FO_OWNS_DESTRUCTION ptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS void DestroyMapContent(ptr<Map> map);
+    FO_LTA_RUNS_SCRIPTS void DestroyMapInternal(FO_LTA_OWNS_DESTRUCTION ptr<Map> map);
 
     ptr<ServerEngine> _engine;
     // Off-map group revisions never repeat within the engine, so a revision snapshot also identifies the group

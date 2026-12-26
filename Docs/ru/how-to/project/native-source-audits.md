@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 ---
 
 # Аудит правил нативного кода в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"930db3fb36c867a2a7623069093bf61477bbb8c6131c8f81962b1540079bbfe4"} -->
+<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"67a25f9ff000068fe4dee6a14b13030651e34d26272df2c8be55e22f8cb5c2d6"} -->
 `BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей, локальных переменных и времени жизни серверных сущностей. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
 
 ## Проверенные исходные пути
@@ -119,7 +119,7 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
   файлах проектов записаны те же параметры.
 - Настраивайте эту сборку с `FO_UNITY_BUILD=OFF`. Объединённая сборка перечисляет объединённые файлы вместо настоящих, и
   аудит падает, не найдя исходники.
-- `--mode apply` расставляет и убирает `FO_RUNS_SCRIPTS`. Запускайте его на всём сервере, а не на его части.
+- `--mode apply` расставляет и убирает `FO_LTA_RUNS_SCRIPTS`. Запускайте его на всём сервере, а не на его части.
 - `--self-check` ещё и убирает существующие проверки уничтожения по одной и сообщает о каждой, чьё исчезновение осталось
   незамеченным. Такая проверка либо ничего не защищает, либо показывает, что аудит ослеп. Строка в
   `entity-lifetime-self-check.tsv` объясняет, почему проверка остаётся.
@@ -139,7 +139,7 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 | `--report` | Записывает оставшиеся находки и устаревшие строки в TSV |
 | `--emit-baseline` | Записывает строки-кандидаты baseline для оставшихся находок с пустой колонкой причины |
 | `--fail-on` | Только текстовые аудиты: `error` (по умолчанию), `warning` или `none` |
-| `--mode` | Аудиты Clang: `check` (по умолчанию) падает на любой активной находке, `report` никогда не падает, `apply` переписывает исходники (`local-variables` требует `--checks redundant-local-const`; `entity-lifetime` расставляет только `FO_RUNS_SCRIPTS`) |
+| `--mode` | Аудиты Clang: `check` (по умолчанию) падает на любой активной находке, `report` никогда не падает, `apply` переписывает исходники (`local-variables` требует `--checks redundant-local-const`; `entity-lifetime` расставляет только `FO_LTA_RUNS_SCRIPTS`) |
 
 Точный список параметров приведён в сгенерированном [справочнике helper CLI](../../reference/helper-cli/index.md).
 
@@ -205,7 +205,7 @@ SourceExt/Json/	StdContainerType	*	Translation layer whose whole job is building
 python3 Engine/BuildTools/native_source_audit.py allocator --config Tools/NativeAudits/native-audits.json --emit-baseline Workspace/allocator-candidates.tsv
 ```
 
-Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения), и `FO_ENTITY_LIFETIME_SUPPRESS: <reason>`, описанный во [времени жизни сущностей](../../contributing/coding-contracts/entity-lifetime.md#проверенное-исключение-записывайте-в-коде).
+Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения), и `FO_LTA_SUPPRESS: <reason>`, описанный во [времени жизни сущностей](../../contributing/coding-contracts/entity-lifetime.md#проверенное-исключение-записывайте-в-коде).
 
 ## Подключение к локальной задаче и CI
 

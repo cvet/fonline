@@ -486,7 +486,7 @@ auto EntityLock::GetExclusiveRecursionForCurrentThread() const noexcept -> int32
 
 // Pure logging of the parent and widen chains with their lock states, so the violation the caller is about to
 // throw is debuggable; the coverage decision was already made
-static void LogUncoveredEntity(FO_ACCEPTS_DESTROYED nptr<const ServerEntity> entity) noexcept
+static void LogUncoveredEntity(FO_LTA_ACCEPTS_DESTROYED nptr<const ServerEntity> entity) noexcept
 {
     auto try_hold_entity {[](nptr<const ServerEntity> e) -> refcount_nptr<const ServerEntity> { return e.try_hold_ref(); }};
 
@@ -613,7 +613,7 @@ void SyncContext::RecordLockWait(timespan duration) noexcept
 
 // The held-lock set must pin the lock's owning ancestor, not a propagated child: a child reparented out of the
 // cover mid-hold would let the owner, and the lock storage `_heldLocks` points at, be freed
-static auto FindLockOwner(FO_ACCEPTS_DESTROYED ptr<ServerEntity> entity, nptr<EntityLock> lock) noexcept -> refcount_ptr<ServerEntity>
+static auto FindLockOwner(FO_LTA_ACCEPTS_DESTROYED ptr<ServerEntity> entity, nptr<EntityLock> lock) noexcept -> refcount_ptr<ServerEntity>
 {
     auto owner {entity.hold_ref()};
 

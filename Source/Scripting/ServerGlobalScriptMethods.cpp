@@ -29,7 +29,7 @@ static auto DropDestroyingEntity(refcount_nptr<T> entity) -> refcount_nptr<T>
 
 // Create a detached critter from a prototype id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer)
 {
     auto cr {server->CreateCritter(protoId, forPlayer)};
     return cr;
@@ -37,7 +37,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<Serve
 
 // Create a detached critter from a prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, ptr<ProtoCritter> proto, bool forPlayer)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, ptr<ProtoCritter> proto, bool forPlayer)
 {
     auto cr {server->CreateCritter(proto->GetProtoId(), forPlayer)};
     return cr;
@@ -45,7 +45,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<Serve
 
 // Create a detached critter with property overrides
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer, readonly_map<CritterProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer, readonly_map<CritterProperty, any_t> props)
 {
     auto proto {server->GetProtoCritter(protoId)};
 
@@ -66,7 +66,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<Serve
 
 // Create a detached critter from a prototype descriptor with property overrides
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, ptr<ProtoCritter> proto, bool forPlayer, readonly_map<CritterProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, ptr<ProtoCritter> proto, bool forPlayer, readonly_map<CritterProperty, any_t> props)
 {
     Properties props_ {proto->GetProperties()->Copy()};
 
@@ -81,7 +81,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<Serve
 
 // Load a stored critter
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer)
 {
     auto cr {server->LoadCritter(crId, forPlayer)};
     return cr;
@@ -89,7 +89,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerE
 
 // Load a stored critter onto a map
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer, FO_REQUIRES_COVER ptr<Map> map)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer, FO_LTA_REQUIRES_COVER ptr<Map> map)
 {
     ValidateEntityAccess(map);
 
@@ -99,7 +99,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerE
 
 // Unload a critter from simulation
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_UnloadCritter(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API void Server_Game_UnloadCritter(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     ValidateEntityAccess(cr);
     ValidateEntityAccess(cr->GetParentRaw());
@@ -187,7 +187,7 @@ static void ValidateContactHex(refcount_nptr<Map> map, mpos hex)
 
 // Return the surface distance between two critters on the same map and write the hexes of their bodies it is measured between
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr1, FO_REQUIRES_COVER ptr<Critter> cr2, mpos& hex1, mpos& hex2)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr1, FO_LTA_REQUIRES_COVER ptr<Critter> cr2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(server);
 
@@ -212,7 +212,7 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the distance between the nearest footprint hexes of two items on the same map and write those hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item1, FO_REQUIRES_COVER ptr<Item> item2, mpos& hex1, mpos& hex2)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item1, FO_LTA_REQUIRES_COVER ptr<Item> item2, mpos& hex1, mpos& hex2)
 {
     ignore_unused(server);
 
@@ -235,7 +235,7 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the surface distance from a critter to the nearest footprint hex of an item on the same map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, FO_REQUIRES_COVER ptr<Item> item, mpos& crHex, mpos& itemHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, FO_LTA_REQUIRES_COVER ptr<Item> item, mpos& crHex, mpos& itemHex)
 {
     ignore_unused(server);
 
@@ -258,7 +258,7 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the surface distance from the nearest footprint hex of an item to a critter on the same map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Critter> cr, mpos& itemHex, mpos& crHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos& itemHex, mpos& crHex)
 {
     ignore_unused(server);
 
@@ -281,7 +281,7 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, ptr<StaticItem> staticItem, mpos& crHex, mpos& itemHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, ptr<StaticItem> staticItem, mpos& crHex, mpos& itemHex)
 {
     ignore_unused(server);
 
@@ -309,14 +309,14 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map and write the contact hexes
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<StaticItem> staticItem, FO_REQUIRES_COVER ptr<Critter> cr, mpos& itemHex, mpos& crHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, ptr<StaticItem> staticItem, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos& itemHex, mpos& crHex)
 {
     return Server_Game_GetContactHexes(server, cr, staticItem, crHex, itemHex);
 }
 
 // Return the surface distance from a critter on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, mpos hex, mpos& crHex, mpos& targetHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos hex, mpos& crHex, mpos& targetHex)
 {
     ignore_unused(server);
 
@@ -332,14 +332,14 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the surface distance from a hex of a map to a critter on that map and write the contact hexes; throws when the hex is outside the map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, FO_REQUIRES_COVER ptr<Critter> cr, mpos& targetHex, mpos& crHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos& targetHex, mpos& crHex)
 {
     return Server_Game_GetContactHexes(server, cr, hex, crHex, targetHex);
 }
 
 // Return the distance from the nearest footprint hex of an item on a map to a hex of that map and write the contact hexes; throws when the hex is outside the map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, mpos hex, mpos& itemHex, mpos& targetHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, mpos hex, mpos& itemHex, mpos& targetHex)
 {
     ignore_unused(server);
 
@@ -355,14 +355,14 @@ FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, FO_R
 
 // Return the distance from a hex of a map to the nearest footprint hex of an item on that map and write the contact hexes; throws when the hex is outside the map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, FO_REQUIRES_COVER ptr<Item> item, mpos& targetHex, mpos& itemHex)
+FO_SCRIPT_API int32_t Server_Game_GetContactHexes(ptr<ServerEngine> server, mpos hex, FO_LTA_REQUIRES_COVER ptr<Item> item, mpos& targetHex, mpos& itemHex)
 {
     return Server_Game_GetContactHexes(server, item, hex, itemHex, targetHex);
 }
 
 // Return the surface distance between two critters on the same map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr1, FO_REQUIRES_COVER ptr<Critter> cr2)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr1, FO_LTA_REQUIRES_COVER ptr<Critter> cr2)
 {
     mpos hex1 {};
     mpos hex2 {};
@@ -371,7 +371,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the distance between the nearest footprint hexes of two items on the same map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item1, FO_REQUIRES_COVER ptr<Item> item2)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item1, FO_LTA_REQUIRES_COVER ptr<Item> item2)
 {
     mpos hex1 {};
     mpos hex2 {};
@@ -380,7 +380,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the surface distance from a critter to the nearest footprint hex of an item on the same map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, FO_REQUIRES_COVER ptr<Item> item)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, FO_LTA_REQUIRES_COVER ptr<Item> item)
 {
     mpos cr_hex {};
     mpos item_hex {};
@@ -389,7 +389,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the surface distance from a critter to the nearest footprint hex of a static item on the critter map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, ptr<StaticItem> staticItem)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, ptr<StaticItem> staticItem)
 {
     mpos cr_hex {};
     mpos item_hex {};
@@ -398,7 +398,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the surface distance from the nearest footprint hex of an item to a critter on the same map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     mpos item_hex {};
     mpos cr_hex {};
@@ -407,7 +407,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the surface distance from the nearest footprint hex of a static item to a critter on the static item map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<StaticItem> staticItem, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     mpos item_hex {};
     mpos cr_hex {};
@@ -416,7 +416,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Stat
 
 // Return the surface distance from a critter on a map to a hex
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Critter> cr, mpos hex)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos hex)
 {
     ignore_unused(server);
 
@@ -427,14 +427,14 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the surface distance from a hex to a critter on a map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, FO_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     return Server_Game_GetDistance(server, cr, hex);
 }
 
 // Return the distance from the nearest footprint hex of an item on a map to a hex
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, mpos hex)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, mpos hex)
 {
     ignore_unused(server);
 
@@ -445,7 +445,7 @@ FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, FO_REQUI
 
 // Return the distance from a hex to the nearest footprint hex of an item on a map
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, FO_REQUIRES_COVER ptr<Item> item)
+FO_SCRIPT_API int32_t Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, FO_LTA_REQUIRES_COVER ptr<Item> item)
 {
     return Server_Game_GetDistance(server, item, hex);
 }
@@ -464,7 +464,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_GetItem(ptr<ServerEngine> server, ident_t i
 
 // Creates an item from the supplied prototype id and returns it with synchronization cover
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId)
 {
     if (!server->GetProtoItem(protoId)) {
         throw ScriptException("Invalid item proto id arg", protoId);
@@ -475,14 +475,14 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngin
 
 // Creates an item from the supplied prototype descriptor and returns it with synchronization cover
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, ptr<ProtoItem> proto)
 {
     return server->ItemMngr.CreateItem(proto->GetProtoId(), nullptr);
 }
 
 // Creates an item with integer property overrides applied before OnItemInit and returns it with synchronization cover
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, int32_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, int32_t> props)
 {
     auto proto {server->GetProtoItem(protoId)};
 
@@ -502,7 +502,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngin
 
 // Creates an item with mutable property overrides applied before OnItemInit and returns it with synchronization cover
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngine> server, hstring protoId, readonly_map<ItemProperty, any_t> props)
 {
     auto proto {server->GetProtoItem(protoId)};
 
@@ -521,7 +521,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CreateItem(ptr<ServerEngin
 
 // Clones the complete live item and returns the new item with synchronization cover
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CloneItem(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Game_CloneItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item)
 {
     ValidateEntityAccess(item);
 
@@ -534,7 +534,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Game_CloneItem(ptr<ServerEngine
 
 // Moves the complete item to the destination critter and returns it, or null if the move removes it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Critter> toCr)
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Critter> toCr)
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
@@ -545,7 +545,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUI
 
 // Move the item to a valid hex on a map keeping its current direction and return it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Map> toMap, mpos toHex)
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Map> toMap, mpos toHex)
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
@@ -561,7 +561,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUI
 
 // Move the item to a valid hex on a map facing the given direction and return it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Map> toMap, mpos toHex, mdir toDir)
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Map> toMap, mpos toHex, mdir toDir)
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
@@ -577,7 +577,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUI
 
 // Move the item into a container with an optional stack id and return it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Item> item, FO_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
@@ -588,7 +588,7 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_REQUI
 
 // Move each non-null live item to a critter
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_REQUIRES_COVER ptr<Critter> toCr)
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_LTA_REQUIRES_COVER ptr<Critter> toCr)
 {
     ValidateEntityAccess(toCr);
 
@@ -620,7 +620,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_C
 
 // Move each non-null live item to a valid hex on a map
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_REQUIRES_COVER ptr<Map> toMap, mpos toHex)
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_LTA_REQUIRES_COVER ptr<Map> toMap, mpos toHex)
 {
     ValidateEntityAccess(toMap);
 
@@ -656,7 +656,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_C
 
 // Move each non-null live item into a container with an optional stack id
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_LTA_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
 {
     ValidateEntityAccess(toCont);
 
@@ -688,7 +688,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_REQUIRES_C
 
 // Destroy the entity subtree when the entity is non-null
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyEntity(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<ServerEntity> entity)
+FO_SCRIPT_API void Server_Game_DestroyEntity(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<ServerEntity> entity)
 {
     if (entity) {
         ValidateEntityAccess(entity);
@@ -700,7 +700,7 @@ FO_SCRIPT_API void Server_Game_DestroyEntity(ptr<ServerEngine> server, FO_REQUIR
 
 // Destroy each non-null entity subtree
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyEntities(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<ServerEntity>> entities)
+FO_SCRIPT_API void Server_Game_DestroyEntities(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<ServerEntity>> entities)
 {
     for (auto entity : entities) {
         if (entity) {
@@ -714,7 +714,7 @@ FO_SCRIPT_API void Server_Game_DestroyEntities(ptr<ServerEngine> server, FO_REQU
 
 // Destroy the item subtree when the item is non-null
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyItem(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<Item> item)
+FO_SCRIPT_API void Server_Game_DestroyItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<Item> item)
 {
     if (item) {
         ValidateEntityAccess(item);
@@ -726,7 +726,7 @@ FO_SCRIPT_API void Server_Game_DestroyItem(ptr<ServerEngine> server, FO_REQUIRES
 
 // Destroy each non-null item subtree
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyItems(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<Item>> items)
+FO_SCRIPT_API void Server_Game_DestroyItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items)
 {
     for (nptr<Item> item : items) {
         if (item) {
@@ -740,7 +740,7 @@ FO_SCRIPT_API void Server_Game_DestroyItems(ptr<ServerEngine> server, FO_REQUIRE
 
 // Destroy a non-player critter subtree
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyCritter(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<Critter> cr)
+FO_SCRIPT_API void Server_Game_DestroyCritter(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<Critter> cr)
 {
     if (cr) {
         ValidateEntityAccess(cr);
@@ -755,7 +755,7 @@ FO_SCRIPT_API void Server_Game_DestroyCritter(ptr<ServerEngine> server, FO_REQUI
 
 // Destroy each non-null non-player critter subtree
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyCritters(ptr<ServerEngine> server, FO_REQUIRES_COVER readonly_vector<nptr<Critter>> critters)
+FO_SCRIPT_API void Server_Game_DestroyCritters(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Critter>> critters)
 {
     for (nptr<Critter> cr : critters) {
         if (cr) {
@@ -772,7 +772,7 @@ FO_SCRIPT_API void Server_Game_DestroyCritters(ptr<ServerEngine> server, FO_REQU
 
 // Create a location from a prototype id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId)
 {
     auto loc {server->MapMngr.CreateLocation(protoId)};
     return loc;
@@ -780,7 +780,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Create a location from a prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, ptr<ProtoLocation> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, ptr<ProtoLocation> proto)
 {
     auto loc {server->MapMngr.CreateLocation(proto->GetProtoId())};
     return loc;
@@ -788,7 +788,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Create a location with child maps from prototype ids
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids)
 {
     auto loc {server->MapMngr.CreateLocation(protoId, map_pids)};
     return loc;
@@ -796,7 +796,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Create a location with property overrides
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_map<LocationProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_map<LocationProperty, any_t> props)
 {
     auto proto {server->GetProtoLocation(protoId)};
 
@@ -817,7 +817,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Create a location from a prototype descriptor with property overrides
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, ptr<ProtoLocation> proto, readonly_map<LocationProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, ptr<ProtoLocation> proto, readonly_map<LocationProperty, any_t> props)
 {
     Properties props_ {proto->GetProperties()->Copy()};
 
@@ -832,7 +832,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Create a location with child map ids and property overrides
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids, readonly_map<LocationProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids, readonly_map<LocationProperty, any_t> props)
 {
     auto proto {server->GetProtoLocation(protoId)};
 
@@ -853,7 +853,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 
 // Destroy a location subtree when the location is non-null
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyLocation(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<Location> loc)
+FO_SCRIPT_API void Server_Game_DestroyLocation(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<Location> loc)
 {
     if (loc) {
         ValidateEntityAccess(loc);
@@ -865,7 +865,7 @@ FO_SCRIPT_API void Server_Game_DestroyLocation(ptr<ServerEngine> server, FO_REQU
 
 // Destroy a map subtree when the map is non-null
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_DestroyMap(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<Map> map)
+FO_SCRIPT_API void Server_Game_DestroyMap(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<Map> map)
 {
     if (map) {
         ValidateEntityAccess(map);
@@ -925,7 +925,7 @@ FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Game_GetCritters(ptr<ServerEn
 
 // Create a not-logged-in player session with a dummy connection
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Player> Server_Game_CreateNotLoggedInPlayer(ptr<ServerEngine> server)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Player> Server_Game_CreateNotLoggedInPlayer(ptr<ServerEngine> server)
 {
     auto dummy_net_conn {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
     auto player {server->CreateNotLoggedInPlayer(std::move(dummy_net_conn))};
@@ -934,7 +934,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Player> Server_Game_CreateNotLoggedInPlayer(
 
 // Log a non-logged-in player into a new record and return the resulting player
 ///@ ExportMethod
-FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToNewRecord(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Player> notLoggedInPlayer)
+FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToNewRecord(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Player> notLoggedInPlayer)
 {
     ValidateEntityAccess(notLoggedInPlayer);
 
@@ -948,7 +948,7 @@ FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToNewRecord(ptr<ServerEngine> s
 
 // Log a non-logged-in player into a temporary session and return the resulting player
 ///@ ExportMethod
-FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToTempSession(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Player> notLoggedInPlayer)
+FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToTempSession(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Player> notLoggedInPlayer)
 {
     ValidateEntityAccess(notLoggedInPlayer);
 
@@ -962,7 +962,7 @@ FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToTempSession(ptr<ServerEngine>
 
 // Log a non-logged-in player into an existing record and return the resulting player
 ///@ ExportMethod
-FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToExistentRecord(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Player> notLoggedInPlayer, ident_t playerId)
+FO_SCRIPT_API ptr<Player> Server_Game_LoginPlayerToExistentRecord(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Player> notLoggedInPlayer, ident_t playerId)
 {
     ValidateEntityAccess(notLoggedInPlayer);
 
@@ -1287,7 +1287,7 @@ FO_SCRIPT_API vector<string> Server_Game_DbGetAllRecordKeys(ptr<ServerEngine> se
 
 // Return whether a entity has a database record
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Game_DbHasEntity(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<ServerEntity> entity)
+FO_SCRIPT_API bool Server_Game_DbHasEntity(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<ServerEntity> entity)
 {
     ValidateEntityAccess(entity);
 
@@ -1756,7 +1756,7 @@ FO_SCRIPT_API void Server_Game_SetSynchronizedTime(ptr<ServerEngine> server, syn
 
 // Call a static item script function for a critter and optional used item
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Game_CallStaticItemFunction(ptr<ServerEngine> server, FO_REQUIRES_COVER nptr<Critter> cr, ptr<StaticItem> staticItem, FO_REQUIRES_COVER nptr<Item> usedItem, any_t param)
+FO_SCRIPT_API bool Server_Game_CallStaticItemFunction(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER nptr<Critter> cr, ptr<StaticItem> staticItem, FO_LTA_REQUIRES_COVER nptr<Item> usedItem, any_t param)
 {
     ignore_unused(server);
 
@@ -1874,7 +1874,7 @@ FO_SCRIPT_API int32_t Server_Game_GetTextCount(ptr<ServerEngine> server, TextPac
 
 // Server-only on purpose: the subprocess-spawning Win32 path (CreateProcessW with a hidden window + pipe
 // capture) must not land in the client binary, where antivirus heuristics would flag it
-static auto SystemCall(string_view command, FO_NO_SCRIPTS const function<void(string_view)>& log_callback) -> int32_t
+static auto SystemCall(string_view command, FO_LTA_NO_SCRIPTS const function<void(string_view)>& log_callback) -> int32_t
 {
     auto print_log {[&log_callback](string& log, bool last_call) {
         log = strex(log).replace('\r', '\n', '\n').erase('\r');

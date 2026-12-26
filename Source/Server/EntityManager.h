@@ -83,18 +83,18 @@ public:
     }
 
     void InitEntityIdBoundary();
-    FO_RUNS_SCRIPTS void LoadEntities();
-    FO_RUNS_SCRIPTS void InitLoadedEntities();
-    FO_RUNS_SCRIPTS auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
-    FO_RUNS_SCRIPTS auto LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>;
-    FO_RUNS_SCRIPTS FO_PROVIDES_COVER auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>;
+    FO_LTA_RUNS_SCRIPTS void LoadEntities();
+    FO_LTA_RUNS_SCRIPTS void InitLoadedEntities();
+    FO_LTA_RUNS_SCRIPTS auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
+    FO_LTA_RUNS_SCRIPTS auto LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>;
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>;
     auto LoadItem(ident_t item_id, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>;
 
-    FO_RUNS_SCRIPTS void CallInit(ptr<Location> loc, bool first_time);
-    FO_RUNS_SCRIPTS void CallInit(ptr<Map> map, bool first_time);
-    FO_RUNS_SCRIPTS void CallInit(ptr<Critter> cr, bool first_time);
-    FO_RUNS_SCRIPTS void CallInit(ptr<Item> item, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Location> loc, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Map> map, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Critter> cr, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Item> item, bool first_time);
 
     void RegisterPlayer(ptr<Player> player, ident_t id, bool persistent = true);
     void UnregisterPlayer(ptr<Player> player);
@@ -116,11 +116,11 @@ public:
     auto LoadCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, bool& is_error) noexcept -> refcount_nptr<CustomEntity>;
     auto LoadCustomEntities(ptr<Entity> holder, hstring type_name, const vector<ident_t>& ids, bool& is_error) noexcept -> vector<refcount_nptr<CustomEntity>>;
     auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<CustomEntity>;
-    FO_RUNS_SCRIPTS void DestroyCustomEntity(ptr<CustomEntity> entity);
-    void ForEachCustomEntityView(ptr<CustomEntity> entity, FO_NO_SCRIPTS const function<void(ptr<Player> player, bool owner)>& callback);
+    FO_LTA_RUNS_SCRIPTS void DestroyCustomEntity(ptr<CustomEntity> entity);
+    void ForEachCustomEntityView(ptr<CustomEntity> entity, FO_LTA_NO_SCRIPTS const function<void(ptr<Player> player, bool owner)>& callback);
 
-    FO_RUNS_SCRIPTS void DestroyEntity(FO_ACCEPTS_DESTROYED ptr<Entity> entity);
-    FO_RUNS_SCRIPTS void DestroyInnerEntities(ptr<Entity> holder);
+    FO_LTA_RUNS_SCRIPTS void DestroyEntity(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity);
+    FO_LTA_RUNS_SCRIPTS void DestroyInnerEntities(ptr<Entity> holder);
     void DestroyAllEntities();
     void FlushExactEntityId();
 
@@ -129,11 +129,11 @@ private:
     void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
     void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent);
     auto GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>;
-    void ForEachPersistentChildEntity(ptr<ServerEntity> entity, FO_NO_SCRIPTS const function<void(ptr<ServerEntity> child)>& callback) const;
+    void ForEachPersistentChildEntity(ptr<ServerEntity> entity, FO_LTA_NO_SCRIPTS const function<void(ptr<ServerEntity> child)>& callback) const;
 
     void LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept;
     void LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error) noexcept;
-    void PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, FO_NO_SCRIPTS const function<void()>& prune_ids);
+    void PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, FO_LTA_NO_SCRIPTS const function<void()>& prune_ids);
     auto RestoreItem(ident_t item_id, const AnyData::Document& item_doc, hstring item_pid, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto RestoreCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, const AnyData::Document& doc, hstring pid, bool& is_error) noexcept -> refcount_nptr<CustomEntity>;
     auto LoadEntityDoc(hstring type_name, hstring collection_name, ident_t id, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>;

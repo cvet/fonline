@@ -49,20 +49,21 @@ map->AddItem(item, hex, dir, nullptr);
 ## Marks
 
 The audit reads each file on its own and does not guess what a function of another file does. The declaration says it.
-The marks are in `Source/Common/Common.h` and are empty in every ordinary build.
+The marks are in `Source/Common/Common.h` and are empty in every ordinary build. The prefix `FO_LTA_` stands for lifetime
+analysis. `FO_DEFERRED` has no prefix because the lock audit reads it too.
 
 | Mark | Place | Meaning |
 |---|---|---|
-| `FO_RUNS_SCRIPTS` | function declaration | The function reaches scripts. `--mode apply` writes and removes it; a missing or needless mark is a finding. A virtual method carries it on the base declaration |
-| `FO_NO_SCRIPTS` | field or parameter with a function object | The callback runs no script that could destroy an entity. A callback without the mark counts as a script launch |
+| `FO_LTA_RUNS_SCRIPTS` | function declaration | The function reaches scripts. `--mode apply` writes and removes it; a missing or needless mark is a finding. A virtual method carries it on the base declaration |
+| `FO_LTA_NO_SCRIPTS` | field or parameter with a function object | The callback runs no script that could destroy an entity. A callback without the mark counts as a script launch |
 | `FO_DEFERRED` | lambda | The callback runs later, from a job, and not inside the call that receives it |
-| `FO_ACCEPTS_DESTROYED` | parameter | The function checks the entity itself, so a caller may pass a destroyed one |
-| `FO_OWNS_DESTRUCTION` | parameter | The function finishes a destruction that has already started |
-| `FO_NEVER_DESTROYED` | entity class | The object lives for the whole session, like `ServerEngine` |
-| `FO_REQUIRES_COVER` | parameter of a script export | The caller holds the lock of the entity |
-| `FO_PROVIDES_COVER` | function | The returned entities are covered by the lock of the receiver, or were created under the current context |
+| `FO_LTA_ACCEPTS_DESTROYED` | parameter | The function checks the entity itself, so a caller may pass a destroyed one |
+| `FO_LTA_OWNS_DESTRUCTION` | parameter | The function finishes a destruction that has already started |
+| `FO_LTA_NEVER_DESTROYED` | entity class | The object lives for the whole session, like `ServerEngine` |
+| `FO_LTA_REQUIRES_COVER` | parameter of a script export | The caller holds the lock of the entity |
+| `FO_LTA_PROVIDES_COVER` | function | The returned entities are covered by the lock of the receiver, or were created under the current context |
 
-After a change run `--mode apply` for `FO_RUNS_SCRIPTS` and place the other marks by hand, after reading the code that
+After a change run `--mode apply` for `FO_LTA_RUNS_SCRIPTS` and place the other marks by hand, after reading the code that
 they describe.
 
 ## Property writes and predicates cannot destroy
@@ -77,14 +78,14 @@ A property write made by a script is not banned: native code has nothing left to
 
 ## Cover marks on script exports
 
-`FO_REQUIRES_COVER` and `FO_PROVIDES_COVER` become `[RequiresCover]` and `[return: ProvidesCover]` in the managed API, and
-the managed analyzer rejects a script call that passes an entity it did not lock. The audit compares the marks with the
-code:
+`FO_LTA_REQUIRES_COVER` and `FO_LTA_PROVIDES_COVER` become `[RequiresCover]` and `[return: ProvidesCover]` in the
+managed API, and the managed analyzer rejects a script call that passes an entity it did not lock. The audit compares
+the marks with the code:
 
-- A parameter needs `FO_REQUIRES_COVER` when the export reaches `ValidateAccess()` with it, directly, through a property
+- A parameter needs `FO_LTA_REQUIRES_COVER` when the export reaches `ValidateAccess()` with it, directly, through a property
   accessor or through any function it calls. A mark on a parameter that never gets there is a finding too.
-- A function may carry `FO_PROVIDES_COVER` when everything it returns comes from storage of its receiver, from an argument
-  with `FO_REQUIRES_COVER`, from a new entity or from another function with the mark.
+- A function may carry `FO_LTA_PROVIDES_COVER` when everything it returns comes from storage of its receiver, from an
+  argument with `FO_LTA_REQUIRES_COVER`, from a new entity or from another function with the mark.
 
 The receiver of a script method always needs cover and has no mark. The managed generator adds the same promise to the
 generated accessors of [entity holder entries](../../explanation/entity-and-property-model/index.md#inner-entities-and-holders): an entity a holder
@@ -95,7 +96,7 @@ owns is covered by the holder.
 Sometimes the code is right and the audit cannot see why. Put the reason next to the use:
 
 ```cpp
-// FO_ENTITY_LIFETIME_SUPPRESS: a pre-load handler changes only the critter that is being loaded
+// FO_LTA_SUPPRESS: a pre-load handler changes only the critter that is being loaded
 map->AddCritter(cr);
 ```
 

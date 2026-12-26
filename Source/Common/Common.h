@@ -21,34 +21,34 @@ extern bool IsTestingInProgress;
 
 #define FO_DEFERRED // Lambda annotation
 
-// Contracts for the entity-lifetime audit, empty in every ordinary build. The audit treats all entities as unchecked
+// Marks of the entity lifetime analysis (LTA), empty in every ordinary build. The audit treats all entities as unchecked
 // after a call that runs scripts, see the native source audit guide
-#ifndef FO_ENTITY_LIFETIME_ANALYSIS
-#define FO_ENTITY_LIFETIME_ANALYSIS 0
+#ifndef FO_LTA_ENABLED
+#define FO_LTA_ENABLED 0
 #endif
 
-#if FO_ENTITY_LIFETIME_ANALYSIS
-#define FO_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]] // Function: reaches scripts; `--mode apply` writes it
-#define FO_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]] // Function object: runs no script able to destroy entities
-#define FO_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter: the function checks it itself
-#define FO_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
-#define FO_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: lives for the whole session
-#define FO_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
-#define FO_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
+#if FO_LTA_ENABLED
+#define FO_LTA_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]] // Function: reaches scripts; `--mode apply` writes it
+#define FO_LTA_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]] // Function object: runs no script able to destroy entities
+#define FO_LTA_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter: the function checks it itself
+#define FO_LTA_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
+#define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: lives for the whole session
+#define FO_LTA_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
+#define FO_LTA_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
 #else
-#define FO_RUNS_SCRIPTS
-#define FO_NO_SCRIPTS
-#define FO_ACCEPTS_DESTROYED
-#define FO_OWNS_DESTRUCTION
-#define FO_NEVER_DESTROYED
-#define FO_REQUIRES_COVER
-#define FO_PROVIDES_COVER
+#define FO_LTA_RUNS_SCRIPTS
+#define FO_LTA_NO_SCRIPTS
+#define FO_LTA_ACCEPTS_DESTROYED
+#define FO_LTA_OWNS_DESTRUCTION
+#define FO_LTA_NEVER_DESTROYED
+#define FO_LTA_REQUIRES_COVER
+#define FO_LTA_PROVIDES_COVER
 #endif
 
 // Every entity method declares its call-time preconditions with FO_VALIDATE_ENTITY(<flags>); the FO_VE_CHECK_*
 // macros below name each flag and what it does on violation
 class Entity;
-inline void ValidateEntityAccess(FO_ACCEPTS_DESTROYED nptr<const Entity> entity);
+inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity);
 
 #define FO_VE_CHECK_LOCKED ValidateEntityAccess(this);
 #define FO_VE_CHECK_NOT_DESTROYING FO_VERIFY_AND_THROW(!this->IsDestroying(), "Entity method called while the entity is being destroyed", this->GetName());
@@ -261,11 +261,11 @@ public:
 
 private:
     using Callback = function<void()>;
-    explicit EventUnsubscriberCallback(FO_NO_SCRIPTS Callback cb) noexcept :
+    explicit EventUnsubscriberCallback(FO_LTA_NO_SCRIPTS Callback cb) noexcept :
         _unsubscribeCallback {std::move(cb)}
     {
     }
-    FO_NO_SCRIPTS Callback _unsubscribeCallback {};
+    FO_LTA_NO_SCRIPTS Callback _unsubscribeCallback {};
 };
 
 class EventUnsubscriber final
@@ -362,7 +362,7 @@ public:
     auto operator=(EventDispatcher&&) noexcept -> EventDispatcher& = default;
     ~EventDispatcher() = default;
 
-    FO_RUNS_SCRIPTS auto operator()(Args&&... args) -> EventDispatcher&
+    FO_LTA_RUNS_SCRIPTS auto operator()(Args&&... args) -> EventDispatcher&
     {
         if (!_observer->_subscriberCallbacks.empty()) {
             for (auto& cb : _observer->_subscriberCallbacks) {
@@ -609,7 +609,7 @@ inline auto operator==(const ComplexTypeDesc& left, const ComplexTypeDesc& right
     return left.Kind == right.Kind && left.BaseType == right.BaseType && left.KeyType == right.KeyType && left.CallbackArgs == right.CallbackArgs && left.IsMutable == right.IsMutable;
 }
 
-// More synchronization-cover markers for script exports: like FO_REQUIRES_COVER and FO_PROVIDES_COVER above, they
+// More synchronization-cover markers for script exports: like FO_LTA_REQUIRES_COVER and FO_LTA_PROVIDES_COVER above, they
 // reach codegen and never the compiler
 #define FO_RETURNS_PARENT
 #define FO_RETURNS_ANCESTOR
@@ -658,7 +658,7 @@ struct MethodDesc
     bool ReadOnly {};
 
     // A downward accessor: the entities it returns live under its receiver in the sync hierarchy, so the receiver's
-    // cover already covers them. Declared with FO_PROVIDES_COVER before the return type
+    // cover already covers them. Declared with FO_LTA_PROVIDES_COVER before the return type
     bool ReturnProvidesCover {};
 
     // An upward accessor: it returns the receiver's sync-hierarchy parent (FO_RETURNS_PARENT) or some ancestor
@@ -697,7 +697,7 @@ enum class RemoteCallAudience : uint8_t
 };
 
 template<typename Fn>
-void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, FO_NO_SCRIPTS const Fn& fn)
+void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -779,7 +779,7 @@ void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, FO_NO_SCRIPTS con
 }
 
 template<typename Fn>
-void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, FO_NO_SCRIPTS const Fn& fn)
+void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -861,7 +861,7 @@ void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, FO_NO_SCRIP
 }
 
 template<typename Fn>
-decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, FO_NO_SCRIPTS Fn&& fn)
+decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS Fn&& fn)
 {
     if (type.IsBool) {
         return fn(*cast_from_void<const bool*>(a.get()), *cast_from_void<const bool*>(b.get()));

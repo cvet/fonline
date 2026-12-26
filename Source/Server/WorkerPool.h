@@ -56,7 +56,7 @@ public:
 
     static constexpr JobKey ANONYMOUS_JOB {};
 
-    FO_RUNS_SCRIPTS explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
+    FO_LTA_RUNS_SCRIPTS explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
     WorkerPool(const WorkerPool&) = delete;
     WorkerPool(WorkerPool&&) noexcept = delete;
     auto operator=(const WorkerPool&) = delete;
@@ -107,7 +107,7 @@ private:
     nanotime GetJobSchedulingTime(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
 
     void EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept FO_TSA_REQUIRES(_mutex);
-    FO_RUNS_SCRIPTS void WorkerEntry(int32_t worker_index) noexcept;
+    FO_LTA_RUNS_SCRIPTS void WorkerEntry(int32_t worker_index) noexcept;
     void StopWorkers() noexcept;
 
     string _name {};

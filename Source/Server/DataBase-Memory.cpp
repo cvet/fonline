@@ -10,7 +10,7 @@ FO_BEGIN_NAMESPACE
 class DbMemory final : public DataBaseImpl
 {
 public:
-    explicit DbMemory(ptr<DataBaseSettings> db_settings, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) :
+    explicit DbMemory(ptr<DataBaseSettings> db_settings, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback))
     {
         StartCommitThread();

@@ -222,7 +222,7 @@ in versioned docs; sanitize evidence.
   after non-revocable state is consistent. An async boundary also requires renewed
   lifetime/identity/cover proof; a convenient sample caller is not the owning policy.
 - `native_source_audit.py entity-lifetime` proves that revalidation and the cover marks of
-  script exports. A new function that reaches scripts gets `FO_RUNS_SCRIPTS` from
+  script exports. A new function that reaches scripts gets `FO_LTA_RUNS_SCRIPTS` from
   `--mode apply`; place the other marks by hand after reading the code they describe.
   Callbacks of native property writes and predicates cannot destroy entities
   (`EntityDestructionBan`). Full owner:

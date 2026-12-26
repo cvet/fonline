@@ -24,14 +24,14 @@ public:
     NativeScriptBackend(NativeScriptBackend&&) noexcept = delete;
     auto operator=(const NativeScriptBackend&) -> NativeScriptBackend& = delete;
     auto operator=(NativeScriptBackend&&) noexcept -> NativeScriptBackend& = delete;
-    FO_RUNS_SCRIPTS ~NativeScriptBackend() override;
+    FO_LTA_RUNS_SCRIPTS ~NativeScriptBackend() override;
 
     [[nodiscard]] auto GetHost() noexcept -> ptr<NativeScriptHost> { return _host.as_ptr(); }
     [[nodiscard]] auto GetOrigin() const noexcept -> const string& { return _origin; }
 
     // Accepts the library only for this engine's ABI, compatibility version, role and manifest, then runs its module
     // initializers; `origin` names the library in diagnostics
-    FO_RUNS_SCRIPTS void Start(const FONativeScriptModuleInfo& module_info, string_view origin);
+    FO_LTA_RUNS_SCRIPTS void Start(const FONativeScriptModuleInfo& module_info, string_view origin);
 
 private:
     unique_ptr<NativeScriptHost> _host;

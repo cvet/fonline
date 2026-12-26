@@ -155,7 +155,7 @@ public:
     auto operator=(const DbSQLite&) = delete;
     auto operator=(DbSQLite&&) noexcept = delete;
 
-    explicit DbSQLite(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) :
+    explicit DbSQLite(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
         _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)}
     {

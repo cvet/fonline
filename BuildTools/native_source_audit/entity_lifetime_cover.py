@@ -1,7 +1,7 @@
 """Cover contracts of script exports, proved from the bodies behind them.
 
-``FO_REQUIRES_COVER`` on a parameter makes the managed analyzer demand a locked entity at every script call, and
-``FO_PROVIDES_COVER`` on a function lets a script use the result without locking it.  A missing mark therefore shows up
+``FO_LTA_REQUIRES_COVER`` on a parameter makes the managed analyzer demand a locked entity at every script call, and
+``FO_LTA_PROVIDES_COVER`` on a function lets a script use the result without locking it.  A missing mark therefore shows up
 only on a running server, as an access without cover.  Here a parameter needs the mark when the body reaches the access
 check with it, and a promised result must come from storage of the receiver or from another function with the promise.
 """
@@ -20,8 +20,8 @@ from native_source_audit.entity_lifetime_flow import ELEMENT_ACCESS, FORWARDING_
 MISSING_COVER_MARK = "MissingRequiresCoverMark"
 REDUNDANT_COVER_MARK = "RedundantRequiresCoverMark"
 UNPROVEN_COVER_RESULT = "UnprovenProvidesCoverMark"
-REQUIRES_COVER = "FO_REQUIRES_COVER"
-PROVIDES_COVER = "FO_PROVIDES_COVER"
+REQUIRES_COVER = "FO_LTA_REQUIRES_COVER"
+PROVIDES_COVER = "FO_LTA_PROVIDES_COVER"
 
 # `Entity::ValidateAccess()` rejects an entity that the current context does not cover; every access check ends there
 ACCESS_CHECK = "ValidateAccess"

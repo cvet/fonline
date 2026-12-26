@@ -70,14 +70,14 @@ template<typename T> T move(T value);
 ENTITIES = r'''
 #pragma once
 #include "Base.h"
-#if defined(FO_ENTITY_LIFETIME_ANALYSIS)
-#define FO_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]]
-#define FO_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]]
-#define FO_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]]
-#define FO_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]]
-#define FO_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]]
+#if defined(FO_LTA_ENABLED)
+#define FO_LTA_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]]
+#define FO_LTA_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]]
+#define FO_LTA_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]]
+#define FO_LTA_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]]
+#define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]]
 #else
-#error The audit must define FO_ENTITY_LIFETIME_ANALYSIS
+#error The audit must define FO_LTA_ENABLED
 #endif
 #define FO_VALIDATE_ENTITY(...)
 #define FO_SCRIPT_API
@@ -99,7 +99,7 @@ template<int Size> struct fixed_string
 template<fixed_string Name, typename... Args> class EntityEventWrapper
 {
 public:
-    FO_RUNS_SCRIPTS void Fire(FO_ACCEPTS_DESTROYED Args... args);
+    FO_LTA_RUNS_SCRIPTS void Fire(FO_LTA_ACCEPTS_DESTROYED Args... args);
 };
 class Critter;
 class Map : public Entity
@@ -123,16 +123,16 @@ class Engine : public Entity
 public:
     EntityEventWrapper<"OnEvent", ptr<Critter>> OnEvent;
 };
-class FO_NEVER_DESTROYED Server : public Engine
+class FO_LTA_NEVER_DESTROYED Server : public Engine
 {
 public:
     void Tick() { FO_VALIDATE_ENTITY(NOT_DESTROYED); }
     nptr<Critter> FindCritter(int id);
 };
 void Quiet(ptr<Critter> cr);
-void Tolerant(FO_ACCEPTS_DESTROYED ptr<Critter> cr);
-FO_RUNS_SCRIPTS void Scripts();
-void ForEach(FO_NO_SCRIPTS const function<void(int)>& callback);
+void Tolerant(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
+FO_LTA_RUNS_SCRIPTS void Scripts();
+void ForEach(FO_LTA_NO_SCRIPTS const function<void(int)>& callback);
 void Visit(const function<void(int)>& callback);
 void Post(function<void()> callback);
 const function<void(int)>& GetCallback();
@@ -144,7 +144,7 @@ public:
 };
 struct Search
 {
-    FO_NO_SCRIPTS function<void(int)> Check;
+    FO_LTA_NO_SCRIPTS function<void(int)> Check;
 };
 void Find(const Search& search);
 '''
@@ -162,7 +162,7 @@ CASES = [
     ("method_chain", "static void Run(ptr<Map> map) { Scripts(); map->Forward(); }", "Map::Forward"),
     ("argument", "static void Run(ptr<Critter> cr) { Scripts(); Quiet(cr); }", "argument 1 of Quiet"),
     ("tolerant_argument", "static void Run(ptr<Critter> cr) { Scripts(); Tolerant(cr); }", ""),
-    ("tolerant_parameter", "static void Run(FO_ACCEPTS_DESTROYED ptr<Critter> cr) { cr->Move(); }", "FO_ACCEPTS_DESTROYED"),
+    ("tolerant_parameter", "static void Run(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr) { cr->Move(); }", "FO_LTA_ACCEPTS_DESTROYED"),
     ("event_argument", "static void Run(ptr<Engine> engine, ptr<Critter> cr) { Scripts(); if (!engine->IsDestroyed()) { engine->OnEvent.Fire(cr); } }", ""),
     ("event_owner", "static void Run(ptr<Critter> cr) { Scripts(); cr->OnMove.Fire(1); }", "the owner of OnMove"),
     ("session_object", "static void Run(ptr<Server> server) { Scripts(); server->Tick(); }", ""),
@@ -184,12 +184,12 @@ CASES = [
     ("local_lambda", "static void Run(ptr<Critter> cr) { auto act {[&]() { Scripts(); }}; act(); cr->Move(); }", "cr may be destroyed"),
     ("local_quiet_lambda", "static void Run(ptr<Critter> cr) { auto act {[&]() { cr->Move(); }}; act(); cr->Move(); }", ""),
     ("function_object", "static void Run(ptr<Critter> cr, const function<void()>& callback) { callback(); cr->Move(); }", "cr may be destroyed"),
-    ("quiet_function_object", "static void Run(ptr<Critter> cr, FO_NO_SCRIPTS const function<void()>& callback) { callback(); cr->Move(); }", ""),
+    ("quiet_function_object", "static void Run(ptr<Critter> cr, FO_LTA_NO_SCRIPTS const function<void()>& callback) { callback(); cr->Move(); }", ""),
     ("quiet_callback", "static void Run(ptr<Critter> cr) { ForEach([&](int) { cr->Move(); }); }", ""),
-    ("loud_callback", "static void Run() { ForEach([&](int) { Scripts(); }); }", "is FO_NO_SCRIPTS"),
-    ("loud_callback_allowed", "static void Run() {\n    // FO_ENTITY_LIFETIME_SUPPRESS: the callee rejects destruction while it runs this callback\n"
+    ("loud_callback", "static void Run() { ForEach([&](int) { Scripts(); }); }", "is FO_LTA_NO_SCRIPTS"),
+    ("loud_callback_allowed", "static void Run() {\n    // FO_LTA_SUPPRESS: the callee rejects destruction while it runs this callback\n"
                               "    ForEach([&](int) { Scripts(); }); }", ""),
-    ("unknown_callback", "static void Run() { ForEach(GetCallback()); }", "GetCallback has no FO_NO_SCRIPTS"),
+    ("unknown_callback", "static void Run() { ForEach(GetCallback()); }", "GetCallback has no FO_LTA_NO_SCRIPTS"),
     ("ban", "static void Run(ptr<Critter> cr, const function<void()>& callback) { EntityDestructionBan ban {}; callback(); Scripts(); cr->Move(); }", ""),
     ("ban_ended", "static void Run(ptr<Critter> cr) { { EntityDestructionBan ban {}; Scripts(); } Scripts(); cr->Move(); }", "cr may be destroyed"),
     ("launch_before_ban", "static void Run(ptr<Critter> cr) { Scripts(); EntityDestructionBan ban {}; cr->Move(); }", "cr may be destroyed"),
@@ -207,7 +207,7 @@ CASES = [
     ("remembered_check", "static void Run(ptr<Critter> cr) { Scripts(); bool alive {!cr->IsDestroyed()}; if (alive) { cr->Move(); } }", ""),
     ("forgotten_check", "static void Run(ptr<Critter> cr) { bool alive {!cr->IsDestroyed()}; Scripts(); if (alive) { cr->Move(); } }", "cr may be destroyed"),
     ("own_destruction", "static void Run(ptr<Critter> cr) { cr->MarkAsDestroying(); Scripts(); cr->Move(); }", ""),
-    ("owned_parameter", "static void Run(FO_OWNS_DESTRUCTION ptr<Critter> cr) { Scripts(); cr->Move(); }", ""),
+    ("owned_parameter", "static void Run(FO_LTA_OWNS_DESTRUCTION ptr<Critter> cr) { Scripts(); cr->Move(); }", ""),
     ("record", "struct Pair { nptr<Critter> Cr; nptr<Map> CrMap; };\nstatic Pair Make(nptr<Critter> cr, nptr<Map> map) { return Pair {cr, map}; }\n"
                "static bool Current(const Pair& pair) { return !pair.Cr->IsDestroyed(); }\n"
                "static void Run(nptr<Critter> cr, nptr<Map> map) { Pair pair {Make(cr, map)}; Scripts(); if (!Current(pair)) { return; } cr->Move(); }", ""),
@@ -215,17 +215,17 @@ CASES = [
                            "static bool Current(const Pair& pair) { return !pair.Cr->IsDestroyed(); }\n"
                            "static void Run(nptr<Critter> cr, nptr<Map> map) { Pair pair {Make(cr, map)}; Scripts(); if (!Current(pair)) { return; } map->Update(); }", "map may be destroyed"),
     ("export_list", "FO_SCRIPT_API static void Run(const vector<ptr<Critter>>& all) { for (ptr<Critter> cr : all) { cr->Move(); } }", "a script call that lists it"),
-    ("suppressed", "static void Run(ptr<Critter> cr) { Scripts();\n    // FO_ENTITY_LIFETIME_SUPPRESS: the handler contract forbids destruction\n    cr->Move(); }", ""),
-    ("suppression_without_reason", "static void Run(ptr<Critter> cr) { Quiet(cr); // FO_ENTITY_LIFETIME_SUPPRESS: ok\n}", "needs a reason"),
-    ("suppression_unused", "static void Run(ptr<Critter> cr) { Quiet(cr); // FO_ENTITY_LIFETIME_SUPPRESS: nothing happens here\n}", "covers no finding"),
+    ("suppressed", "static void Run(ptr<Critter> cr) { Scripts();\n    // FO_LTA_SUPPRESS: the handler contract forbids destruction\n    cr->Move(); }", ""),
+    ("suppression_without_reason", "static void Run(ptr<Critter> cr) { Quiet(cr); // FO_LTA_SUPPRESS: ok\n}", "needs a reason"),
+    ("suppression_unused", "static void Run(ptr<Critter> cr) { Quiet(cr); // FO_LTA_SUPPRESS: nothing happens here\n}", "covers no finding"),
 ]
 
 COVER_HEADER = r'''
 #pragma once
 #include "ServerEntity.h"
-#define FO_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]]
-#define FO_PROVIDES_COVER __attribute__((annotate("fo::provides_cover")))
-inline void ValidateEntityAccess(FO_ACCEPTS_DESTROYED nptr<const Entity> entity) { if (entity) { entity->ValidateAccess(); } }
+#define FO_LTA_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]]
+#define FO_LTA_PROVIDES_COVER __attribute__((annotate("fo::provides_cover")))
+inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity) { if (entity) { entity->ValidateAccess(); } }
 class Properties
 {
 public:
@@ -249,40 +249,40 @@ class StaticItem : public Entity, public ItemProperties
 class Bag : public Entity
 {
 public:
-    FO_PROVIDES_COVER vector<ptr<Item>> GetItems() const;
-    FO_PROVIDES_COVER nptr<Item> GetFirst() const { return _items[0]; }
+    FO_LTA_PROVIDES_COVER vector<ptr<Item>> GetItems() const;
+    FO_LTA_PROVIDES_COVER nptr<Item> GetFirst() const { return _items[0]; }
     nptr<Item> GetOwner() const;
     vector<ptr<Item>> _items {};
 };
 template<typename T> ptr<T> make_refcounted();
-FO_PROVIDES_COVER ptr<Item> Keep(FO_REQUIRES_COVER ptr<Item> item);
+FO_LTA_PROVIDES_COVER ptr<Item> Keep(FO_LTA_REQUIRES_COVER ptr<Item> item);
 '''
 
 # The same for the cover contracts of script exports
 COVER_CASES = [
-    ("requires_property", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return item->GetCount(); }", "needs FO_REQUIRES_COVER"),
+    ("requires_property", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return item->GetCount(); }", "needs FO_LTA_REQUIRES_COVER"),
     ("requires_check", "FO_SCRIPT_API void Run(ptr<Bag> self, ptr<Item> item) { ValidateEntityAccess(item.get()); }", "reads item under its lock"),
-    ("requires_marked", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { return item->GetCount(); }", ""),
+    ("requires_marked", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_LTA_REQUIRES_COVER ptr<Item> item) { return item->GetCount(); }", ""),
     ("requires_nothing", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return item->GetId(); }", ""),
     ("requires_receiver", "FO_SCRIPT_API int Run(ptr<Item> self) { return self->GetCount(); }", ""),
     ("requires_internal", "int Run(ptr<Bag> bag, ptr<Item> item) { return item->GetCount(); }", ""),
     ("requires_static_item", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<StaticItem> item) { return item->GetCount(); }", ""),
-    ("requires_redundant", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { return item->GetId(); }", "never needs the lock of item"),
+    ("requires_redundant", "FO_SCRIPT_API int Run(ptr<Bag> self, FO_LTA_REQUIRES_COVER ptr<Item> item) { return item->GetId(); }", "never needs the lock of item"),
     ("requires_helper", "static int Count(ptr<Item> item) { return item->GetCount(); }\nFO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { return Count(item); }", "Count at line"),
     ("requires_element", "FO_SCRIPT_API int Run(ptr<Bag> self, vector<ptr<Item>> items) { int sum = 0; for (ptr<Item> item : items) { sum += item->GetCount(); } return sum; }", "reads items under"),
-    ("requires_in_ban", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { EntityDestructionBan ban {}; return item->GetCount(); }", "needs FO_REQUIRES_COVER"),
-    ("provides_accessor", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetFirst(); }", ""),
-    ("provides_unknown", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "the result of Bag::GetOwner promises nothing"),
-    ("provides_extern", "FO_SCRIPT_API extern FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "Bag::GetOwner"),
-    ("provides_element", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { for (ptr<Item> item : self->GetItems()) { return item; } return nptr<Item> {}; }", ""),
-    ("provides_one_branch", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self, bool own) { return own ? self->GetFirst() : self->GetOwner(); }", "Bag::GetOwner"),
-    ("provides_parameter", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, ptr<Item> item) { return item; }", "parameter item promises nothing"),
-    ("provides_marked_parameter", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, FO_REQUIRES_COVER ptr<Item> item) { item->GetCount(); return item; }", ""),
-    ("provides_new", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { ptr<Item> item {make_refcounted<Item>()}; return Keep(item); }", ""),
-    ("provides_through", "FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { return Keep(self->GetOwner().take_not_null()); }", "Bag::GetOwner"),
-    ("provides_helper", "static nptr<Item> Pick(ptr<Bag> bag) { return bag->GetOwner(); }\nFO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return Pick(self); }", "Bag::GetOwner"),
-    ("provides_lambda", "FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return [&]() { return self->GetOwner(); }(); }", "Bag::GetOwner"),
-    ("provides_method", "FO_PROVIDES_COVER nptr<Item> Run(const vector<ptr<Item>>& items) { return items[0]; }", "parameter items promises nothing"),
+    ("requires_in_ban", "FO_SCRIPT_API int Run(ptr<Bag> self, ptr<Item> item) { EntityDestructionBan ban {}; return item->GetCount(); }", "needs FO_LTA_REQUIRES_COVER"),
+    ("provides_accessor", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetFirst(); }", ""),
+    ("provides_unknown", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "the result of Bag::GetOwner promises nothing"),
+    ("provides_extern", "FO_SCRIPT_API extern FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return self->GetOwner(); }", "Bag::GetOwner"),
+    ("provides_element", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { for (ptr<Item> item : self->GetItems()) { return item; } return nptr<Item> {}; }", ""),
+    ("provides_one_branch", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self, bool own) { return own ? self->GetFirst() : self->GetOwner(); }", "Bag::GetOwner"),
+    ("provides_parameter", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, ptr<Item> item) { return item; }", "parameter item promises nothing"),
+    ("provides_marked_parameter", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self, FO_LTA_REQUIRES_COVER ptr<Item> item) { item->GetCount(); return item; }", ""),
+    ("provides_new", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { ptr<Item> item {make_refcounted<Item>()}; return Keep(item); }", ""),
+    ("provides_through", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Run(ptr<Bag> self) { return Keep(self->GetOwner().take_not_null()); }", "Bag::GetOwner"),
+    ("provides_helper", "static nptr<Item> Pick(ptr<Bag> bag) { return bag->GetOwner(); }\nFO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return Pick(self); }", "Bag::GetOwner"),
+    ("provides_lambda", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Run(ptr<Bag> self) { return [&]() { return self->GetOwner(); }(); }", "Bag::GetOwner"),
+    ("provides_method", "FO_LTA_PROVIDES_COVER nptr<Item> Run(const vector<ptr<Item>>& items) { return items[0]; }", "parameter items promises nothing"),
 ]
 
 MARKS_HEADER = r'''
@@ -292,11 +292,11 @@ class Marks
 {
 public:
     void Unmarked(int first);
-    FO_RUNS_SCRIPTS void Marked();
-    FO_RUNS_SCRIPTS void NoLongerNeeded();
+    FO_LTA_RUNS_SCRIPTS void Marked();
+    FO_LTA_RUNS_SCRIPTS void NoLongerNeeded();
     virtual ~Marks() = default;
     virtual void Overridden();
-    FO_RUNS_SCRIPTS virtual void MarkedOverridden();
+    FO_LTA_RUNS_SCRIPTS virtual void MarkedOverridden();
 };
 class Derived : public Marks
 {
@@ -423,9 +423,9 @@ def test_apply_writes_marks(tooling, tmp_path) -> None:
     code, _rows = run_audit(tmp_path, "--mode", "apply")
     assert code == 0
     header = (tmp_path / "Engine/Source/Server/Marks.h").read_text(encoding="utf-8")
-    assert "    FO_RUNS_SCRIPTS void Unmarked(int first);" in header
+    assert "    FO_LTA_RUNS_SCRIPTS void Unmarked(int first);" in header
     assert "    void NoLongerNeeded();" in header
-    assert "    FO_RUNS_SCRIPTS virtual void Overridden();" in header
+    assert "    FO_LTA_RUNS_SCRIPTS virtual void Overridden();" in header
     assert "    void Overridden() override;" in header
     assert run_audit(tmp_path)[0] == 0
 
@@ -436,7 +436,7 @@ def test_redundant_mark_is_a_note_while_a_backend_is_not_built(tooling, tmp_path
     unbuilt.parent.mkdir(parents=True)
     unbuilt.write_text('#include "ServerEntity.h"\n', encoding="utf-8")
     assert run_audit(tmp_path, "--mode", "apply")[0] == 0
-    assert "    FO_RUNS_SCRIPTS void NoLongerNeeded();" in (tmp_path / "Engine/Source/Server/Marks.h").read_text(encoding="utf-8")
+    assert "    FO_LTA_RUNS_SCRIPTS void NoLongerNeeded();" in (tmp_path / "Engine/Source/Server/Marks.h").read_text(encoding="utf-8")
     code, rows = run_audit(tmp_path)
     assert code == 0
     assert [(row["severity"], row["rule"], row["code"]) for row in rows] == [("info", "RedundantRunsScriptsMark", "Marks::NoLongerNeeded")]
@@ -449,7 +449,7 @@ def test_template_marks_are_written_by_hand(tooling, tmp_path, capsys) -> None:
     assert run_audit(tmp_path, "--mode", "apply")[0] == 2
     assert "Engine/Source/Server/Visit.h:3: Visit" in capsys.readouterr().err
     assert (tmp_path / "Engine/Source/Server/Visit.h").read_text(encoding="utf-8") == header.format(mark="")
-    (tmp_path / "Engine/Source/Server/Visit.h").write_text(header.format(mark="FO_RUNS_SCRIPTS "), encoding="utf-8")
+    (tmp_path / "Engine/Source/Server/Visit.h").write_text(header.format(mark="FO_LTA_RUNS_SCRIPTS "), encoding="utf-8")
     assert run_audit(tmp_path)[0] == 0
 
 
@@ -598,7 +598,7 @@ def test_database_command_of_the_wanted_configuration_wins(tmp_path) -> None:
     ]
     (tmp_path / "compile_commands.json").write_text(json.dumps(entries), encoding="utf-8")
     (command,) = entity_lifetime.load_commands(tmp_path).values()
-    assert command.arguments == (f"-working-directory={tmp_path}", '-DFO_CONFIG="RelWithDebInfo"', "-w", "-DFO_ENTITY_LIFETIME_ANALYSIS")
+    assert command.arguments == (f"-working-directory={tmp_path}", '-DFO_CONFIG="RelWithDebInfo"', "-w", "-DFO_LTA_ENABLED")
 
 
 def test_visual_studio_projects_replace_the_database(tmp_path) -> None:
@@ -616,7 +616,7 @@ def test_visual_studio_projects_replace_the_database(tmp_path) -> None:
         """), encoding="utf-8")
     (command,) = entity_lifetime.load_commands(tmp_path).values()
     assert command.source.name == "Unit.cpp"
-    assert {"--driver-mode=cl", "/IC:/first", "/IC:/second", "-imsvcC:/system", "/DFO_SERVER=1", "/DFO_ENTITY_LIFETIME_ANALYSIS"} <= set(command.arguments)
+    assert {"--driver-mode=cl", "/IC:/first", "/IC:/second", "-imsvcC:/system", "/DFO_SERVER=1", "/DFO_LTA_ENABLED"} <= set(command.arguments)
     assert not any("WRONG" in argument for argument in command.arguments)
 
 

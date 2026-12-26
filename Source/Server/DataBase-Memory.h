@@ -11,7 +11,7 @@ FO_BEGIN_NAMESPACE
 
 namespace DataBaseMemory
 {
-    auto Create(ptr<DataBaseSettings> db_settings, FO_NO_SCRIPTS DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
+    auto Create(ptr<DataBaseSettings> db_settings, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
 }
 
 FO_END_NAMESPACE

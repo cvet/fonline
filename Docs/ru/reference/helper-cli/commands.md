@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"b49f649175d388375d140f667d94f61b415950108bebe8b0d86d8340aebf67f4"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"2e19e099bd67498573c4ad3c0e9caf78b9420596213bc23992a15d26a5a200c3"} -->
 
 # Команды вспомогательных CLI
 
@@ -1629,7 +1629,7 @@ usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE]
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-compilation-database-27cc015076"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.compilation_database</code> | <code>--compilation-database</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог с compile_commands.json или проектами Visual Studio (по умолчанию compilation_database из конфигурации). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.libclang</code> | <code>--libclang</code> | <code>option</code> | нет | <code>1</code> | - | - | Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling</code> | <code>--require-tooling</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.mode</code> | <code>--mode</code> | <code>option</code> | нет | <code>1</code> | <code>check</code>, <code>report</code>, <code>apply</code> | <code>check</code> | check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_RUNS_SCRIPTS. |
+| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.mode</code> | <code>--mode</code> | <code>option</code> | нет | <code>1</code> | <code>check</code>, <code>report</code>, <code>apply</code> | <code>check</code> | check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.self_check</code> | <code>--self-check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Дополнительно убрать существующие проверки на уничтожение по одной и сообщить о тех, пропажу которых аудит не заметил; его файлы --report и --emit-baseline получают суффикс -self-check. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern</code> | <code>--unit-pattern</code> | <code>option</code> | нет | <code>1</code> | - | - | Читать только файлы, чей отображаемый путь соответствует этому регулярному выражению; остальные файлы заменяют объявленные отметки. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.jobs</code> | <code>--jobs</code> | <code>option</code> | нет | <code>1</code> | - | <code>4</code> | Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4). |
@@ -1664,7 +1664,7 @@ options:
   --libclang LIBCLANG   libclang shared library (default: FO_LIBCLANG, then the installed LLVM).
   --require-tooling     Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.
   --mode {check,report,apply}
-                        check fails on findings; report never fails; apply writes and removes FO_RUNS_SCRIPTS.
+                        check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.
   --self-check          Also remove the existing destruction checks one at a time and report the ones whose removal goes unnoticed; its --report and --emit-baseline files get the suffix -self-check.
   --unit-pattern UNIT_PATTERN
                         Only read files whose display path matches this regex; the declared marks stand in for the other files.

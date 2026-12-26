@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"b30182d95a52b7da005b963c2fd3a3858741d01afe09a7cf0851ef8ce10a205a"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"5bb6499fecb8a0e2aab6719a021eb3c6d00f0791d75c260af03b0fe1f83592a0"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>290a262e8ec2ee9d9493c9599a0d9f62be115e993b08213ff40841bc9a677b5a</code> |
+| Digest контракта | <code>d7552bab295ce907a32e4cb0dc1af3f38801512b8eb45c307c1168532a3249a7</code> |
 
 ## Инвентарь
 

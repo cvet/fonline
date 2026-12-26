@@ -33,7 +33,7 @@ public:
     [[nodiscard]] auto GetName() const noexcept -> string_view override;
     [[nodiscard]] auto GetProtoItem() const noexcept -> ptr<const ProtoItem>;
     [[nodiscard]] auto GetInnerItem(ident_t item_id) noexcept -> nptr<Item>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>;
     [[nodiscard]] auto HasInnerItems() const noexcept -> bool;
     [[nodiscard]] auto GetAllInnerItems() -> vector<ptr<Item>>;
     [[nodiscard]] auto GetAllInnerItems() const -> vector<ptr<const Item>>;
@@ -46,7 +46,7 @@ public:
 
     void ValidateCanContain(ptr<const Item> item);
     auto TakeAllInnerItems() -> vector<refcount_ptr<Item>>;
-    FO_PROVIDES_COVER auto AddItemToContainer(FO_REQUIRES_COVER ptr<Item> item, const any_t& stack_id) -> ptr<Item>;
+    FO_LTA_PROVIDES_COVER auto AddItemToContainer(FO_LTA_REQUIRES_COVER ptr<Item> item, const any_t& stack_id) -> ptr<Item>;
     void RemoveItemFromContainer(ptr<Item> item);
     void SetItemToContainer(ptr<Item> item);
     void SetMultihexEntries(vector<mpos> entries);

@@ -26,7 +26,7 @@ namespace PropertiesSerializer
     auto SavePropertyToText(ptr<const Properties> props, ptr<const Property> prop, hash_resolver& hashes, NameResolver& name_resolver) -> string;
     auto SavePropertyToText(ptr<const Property> prop, const_span<uint8_t> raw_data, hash_resolver& hashes, NameResolver& name_resolver) -> string;
     void LoadPropertyFromValue(ptr<Properties> props, ptr<const Property> prop, const AnyData::Value& value, hash_resolver& hashes, NameResolver& name_resolver);
-    void LoadPropertyFromValue(ptr<const Property> prop, const AnyData::Value& value, FO_NO_SCRIPTS const function<void(const_span<uint8_t>)>& set_data, hash_resolver& hashes, NameResolver& name_resolver);
+    void LoadPropertyFromValue(ptr<const Property> prop, const AnyData::Value& value, FO_LTA_NO_SCRIPTS const function<void(const_span<uint8_t>)>& set_data, hash_resolver& hashes, NameResolver& name_resolver);
     void LoadPropertyFromText(ptr<Properties> props, ptr<const Property> prop, string_view text, hash_resolver& hashes, NameResolver& name_resolver);
 }
 

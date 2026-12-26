@@ -208,7 +208,7 @@ namespace GeometryHelper
     void MoveHexByDirUnsafe(ipos32& hex, mdir dir) noexcept;
     auto MoveHexAroundAway(mpos& hex, int32_t index, msize map_size) -> bool;
     void MoveHexAroundAwayUnsafe(ipos32& hex, int32_t index);
-    void ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex, msize map_size, FO_NO_SCRIPTS const function<void(mpos)>& callback);
+    void ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex, msize map_size, FO_LTA_NO_SCRIPTS const function<void(mpos)>& callback);
 }
 
 FO_END_NAMESPACE

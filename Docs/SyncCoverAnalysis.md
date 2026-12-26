@@ -677,8 +677,8 @@ The **argument** and **return** contracts are markers on the declaration itself 
 mirror the two managed attributes one for one:
 
 ```cpp
-FO_SCRIPT_API void Server_Map_VerifyTrigger(ptr<Map> self, FO_REQUIRES_COVER ptr<Critter> cr, mpos hex, mdir dir)
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_GetCritter(ptr<Map> self, ident_t crId)
+FO_SCRIPT_API void Server_Map_VerifyTrigger(ptr<Map> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos hex, mdir dir)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_GetCritter(ptr<Map> self, ident_t crId)
 ```
 
 In an ordinary build both expand to nothing: the compiler never sees them, codegen does. The `entity-lifetime` audit
@@ -694,10 +694,10 @@ an `///@` list keeps each contract where a reader meets the thing it describes, 
 cover, but a parameter can do either: an ordinary export requires its argument to be covered, while the
 explicit synchronization primitive `Game.Sync` exists precisely to provide it. A single
 positional marker could not say the second thing, because in parameter position it would already mean the
-first. `FO_PROVIDES_COVER` is wired for the return position today, which is the case that exists; the
+first. `FO_LTA_PROVIDES_COVER` is wired for the return position today, which is the case that exists; the
 parameter position is the natural extension when those primitives get declared.
 
-`FO_PROVIDES_COVER` marks a **downward accessor** — one whose returned entities live under its receiver, so
+`FO_LTA_PROVIDES_COVER` marks a **downward accessor** — one whose returned entities live under its receiver, so
 the receiver's cover already covers them, and the value discharges the obligation at the next call that takes
 it. The direction has to be declared rather than inferred: `Map.GetCritters` provides cover for what it
 returns, while `Critter.GetMap` returns a *parent* and provides nothing (acquisition takes the requested
@@ -723,12 +723,12 @@ covers the holder, and a record has no other lock owner above it. Records of `Ga
 
 ### The native marks are proved, not trusted
 
-A missing `FO_REQUIRES_COVER` used to surface only on a running server, as an access without cover, and in a `noexcept`
+A missing `FO_LTA_REQUIRES_COVER` used to surface only on a running server, as an access without cover, and in a `noexcept`
 property getter that stops the process. Three parameters carried the mark until the
 [`entity-lifetime` audit](en/contributing/coding-contracts/entity-lifetime.md#cover-marks-on-script-exports) derived the
 rest from the code: 79 parameters now carry it, among them both critters of `Game.GetDistance` and the entity of every
 `Game.Destroy*` function. The audit fails when an export reaches the access check with an unmarked parameter, when a
-marked one never gets there, and when a function with `FO_PROVIDES_COVER` returns an entity from anywhere else than its
+marked one never gets there, and when a function with `FO_LTA_PROVIDES_COVER` returns an entity from anywhere else than its
 receiver, a covered argument or a new entity.
 
 ### What the native contracts cost in diagnostics

@@ -36,7 +36,7 @@ public:
     [[nodiscard]] auto GetLastDeliveryTime() const noexcept -> nanotime { return _lastDeliveryTime; }
     [[nodiscard]] auto IsDisconnected() const noexcept -> bool { return _isDisconnected; }
 
-    void SetAsyncCallbacks(FO_NO_SCRIPTS AsyncSendCallback send, FO_NO_SCRIPTS AsyncReceiveCallback receive, FO_NO_SCRIPTS DisconnectCallback disconnect);
+    void SetAsyncCallbacks(FO_LTA_NO_SCRIPTS AsyncSendCallback send, FO_LTA_NO_SCRIPTS AsyncReceiveCallback receive, FO_LTA_NO_SCRIPTS DisconnectCallback disconnect);
     void Dispatch();
     // Requests transport closure without quiescing callbacks; owners still call Disconnect/DropAsyncCallbacks before destruction
     void RequestDisconnect();
@@ -61,11 +61,11 @@ private:
     nanotime _connectionTime {nanotime::now()};
     std::atomic<nanotime> _lastDeliveryTime {};
     mutex _sendLocker {};
-    FO_NO_SCRIPTS AsyncSendCallback _sendCallback FO_TSA_GUARDED_BY(_sendLocker) {};
+    FO_LTA_NO_SCRIPTS AsyncSendCallback _sendCallback FO_TSA_GUARDED_BY(_sendLocker) {};
     mutex _receiveLocker {};
-    FO_NO_SCRIPTS AsyncReceiveCallback _receiveCallback FO_TSA_GUARDED_BY(_receiveLocker) {};
+    FO_LTA_NO_SCRIPTS AsyncReceiveCallback _receiveCallback FO_TSA_GUARDED_BY(_receiveLocker) {};
     vector<uint8_t> _initReceiveBuf FO_TSA_GUARDED_BY(_receiveLocker) {};
-    FO_NO_SCRIPTS DisconnectCallback _disconnectCallback FO_TSA_GUARDED_BY(_receiveLocker) {};
+    FO_LTA_NO_SCRIPTS DisconnectCallback _disconnectCallback FO_TSA_GUARDED_BY(_receiveLocker) {};
     std::atomic_bool _isDisconnected {};
     std::atomic_bool _transportCloseComplete {};
     std::atomic<std::thread::id> _transportCloseThread {};

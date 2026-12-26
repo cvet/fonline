@@ -408,7 +408,7 @@ static auto ReadRawEnumValue(const BaseTypeDesc& enum_type, span<const uint8_t> 
 }
 
 template<typename Fn>
-static void VisitRawEnumValue(const BaseTypeDesc& enum_type, int32_t enum_value, FO_NO_SCRIPTS Fn&& fn)
+static void VisitRawEnumValue(const BaseTypeDesc& enum_type, int32_t enum_value, FO_LTA_NO_SCRIPTS Fn&& fn)
 {
     bool is_signed {enum_type.EnumUnderlyingType->IsSignedInt};
 
@@ -1115,7 +1115,7 @@ static auto GetRefTypeFieldsRegistrar(const BaseTypeDesc& base_type) -> ptr<cons
     return base_type.RefType->FieldsRegistrar;
 }
 
-static void ForEachRefTypeFieldRawData(string_view owner_name, const BaseTypeDesc& base_type, span<const uint8_t> raw_data, FO_NO_SCRIPTS const function<void(ptr<const Property>, const_span<uint8_t>)>& callback)
+static void ForEachRefTypeFieldRawData(string_view owner_name, const BaseTypeDesc& base_type, span<const uint8_t> raw_data, FO_LTA_NO_SCRIPTS const function<void(ptr<const Property>, const_span<uint8_t>)>& callback)
 {
     auto fields_registrar {GetRefTypeFieldsRegistrar(base_type)};
     size_t data_pos {0};
@@ -2033,7 +2033,7 @@ static void ConvertFixedValueAt(ptr<const Property> prop, const BaseTypeDesc& ba
     data_pos = cursor.Pos;
 }
 
-static void SetDataFromBuffer(FO_NO_SCRIPTS const function<void(span<const uint8_t>)>& set_data, ptr<const uint8_t> data, size_t size)
+static void SetDataFromBuffer(FO_LTA_NO_SCRIPTS const function<void(span<const uint8_t>)>& set_data, ptr<const uint8_t> data, size_t size)
 {
     if (size == 0) {
         set_data({});
@@ -2043,7 +2043,7 @@ static void SetDataFromBuffer(FO_NO_SCRIPTS const function<void(span<const uint8
     set_data({data.get(), size});
 }
 
-static void SetDataFromString(FO_NO_SCRIPTS const function<void(span<const uint8_t>)>& set_data, string_view str)
+static void SetDataFromString(FO_LTA_NO_SCRIPTS const function<void(span<const uint8_t>)>& set_data, string_view str)
 {
     if (str.empty()) {
         set_data({});

@@ -34,18 +34,18 @@ public:
 
     [[nodiscard]] auto GetName() const noexcept -> string_view override;
     [[nodiscard]] auto HasPlayer() const noexcept -> bool;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetPlayer() const noexcept -> nptr<const Player>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetPlayer() noexcept -> nptr<Player>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() const noexcept -> nptr<const Player>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() noexcept -> nptr<Player>;
     [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
     [[nodiscard]] auto GetOfflineTime() const -> timespan;
     [[nodiscard]] auto CheckFind(CritterFindType find_type) const noexcept -> bool;
     [[nodiscard]] auto HasItems() const noexcept -> bool;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetInvItems() noexcept -> vector<ptr<Item>>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetInvItems() const noexcept -> vector<ptr<const Item>>;
-    [[nodiscard]] FO_PROVIDES_COVER auto GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItems() noexcept -> vector<ptr<Item>>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItems() const noexcept -> vector<ptr<const Item>>;
+    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>;
     [[nodiscard]] auto GetInvItemBySlot(CritterItemSlot slot) noexcept -> nptr<Item>;
     [[nodiscard]] auto GetVisibleItems() const noexcept -> const unordered_set<ident_t>&;
     [[nodiscard]] auto IsSeeItem(ident_t item_id) const noexcept -> bool;
@@ -95,7 +95,7 @@ public:
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
     void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
-    FO_RUNS_SCRIPTS void MoveAttachedCritters();
+    FO_LTA_RUNS_SCRIPTS void MoveAttachedCritters();
     void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);
     void ClearVisibleEnitites();
@@ -111,7 +111,7 @@ public:
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
 
-    void SendAndBroadcast(nptr<const Player> ignore_player, FO_NO_SCRIPTS const function<void(ptr<Player>)>& player_callback);
+    void SendAndBroadcast(nptr<const Player> ignore_player, FO_LTA_NO_SCRIPTS const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
     // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
     void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);

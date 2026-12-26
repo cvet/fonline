@@ -1,7 +1,7 @@
 """Path-sensitive part of the entity-lifetime audit over the trees of ``entity_lifetime_ast.py``.
 
-A *launch* is a call that may run scripts: a function marked ``FO_RUNS_SCRIPTS``, a function object without
-``FO_NO_SCRIPTS`` or a function of the same file that reaches one of them.  After a launch every entity the function
+A *launch* is a call that may run scripts: a function marked ``FO_LTA_RUNS_SCRIPTS``, a function object without
+``FO_LTA_NO_SCRIPTS`` or a function of the same file that reaches one of them.  After a launch every entity the function
 knows is *unchecked* until ``IsDestroyed()``/``IsDestroying()`` or a function of the same file proves it alive again.
 Nothing is a launch below an ``EntityDestructionBan``: the server refuses to destroy entities while one is alive.
 Contracts of functions from other files come only from their declarations.
@@ -439,7 +439,7 @@ class Program:
         named = value[0] in ("var", "member") or (value[0] == "call" and value[7] == "function" and value[2] not in FUNCTION_OBJECTS)
 
         if not keys and named and not self.is_quiet(unit, value):
-            return f"{value[2] if value[0] == 'call' else describe(value)} has no FO_NO_SCRIPTS"
+            return f"{value[2] if value[0] == 'call' else describe(value)} has no FO_LTA_NO_SCRIPTS"
 
         return ""
 
@@ -654,7 +654,7 @@ class Flow:
         self._records: dict[str, list[str]] = {}  # Callbacks kept in a field of a local record
 
         entry = Launch(0, "entry", "")
-        accepted = Launch(0, "FO_ACCEPTS_DESTROYED", "")
+        accepted = Launch(0, "FO_LTA_ACCEPTS_DESTROYED", "")
         state = {root: entry for root in unchecked}
 
         for index, (name, kind) in enumerate(function["params"]):

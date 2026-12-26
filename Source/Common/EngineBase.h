@@ -32,7 +32,7 @@ public:
         function<optional<hstring>(hstring, const AnyData::Document&)> Callback {};
     };
 
-    explicit EngineMetadata(FO_NO_SCRIPTS const MetadataRegistrar& registrar);
+    explicit EngineMetadata(FO_LTA_NO_SCRIPTS const MetadataRegistrar& registrar);
     EngineMetadata(const EngineMetadata&) = delete;
     EngineMetadata(EngineMetadata&&) noexcept = delete;
     auto operator=(const EngineMetadata&) = delete;
@@ -181,7 +181,7 @@ struct ScriptOverrunLogRecord
     int32_t TicksLeft {1};
 };
 
-class FO_NEVER_DESTROYED BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
+class FO_LTA_NEVER_DESTROYED BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
 {
 public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
@@ -217,9 +217,9 @@ public:
     void RestoreRandomState(const random_generator::state_data& state);
     void FrameAdvance(bool process_backends = true);
 
-    FO_RUNS_SCRIPTS virtual void Shutdown() { }
+    FO_LTA_RUNS_SCRIPTS virtual void Shutdown() { }
     virtual void ScheduleDelayedCallback(timespan delay, function<void()> body);
-    FO_RUNS_SCRIPTS virtual auto RunScriptContext(const function<void()>& callback) -> timespan;
+    FO_LTA_RUNS_SCRIPTS virtual auto RunScriptContext(const function<void()>& callback) -> timespan;
 
     // The script backends measure an overrun and log it; this keeps it for whoever reports it onwards, since a
     // player machine's log never reaches us. Distinct entries are capped, so nothing grows while nobody drains
@@ -235,8 +235,8 @@ public:
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
     void VerifyInboundRemoteCallLimits() const;
-    FO_RUNS_SCRIPTS void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
-    virtual void ReportRemoteCallHandlerFault(hstring name, FO_ACCEPTS_DESTROYED nptr<Entity> caller, const std::exception& ex) const noexcept;
+    FO_LTA_RUNS_SCRIPTS void HandleInboundRemoteCall(hstring name, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion> completion = {});
+    virtual void ReportRemoteCallHandlerFault(hstring name, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> caller, const std::exception& ex) const noexcept;
 
     ptr<GlobalSettings> Settings;
     FileSystem Resources;
@@ -245,7 +245,7 @@ public:
     unique_del_nptr<uint8_t> UserData {};
 
 protected:
-    explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, FO_NO_SCRIPTS const MetadataRegistrar& registrar);
+    explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, FO_LTA_NO_SCRIPTS const MetadataRegistrar& registrar);
     ~BaseEngine() override;
 
     virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class

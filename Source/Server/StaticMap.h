@@ -50,7 +50,7 @@ public:
     [[nodiscard]] auto GetHexItemBillets() const noexcept -> const_span<ItemBillet>;
     [[nodiscard]] auto GetChildItemBillets() const noexcept -> const_span<ItemBillet>;
 
-    void ForEachItemHex(ident_t static_item_id, FO_NO_SCRIPTS const function<void(mpos)>& callback) const;
+    void ForEachItemHex(ident_t static_item_id, FO_LTA_NO_SCRIPTS const function<void(mpos)>& callback) const;
     auto BuildFieldWithout(mpos hex, const unordered_set<ident_t>& removed_ids) -> Field;
     void MergeFieldInto(mpos hex, ptr<Field> field);
     void ReserveCritters(size_t critter_count);
@@ -67,7 +67,7 @@ public:
 private:
     void ApplyItemToField(ptr<StaticItem> item, ptr<Field> field);
     auto CreateHexField(string_view grid_type) -> unique_ptr<TwoDimensionalGrid<Field, mpos, msize>>;
-    void ForEachItemHex(ptr<const StaticItem> item, FO_NO_SCRIPTS const function<void(mpos)>& callback) const;
+    void ForEachItemHex(ptr<const StaticItem> item, FO_LTA_NO_SCRIPTS const function<void(mpos)>& callback) const;
 
     msize _mapSize;
     unique_ptr<TwoDimensionalGrid<Field, mpos, msize>> _hexField;
