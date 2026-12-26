@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/entity-lifetime.html
 ---
 
 # Время жизни и покрытие сущностей
-<!-- docs-translation: {"document_id":"entity-lifetime","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/entity-lifetime.md","source_sha256":"bbe4f23c6f358eb22de4271ad08fcab40884eeca86cfb68a3cad43480188dd6c"} -->
+<!-- docs-translation: {"document_id":"entity-lifetime","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/entity-lifetime.md","source_sha256":"49029ef32ea97d26e98dd1217d5dc2b9bf61ababf23e8c8d62b0f50ce13e96fb"} -->
 Скрипт может уничтожить любую покрытую им сущность, поэтому серверная функция после события рискует продолжить работу с
 сущностью, которой уже нет. Аудит `entity-lifetime` при сборке доказывает, что нативный код сервера заново проверяет
 сущности после такого вызова, а отметки покрытия у экспортов в скрипты соответствуют коду за ними. Здесь собраны правила и
@@ -110,6 +110,6 @@ map->AddCritter(cr);
   `FO_VALIDATE_ENTITY(LOCKED)` и `FO_VALIDATE_ENTITY_ACCESS_VALUE`.
 - Внутри кода движка покрытие доказано только для параметров и результатов экспортов в скрипты. Код, который сам берёт
   блокировки через `SyncEntities`, задания и сетевые обработчики полагаются на проверку во время работы и на
-  [аудит `sync-scope`](../../how-to/project/native-safety-audits.md).
+  [аудит `sync-scope`](../../how-to/project/native-safety-audits.md). Поэтому проверка остаётся во всех сборках.
 - `NOT_DESTROYING` проверяется только во время работы.
 - Заимствованный указатель, который пережил владельца без удержания, не обнаруживается.

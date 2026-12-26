@@ -541,13 +541,17 @@ auto IsEntityAccessValid(nptr<const ServerEntity> entity, bool diagnose) noexcep
     FO_STRONG_ASSERT(current_ctx, "Entity access validation needs active sync context");
     ignore_unused(current_ctx);
 
-    auto try_hold_entity {[](nptr<const ServerEntity> e) -> refcount_nptr<const ServerEntity> { return e.try_hold_ref(); }};
+    // The caller keeps the entity alive, so the answer most accesses get, its own lock, costs no reference counting.
+    // Only its ancestors have to be pinned
+    auto lock_covers {[](nptr<const EntityLock> lock) -> bool { return !lock || lock->IsLockedByCurrentThread(); }};
 
-    auto chain_covers {[&try_hold_entity](nptr<const ServerEntity> start) -> bool {
-        for (auto current {try_hold_entity(start)}; current; current = current->GetParentRaw()) {
-            auto lock {current->GetEntityLock()};
+    if (lock_covers(entity->GetEntityLock())) {
+        return true;
+    }
 
-            if (!lock || lock->IsLockedByCurrentThread()) {
+    auto chain_covers {[&lock_covers](refcount_nptr<const ServerEntity> current) -> bool {
+        for (; current; current = current->GetParentRaw()) {
+            if (lock_covers(current->GetEntityLock())) {
                 return true;
             }
         }
@@ -555,7 +559,7 @@ auto IsEntityAccessValid(nptr<const ServerEntity> entity, bool diagnose) noexcep
         return false;
     }};
 
-    if (chain_covers(entity) || chain_covers(entity->GetSyncWidenEntity())) {
+    if (chain_covers(entity->GetParentRaw()) || chain_covers(entity->GetSyncWidenEntity())) {
         return true;
     }
 

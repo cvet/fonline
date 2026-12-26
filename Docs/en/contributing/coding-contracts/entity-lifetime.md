@@ -109,6 +109,6 @@ finding both fail. Mark and cover findings have no suppression: correct the decl
   `FO_VALIDATE_ENTITY_ACCESS_VALUE` check the lock at run time.
 - Cover inside engine code is proved only for the parameters and results of script exports. Code that takes locks itself
   with `SyncEntities`, jobs and network handlers rely on the run-time check and on the
-  [`sync-scope` audit](../../how-to/project/native-safety-audits.md).
+  [`sync-scope` audit](../../how-to/project/native-safety-audits.md). That is why the check stays in every build.
 - `NOT_DESTROYING` is a run-time check only.
 - A borrowed pointer that outlives its owner without a hold is not detected.
