@@ -5,6 +5,7 @@
 
 #if FO_MANAGED_SCRIPTING
 
+#include "ManagedInteropAbi.h"
 #include "ManagedScriptBackend.h"
 #include "ManagedScriptBaker.h"
 #include "PropertiesSerializer.h"
@@ -54,6 +55,7 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
 
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeStoredText", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeVirtualText", "Virtual"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeVirtualSteps", "Virtual"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string[]", "RuntimeTexts", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "any[]", "RuntimeAnyValues", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int32=>any[]", "RuntimeAnyGroups", "Mutable"});
@@ -185,6 +187,51 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     REQUIRE(server->CallFunc(name("GetInitCalls"), init_calls));
     CHECK(init_calls == 1);
     CHECK_FALSE(server->FindFunc<void>(name("MissingFunction")));
+
+    {
+        auto manifest {BuildManagedAbiManifest(*server, "Server")};
+        auto start {FindManagedAbiEvent(manifest, "Game", "OnStart")};
+        REQUIRE(start);
+        REQUIRE(start->Exported);
+        REQUIRE(start->UsesScalarFrame);
+        auto blocked {server->FindFunc<bool, int32_t, int32_t, bool>(name("RejectScriptStart"))};
+        REQUIRE(blocked);
+
+        for (bool indexed : {false, true}) {
+            CAPTURE(indexed);
+            REQUIRE(blocked.Call(start->Id, numeric_cast<int32_t>(start->FrameSize), indexed));
+            CHECK(blocked.GetResult());
+        }
+    }
+
+    for (bool all : {false, true}) {
+        CAPTURE(all);
+        auto managed {server->GetBackend<ManagedScriptBackend>(ScriptSystemBackend::MANAGED_BACKEND_INDEX)};
+        REQUIRE(managed);
+        REQUIRE(server->CallFunc(name("SubscribeStartGate")));
+        auto subscriptions {server->GetEventSubscriptions("OnStart", managed.as_uintptr())};
+        REQUIRE(subscriptions.size() == 1);
+
+        // A foreign observer with the same token comes first in dispatch and in the subscription list
+        int32_t calls {};
+        Entity::EventCallbackData observer {};
+        observer.Priority = Entity::EventPriority::High;
+        observer.SubscriptionPtr = subscriptions.front();
+        observer.Callback = [&calls](FuncCallData&) {
+            calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnStart.Subscribe(std::move(observer));
+        auto remove_observer {scope_exit([&]() noexcept { server->OnStart.Unsubscribe(subscriptions.front()); })};
+
+        CHECK(server->OnStart.Fire() == Entity::EventResult::StopChain);
+        auto unsubscribe {server->FindFunc<void, bool>(name("UnsubscribeStartGate"))};
+        REQUIRE(unsubscribe);
+        REQUIRE(unsubscribe.Call(all));
+
+        CHECK(server->OnStart.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 2);
+    }
 
     auto transport {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
     auto rpc_player {server->CreateNotLoggedInPlayer(std::move(transport))};
@@ -651,7 +698,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
             CHECK(state.GetResult()[2] == expected_calls - 1);
         }
 
-        auto started {nanotime::now()};
+        nanotime started {nanotime::now()};
         timespan timeout {std::chrono::seconds {30}};
 
         for (;;) {
@@ -681,7 +728,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
 
             // FrameTimeJob advances timers and pumps managed continuations; never pump a live server manually
             while (!locked) {
-                auto elapsed {nanotime::now() - started};
+                timespan elapsed {nanotime::now() - started};
                 REQUIRE(elapsed < timeout);
                 locked = server->Lock(std::min(timeout - elapsed, timespan {std::chrono::milliseconds {20}}));
 
@@ -811,7 +858,7 @@ TEST_CASE("ManagedDocumentMigratorsStartWithEveryBackend", "[managed][scripting]
     CHECK(document["RuntimeAngelScriptMigrated"].AsString() == "second");
 #endif
 
-    auto migrated_proto {server->ResolveDocumentProto(server->Hashes.to_hashed_string("Critter"), server->Hashes.to_hashed_string("RuntimeLegacyRat"), document)};
+    hstring migrated_proto {server->ResolveDocumentProto(server->Hashes.to_hashed_string("Critter"), server->Hashes.to_hashed_string("RuntimeLegacyRat"), document)};
     CHECK(migrated_proto.as_str() == "UnitTestRat");
 }
 

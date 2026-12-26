@@ -157,20 +157,25 @@ void Entity::SubscribeEvent(string_view event_name, EventCallbackData&& callback
     SubscribeEvent(callbacks, std::move(callback), event_name);
 }
 
-void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr) noexcept
+void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            UnsubscribeEvent(&it->second, subscription_ptr);
+    if (auto callbacks {FindEventCallbacks(event_name)}) {
+        auto it {std::ranges::find_if(*callbacks, [subscription_ptr, subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner && cb.SubscriptionPtr == subscription_ptr; })};
+
+        if (it != callbacks->end()) {
+            callbacks->erase(it);
         }
     }
 }
 
-void Entity::UnsubscribeAllEvent(string_view event_name) noexcept
+void Entity::UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> subscription_owner) noexcept
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            it->second.clear();
+    if (auto callbacks {FindEventCallbacks(event_name)}) {
+        if (subscription_owner.has_value()) {
+            std::erase_if(*callbacks, [owner = subscription_owner.value()](const EventCallbackData& cb) { return cb.SubscriptionOwner == owner; });
+        }
+        else {
+            callbacks->clear();
         }
     }
 }
@@ -216,13 +221,6 @@ void Entity::SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallb
         // From highest to lowest
         return cb1.Priority > cb2.Priority;
     });
-}
-
-void Entity::UnsubscribeEvent(ptr<vector<EventCallbackData>> callbacks, uintptr_t subscription_ptr) noexcept
-{
-    if (auto it {std::ranges::find_if(*callbacks, [subscription_ptr](const auto& cb) { return cb.SubscriptionPtr == subscription_ptr; })}; it != callbacks->end()) {
-        callbacks->erase(it);
-    }
 }
 
 auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult

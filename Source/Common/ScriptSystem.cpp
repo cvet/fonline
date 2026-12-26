@@ -193,6 +193,72 @@ auto DynamicRefTypeInstance::GetSerializedRawData(const BaseTypeDesc& base_type)
     return _cachedRawData;
 }
 
+auto MakeScriptTypeSignature(const ComplexTypeDesc& type) -> string
+{
+    string result {};
+
+    switch (type.Kind) {
+    case ComplexTypeKind::None:
+        result = "void";
+        break;
+    case ComplexTypeKind::Simple:
+        result = type.BaseType.Name;
+        break;
+    case ComplexTypeKind::Array:
+        result = strex("{}[]", type.BaseType.Name);
+        break;
+    case ComplexTypeKind::Dict:
+        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
+        result = strex("{}=>{}", type.KeyType->Name, type.BaseType.Name);
+        break;
+    case ComplexTypeKind::DictOfArray:
+        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
+        result = strex("{}=>{}[]", type.KeyType->Name, type.BaseType.Name);
+        break;
+    case ComplexTypeKind::Callback: {
+        FO_VERIFY_AND_THROW(type.CallbackArgs && !type.CallbackArgs->empty(), "Callback type has no signature");
+        result = "callback(";
+
+        for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
+            if (i != 0) {
+                result += ",";
+            }
+
+            result += MakeScriptTypeSignature((*type.CallbackArgs)[i]);
+        }
+
+        result += ")";
+        break;
+    }
+    }
+
+    if (type.IsMutable) {
+        result += "&";
+    }
+
+    return result;
+}
+
+auto MakeScriptArgsSignature(const_span<ArgDesc> args) -> string
+{
+    string result {"("};
+
+    for (size_t i {0}; i < args.size(); i++) {
+        if (i != 0) {
+            result += ",";
+        }
+
+        result += MakeScriptTypeSignature(args[i].Type);
+
+        if (args[i].Nullable) {
+            result += "?";
+        }
+    }
+
+    result += ")";
+    return result;
+}
+
 void ScriptSystem::MapScriptTypes(ptr<EngineMetadata> meta)
 {
     MapEngineType<bool>(meta->GetBaseType("bool"));

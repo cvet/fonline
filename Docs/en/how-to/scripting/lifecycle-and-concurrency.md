@@ -79,6 +79,7 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Common/TimeEvents.h`
 - `Source/Common/TimeEvents.cpp`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `BuildTools/codegen.py`
 - `Source/Server/WorkerPool.cpp`
 - `Source/Tools/Baker.cpp`
@@ -97,6 +98,7 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Scripting/AngelScript/AngelScriptGlobals.cpp`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/Managed/CoreScripts/Initializator.cs`
+- `Source/Scripting/Managed/CoreScripts/Native.cs`
 - `Source/Scripting/Managed/CoreScripts/ScriptSynchronizationContext.cs`
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
@@ -110,7 +112,10 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Tests/Test_AngelScriptAttributes.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_ManagedScriptRuntime.cpp`
 - `Source/Tests/Test_EntityLifecycle.cpp`
+- `Source/Tests/Test_EntityProtos.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 - `Source/Tests/Test_AngelScriptEntityLifecycle.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
@@ -143,14 +148,16 @@ This model has two practical consequences:
 Declare a global, no-argument, `void` function with `[[ModuleInit]]`. The attribute accepts an optional signed integer priority:
 
 ```angelscript
+///@ Event Server Game OnProjectReady()
+
 [[ModuleInit(100)]]
-void InitializeInventoryRules()
+void RegisterStartup()
 {
-    Game.OnSomeEvent.Subscribe(OnSomeEvent);
+    Game.OnStart.Subscribe(PublishProjectReady);
 }
 ```
 
-The event name above is illustrative; use a generated event from the current API reference.
+This server module declares a project event and subscribes to the engine’s `OnStart` event. The handler below runs after the server generates or restores the world.
 
 The runtime indexes valid init functions, stores their priorities, and uses a stable ascending sort. `[[ModuleInit]]` without an argument has priority `0`. Lower values run first. Equal priorities retain registration order, but cross-module dependencies should still use explicit priorities rather than relying on file or bytecode discovery order.
 
@@ -167,34 +174,35 @@ Prefer module init for registration and immutable lookup construction. Do not st
 
 ## Events and callback ownership
 
-An event handler must carry `[[Event]]` and must be passed through `Subscribe` or `Unsubscribe`. Direct calls to event handlers are blocked by attribute validation. The same ownership rule applies to other callback attributes:
+An AngelScript event handler must carry `[[Event]]` and must be passed through `Subscribe` or `Unsubscribe`. Direct calls to event handlers are blocked by attribute validation. The same ownership rule applies to other callback attributes:
 
 - `[[TimeEvent]]` functions belong to `StartTimeEvent`, `StopTimeEvent`, `CountTimeEvent`, `RepeatTimeEvent`, and `SetTimeEventData` APIs;
 - remote-call handlers belong to the remote-call dispatcher described in [Remote Calls](../../reference/scripting/remote-calls.md);
 - animation and property callbacks belong to their corresponding registration APIs.
 
-This separation makes invocation context visible. Put reusable logic in an ordinary helper and let the attributed callback adapt event arguments to it.
+Only the engine can fire an `ExportEvent` such as `Game.OnStart`. Use `///@ Event` for a project action and call `Fire` where that action takes place. Here the handler propagates `StopChain` from the project event to `OnStart`, which aborts server startup. To ignore the project event’s return value, use a `void` handler and call `Fire` without `return`.
 
 ```angelscript
 [[Event]]
-void OnSomeEvent(Critter critter)
+EventResult PublishProjectReady()
 {
-    ApplyImmediateRule(critter);
-}
-
-void ApplyImmediateRule(Critter critter)
-{
-    // Ordinary logic that may also be called from another ordinary function.
+    return Game.OnProjectReady.Fire();
 }
 ```
 
-Subscriptions are stored on the entity that owns the event. `Entity::MarkAsDestroyed()` clears all of that entity's event callbacks and time-event records before marking it destroyed. Server managers additionally cancel scheduled time-event jobs before final entity destruction.
+AngelScript and Managed C# return `EventResult` from `Fire`. In C++, `game.OnProjectReady().Fire()` returns `true` for `StopChain`. A C++ handler that passes this decision on must return `NativeApi::EventResult`. A handler on an individual entity receives that entity first. A global handler receives only the declared arguments. In both cases the producer passes only the declared arguments to `Fire`.
 
-Explicitly unsubscribe when behavior must stop before the owner is destroyed, when replacing a callback, or when a long-lived global owner should release a project object. Do not maintain a second project-wide registry solely to unsubscribe ordinary entity callbacks during destruction; that duplicates engine lifetime ownership and creates another source of stale handles.
+The entity stores subscriptions by event. Each firing takes a fresh snapshot in descending priority order, preserving registration order at equal priority. A handler can unsubscribe itself or another handler. The current snapshot keeps both callbacks alive and the second can still run unless the chain stops. A nested firing sees the updated subscriptions.
 
-Event dispatch may run user callbacks that alter subscriptions, so the engine iterates a callback snapshot. Do not rely on a subscription added during a dispatch being called in that same dispatch.
+| Backend | Remove one subscription | Scope and lifetime |
+| --- | --- | --- |
+| AngelScript | `Game.OnStart.Unsubscribe(PublishProjectReady)` | Matches the registered function handle. For a bound method keep the delegate used to subscribe. |
+| Managed C# | `Game.OnStart.Unsubscribe(PublishProjectReady)` | Matches an equal delegate, including a fresh conversion of the same method group on the same target. Another wrapper for the same entity sees the same subscriptions. |
+| Native C++ | `game.OnStart().Unsubscribe(token)` | Keep the `uint64_t` returned by `Subscribe` with the issuing instance. Retired tokens stay unused for its lifetime. |
 
-Every event the Engine declares has an Engine producer. A hook for a project-owned mechanic such as a dialog, a trade or a perception rule is a project event: declare it with `///@ Event` and fire it from the code that owns the action.
+In AngelScript and C#, `Game.OnStart.UnsubscribeAll()` removes only this backend instance’s subscriptions to that event, including those from its other modules. Engine observers and other backends remain subscribed, even when their numeric tokens coincide. To stop one feature, remove its own handler. A long-lived event can retain a bound object or a lambda capture until removal. `Entity::MarkAsDestroyed()` clears every subscription and time-event record of the entity. The server also cancels its scheduled time-event jobs.
+
+Write mutable arguments before returning from the handler. Each subsequent handler receives the updated value. Stopping the chain preserves changes made up to that point. An AngelScript call within the same backend passes the caller’s mutable handle slot directly, so a handler can replace the whole array or dictionary. Calls into AngelScript from another backend copy the final collection back on success and release temporary handles even on failure. C# uses `ref` and native C++ uses a non-const lvalue reference. A value returned from a property getter is a separate read. To change a stored collection, assign the edited copy back through the property.
 
 ### Time-event completion
 
@@ -317,7 +325,9 @@ void RefreshLater(Critter critter)
 }
 ```
 
-When `Yield` runs, AngelScript suspends the active context and schedules `ResumeSpecificContext()` for the requested game-frame time. The script stack and local handles remain in that context. The native call that was executing the context returns as suspended.
+`[[Async]]` marks a function that can suspend. The entry also has to allow suspension. In particular, `ScriptFuncCall` requires a `void` result and no mutable arguments for a call to yield. An entry that needs its result or writeback immediately rejects `Yield` with `Can't yield current routine`.
+
+`Yield` schedules a resume for the requested game-frame time. On suspension the native execution scope ends while the script stack and local handles stay in the context. Every request from the pool gives that context a new generation. The scheduled job and any retry carry the generation captured at `Yield`. Under the pool lock, `ResumeSpecificContext` checks that the context is still busy in that generation before reserving it. A job that arrives during execution retries later. If a rejected yield has already returned the context to the pool, its queued job cannot resume the next call.
 
 The two runtime sides resume differently:
 
@@ -489,6 +499,7 @@ Managed C# enters the same backend-neutral `ScriptSystem`, entity, property, eve
 - `[ModuleInit(priority)]` marks a static parameterless `void` or `Task` method. `ScriptSystem::InitModules()` still orders initializers by ascending priority; a returned task is awaited inside the backend-owned synchronization context before initialization advances.
 - Event, timer, remote-call, property, and other engine-dispatched handlers use their managed attributes from `CoreScripts/Attributes.cs`. A dispatcher-owned attributed method is entered through its dispatcher, not invoked directly merely because C# can name it.
 - `async void` is rejected. Awaitable handlers and named calls return `Task`; use `Task<T>` only where the caller contract consumes a result. Inbound remote-call return values are ignored by the wire even when the managed handler is awaitable.
+- An event handler returning `Task` can continue after dispatch advances to the next subscriber. A `Task<EventResult>` handler must finish before the chain can advance. That synchronous wait pumps its own continuations and rejects `ScriptTask.Delay`, which needs a future engine timer.
 - `ScriptTask.Delay(milliseconds)` (or `Delay(timespan)`) schedules the continuation on the backend's `ScriptSynchronizationContext`. Each backend has its own queue, pumped by engine frames. Work moved to `ThreadPool` or continued through `ConfigureAwait(false)` is outside that context and must not call Engine APIs.
 - Server cover is declared and checked with `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]`, and `CoverReach`. Roslyn diagnostics `FOSYNC001` through `FOSYNC005` and `FOSYNC009` through `FOSYNC011` catch invalid targets, missing propagation, entry declarations, probed cover, covered collections, and cover that is not re-proved after `await`; `FOSYNC006` and `FOSYNC007` are retired because a lock scope is a ref struct and the compiler rejects holding it across `await`.
 - Cover normally does not survive `await`. Preserve it only through the explicit `[PreservesCover]` contract supported by the called operation; otherwise re-resolve mutable state and reacquire the complete cover after resumption.
@@ -503,7 +514,8 @@ Native modules enter the same contracts through the generated `NativeApi` module
 
 - `<Stem>Init(NativeApi::ModuleContext&)` runs while the library initializes, before the module initializers of the engine. `ModuleContext::AddInitFunc(name, priority, fn)` adds work among those initializers under the same ascending priority.
 - Registration calls take the place of attributes: `Subscribe` for events, `Bind_<Name>` for remote calls, `SetPropertyGetter` and its siblings for properties, and `MakeScriptFunc` for a callback passed to an engine API such as a time event.
-- A callback cannot suspend. Work that must continue later is started as a time event, and it re-resolves its entities and cover there.
+- A native callback runs synchronously. To continue later, start a time event and resolve entities and cover again there.
+- A function created by `MakeScriptFunc` stays alive while a copy or the engine holds it. `MakeGlobalScriptFunc` registers it until shutdown. A function obtained by `FindScriptFunc` is borrowed until engine shutdown. A function received as a callback argument is borrowed only for that call.
 - Each callback enters through `RunScriptContext()` with its own nested synchronization context. No analyzer proves the cover of native code, so the runtime access check is the only guard.
 - An entity wrapper keeps the object in memory, not alive in the game. Check `IsDestroyed()` after any call that may destroy the entity, and do not store wrappers in static variables.
 - State belongs to `ModuleContext::GetModuleState<T>()`, one object per engine.
@@ -512,20 +524,13 @@ Native modules enter the same contracts through the generated `NativeApi` module
 
 ## Destruction and shutdown
 
-Entity destruction and runtime shutdown are related but distinct:
+Use `Game.OnFinish` for project work that must finish while the runtime is present, such as closing an external session. Complete it synchronously. A future frame or timer is not guaranteed. Unsubscribing removes future entries and cannot cancel work already running or suspended.
 
-- `Entity::MarkAsDestroyed()` clears entity callbacks and time-event records.
-- Server entity managers cancel dispatcher jobs before final destruction.
-- Client and server shutdown clear global events/time events and release owned runtime entities in order. Server teardown preserves persistent custom-entity documents and holder ID properties; explicit gameplay destruction remains a separate deleting operation.
-- `AngelScriptBackend` destroys its context manager, then calls `asIScriptEngine::ShutDownAndRelease()` while modules, types, behaviours, and backend links are still available. The patched AngelScript shutdown calls module exits, releases globals, runs full garbage-collection passes until the live set is empty or stable, discards modules, repeats collection, and reports unreclaimable survivors before the backend links are reset.
-- `ManagedScriptBackend` stops accepting work, drains and rejects pending scheduler entries in owner order, releases managed handles and its backend load scope, and leaves process-wide Mono shutdown to `ManagedRuntime`. Backend-scoped assemblies are isolated by `ManagedLoadContextHost`; do not use process-global static state as a substitute for an engine-instance owner.
-- `NativeScriptBackend` calls the shutdown entry of its library, which releases the module state and captured references of that engine. The library itself stays loaded until the process exits.
+The server stops its workers before `OnFinish`, takes the world cover for teardown and clears global and entity subscriptions and timers before destroying the world. Persistent custom-entity documents and holder IDs survive normal shutdown. The client clears its scheduled callbacks and processes deferred removals before backend teardown. Both call `ScriptSystem::ShutdownBackends()`, which clears the type and global function registries and module initializers before releasing the backends. Avoid dependencies on the order in which different backends are released.
 
-The garbage-collection stop condition is **empty or stable**, not always empty. A stable live set can contain unreclaimable survivors, which shutdown reports for diagnosis before continuing its ordered teardown.
-
-These bullets do not define one total order that interleaves client/server entity cleanup with the backend-internal module and garbage-collection stages. Follow each owning shutdown sequence independently unless the runtime source establishes a cross-owner ordering edge.
-
-Do not use `Game.OnFinish` only to reproduce those owner actions. Use it for functional project teardown such as flushing a project service, ending an external session, or cancelling work owned outside normal entity lifetime.
+- **AngelScript.** The context manager aborts suspended executions and calls `Unprepare()` on prepared pooled contexts. `AngelScriptBackend` then calls `asIScriptEngine::ShutDownAndRelease()` while types and backend links remain available. Module exits release globals. Garbage collection runs until the live set is empty or stable, both before and after modules are discarded. The runtime reports unreclaimable survivors if the live set stabilizes above zero.
+- **Managed C#.** `Native.BeginBackendTeardown` closes access for detached completions and scheduler signals. `ScriptSynchronizationContext.Shutdown` clears queued continuations, wakes waiters and drops later posts. The backend releases outstanding completion records, script statics, persistent callback roots and RefType ownership. After bounded collection it unbinds the assemblies, drains remaining native entity references and releases its load scope. The shared Mono runtime stays up.
+- **Native C++.** The library instance drops callback and hook captures and module state while the host can still receive released references. Callback records retained by the engine refuse further invocation. The library remains loaded until process exit.
 
 Script expression temporaries, returned object handles, delegates, arrays, and dictionaries are runtime-owned according to their registered AngelScript behaviours. Unsafe-reference expressions may defer receiver and argument cleanup until the expression reaches a safe point; native/script call bridges retain the copied result and release replaced or exceptional-path objects. Project scripts must not add manual reference-count or shutdown registries to compensate for those internals. A surviving object graph indicates a missing owner release or GC enumeration contract in the owning type.
 

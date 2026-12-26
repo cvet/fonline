@@ -1871,7 +1871,14 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
     OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDirectGetters");
-    vector<uint8_t> properties {MakeMetadataBlob({{"Property", {{"Critter", "Common", "int32", "ProbeScore", "Virtual"}, {"Critter", "Common", "int32", "ProbeStored", "Mutable", "NoSync"}, {"Critter", "Common", "bool", "ProbeGroup", "Component"}, {"Critter", "Common", "bool", "ProbeGroup.Ready", "Virtual"}}}})};
+    vector<uint8_t> properties {MakeMetadataBlob({{"Property",
+        {
+            {"Critter", "Common", "int32", "ProbeScore", "Virtual"},
+            {"Critter", "Common", "int32", "ProbeStored", "Mutable", "NoSync"},
+            {"Critter", "Common", "int32[]", "ProbeSteps", "Virtual", "Mutable"},
+            {"Critter", "Common", "bool", "ProbeGroup", "Component"},
+            {"Critter", "Common", "bool", "ProbeGroup.Ready", "Virtual"},
+        }}})};
     rig.AddBakedFile("Metadata.fometa-server", properties);
     rig.AddBakedFile("Metadata.fometa-client", properties);
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
@@ -1890,6 +1897,13 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
     string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
     CHECK(server_entities.find("public int ProbeScore") != string::npos);
     CHECK(server_entities.find("DirectGetter_") == string::npos);
+
+    // Both roles need a single snapshot, even for arrays that outgrow the raw reader's buffer
+    for (string_view entities : {string_view {server_entities}, string_view {client_entities}}) {
+        CHECK(entities.find("public List<int> ProbeSteps\n    {\n        get\n        {\n            List<int> result = (List<int>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string_view::npos);
+        CHECK(entities.find("DirectGetter_ProbeSteps") == string_view::npos);
+        CHECK(entities.find("global::FOnline.Native.SetPropertyList<int>(_entityPtr, ") != string_view::npos);
+    }
 }
 
 TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources changes")

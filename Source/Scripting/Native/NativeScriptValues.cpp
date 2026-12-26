@@ -214,7 +214,7 @@ auto NativeScriptValueStorage::Decode(data_reader& reader, const ComplexTypeDesc
         break;
     }
 
-    throw NativeScriptValueException("Native script value type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script value type is not supported", MakeScriptTypeSignature(type));
 }
 
 auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<void>
@@ -237,7 +237,7 @@ auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<vo
         break;
     }
 
-    throw NativeScriptValueException("Native script output type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script output type is not supported", MakeScriptTypeSignature(type));
 }
 
 auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> value) -> ptr<void>
@@ -471,7 +471,7 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
         break;
     }
 
-    throw NativeScriptValueException("Native script value type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script value type is not supported", MakeScriptTypeSignature(type));
 }
 
 void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage)
@@ -506,7 +506,7 @@ void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& typ
         break;
     }
 
-    throw NativeScriptValueException("Native script result type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script result type is not supported", MakeScriptTypeSignature(type));
 }
 
 static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination)

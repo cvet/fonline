@@ -656,9 +656,6 @@ static auto CreateManagedTextArray(ptr<const ManagedScriptBackend> backend, cons
 static auto CreateManagedTextList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& element_type, const_span<string_view> texts) -> MonoObject*;
 static auto CreateManagedDictionary(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& key_type, const BaseTypeDesc& value_type) -> MonoObject*;
 static auto CreateManagedDictionaryOfList(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& key_type, const BaseTypeDesc& element_type) -> MonoObject*;
-static auto GetManagedDictionaryCount(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary) -> size_t;
-static auto GetManagedDictionaryKey(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, size_t index) -> MonoObject*;
-static auto GetManagedDictionaryValue(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, size_t index) -> MonoObject*;
 static void AddManagedDictionaryItem(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, MonoObject* key, MonoObject* value);
 static auto GetManagedDelegateKey(ptr<const ManagedScriptBackend> backend, MonoObject* handler) -> string;
 
@@ -852,10 +849,28 @@ struct ManagedArrayBridgeData
     bool HasReturnedEntities {};
 };
 
+// Key conversion can enter managed code and move the array before the value is read
+class ManagedDictionarySnapshot
+{
+public:
+    [[nodiscard]] auto IsLoaded() const -> bool { return _entries.GetObject() != nullptr; }
+    [[nodiscard]] auto GetKey(size_t index) const -> nptr<MonoObject> { return GetSlot(index, 0); }
+    [[nodiscard]] auto GetValue(size_t index) const -> nptr<MonoObject> { return GetSlot(index, 1); }
+
+    auto Read(ptr<const ManagedScriptBackend> backend, const ManagedObjectRoot& dictionary) -> size_t;
+    void Clear() { _entries.SetObject(nullptr); }
+
+private:
+    auto GetSlot(size_t index, size_t offset) const -> nptr<MonoObject>;
+
+    ManagedObjectRoot _entries {};
+};
+
 struct ManagedDictBridgeData
 {
     // The root outlives all bridge storage during teardown
     ManagedObjectRoot Root {};
+    ManagedDictionarySnapshot Entries {};
     nptr<ManagedScriptBackend> Backend {};
     ComplexTypeDesc Type {};
     vector<ManagedScalarValue> Keys {};
@@ -916,7 +931,12 @@ public:
     [[nodiscard]] auto GetDictSize(ptr<void> data) const -> size_t override
     {
         auto dict {data.reinterpret_as<ManagedDictBridgeData>()};
-        return GetManagedDictionaryCount(dict->Backend, dict->Root.GetObject());
+        size_t count {dict->Entries.Read(dict->Backend, dict->Root)};
+
+        // A mutable event keeps all converted pairs until the last conversion succeeds
+        dict->Keys.resize(count);
+        dict->Values.resize(count);
+        return count;
     }
 
     [[nodiscard]] auto GetDictElement(ptr<void> data, size_t index) const -> pair<ptr<void>, ptr<void>> override
@@ -924,17 +944,16 @@ public:
         auto dict {data.reinterpret_as<ManagedDictBridgeData>()};
         FO_VERIFY_AND_THROW(dict->Type.KeyType, "Dictionary bridge has no key type");
 
-        if (dict->Keys.size() <= index) {
-            dict->Keys.resize(index + 1);
-        }
-        if (dict->Values.size() <= index) {
-            dict->Values.resize(index + 1);
+        if (!dict->Entries.IsLoaded()) {
+            (void)GetDictSize(data);
         }
 
-        MonoObject* key {GetManagedDictionaryKey(dict->Backend, dict->Root.GetObject(), index)};
-        ptr<void> native_key {ConvertManagedSimpleObjectToNative(dict->Backend, *dict->Type.KeyType, key, dict->Keys[index])};
-        MonoObject* value {GetManagedDictionaryValue(dict->Backend, dict->Root.GetObject(), index)};
-        return pair<ptr<void>, ptr<void>>(native_key, ConvertManagedSimpleObjectToNative(dict->Backend, dict->Type.BaseType, value, dict->Values[index]));
+        auto key {dict->Entries.GetKey(index)};
+        ptr<void> native_key {ConvertManagedSimpleObjectToNative(dict->Backend, *dict->Type.KeyType, key.get(), dict->Keys[index])};
+
+        auto value {dict->Entries.GetValue(index)};
+        ptr<void> native_value {ConvertManagedSimpleObjectToNative(dict->Backend, dict->Type.BaseType, value.get(), dict->Values[index])};
+        return {native_key, native_value};
     }
 
     [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<ScriptFuncDesc> override { return CreateManagedCallbackDesc(data.reinterpret_as<ManagedCallbackBridgeData>()); }
@@ -994,6 +1013,7 @@ public:
         auto dict {data.reinterpret_as<ManagedDictBridgeData>()};
         FO_VERIFY_AND_THROW(dict->Type.KeyType, "Dictionary bridge has no key type");
         dict->Root.SetObject(CreateManagedDictionary(dict->Backend, *dict->Type.KeyType, dict->Type.BaseType));
+        dict->Entries.Clear();
         dict->Keys.clear();
         dict->Values.clear();
     }
@@ -1006,6 +1026,7 @@ public:
         managed_key.SetObject(BoxNativeSimpleValue(dict->Backend, *dict->Type.KeyType, key.get()));
         MonoObject* managed_value {BoxNativeSimpleValue(dict->Backend, dict->Type.BaseType, value.get())};
         AddManagedDictionaryItem(dict->Backend, dict->Root.GetObject(), managed_key.GetObject(), managed_value);
+        dict->Entries.Clear();
     }
 };
 
@@ -1119,7 +1140,7 @@ struct ManagedDynamicFieldAccessors
 };
 
 // Native helpers the bridge invokes by name, resolved once when the ABI binds
-static constexpr array<pair<string_view, int32_t>, 22> MANAGED_NATIVE_HELPERS {{
+static constexpr array<pair<string_view, int32_t>, 20> MANAGED_NATIVE_HELPERS {{
     {"IsDelegate", 1},
     {"IsDictionary", 1},
     {"IsList", 1},
@@ -1134,9 +1155,7 @@ static constexpr array<pair<string_view, int32_t>, 22> MANAGED_NATIVE_HELPERS {{
     {"DescribeException", 1},
     {"EventHandlersEqual", 2},
     {"GetDelegateKey", 1},
-    {"GetDictionaryCount", 1},
-    {"GetDictionaryKey", 2},
-    {"GetDictionaryValue", 2},
+    {"GetDictionaryEntries", 1},
     {"GetListCount", 1},
     {"GetListItem", 2},
     {"InvokeCallback", 3},
@@ -3540,7 +3559,7 @@ static auto NativeUnsubscribeEvent(void* backend_ptr, int32_t event_id, void* en
         }
 
         if (optional<uintptr_t> subscription {FindManagedEventSubscription(backend, entity, entry.Name, handler)}; subscription.has_value()) {
-            entity->UnsubscribeEvent(entry.Name, subscription.value());
+            entity->UnsubscribeEvent(entry.Name, subscription.value(), GetManagedEventSubscriptionOwner(backend));
         }
     });
 }
@@ -3558,10 +3577,7 @@ static auto NativeUnsubscribeAllEvents(void* backend_ptr, int32_t event_id, void
             return;
         }
 
-        // Only this backend's subscriptions: native observers of the same event are not script state
-        for (uintptr_t subscription : entity->GetEventSubscriptions(entry.Name, GetManagedEventSubscriptionOwner(backend))) {
-            entity->UnsubscribeEvent(entry.Name, subscription);
-        }
+        entity->UnsubscribeAllEvent(entry.Name, GetManagedEventSubscriptionOwner(backend));
     });
 }
 
@@ -3615,6 +3631,7 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
 
     auto backend {ResolveBoundBackend(backend_ptr)};
     FO_VERIFY_AND_THROW(entry.Desc && entry.Event, "Managed ABI event descriptor is null", entry.Owner, entry.Name);
+    FO_VERIFY_AND_THROW(!entry.Event->Exported, "Only the engine can fire an exported event", entry.Owner, entry.Name);
 
     auto entity {ResolveCoveredEntity(backend, entity_ptr)};
     size_t args_count {args != nullptr ? mono_array_length(args) : 0};
@@ -3727,6 +3744,7 @@ static auto NativeFireEventIndexed(void* backend_ptr, int32_t event_id, void* en
         const ManagedAbiEventRuntime& entry {ResolveAbiEvent(backend, event_id)};
         FO_VERIFY_AND_THROW(entry.UsesScalarFrame, "Managed event does not use a scalar frame", entry.Owner, entry.Name);
         FO_VERIFY_AND_THROW(entry.Event, "Managed ABI event descriptor is null", entry.Owner, entry.Name);
+        FO_VERIFY_AND_THROW(!entry.Event->Exported, "Only the engine can fire an exported event", entry.Owner, entry.Name);
         FO_VERIFY_AND_THROW(frame != nullptr, "Managed scalar event frame is null", entry.Owner, entry.Name);
         FO_VERIFY_AND_THROW(frame_size == numeric_cast<int32_t>(entry.FrameSize), "Managed scalar event frame size mismatch", entry.Owner, entry.Name, frame_size, entry.FrameSize);
         FO_VERIFY_AND_THROW(entry.Args.size() == entry.Event->Args.size(), "Managed event ABI slot count mismatch", entry.Owner, entry.Name);
@@ -5736,20 +5754,20 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
 
     if (type.Kind == ComplexTypeKind::Dict) {
         FO_VERIFY_AND_THROW(type.KeyType, "Dictionary type has no key type");
+
         ManagedObjectRoot dictionary {};
         dictionary.SetObject(value);
-        size_t dictionary_size {GetManagedDictionaryCount(backend, dictionary.GetObject())};
+        ManagedDictionarySnapshot entries {};
+        size_t dictionary_size {entries.Read(backend, dictionary)};
+
         accessor->ClearDict(ret_data);
 
         for (size_t i {0}; i < dictionary_size; i++) {
-            ManagedObjectRoot key {};
-            key.SetObject(GetManagedDictionaryKey(backend, dictionary.GetObject(), i));
-            ManagedObjectRoot element {};
-            element.SetObject(GetManagedDictionaryValue(backend, dictionary.GetObject(), i));
             ManagedScalarValue key_storage {};
             ManagedScalarValue element_storage {};
-            void* key_value {ConvertManagedSimpleObjectToNative(backend, *type.KeyType, key.GetObject(), key_storage)};
-            void* element_value {ConvertManagedSimpleObjectToNative(backend, type.BaseType, element.GetObject(), element_storage)};
+            ptr<void> key_value {ConvertManagedSimpleObjectToNative(backend, *type.KeyType, entries.GetKey(i).get(), key_storage)};
+            ptr<void> element_value {ConvertManagedSimpleObjectToNative(backend, type.BaseType, entries.GetValue(i).get(), element_storage)};
+
             accessor->AddDictElement(ret_data, key_value, element_value);
         }
 
@@ -5944,8 +5962,6 @@ static void WriteBackManagedEventArg(ptr<ManagedScriptBackend> backend, const Co
         }
         else {
             size_t count {MANAGED_DATA_ACCESSOR.GetDictSize(source)};
-            storage.Dict->Keys.resize(count);
-            storage.Dict->Values.resize(count);
             vector<pair<ptr<void>, ptr<void>>> elements {};
             elements.reserve(count);
 
@@ -6819,36 +6835,32 @@ static auto CreateManagedDictionaryOfList(ptr<const ManagedScriptBackend> backen
     return dictionary;
 }
 
-static auto GetManagedDictionaryCount(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary) -> size_t
+auto ManagedDictionarySnapshot::Read(ptr<const ManagedScriptBackend> backend, const ManagedObjectRoot& dictionary) -> size_t
 {
-    if (dictionary == nullptr) {
+    Clear();
+
+    if (dictionary.GetObject() == nullptr) {
         return 0;
     }
 
-    void* args[] {dictionary};
-    MonoObject* result {InvokeNativeHelper(backend, "GetDictionaryCount", 1, args)};
+    void* args[] {dictionary.GetObject()};
+    nptr<MonoObject> entries {InvokeNativeHelper(backend, "GetDictionaryEntries", 1, args)};
+    FO_VERIFY_AND_THROW(entries, "Managed dictionary snapshot is missing");
 
-    if (result == nullptr) {
-        throw ScriptSystemException("Managed dictionary count failed");
-    }
+    size_t slots {mono_array_length(entries.reinterpret_as<MonoArray>().get())};
+    FO_VERIFY_AND_THROW(slots % 2 == 0, "Managed dictionary snapshot contains an incomplete pair", slots);
 
-    int32_t count {*static_cast<int32_t*>(mono_object_unbox(result))};
-    FO_VERIFY_AND_THROW(count >= 0, "Managed dictionary count is negative");
-    return numeric_cast<size_t>(count);
+    _entries.SetObject(entries.get());
+    return slots / 2;
 }
 
-static auto GetManagedDictionaryKey(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, size_t index) -> MonoObject*
+auto ManagedDictionarySnapshot::GetSlot(size_t index, size_t offset) const -> nptr<MonoObject>
 {
-    int32_t index_value {numeric_cast<int32_t>(index)};
-    void* args[] {dictionary, &index_value};
-    return InvokeNativeHelper(backend, "GetDictionaryKey", 2, args);
-}
+    nptr<MonoObject> entries {_entries.GetObject()};
+    auto array {entries.reinterpret_as<MonoArray>()};
+    FO_VERIFY_AND_THROW(array && index < mono_array_length(array.get()) / 2, "Managed dictionary index is out of range", index);
 
-static auto GetManagedDictionaryValue(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, size_t index) -> MonoObject*
-{
-    int32_t index_value {numeric_cast<int32_t>(index)};
-    void* args[] {dictionary, &index_value};
-    return InvokeNativeHelper(backend, "GetDictionaryValue", 2, args);
+    return GetManagedArrayElement<MonoObject*>(array.get(), checked_add(checked_mul(index, size_t {2}), offset));
 }
 
 static void AddManagedDictionaryItem(ptr<const ManagedScriptBackend> backend, MonoObject* dictionary, MonoObject* key, MonoObject* value)
@@ -7547,18 +7559,18 @@ static auto ConvertManagedObjectToPropertyData(ptr<ManagedScriptBackend> backend
 
         PropertyRawData prop_data {};
         const BaseTypeDesc& key_type {prop->GetDictKeyType()};
-        size_t dict_size {GetManagedDictionaryCount(backend, collection.GetObject())};
+        ManagedDictionarySnapshot entries {};
+        size_t dict_size {entries.Read(backend, collection)};
 
         if (dict_size == 0) {
             return prop_data;
         }
 
         vector<uint8_t> data {};
-        data.reserve(dict_size * (key_type.Size + base_type.Size));
+        data.reserve(checked_mul(dict_size, checked_add(key_type.Size, base_type.Size)));
 
         for (size_t i {0}; i < dict_size; i++) {
-            MonoObject* key {GetManagedDictionaryKey(backend, collection.GetObject(), i)};
-            PropertyRawData key_data {ConvertManagedSimpleObjectToPropertyData(backend, key_type, key)};
+            PropertyRawData key_data {ConvertManagedSimpleObjectToPropertyData(backend, key_type, entries.GetKey(i).get())};
 
             if (key_data.GetSize() != key_type.Size) {
                 throw ScriptSystemException("Managed property dictionary key size mismatch", prop->GetName());
@@ -7566,11 +7578,11 @@ static auto ConvertManagedObjectToPropertyData(ptr<ManagedScriptBackend> backend
 
             AppendAlignedRawBytes(data, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(key_data.GetPtr().get()), key_data.GetSize()}, alignment_for_size(key_data.GetSize()));
 
-            MonoObject* item {GetManagedDictionaryValue(backend, collection.GetObject(), i)};
+            auto item {entries.GetValue(i)};
 
             if (prop->IsDictOfArray()) {
                 ManagedObjectRoot list {};
-                list.SetObject(item);
+                list.SetObject(item.get());
                 size_t arr_size {GetManagedListCount(backend, list.GetObject())};
                 uint32_t arr_size_value {numeric_cast<uint32_t>(arr_size)};
                 AppendAlignedRawValue(data, arr_size_value, sizeof(uint32_t));
@@ -7594,7 +7606,7 @@ static auto ConvertManagedObjectToPropertyData(ptr<ManagedScriptBackend> backend
                 }
             }
             else {
-                PropertyRawData item_data {ConvertManagedSimpleObjectToPropertyData(backend, base_type, item)};
+                PropertyRawData item_data {ConvertManagedSimpleObjectToPropertyData(backend, base_type, item.get())};
 
                 if (item_data.GetSize() != base_type.Size) {
                     throw ScriptSystemException("Managed property dictionary value size mismatch", prop->GetName());

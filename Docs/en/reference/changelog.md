@@ -14,6 +14,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-26
 
+### Changed
+
+- Only the engine can fire an `ExportEvent`. For these events the [native C++ API](../how-to/scripting/native-cpp.md) now exposes only `Subscribe` and `Unsubscribe`. AngelScript and Managed C# already limit scripts to managing subscriptions. Project events keep `Fire`. A global event can use every argument slot in C++ because its handlers receive no extra owner argument.
+- Managed C# passes a dictionary to the engine in one traversal per conversion. Property writes, callback results and mutable event arguments keep keys paired with their values in enumeration order.
+- The Managed and native manifests use the same metadata spelling for full method and event signatures. Their hashes distinguish arrays from dictionaries and mutable arguments from inputs. They also account for whether arguments and results admit `null`, nested callback signatures and ownership transfer on return. A matching frame size alone cannot establish compatibility.
+
+### Fixed
+
+- Removing a subscription matches both its issuer and its token. AngelScript and C# `UnsubscribeAll()` leave other backends and engine observers subscribed. A retired native script token cannot remove a later subscription in the same instance. Changes during dispatch take effect on the next firing.
+- An AngelScript handler can replace a mutable array or dictionary. Calls from another backend release temporary collections even if the handler throws. A delayed resume or retry left by a rejected `Yield` cannot resume another call that reused the same context.
+- Reading a virtual list property in C# evaluates its getter once even when the result exceeds the initial buffer. The list remains a detached copy.
+
+### Migration
+
+- When upgrading from `2026.1.281-dev` or earlier, run `rg -n 'Fire|GlobalEvent|EntityEvent' Scripts` and check included C++ helpers too. Since native scripting arrived in `2026.1.237-dev`, both global and entity wrappers exposed `bool Fire(const Args&...)` even for engine notifications. Compiling that call on an `ExportEvent` now fails the `CanFire` constraint. Direct host calls fail with `Only the engine can fire an exported event`.
+- Keep `import NativeApi;`. For actual server startup, remove `game.OnStart().Fire();` and register `game.OnStart().Subscribe(OnReady);` in the module initializer with a `void OnReady()` handler. Let the server raise it. To signal a separate project action, declare `///@ Event Server Game OnProjectReady()`, move its subscribers to `game.OnProjectReady().Subscribe(OnReady);` and call `game.OnProjectReady().Fire();` at that action. Use `auto event {game.OnStart()};` for a stored subscription view. Project event priorities, mutable arguments and the `true` result for a stopped chain are unchanged.
+- In native extensions, search for `SubscriptionOwner`. If a registration sets it to a nonzero value, change `entity->UnsubscribeEvent(name, token)` to `entity->UnsubscribeEvent(name, token, owner)` with that same value. The default owner is zero for engine observers. To clear just that owner's handlers use `entity->UnsubscribeAllEvent(name, owner)`. Keep native script tokens local to their issuing instance. AngelScript and C# need no syntax changes. Check that clearing one backend leaves other observers active on the next firing.
+- For C++ extensions using `MakeNativeScriptTypeSignature(type)` from `NativeScriptManifest.h`, include `ScriptSystem.h` and call `MakeScriptTypeSignature(type)`. The old name no longer resolves. The result still spells a dictionary of arrays as `hstring=>int32[]`, for example. Use `MakeScriptArgsSignature(args)` for the whole argument list, including nullability.
+- `MigrationRule Version` advances from `0 0 102` to `0 0 103` and `MANAGED_ABI_GENERATOR_IDENTITY` from 10 to 11. The Managed and native manifest hashes include each event's `Exported` flag. `FO_NATIVE_SCRIPT_ABI_VERSION` stays at 12. Reconfigure and rebuild the engine and baker, regenerate bindings and rebake all enabled roles together. Replace prebuilt script libraries for every target, relink static clients and repackage. Deploy or roll back binaries, assemblies, libraries and resources as one set. Settings, resource formats, network messages and stored properties are unchanged. No saved data conversion is needed.
+
+## 2026.1.281-dev - 2026-12-26
+
 ### Fixed
 
 - When a critter joins another off-map group, its client removes the former group members before receiving the new ones. The server checks cover for both groups after the exit event and before sending membership changes.

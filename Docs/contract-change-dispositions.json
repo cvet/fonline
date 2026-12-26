@@ -22704,6 +22704,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.279-dev, Added.",
       "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.9b2c44f1527c9da4",
+      "baseline_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "current_contract_sha256": "7cc4fddec0cb2e0f791338acfc91af03c3702f69d1b03a3db31cdb3dc59d15e5",
+      "classification": "breaking",
+      "rationale": "The managed dictionary bridge now binds a single helper for paired entries. Both manifests identify complete method and event signatures and restrict the producer of exported events.",
+      "migration": "Rebuild all enabled roles and the baker, regenerate bindings and rebake together. In C++ replace scripted firing of engine notifications with subscriptions or declare a separate project event.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.282-dev, Migration.",
+      "compatibility": "Runtime compatibility advances from 0.0.102 to 0.0.103. Deploy matching binaries, resources and script libraries together. Stored data needs no conversion.",
+      "owner": "scripting-runtime"
     }
   ]
 }
