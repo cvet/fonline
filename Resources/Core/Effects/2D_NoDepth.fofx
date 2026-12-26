@@ -1,6 +1,6 @@
 # 2D_NoDepth — depth-inert textured-sprite shader with the "egg" transparency reveal.
 # Where: engine default for the Roof, Tile and Flat QuadSprite slots (depth-inert background sprites); same as 2D_Default but with depth test/write disabled.
-# How: identical sprite path to 2D_Default — transform, sample MainTex, 2x colour multiply, radial egg-alpha falloff for occluding sprites, near-zero alpha discard — but with DepthWrite off and DepthFunc Always so background sprites never test or write depth.
+# How: identical sprite path to 2D_Default — transform, sample MainTex, 2x colour multiply, radial egg-alpha falloff for occluding sprites, near-zero alpha discard — but with DepthWrite off and DepthFunc Always so background sprites never test or write depth. Coverage comes from the nearest texel, so tiles keep closed joints on a map drawn denser than their pictures; colour stays filtered except at the picture edge. At one texel per pixel both samples are equal.
 # Profile: minimal — targets the lowest D3D feature level (no gl_FragCoord/derivative/dynamic-indexing features) so it runs on the weakest hardware; embedding projects override with richer copies where needed.
 
 [Effect]
@@ -32,6 +32,7 @@ void main(void)
 [FragmentShader]
 layout(set = 1, binding = 0) uniform sampler2D MainTex;
 layout(set = 0, binding = 1, std140) uniform EggBuf { vec4 EggData[3]; };
+layout(set = 0, binding = 2, std140) uniform MainTexBuf { vec4 MainTexSize; };
 
 layout(location = 0) in vec4 Color;
 layout(location = 1) in vec2 TexCoord;
@@ -52,6 +53,10 @@ float GetEggAlpha(vec4 eggData, float transitionStart)
 void main(void)
 {
     vec4 texColor = texture(MainTex, TexCoord);
+    vec4 nearestColor = texture(MainTex, (floor(TexCoord * MainTexSize.xy) + 0.5) * MainTexSize.zw);
+    // Filtering next to a more transparent texel mixes in its colour, which would darken the joint
+    texColor.rgb = texColor.a < nearestColor.a - AlphaDepthCutoff ? nearestColor.rgb : texColor.rgb;
+    texColor.a = nearestColor.a;
     float transitionStart = clamp(EggData[2].x, 0.0, 0.9999);
     FragColor.rgb = (texColor.rgb * Color.rgb) * 2.0;
     FragColor.a = texColor.a * Color.a;

@@ -844,6 +844,14 @@ The manager owns every target it creates; a `MapView` borrows its map, light and
 
 When a local map is loaded, `View.MapRenderTargetScale` fixes the map, light, and indoor-mask target dimensions to the logical screen size multiplied by that scale. The engine clamps the size to the renderer's texture limit; views beyond the resulting target use multiple chunks.
 
+#### Map render density
+
+A render target has a density: the number of its pixels per projected unit, `1` unless `RenderTargetManager::SetRenderTargetDensity` changes it. Projection, chunk size and shader screen positions use `RenderTexture::GetProjectedSize()`, so a denser target draws the same map units with more pixels. The target keeps its texture size; at density 2 it covers a quarter of the area, and a wide view takes more chunks.
+
+`MapView::ResolveRenderDensity` picks the density of the map and indoor-mask targets every frame: the zoom rounded up to a whole number, limited by `View.MapRenderDensity`. The default limit `1` draws the map pixel for pixel and stretches it, as before. Raise it to the density of the art (FOFRM `Density`) when the project ships denser pictures. Only whole densities are used, because every map unit then covers whole pixels: tiles keep closed joints and scrolling does not shimmer. The light and fog targets stay at density 1. `View.MapDirectDraw` bypasses the target and its density.
+
+Pictures of density 1 on a denser map are filtered like the stretched map was. `2D_NoDepth`, the default effect of tiles, roofs and flat items, takes coverage from the nearest texel, since two filtered edges would let the background through the joint. A custom tile effect needs the same rule. `SpriteManager::DrawSpriteWithEffect` passes `MainTexBuf` in map units, so a contour keeps its width on a denser picture.
+
 The light target is composited only over the current chunk's drawn area, expanded by render-target padding and a one-eighth-chunk margin for shake and refractive sampling. `MapView::GetMapCompositeRect` supplies that bound to both ordinary `FlushLight` and the custom fog-slot path. In a zoomed-in view this avoids flushing the entire oversized light target while retaining the edge pixels the effects may read.
 
 GUI hit testing is not part of the Engine. The project GUI library owns it together with any cache of its results; see [GUI Integration Boundary](../../how-to/runtime/gui.md).

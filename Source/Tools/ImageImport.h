@@ -40,6 +40,8 @@ namespace ImageImport
         vector<FrameSequence> Dirs {};
         bool Angular {};
         string NewName {};
+        // Frame pixels per map unit; frame sizes are in pixels, offsets and motions are in map units
+        int32_t Density {1};
         // Render effect resource path that the runtime binds to this image; nested references never contribute one
         string Effect {};
     };

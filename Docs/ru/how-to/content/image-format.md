@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"6047e4cfcd66da3a8e321ba4e52aa007ee975ec85b7873c9477f48f69f87c2e7"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"922fa2ea7734b83aa0d9c3808e29f1a70f78aa684103fb0aab44b59a09d81ef9"} -->
 
 # Форматы изображений и спрайтов
 
@@ -190,6 +190,24 @@ Data/Normal отключают alpha mesh/crop, включая владельц�
 сохранить каналы вне видимой alpha.
 Nearest/равный размер сохраняют байты. Точная арифметика и проверки — в
 [справочнике FOFRM](../../reference/image-format/fofrm.md).
+
+### Плотность картинки
+
+`Density` задаёт, сколько пикселей картинки приходится на единицу карты: `1` по
+умолчанию, не больше `4`. Предмет, нарисованный вдвое крупнее, сохраняет место и размер:
+
+```ini
+Density = 2
+Frame = Generator.png
+Offset = 0 12
+```
+
+Пиксельные операции (Size, Crop, Grid, Canvas) считаются в пикселях картинки. Offset,
+FrameOffsets и Motion остаются в единицах карты, как и размер спрайта, его смещение
+и проверка клика на клиенте. Обе стороны каждого кадра должны делиться на плотность.
+Вложенный описатель передаёт свою плотность дальше, ссылки с разной плотностью
+запрещены. Дополнительные детали видны, когда сама карта рисуется плотнее, см.
+[плотность отрисовки карты](../../explanation/rendering/index.md#плотность-отрисовки-карты).
 
 ### Наборы направлений
 

@@ -348,6 +348,7 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+    writer.write<uint8_t>(numeric_cast<uint8_t>(collection.Density));
     writer.write<uint8_t>(numeric_cast<uint8_t>(dirs));
     writer.write<uint16_t>(numeric_cast<uint16_t>(collection.Effect.size()));
     writer.write_string_bytes(collection.Effect);
@@ -454,8 +455,8 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
                 }
 
                 ipos32 source_offset {
-                    numeric_cast<int32_t>(numeric_cast<int64_t>(sequence.OffsX) + shot.Offset.x),
-                    numeric_cast<int32_t>(numeric_cast<int64_t>(sequence.OffsY) + shot.Offset.y),
+                    numeric_cast<int32_t>((numeric_cast<int64_t>(sequence.OffsX) + shot.Offset.x) * collection.Density),
+                    numeric_cast<int32_t>((numeric_cast<int64_t>(sequence.OffsY) + shot.Offset.y) * collection.Density),
                 };
 
                 isize32 source_size {shot.Size};
@@ -771,6 +772,8 @@ static auto LoadImage(const ImageImport::Loader& loader, string_view fname, stri
 
 static void ValidateFrameCollection(string_view fname, const ImageImport::FrameCollection& collection)
 {
+    FO_VERIFY_AND_THROW(collection.Density >= 1 && collection.Density <= SPRITE_RESOURCE_MAX_DENSITY, "Image density is outside the supported range", fname, collection.Density, SPRITE_RESOURCE_MAX_DENSITY);
+
     int32_t dir_count {numeric_cast<int32_t>(ImageImport::GetDirectionCount(collection))};
 
     for (int32_t dir {}; dir < dir_count; dir++) {
@@ -788,6 +791,8 @@ static void ValidateFrameCollection(string_view fname, const ImageImport::FrameC
             }
 
             FO_VERIFY_AND_THROW(shot.Size.width > 0 && shot.Size.height > 0 && shot.Size.width <= numeric_cast<int32_t>(std::numeric_limits<uint16_t>::max()) && shot.Size.height <= numeric_cast<int32_t>(std::numeric_limits<uint16_t>::max()), "Image frame dimensions are outside the serialized range", fname, dir, frame_index, shot.Size);
+
+            FO_VERIFY_AND_THROW(shot.Size.width % collection.Density == 0 && shot.Size.height % collection.Density == 0, "Image frame dimensions are not divisible by the density", fname, dir, frame_index, shot.Size, collection.Density);
 
             int64_t pixel_count {checked_mul(numeric_cast<int64_t>(shot.Size.width), numeric_cast<int64_t>(shot.Size.height))};
             size_t expected_data_size {numeric_cast<size_t>(checked_mul(pixel_count, int64_t {4}))};

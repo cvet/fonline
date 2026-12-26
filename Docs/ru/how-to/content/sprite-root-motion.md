@@ -5,7 +5,7 @@ locale: ru
 document_id: sprite-root-motion
 permalink: /Docs/ru/how-to/content/sprite-root-motion.html
 ---
-<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"28a653435d2e8c1ba50c9796d789dddb591ebca5bb8aed6c1bc41716a1deb3b8"} -->
+<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"6cf0fee0678acfeac686d47ca2a67974eac5aa97c2fc32d806f2acf4d6d9075d"} -->
 # Корневое движение спрайтов и циклы ходьбы
 
 FOnline переносит запечённые 2D-дельты кадров и согласует позы walk/run с
@@ -104,8 +104,8 @@ Shared-слот ссылается на прежние пиксели/геоме
 `DefaultSpriteFactory::LoadSprite` переводит размещение в координаты логического
 холста и хранит его независимо от движения `NextOffset` каждой записи. Shared-запись
 использует логическое размещение спрайта-источника плюс разность собственного
-и исходного запечённых `Offset`; цепочки сохраняют эту привязку. У направлений
-собственные числа кадров и таймлайны.
+и исходного запечённых `Offset`, делённую на плотность картинки; цепочки сохраняют
+эту привязку. У направлений собственные числа кадров и таймлайны.
 
 `SpriteSheet::GetSpriteOffset(frame)` читает обычное смещение спрайта до рута из
 `_sprOffset`. `GetSpriteMotion()[frame]` читает покадровую дельту визуального переноса

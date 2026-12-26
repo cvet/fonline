@@ -10,7 +10,9 @@
 FO_BEGIN_NAMESPACE
 
 constexpr uint8_t SPRITE_RESOURCE_MAGIC {43};
-constexpr uint8_t SPRITE_RESOURCE_VERSION {4};
+constexpr uint8_t SPRITE_RESOURCE_VERSION {5};
+// Highest number of frame pixels a sprite can declare per map unit along each axis
+constexpr int32_t SPRITE_RESOURCE_MAX_DENSITY {4};
 
 enum class SpriteMeshKind : uint8_t
 {
@@ -27,6 +29,7 @@ struct SpriteMeshData
     vector<uint16_t> Indices {};
 };
 
+// Sizes, mesh points and Offset are in frame pixels, NextOffset is in map units
 struct SpriteResourceFrameData
 {
     optional<int32_t> SharedFrameIndex {};
@@ -46,6 +49,8 @@ struct SpriteResourceDirectionData
 struct SpriteResourceData
 {
     AnimationInfo Animation {};
+    // Frame pixels per map unit along each axis, the same for every frame
+    int32_t Density {1};
     // Render effect resource path declared by the source FOFRM; empty when the image carries none
     string Effect {};
     vector<SpriteResourceDirectionData> Directions {};

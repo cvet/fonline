@@ -11,6 +11,7 @@
 #include "ModelInstance.h"
 #include "ResourceDefaults.h"
 #include "SpriteGeometry.h"
+#include "SpriteResource.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -20,7 +21,10 @@ static constexpr int32_t LIGHT_RAW_INTENSITY_MAX {10000};
 static constexpr int32_t LIGHT_HEX_COLOR_MAX {200};
 static constexpr int32_t LIGHT_COLOR_CHANNEL_MAX {255};
 static constexpr float32_t MAP_DEPTH_RANGE_MARGIN {1000.0f};
+static constexpr float32_t MAP_RENDER_DENSITY_TOLERANCE {0.01f}; // Zoom excess that is not worth a denser map
+static constexpr int32_t MAP_RENDER_TARGET_SIZE_STEP {12}; // Divisible by every density
 static constexpr isize32 MAP_RENDER_TARGET_PADDING {GameSettings::MAP_HEX_WIDTH, GameSettings::MAP_HEX_LINE_HEIGHT * 2};
+static_assert(SPRITE_RESOURCE_MAX_DENSITY == 4); // The size step has to follow the limit
 static constexpr timespan LIGHT_TRANSITION_DURATION {std::chrono::milliseconds {200}};
 
 // A map flush effect may displace its lookup (a screen shake, a heat warp) by a few percent of the view
@@ -959,9 +963,13 @@ auto MapView::CalculateMapRenderTargetSize() const noexcept -> isize32
         iround<int32_t>(std::ceil(numeric_cast<float32_t>(_screenSize.width) * map_rt_scale)) + MAP_RENDER_TARGET_PADDING.width,
         iround<int32_t>(std::ceil(numeric_cast<float32_t>(_screenSize.height) * map_rt_scale)) + MAP_RENDER_TARGET_PADDING.height,
     };
+    // A target holds a whole number of map units at every density the zoom can pick
+    requested_size.width = (requested_size.width + MAP_RENDER_TARGET_SIZE_STEP - 1) / MAP_RENDER_TARGET_SIZE_STEP * MAP_RENDER_TARGET_SIZE_STEP;
+    requested_size.height = (requested_size.height + MAP_RENDER_TARGET_SIZE_STEP - 1) / MAP_RENDER_TARGET_SIZE_STEP * MAP_RENDER_TARGET_SIZE_STEP;
+
     isize32 actual_size {
-        std::min(requested_size.width, AppRender::MAX_ATLAS_WIDTH),
-        std::min(requested_size.height, AppRender::MAX_ATLAS_HEIGHT),
+        std::min(requested_size.width, AppRender::MAX_ATLAS_WIDTH / MAP_RENDER_TARGET_SIZE_STEP * MAP_RENDER_TARGET_SIZE_STEP),
+        std::min(requested_size.height, AppRender::MAX_ATLAS_HEIGHT / MAP_RENDER_TARGET_SIZE_STEP * MAP_RENDER_TARGET_SIZE_STEP),
     };
 
     if (actual_size != requested_size) {
@@ -2987,7 +2995,20 @@ void MapView::DrawMap()
     fsize32 screen_size {fsize32(_screenSize)};
     fpos32 draw_scale {screen_size.width / _viewSize.width, screen_size.height / _viewSize.height};
     bool direct_draw {_engine->Settings->View.MapDirectDraw};
-    isize32 render_chunk_size {direct_draw ? _screenSize : _rtMap->GetSize() - MAP_RENDER_TARGET_PADDING};
+    int32_t render_density {direct_draw ? 1 : ResolveRenderDensity(std::max(draw_scale.x, draw_scale.y), _engine->Settings->View.MapRenderDensity)};
+    float32_t render_density_f {numeric_cast<float32_t>(render_density)};
+
+    if (!direct_draw) {
+        FO_VERIFY_AND_THROW(_rtMap, "Map render target is null");
+        _engine->SprMngr.GetRtMngr().SetRenderTargetDensity(_rtMap, render_density);
+
+        // The flush effect samples the mask with the coordinates of the map, so both cover the same area
+        if (_rtIndoorMask) {
+            _engine->SprMngr.GetRtMngr().SetRenderTargetDensity(_rtIndoorMask, render_density);
+        }
+    }
+
+    isize32 render_chunk_size {direct_draw ? _screenSize : _rtMap->GetProjectedSize() - MAP_RENDER_TARGET_PADDING};
     fsize32 render_chunk_size_f {fsize32(render_chunk_size)};
     int32_t steps_width {direct_draw ? 1 : iround<int32_t>(std::ceil(_viewSize.width / render_chunk_size_f.width))};
     int32_t steps_height {direct_draw ? 1 : iround<int32_t>(std::ceil(_viewSize.height / render_chunk_size_f.height))};
@@ -3021,7 +3042,7 @@ void MapView::DrawMap()
             float32_t source_y {std::fmod(_scrollOffset.y, 1.0f)};
             float32_t source_width {std::min(_viewSize.width - chunk_origin_x, render_chunk_size_f.width)};
             float32_t source_height {std::min(_viewSize.height - chunk_origin_y, render_chunk_size_f.height)};
-            frect32 source_rect {source_x, source_y, source_width, source_height};
+            frect32 source_rect {source_x * render_density_f, source_y * render_density_f, source_width * render_density_f, source_height * render_density_f};
             int32_t target_x {iround<int32_t>(std::floor(chunk_origin_x * draw_scale.x))};
             int32_t target_y {iround<int32_t>(std::floor(chunk_origin_y * draw_scale.y))};
             int32_t target_width {iround<int32_t>(std::ceil(source_width * draw_scale.x))};
@@ -3039,8 +3060,8 @@ void MapView::DrawMap()
                 ptr<RenderTexture> texture {target->GetTexture()};
                 float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
                 float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
-                float32_t scale_x {numeric_cast<float32_t>(texture->Size.width) / sw_f};
-                float32_t scale_y {numeric_cast<float32_t>(texture->Size.height) / sh_f};
+                float32_t scale_x {numeric_cast<float32_t>(texture->GetProjectedSize().width) / sw_f};
+                float32_t scale_y {numeric_cast<float32_t>(texture->GetProjectedSize().height) / sh_f};
                 float32_t origin_x {(chunk_origin_x - source_x) / sw_f};
                 float32_t origin_y {(chunk_origin_y - source_y) / sh_f};
 
@@ -3139,6 +3160,14 @@ void MapView::DrawMap()
             }
         }
     }
+}
+
+auto MapView::ResolveRenderDensity(float32_t draw_scale, int32_t max_density) -> int32_t
+{
+    // Whole densities keep every map unit on whole pixels, so neighbouring tiles share no pixel and scrolling does not shimmer
+    int32_t zoom_density {iround<int32_t>(std::ceil(draw_scale - MAP_RENDER_DENSITY_TOLERANCE))};
+
+    return std::clamp(zoom_density, 1, std::clamp(max_density, 1, SPRITE_RESOURCE_MAX_DENSITY));
 }
 
 void MapView::DrawSpritesWithFog(const irect32& draw_area)

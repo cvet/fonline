@@ -213,6 +213,9 @@ public:
     auto operator=(RenderTexture&&) noexcept = delete;
     virtual ~RenderTexture() = default;
 
+    // Size of the area a draw into this texture addresses
+    [[nodiscard]] auto GetProjectedSize() const noexcept -> isize32 { return {Size.width / Density, Size.height / Density}; }
+
     // Blocks until the GPU has finished everything that writes the texture: for screenshots, dumps and load-time
     // baking, never for the frame path, which uses RequestTextureRegion
     [[nodiscard]] virtual auto GetTextureRegion(ipos32 pos, isize32 size) const -> vector<ucolor> = 0;
@@ -226,6 +229,7 @@ public:
     const bool WithDepth;
 
     bool FlippedHeight {};
+    int32_t Density {1}; // Pixels per projected unit while the texture is a render target
 
 protected:
     RenderTexture(isize32 size, bool linear_filtered, bool with_depth);

@@ -3591,7 +3591,7 @@ void Vulkan_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         auto vk_tex {tex.dyn_cast<const Vulkan_Texture>()};
         FO_VERIFY_AND_THROW(vk_tex, "Vulkan render target texture is not of the expected backend type");
         new_viewport = irect32 {0, 0, vk_tex->Size.width, vk_tex->Size.height};
-        new_target_size = vk_tex->Size;
+        new_target_size = vk_tex->GetProjectedSize();
     }
 
     mat44 new_proj_matrix {CreateOrthoMatrix(0.0f, numeric_cast<float32_t>(new_target_size.width), numeric_cast<float32_t>(new_target_size.height), 0.0f, _ctx->OrthoNear, _ctx->OrthoFar)};

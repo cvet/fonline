@@ -1873,9 +1873,9 @@ TEST_CASE("ModelInfoBakerValidations")
         rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nTexture 0 Body.fofrm\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
         auto sprite {MakeMinimalBakedSprite(1, 1)};
-        vector<uint8_t> sequence {vector<uint8_t>(sprite.begin() + 5, sprite.end() - 1)};
+        vector<uint8_t> sequence {vector<uint8_t>(sprite.begin() + 6, sprite.end() - 1)};
         sprite.pop_back();
-        sprite[2] = numeric_cast<uint8_t>(GameSettings::MAP_DIR_COUNT);
+        sprite[3] = numeric_cast<uint8_t>(GameSettings::MAP_DIR_COUNT);
 
         for (int32_t dir {1}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
             sprite.insert(sprite.end(), sequence.begin(), sequence.end());

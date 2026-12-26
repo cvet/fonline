@@ -86,8 +86,10 @@ class SpriteRootMotionDocumentationTests(unittest.TestCase):
 
         self.assertIn("dir_anim->SetFrame(numeric_cast<int32_t>(j), std::move(spr), offset, frame.NextOffset);", sprites)
         self.assertIn("ipos32 offset {spr->GetOffset()};", sprites)
-        self.assertIn("reference_offset.x) + frame.Offset.x - direction.Frames[numeric_cast<size_t>(index)].Offset.x", sprites)
-        self.assertIn("reference_offset.y) + frame.Offset.y - direction.Frames[numeric_cast<size_t>(index)].Offset.y", sprites)
+        self.assertIn("shift_x {numeric_cast<int64_t>(frame.Offset.x) - direction.Frames[numeric_cast<size_t>(index)].Offset.x};", sprites)
+        self.assertIn("reference_offset.x) + shift_x / resource.Density", sprites)
+        self.assertIn("shift_y {numeric_cast<int64_t>(frame.Offset.y) - direction.Frames[numeric_cast<size_t>(index)].Offset.y};", sprites)
+        self.assertIn("reference_offset.y) + shift_y / resource.Density", sprites)
         self.assertIn("dir_anim->SetFrame(numeric_cast<int32_t>(j), dir_anim->GetSprite(index)->MakeCopy(), offset, frame.NextOffset);", sprites)
         self.assertIn("_sprMotion[numeric_cast<size_t>(index)] = motion;", sprites)
         self.assertIn("_sprOffset[numeric_cast<size_t>(index)] = offset;", sprites)

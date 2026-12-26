@@ -22,6 +22,8 @@ public:
     [[nodiscard]] auto GetTexture() const noexcept -> ptr<const RenderTexture> { return _texture; }
     [[nodiscard]] auto GetTexture() noexcept -> ptr<RenderTexture> { return _texture; }
     [[nodiscard]] auto GetSize() const noexcept -> isize32 { return _size; }
+    [[nodiscard]] auto GetDensity() const noexcept -> int32_t { return _texture->Density; }
+    [[nodiscard]] auto GetProjectedSize() const noexcept -> isize32 { return _texture->GetProjectedSize(); }
     [[nodiscard]] auto GetCustomDrawEffect() const noexcept -> nptr<RenderEffect> { return _customDrawEffect; }
 
     void SetCustomDrawEffect(nptr<RenderEffect> effect) const noexcept { _customDrawEffect = effect; }
@@ -55,6 +57,8 @@ public:
     void ClearCurrentRenderTarget(ucolor color, bool with_depth = false);
     void DeleteRenderTarget(nptr<RenderTarget> rt);
     void ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size);
+    // Draws into the target then address units of density by density pixels. A bound target keeps its projection, so it is rejected
+    void SetRenderTargetDensity(ptr<RenderTarget> rt, int32_t density);
 
     void ClearStack();
     // The writable root comes from the caller: this manager holds render settings, which say nothing

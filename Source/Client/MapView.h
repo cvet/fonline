@@ -176,6 +176,8 @@ public:
     auto operator=(MapView&&) noexcept = delete;
     ~MapView() override;
 
+    // Pixels per map unit for a zoomed map: the next whole number, not above the configured one
+    [[nodiscard]] static auto ResolveRenderDensity(float32_t draw_scale, int32_t max_density) -> int32_t;
     [[nodiscard]] auto IsMapperMode() const noexcept -> bool { return _mapperMode; }
     [[nodiscard]] auto IsShowMapperOverlay() const noexcept -> bool { return _isShowMapperOverlay; }
     [[nodiscard]] auto IsShowMapperHiddenSprites() const noexcept -> bool { return _isShowMapperHiddenSprites; }

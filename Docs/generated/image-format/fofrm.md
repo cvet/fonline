@@ -18,6 +18,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-image-format-field-effect-cb3eaf8b2b"></a>
 - [`entry-image-format-field-effect-cb3eaf8b2b`](../../en/reference/image-format/fofrm.md#entry-image-format-field-effect-cb3eaf8b2b)
 
+<a id="entry-image-format-field-density-ebba08606c"></a>
+- [`entry-image-format-field-density-ebba08606c`](../../en/reference/image-format/fofrm.md#entry-image-format-field-density-ebba08606c)
+
 <a id="entry-image-format-field-direction-section-3262daa6d3"></a>
 - [`entry-image-format-field-direction-section-3262daa6d3`](../../en/reference/image-format/fofrm.md#entry-image-format-field-direction-section-3262daa6d3)
 

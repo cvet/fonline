@@ -1035,8 +1035,8 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         vp_oy = 0;
         vp_width = opengl_tex->Size.width;
         vp_height = opengl_tex->Size.height;
-        screen_width = vp_width;
-        screen_height = vp_height;
+        screen_width = opengl_tex->GetProjectedSize().width;
+        screen_height = opengl_tex->GetProjectedSize().height;
     }
     else {
         GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
@@ -1131,8 +1131,11 @@ void OpenGL_Renderer::EnableScissor(irect32 rect)
         b = _ctx->ViewPortRect.y + rect.y + rect.height;
     }
 
+    // OpenGL counts the rows from the bottom of the bound framebuffer, in its own pixels
+    int32_t framebuffer_height {_ctx->CurrentRenderTarget ? _ctx->ViewPortRect.height : _ctx->BaseFrameBufSize.height};
+
     GL(glEnable(GL_SCISSOR_TEST));
-    GL(glScissor(l, _ctx->TargetSize.height - b, r - l, b - t));
+    GL(glScissor(l, framebuffer_height - b, r - l, b - t));
 }
 
 void OpenGL_Renderer::DisableScissor()

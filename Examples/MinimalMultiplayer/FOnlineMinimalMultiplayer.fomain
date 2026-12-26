@@ -145,6 +145,7 @@ View.DepartedMapRetainTime = 0
 View.MapArrivalFrameBudget = 0
 View.MapZoomEnabled = False
 View.MapDirectDraw = False
+View.MapRenderDensity = 1
 View.MapRenderTargetScale = 1.0f
 View.DisableLighting = False
 View.DisableFog = False

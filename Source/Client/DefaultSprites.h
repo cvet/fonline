@@ -22,7 +22,7 @@ struct AtlasSpriteRegion
 class AtlasSprite : public Sprite
 {
 public:
-    explicit AtlasSprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset, nptr<TextureAtlas> atlas, unique_del_nptr<TextureAtlasLayout::Allocation> atlas_allocation, frect32 atlas_rect, vector<bool>&& hit_data, optional<SpriteMeshData> mesh_data = std::nullopt);
+    explicit AtlasSprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset, nptr<TextureAtlas> atlas, unique_del_nptr<TextureAtlasLayout::Allocation> atlas_allocation, frect32 atlas_rect, vector<bool>&& hit_data, optional<SpriteMeshData> mesh_data = std::nullopt, int32_t density = 1);
     AtlasSprite(const AtlasSprite&) = delete;
     AtlasSprite(AtlasSprite&& other) noexcept;
     auto operator=(const AtlasSprite&) = delete;
@@ -34,6 +34,8 @@ public:
     [[nodiscard]] auto GetBatchTexture() const -> nptr<const RenderTexture> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return true; }
     [[nodiscard]] auto GetAtlasRect() const noexcept -> frect32 { return _atlasRect; }
+    // Atlas pixels per unit of the sprite size and offset
+    [[nodiscard]] auto GetDensity() const noexcept -> int32_t { return _density; }
     // A frame drawn straight into the scene has no atlas picture to cut into strips or ground bands
     [[nodiscard]] virtual auto IsRegionDrawable() const -> bool { return !IsDirectDraw(); }
     // Colors of the picture columns left and right under a light running from the first color at the left edge of
@@ -52,6 +54,9 @@ public:
     auto FillRegionData(ptr<RenderDrawBuffer> dbuf, fpos32 uv0, fpos32 uv1, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t;
 
 protected:
+    // Size of the whole picture in atlas pixels, the empty margins the baker cropped away included
+    [[nodiscard]] auto GetPictureSize() const noexcept -> isize32;
+
     // The same colors for a lighting span of span_width columns that starts at the picture column span_left
     static auto InterpolateSpanColors(int32_t left, int32_t right, int32_t span_left, int32_t span_width, const tuple<ucolor, ucolor>& colors) -> tuple<ucolor, ucolor>;
 
@@ -59,6 +64,7 @@ protected:
     frect32 _atlasRect {};
     vector<bool> _hitTestData {};
     optional<SpriteMeshData> _meshData {};
+    int32_t _density {1};
     unique_del_nptr<TextureAtlasLayout::Allocation> _atlasAllocation {};
 };
 
@@ -190,7 +196,7 @@ public:
 
 private:
     auto BuildSprite(hstring path, AtlasType atlas_type, SpriteResourceData& resource) -> shared_ptr<Sprite>;
-    auto FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data) -> shared_ptr<AtlasSprite>;
+    auto FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data, int32_t density = 1) -> shared_ptr<AtlasSprite>;
     auto LoadResourceEffect(hstring path, string_view effect_path) -> nptr<RenderEffect>;
 
     ptr<SpriteManager> _sprMngr;

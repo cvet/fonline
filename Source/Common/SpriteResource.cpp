@@ -65,11 +65,14 @@ static auto ReadSpriteResourceDirections(const_span<uint8_t> data, optional<int3
     FO_VERIFY_AND_THROW(magic == SPRITE_RESOURCE_MAGIC, "Sprite resource header magic is invalid", magic, SPRITE_RESOURCE_MAGIC);
     uint8_t version {reader.ReadUInt8()};
     FO_VERIFY_AND_THROW(version == SPRITE_RESOURCE_VERSION, "Sprite resource version is unsupported", version, SPRITE_RESOURCE_VERSION);
+    int32_t density {numeric_cast<int32_t>(reader.ReadUInt8())};
+    FO_VERIFY_AND_THROW(density >= 1 && density <= SPRITE_RESOURCE_MAX_DENSITY, "Sprite resource density is out of range", density, SPRITE_RESOURCE_MAX_DENSITY);
     uint8_t count {reader.ReadUInt8()};
     FO_VERIFY_AND_THROW(count > 0, "Sprite resource contains no directions");
     FO_VERIFY_AND_THROW(!selected_direction.has_value() || (*selected_direction >= 0 && *selected_direction < numeric_cast<int32_t>(count)), "Sprite resource direction is out of range", selected_direction.value_or(0), count);
 
     SpriteResourceData result {};
+    result.Density = density;
 
     size_t effect_length {numeric_cast<size_t>(reader.ReadLEUInt16())};
     FO_VERIFY_AND_THROW(effect_length <= reader.GetSize() - reader.GetCurPos(), "Sprite resource effect path is truncated", effect_length);

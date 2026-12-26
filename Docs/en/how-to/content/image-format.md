@@ -182,6 +182,24 @@ channels outside visible alpha intact.
 Nearest/identity preserve bytes. Full arithmetic and validation are in the
 [FOFRM reference](../../reference/image-format/fofrm.md).
 
+### Picture density
+
+`Density` declares how many picture pixels one map unit holds, `1` by default and
+`4` at most. A prop rendered at double resolution keeps its place and size:
+
+```ini
+Density = 2
+Frame = Generator.png
+Offset = 0 12
+```
+
+Pixel operations (Size, Crop, Grid, Canvas) work in picture pixels. Offset,
+FrameOffsets and Motion stay in map units, and so do the sprite size, its offset
+and the click test on the client. Both sides of every frame must divide by the
+density. A nested descriptor passes its density on; references with different
+densities fail. The extra detail appears when the map itself is drawn denser, see
+[map render density](../../explanation/rendering/index.md#map-render-density).
+
 ### Direction sheets
 
 Use one sequence or a complete direction table. Counts and timelines may differ.

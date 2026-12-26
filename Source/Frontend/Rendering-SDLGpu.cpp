@@ -1039,8 +1039,8 @@ void SDLGpu_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         vp_oy = 0;
         vp_width = sdl_tex->Size.width;
         vp_height = sdl_tex->Size.height;
-        screen_width = vp_width;
-        screen_height = vp_height;
+        screen_width = sdl_tex->GetProjectedSize().width;
+        screen_height = sdl_tex->GetProjectedSize().height;
     }
     else {
         float32_t back_buf_aspect {checked_div(numeric_cast<float32_t>(_ctx->BackBufSize.width), numeric_cast<float32_t>(_ctx->BackBufSize.height))};
