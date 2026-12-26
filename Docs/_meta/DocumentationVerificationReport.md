@@ -1,5 +1,52 @@
 # Documentation Verification Report
 
+## 2026-12-26 - Following a game change through the Engine
+
+Reviewed the English and Russian entry points and task guides against
+`c75acc8d6abdf60b3b186ba0233d46d6928a782c`. The first server and client lessons use
+separate projects. A server log, a received remote call and a synchronized property
+are different observations. The guides now show where authority, visibility
+and persistence affect what a client can see after joining or reconnecting.
+
+Checked the rendered routes from both home pages through the tutorials,
+a validated action, a prototype and map edit, an Engine upgrade and an API
+change. The receiver index derives its links from the same model as the
+reference tables. All 31 group links resolved once per language, including
+the two method groups for `Game.GetCritter`. Compared the previous headings
+and explicit IDs with the rendered pages and checked incoming links with
+fragments. The reference model and the other 16 contract domains had no
+semantic changes.
+
+On Linux, both MinimalMultiplayer scenarios passed with the original content,
+the renamed item and the map placement exercise. A misspelled prototype ID
+failed the content scenario while the connection scenario still completed.
+After restoring the ID both passed again. Pressing Space in the graphical
+client under Xvfb changed the displayed count from zero to one. The English
+and Russian checks used the original and edited names respectively.
+
+The update report was exercised on the transition from 2026.1.281-dev to
+2026.1.282-dev and on a failed ancestry check. Bash and PowerShell stopped at
+the failed step in each negative example. The report read real revisions.
+The checkout and staging commands used test doubles.
+
+In MinimalProject, changing only the native return value from 42 to 43
+still produced the script's success message. The runner correctly failed
+on the missing value marker. Restoring it, changing the project name in
+AngelScript and then restoring that change all passed.
+
+The Linux PackagingMatrix check ran the packaged server and client. Only the
+full profiles contained `PackageSmoke.Automation`. A separate comparison found
+matching names, sizes and SHA-256 digests for every file in both archives.
+The post-run directory inventory additionally included client verification
+records, the resource index, local session state, logs and server database
+journals. The packaging guide distinguishes these two measurements.
+
+All 32 MechanicsSandbox scenarios passed on Linux, including the connected
+client's accepted and refused device requests and the write and read phases
+of the restart tests. These runs exercise AngelScript. They do not establish
+runtime equivalence for Managed C# examples marked as `shape`. No Windows,
+mobile, Apple or Web packages were built in this review.
+
 ## 2026-12-26 - Map, rendering and timer corrections
 
 Reviewed `9f307d025f40d069057fd6911b5996eae843201b` through

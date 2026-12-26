@@ -5,47 +5,48 @@ locale: ru
 document_id: legacy-tutorial-entry
 permalink: /Docs/ru/tutorials/first-project.html
 ---
-<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"71b28fc25fc9547818db293f9b4daeb6d9fa67b1878905ef03473ed913a99a41"} -->
+<!-- docs-translation: {"document_id":"legacy-tutorial-entry","locale":"ru","source_path":"Docs/en/tutorials/first-project.md","source_sha256":"c87186a1d24be0930340d9babb716bae28ac4017ec9f60276bf70e5c8e51d69b"} -->
 # Первый headless-проект FOnline
 
-В этом руководстве запускается принадлежащий движку минимальный проект без
-другого игрового репозитория. В результате FOnline сконфигурирует и соберёт
-baker и headless-сервер, запечёт модуль AngelScript, запустит сервер с базой
-данных в памяти, выполнит стартовый callback проекта и штатно завершит работу.
-
-Это первая поддерживаемая контрольная точка, а не готовая к игре сборка. В
-starter намеренно отсутствуют клиент, карта, существо, предмет, диалог и GUI.
+Запустите обработчик AngelScript, который вызывает метод C++, выводит
+результат и завершает работу сервера с базой данных в памяти. На этом шаге
+не понадобятся другой игровой репозиторий, сетевой порт, клиент или карта.
 
 ## Предварительные требования
 
-Используйте отдельный checkout FOnline. Для validation wrapper требуются:
+Используйте каталог [MinimalProject](../../../Examples/MinimalProject/README.ru.md)
+из репозитория FOnline. Потребуются Git, CMake 3.22 или новее и Python 3
+(для BuildTools движка используйте версию не ниже 3.12). Скрипт проверки
+выбирает один из двух пресетов.
 
-- Git;
-- Python 3.12 или новее;
-- CMake 3.22 или новее;
-- поддерживаемый на платформе инструментарий C++20;
-- платформенные зависимости из [Рабочего процесса сборки](../how-to/build/).
+| Система | Компилятор и генератор | Пресет сборки |
+|---|---|---|
+| Windows x64 | Visual Studio с инструментами C++, MSVC 14.44 или новее | `windows-smoke` |
+| Linux x64 | GCC 13 или новее, Ninja Multi-Config | `linux-smoke` |
 
-Канонический scaffold находится в
-[Examples/MinimalProject](../../../Examples/MinimalProject/README.ru.md). Не
-используйте файлы внедряющей игры для прохождения этого руководства.
+Зависимости и команды проверки версий приведены в
+[руководстве по настройке рабочего места](../how-to/project/workstation-setup.md).
+Пример использует AngelScript и нативное расширение. Для них не требуются
+.NET SDK и поддержка скриптов на Native C++.
 
 ## Запустите starter
 
-Пример рассчитан на игровой репозиторий, где Engine лежит в `Engine/` рядом с
-`CMakeLists.txt`. При запуске на месте внутри репозитория движка этот путь должен
-указывать обратно на корень репозитория. Создайте ссылку один раз, затем
-запустите validator.
+Начните в **корне репозитория движка**. Проект подключает
+`Engine/BuildTools/Init.cmake` относительно своего `CMakeLists.txt`.
+Один раз создайте ссылку на корень репозитория. Пропустите эту команду,
+если ссылка уже ведёт на нужную копию движка. Для отдельной копии примера
+с инициализированным подмодулем `Engine/` выполните только последнюю команду
+из корня проекта.
 
-Windows x64, из корня репозитория движка:
+**Windows x64** (PowerShell)
 
 ```powershell
-cd Examples\MinimalProject
+Set-Location Examples\MinimalProject
 New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
-python validate.py
+py -3 validate.py
 ```
 
-Linux x64, из корня репозитория движка:
+**Linux x64**
 
 ```bash
 cd Examples/MinimalProject
@@ -53,16 +54,15 @@ ln -s ../.. Engine
 python3 validate.py
 ```
 
-Без ссылки конфигурация останавливается с сообщением `include could not find
-requested file: Engine/BuildTools/Init.cmake`, за которым следует `Unknown CMake
-command "SetOption"`. Validator выбирает пресет хоста, конфигурирует проект в
-`Build/<host>/` и собирает `RunStarterSmoke`. Эта цель зависит от headless-сервера
-и `BakeResources`, поэтому собирает сервер, запекает ресурсы и запускает
-sub-config `StarterSmoke`. Таймаут smoke-runner равен 60 секундам.
+Если CMake сообщает `include could not find requested file: Engine/BuildTools/Init.cmake`,
+а затем `Unknown CMake command "SetOption"`, сначала проверьте ссылку.
+`validate.py` настраивает `Build/windows` или `Build/linux` и собирает
+`RunStarterSmoke` в конфигурации Release. Цель зависит от `BakeResources` и
+`FOSTART_ServerHeadless`. Ограничение в 60 секунд касается только работы сервера.
 
 ## Подтвердите успех
 
-Ближе к концу вывода сервер должен сообщить:
+Проверьте вывод и убедитесь, что код выхода равен 0.
 
 ```text
 starter_project=FOnline Starter
@@ -70,52 +70,51 @@ starter_native_extension_value=42
 starter_server_started
 starter_smoke_passed
 [starter-smoke] required lifecycle markers found
+[starter-smoke] baked remote-call metadata verified
 ```
 
-Команда должна завершиться с нулевым кодом. Нативное значение доказывает, что
-серверный исходник C++ попал в `ServerLib`, codegen создал его скриптовую
-привязку, а запечённый AngelScript её вызвал. Маркеры жизненного цикла
-доказывают, что модуль подписался на `Game.OnStart` и выполнился после
-инициализации сервера; недостаточно просто запустить и остановить нативный
-процесс.
-
-Сгенерированные файлы остаются в игнорируемом каталоге `Build/` примера:
-
-- `Examples/MinimalProject/Build/windows/` — дерево сборки и результатов Windows;
-- `Examples/MinimalProject/Build/linux/` — дерево сборки и результатов Linux.
+Первые четыре строки выводит сервер. Скрипт проверки требует значение 42
+и оба маркера жизненного цикла. Затем он читает метаданные сервера и клиента
+из `Build/<host>/Baking/Metadata` и сверяет объявления `StarterPing` и
+`StarterNotice`. Для этой проверки не нужен клиент, и данные по сети
+не передаются.
 
 ## Изучите проект целиком
 
-Starter достаточно мал, чтобы просмотреть его за один проход:
+Проследите путь значения 42 в примере.
 
-| Файл | Ответственность |
-|---|---|
-| `Examples/MinimalProject/CMakeLists.txt` | Компонует публичные стадии CMake FOnline и объявляет `RunStarterSmoke` и `ProvisionStarterChannelKey`. |
-| `Examples/MinimalProject/FOnlineStarter.fomain` | Объявляет минимальные настройки среды выполнения, пакеты ресурсов и детерминированный smoke sub-config. |
-| `Examples/MinimalProject/Scripts/Starter.fos` | Объявляет настройку проекта, подписывается на запуск сервера, выводит маркеры жизненного цикла и запрашивает успешное завершение smoke-теста. |
-| `Examples/MinimalProject/StarterServerExtension.cpp` | Демонстрирует один серверный нативный экспорт в скрипты и один необязательный hook движка. |
-| `Examples/MinimalProject/run_starter_smoke.py` | Проверяет таймаут, результат процесса, нативные и скриптовые маркеры жизненного цикла и запечённые метаданные remote call. |
+1. [`CMakeLists.txt`](../../../Examples/MinimalProject/CMakeLists.txt)
+   регистрирует `StarterServerExtension.cpp` для роли `SERVER`. Нативный
+   исходник также проверяет, что при компиляции получил определение
+   от `StarterProjectDependency`.
+2. [`StarterServerExtension.cpp`](../../../Examples/MinimalProject/StarterServerExtension.cpp)
+   помечает `Server_Game_NativeStarterValue` тегом `ExportMethod`. Генератор
+   открывает этот метод серверному скрипту как `Game.NativeStarterValue()`.
+   В том же файле отдельная функция `ServerInitHook` задаёт правило видимости.
+3. [`FOnlineStarter.fomain`](../../../Examples/MinimalProject/FOnlineStarter.fomain)
+   передаёт `Scripts` сборщикам метаданных и AngelScript. Подконфигурация
+   `StarterSmoke` отключает сеть и задаёт `Starter.ExitAfterStart = True`.
+   Локальная пара ключей канала создаётся в игнорируемом каталоге `Workspace/`
+   примера.
+4. [`Scripts/Starter.fos`](../../../Examples/MinimalProject/Scripts/Starter.fos)
+   подписывается на `Game.OnStart` при инициализации модуля. Обработчик
+   выводит результат нативного вызова и в режиме проверки вызывает
+   `Game.RequestQuit(true)`.
+5. [`run_starter_smoke.py`](../../../Examples/MinimalProject/run_starter_smoke.py)
+   выбирает `StarterSmoke` и проверяет процесс и оба файла метаданных.
 
-Два ограничения заданы намеренно:
-
-1. Пример не включает `Config` baker. Он предназначен для конфигурации
-   распространяемой среды выполнения и требует явной инициализации каждой
-   настройки движка.
-2. Пример не импортирует все `CoreScripts` движка. Некоторые клиентские базовые
-   модули требуют принадлежащих проекту enum, настроек и сгенерированных
-   символов GUI. Добавляйте их только вместе с соответствующими контрактами
-   проекта.
+В этом примере отключён сборщик `Config` для дистрибутива, которому нужен
+полный набор явно заданных настроек сервера и клиента. Каталог `CoreScripts`
+целиком тоже не подключается. Некоторым клиентским модулям нужны перечисления,
+настройки и сгенерированные символы интерфейса конкретного проекта.
 
 ## Измените скрипт и проверьте результат
 
-В `Examples/MinimalProject/Scripts/Starter.fos` измените строку, которую
-возвращает `GetProjectName()`, не затрагивая обязательные smoke-маркеры. Ещё раз
-выполните ту же команду проверки.
-
-Новое значение должно появиться в строке `starter_project=...`, а после него —
-оба обязательных маркера. Второй запуск доказывает, что изменённый исходник
-AngelScript был скопирован и запечён заново, а не взят из устаревших данных
-workspace.
+В `Scripts/Starter.fos` измените только строку, которую возвращает
+`GetProjectName()`. Повторите последнюю команду из корня примера. Найдите
+новое имя в `starter_project=...` самостоятельно. Скрипт проверки эту строку
+пропускает, поэтому по коду выхода нельзя судить о том, дошла ли правка
+до сервера. По окончании верните прежнее имя.
 
 ## Устранение неполадок
 
@@ -132,7 +131,7 @@ workspace.
   Вероятно, скриптовый callback не запросил завершение или инициализация
   заблокировалась до `Game.OnStart`.
 - `[starter-smoke] missing Workspace/StarterChannel.key`: серверу нужен ключ
-  защищённого канала даже без сети. Выполните `python validate.py` или соберите
+  защищённого канала даже без сети. Запустите `validate.py` командой для своей ОС или соберите
   `RunStarterSmoke`, чтобы цель `ProvisionStarterChannelKey` создала временную
   пару.
 - Нет маркеров жизненного цикла при нулевом коде завершения: считайте запуск

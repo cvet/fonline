@@ -8,9 +8,16 @@ permalink: /Docs/en/explanation/content-pipeline/baking.html
 
 # Baking Pipeline
 
-This document explains the engine resource baking pipeline: where it is wired, which source files own baker behavior, and how to validate changes. For the broader engine tool map, see [Tools](../../../Tools.md).
+Start with the configured `BakeOutput` for the profile you built. A file can be present in development and absent from the installed game. Follow one resource from its source to the target.
 
-Use this for reusable engine behavior. Game-specific content folder rules and product package policy belong in the embedding project's docs.
+| Symptom | Where to check |
+| --- | --- |
+| Missing from the loose output tree | Check the pack's input directories, `Bakers`, file extensions and `Baking.ExcludeContent`. Look for the converted output name. For a [map](../../how-to/content/map-format.md), check its prototype name and placements. |
+| Present on disk, missing from `Resources.usage.json` | Check `Packs` for the exact pack-relative path. With [filtering](#resource-usage-manifest) enabled, follow a selected asset's `Reasons` and check for a typed root or dependency. A path composed in a script needs an explicit reference. |
+| Listed but absent from the installed game | Check the pack's role and file suffix against the application being [packaged](../../how-to/release/packaging.md). Test the installed build without development resource mounts. |
+| The log says `Baking complete!` but the command failed | This line precedes publication of the manifest, markers and [reports](#master-bake-report). Read the remaining diagnostics and check the exit code before using this tree. |
+
+See [Tools](../../../Tools.md) for the other engine tools.
 
 ## Contract status
 
@@ -189,7 +196,7 @@ The manifest carries integer `Version = 1`, `BuildHash` and `BakingConfigHash`. 
 
 ### Manifest lifecycle
 
-`BakeAll()` acquires the exclusive output lock before deleting the previous manifest or mutating outputs. A refused lock preserves resources, reports, manifest and markers. Success writes `Resources.usage.json.tmp`, renames it into place, then writes `Resources.baking-config-hash` and `Resources.build-hash`. Interrupted runs cannot reuse the old manifest; packaging requires both matching markers.
+`BakeAll()` acquires the exclusive output lock before deleting the previous manifest or mutating outputs. A refused lock preserves resources, reports, manifest and markers. Success writes `Resources.usage.json.tmp`, renames it into place, then writes `Resources.baking-config-hash`, `Resources.content-selection` and `Resources.build-hash` in order. The baker uses content selection when deciding whether to rebuild. Packaging checks the configuration and build hashes.
 
 Both incremental and forced bakes produce the complete loose tree. Disabled filtering includes unreferenced assets and standalone image outputs without root/dependency traversal. Unrelated files and private caches are not outputs; the sweep removes outputs no baker addressed. Required outputs must exist in both modes. Rebuild/rebake after changing the setting for coherent manifests and markers.
 
@@ -229,7 +236,7 @@ grouped by source map, entity type and property rather than repeated for placeme
 
 ### Forced inclusion for opaque runtime names
 
-With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate its rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With default `False`, all current outputs ship and these catalogs are unnecessary.
+With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate its rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With the default `False`, these catalogs are unnecessary. Pack roles and target suffix filters still apply.
 
 Declare:
 
@@ -354,9 +361,7 @@ An output whose baker reports `ALWAYS_STALE_INPUT_WRITE_TIME` instead of a sourc
 
 ## Master bake report
 
-Every `MasterBaker::BakeAll()` attempt with a non-empty `BakeOutput` regenerates
-`Baking.report.json` in the output directory. A successful complete rebuild also
-updates `Baking.full.report.json`:
+Once `MasterBaker::BakeAll()` holds the required locks, it starts a report for this pass. A lock refusal leaves earlier reports untouched. A successful full rebuild writes a second copy for analysis of the entire content set.
 
 ```text
 BakeOutput = Baking
@@ -373,9 +378,7 @@ entries that were registered but never reached remain `not_run`. Failure to
 write the report is itself a failed `BakeAll()` result, so every successful
 bake pass has its matching report.
 
-Incremental and failed passes never overwrite `Baking.full.report.json`. The
-full snapshot therefore remains available for corpus analysis after ordinary
-incremental development bakes.
+An incremental pass leaves `Baking.full.report.json` alone. A forced rebuild that clears the output directory removes the old snapshot even if baking subsequently fails. Archive it elsewhere before a comparison. If writing the full report fails, the ordinary report may already say `success` despite the failed command.
 
 Outdated runtime-resource cleanup skips any `*.report.json` file directly in
 the `BakeOutput` root (`REPORT_FILE_SUFFIX` in `Baker.h`). The suffix covers the

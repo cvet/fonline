@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"22d0fe215490f55e6fe9b3a8f7f2b416fb852bdbb10b6422c15b9418653c86f5"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"484b3c151d915d35abaf0923bd940f23d50d3708cf1bc77f2ccca1730561234a"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -29,6 +29,29 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 - [Инструменты Mapper](../../how-to/tools/mapper.md) для специфичных скриптовых помощников Mapper.
 - [Карта методов скриптового API](../../reference/script-api/method-ownership.md) — карта файлов нативных script methods.
 - [Текст и локализация](../../how-to/content/text-and-localization.md) — `TextPackKey`, `LanguageName`, `Game.GetText`, переключение языка и граница проектного lexem formatting.
+
+## Почему одна сторона находит сущность, а другая нет
+
+В [указателе API](../../reference/script-api/index.md) откройте группы методов `Game`
+для `client` и `server`. В обеих есть `Critter? Game.GetCritter(ident crId)`.
+Из сигнатуры видно, что метод может вернуть null. Область поиска зависит от того,
+какие сущности доступны получателю вызова.
+
+| Где выполняется вызов | Где идёт поиск | Как использовать результат |
+|---|---|---|
+| Сервер | `Server_Game_GetCritter` обращается к менеджеру сущностей. При нулевом ID, отсутствии или уничтожении персонажа возвращается null. | Отдельно проверьте полномочия инициатора. Получите [необходимые блокировки](../../how-to/scripting/lifecycle-and-concurrency.md) и ещё раз проверьте условия действия. |
+| Клиент или Mapper | `Client_Game_GetCritter` ищет на текущей локальной карте. Только при отсутствии карты поиск идёт в группе вне карты. | Персонаж мог выйти из поля зрения клиента. Скройте метку до тех пор, пока представление персонажа снова не появится. |
+
+Для действия с целью передайте её ID в [запросе](../../reference/scripting/remote-calls.md).
+Клиентское представление существует в пределах одного экземпляра движка. Даже если
+сервер нашёл персонажа, видимость, расстояние и право на действие нужно проверить
+отдельно. Место для этих проверок показано в [примере действия](../../how-to/mechanics/validated-action.md).
+
+В столбце **Runtime** указаны доступные роли, а в столбце **Исходник** есть ссылка
+на нативную реализацию. В этом примере сравните `Source/Scripting/ClientGlobalScriptMethods.cpp`
+и `Source/Scripting/ServerGlobalScriptMethods.cpp`. Точную запись вызова на выбранном
+языке смотрите в API, сгенерированном для нужной роли при сборке игры. Метаданные
+и расширения вашего проекта в справочник движка не входят.
 
 ## Проверенные пути исходного кода
 

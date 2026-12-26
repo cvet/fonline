@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/
 ---
 
 # Процесс сборки
-<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"b6434f7f5ca6739629279da0f9bc85c98c41e11b38410cdea4da5fa194bf4077"} -->
+<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"57850806027cd16a12e01e6a75d313ae61b394bb842cc19158ad593ca13c94a7"} -->
 Этот документ объясняет, как работать со сборками FOnline, не перенося
 предположения одного проекта в другой.
 
@@ -64,49 +64,20 @@ engine-only команда не требует иного.
 
 ## Первая сборка, принадлежащая движку
 
-В репозитории есть одно стабильное исключение из проектных имен targets:
-[Examples/MinimalProject](../../../../Examples/MinimalProject/README.ru.md).
-Пример доказывает чистый headless-путь встраивания без Last Frontier, TLA или
-другого игрового checkout.
+У каждого примера собственный корень проекта. В корне репозитория движка
+нет игрового пресета. Выберите строку и выполните инструкцию по ссылке.
+При первом запуске создайте ссылку `Engine/` **внутри выбранного примера**.
 
-Из корня движка выполните validation target своей host-платформы:
+| Цель | С чего начать | Признак успеха |
+|---|---|---|
+| Запустить сервер без клиента | [MinimalProject](../../tutorials/first-project.md) | `RunStarterSmoke` обнаруживает вызов нативного метода из скрипта и проверяет оба файла метаданных |
+| Запустить сервер и клиент | [MinimalMultiplayer](../../tutorials/first-client.md) | `RunTutorialChecks` проверяет собранные метаданные, серверный сценарий контента и взаимодействие с клиентом без графического интерфейса. Для проверки отрисовки и ввода отдельно запустите клиент с окном |
+| Проверить игровую механику | [Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.ru.md) | Сверьте результат сценария и проверенную реализацию на нужном языке с [описанием выбранной механики](../mechanics/index.md) |
 
-```powershell
-cd Examples\MinimalProject
-python validate.py
-```
-
-```bash
-cd Examples/MinimalProject
-python3 validate.py
-```
-
-Оба маршрута настраивают и собирают baker и headless server, выполняют baking
-минимального AngelScript-проекта, запускают сервер без networking с in-memory
-database и требуют lifecycle markers из руководства
-[Первый headless-проект FOnline](../../tutorials/first-project.md). Этот
-validator служит локальной проверкой. Обязательный workflow его не запускает.
-
-Следующий маршрут движка собирает desktop client, headless client, headless
-server и baker, затем проверяет metadata, content, login, загрузку карты,
-локализованный текст, remote calls и replicated state:
-
-```powershell
-cd Examples\MinimalMultiplayer
-python validate.py
-```
-
-```bash
-cd Examples/MinimalMultiplayer
-python3 validate.py
-```
-
-Исходники и ручной запуск описаны в
-[Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.ru.md) и
-[Первом игровом клиенте](../../tutorials/first-client.md). Обязательный workflow
-запускает этот validator и validator из
-[Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.ru.md) в Windows
-и Ubuntu.
+В обязательных проверках примеров запускаются Minimal Multiplayer и
+Mechanics Sandbox в Windows и Ubuntu. Первый сервер проверяется локально
+по желанию. Пакеты проверяются отдельно. См. [подготовку рабочего места](../project/workstation-setup.md)
+и [порядок пересборки сгенерированных данных](generated-content.md).
 
 ## Предварительные требования
 

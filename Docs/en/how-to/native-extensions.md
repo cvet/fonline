@@ -34,6 +34,35 @@ The embedding project owns:
 
 `FO_NATIVE_SCRIPTING` enables the native C++ script backend. It is not the switch for project-native extensions and must not be used as an extension-availability test. [Native C++ Scripting](scripting/native-cpp.md) compares script modules with extensions and shows which one suits a task.
 
+## Trace one export from CMake to a running script
+
+Start with the [headless project](../tutorials/first-project.md). All paths in
+this exercise are relative to [MinimalProject](../../../Examples/MinimalProject/README.md).
+
+1. In `CMakeLists.txt`, find `AddEngineSources(SERVER ...)` before `RegisterEngineSources()`.
+   The source enters metadata scanning and the server library. A separate
+   `StarterProjectDependency` supplies the compile definition checked by the file.
+2. Open `StarterServerExtension.cpp`. The declaration marked `///@ ExportMethod`
+   is `Server_Game_NativeStarterValue`. Its first parameter supplies the engine
+   receiver. The AngelScript caller in `Scripts/Starter.fos` writes
+   `Game.NativeStarterValue()` with no explicit engine argument.
+3. Build `RunStarterSmoke`. Find `starter_native_extension_value=42` in the
+   server output. In a disposable copy, change only the return value from `42` to `43` and
+   rebuild. The method still binds, but `run_starter_smoke.py` rejects the
+   missing marker. Restore the constant and rerun before adding a new method.
+4. For a method that needs state, follow [NativeExtensionSample](../../../Examples/NativeExtensionSample/README.md).
+   It reserves `ServerEngine::UserData` in `ServerInitHook` and supplies a deleter.
+   If your project already uses that slot, compose the two services in its owner.
+
+If the method is missing after generation, look for `NativeStarterValue` in
+`Build/<host>/GeneratedSource/MetadataRegistration-Server.gen.cpp`
+(`<host>` is `windows` or `linux`). The server entry refers to
+`Server_Game_NativeStarterValue`. A match in `MetadataRegistration-ServerStub.gen.cpp`
+alone does not confirm the implementation. Check the source registration and spelling.
+A link failure after generation can mean the declaration reached codegen but
+its implementation missed the selected library. A project export will never
+appear in the [Engine-only API reference](../reference/script-api/index.md).
+
 ## Source paths inspected
 
 - `BuildTools/NativeExtensionInterface.json`

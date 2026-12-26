@@ -45,8 +45,8 @@ A character needs state of its own: a counter, a first-seen time, a flag that a 
 | `script.event.server.Game.OnCritterInit` | server | Stamps a new critter once (`firstTime == true`); runs with `firstTime == false` on every restore path |
 | `script.event.server.Game.OnCritterLoad` | server | Fires only after `Game.LoadCritter`; the tests count it to show it is not a restore hook |
 | `script.property.Game.SynchronizedTime` | common | The game clock that the server persists; the creation stamp reads it |
-| `script.method.server.Entity.MakePersistent` | server | Gives an entity and its children a database record |
-| `script.method.server.Entity.IsPersistent` | server | Test check that the record exists |
+| `script.method.server.Entity.MakePersistent` | server | Queues records for the entity and its eligible children on promotion |
+| `script.method.server.Entity.IsPersistent` | server | Checks the entity's persistence state, even before commit |
 | `script.method.server.Game.UnloadCritter` | server | Removes a live critter; with `Game.LoadCritter` it replays a restore in one process |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | server | `Critter Game.LoadCritter(ident crId, bool forPlayer, Map map)` restores a stored critter onto its map |
 | `script.method.server.Game.GetLocations#8eb7a49e747de27a` | server | Finds the saved location after the restart |
@@ -86,7 +86,7 @@ void OnCritterInit(Critter cr, bool firstTime)
 }
 ```
 
-Write the value from one function. A property read returns a copy; the change becomes state, and is queued for the database, only when it is assigned back:
+Keep one writer. Assign the changed copy back to the property. The new value is live immediately. A persistent critter queues a field update, while a temporary critter carries the value in memory until its first record is created.
 
 ```angelscript
 // The only writer of VisitCount: read the stored value, change the copy, assign it back
@@ -108,7 +108,7 @@ $Text engl = "Regular visitor"
 $Text russ = "Постоянный посетитель"
 ```
 
-A created critter is temporary. It gets a record when it, or the location that holds it, is made persistent. The in-process test then unloads it and loads it back. `Game.UnloadCritter` keeps the record of a critter that is persistent only through its location by making that persistence explicit, see [Pitfalls](#pitfalls-and-anti-patterns):
+This test creates the critter on a temporary map and records two visits before making the location persistent. The first record includes both visits. On an already persistent map, `Map::AddCritter` promotes the critter as it joins the map. Compare the [first insert and later updates](../../explanation/persistence/index.md#relationship-to-entity-state).
 
 ```angelscript
     location.MakePersistent(true);
@@ -140,7 +140,7 @@ A player record needs no recipe-specific preparation. `Game.LoginPlayerToNewReco
 
 ## Persistence and migration
 
-What comes back after a restart: the persistent properties of entities that had a record, and `Game.SynchronizedTime`, which the server persists and resumes. What does not: temporary entities, temporary properties and time events; a deadline needs the [timed effect recipe](timed-effect.md).
+An ordinary database restart reloads the persistent state of the restored entities and resumes `Game.SynchronizedTime`. It discards temporary state and runtime timers. To rebuild timers from a deadline, see the [timed effect recipe](timed-effect.md). [Server snapshots](../../explanation/persistence/index.md#backend-consistent-snapshots) have their own rules for restoring named time events.
 
 Which hook runs on which path:
 
@@ -163,11 +163,11 @@ A removed property keeps a permanent `Remove` tombstone, and a type change is a 
 ## Pitfalls and anti-patterns
 
 - A memory database proves nothing about a restart. With `Server.DbStorage = Memory` records live as long as the process; only a second process on the same `JSON <directory>` or database proves persistence, as [Test a migration](../project/data-migrations.md#test-a-migration) says for any persisted change.
-- A persistent property of a temporary entity is not written: `ServerEngine::OnSaveEntityValue` (`Source/Server/Server.cpp`) skips entities without a record. The current values reach the database only when the entity gets its record (`EntityManager::MakePersistentRecursive` stores the whole document) and are lost if it never does. A critter created by `Map.AddCritter` stays temporary until it, or its location, is made persistent; the test `new_critter_is_temporary_until_made_persistent` checks both states.
-- Persistence inherited from a map ends when the critter leaves it. `Map::AddCritter` promotes a critter on a persistent map, and `Map::RemoveCritter` demotes one that is not explicitly persistent, which deletes its record (`Source/Server/Map.cpp`, `EntityManager::MakeNonPersistentRecursive` in `Source/Server/EntityManager.cpp`). A move to a temporary map therefore deletes the record, and a move to another persistent map deletes it and writes it again. `Game.UnloadCritter` is the exception: it makes such persistence explicit before it removes the critter from its map (`ServerEngine::UnloadCritter` in `Source/Server/Server.cpp`), so the record survives and the loaded critter keeps it on its own. Call `MakePersistent(true)` on a critter that must keep its record across moves.
+- A temporary critter that never becomes persistent loses its counter. The test `new_critter_is_temporary_until_made_persistent` checks the transition on a temporary map. For a counter whose prototype default changes, [test an omitted key as well as an explicit zero](../../explanation/persistence/index.md#why-changing-a-prototype-can-change-an-old-save).
+- Leaving a persistent map can delete the record. `Map::RemoveCritter` drops inherited persistence, even if the next map will create a fresh record. Use `MakePersistent(true)` if the critter needs its own record across moves. `Game.UnloadCritter` makes inherited persistence explicit before removal, and `Game.LoadCritter` requests it explicitly. To let the current map decide again, see [releasing explicit critter persistence](../../explanation/entity-and-property-model/index.md#releasing-explicit-critter-persistence).
 - With `FO_PERSISTENT_CRITTER_POSITION=OFF` the server never stores critter `Hex`, `HexOffset`, `Elevation` and `Dir` and ignores such stored keys on load: their `CritterPosition` tag in `Source/Common/EntityProperties.h` becomes the `NoDataBase` property flag, which only the database documents honour. Movement then writes nothing to the database, but a critter restored with a persistent map loads at the default position. Choose this only when maps are recreated rather than restored, and place a loaded critter explicitly.
 - `Game.OnCritterLoad` is not a restore hook. It never runs for critters restored with their maps at startup ([time events after a database reload](../scripting/lifecycle-and-concurrency.md#time-events-after-a-database-reload) states the same rule), so state rebuilt only there is missing after every restart.
-- `Baking.PrebakeOnStartup` defaults to `true` (`Source/Common/Settings.inc`), so every process of a multi-process test runs the baker before it starts. The sandbox bakes once and sets `Baking.PrebakeOnStartup = False`, so every phase starts on that one bake.
+- In an unpackaged build, `Baking.PrebakeOnStartup` defaults to `true` (`Source/Common/Settings.inc`). Starting multiple processes on the same output can then cause competing bakes. The sandbox bakes once and sets `Baking.PrebakeOnStartup = False` for the scenario processes.
 - A script-global dictionary keyed by entity id instead of a property separates the data from the entity's lifetime and persistence ([anti-patterns](../../explanation/entity-and-property-model/choosing-a-representation.md#anti-patterns)).
 
 ## Test route
@@ -220,11 +220,11 @@ Run every sandbox scenario from `Examples/MechanicsSandbox` with `python validat
 [Testing] COMPLETE status=passed
 ```
 
-To repeat the restart by hand against an existing bake, run phase 1 and then phase 2 with the same empty directory, from the build directory (PowerShell; on Linux use `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
+For a manual restart, [run the sandbox](index.md#run-the-sandbox) once to create the bake and local test keys. Run these PowerShell commands from its build directory, replacing `<sandbox>` with the sandbox root and `<restart-directory>` with a separate empty test directory. Wait for phase 1 to pass and exit. **Keep the files it wrote** and run phase 2 against that same directory. On Linux the server executable is `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`.
 
 ```powershell
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>" -Testing.Filter "persistent_state_restart_write."
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>" -Testing.Filter "persistent_state_restart_verify."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_write."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_verify."
 ```
 
 ## Managed C#

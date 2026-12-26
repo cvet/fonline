@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-maintenance
 permalink: /Docs/ru/contributing/documentation/
 ---
-<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"8a76ef1a9a3b203df97bd22919b38d777fffbb0e0766623a6e31b78588815743"} -->
+<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"cc75a3776ec6505a601e8e3eaa1459426dbae1b794c422c7870d3a7d15ca1a71"} -->
 # Сопровождение документации
 
 > Документация движка. Эта страница объясняет, как сохранять документацию FOnline привязанной к исходному коду, удобной для навигации и отделённой от содержимого проектов, использующих движок.
@@ -17,6 +17,18 @@ permalink: /Docs/ru/contributing/documentation/
 Перед проверкой или сборкой сайта выполните `python BuildTools/docs_prepare.py`. Команда строит игнорируемые индексы и отчёты в порядке зависимостей, не переписывая версионируемые модели публичных контрактов, Markdown, SVG и PNG. В Git остаются исходный manifest, правила, переводы и модели контрактов; `docs-manifest.json`, endpoints `llms`, навигация, поиск и каталоги проверок входят в результат сборки. Вход агента с checkout — `AGENTS.md`; файлы `llms` предназначены для внешних читателей сайта.
 
 Используйте эту страницу при добавлении, проверке и реорганизации документации движка. Это рабочее руководство дополняет машиночитаемый [манифест документации](../../../documentation-manifest.json), [бэклог документации](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationBacklog.md), [шаблон исследования](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationResearchTemplate.md), [отчёт о проверке](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationVerificationReport.md), [руководство по публикации сайта](site-publication.md), [индекс документации](../../index.md) и [точку входа для ИИ-сопровождения](../../../../AGENTS.md).
+
+## Где вносить правки
+
+| Задача | Что изменить | Как проверить |
+|---|---|---|
+| Руководство или урок | Английский Markdown и полный русский перевод. Сохраните идентификаторы документов и якоря входящих ссылок. | Сравните примеры и ссылки на собранном сайте, затем проверьте хеш вычитанного оригинала. |
+| Сгенерированный справочник | Факты задают метаданные или модель интерфейса, оформление задаёт генератор, переводы описаний находятся в `Docs/description-translations.ru.json`. | Запустите генератор в режимах записи и проверки. Проследите [изменение API](../../reference/metadata/index.md) до потребителей. |
+| Боковое меню или название страницы | Исправьте `site_delivery.navigation` или запись документа в `Docs/documentation-manifest.json`. Согласуйте название, заголовок файла и языковую пару. | Обновите данные сайта. Откройте обе версии, найдите задачу через поиск и проверьте переход к нужному разделу. |
+| Поисковая выдача или метаданные публикации | Измените исходную страницу, правило или генератор, отвечающий за значение. | `BuildTools/docs_prepare.py` обновляет производные файлы вне Git. Проверьте `Workspace/Documentation/docs-manifest.json` локально и его копию после [сборки сайта](site-publication.md). |
+
+Выполняйте команды из корня движка с Python 3.12 или новее. В чистой копии
+нужно запустить подготовку, даже если все отслеживаемые файлы актуальны.
 
 ## Проверенные исходные пути
 

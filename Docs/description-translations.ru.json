@@ -760,7 +760,7 @@
       "entries": {
         "/scope/contract/notes": {
           "source_sha256": "0a5837615db1ac52964f25bff754d87473c2533c0ae678b8914e21b1f7c5e5b3",
-          "translation": "Поверхность native-codegen предлагается только для оценки и остаётся привязанной к ревизии до появления поддерживаемых веток выпусков.\nSymbolCount и InventorySha256 требуют проверки владельцем каждого добавления, удаления или изменения стабильного ID."
+          "translation": "API из области native-codegen доступен только для оценки. До появления поддерживаемых веток выпусков он привязан к конкретной ревизии.\nБлагодаря проверкам SymbolCount и InventorySha256 владелец должен рассмотреть каждое добавление или удаление символа и каждое изменение стабильного идентификатора."
         },
         "/symbols/@id=migration.Property.Critter.IsControlledByPlayer/description": {
           "source_sha256": "9d90725abb538f2b9625a7d62ad75882261ebb986df8fafb5cca7a8ef823ad7b",
@@ -10919,8 +10919,8 @@
           "translation": "Смещение порта UDP относительно ServerPort"
         },
         "/symbols/@id=setting.common.Network.UdpRedundancy/description": {
-          "source_sha256": "8e1be36b0f6cfcb75a6f0f98b00960013126edffd98d2c9c2cb917510ea15e03",
-          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными"
+          "source_sha256": "e75c0755c57af132470f16e393f134cb3d123ecf8b755fe6351ed00df58f35b9",
+          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными, которые помещаются в окно отправки"
         },
         "/symbols/@id=setting.common.Network.UdpResendMargin/description": {
           "source_sha256": "87a1858974211f596308e98088bffe363c31cbbdc6fba5d11f181af3312c86c4",
@@ -10931,8 +10931,8 @@
           "translation": "Интервал тика отправки UDP в миллисекундах"
         },
         "/symbols/@id=setting.common.Network.UdpWindowSize/description": {
-          "source_sha256": "0ae2e418c3f666f699d3787c86e569d03975d2aaae56ae1a570f5f2c3d773682",
-          "translation": "Размер окна надежной отправки UDP в байтах"
+          "source_sha256": "5ebfdce9b0962ce254f7e0dbf28bbe666e92921edc0ae2a50b3284aefc200162",
+          "translation": "Наибольшее число неподтверждённых байтов, которые надёжный отправитель UDP держит в пути; окно отправки подстраивается под канал ниже этого предела"
         },
         "/symbols/@id=setting.common.Network.UpdateFileMaxPortionSize/description": {
           "source_sha256": "88ad8ef808fcc52705d472d32805b8fbe76b2120bd6ff302ad5f35b873cd5d66",

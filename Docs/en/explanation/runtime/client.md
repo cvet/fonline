@@ -21,7 +21,7 @@ Read this page together with:
 - [Image And Sprite Formats](../../how-to/content/image-format.md) for image import, FOFRM composition, baked sprite loading, atlases, and cache behavior.
 - [Font Formats And Text Layout](../../how-to/content/font-format.md) for TrueType face binding, the default font, colored faces, the bitmap-font converter, text layout, rendering flags, and inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) for 2D per-frame offsets and movement-driven walk/run cycle alignment.
-- [Video.md](../../../Video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
+- [Video.md](../../how-to/content/video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
 - [Networking](../authority-and-networking/) for command buffers, transports, and property sync.
 - [Embed the Agent Host](../../how-to/project/agent-host.md) for the optional development endpoint that a client can carry (`ClientEngine::GetAgentHost()`).
 - [Frontend and Rendering](../rendering/) for platform windows, input, audio, and renderer backends.
@@ -31,6 +31,7 @@ Read this page together with:
 
 - `Source/Client/Client.h`
 - `Source/Client/Client.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientConnection.h`
 - `Source/Client/ClientConnection.cpp`
 - `Source/Client/ResourceManager.h`
@@ -103,22 +104,32 @@ Major responsibilities:
 - own client-facing managers such as sprites, effects, fonts, sounds, video playback, resources, cache storage, and render targets;
 - raise engine events such as `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected`, render-map stages, input events, entity in/out events, and map load/unload events.
 
-`ClientEngine` is intentionally broad: it is the composition root where Common-layer data (`Entity`, properties, prototypes, networking buffers) meets Frontend-layer services (`Application`, render, input, audio) and game scripts. Game-facing media contracts are documented separately in [Audio.md](../../../Audio.md) and [Video.md](../../../Video.md).
+`ClientEngine` is intentionally broad: it is the composition root where Common-layer data (`Entity`, properties, prototypes, networking buffers) meets Frontend-layer services (`Application`, render, input, audio) and game scripts. Game-facing media contracts are documented separately in [Audio.md](../../how-to/content/audio.md) and [Video.md](../../how-to/content/video.md).
 
 ## Client lifecycle
 
-A typical client lifetime has these phases:
+Follow `Source/Client/ClientMainLoop.cpp` for the application loop shared by
+the executable and runtime library. An embedded client constructed directly
+by a test can skip the host and updater entirely.
 
-1. **Application initialization** happens in the frontend layer. `Application` owns the main window, renderer, input, and audio. See [Frontend and Rendering](../rendering/).
-2. **Resource filesystem selection** starts through `GetClientResources(const ClientSettings&)` in `Source/Client/Client.cpp`, which builds the client-side `FileSystem` view used by runtime managers and by the updater's local metadata-version check. Installed clients add a higher-priority writable resource overlay above the read-only base resources; see [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) and [Client Updater](client-updater.md).
-3. **Engine construction** wires settings, resources, the main application window, generated metadata, script modules, and client managers.
-4. **`OnStart`/script initialization** gives scripts their first client-side entry point. `Source/Tests/Test_AngelScriptClientEngine.cpp` validates that script module init and loop calls are callable on a self-contained client runtime.
-5. **The main loop** processes frontend input, network packets, scripted loop callbacks, visual effects, video playback, map processing, and rendering-facing updates.
-6. **Network connection** starts with `Connect()`, which delegates transport setup and handshake work to `ClientConnection`.
-7. **Map and entity state** arrive through network messages, are represented as client view entities, and are updated through property sync and movement/action packets.
-8. **Shutdown** disconnects networking, destroys inner entities, clears caches and render targets, and releases frontend resources.
+1. The [frontend](../rendering/) initializes the window, renderer, input and audio services. In a headless run there is no visible window to interact with.
+2. `SyncClientResources()` skips the updater when `Common.Packaged` is false. In a package, `ResourcesReady` allows construction on a **later frame**. `SettingsRestartRequired` requests exit. `BinariesStaged` also records the staged runtime path for the host. See [Client Updater](client-updater.md) before diagnosing a missing login screen.
+3. `GetClientResources` mounts the [resource sources](../../reference/settings/configuration-and-data-sources.md), including the higher-priority writable overlay for installed clients. The constructor loads metadata and initializes the selected script backends. `ClientInitHook` runs before `InitModules()`, which runs before `OnStart`.
+4. The headless loop calls `Connect()` automatically after construction. A graphical game can connect in response to a UI action. `MainLoop()` advances input, network processing, scripts and presentation. A single client can disconnect and connect again.
+5. On shutdown `ClientEngine::Shutdown()` calls `Disconnect()`, fires `OnFinish` and drains deferred teardown before releasing subscriptions and managers. An outdated-resource exception in the main loop can also shut down the instance and return to resource synchronization. Keep session state out of process globals.
 
-When changing startup or shutdown behavior, keep script events, manager lifetime, entity registration, and network callbacks in sync; these paths are tightly coupled.
+For the normal player path, choose the earliest event that actually supplies the data you need.
+
+| Event | Safe conclusion | Common mistake |
+|---|---|---|
+| `OnConnected` | The handshake succeeded and the client created a `PlayerView` with an empty ID. | Drawing the character screen as if login had succeeded. |
+| `OnLoginSuccess` | The server accepted login. | Assuming a controlled critter and map already exist. |
+| `OnMapLoad` | A local or off-map context has been established. | Treating the initial list of entities as complete. |
+| `OnMapLoaded` | `Net_OnPlaceToGameComplete` has set `_mapLoaded`. | Assuming a local map exists. Check the current map and chosen critter before accessing either. |
+
+Use [the first client](../../tutorials/first-client.md) to observe a game-specific
+readiness signal. For failures, match [log files](../../reference/runtime/log-files.md)
+to the current run. A previous map's completion line cannot establish readiness after travel.
 
 `ClientSessionMarker` is a best-effort record in the writable client root, shared by the host and runtime. It records build/start time, process identity (`Pid` plus `ProcessStart`), and the last shutdown stage: `MainLoopExited`, `ClientStopped`, `ApplicationReset`, `ShutdownHookDone`, `GlobalDataTeardown` (with the active global-data set), `RuntimeReturned`, then `ExitRequested`. Numeric stage values retain their historical meanings rather than their order here. The host leaves the marker through process exit, because DLL detach and runtime callbacks can still hang. The next launch consumes a marker at `ExitRequested` silently only when its exact process is gone; other markers report either a still-running previous process or an unclean exit. An unknown/malformed stage or missing process identity cannot prove clean exit. Every write checks identity so an older instance cannot mark a newer instance's marker complete. This file is diagnostic, not a cross-process registry or lock. Windows liveness polls the handle rather than treating exit code `259` as proof of life.
 

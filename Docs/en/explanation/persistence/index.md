@@ -8,11 +8,11 @@ permalink: /Docs/en/explanation/persistence/
 
 # Persistence
 
-This document explains the server-side database abstraction, collection/key model, commit queue, backend-consistent snapshots, recovery logs, and backend implementations.
+**The default `Server.DbStorage` is `Memory`** (`Source/Common/Settings.inc`). An unload and reload can work in the same process while a restart loses the entire database. For a first restart test, use a build with `FO_DATABASE_JSON` and an isolated `JSON <directory>` shared by both runs. Follow the [two-phase sandbox test](../../how-to/mechanics/persistent-state.md#test-route).
 
-Use it when changing `Source/Server/DataBase.*`, database settings, entity save/load code, or persistence tests.
+If a value disappears, trace [the entity and its property](#relationship-to-entity-state) before debugging [the commit queue](#commit-queue). For recovery after a failed write, inspect [both operation logs](#recovery-logs-and-panic-policy). For a planned restore, distinguish [database snapshots and server snapshots](#backend-consistent-snapshots).
 
-`DataBase-Json.cpp` publishes complete inserted and updated JSON records through `fs::write_file`, which stages each record in a unique sibling file. SQLite snapshot restore uses the same atomic helper for its unpublished scratch database before opening it for restore.
+`DataBase-Json.cpp` uses `fs::write_file` to publish a complete JSON record on insert or update. The helper stages each record in a unique sibling file. SQLite snapshot restore uses the same atomic helper for its scratch database before opening it for restore.
 
 ## Ownership model
 
@@ -187,20 +187,30 @@ Use empty JSON/SQLite storage: old EJSON/BSON has no reader/converter. Preserve 
 
 ## Relationship to entity state
 
-Persistence stores documents; entity state reaches those documents through property serialization and server entity-management code.
+### A counter across two server processes
 
-A failed critter restoration reports the error but does not save persistent server-entity holder ID lists pruned to its partial runtime graph. Missing child documents therefore remain retryable without losing durable references. Successful pre-load handlers and explicit migrations still persist their changes normally.
+Follow `VisitCount` in `Examples/MechanicsSandbox/Scripts/Tests/Test_PersistentState.fos`. The test writes three visits **before** calling `map.GetLocation().MakePersistent(true)`. The second server finds the same count on a creature restored with the map. Here is why the order works.
 
-Relevant entity/property concepts from [Entity Model](../entity-and-property-model/):
+1. **Live state.** `Persistent` on the [property](../entity-and-property-model/index.md#property-runtime) makes it eligible for storage. While the critter is temporary, assigning the counter changes its live value. `ServerEngine::OnSaveEntityValue` in `Source/Server/Server.cpp` skips the database update.
+2. **First record.** `EntityManager::MakePersistentRecursive` in `Source/Server/EntityManager.cpp` visits persistent children before their holder. It queues an insert for each newly persistent entity and updates the holder's restore index. The critter document now carries the count. `IsPersistent()` reports the entity's state, even while the insert is pending.
+3. **Later writes.** A changed counter on that persistent critter now queues a field update. Database reads can already see pending writes. A successful read, a client update or a reply to the player cannot certify a durable commit.
+4. **Restart.** The server follows the saved holder IDs. `LoadEntityDoc` handles migration, then `LoadCritter` constructs from the current prototype, applies the document and restores inventory and inner entities. On success, `OnCritterPreLoad` runs before map attachment. At initialization, `OnCritterInit` receives `firstTime == false`. Initializing the counter unconditionally here would erase the restored value. [Compare the hooks on each load path](../../how-to/mechanics/persistent-state.md#persistence-and-migration).
 
-- persistent property flags;
-- temporary property exclusion;
-- base/overlay property data;
-- `ExplicitlyPersistent`;
-- custom holder IDs/entries;
-- prototype-derived runtime state.
+A failed critter restore reports the error and avoids saving holder ID lists pruned to the partial graph. A missing child can therefore be restored on a retry. Successful pre-load handlers and explicit migrations can still write changes.
 
-Do not add database-specific assumptions to `Entity` or `Properties` unless all backends and tests can support the behavior.
+### Why changing a prototype can change an old save
+
+`StoreEntityDoc` records the prototype ID. `PropertiesSerializer::SaveToDocument` in `Source/Common/PropertiesSerializer.cpp` omits fields equal to that prototype. Without a base, it omits all-zero plain values and empty complex payloads. Later property updates write the changed key individually, even when returning to the prototype value.
+
+Suppose the prototype starts with a count of zero. Compare these old saves before changing its default to five.
+
+| Old document | Count after reload with the new prototype |
+| --- | --- |
+| Key omitted at insertion | 5, inherited from the current prototype |
+| Explicit zero after a change back to zero | 0, read from the document |
+| Stored count of three | 3, read from the document |
+
+This is a migration test to add when a default changes. A property `Transform` runs on a stored key, so it cannot initialize a missing key by itself. Decide how old entities should behave and [test the migration](../../how-to/project/data-migrations.md) with both sparse and explicit records. The native tests `PropertiesSaveToDocumentSkipsDefaultAndBaseValues` and `DocumentMigratorsUseOriginalContextAndCommitTogether` cover serialization and migration staging in `Source/Tests/Test_Properties.cpp`.
 
 ## Metrics and diagnostics
 

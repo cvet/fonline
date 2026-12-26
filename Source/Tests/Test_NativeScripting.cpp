@@ -1486,10 +1486,12 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
 
     // A handler with a chain result writes the result first and its mutable argument after it
     NativeApi::GlobalEvent<int32_t, std::string&> pulse {game, event->Id};
-    (void)pulse.Subscribe([](int32_t base, std::string& label) -> NativeApi::EventResult {
-        label += std::to_string(base);
-        return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
-    }, NativeApi::EventPriority::High);
+    (void)pulse.Subscribe(
+        [](int32_t base, std::string& label) -> NativeApi::EventResult {
+            label += std::to_string(base);
+            return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
+        },
+        NativeApi::EventPriority::High);
     uint64_t previous {pulse.Subscribe([](int32_t, std::string& label) { label += "v"; }, NativeApi::EventPriority::Low)};
 
     SECTION("Retired tokens cannot cancel a later subscription")

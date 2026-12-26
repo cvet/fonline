@@ -78,13 +78,13 @@ SETTING(int32_t, Network, WebSocketPort, 4001); // WebSockets port for server li
 SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
-SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
+SETTING(int32_t, Network, UdpWindowSize, 1048576); // Most unacknowledged bytes a reliable UDP sender keeps on the way; the send window adapts to the link below it
 SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
 SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds
-SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data
+SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data that fits the send window
 SETTING(int32_t, Network, UpdateFileMaxPortionSize, 1000000); // Maximum update file portion size in bytes
 SETTING(bool, Network, SecuredWebSockets, false); // If true, secured WebSockets are enabled
 SETTING(bool, Network, DisableTcpNagle, true); // If true, TCP Nagle algorithm is disabled

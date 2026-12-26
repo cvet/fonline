@@ -8,11 +8,9 @@ permalink: /Docs/en/explanation/entity-and-property-model/
 
 # Entity Model
 
-This document explains the reusable runtime entity model: entity type descriptors, generated property accessors, prototype entities, inner-entity ownership, entity events, and the property storage model that other runtime systems build on.
+Start with [choosing a representation](choosing-a-representation.md) if you are deciding between a property, a catalog and a separate entity. Once the entity is clear, decide [who can read or write each property](#property-runtime), [which clients receive it](../authority-and-networking/index.md#relationship-to-entity-and-property-state) and [what survives a restart](../persistence/index.md#relationship-to-entity-state).
 
-Use it when changing `Source/Common/Entity.*`, `EntityProperties.*`, `EntityProtos.*`, `Properties.*`, `PropertiesSerializer.*`, `ProtoManager.*`, metadata annotations, or code that persists/synchronizes entity state.
-
-For how entity create/destroy/register stays consistent when an exception is thrown mid-operation — the terminate-on-OOM allocation model, the lifecycle throw-as-signal contract, and the post-mutation `FO_STRONG_ASSERT` policy — see [ExceptionSafety.md](../../../ExceptionSafety.md).
+For Engine changes, follow the path from metadata through `Source/Common/EntityProperties.h` to `Properties`, the callbacks and the serializer. The [exception safety contract](../../contributing/coding-contracts/exception-safety.md) covers allocation failure, lifecycle callbacks that destroy or relocate entities, and post-mutation checks.
 
 ## Ownership model
 
@@ -148,40 +146,38 @@ Components group qualified properties on the same owner, including Critter and L
 
 ## Property runtime
 
-`Source/Common/Properties.h` defines four central pieces:
+In a project declaration, write `///@ Property <Entity> <Side> <Type> <Name>` followed by the applicable flags. For example, the [visit counter](../../how-to/mechanics/persistent-state.md) uses `///@ Property Critter Common int32 VisitCount Mutable Persistent OwnerSync`. These choices answer independent questions.
 
-- `PropertyRawData` — temporary typed/raw buffer used by getters/setters and raw restore paths.
-- `Property` — metadata for one property: name/component, base type, collection shape, sync flags, mutability, persistence, nullability, callbacks, and registration index.
-- `Properties` — per-entity value storage, base/overlay relation, raw snapshot/restore, text import/export, typed get/set helpers, and hash resolution.
-- `PropertyRegistrar` — per-entity-type registry that creates properties from metadata tokens and tracks lookup, groups, components, data layout, and public/protected/private data spaces.
+| Decision | Declaration and effect |
+| --- | --- |
+| Which side has the property? | Choose `Server`, `Client` or `Common`. The client can read data shipped in a shared prototype even if the server never sends a property update. |
+| Where does the value come from? | A constant can come from the prototype. `Mutable` allows runtime changes. A temporary mutable field cannot be initialized from prototype text. A `Virtual` property computes its value and takes neither persistence nor sync flags, even `NoSync`. |
+| Who receives changes? | For a stored `Common` property with `Mutable`, choose exactly one of `NoSync` (independent values), `OwnerSync` or `PublicSync`. Leave all three off side-specific properties. |
+| Can a client write back? | By default the server owns synchronized values. `ModifiableByClient` requires synchronization. `ModifiableByAnyClient` requires `PublicSync`. Both require `Mutable`. For an action with costs or permissions use a [validated request](../../how-to/mechanics/validated-action.md). |
+| Can the server save it? | Add `Persistent` to a stored `Mutable` property on `Server` or `Common`. The entity itself must also be persistent. `Historical` requests a history entry when the server saves a change. |
+| Can a reference be absent? | `Nullable` applies to prototype or FixedType references. |
 
-Property flags are load-bearing:
+`Source/Tools/MetadataBaker.cpp` and `PropertyRegistrar::RegisterProperty` in `Source/Common/Properties.cpp` validate these combinations. Native queries such as `IsServerOnly()`, `IsSynced()` and `IsTemporary()` describe the result. Do not copy `ServerOnly`, `Synced` or `Temporary` into declarations. The Engine can also persist or synchronize its own `CoreProperty` values without granting scripts write access.
 
-- `Common`, `ServerOnly`, `ClientOnly` route side visibility.
-- `Synced`, `OwnerSync`, `PublicSync`, `NoSync` route network replication behavior.
-- `ModifiableByClient` and `ModifiableByAnyClient` gate client-originated changes.
-- `Virtual`, `Mutable`, `Persistent`, `Historical`, `Nullable`, and `Temporary` influence storage, callbacks, persistence, and script contracts.
-- `NoDataBase` keeps a `Persistent` property out of the server database while text and map files still carry it; the tag flag `CritterPosition` on critter `Hex`, `HexOffset`, `Elevation` and `Dir` selects it by the `FO_PERSISTENT_CRITTER_POSITION` build option.
+In `Source/Common/Properties.h`, the registrar owns the metadata and layout for one entity type. Each `Property` describes a field and its callbacks. Each entity has its own `Properties` storage, which may inherit a prototype base. `PropertyRawData` carries a value through conversion and callbacks.
+
+Additional storage and callback rules apply.
+
+- `NoDataBase` excludes a `Persistent` property from the server database while preserving its use in text and maps. With `FO_PERSISTENT_CRITTER_POSITION=OFF` (default `ON`), codegen applies this flag to the `CritterPosition` group of critter properties — `Hex`, `HexOffset`, `Elevation` and `Dir`.
 - `NoPostSetter` refuses post-set callbacks: `Property::AddPostSetter` throws `Property does not accept post-setters`, so scripts of every backend cannot subscribe to such a property. The engine adds its own callbacks, such as saving and synchronization, by passing `ignore_restriction`. The flag marks the ID lists that the engine writes in the middle of its own changes: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry.
 - `Min` and `Max` declare the inclusive clamp range for a numeric scalar or plain numeric array.
 
-When changing property metadata, update runtime docs and script/nullability docs together if the change affects script-visible signatures. See [Nullability.md](../../../Nullability.md).
+### Renamed and removed fields
 
-Stored-name migration rules resolve renamed properties and `RefType` fields before duplicate detection; two input names that resolve to the same field are an error. A removed name needs no migration rule when loading a database document. The document/value reader skips an unknown top-level property or a removed field inside a stored `RefType` value, including nested `RefType` values and arrays. Database documents retain old top-level keys because the server saves them key by key, but a `RefType` value is saved as a whole and its next save omits the removed field. This tolerance is for historical persisted data, not authored content: `ApplyFromText()` still rejects unknown properties and `RefType` fields. An explicit Property Remove rule also permits that retired name in property text and forbids declaring it again; unknown names without a rule still fail in text. A rename needs an explicit migration rule and a save-compatibility test; deletion tolerance does not reinterpret an old value as a new field.
+The server updates document keys individually. If a database document contains both the current top-level property name and an old alias, `MigrateDocument` and `LoadFromDocument` prefer the current key. Two old aliases resolving to the same property without that current key are an error. Duplicate resolved fields inside a `RefType` also fail.
+
+Older documents can contain unknown keys. Loading skips them, including removed fields in nested `RefType` values and arrays. A top-level obsolete key may remain in storage. Rewriting an entire `RefType` drops its removed fields. Authored property text is stricter. `ApplyFromText()` rejects unknown names and duplicate resolved properties. It skips a retired name covered by an explicit `Remove` rule. Keep explicit [rename and removal rules](../../how-to/project/data-migrations.md) to carry values forward or retire names permanently.
 
 ## Base properties and overlays
 
-A `Properties` instance can have base properties. This is used heavily by prototype-derived runtime entities:
+An entity can read a default from its prototype and keep only local overrides in an overlay. When two entities of one kind differ, inspect the base, then the instance's own plain or complex data and any overlay entries. `CompareData()` can ignore temporary fields.
 
-- base data provides inherited/default values;
-- overlay entries store values that differ from the base or need explicit local data;
-- `CompareData()` can ignore temporary properties when comparing snapshots;
-- `StoreData()` can include or exclude protected data depending on sync/persistence needs;
-- `RemoveSyncedOverlayEntries()` and related overlay helpers keep replicated state compact.
-
-`StoreData(with_protected)` includes only properties whose declared synchronization mode makes `IsSynced()` true: Common, Mutable or engine-declared (`CoreProperty`), and PublicSync or OwnerSync. Common alone specifies availability on both sides, not network transfer. OwnerSync requires `with_protected`; NoSync, immutable Common, Server-only and Client-only values are excluded. The public and owner snapshots use two independent cache slots. Initial item snapshots follow this same filter before sprite setup; unsynchronized structural values must already agree through the shared prototype.
-
-This means a runtime entity is not simply a flat map from property name to value. When debugging, inspect whether the value is coming from base properties, own POD/complex storage, or overlay data.
+`StoreData(with_protected)` prepares a network snapshot. Both cache slots include `PublicSync` values. Only the protected slot includes `OwnerSync`. The filter uses `IsSynced()`, so side-specific fields, `NoSync` and unsynchronized constants stay out. Initial item snapshots apply this filter before sprite setup. Both sides therefore need matching prototype data for shared structure. `RemoveSyncedOverlayEntries()` lets restore replace synchronized overrides while preserving unrelated local values. See `PropertiesOverlayFiltersAndCopies` and `PropertiesOverlayPreservesUnsyncedLocalOverridesOnRestore` in `Source/Tests/Test_Properties.cpp`.
 
 Proto-derived overlays keep the dense property index lazy: small overlays use a linear scan over their sorted entries, and `_overlayEntryIndex` is built only after the overlay entry count reaches the engine threshold. This avoids allocating an index sized to every registered property for the common low-entry overlay case while keeping dense lookup for larger overlays.
 
