@@ -1432,6 +1432,174 @@ namespace LastFrontier
 }",
               "FOSYNC009");
 
+        Check(failures, "a helper whose success means the acquisition gives the cover back", @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Threading.Tasks;
+    public static class Probe
+    {
+        static async Task Kept(Critter? cr)
+        {
+            bool ok = await Sync.Widen(cr);
+            if (!ok) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task Guarded(Critter? cr, bool gone)
+        {
+            if (gone || !await Sync.Widen(cr)) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task Both(Critter? cr, bool near)
+        {
+            if (!(near && await Sync.Widen(cr))) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task<bool> Reported(Critter? cr)
+        {
+            if (await Sync.Widen(cr)) { return true; }
+            System.Console.WriteLine();
+            return false;
+        }
+
+        static Task Pause() { return Task.CompletedTask; }
+
+        public static async Task First([RequiresCover] Critter cr) { await Pause(); await Kept(cr); Needs(cr); }
+        public static async Task Second([RequiresCover] Critter cr, bool gone) { await Pause(); await Guarded(cr, gone); Needs(cr); }
+        public static async Task Third([RequiresCover] Critter cr, bool near) { await Pause(); await Both(cr, near); Needs(cr); }
+        public static async Task Fourth([RequiresCover] Critter cr) { await Pause(); if (!await Reported(cr)) { return; } Needs(cr); }
+
+        static void Needs([RequiresCover] Critter cr) { }
+    }
+}");
+
+        Check(failures,
+              "a helper that may succeed without the acquisition gives nothing back",
+              @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Threading.Tasks;
+    public static class Probe
+    {
+        static async Task ShortCircuit(Critter? cr, bool near)
+        {
+            if (near && !await Sync.Widen(cr)) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task Alternative(Critter? cr, bool far)
+        {
+            bool ok = far || await Sync.Widen(cr);
+            if (!ok) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task Inverted(Critter? cr)
+        {
+            if (await Sync.Widen(cr)) { throw new System.InvalidOperationException(); }
+        }
+
+        static async Task<bool> SucceedsAnyway(Critter? cr)
+        {
+            if (await Sync.Widen(cr)) { return true; }
+            return true;
+        }
+
+        static Task Pause() { return Task.CompletedTask; }
+
+        public static async Task First([RequiresCover] Critter cr, bool near) { await Pause(); await ShortCircuit(cr, near); Needs(cr); }
+        public static async Task Second([RequiresCover] Critter cr, bool far) { await Pause(); await Alternative(cr, far); Needs(cr); }
+        public static async Task Third([RequiresCover] Critter cr) { await Pause(); await Inverted(cr); Needs(cr); }
+        public static async Task Fourth([RequiresCover] Critter cr) { await Pause(); if (!await SucceedsAnyway(cr)) { return; } Needs(cr); }
+
+        static void Needs([RequiresCover] Critter cr) { }
+    }
+}",
+              "FOSYNC009",
+              "FOSYNC009",
+              "FOSYNC009",
+              "FOSYNC009");
+
+        Check(failures, "a value dropped beside the await has no cover to lose", @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Threading.Tasks;
+    public static class Probe
+    {
+        public static async Task DroppedAfter([RequiresCover] Critter npc, Critter? leader)
+        {
+            if (leader != null && !await Sync.Widen(leader)) {
+                if (!await Sync.Widen(npc)) { return; }
+                leader = null;
+            }
+
+            Needs(leader);
+        }
+
+        public static async Task DroppedBefore([RequiresCover] Critter npc, [RequiresCover] Critter? target, bool far)
+        {
+            if (far) {
+                target = null;
+                if (!await Sync.Widen(npc)) { return; }
+            }
+
+            Needs(target);
+        }
+
+        static void Needs([RequiresCover] Critter? cr) { }
+    }
+}");
+
+        Check(failures,
+              "a path that skips the drop still brings the stale value",
+              @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Threading.Tasks;
+    public static class Probe
+    {
+        static Task Pause() { return Task.CompletedTask; }
+
+        public static async Task Conditional([RequiresCover] Critter? target, bool far, bool gone)
+        {
+            if (far) {
+                await Pause();
+                if (gone) { target = null; }
+            }
+
+            Needs(target);
+        }
+
+        public static async Task Jumped([RequiresCover] Critter? target, bool gone)
+        {
+            while (true) {
+                await Pause();
+                if (gone) { break; }
+                target = null;
+            }
+
+            Needs(target);
+        }
+
+        public static async Task Reassigned([RequiresCover] Critter? target, [RequiresCover] Critter other, bool far)
+        {
+            if (far) {
+                target = null;
+                target = other;
+                await Pause();
+            }
+
+            Needs(target);
+        }
+
+        static void Needs([RequiresCover] Critter? cr) { }
+    }
+}",
+              "FOSYNC009",
+              "FOSYNC009",
+              "FOSYNC009");
+
         // Source order is not execution order; these two are what the position-only version got wrong
         Check(failures, "an await in a sibling branch does not reach the other branch", @"
 namespace LastFrontier
@@ -1612,6 +1780,93 @@ namespace LastFrontier
         static void Needs([RequiresCover] Critter cr) { }
     }
 }",
+              "FOSYNC002");
+
+        Check(failures, "an element selected out of a covered collection is covered", @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Collections.Generic;
+    using System.Linq;
+    public static class Probe
+    {
+        [return: ProvidesCover]
+        static List<Critter> Owned() { return new List<Critter>(); }
+
+        public static void Direct()
+        {
+            Critter? first = Owned().FirstOrDefault(row => row != null);
+            if (first != null) { Needs(first); }
+
+            List<Critter> owned = Owned();
+            Critter? found = owned.Find(row => row != null);
+            if (found != null) { Needs(found); }
+
+            foreach (Critter other in owned.Where(row => row != null).OrderBy(row => row.GetHashCode()).ToList()) {
+                Needs(other);
+            }
+
+            Critter? joined = owned.Skip(1).Concat(owned.Take(1)).FirstOrDefault();
+            if (joined != null) { Needs(joined); }
+        }
+
+        static void Needs([RequiresCover] Critter cr) { }
+    }
+}");
+
+        Check(failures,
+              "a literal set is covered when everything in it is",
+              @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Collections.Generic;
+    public static class Probe
+    {
+        [return: ProvidesCover]
+        static List<Critter> Owned() { return new List<Critter>(); }
+
+        public static void Covered()
+        {
+            NeedsAll([]);
+            NeedsAll([Owned()[0], ..Owned()]);
+        }
+
+        public static void Mixed(Critter outside) { NeedsAll([Owned()[0], outside]); }
+
+        static void NeedsAll([RequiresCover] List<Critter> critters) { }
+    }
+}",
+              "FOSYNC002");
+
+        Check(failures,
+              "an operator that brings other values in proves nothing",
+              @"
+namespace LastFrontier
+{
+    using FOnline;
+    using System.Collections.Generic;
+    using System.Linq;
+    public static class Probe
+    {
+        [return: ProvidesCover]
+        static List<Critter> Owned() { return new List<Critter>(); }
+
+        public static void Added(Critter outside)
+        {
+            foreach (Critter other in Owned().Append(outside)) { Needs(other); }
+        }
+
+        public static void Defaulted(Critter outside)
+        {
+            Critter chosen = Owned().FirstOrDefault(row => row != null, outside);
+            Needs(chosen);
+        }
+
+        static void Needs([RequiresCover] Critter cr) { }
+    }
+}",
+              "FOSYNC002",
               "FOSYNC002");
 
         Check(failures, "static map data needs no cover", @"

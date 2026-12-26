@@ -487,6 +487,11 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
+            // A path that ran this await and dropped the value brings no stale value to the use
+            if (DroppedBesideAwait(body, candidate, invocation, tracked, semantics, cancellationToken)) {
+                continue;
+            }
+
             if (candidate.Span.End > callSite) {
                 continue;
             }
@@ -537,6 +542,55 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
 
         context.ReportDiagnostic(
             Diagnostic.Create(CoverLostToAwaitRule, value.GetLocation(), value.ToString(), awaitedName));
+    }
+
+    // `if (!await Sync.X(npc, leader)) { await Sync.X(npc); leader = null; }` -- the assignment shares a block with
+    // the await, so a path that ran the await and goes on to the use ran the assignment too. Set after the await,
+    // the value is whatever was assigned there; set before it, only a null has no cover to lose
+    private static bool DroppedBesideAwait(SyntaxNode body, SyntaxNode awaited, SyntaxNode use, ISymbol tracked,
+                                           SemanticModel semantics, CancellationToken cancellationToken)
+    {
+        SyntaxNode? shared = StatementInBlock(use)?.Parent;
+        List<AssignmentExpressionSyntax> assignments =
+            body.DescendantNodes()
+                .OfType<AssignmentExpressionSyntax>()
+                .Where(assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                                     SymbolEqualityComparer.Default.Equals(
+                                         semantics.GetSymbolInfo(assignment.Left, cancellationToken).Symbol,
+                                         tracked))
+                .ToList();
+
+        for (SyntaxNode? node = awaited; node != null && node.Parent != shared; node = node.Parent) {
+            if (node is TryStatementSyntax { Catches.Count : > 0 }) {
+                return false;
+            }
+            if (node is not StatementSyntax statement || statement.Parent is not BlockSyntax block) {
+                continue;
+            }
+
+            foreach (AssignmentExpressionSyntax assignment in assignments) {
+                if (assignment.Parent is not ExpressionStatementSyntax own || own.Parent != block) {
+                    continue;
+                }
+
+                if (own.SpanStart > statement.SpanStart) {
+                    // A jump out of the block between the two reaches the use with the stale value
+                    return !block.DescendantNodes().Any(
+                        jump => jump.SpanStart > statement.SpanStart && jump.SpanStart < own.SpanStart &&
+                                jump is BreakStatementSyntax or ContinueStatementSyntax or GotoStatementSyntax);
+                }
+
+                bool reassigned = assignments.Any(other => other.SpanStart > assignment.SpanStart &&
+                                                           other.SpanStart < awaited.SpanStart);
+
+                if (own.SpanStart < statement.SpanStart && !reassigned &&
+                    IsNullValue(assignment.Right, semantics, cancellationToken)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // Source order is not execution order. Two sides of an if/else both come "before" a later line in the
@@ -969,6 +1023,17 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
         // answers "not denoted" rather than following a shape nobody writes
         private const int MaxDenotationDepth = 8;
 
+        // The operators that hand back elements of their source and nothing else
+        private static readonly ImmutableHashSet<string> LinqSelectors = ImmutableHashSet.Create(
+            "Where", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "ElementAt",
+            "ElementAtOrDefault", "MinBy", "MaxBy", "Take", "TakeWhile", "TakeLast", "Skip", "SkipWhile", "SkipLast",
+            "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Reverse", "Distinct", "DistinctBy", "ToList",
+            "ToArray");
+        private static readonly ImmutableHashSet<string> LinqCombiners =
+            ImmutableHashSet.Create("Append", "Prepend", "Concat", "Union");
+        private static readonly ImmutableHashSet<string> ListSelectors =
+            ImmutableHashSet.Create("Find", "FindLast", "FindAll", "GetRange", "ToArray");
+
         public CoverModel(CoverVocabulary vocabulary)
         {
             Vocabulary = vocabulary;
@@ -1340,20 +1405,100 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
                 }
 
                 if (statement is not IfStatementSyntax guard) {
-                    return true;
+                    return !MayBeSkipped(call, statement);
                 }
 
-                // The call sits in the guard's own condition, so it runs; the branch must take the failure away
                 if (!guard.Condition.Span.Contains(call.Span) || guard.Else != null) {
                     return false;
                 }
 
                 ControlFlowAnalysis? flow = semantics.AnalyzeControlFlow(guard.Statement);
 
-                return flow != null && flow.Succeeded && !flow.EndPointIsReachable;
+                if (flow == null || !flow.Succeeded || flow.EndPointIsReachable) {
+                    return false;
+                }
+
+                // Either the branch takes the failure away, or it takes the success and all that follows is the failure:
+                // `if (await Sync.Lock(set)) { return true; } ... return false;`
+                return ProvesSuccess(guard.Condition, false, call, semantics) ||
+                       (ProvesSuccess(guard.Condition, true, call, semantics) && EndsWithReturn(body) &&
+                        RefusesOnEveryReturn(body, guard.Span.End));
             }
 
             return false;
+        }
+
+        // Every return written after this point reports a failure: `false`, `null` or `default`
+        private static bool RefusesOnEveryReturn(SyntaxNode body, int start)
+        {
+            return body
+                .DescendantNodes(node =>
+                                     node is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax)
+                .OfType<ReturnStatementSyntax>()
+                .Where(leave => leave.SpanStart >= start)
+                .All(leave => leave.Expression != null &&
+                              Unwrap(leave.Expression)
+                                  .Kind() is SyntaxKind.FalseLiteralExpression or
+                                      SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression);
+        }
+
+        // A body that may run off its end returns there without saying anything
+        private static bool EndsWithReturn(SyntaxNode body)
+        {
+            return body is BlockSyntax { Statements.Count : > 0 } block &&
+                   block.Statements[block.Statements.Count - 1] is ReturnStatementSyntax or ThrowStatementSyntax;
+        }
+
+        // `far || await Sync.Widen(cr)` may be true without the acquisition, and so may a branch of a choice. The
+        // right side of `&&` runs whenever the whole is true, and a false result is what the body has to handle anyway
+        private static bool MayBeSkipped(SyntaxNode call, SyntaxNode statement)
+        {
+            for (SyntaxNode node = call; node.Parent != null && !ReferenceEquals(node, statement); node = node.Parent) {
+                bool skipped = node.Parent switch {
+                    BinaryExpressionSyntax binary =>
+                        ReferenceEquals(node, binary.Right) &&
+                        (binary.IsKind(SyntaxKind.LogicalOrExpression) || binary.IsKind(SyntaxKind.CoalesceExpression)),
+                    ConditionalExpressionSyntax choice => !ReferenceEquals(node, choice.Condition),
+                    SwitchExpressionArmSyntax or AnonymousFunctionExpressionSyntax => true,
+                    _ => false,
+                };
+
+                if (skipped) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Does the condition having this value mean that the acquisition inside it ran and succeeded? Passing
+        // `if (near && !await Sync.Widen(cr)) { return; }` does not: with `near` false nothing was acquired
+        private bool ProvesSuccess(ExpressionSyntax condition, bool value, SyntaxNode call, SemanticModel semantics)
+        {
+            ExpressionSyntax expression = Unwrap(condition);
+
+            if (expression.IsKind(SyntaxKind.LogicalNotExpression)) {
+                return ProvesSuccess(((PrefixUnaryExpressionSyntax)expression).Operand, !value, call, semantics);
+            }
+
+            if (expression is BinaryExpressionSyntax binary &&
+                (binary.IsKind(SyntaxKind.LogicalAndExpression) || binary.IsKind(SyntaxKind.LogicalOrExpression))) {
+                ExpressionSyntax holder = binary.Left.Span.Contains(call.Span) ? binary.Left : binary.Right;
+
+                return binary.IsKind(SyntaxKind.LogicalAndExpression) == value &&
+                       ProvesSuccess(holder, value, call, semantics);
+            }
+
+            if (MayBeSkipped(call, expression)) {
+                return false;
+            }
+
+            // The result itself: `false` reports a failed acquisition, unless the parameter is declared to come back
+            // covered in any case. A comparison with the result is taken for a check of it
+            return value ||
+                   !ReferenceEquals(Unwrap(expression), call.Parent is AwaitExpressionSyntax ? call.Parent : call) ||
+                   (semantics.GetSymbolInfo(call).Symbol is IMethodSymbol callee &&
+                    callee.Parameters.Any(Vocabulary.HasProvidesCover));
         }
 
         // Nothing awaited after the acquisition may take the cover away again: a later await either preserves
@@ -1608,6 +1753,21 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
                 return whenTrue != null && whenFalse != null ? whenTrue.Value & whenFalse.Value : null;
             }
 
+            // `[]`, `[first, ..others]` -- a literal set is covered when everything put into it is, with the reach they
+            // share; an empty one owes nothing
+            if (expression is CollectionExpressionSyntax literal) {
+                int? shared = ~0;
+
+                foreach (CollectionElementSyntax entry in literal.Elements) {
+                    ExpressionSyntax? contributed =
+                        (entry as ExpressionElementSyntax)?.Expression ?? (entry as SpreadElementSyntax)?.Expression;
+
+                    shared &= contributed != null ? ProvidedReach(contributed, semantics, cancellationToken) : null;
+                }
+
+                return shared;
+            }
+
             ISymbol? symbol = semantics.GetSymbolInfo(expression, cancellationToken).Symbol;
 
             if (symbol is IMethodSymbol direct) {
@@ -1633,6 +1793,22 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
                         if (argument != null) {
                             return ProvidedReach(argument, semantics, cancellationToken);
                         }
+                    }
+                }
+
+                // `records.FirstOrDefault(...)`, `records.Where(...)` -- selecting out of a covered collection hands
+                // back its own elements. `records.Concat(others)` adds more of them, so those have to be covered too
+                if (expression is InvocationExpressionSyntax {
+                        Expression : MemberAccessExpressionSyntax selection,
+                        ArgumentList.Arguments : var operands
+                    }) {
+                    if (SelectsElements(direct)) {
+                        return ProvidedReach(selection.Expression, semantics, cancellationToken);
+                    }
+
+                    if (IsLinqOperator(direct, LinqCombiners) && operands.Count > 0) {
+                        return ProvidedReach(selection.Expression, semantics, cancellationToken) &
+                               ProvidedReach(operands[0].Expression, semantics, cancellationToken);
                     }
                 }
 
@@ -1707,6 +1883,30 @@ public sealed partial class SyncCoverAnalyzer : DiagnosticAnalyzer
             }
 
             return HandedOverReach(expression, symbol, semantics, cancellationToken);
+        }
+
+        // Whether the call returns only what its source collection already held. An overload with a default value
+        // may return that instead, and an operator that computes a new value (Select) returns none of them
+        private static bool SelectsElements(IMethodSymbol method)
+        {
+            if (method.Parameters.Any(parameter => parameter.Name == "defaultValue")) {
+                return false;
+            }
+
+            INamedTypeSymbol? owner = method.ContainingType?.OriginalDefinition;
+
+            return IsLinqOperator(method, LinqSelectors) ||
+                   owner != null && owner.Name == "List" &&
+                       owner.ContainingNamespace.ToDisplayString() == "System.Collections.Generic" &&
+                       ListSelectors.Contains(method.Name);
+        }
+
+        private static bool IsLinqOperator(IMethodSymbol method, ImmutableHashSet<string> operators)
+        {
+            INamedTypeSymbol? owner = method.ContainingType;
+
+            return method.IsExtensionMethod && operators.Contains(method.Name) && owner != null &&
+                   owner.Name == "Enumerable" && owner.ContainingNamespace.ToDisplayString() == "System.Linq";
         }
 
         private int? ChoiceBranchReach(ExpressionSyntax branch, SemanticModel semantics,
