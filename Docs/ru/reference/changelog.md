@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"7dbabb0cb40587c384019e4be99dbc40558f599230c32c29b049e2492f7b0f9c"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6b48735ec7ec9c1210416f3e15a7499a7aeafd54c64cb519f98200fce7f51696"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -32,7 +32,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
-- Миграция проекта не требуется. Проект со своим эффектом плиток, который поднимает `View.MapRenderDensity`, должен брать покрытие плитки из ближайшего текселя, как `2D_NoDepth`.
+- Добавьте `View.MapRenderDensity = 1` в основной конфиг: запекание не принимает конфиг без этой настройки. Проект со своим эффектом плиток, который поднимает `View.MapRenderDensity`, должен брать покрытие плитки из ближайшего текселя, как `2D_NoDepth`.
 
 ## 2026.1.278-dev - 2026-12-26
 

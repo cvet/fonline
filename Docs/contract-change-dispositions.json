@@ -22680,6 +22680,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
       "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
       "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.03f5a3699bc4f351",
+      "baseline_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "current_contract_sha256": "05585ccc5fb6998214c9f65e2146ffc28b46fa7a4899b85b6006db2f207a33a4",
+      "classification": "breaking",
+      "rationale": "The client setting View.MapRenderDensity limits how many pixels per map unit the zoomed map is drawn with. It extends the settings inventory; no other public symbol changes.",
+      "migration": "Add View.MapRenderDensity = 1 to the main config; the value keeps the current picture. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Added.",
+      "compatibility": "The default value 1 draws the map as before. Script API and existing settings do not change.",
+      "owner": "Engine client rendering maintainers"
+    },
+    {
+      "domain": "image-format",
+      "change_id": "image-format-change.model-contract.2d68888ce636d18a",
+      "baseline_contract_sha256": "bb5ed9fee370602627fc1b9360e49add548fa2bfc409a11043f59f8644d05108",
+      "current_contract_sha256": "13b375974d27b61e623d5fad8194e30b6f8c17ee6da18f423b597d1aabf0b846",
+      "classification": "breaking",
+      "rationale": "FOFRM accepts a root Density from 1 to 4, and the baked sprite resource stores it, which raises the container to version 5.",
+      "migration": "No source migration is required: a recipe without Density has density 1. Images bake again on the first bake. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-26, Added and Changed.",
+      "compatibility": "Client and baked resources ship together. A client rejects sprite resources of another container version.",
+      "owner": "Engine image baking and client rendering maintainers"
     }
   ]
 }

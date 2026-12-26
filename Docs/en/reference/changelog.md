@@ -32,7 +32,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- No project migration is required. An embedding project that replaces the tile effect and raises `View.MapRenderDensity` should take tile coverage from the nearest texel as `2D_NoDepth` does.
+- Add `View.MapRenderDensity = 1` to the main config: the bake rejects a config that leaves a setting out. An embedding project that replaces the tile effect and raises `View.MapRenderDensity` should take tile coverage from the nearest texel as `2D_NoDepth` does.
 
 ## 2026.1.278-dev - 2026-12-26
 
