@@ -45,6 +45,8 @@ class ValidationTarget(TypedDict):
 	config: str
 	compiler: NotRequired[str]
 	run_target: NotRequired[str]
+	build_target: NotRequired[str]
+	source_audit: NotRequired[tuple[str, ...]]
 	workspace_parts: NotRequired[tuple[str, ...]]
 	msan_libcxx: NotRequired[bool]
 	cmake_args: NotRequired[tuple[str, ...]]
@@ -63,6 +65,8 @@ def make_validation_target(
 	workspace_parts: Sequence[str] = (),
 	msan_libcxx: bool = False,
 	cmake_args: Sequence[str] = (),
+	build_target_name: str | None = None,
+	source_audit: Sequence[str] = (),
 ) -> ValidationTarget:
 	validation_target: ValidationTarget = {
 		'platform': platform_name,
@@ -79,6 +83,10 @@ def make_validation_target(
 		validation_target['msan_libcxx'] = True
 	if cmake_args:
 		validation_target['cmake_args'] = tuple(cmake_args)
+	if build_target_name is not None:
+		validation_target['build_target'] = build_target_name
+	if source_audit:
+		validation_target['source_audit'] = tuple(source_audit)
 	return validation_target
 
 
@@ -172,6 +180,9 @@ MANAGED_VALIDATION_CMAKE_ARGS = ('-DFO_MANAGED_SCRIPTING=ON', '-DFO_ANGELSCRIPT_
 # manifest and baker rot unnoticed. Script libraries are C++20 modules the baker builds in its own CMake project
 NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS = ('-DFO_NATIVE_SCRIPTING=ON',)
 
+# One worker of a source audit takes up to 700 MB
+MAX_SOURCE_AUDIT_JOBS = 8
+
 VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	**make_validation_target_set('linux', 'linux', COMMON_VALIDATION_TARGET_NAMES),
 	**make_validation_target_set('linux-gcc', 'linux', COMMON_VALIDATION_TARGET_NAMES, compiler_name='gcc'),
@@ -191,6 +202,15 @@ VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	'win64-unit-tests-san-address': make_validation_target('win64', 'unit-tests', 'San_Address', run_target_name='RunUnitTests'),
 	'code-coverage': make_validation_target('linux', 'code-coverage', 'Debug', compiler_name='gcc', run_target_name='RunCodeCoverage'),
 	'fuzzing': make_validation_target('linux', 'fuzzing', 'San_Address_Undefined', run_target_name='RunFuzzing'),
+	# Reads the server sources with the generated code in place; nothing is compiled
+	'entity-lifetime': make_validation_target(
+		'linux',
+		'server',
+		'Debug',
+		cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS,
+		build_target_name='CodeGeneration',
+		source_audit=('entity-lifetime', '--self-check'),
+	),
 	'native-scripting-server': make_validation_target('linux', 'server', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'native-scripting-client': make_validation_target('linux', 'client', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'managed-mac-client': make_validation_target('mac', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
@@ -2518,6 +2538,7 @@ def run_platform_configure_build(
 	env: Mapping[str, str],
 	extra_cmake_args: Sequence[str] = (),
 	compiler_name: str = 'clang',
+	build_target_name: str | None = None,
 ) -> None:
 	cmake_args = make_platform_build_flag_args(platform_name, target_name, config)
 	configure_args = [*extra_cmake_args, *cmake_args]
@@ -2529,7 +2550,10 @@ def run_platform_configure_build(
 
 	run_platform_configure_step(platform_name, configure_cmd, build_dir, env, build_env)
 
-	run_platform_build_step(platform_name, build_dir, config, env, build_env)
+	if build_target_name is not None:
+		run_cmake_target(build_dir, config, build_target_name, env=build_env)
+	else:
+		run_platform_build_step(platform_name, build_dir, config, env, build_env)
 
 
 def configure_build(platform_name: str, target_name: str, config: str, env: Mapping[str, str]) -> None:
@@ -2688,7 +2712,18 @@ def run_validation(name: str, env: Mapping[str, str]) -> None:
 		env,
 		extra_cmake_args=extra_cmake_args,
 		compiler_name=compiler_name,
+		build_target_name=validation.get('build_target'),
 	)
+
+	source_audit = validation.get('source_audit')
+	if source_audit:
+		log('Audit', source_audit[0])
+		audit_tool = resolve_buildtools_path(env, 'native_source_audit.py')
+		audit_jobs = min(os.cpu_count() or 1, MAX_SOURCE_AUDIT_JOBS)
+		run([
+			sys.executable, str(audit_tool), *source_audit, '--root', env['FO_ENGINE_ROOT'], '--require-tooling',
+			'--compilation-database', str(build_dir), '--jobs', str(audit_jobs),
+		])
 
 	run_target = validation.get('run_target')
 	if run_target:

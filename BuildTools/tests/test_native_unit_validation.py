@@ -57,6 +57,42 @@ def test_unit_validation_passes_the_resolved_platform_to_cmake(
     assert run_targets[0][1:] == ("Release", "RunUnitTests")
 
 
+def test_entity_lifetime_validation_generates_code_and_audits_without_compiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[object] = []
+    commands: list[list[str]] = []
+    monkeypatch.setattr(buildtools, "prepare_validation_project", lambda _env: tmp_path / "source")
+    monkeypatch.setattr(buildtools, "run_platform_configure_build", lambda *_args, **kwargs: built.append(kwargs["build_target_name"]))
+    monkeypatch.setattr(buildtools, "run", lambda command, **_kwargs: commands.append(list(command)))
+    env = {
+        "FO_WORKSPACE": str(tmp_path / "workspace"),
+        "FO_ENGINE_ROOT": str(tmp_path / "engine"),
+    }
+
+    buildtools.run_validation("entity-lifetime", env)
+
+    assert built == ["CodeGeneration"]
+    assert len(commands) == 1
+    assert commands[0][2:4] == ["entity-lifetime", "--self-check"]
+    assert "--require-tooling" in commands[0]
+    assert commands[0][commands[0].index("--root") + 1] == env["FO_ENGINE_ROOT"]
+
+
+def test_configure_builds_only_the_named_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    targets: list[tuple[object, ...]] = []
+    monkeypatch.setattr(buildtools, "make_platform_build_flag_args", lambda *_args: [])
+    monkeypatch.setattr(buildtools, "make_platform_configure_env", lambda *_args: None)
+    monkeypatch.setattr(buildtools, "make_platform_configure_cmd", lambda *_args: ["cmake"])
+    monkeypatch.setattr(buildtools, "run_platform_configure_step", lambda *_args: None)
+    monkeypatch.setattr(buildtools, "run_platform_build_step", lambda *_args: pytest.fail("the whole project was built"))
+    monkeypatch.setattr(buildtools, "run_cmake_target", lambda *args, **_kwargs: targets.append(args))
+
+    buildtools.run_platform_configure_build("linux", "server", "source", tmp_path, "Debug", {}, build_target_name="CodeGeneration")
+
+    assert targets == [(tmp_path, "Debug", "CodeGeneration")]
+
+
 def test_windows_native_configure_rejects_cached_unix_generator(tmp_path: Path) -> None:
     (tmp_path / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Unix Makefiles\n")
 

@@ -26,6 +26,7 @@ on:
           - examples
           - managed-apple
           - native-scripting
+          - entity-lifetime
 
 jobs:
   engine-update:
@@ -534,6 +535,24 @@ jobs:
     - name: Deploy validated artifact to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+  # Proves that server code never uses an entity after a script launch that may have destroyed it. The Managed backend
+  # needs its runtime headers, so the projects that enable it audit those files
+  entity-lifetime:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'entity-lifetime'}}
+    name: Audit entity lifetime
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages
+    # The packages above bring libclang; its Python bindings load a library of an older major too
+    - run: python3 -m pip install --break-system-packages clang==21.1.7
+    - run: python3 -m pytest -q BuildTools/tests/test_native_source_audit_entity_lifetime.py
+      env:
+        FO_REQUIRE_LIBCLANG: '1'
+    - run: BuildTools/validate.sh entity-lifetime
   unit-tests:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run unit tests
