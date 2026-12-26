@@ -37,7 +37,7 @@ class ImageFormatDocumentationTests(unittest.TestCase):
         self.assertEqual(len(outputs["default_runtime_extensions"]), 11)
         self.assertEqual(outputs["default_runtime_unsupported"], ["spr"])
         self.assertEqual(outputs["container_magic"], 43)
-        self.assertEqual(outputs["container_version"], 4)
+        self.assertEqual(outputs["container_version"], 5)
         self.assertNotIn("spr", outputs["default_runtime_extensions"])
 
         identities = [

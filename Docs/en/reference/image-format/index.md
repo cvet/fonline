@@ -20,7 +20,7 @@ This reference describes the Engine-owned image import, FOFRM composition, baked
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own asset catalogs, source licensing, visual style, compression policy, resource-pack precedence, animation substitutions, movement tuning, and visible acceptance. |
 | Source manifest | [BuildTools/ImageFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/ImageFormatInterface.json) |
-| Contract digest | <code>deb59448f0375f9495bfb61fb360986969d824c3fa0f337028db8cee8e1401a4</code> |
+| Contract digest | <code>060d66bd73b2b1ad52258a8b152bf9801ad943509a8db21f77904e920060a58e</code> |
 | Baker | <code>Image</code>, order 4 |
 | Baked pixels | <code>RGBA8</code> |
 | Runtime side | <code>client</code> |
@@ -28,7 +28,7 @@ This reference describes the Engine-owned image import, FOFRM composition, baked
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Formats](formats.md) | 12 | Accepted source formats and their current import behavior. |
-| [FOFRM](fofrm.md) | 35 | Descriptor fields, aliases, directions, flattening, and timing. |
+| [FOFRM](fofrm.md) | 36 | Descriptor fields, aliases, directions, flattening, and timing. |
 | [Options](options.md) | 4 | ART, SPR, and BAM filename selectors. |
 | [Baking](baking.md) | 14 | Discovery, output naming, container records, and failures. |
 | [Runtime](runtime.md) | 9 | Factory coverage, sprite sheets, atlas upload, and caches. |

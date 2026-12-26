@@ -362,6 +362,7 @@ namespace BakerTests
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(uint8_t {1}); // Density
         writer.write<uint8_t>(uint8_t {1}); // Directions
         writer.write<uint16_t>(uint16_t {0}); // Effect path length
         writer.write<uint16_t>(frame_count);
@@ -403,6 +404,7 @@ namespace BakerTests
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(uint8_t {1}); // Density
         writer.write<uint8_t>(numeric_cast<uint8_t>(direction_sizes.size()));
         writer.write<uint16_t>(uint16_t {0}); // Effect path length
 
@@ -445,6 +447,7 @@ namespace BakerTests
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(uint8_t {1}); // Density
         writer.write<uint8_t>(uint8_t {1}); // Directions
         writer.write<uint16_t>(numeric_cast<uint16_t>(effect.size())); // Effect path length
         writer.write_string_bytes(effect);

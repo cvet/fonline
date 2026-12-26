@@ -521,6 +521,7 @@ TEST_CASE("SpriteResourceDecoderReadsCompleteResource")
 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+    writer.write<uint8_t>(uint8_t {1}); // Density
     writer.write<uint8_t>(uint8_t {1});
     writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {2});
@@ -569,24 +570,35 @@ TEST_CASE("SpriteResourceDecoderReadsCompleteResource")
     CHECK(containing_data == original_containing_data);
 
     vector<uint8_t> invalid_data {data};
-    invalid_data[5] = 0;
     invalid_data[6] = 0;
+    invalid_data[7] = 0;
     CHECK_THROWS_AS(ReadSpriteResource(invalid_data), VerificationException);
 
     vector<uint8_t> invalid_direction_data {data};
-    invalid_direction_data[2] = 0;
+    invalid_direction_data[3] = 0;
     CHECK_THROWS_AS(ReadSpriteResource(invalid_direction_data), VerificationException);
+
+    for (uint8_t density : {uint8_t {0}, numeric_cast<uint8_t>(SPRITE_RESOURCE_MAX_DENSITY + 1)}) {
+        vector<uint8_t> invalid_density_data {data};
+        invalid_density_data[2] = density;
+        CHECK_THROWS_AS(ReadSpriteResource(invalid_density_data), VerificationException);
+    }
+
+    vector<uint8_t> dense_data {data};
+    dense_data[2] = numeric_cast<uint8_t>(SPRITE_RESOURCE_MAX_DENSITY);
+    CHECK(ReadSpriteResource(dense_data).Density == SPRITE_RESOURCE_MAX_DENSITY);
+    CHECK(resource.Density == 1);
 
     vector<uint8_t> invalid_forward_reference {data};
     invalid_forward_reference[data.size() - 3] = 1;
     invalid_forward_reference[data.size() - 2] = 0;
     CHECK_THROWS_AS(ReadSpriteResource(invalid_forward_reference), VerificationException);
 
-    vector<uint8_t> truncated_pixel_payload {vector<uint8_t>(data.begin(), data.begin() + 33)};
+    vector<uint8_t> truncated_pixel_payload {vector<uint8_t>(data.begin(), data.begin() + 34)};
     CHECK_THROWS_AS(ReadSpriteResource(truncated_pixel_payload), VerificationException);
 
-    REQUIRE(data[40] == static_cast<uint8_t>(SpriteMeshKind::Mesh));
-    vector<uint8_t> truncated_mesh_payload {vector<uint8_t>(data.begin(), data.begin() + 47)};
+    REQUIRE(data[41] == static_cast<uint8_t>(SpriteMeshKind::Mesh));
+    vector<uint8_t> truncated_mesh_payload {vector<uint8_t>(data.begin(), data.begin() + 48)};
     CHECK_THROWS_AS(ReadSpriteResource(truncated_mesh_payload), VerificationException);
 
     REQUIRE(resource.Animation.Sprite.has_value());
@@ -675,6 +687,7 @@ TEST_CASE("SpriteResourceDecoderReadsEffectPath")
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(uint8_t {1}); // Density
         writer.write<uint8_t>(uint8_t {1});
         writer.write<uint16_t>(declared_length);
         writer.write_string_bytes(effect);
@@ -716,6 +729,7 @@ TEST_CASE("SpriteResourceDecoderKeepsWideFrameCountsPositive")
 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+    writer.write<uint8_t>(uint8_t {1}); // Density
     writer.write<uint8_t>(uint8_t {1});
     writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(numeric_cast<uint16_t>(frame_count));
@@ -779,6 +793,7 @@ TEST_CASE("SpriteResourceDecoderKeepsWideFrameDimensionsPositive")
 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+    writer.write<uint8_t>(uint8_t {1}); // Density
     writer.write<uint8_t>(uint8_t {1});
     writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {1});
@@ -826,6 +841,7 @@ TEST_CASE("SpriteResourceDecoderKeepsWideMeshCountsAndCoordinatesPositive")
 
     writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
     writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+    writer.write<uint8_t>(uint8_t {1}); // Density
     writer.write<uint8_t>(uint8_t {1});
     writer.write<uint16_t>(uint16_t {0}); // Effect path length
     writer.write<uint16_t>(uint16_t {1});
@@ -884,6 +900,7 @@ TEST_CASE("SpriteResourceDecoderRejectsMalformedMeshCounts")
 
         writer.write<uint8_t>(SPRITE_RESOURCE_MAGIC);
         writer.write<uint8_t>(SPRITE_RESOURCE_VERSION);
+        writer.write<uint8_t>(uint8_t {1}); // Density
         writer.write<uint8_t>(uint8_t {1});
         writer.write<uint16_t>(uint16_t {0}); // Effect path length
         writer.write<uint16_t>(uint16_t {1});

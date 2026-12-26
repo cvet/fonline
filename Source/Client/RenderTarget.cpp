@@ -80,6 +80,20 @@ void RenderTargetManager::ResizeRenderTarget(ptr<RenderTarget> rt, isize32 size)
     rt->_size = size;
 }
 
+void RenderTargetManager::SetRenderTargetDensity(ptr<RenderTarget> rt, int32_t density)
+{
+    if (rt->GetDensity() == density) {
+        return;
+    }
+
+    isize32 size {rt->GetSize()};
+    FO_VERIFY_AND_THROW(density > 0, "Render target density must be positive", density);
+    FO_VERIFY_AND_THROW(size.width % density == 0 && size.height % density == 0, "Render target size is not a whole number of projected units", size, density);
+    FO_VERIFY_AND_THROW(std::ranges::find(_rtStack, rt) == _rtStack.end(), "Cannot change the density of a bound render target", size, density);
+
+    rt->_texture->Density = density;
+}
+
 auto RenderTargetManager::CreateRenderTargetTexture(isize32 size, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>
 {
     isize32 tex_size {size};

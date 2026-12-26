@@ -11,23 +11,27 @@ FO_BEGIN_NAMESPACE
 static constexpr isize32 DUMMY_SPRITE_SIZE {1, 1};
 static constexpr ucolor DUMMY_SPRITE_COLOR {255, 255, 255, 255};
 
-static auto ResolveAtlasSpriteLogicalSize(isize32 frame_size, const optional<SpriteMeshData>& mesh_data) -> isize32
+static auto ResolveAtlasSpriteLogicalSize(isize32 frame_size, const optional<SpriteMeshData>& mesh_data, int32_t density) -> isize32
 {
-    return mesh_data && !mesh_data->Indices.empty() ? mesh_data->SourceSize : frame_size;
+    isize32 source_size {mesh_data && !mesh_data->Indices.empty() ? mesh_data->SourceSize : frame_size};
+    FO_VERIFY_AND_THROW(density > 0 && source_size.width % density == 0 && source_size.height % density == 0, "Atlas sprite picture is not a whole number of map units", source_size, density);
+
+    return {source_size.width / density, source_size.height / density};
 }
 
-static auto ResolveAtlasSpriteLogicalOffset(isize32 frame_size, ipos32 frame_offset, const optional<SpriteMeshData>& mesh_data) -> ipos32
+static auto ResolveAtlasSpriteLogicalOffset(isize32 frame_size, ipos32 frame_offset, const optional<SpriteMeshData>& mesh_data, int32_t density) -> ipos32
 {
-    if (!mesh_data || mesh_data->Indices.empty()) {
-        return frame_offset;
+    ipos32 source_offset {frame_offset};
+
+    if (mesh_data && !mesh_data->Indices.empty()) {
+        isize32 source_size {mesh_data->SourceSize};
+        source_offset.x += source_size.width / 2 - frame_size.width / 2 - mesh_data->SourceOffset.x;
+        source_offset.y += source_size.height - frame_size.height - mesh_data->SourceOffset.y;
     }
 
-    isize32 logical_size {mesh_data->SourceSize};
+    FO_VERIFY_AND_THROW(source_offset.x % density == 0 && source_offset.y % density == 0, "Atlas sprite offset is not a whole number of map units", source_offset, density);
 
-    return {
-        frame_offset.x - frame_size.width / 2 + logical_size.width / 2 - mesh_data->SourceOffset.x,
-        frame_offset.y - frame_size.height + logical_size.height - mesh_data->SourceOffset.y,
-    };
+    return {source_offset.x / density, source_offset.y / density};
 }
 
 static auto ResolveAtlasSpriteFrameSize(const SpriteMeshData& mesh) -> isize32
@@ -42,12 +46,13 @@ static auto ResolveAtlasSpriteFrameSize(const SpriteMeshData& mesh) -> isize32
     return frame_size;
 }
 
-AtlasSprite::AtlasSprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset, nptr<TextureAtlas> atlas, unique_del_nptr<TextureAtlasLayout::Allocation> atlas_allocation, frect32 atlas_rect, vector<bool>&& hit_data, optional<SpriteMeshData> mesh_data) :
-    Sprite(spr_mngr, ResolveAtlasSpriteLogicalSize(size, mesh_data), ResolveAtlasSpriteLogicalOffset(size, offset, mesh_data)),
+AtlasSprite::AtlasSprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset, nptr<TextureAtlas> atlas, unique_del_nptr<TextureAtlasLayout::Allocation> atlas_allocation, frect32 atlas_rect, vector<bool>&& hit_data, optional<SpriteMeshData> mesh_data, int32_t density) :
+    Sprite(spr_mngr, ResolveAtlasSpriteLogicalSize(size, mesh_data, density), ResolveAtlasSpriteLogicalOffset(size, offset, mesh_data, density)),
     _atlas {atlas},
     _atlasRect {atlas_rect},
     _hitTestData {std::move(hit_data)},
     _meshData {std::move(mesh_data)},
+    _density {density},
     _atlasAllocation {std::move(atlas_allocation)}
 {
     if (_atlasAllocation) {
@@ -61,6 +66,7 @@ AtlasSprite::AtlasSprite(AtlasSprite&& other) noexcept :
     _atlasRect {other._atlasRect},
     _hitTestData {std::move(other._hitTestData)},
     _meshData {std::move(other._meshData)},
+    _density {other._density},
     _atlasAllocation {std::move(other._atlasAllocation)}
 {
     _drawEffect = other._drawEffect;
@@ -78,11 +84,14 @@ auto AtlasSprite::IsHitTest(ipos32 pos) const -> bool
         return false;
     }
 
+    // The hit mask keeps every picture pixel, so a map unit is tested at its middle one
+    pos = {pos.x * _density + _density / 2, pos.y * _density + _density / 2};
+
     if (_meshData.has_value() && !_meshData->Indices.empty()) {
         pos -= _meshData->SourceOffset;
     }
 
-    isize32 frame_size {_meshData.has_value() && !_meshData->Indices.empty() ? ResolveAtlasSpriteFrameSize(*_meshData) : _size};
+    isize32 frame_size {_meshData.has_value() && !_meshData->Indices.empty() ? ResolveAtlasSpriteFrameSize(*_meshData) : GetPictureSize()};
 
     if (!frame_size.is_valid_pos(pos)) {
         return false;
@@ -94,6 +103,11 @@ auto AtlasSprite::IsHitTest(ipos32 pos) const -> bool
     else {
         return false;
     }
+}
+
+auto AtlasSprite::GetPictureSize() const noexcept -> isize32
+{
+    return {_size.width * _density, _size.height * _density};
 }
 
 auto AtlasSprite::GetBatchTexture() const -> nptr<const RenderTexture>
@@ -126,7 +140,7 @@ auto AtlasSprite::FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const
         auto& ibuf {dbuf->Indices};
         size_t& ipos {dbuf->IndCount};
         size_t base_vpos {vpos};
-        FO_VERIFY_AND_THROW(_size == mesh.SourceSize, "Atlas sprite logical size differs from its mesh source size", _size, mesh.SourceSize);
+        FO_VERIFY_AND_THROW(GetPictureSize() == mesh.SourceSize, "Atlas sprite logical size differs from its mesh source size", _size, _density, mesh.SourceSize);
 
         isize32 frame_size {ResolveAtlasSpriteFrameSize(mesh)};
         float32_t frame_width {numeric_cast<float32_t>(frame_size.width)};
@@ -242,7 +256,7 @@ auto AtlasSprite::ResolveRegion(fpos32 uv0, fpos32 uv1, const frect32& pos) cons
         return std::nullopt;
     }
 
-    isize32 source_size {_size};
+    isize32 source_size {GetPictureSize()};
     ipos32 frame_offset {_meshData.has_value() ? _meshData->SourceOffset : ipos32 {}};
     isize32 frame_size {_meshData.has_value() ? ResolveAtlasSpriteFrameSize(*_meshData) : source_size};
     fpos32 requested_begin {
@@ -859,16 +873,19 @@ auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, Sprit
                 SpriteResourceFrameData& frame {direction.Frames[j]};
 
                 if (!frame.SharedFrameIndex.has_value()) {
-                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh))};
+                    auto spr {FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), resource.Density)};
                     ipos32 offset {spr->GetOffset()};
                     dir_anim->SetFrame(numeric_cast<int32_t>(j), std::move(spr), offset, frame.NextOffset);
                 }
                 else {
                     int32_t index {*frame.SharedFrameIndex};
                     ipos32 reference_offset {dir_anim->GetSpriteOffset(index)};
+                    // Both offsets shift the same cropped frame, so their difference is a whole number of map units
+                    int64_t shift_x {numeric_cast<int64_t>(frame.Offset.x) - direction.Frames[numeric_cast<size_t>(index)].Offset.x};
+                    int64_t shift_y {numeric_cast<int64_t>(frame.Offset.y) - direction.Frames[numeric_cast<size_t>(index)].Offset.y};
                     ipos32 offset {
-                        numeric_cast<int32_t>(numeric_cast<int64_t>(reference_offset.x) + frame.Offset.x - direction.Frames[numeric_cast<size_t>(index)].Offset.x),
-                        numeric_cast<int32_t>(numeric_cast<int64_t>(reference_offset.y) + frame.Offset.y - direction.Frames[numeric_cast<size_t>(index)].Offset.y),
+                        numeric_cast<int32_t>(numeric_cast<int64_t>(reference_offset.x) + shift_x / resource.Density),
+                        numeric_cast<int32_t>(numeric_cast<int64_t>(reference_offset.y) + shift_y / resource.Density),
                     };
 
                     dir_anim->SetFrame(numeric_cast<int32_t>(j), dir_anim->GetSprite(index)->MakeCopy(), offset, frame.NextOffset);
@@ -888,7 +905,7 @@ auto DefaultSpriteFactory::BuildSprite(hstring path, AtlasType atlas_type, Sprit
         SpriteResourceDirectionData& direction {resource.Directions.front()};
         SpriteResourceFrameData& frame {direction.Frames.front()};
         FO_VERIFY_AND_THROW(!frame.SharedFrameIndex.has_value(), "Single-frame sprite resource cannot contain a shared-frame reference");
-        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh));
+        result = FillAtlas(atlas_type, frame.Size, frame.Offset, frame.Pixels.data(), std::move(frame.Mesh), resource.Density);
     }
 
     result->SetDrawEffect(effect);
@@ -964,7 +981,7 @@ auto DefaultSpriteFactory::CreateQuadSprite(AtlasType atlas_type, isize32 size, 
     return FillAtlas(atlas_type, size, {}, pixels.data(), std::nullopt);
 }
 
-auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data) -> shared_ptr<AtlasSprite>
+auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 offset, nptr<const ucolor> pixels, optional<SpriteMeshData> mesh_data, int32_t density) -> shared_ptr<AtlasSprite>
 {
     FO_TRACE_ZONE(Render);
 
@@ -1023,7 +1040,7 @@ auto DefaultSpriteFactory::FillAtlas(AtlasType atlas_type, isize32 size, ipos32 
     atlas_rect.width = numeric_cast<float32_t>(size.width) / numeric_cast<float32_t>(atlas->GetSize().width);
     atlas_rect.height = numeric_cast<float32_t>(size.height) / numeric_cast<float32_t>(atlas->GetSize().height);
 
-    return safe_alloc::make_shared<AtlasSprite>(_sprMngr, size, offset, atlas, std::move(atlas_allocation), atlas_rect, std::move(hit_test_data), std::move(mesh_data));
+    return safe_alloc::make_shared<AtlasSprite>(_sprMngr, size, offset, atlas, std::move(atlas_allocation), atlas_rect, std::move(hit_test_data), std::move(mesh_data), density);
 }
 
 FO_END_NAMESPACE

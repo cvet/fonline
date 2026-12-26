@@ -1191,6 +1191,7 @@ TEST_CASE("ImageBakerBakesExactV3BytesForCustomFrame")
             SPRITE_RESOURCE_MAGIC,
             SPRITE_RESOURCE_VERSION,
             1,
+            1,
             0,
             0,
             1,
@@ -3391,6 +3392,61 @@ FrameOffsets = \
         for (const auto& frame : sequence.Frames) {
             CHECK(frame.NextX == 0);
             CHECK(frame.NextY == 0);
+        }
+    }
+}
+
+TEST_CASE("ImageBakerBakesFofrmDensity")
+{
+    using namespace BakerTests;
+
+    vector<uint8_t> dense_pixels {vector<uint8_t>(4 * 2 * 4, uint8_t {255})};
+
+    SECTION("OffsetsStayInMapUnits")
+    {
+        TestRig rig {};
+        ConfigureSpriteMesh(rig, false);
+        rig.AddSourceFile("gfx/dense.fofrm", "Density = 2\nOffset = 10 20\nFrame = wide.tga\nFrameOffsets = 3 -4\n");
+        AddSourceBinaryFile(rig, "gfx/wide.tga", MakeRawTga(4, 2, 32, dense_pixels));
+        ImageBaker baker {rig.MakeContext()};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/dense.fofrm");
+
+        auto resource {ReadSpriteResource(rig.Outputs.at("gfx/dense.fofrm"))};
+        CHECK(resource.Density == 2);
+        CHECK(resource.Directions[0].Frames[0].Size == isize32 {4, 2});
+        CHECK(resource.Directions[0].Frames[0].Offset == ipos32 {26, 32});
+    }
+
+    SECTION("NestedDescriptorKeepsItsDensity")
+    {
+        TestRig rig {};
+        rig.AddSourceFile("gfx/dense.fofrm", "Density = 2\nFrame = wide.tga\n");
+        rig.AddSourceFile("gfx/alias.fofrm", "Source = dense.fofrm\n");
+        rig.AddSourceFile("gfx/parent.fofrm", "Frame = dense.fofrm\n");
+        rig.AddSourceFile("gfx/conflict.fofrm", "Density = 4\nFrame = dense.fofrm\n");
+        rig.AddSourceFile("gfx/mixed.fofrm", "Frames = dense.fofrm wide.tga\n");
+        AddSourceBinaryFile(rig, "gfx/wide.tga", MakeRawTga(4, 2, 32, dense_pixels));
+        ImageBaker baker {rig.MakeContext()};
+
+        for (string_view name : {"gfx/alias.fofrm", "gfx/parent.fofrm"}) {
+            baker.BakeFiles(rig.GetAllSourceFiles(), name);
+            CHECK(ReadSpriteResource(rig.Outputs.at(string {name})).Density == 2);
+        }
+
+        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/conflict.fofrm"), ImageBakerException);
+        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/mixed.fofrm"), ImageBakerException);
+    }
+
+    SECTION("RejectsUnsupportedValues")
+    {
+        // A picture of 4 by 2 pixels does not hold whole map units at density 3 and 4
+        for (string_view recipe : {"Density = 0\n", "Density = 5\n", "Density = 1.5\n", "Density =\n", "Density = 3\n", "Density = 4\n"}) {
+            TestRig rig {};
+            rig.AddSourceFile("gfx/invalid.fofrm", strex("{}Frame = wide.tga\n", recipe).str());
+            AddSourceBinaryFile(rig, "gfx/wide.tga", MakeRawTga(4, 2, 32, dense_pixels));
+            ImageBaker baker {rig.MakeContext()};
+            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
+            CHECK(rig.Outputs.empty());
         }
     }
 }
