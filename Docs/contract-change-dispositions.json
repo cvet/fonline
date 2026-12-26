@@ -22730,14 +22730,38 @@
       "owner": "Engine networking maintainers"
     },
     {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.a8fcf934c7c76fa0",
+      "baseline_contract_sha256": "b1b31cd0d1c9ed5f0deac554dcf3bc0fea23019431d0e58b9b2a4a51fe8244aa",
+      "current_contract_sha256": "4b0a89228ae0204399d60cb5c4f70200c9981fb7f00ee42b1b7efdad428cd8b1",
+      "classification": "compatible",
+      "rationale": "The first language provides each collection's keys. Checking it before any writes prevents a valid base source in another collection from concealing a missing source on incremental runs.",
+      "migration": "An incomplete collection must supply its own first-language file. Collections that already satisfy the base-source requirement need no edits.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Changed and Migration.",
+      "compatibility": "Only incremental checks and diagnostics change. The authored syntax, language resolution, binary text format and runtime compatibility are unchanged.",
+      "owner": "localization"
+    },
+    {
+      "domain": "text-format",
+      "change_id": "text-format-change.modified.3c0e8258a19ba013",
+      "baseline_contract_sha256": "b1b31cd0d1c9ed5f0deac554dcf3bc0fea23019431d0e58b9b2a4a51fe8244aa",
+      "current_contract_sha256": "4b0a89228ae0204399d60cb5c4f70200c9981fb7f00ee42b1b7efdad428cd8b1",
+      "classification": "compatible",
+      "rationale": "Every configured language needs an output even when all its keys come from fallback. Registering those outputs on cache hits and checking their dependencies prevents the sweep from removing them.",
+      "migration": "Rebake the affected collections to restore missing fallback outputs. The existing language order and authored text files remain valid.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Changed and Migration.",
+      "compatibility": "Only incremental checks and diagnostics change. The authored syntax, language resolution, binary text format and runtime compatibility are unchanged.",
+      "owner": "localization"
+    },
+    {
       "domain": "api",
       "change_id": "api-change.model-scope.7ff2afcb33650ceb",
       "baseline_contract_sha256": "f01e86854e64c9d87776065338527e3b5c938b5a3c67f40c557b18b4fda2e2fa",
       "current_contract_sha256": "01e84fd63c0e65aa671e5e1c0b941e539bcafaf2be5cf21c0c3ba7ee038dc91e",
       "classification": "breaking",
       "rationale": "The client setting View.MapRenderDensity limits how many pixels per map unit the zoomed map is drawn with. It extends the settings inventory; no other public symbol changes.",
-      "migration": "Add View.MapRenderDensity = 1 to the main config; the value keeps the current picture. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Migration.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Added.",
+      "migration": "Add View.MapRenderDensity = 1 to the main config; the value keeps the current picture. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.287-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.287-dev, Added.",
       "compatibility": "The default value 1 draws the map as before. Script API and existing settings do not change.",
       "owner": "Engine client rendering maintainers"
     },
@@ -22748,8 +22772,8 @@
       "current_contract_sha256": "13b375974d27b61e623d5fad8194e30b6f8c17ee6da18f423b597d1aabf0b846",
       "classification": "breaking",
       "rationale": "FOFRM accepts a root Density from 1 to 4, and the baked sprite resource stores it, which raises the container to version 5.",
-      "migration": "No source migration is required: a recipe without Density has density 1. Images bake again on the first bake. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Migration.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Added and Changed.",
+      "migration": "No source migration is required: a recipe without Density has density 1. Images bake again on the first bake. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.287-dev, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.287-dev, Added and Changed.",
       "compatibility": "Client and baked resources ship together. A client rejects sprite resources of another container version.",
       "owner": "Engine image baking and client rendering maintainers"
     }

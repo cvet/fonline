@@ -21752,12 +21752,12 @@
           "translation": "Обязательный базовый исходник"
         },
         "/language_rules/@id=text-format.language.default-source-required/rationale": {
-          "source_sha256": "1a2ee76206662dac1351769cf18acc9bbcda2b384e99c263ffb644a0cba94c21",
-          "translation": "TextBaker не может нормализовать изменённый пакет без базового языка и вызывает исключение до разбора выхода."
+          "source_sha256": "043f127159f599d446769b185fcc5b08b0bf547fc33864bedf9467925ce014e1",
+          "translation": "Базовый файл задаёт ключи коллекции. Если его нет, TextBaker сообщает имя коллекции и недостающий язык до записи пакетов."
         },
         "/language_rules/@id=text-format.language.default-source-required/requirement": {
-          "source_sha256": "604c7f0da81bf0561e906f03dfc6c90050f2ad5bae8443563b35855995223eda",
-          "translation": "Для каждого изменённого исходного текстового пакета выбранный набор файлов должен содержать исходник базового языка."
+          "source_sha256": "d46c2b329f610195a2736015d9f5f765889ebb5340b3db661fd69a5776afcfbd",
+          "translation": "Каждой исходной коллекции, которую обрабатывает TextBaker, нужен собственный файл на первом языке из Baking.BakeLanguages."
         },
         "/language_rules/@id=text-format.language.fallback-declaration/name": {
           "source_sha256": "f6efe1b291c9204040dd870ce92a59c971c363a3a8d0c6897b4e551a3802c2c2",
@@ -21800,12 +21800,12 @@
           "translation": "Дополнение инкрементального набора"
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/rationale": {
-          "source_sha256": "624ab53e6316e3de97f9daa1309ad89ae4e534b02e1a9e155fb4e64159e99d8f",
-          "translation": "Частичное обновление языка всё равно должно пройти нормализацию полного пакета."
+          "source_sha256": "99f60a10bb621326af710cb21fc526e2491208a96463d14c8d06ca7276fac73d",
+          "translation": "Даже когда сборщик ничего не записывает, для обнаружения выходных файлов и формирования манифеста использования ресурсов нужен полный набор языковых пакетов."
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/requirement": {
-          "source_sha256": "a24927f55c259d47f0759ed13556ecd3f2ffee9b7987c0ae58a88693b2aea277",
-          "translation": "При изменении одного языкового файла текстового пакета TextBaker включает в повторное запекание все настроенные языковые файлы того же пакета."
+          "source_sha256": "13cb4d08728df94d60eabbe721deb8f0a3894c3a6e5dae5474345b862647417d",
+          "translation": "Для каждой коллекции TextBaker проверяет выходные файлы всех настроенных языков, включая языки, которые целиком наследуют тексты. Проверка учитывает самое позднее время изменения среди исходника языка, файлов всех его родительских языков и исключённого содержимого. Если файл отсутствует или устарел, TextBaker пересобирает все языки этой коллекции."
         },
         "/language_rules/@id=text-format.language.text-filters/name": {
           "source_sha256": "95654d531b0e025cfabcaa9245d9dcbe3a5b8c7952683c5b17947851164de65c",

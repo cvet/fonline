@@ -6,6 +6,7 @@
 #if FO_MANAGED_SCRIPTING
 
 #include "Application.h"
+#include "Baker.h"
 #include "BatchAppAgent.h"
 #include "FileSystem.h"
 #include "ManagedScriptBaker.h"
@@ -32,9 +33,26 @@ int main(int argc, char** argv)
         // exit_app runs no destructors, so every exit below finishes the agent report first
         BatchAppAgent agent {&GetApp()->Settings, "ManagedScriptBaker", false};
 
-        FO_VERIFY_AND_THROW(!GetApp()->Settings.Baking.BakeOutput.empty(), "Bake output directory is not configured");
-
+        string_view bake_output {GetApp()->Settings.Baking.BakeOutput};
         const_span<ResourcePackInfo> res_packs {GetApp()->Settings.GetResourcePacks()};
+        auto output_lock {MasterBaker::LockOutput(bake_output)};
+
+        // Even a failed compilation may publish metadata or one role. Only a complete bake can certify the tree
+        if (std::ranges::any_of(res_packs, [](const ResourcePackInfo& pack) { return vec_exists(pack.Bakers, MetadataBaker::NAME) || vec_exists(pack.Bakers, ManagedScriptBaker::NAME); })) {
+            for (string_view marker : {"Resources.build-hash", "Resources.usage.json"}) {
+                string path {strex(bake_output).combine_path(marker).str()};
+                bool removed {fs::remove_file(path)};
+                FO_VERIFY_AND_THROW(removed, "Unable to invalidate the previous bake", path);
+            }
+        }
+
+        auto write_output {[bake_output](string_view pack_name, string_view path, const_span<uint8_t> data) {
+            string output_path {strex(bake_output).combine_path(pack_name).combine_path(path).str()};
+            bool written {fs::write_file(output_path, data)};
+            FO_VERIFY_AND_THROW(written, "Failed to write managed bake output", output_path, pack_name, path, data.size());
+            return BakingWriteResult::Changed;
+        }};
+
         // The report shows the current stage and pack as baker.progress, the same way the Baker publishes its own
         MasterBakerProgress progress {};
 
@@ -53,26 +71,7 @@ int main(int argc, char** argv)
                 res_files.AddDirSource(dir, true);
             }
 
-            auto write_file {[&](string_view path, const_span<uint8_t> data) FO_DEFERRED {
-                string output_path {strex(GetApp()->Settings.Baking.BakeOutput).combine_path(res_pack.Name).combine_path(path).str()};
-                string dir {strex(output_path).extract_dir().str()};
-
-                if (!dir.empty()) {
-                    bool dir_ok {fs::create_directories(dir)};
-                    FO_VERIFY_AND_THROW(dir_ok, "Failed to create managed metadata output directory", dir, output_path, res_pack.Name);
-                }
-
-                std::ofstream file {std::filesystem::path {fs::make_path(output_path)}, std::ios::binary | std::ios::trunc};
-                FO_VERIFY_AND_THROW(file, "Failed to open managed metadata output file for writing", output_path, res_pack.Name, path, data.size());
-
-                if (!data.empty()) {
-                    auto data_chars {make_ptr(data.data()).reinterpret_as<char>()};
-                    file.write(data_chars.get(), numeric_cast<std::streamsize>(data.size()));
-                }
-
-                FO_VERIFY_AND_THROW(file, "Failed while writing managed metadata output file", output_path, res_pack.Name, path, data.size());
-                return BakingWriteResult::Changed;
-            }};
+            auto write_file {[&](string_view path, const_span<uint8_t> data) FO_DEFERRED { return write_output(res_pack.Name, path, data); }};
 
             auto settings_ptr {make_nptr(&GetApp()->Settings)};
             auto baking_ctx {safe_alloc::make_shared<BakingContext>(BakingContextOptions {.Settings = settings_ptr, .PackName = res_pack.Name, .WriteData = write_file, .ForceSyncMode = true})};
@@ -124,26 +123,7 @@ int main(int argc, char** argv)
                 res_files.AddDirSource(dir, true);
             }
 
-            auto write_file {[&](string_view path, const_span<uint8_t> data) FO_DEFERRED {
-                string output_path {strex(GetApp()->Settings.Baking.BakeOutput).combine_path(res_pack.Name).combine_path(path).str()};
-                string dir {strex(output_path).extract_dir().str()};
-
-                if (!dir.empty()) {
-                    bool dir_ok {fs::create_directories(dir)};
-                    FO_VERIFY_AND_THROW(dir_ok, "Failed to create managed script output directory", dir, output_path, res_pack.Name);
-                }
-
-                std::ofstream file {std::filesystem::path {fs::make_path(output_path)}, std::ios::binary | std::ios::trunc};
-                FO_VERIFY_AND_THROW(file, "Failed to open managed script output file for writing", output_path, res_pack.Name, path, data.size());
-
-                if (!data.empty()) {
-                    auto data_chars {make_ptr(data.data()).reinterpret_as<char>()};
-                    file.write(data_chars.get(), numeric_cast<std::streamsize>(data.size()));
-                }
-
-                FO_VERIFY_AND_THROW(file, "Failed while writing managed script output file", output_path, res_pack.Name, path, data.size());
-                return BakingWriteResult::Changed;
-            }};
+            auto write_file {[&](string_view path, const_span<uint8_t> data) FO_DEFERRED { return write_output(res_pack.Name, path, data); }};
 
             auto settings_ptr {make_nptr(&GetApp()->Settings)};
             auto metadata_files_ptr {make_nptr(&metadata_files)};

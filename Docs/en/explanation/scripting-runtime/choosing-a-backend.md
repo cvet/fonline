@@ -102,7 +102,7 @@ Read the [debugging guide](../../troubleshooting/debugging.md) before relying on
 
 ## Build and bake side by side
 
-Both language routes depend on `ForceCodeGeneration`, so script-visible metadata is current before any script compiles. The commands are the same in PowerShell and bash.
+Both language routes depend on `CodeGeneration`, so script-visible metadata is current before any script compiles. The commands are the same in PowerShell and bash.
 
 | Step | AngelScript | Managed C# |
 | --- | --- | --- |

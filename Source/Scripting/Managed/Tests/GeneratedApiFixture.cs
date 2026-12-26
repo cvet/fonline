@@ -64,6 +64,14 @@ public class Critter : Entity
 public class Player : Entity
 {
 }
+
+// Model the strong root held by a client cache slot without loading the native interop
+internal static class WrapperCaches
+{
+    internal static readonly Entity?[] Slots = new Entity?[1];
+    internal static void Clear() => Array.Clear(Slots);
+}
+
 public static partial class Game
 {
     public static void Log(string text) => Native.Log(text);

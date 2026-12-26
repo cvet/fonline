@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 ---
 
 # Работа с генерируемым содержимым
-<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"f3f60934c108f25b114ab0f20c00be89475ba6d603d903d0694eb12c4f39481f"} -->
+<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"9d433fc9d631bfc5109fef6b5c6ef5b9c11262471fbd88d0bb0959688e9ce8e9"} -->
 После изменений Engine/игры перегенерируйте результаты из авторитетных источников; проверяйте их без ручного редактирования.
 
 ## Проверенные исходные пути
@@ -82,7 +82,12 @@ BuildPackages()
 FinalizeProjectGeneration()
 ```
 
-`SetupCodeGeneration()` читает native-исходники Engine/проекта, tags, templates и options. Компиляция scripts и baking зависят от `ForceCodeGeneration`; incremental bake не обходит генерацию native metadata.
+`SetupCodeGeneration()` регистрирует нативные исходники, шаблоны, настройки и входы генератора.
+Нативные цели, компиляция скриптов и запекание ресурсов зависят от общей цели `CodeGeneration`.
+Если входы актуальны, сборка проверяет наличие выходных файлов и пропускает генерацию C++ API.
+`ForceBakeResources` принудительно запускает преобразование ресурсов. Чтобы заново
+сгенерировать нативные файлы, перед сборкой потребителей выполните
+`cmake --build <build-dir> --config RelWithDebInfo --target ForceCodeGeneration`.
 
 Повторите configure после изменения CMake options, source registration, stage
 hooks, generated templates или Engine pin. Соберите самый узкий target, который
@@ -121,7 +126,7 @@ BuildTools вызывает generated ASCompiler с параметрами:
 cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 ```
 
-`ManagedScriptBaker` следует за `ForceCodeGeneration`, генерирует target API/`.gen.csproj`/`.gen.sln` и компилирует assemblies без полного bake. Поставка всё равно требует `BakeResources`/`ForceBakeResources`: baker `Managed` упаковывает target assemblies и `ManagedRuntime/`. Исправляйте generated C# во владеющих native metadata, config, CoreScripts, analyzer или baker и повторяйте генерацию; см. [Managed C#](../scripting/managed-csharp.md).
+`ManagedScriptBaker` следует за `CodeGeneration`, генерирует target API/`.gen.csproj`/`.gen.sln` и компилирует assemblies без полного bake. Поставка всё равно требует `BakeResources`/`ForceBakeResources`: baker `Managed` упаковывает target assemblies и `ManagedRuntime/`. Исправляйте generated C# во владеющих native metadata, config, CoreScripts, analyzer или baker и повторяйте генерацию; см. [Managed C#](../scripting/managed-csharp.md).
 
 Для проектов Native C++ отдельного target компиляции нет. Baker `NativeScript` выполняется во время `BakeResources`, записывает CMake-проект в `NativeScript.GeneratedDir` и собирает по одной библиотеке на роль. Executable, к которому такая библиотека прилинкована статически, нужно пересобрать после bake; см. [Скрипты на Native C++](../scripting/native-cpp.md).
 

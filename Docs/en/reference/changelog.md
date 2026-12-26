@@ -34,6 +34,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 - Add `View.MapRenderDensity = 1` to the main config: the bake rejects a config that leaves a setting out. An embedding project that replaces the tile effect and raises `View.MapRenderDensity` should take tile coverage from the nearest texel as `2D_NoDepth` does.
 
+## 2026.1.286-dev - 2026-12-26
+
+### Changed
+
+- Native source generation preserves line boundaries and shares its incremental dependencies across build and bake targets.
+- Mono Debug and Release use separate P/Invoke tables. Changing a shim archive or symbol reader refreshes its table. The Managed assembly timestamp now includes analyzer sources and release records.
+- A standalone Managed build takes the bake output lock and invalidates the previous package selection before writing. Incremental baking tracks conversion settings and aggregate inputs, including text outputs supplied by language fallback.
+- TextBaker checks the first-language file of each collection before writing and reports the missing language and collection together.
+
+### Migration
+
+- Reconfigure, rebuild the tools and run a complete bake before packaging. The previous internal content selection is invalidated automatically. After compiling Managed scripts separately, bake again to publish a matching manifest. Supply the missing base file for any incomplete collection. Complete collections, saved games, network compatibility and runtime resource formats need no changes.
+
 ## 2026.1.285-dev - 2026-12-26
 
 ### Changed

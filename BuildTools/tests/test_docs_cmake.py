@@ -120,7 +120,7 @@ class DocumentationCMakeTests(unittest.TestCase):
             'set(BAKING_TARGET_SUB_CONFIG "NONE")',
             'set(BAKING_TARGET_COMMENT "Bake resources")',
             "COMMAND ${bakeResources} -Baking.ForceBaking ${forceBaking}",
-            "DEPENDS ForceCodeGeneration",
+            "DEPENDS CodeGeneration",
             "WORKING_DIRECTORY ${FO_OUTPUT_PATH}",
         ):
             with self.subTest(expected=expected):

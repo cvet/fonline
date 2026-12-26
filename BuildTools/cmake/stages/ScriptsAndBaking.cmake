@@ -36,7 +36,7 @@ function(AddBakingTarget target)
         COMMAND_ARGS
         COMMAND ${bakeResources} -Baking.ForceBaking ${forceBaking}
         VERBATIM
-        DEPENDS ForceCodeGeneration
+        DEPENDS CodeGeneration
         WORKING_DIRECTORY ${FO_OUTPUT_PATH}
         COMMENT "${BAKING_TARGET_COMMENT}")
 endfunction()
@@ -74,7 +74,7 @@ if(FO_NATIVE_SCRIPTING OR FO_ANGELSCRIPT_SCRIPTING OR FO_MANAGED_SCRIPTING)
 
         AddCommandTarget(CompileAngelScript
             COMMAND_ARGS COMMAND ${compileASScripts}
-            DEPENDS ForceCodeGeneration ${foASCompilerDependency}
+            DEPENDS CodeGeneration ${foASCompilerDependency}
             WORKING_DIRECTORY ${FO_OUTPUT_PATH}
             COMMENT "Compile AngelScript scripts")
     endif()
@@ -87,7 +87,7 @@ if(FO_NATIVE_SCRIPTING OR FO_ANGELSCRIPT_SCRIPTING OR FO_MANAGED_SCRIPTING)
 
         AddCommandTarget(CompileManagedScripts
             COMMAND_ARGS COMMAND ${compileManagedScripts}
-            DEPENDS ForceCodeGeneration ${foManagedScriptBakerDependency}
+            DEPENDS CodeGeneration ${foManagedScriptBakerDependency}
             WORKING_DIRECTORY ${FO_OUTPUT_PATH}
             COMMENT "Generate and bake Managed scripts")
     endif()

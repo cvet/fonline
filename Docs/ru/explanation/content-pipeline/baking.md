@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"9ca5566e81a6145cf4216320ed7c4b2522b0bf53a0c5b6b4f617138f5df09e01"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"ca3b08c88e9bb94ddaacb68998efdf811f07323a686504c6883246de0ebe707c"} -->
 # Конвейер запекания ресурсов
 
 Начните с каталога `BakeOutput` того профиля, который вы собрали. Файл может быть доступен при разработке и отсутствовать в установленной игре. Проследите путь одного ресурса от исходника до приложения.
@@ -166,6 +166,8 @@ inode по тому же имени. Занятая или недоступна�
 запуск после его завершения. Родительские каталоги и пустой соседний lock-файл
 могут создаваться и при отказе захвата.
 
+Отдельный компилятор скриптов Managed использует ту же блокировку. При наличии пакета с обработчиком Metadata или Managed он удаляет `Resources.build-hash` и `Resources.usage.json` до начала обработки. После успешной или прерванной компиляции перед упаковкой нужна новая выпечка. Прежний отчёт описывает последний проход всего конвейера.
+
 Только native baker записывает `Resources.build-hash` со своим скомпилированным
 `FO_BUILD_HASH` до освобождения блокировки. У `AddBakingTarget` нет записи
 resource marker после завершения процесса: такая незаблокированная запись
@@ -285,8 +287,8 @@ Files = "Interface/Example With Space.png" \
 - `BakeResources` создаётся вызовом `AddBakingTarget(BakeResources)` и запускает baker с `-Baking.ForceBaking False`.
 - `ForceBakeResources` создаётся вызовом `AddBakingTarget(ForceBakeResources FORCE)` и запускает его с `-Baking.ForceBaking True`.
 - Обе стандартные цели передают главный конфигурационный файл проекта через `-ApplyConfig <FO_MAIN_CONFIG>` и используют subconfig `NONE` по умолчанию.
-- Каждая цель, созданная через `AddBakingTarget`, работает из `FO_OUTPUT_PATH`, зависит от `ForceCodeGeneration` и поручает native baker записать `Baking/Resources.build-hash` под блокировкой выходного каталога. Маркер использует тот же настроенный `FO_BUILD_HASH`, что и native baker и приложения; последующая смена Git HEAD не может переименовать идентичность завершённого bake. При смене revision исходников нужно повторить конфигурацию, сборку и baking.
-- `CompileAngelScript` и `CompileManagedScripts` зависят от `ForceCodeGeneration`, поэтому metadata и generated code не могут отстать от этих целей или запуска baker-а. У native C++ backend отдельной цели компиляции нет: его библиотеки собирает сам bake.
+- Каждая цель, созданная через `AddBakingTarget`, работает из `FO_OUTPUT_PATH`, зависит от `CodeGeneration` и поручает native baker записать `Baking/Resources.build-hash` под блокировкой выходного каталога. Маркер использует тот же настроенный `FO_BUILD_HASH`, что и native baker и приложения; последующая смена Git HEAD не может переименовать идентичность завершённого bake. При смене revision исходников нужно повторить конфигурацию, сборку и baking.
+- `CompileAngelScript` и `CompileManagedScripts` зависят от `CodeGeneration`, поэтому metadata и generated code не могут отстать от этих целей или запуска baker-а. У native C++ backend отдельной цели компиляции нет: его библиотеки собирает сам bake.
 
 После выполнения `SetupScriptsAndBaking()` встраивающий проект может добавить цель для собственного subconfig, не копируя команду запуска baker-а:
 
@@ -382,7 +384,11 @@ Cleanup устаревших runtime resources пропускает любой `
 - `status` и `failureMessage`;
 - `buildHash`, `bakingConfigHash`, `bakeOutput`, `durationMs`;
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, `mode.singleThread`;
-- причины rebuild: `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Успешный bake записывает итоговые входы packs, `Baking.ExcludeContent` и `Baking.ClientTextCollections` в `Resources.content-selection`; другой набор при следующем запуске, например другой профиль, вызывает полную пересборку, потому что возвращённые входы старше outputs иначе выглядели бы актуальными, а коллекция текстов, перенесённая на другую сторону, сохранила бы output под другим расширением.
+- возможные значения причины пересборки — `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Без хеша сборки движок перепроверяет все результаты, даже если остальные маркеры позволяют сохранить кеш.
+
+`Resources.content-selection` — служебная запись с версией. Если она отсутствует или изменились определения пакетов, стороны, обработчики, входные каталоги и архивы, фильтры или параметры преобразования, нужна полная пересборка. Учитываются порядок языков и их наследование, привязка текстов и правила наследования прототипов, клиентские коллекции, качество звука, уровень шейдеров и границы моделей. Смена профиля может изменить их даже при одинаковом содержимом всех запечённых конфигураций. Изменение только сжатия архивов или расписания задач не требует повторного преобразования.
+
+Для скриптов, метаданных, прототипов, карт и текстов запись также учитывает отсортированные имена исходников и их поставщиков в каждом пакете. При изменении состава движок перепроверяет пакет, даже если максимальное время записи осталось прежним. Фильтры текстов зависят и от исключённых имён во всех пакетах. Изменение результата или удаление последнего сборного файла метаданных или прототипов требует перепроверки последующих этапов. При очистке учитываются коллекции текстов и языки. Устаревшие выходы удаляются до поиска ссылок из карт и прототипов для поставки. Если изменить файл с сохранением времени записи, может потребоваться принудительная выпечка.
 
 `measurementScope` не позволяет принять incremental-выборку за статистику всего corpus. Input counts описывают полный настроенный набор, тогда как output activity и baker details относятся к текущему проходу. В частности, `Image.details.spriteMesh` измеряет только перестроенные кадры. `completeCorpusDetails` истинен лишь при `mode.fullRebuild`; для распределений по всей графике нужен force bake.
 
@@ -761,7 +767,7 @@ Generated Ozz rig является единственным production clip/pose
 Тот же `ScriptsAndBaking.cmake` создаёт соседние команды:
 
 - `CompileAngelScript` запускает AS compiler проекта при `FO_ANGELSCRIPT_SCRIPTING`;
-- `CompileManagedScripts` запускает standalone `ManagedScriptBaker` проекта после `ForceCodeGeneration` при включённом `FO_MANAGED_SCRIPTING`. Он компилирует настроенные `.cs` inputs в assemblies resource-pack/target и генерирует поверхность `.gen.cs` (включая target manifest привязки `*Abi.gen.cs`), `.gen.csproj`, `.gen.sln`. Generated API files входят в freshness stamp assembly после генерации, поэтому generator-only change не может оставить ранее собранный DLL актуальным; подготовка runtime payload остаётся отдельной стадией packaging.
+- `CompileManagedScripts` запускает standalone `ManagedScriptBaker` проекта после `CodeGeneration` при включённом `FO_MANAGED_SCRIPTING`. Он компилирует настроенные `.cs` inputs в assemblies resource-pack/target и генерирует поверхность `.gen.cs` (включая target manifest привязки `*Abi.gen.cs`), `.gen.csproj`, `.gen.sln`. Generated API files входят в freshness stamp assembly после генерации, поэтому generator-only change не может оставить ранее собранный DLL актуальным; подготовка runtime payload остаётся отдельной стадией packaging.
 
 Каждая packed managed assembly, включая скопированные DLL package/project references, объявляется bake output. Актуальный target повторно заявляет assemblies, которые прежде поставил из pack output; временный каталог MSBuild output внутри pack может быть удалён outdated sweep и не является источником freshness. Dependency closure читает assembly identity и references через `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 

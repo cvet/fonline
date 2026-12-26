@@ -386,7 +386,11 @@ Managed exceptions are counted and logged through the common script exception pa
 
 `FO_DOTNET_DIR` selects the runtime toolchain workspace: a nonempty CMake value takes precedence over the environment, then the default is the build tree's `dotnet` directory. On Windows, CMake normalizes environment path separators before deriving runtime, payload and stamp paths; spaces and directory selection are preserved. Other hosts retain their path characters. Changing the workspace does not change the runtime contract.
 
-The generated CMake target `CompileManagedScripts` runs the standalone `<ProjectDevName>_ManagedScriptBaker`. It depends on `ForceCodeGeneration`, loads the project configuration, prepares metadata, generates the managed API/project including `*Abi.gen.cs`, and compiles target assemblies without a full resource bake. The generated API files are part of the assembly stamp.
+The generated CMake target `CompileManagedScripts` runs the standalone `<ProjectDevName>_ManagedScriptBaker`. It depends on `CodeGeneration`, loads the project configuration, prepares metadata, generates the managed API/project including `*Abi.gen.cs`, and compiles target assemblies without a full resource bake. The generated API files are part of the assembly stamp.
+
+Standalone compilation and the full baker share the exclusive lock on `Baking.BakeOutput`. Compiling scripts writes only part of the tree and invalidates the package manifest and success marker. Run the desired bake profile again before packaging.
+
+The assembly timestamp includes files beside referenced projects. It covers sibling `.cs` sources of helper and analyzer projects and the patch-point weaver, plus `AnalyzerReleases.*.md` for analyzer projects. The weaver affects Server and Client only. MSBuild still builds analyzer project references when `RunAnalyzers=false`. The timestamp does not traverse subdirectories such as `bin`, `obj` or separate test projects. Force a bake after changes to external or nested inputs outside this convention.
 
 A `.csproj` in `ManagedScript.ExtraReferences` is built as a project reference and its package dependencies are copied for that target. Every packed helper assembly is claimed as a bake output, including on an up-to-date target; freshness checks use the pack output, not a temporary MSBuild output directory that the outdated sweep may remove.
 

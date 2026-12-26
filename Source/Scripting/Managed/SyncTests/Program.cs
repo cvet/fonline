@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 internal static class Program
 {
     private static readonly List<Sync.FailureInfo> Reports = new();
+    private static int CompletedCases;
 
     private static async Task Main()
     {
@@ -32,7 +33,7 @@ internal static class Program
         await CheckCase("subscriber faults preserve false results and other deliveries", SubscriberException);
         await CheckCase("subscribers observe stable entity snapshots and read-only collections", SnapshotIsolation);
         await CheckCase("context IDs and prototypes retain their value types", TypedContext);
-        Console.WriteLine("PASS: 18 sync diagnostic cases");
+        Console.WriteLine($"PASS: {CompletedCases} sync diagnostic cases");
     }
 
     private static async Task CheckCase(string name, Func<Task> run)
@@ -43,6 +44,7 @@ internal static class Program
         Game.Yields = 0;
         ScriptTask.OnDelay = null;
         Native.Exceptions.Clear();
+        Native.Logs.Clear();
         Sync.OnFailure += Reports.Add;
 
         try {
@@ -52,6 +54,7 @@ internal static class Program
             Sync.OnFailure -= Reports.Add;
         }
 
+        CompletedCases++;
         Console.WriteLine("PASS: " + name);
     }
 
@@ -392,6 +395,12 @@ internal static class Program
             Check(Native.Exceptions.Count == 1 && ReferenceEquals(Native.Exceptions[0], failure),
                   "Subscriber exception was not reported");
             Check(ScriptExceptions.GlobalCount == before + 1, "Subscriber exception escaped accounting");
+
+            using ScriptExceptions.Scope capture = ScriptExceptions.OpenCaptureScope();
+            Check(!await Sync.LockItemWithHolder(new Item()), "Captured fault changed the result");
+            Check(capture.Count == 1 && Native.Exceptions.Count == 1, "Captured fault reached native reporting");
+            Check(Native.Logs.Count == 1 && Native.Logs[0].Contains(failure.Message, StringComparison.Ordinal),
+                  "Captured subscriber exception was not logged");
         }
         finally {
             Sync.OnFailure -= faulty;

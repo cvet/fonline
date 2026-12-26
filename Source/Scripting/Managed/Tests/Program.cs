@@ -35,6 +35,13 @@ internal static class Program
                      GC.KeepAlive(player);
                  }
              }),
+            ("wrapper collection releases the client cache",
+             () =>
+             {
+                 WrapperCaches.Slots[0] = new Critter();
+                 EntityWrapperTracker.CollectAndWaitForFinalizers(1);
+                 Check(WrapperCaches.Slots[0] == null, "Collection left a cached entity rooted");
+             }),
             ("bootstrap outside a source tree", () => BootstrapScenarios.RunIsolated("outside-source-tree")),
             ("bootstrap alongside source files", () => BootstrapScenarios.RunIsolated("source-tree")),
             ("static initialization failure stops startup", () => BootstrapScenarios.RunIsolated("static-failure")),
