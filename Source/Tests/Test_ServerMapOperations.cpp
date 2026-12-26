@@ -1135,6 +1135,8 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
     auto cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
     auto item {server->ItemMngr.CreateItemOnHex(map, mpos {24, 21}, mdir {120}, item_pid, nullptr)};
+    cr->SetElevation(7);
+    cr->SetScaleFactor(1080);
     item->SetHidden(true);
     item->SetOffset(ipos16 {3, -5});
 
@@ -1152,11 +1154,18 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Critters.front().Id == cr->GetId());
     CHECK(initial.Critters.front().Proto == critter_pid);
     CHECK(initial.Critters.front().Dir == cr->GetDir());
+    CHECK(initial.Critters.front().HexOffset == cr->GetHexOffset());
+    CHECK(initial.Critters.front().ModelName == cr->GetModelName());
+    CHECK(initial.Critters.front().Elevation == cr->GetElevation());
+    CHECK(initial.Critters.front().ScaleFactor == cr->GetScaleFactor());
+    CHECK(initial.Critters.front().MovingSpeed == cr->GetMovingSpeed());
     CHECK_FALSE(initial.Critters.front().ControlledByPlayer);
     REQUIRE(initial.Items.size() == 1);
     CHECK(initial.Items.front().Id == item->GetId());
     CHECK(initial.Items.front().Proto == item_pid);
     CHECK(initial.Items.front().Dir == item->GetDir());
+    CHECK(initial.Items.front().PicMap == item->GetPicMap());
+    CHECK(initial.Items.front().AlwaysHideSprite == item->GetAlwaysHideSprite());
     CHECK(initial.Items.front().Hidden);
     CHECK_FALSE(initial.Items.front().RuntimeStatic);
     CHECK(initial.Items.front().Pose == MapSceneItemPose::Default);
@@ -1177,6 +1186,20 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
 
     cr->SetHideSprite(false);
     item->SetHidden(false);
+    item->SetHideSprite(true);
+    MapSceneFrame suppressed {CaptureMapScene(map, options)};
+    REQUIRE(suppressed.Items.size() == 1);
+    CHECK_FALSE(suppressed.Items.front().Hidden);
+    CHECK(suppressed.Items.front().HideSprite);
+    CHECK(suppressed.Items.front().Blocked);
+    CHECK(suppressed.Items.front().Pose == MapSceneItemPose::LastFrame);
+
+    item->SetHideSprite(false);
+    MapSceneFrame visible {CaptureMapScene(map, options)};
+    REQUIRE(visible.Items.size() == 1);
+    CHECK_FALSE(visible.Items.front().HideSprite);
+    CHECK_FALSE(visible.Items.front().Blocked);
+
     options.AllowViewItem = [](ptr<const Item>) { return false; };
     MapSceneFrame private_item {CaptureMapScene(map, options)};
     REQUIRE(private_item.Critters.size() == 1);

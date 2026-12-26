@@ -13,8 +13,10 @@
 FO_BEGIN_NAMESPACE
 
 static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& options) -> MapSceneFrame;
+static auto ReadMapSceneCritter(ptr<const Critter> cr) noexcept -> MapSceneCritter;
 static auto CaptureBlockedStaticItems(ptr<const Map> map, const MapSceneOptions& options) -> vector<ident_t>;
 static auto CaptureMapSceneItem(ptr<const Item> item, bool runtime_static, const MapSceneOptions& options) -> MapSceneItem;
+static auto ReadMapSceneItem(ptr<const Item> item, bool runtime_static) noexcept -> MapSceneItem;
 static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> critters);
 
 auto CaptureMapScene(ptr<const Map> map, const MapSceneOptions& options) -> MapSceneFrame
@@ -43,19 +45,7 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
     frame.Critters.reserve(critters.size());
 
     for (ptr<const Critter> cr : critters) {
-        auto& actor {frame.Critters.emplace_back(MapSceneCritter {
-            .Id = cr->GetId(),
-            .Proto = cr->GetProtoId(),
-            .Hex = cr->GetHex(),
-            .Dir = cr->GetDir(),
-            .HexOffset = cr->GetHexOffset(),
-            .ControlledByPlayer = cr->GetControlledByPlayer(),
-            .ModelName = cr->GetModelName(),
-            .Elevation = cr->GetElevation(),
-            .ScaleFactor = cr->GetScaleFactor(),
-            .HideSprite = cr->GetHideSprite(),
-            .MovingSpeed = cr->GetMovingSpeed(),
-        })};
+        auto& actor {frame.Critters.emplace_back(ReadMapSceneCritter(cr))};
 
         // Player facing is independent of travel. Only trust progress already reflected in the map
         if (actor.ControlledByPlayer && actor.MovingSpeed > 0) {
@@ -134,6 +124,27 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
     return frame;
 }
 
+// Validate the property owner once per uninterrupted read under map cover. Keep callbacks outside both readers
+static auto ReadMapSceneCritter(ptr<const Critter> cr) noexcept -> MapSceneCritter
+{
+    auto props {cr->GetProperties()};
+    FO_VALIDATE_ENTITY_ACCESS_VALUE(props->GetEntity());
+
+    return MapSceneCritter {
+        .Id = cr->GetId(),
+        .Proto = cr->GetProtoId(),
+        .Hex = props->GetValueFast<mpos>(cr->GetPropertyHex()),
+        .Dir = props->GetValueFast<mdir>(cr->GetPropertyDir()),
+        .HexOffset = props->GetValueFast<ipos16>(cr->GetPropertyHexOffset()),
+        .ControlledByPlayer = props->GetValueFast<bool>(cr->GetPropertyControlledByPlayer()),
+        .ModelName = props->GetValueFast<hstring>(cr->GetPropertyModelName()),
+        .Elevation = props->GetValueFast<int16_t>(cr->GetPropertyElevation()),
+        .ScaleFactor = props->GetValueFast<int32_t>(cr->GetPropertyScaleFactor()),
+        .HideSprite = props->GetValueFast<bool>(cr->GetPropertyHideSprite()),
+        .MovingSpeed = props->GetValueFast<int32_t>(cr->GetPropertyMovingSpeed()),
+    };
+}
+
 static auto CaptureBlockedStaticItems(ptr<const Map> map, const MapSceneOptions& options) -> vector<ident_t>
 {
     vector<ident_t> blocked {};
@@ -150,19 +161,32 @@ static auto CaptureBlockedStaticItems(ptr<const Map> map, const MapSceneOptions&
 
 static auto CaptureMapSceneItem(ptr<const Item> item, bool runtime_static, const MapSceneOptions& options) -> MapSceneItem
 {
+    MapSceneItem entry {ReadMapSceneItem(item, runtime_static)};
+    entry.Blocked = !options.AllowViewItem || entry.Hidden || entry.HideSprite || entry.AlwaysHideSprite || !options.AllowViewItem(item);
+
+    if (!runtime_static && options.SelectItemPose) {
+        entry.Pose = options.SelectItemPose(item);
+    }
+
+    return entry;
+}
+
+static auto ReadMapSceneItem(ptr<const Item> item, bool runtime_static) noexcept -> MapSceneItem
+{
+    auto props {item->GetProperties()};
+    FO_VALIDATE_ENTITY_ACCESS_VALUE(props->GetEntity());
+
     return MapSceneItem {
         .Id = item->GetId(),
         .Proto = item->GetProtoId(),
-        .Hex = item->GetHex(),
-        .Dir = item->GetDir(),
-        .Hidden = item->GetHidden(),
+        .Hex = props->GetValueFast<mpos>(item->GetPropertyHex()),
+        .Dir = props->GetValueFast<mdir>(item->GetPropertyDir()),
+        .Hidden = props->GetValueFast<bool>(item->GetPropertyHidden()),
         .RuntimeStatic = runtime_static,
-        .PicMap = item->GetPicMap(),
-        .Offset = item->GetOffset(),
-        .HideSprite = item->GetHideSprite(),
-        .AlwaysHideSprite = item->GetAlwaysHideSprite(),
-        .Blocked = !options.AllowViewItem || item->GetHidden() || item->GetHideSprite() || item->GetAlwaysHideSprite() || !options.AllowViewItem(item),
-        .Pose = !runtime_static && options.SelectItemPose ? options.SelectItemPose(item) : MapSceneItemPose::Default,
+        .PicMap = props->GetValueFast<hstring>(item->GetPropertyPicMap()),
+        .Offset = props->GetValueFast<ipos16>(item->GetPropertyOffset()),
+        .HideSprite = props->GetValueFast<bool>(item->GetPropertyHideSprite()),
+        .AlwaysHideSprite = props->GetValueFast<bool>(item->GetPropertyAlwaysHideSprite()),
     };
 }
 
