@@ -12,7 +12,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-25
+## Current - 2026-12-26
+
+### Fixed
+
+- `Game.GetLocation` and `Game.GetMap` by prototype no longer return a location or map that is being destroyed. The lookup by identifier already skipped such entities. The occurrence index now counts only live entities.
+- The client login tests read server script globals only while the server is stopped, so ThreadSanitizer no longer reports a race with a worker.
+- The geometry viewer tests also clear the saved figure offset, so a value left by an earlier run no longer reaches the next one.
+- Builds without native scripting compile again with Visual C++ 19.51. The metadata check for a native script library was a loop that always threw on its first record, which C4702 reports as unreachable code. The error itself is unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.277-dev - 2026-12-25
 
 ### Fixed
 
