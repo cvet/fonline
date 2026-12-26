@@ -36,6 +36,7 @@ public:
 
     void RebaseWorldParticles(vec3 delta) noexcept override;
     void SetExternalVelocity(vec3 velocity) override;
+    void SetTint(ucolor tint) override;
     void Setup(const ParticleRuntimeSetup& setup) override;
     auto Prewarm() -> float32_t override;
     void Respawn(optional<int32_t> seed) override;

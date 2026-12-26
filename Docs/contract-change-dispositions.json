@@ -22680,6 +22680,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-25, Changed.",
       "compatibility": "CMake targets, source lists, hooks and script targets do not change.",
       "owner": "Engine native extension and client runtime maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.192917b3472aa99c",
+      "baseline_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "current_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive client script method Item.CompleteFade and the client field MapSpriteHolder.LitParticle, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Not required: both symbols are new, and scripts that do not use them behave as before.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.279-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.fdcc5cfd0311708f",
+      "baseline_contract_sha256": "ed80cf4f91d62d732758b39eeed1e46ab958d3bdc716571ee89340f33b49719f",
+      "current_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "classification": "breaking",
+      "rationale": "MapSpriteHolder exports the additional field LitParticle, which the model records in the flags of the type. The existing fields keep their names, types and defaults.",
+      "migration": "Not required: the field is false by default, so existing effects keep their authored colors.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.279-dev, Added.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "scripting-runtime"
     }
   ]
 }

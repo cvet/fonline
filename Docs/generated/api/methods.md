@@ -797,6 +797,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-item-clone-66a65b1f11"></a>
 - [`symbol-script-method-client-item-clone-66a65b1f11`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-clone-66a65b1f11)
 
+<a id="symbol-script-method-client-item-completefade-9083dcc7eb"></a>
+- [`symbol-script-method-client-item-completefade-9083dcc7eb`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-completefade-9083dcc7eb)
+
 <a id="symbol-script-method-client-item-finish-1f467d98ac"></a>
 - [`symbol-script-method-client-item-finish-1f467d98ac`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-finish-1f467d98ac)
 

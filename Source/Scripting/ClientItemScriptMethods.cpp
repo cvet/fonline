@@ -280,6 +280,16 @@ FO_SCRIPT_API void Client_Item_SetAlpha(ptr<ItemView> self, uint8_t alpha)
     }
 }
 
+///@ ApiContract script.method.client.Item.CompleteFade experimental Since=2026.1.279-dev
+// Completes the map item's current fade at once and shows its target alpha, for example when a received item replaces a broken one; does nothing for a finishing item or an item outside the map view
+///@ ExportMethod
+FO_SCRIPT_API void Client_Item_CompleteFade(ptr<ItemView> self)
+{
+    if (auto hex_item {self.dyn_cast<ItemHexView>()}) {
+        hex_item->CompleteFade();
+    }
+}
+
 // Starts the standard fade-out and finish sequence for a map item once; does nothing for items outside the map view
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Item_Finish(ptr<ItemView> self)

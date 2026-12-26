@@ -236,9 +236,11 @@ static auto ToVec3(const Effekseer::SIMD::Vec3f& value) -> vec3
     return {value.GetX(), value.GetY(), value.GetZ()};
 }
 
-static auto ToColor(const Effekseer::Color& value) -> ucolor
+static auto ToColor(const Effekseer::Color& value, ucolor tint) -> ucolor
 {
-    return {value.R, value.G, value.B, value.A};
+    // Effekseer's SIMD global color multiplication changes even channels, including alpha, under a white tint
+    auto channel {[](uint8_t component, uint8_t multiplier) -> uint8_t { return numeric_cast<uint8_t>(component * multiplier / 255); }};
+    return {channel(value.R, tint.comp.r), channel(value.G, tint.comp.g), channel(value.B, tint.comp.b), channel(value.A, tint.comp.a)};
 }
 
 static auto IsFinite(const Effekseer::SIMD::Vec2f& value) -> bool
@@ -379,6 +381,7 @@ struct EffekseerParticleRuntimeSystem::Impl
     float32_t BakedBillboardRadius {};
     vec3 BaseOffset {};
     vec3 ExternalVelocity {};
+    ucolor Tint {255, 255, 255};
     bool HasBaseMatrix {};
     bool RebasePending {};
     mutable optional<ParticleBounds3D> LiveBounds {};
@@ -1167,7 +1170,7 @@ private:
                 vertex.PosX = position.x;
                 vertex.PosY = position.y;
                 vertex.PosZ = position.z;
-                vertex.Color = ToColor(instance.Colors[vertex_offset]);
+                vertex.Color = ToColor(instance.Colors[vertex_offset], system->Tint);
                 vertex.TexU = texture_u[vertex_offset];
                 vertex.TexV = texture_v[vertex_offset];
                 vertex.EggFlags[0] = 0.0f;
@@ -1272,7 +1275,7 @@ private:
                 vertex.Bitangent = binormal;
                 vertex.TexCoord[0] = texture_u[vertex_offset];
                 vertex.TexCoord[1] = texture_v[vertex_offset];
-                vertex.Color = ToColor(instance.Colors[vertex_offset]);
+                vertex.Color = ToColor(instance.Colors[vertex_offset], system->Tint);
             }
 
             size_t vertex_base {instance_index * 4};
@@ -1637,7 +1640,7 @@ private:
                     vertex.PosX = position.x;
                     vertex.PosY = position.y;
                     vertex.PosZ = position.z;
-                    vertex.Color = ToColor(colors[vertex_offset]);
+                    vertex.Color = ToColor(colors[vertex_offset], system->Tint);
                     vertex.TexU = texture_u[vertex_offset];
                     vertex.TexV = texture_v[vertex_offset];
                     vertex.EggFlags[0] = 0.0f;
@@ -1983,7 +1986,7 @@ private:
                 vertex.PosX = position.x;
                 vertex.PosY = position.y;
                 vertex.PosZ = position.z;
-                vertex.Color = ToColor(colors[vertex_offset]);
+                vertex.Color = ToColor(colors[vertex_offset], system->Tint);
                 vertex.TexU = texture_u[vertex_offset];
                 vertex.TexV = texture_v[vertex_offset];
                 vertex.EggFlags[0] = 0.0f;
@@ -2700,7 +2703,7 @@ private:
                     vertex.PosX = position.x;
                     vertex.PosY = position.y;
                     vertex.PosZ = position.z;
-                    vertex.Color = ToColor(Effekseer::Color::Mul(model_vertex.VColor, instance.AllColor));
+                    vertex.Color = ToColor(Effekseer::Color::Mul(model_vertex.VColor, instance.AllColor), system->Tint);
                     vertex.TexU = texture_u;
                     vertex.TexV = texture_v;
                     vertex.EggFlags[0] = 0.0f;
@@ -3370,6 +3373,11 @@ void EffekseerParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
     if (_impl->Handle >= 0 && _impl->Runtime->GetManager()->Exists(_impl->Handle)) {
         ApplyEffekseerExternalVelocity(_impl);
     }
+}
+
+void EffekseerParticleRuntimeSystem::SetTint(ucolor tint)
+{
+    _impl->Tint = tint;
 }
 
 void EffekseerParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)

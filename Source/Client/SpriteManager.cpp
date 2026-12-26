@@ -954,6 +954,47 @@ auto IsCutByTransparentEgg(TransparentEggTarget target, mpos egg_hex, EggAppeare
     return false;
 }
 
+// Vertex colors of the right and left halves of a map sprite: its own or the pass color plus the light of its hex
+static auto GetLitSpriteColors(ptr<const MapSprite> mspr, ucolor pass_color) -> pair<ucolor, ucolor>
+{
+    ucolor spr_color {mspr->GetColor()};
+    ucolor color_r {spr_color != ucolor::clear ? ucolor(spr_color, 255) : pass_color};
+    ucolor color_l {color_r};
+    auto light {mspr->GetLight()};
+
+    if (light) {
+        auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
+            auto l2 {l};
+
+            if (l2_opt) {
+                l2 = l2_opt;
+            }
+
+            c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
+            c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
+            c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
+        }};
+
+        mix_light(color_r, light, mspr->GetLightRight());
+        mix_light(color_l, light, mspr->GetLightLeft());
+    }
+
+    return {color_r, color_l};
+}
+
+// The sprite shaders double the vertex color, a particle multiplies by its tint as it is
+static auto GetParticleTint(ptr<const MapSprite> mspr, ucolor pass_color) -> ucolor
+{
+    if (!mspr->IsLitParticle()) {
+        return ucolor {255, 255, 255};
+    }
+
+    ucolor lit {GetLitSpriteColors(mspr, pass_color).first};
+    auto double_channel {[](uint8_t value) -> uint8_t { return numeric_cast<uint8_t>(std::min(value * 2, 255)); }};
+
+    return ucolor {double_channel(lit.comp.r), double_channel(lit.comp.g), double_channel(lit.comp.b)};
+}
+
 void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int32_t depth_origin_y, bool use_egg, DrawOrderType draw_oder_from, DrawOrderType draw_oder_to, ucolor color, ptr<RenderEffect> default_effect)
 {
     FO_TRACE_ZONE(Render);
@@ -1017,41 +1058,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             // by GetDrawRect above), so reuse mspr_rect instead of calling GetDrawRootPos a second time
             ipos32 root_offset {mspr->GetSpriteRootOffset()};
             fpos32 scene_pos {numeric_cast<float32_t>(mspr_rect.x + root_offset.x), numeric_cast<float32_t>(mspr_rect.y + root_offset.y)};
-            _directDrawSprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth});
+            _directDrawSprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth, .Tint = GetParticleTint(mspr, color)});
             continue;
         }
 
-        // Base color
-        ucolor spr_color {mspr->GetColor()};
-        ucolor color_r {};
-        ucolor color_l {};
-
-        if (spr_color != ucolor::clear) {
-            color_r = color_l = ucolor(spr_color, 255);
-        }
-        else {
-            color_r = color_l = color;
-        }
-
-        // Light
-        auto light {mspr->GetLight()};
-
-        if (light) {
-            auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
-                auto l2 {l};
-
-                if (l2_opt) {
-                    l2 = l2_opt;
-                }
-
-                c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
-                c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
-                c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
-            }};
-
-            mix_light(color_r, light, mspr->GetLightRight());
-            mix_light(color_l, light, mspr->GetLightLeft());
-        }
+        // Base color and light
+        auto [color_r, color_l] {GetLitSpriteColors(mspr, color)};
 
         // Alpha
         if (alpha) {
@@ -1195,7 +1207,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
     _sceneBackgroundValid = false;
 
     for (const auto& dd : _directDrawSprites) {
-        dd.Spr->DrawInScene(dd.ScenePos, dd.Depth);
+        dd.Spr->DrawInScene(dd.ScenePos, dd.Depth, dd.Tint);
     }
 
     _directDrawSprites.clear();

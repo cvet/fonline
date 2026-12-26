@@ -5446,6 +5446,10 @@
           "source_sha256": "7876ef10ae0377f31006d11698f21f3e0c423ca065f76f7daff5e85edfa9c9e1",
           "translation": "Создаёт отдельный клиентский клон с тем же id, прототипом и значениями свойств, не добавляя его на карту или в инвентарь."
         },
+        "/symbols/@id=script.method.client.Item.CompleteFade/description": {
+          "source_sha256": "53fe5d0a52f4b90f67249e6f56aa5c508abaca57bdfbc406633fbb6a9e9bee4b",
+          "translation": "Сразу завершает текущее проявление предмета на карте и показывает его целевую прозрачность, например когда полученный предмет сменяет разбитый; ничего не делает с исчезающим предметом и с предметом вне представления карты."
+        },
         "/symbols/@id=script.method.client.Item.Finish/description": {
           "source_sha256": "b6ef87620b33ad620629c6fcc0a8304a17fa1c9a6a00212458351eb773d7c9af",
           "translation": "Однократно запускает стандартную последовательность исчезновения и завершения для предмета на карте; ничего не делает с предметами вне представления карты."
@@ -9501,6 +9505,10 @@
         "/symbols/@id=script.ref-field.client.MapSpriteHolder.IsTweakOffs/description": {
           "source_sha256": "99c4f5aff1777b8fc0bceadd09302ba349bb110e25db887926ce5845cc63254e",
           "translation": "Включает непрерывное отслеживание смещения через TweakOffset после присоединения."
+        },
+        "/symbols/@id=script.ref-field.client.MapSpriteHolder.LitParticle/description": {
+          "source_sha256": "487b06a8c2340976a23a9c824609dab0a5bec5c70f5366983789ff3fa12c9364",
+          "translation": "Окрашивает спрайт частиц светом его гекса, если не задан NoLight; без этого поля частицы при любом свете сохраняют авторские цвета."
         },
         "/symbols/@id=script.ref-field.client.MapSpriteHolder.MapProjected/description": {
           "source_sha256": "45f0252859d260ac671084a5ebf1f76f7de75a51adfef4b061adda2cea07d74b",
