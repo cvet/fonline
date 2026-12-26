@@ -12,10 +12,11 @@
 #include "FileSystem.h"
 #if FO_ENABLE_3D
 #include "ModelManager.h"
-#include "Test_ClientEngineHelpers.h"
 #endif
+#include "ParticleSprites.h"
 #include "Rendering.h"
 #include "Test_BakerHelpers.h"
+#include "Test_ClientEngineHelpers.h"
 #include "Test_ParticleFixtures.h"
 #include "VisualParticles.h"
 
@@ -863,7 +864,24 @@ TEST_CASE("Effekseer particle runtime repeats draw and seeded respawn packets", 
 
 TEST_CASE("Particle facade tints every particle and survives a respawn", "[particle][effekseer-runtime]")
 {
-    EffekseerRuntimeTestRig rig {};
+    constexpr string_view project {R"EFK(<EffekseerProject>
+  <Root><Name>Root</Name><Children><Node>
+    <Name>Tinted</Name>
+    <CommonValues>
+      <MaxGeneration><Value>1</Value><Infinite>False</Infinite></MaxGeneration>
+      <Life><Min>60</Min><Max>60</Max></Life>
+      <Generation><GenerationTime><Min>0</Min><Max>0</Max></GenerationTime></Generation>
+    </CommonValues>
+    <DrawingValues>
+      <ColorAll><Fixed><R>240</R><G>160</G><B>40</B><A>128</A></Fixed></ColorAll>
+      <Sprite><Billboard>0</Billboard></Sprite>
+    </DrawingValues>
+    <Children />
+  </Node></Children></Root>
+  <ToolVersion>1.80.5</ToolVersion><Version>3</Version><StartFrame>0</StartFrame><EndFrame>60</EndFrame><IsLoop>False</IsLoop>
+</EffekseerProject>)EFK"};
+    EffekseerCompilerOutput compiled {CompileEffekseerProject("Particles/Tint.efkproj", {reinterpret_cast<const uint8_t*>(project.data()), project.size()})};
+    EffekseerRuntimeTestRig rig {"Particles/Tint.efk", std::move(compiled.Binary)};
     optional<ParticleSystem> created_system {rig.CreateManagedSystem()};
     REQUIRE(created_system);
 
@@ -882,14 +900,12 @@ TEST_CASE("Particle facade tints every particle and survives a respawn", "[parti
 
     REQUIRE(system.Respawn(977));
     system.Update();
-    ucolor authored {draw_first_color()};
+    constexpr ucolor authored {240, 160, 40, 128};
+    CHECK(draw_first_color() == authored);
 
-    system.SetTint(ucolor {128, 64, 255});
-    ucolor tinted {draw_first_color()};
-    CHECK(tinted.comp.r == Catch::Approx(authored.comp.r * 128 / 255).margin(1));
-    CHECK(tinted.comp.g == Catch::Approx(authored.comp.g * 64 / 255).margin(1));
-    CHECK(tinted.comp.b == authored.comp.b);
-    CHECK(tinted.comp.a == authored.comp.a);
+    system.SetTint(ucolor {128, 64, 255, 128});
+    constexpr ucolor tinted {120, 40, 40, 64};
+    CHECK(draw_first_color() == tinted);
 
     REQUIRE(system.Respawn(977));
     system.Update();
@@ -897,6 +913,48 @@ TEST_CASE("Particle facade tints every particle and survives a respawn", "[parti
 
     system.SetTint(ucolor {255, 255, 255});
     CHECK(draw_first_color() == authored);
+}
+
+TEST_CASE("A particle sprite drops scene lighting when switched to the atlas", "[particle][effekseer-runtime][particle-sprites]")
+{
+    auto settings {ClientEngineTests::MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ParticleSpriteFactory)).dyn_cast<ParticleSpriteFactory>()};
+    REQUIRE(factory);
+
+    // Keep the particle on the recording renderer so both paths expose the color before the atlas copy
+    EffekseerRuntimeTestRig rig {};
+    optional<ParticleSystem> system {rig.CreateManagedSystem()};
+    REQUIRE(system);
+    system->Setup(mat44 {1.0f}, mat44 {1.0f}, {}, 0.0f, {}, true);
+    REQUIRE(system->Respawn(977));
+    system->Update();
+
+    ParticleSpriteFrame frame {system->ComputeSpriteFrame(settings)};
+    auto [atlas, allocation, pos] {client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::MapSprites, frame.DrawSize)};
+    float32_t width {numeric_cast<float32_t>(atlas->GetSize().width)};
+    float32_t height {numeric_cast<float32_t>(atlas->GetSize().height)};
+    frect32 rect {numeric_cast<float32_t>(pos.x) / width, numeric_cast<float32_t>(pos.y) / height, numeric_cast<float32_t>(frame.DrawSize.width) / width, numeric_cast<float32_t>(frame.DrawSize.height) / height};
+    ParticleSprite sprite {&client->SprMngr, frame.DrawSize, frame.Offset, atlas, std::move(allocation), rect, factory, safe_alloc::make_unique<ParticleSystem>(std::move(*system)), true};
+
+    auto first_color {[&rig] {
+        REQUIRE_FALSE(rig.GetDraws().empty());
+        REQUIRE_FALSE(rig.GetDraws().front().Vertices.empty());
+        return rig.GetDraws().front().Vertices.front().Color;
+    }};
+
+    sprite.DrawInScene({}, 0.0f, ucolor {255, 255, 255});
+    ucolor authored {first_color()};
+
+    rig.ClearDraws();
+    sprite.DrawInScene({}, 0.0f, ucolor {0, 0, 0});
+    REQUIRE(first_color() != authored);
+
+    rig.ClearDraws();
+    sprite.SetDrawInScene(false);
+    sprite.DrawToAtlas();
+    CHECK(first_color() == authored);
 }
 
 TEST_CASE("Particle facade reapplies scale to an active Effekseer runtime", "[particle][effekseer-runtime]")
