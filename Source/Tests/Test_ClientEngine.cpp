@@ -9,6 +9,7 @@
 #include "MapView.h"
 #include "ParticleSprites.h"
 #include "SpriteGeometry.h"
+#include "SpriteResource.h"
 #include "Test_ClientEngineHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -4683,6 +4684,49 @@ TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
         CHECK(draw_buf->Vertices[2].TexV == Catch::Approx(0.5f));
     }
 
+    SECTION("Dense picture keeps its size, offset and hit test in map units")
+    {
+        vector<bool> hit_data {vector<bool>(8 * 4)};
+        hit_data[1 * 8 + 5] = true;
+
+        AtlasSprite sprite {&client->SprMngr, isize32 {8, 4}, ipos32 {6, -4}, nullptr, nullptr, atlas_rect, std::move(hit_data), std::nullopt, 2};
+        CHECK(sprite.GetDensity() == 2);
+        CHECK(sprite.GetSize() == isize32 {4, 2});
+        CHECK(sprite.GetOffset() == ipos32 {3, -2});
+        CHECK(sprite.IsHitTest({2, 0}));
+        CHECK_FALSE(sprite.IsHitTest({1, 0}));
+        CHECK_FALSE(sprite.IsHitTest({2, 1}));
+        CHECK_FALSE(sprite.IsHitTest({4, 0}));
+
+        CHECK_THROWS_AS(AtlasSprite(&client->SprMngr, isize32 {7, 4}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {}, std::nullopt, 2), VerificationException);
+        CHECK_THROWS_AS(AtlasSprite(&client->SprMngr, isize32 {8, 4}, ipos32 {1, 0}, nullptr, nullptr, atlas_rect, vector<bool> {}, std::nullopt, 2), VerificationException);
+    }
+
+    SECTION("Dense cropped mesh covers the same region as the ordinary one")
+    {
+        SpriteMeshData mesh {};
+        mesh.SourceSize = {20, 20};
+        mesh.SourceOffset = {4, 6};
+        mesh.Vertices = {{0, 0}, {12, 0}, {0, 10}};
+        mesh.Indices = {0, 1, 2};
+
+        auto sprite {safe_alloc::make_shared<AtlasSprite>(&client->SprMngr, isize32 {12, 10}, ipos32 {}, nullptr, nullptr, atlas_rect, vector<bool> {}, optional<SpriteMeshData> {std::move(mesh)}, 2)};
+        optional<AtlasSpriteRegion> region {sprite->ResolveRegion({0.0f, 0.0f}, {1.0f, 1.0f}, draw_rect)};
+        CHECK(sprite->GetSize() == isize32 {10, 10});
+        REQUIRE(region.has_value());
+        CHECK(region->DrawRect.x == Catch::Approx(104.0f));
+        CHECK(region->DrawRect.y == Catch::Approx(212.0f));
+        CHECK(region->DrawRect.width == Catch::Approx(12.0f));
+        CHECK(region->DrawRect.height == Catch::Approx(20.0f));
+        CHECK(region->TextureRect.width == Catch::Approx(0.5f));
+        CHECK(region->TextureRect.height == Catch::Approx(0.25f));
+
+        auto draw_buf {client->SprMngr.GetRender().CreateDrawBuffer(false)};
+        REQUIRE(sprite->FillData(draw_buf, draw_rect, {color_left, color_right}) == 3);
+        CHECK(draw_buf->Vertices[1].PosX - draw_buf->Vertices[0].PosX == Catch::Approx(12.0f));
+        CHECK(draw_buf->Vertices[2].PosY - draw_buf->Vertices[0].PosY == Catch::Approx(20.0f));
+    }
+
     SECTION("Expanded mesh region clips atlas padding outside the logical source")
     {
         SpriteMeshData mesh {};
@@ -4789,6 +4833,45 @@ TEST_CASE("AtlasSpriteFillDataSupportsBakedMeshes")
     }
 }
 
+TEST_CASE("RenderTargetDensityShrinksProjectedSize")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    RenderTargetManager& targets {client->SprMngr.GetRtMngr()};
+    auto target {targets.CreateRenderTarget(false, {24, 12}, true)};
+    CHECK(target->GetDensity() == 1);
+    CHECK(target->GetProjectedSize() == isize32 {24, 12});
+
+    targets.SetRenderTargetDensity(target, 2);
+    CHECK(target->GetSize() == isize32 {24, 12});
+    CHECK(target->GetProjectedSize() == isize32 {12, 6});
+    CHECK_THROWS_AS(targets.SetRenderTargetDensity(target, 5), VerificationException);
+    CHECK_THROWS_AS(targets.SetRenderTargetDensity(target, 0), VerificationException);
+    CHECK(target->GetDensity() == 2);
+
+    targets.PushRenderTarget(target);
+    CHECK_THROWS_AS(targets.SetRenderTargetDensity(target, 1), VerificationException);
+    targets.PopRenderTarget();
+    targets.SetRenderTargetDensity(target, 1);
+    CHECK(target->GetProjectedSize() == isize32 {24, 12});
+}
+
+TEST_CASE("MapRenderDensityFollowsZoomUpToTheLimit")
+{
+    CHECK(MapView::ResolveRenderDensity(0.6f, 2) == 1);
+    CHECK(MapView::ResolveRenderDensity(1.0f, 2) == 1);
+    CHECK(MapView::ResolveRenderDensity(1.005f, 2) == 1);
+    CHECK(MapView::ResolveRenderDensity(1.5f, 2) == 2);
+    CHECK(MapView::ResolveRenderDensity(5.0f, 2) == 2);
+    CHECK(MapView::ResolveRenderDensity(2.5f, 4) == 3);
+    CHECK(MapView::ResolveRenderDensity(5.0f, 1) == 1);
+    CHECK(MapView::ResolveRenderDensity(5.0f, 0) == 1);
+    CHECK(MapView::ResolveRenderDensity(9.0f, 9) == SPRITE_RESOURCE_MAX_DENSITY);
+}
+
 TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
 {
     auto settings {MakeClientTestSettings()};
@@ -4807,8 +4890,8 @@ TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
     cropped_mesh.SourceOffset = {1, -1};
     cropped_mesh.Vertices = {{0, 0}, {3, 0}, {0, 3}};
     cropped_mesh.Indices = {0, 1, 2};
-    static_assert(SPRITE_RESOURCE_VERSION == 4);
-    constexpr size_t mesh_kind_offset {32 + 2 * 2 * sizeof(ucolor)};
+    static_assert(SPRITE_RESOURCE_VERSION == 5);
+    constexpr size_t mesh_kind_offset {33 + 2 * 2 * sizeof(ucolor)};
     constexpr size_t mesh_vertex_count_offset {mesh_kind_offset + 1};
     constexpr size_t mesh_index_count_offset {mesh_vertex_count_offset + sizeof(uint16_t)};
     constexpr size_t mesh_source_size_offset {mesh_index_count_offset + sizeof(uint32_t)};

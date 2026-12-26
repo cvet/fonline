@@ -80,7 +80,7 @@
       "spr"
     ],
     "container_magic": 43,
-    "container_version": 4,
+    "container_version": 5,
     "pixel_format": "RGBA8",
     "direction_counts": [
       "1",
@@ -516,6 +516,48 @@
       ]
     },
     {
+      "id": "image-format.field.density",
+      "name": "Density",
+      "syntax": "Density = 1..4",
+      "default": "1, or the density of the nested descriptors",
+      "stability": "experimental",
+      "requirement": "Root-only whole number of picture pixels per map unit. Offset, FrameOffsets and Motion stay in map units; Size, Crop, Grid and Canvas work in picture pixels. Both sides of every frame must divide by it. A nested descriptor passes its density on; a root value that differs from a nested density above 1, and references with different densities, fail.",
+      "rationale": "Art of higher resolution replaces a picture without moving it or changing its size on the map.",
+      "source": [
+        {
+          "path": "Source/Tools/ImageRecipe.cpp",
+          "anchors": [
+            "FOFRM Density is allowed only in the unnamed section",
+            "FOFRM Density requires a supported whole number of pixels per map unit"
+          ]
+        },
+        {
+          "path": "Source/Tools/ImageBaker-Fofrm.cpp",
+          "anchors": [
+            "static void MergeDensity("
+          ]
+        },
+        {
+          "path": "Source/Tools/ImageBaker.cpp",
+          "anchors": [
+            "Image frame dimensions are not divisible by the density"
+          ]
+        },
+        {
+          "path": "Source/Client/DefaultSprites.cpp",
+          "anchors": [
+            "static auto ResolveAtlasSpriteLogicalOffset("
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_ImageBaker.cpp",
+          "anchors": [
+            "TEST_CASE(\"ImageBakerBakesFofrmDensity\")"
+          ]
+        }
+      ]
+    },
+    {
       "id": "image-format.field.direction-section",
       "name": "HexDir / SquareDir",
       "syntax": "Unnamed root: direction 0; hex: [HexDir 1]..[HexDir 5]; square: [SquareDir 1]..[SquareDir 7]",
@@ -683,8 +725,8 @@
         {
           "path": "Source/Tools/ImageBaker.cpp",
           "anchors": [
-            "numeric_cast<int32_t>(numeric_cast<int64_t>(sequence.OffsX) + shot.Offset.x)",
-            "numeric_cast<int32_t>(numeric_cast<int64_t>(sequence.OffsY) + shot.Offset.y)"
+            "numeric_cast<int32_t>((numeric_cast<int64_t>(sequence.OffsX) + shot.Offset.x) * collection.Density)",
+            "numeric_cast<int32_t>((numeric_cast<int64_t>(sequence.OffsY) + shot.Offset.y) * collection.Density)"
           ]
         },
         {
@@ -1543,7 +1585,7 @@
         {
           "path": "Source/Common/SpriteResource.h",
           "anchors": [
-            "SPRITE_RESOURCE_VERSION {4}"
+            "SPRITE_RESOURCE_VERSION {5}"
           ]
         },
         {
@@ -2268,9 +2310,9 @@
     }
   ],
   "summary": {
-    "entry_count": 85,
+    "entry_count": 86,
     "format_count": 12,
-    "descriptor_field_count": 35,
+    "descriptor_field_count": 36,
     "filename_option_count": 4,
     "baking_rule_count": 14,
     "runtime_rule_count": 9,
@@ -2278,9 +2320,9 @@
     "baker_extension_count": 12,
     "runtime_extension_count": 11,
     "entries_by_stability": {
-      "experimental": 77,
+      "experimental": 78,
       "internal": 8
     }
   },
-  "contract_digest": "deb59448f0375f9495bfb61fb360986969d824c3fa0f337028db8cee8e1401a4"
+  "contract_digest": "060d66bd73b2b1ad52258a8b152bf9801ad943509a8db21f77904e920060a58e"
 }

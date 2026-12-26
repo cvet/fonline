@@ -152,6 +152,19 @@ namespace ImageBakerFofrm
         return frames;
     }
 
+    // A nested descriptor may already carry a density, a plain picture counts as one pixel per map unit until the recipe declares more
+    static void MergeDensity(FrameCollection& collection, const ImageRecipe& recipe, int32_t nested_density, bool first, string_view fname)
+    {
+        if (recipe.Density.has_value()) {
+            FO_VERIFY_AND_THROW(nested_density == 1 || nested_density == *recipe.Density, "FOFRM Density differs from the density of a nested descriptor", fname, *recipe.Density, nested_density);
+            collection.Density = *recipe.Density;
+        }
+        else {
+            FO_VERIFY_AND_THROW(first || nested_density == collection.Density, "FOFRM references have different densities", fname, collection.Density, nested_density);
+            collection.Density = nested_density;
+        }
+    }
+
     static auto ReadTimelineInteger(string_view text, string_view fname, string_view section, string_view key) -> uint32_t
     {
         string_view digits {text.starts_with('+') ? text.substr(1) : text};
@@ -214,6 +227,7 @@ namespace ImageBakerFofrm
         FO_VERIFY_AND_THROW(!collection.Angular, "FOFRM Source cannot forward a DirAngle descriptor", fname, recipe.Source);
         collection.NewName = string {fname};
         collection.Effect = recipe.Effect;
+        MergeDensity(collection, recipe, collection.Density, true, fname);
 
         auto root_transform {ReadImageTransforms(fofrm, "", 1, fname, true)[0]};
 
@@ -296,7 +310,7 @@ namespace ImageBakerFofrm
         return ReadSizeValue(fofrm.GetAsStr("", "Size"), fname, "", "Size");
     }
 
-    static auto LoadReferenceSequence(const ImageRecipe& recipe, string_view section, ipos32 offset, optional<isize32> common_size, string_view fname, const ImageImport::Context& context) -> FrameSequence
+    static auto LoadReferenceSequence(FrameCollection& collection, const ImageRecipe& recipe, string_view section, ipos32 offset, optional<isize32> common_size, string_view fname, const ImageImport::Context& context) -> FrameSequence
     {
         const ConfigFile& fofrm {recipe.Values};
         const auto& names {recipe.References.at(string {section})};
@@ -305,6 +319,9 @@ namespace ImageBakerFofrm
         auto offsets {ReadFrameOffsets(fofrm, section, names.size(), fname)};
         auto sizes {ReadFrameSizes(fofrm, section, names.size(), common_size, fname)};
         auto transforms {ReadImageTransforms(fofrm, section, names.size(), fname, false)};
+
+        // The first section is loaded into an empty collection, every later one has to match its density
+        bool first_reference {collection.Main.Frames.empty()};
 
         FrameSequence sequence {};
         sequence.OffsX = numeric_cast<int16_t>(offset.x);
@@ -321,6 +338,7 @@ namespace ImageBakerFofrm
             }
 
             FO_VERIFY_AND_THROW(!child.Angular, "FOFRM Frame cannot reference a DirAngle descriptor", fname, names[ref]);
+            MergeDensity(collection, recipe, child.Density, first_reference && ref == 0, fname);
 
             transforms[ref].Size = sizes[ref];
             auto frames {MaterializeFrames(SelectImageSequence(child, transforms[ref].InputDir, fname), fname)};
@@ -358,7 +376,7 @@ namespace ImageBakerFofrm
             const string& section {recipe.AngleSections[index].second};
             ipos32 offset {ReadOffset(fofrm, section, root_offset, fname)};
             auto& sequence {index == 0 ? collection.Main : collection.Dirs[index - 1]};
-            sequence = LoadReferenceSequence(recipe, section, offset, common_size, fname, context);
+            sequence = LoadReferenceSequence(collection, recipe, section, offset, common_size, fname, context);
         }
 
         return collection;
@@ -413,7 +431,7 @@ namespace ImageBakerFofrm
             }
 
             auto& sequence {dir == 0 ? collection.Main : collection.Dirs[numeric_cast<size_t>(dir - 1)]};
-            sequence = LoadReferenceSequence(recipe, section, offset, common_size, fname, context);
+            sequence = LoadReferenceSequence(collection, recipe, section, offset, common_size, fname, context);
         }
 
         return collection;

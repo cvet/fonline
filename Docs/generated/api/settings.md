@@ -242,6 +242,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-client-view-mapdirectdraw-c221b250f1"></a>
 - [`symbol-setting-client-view-mapdirectdraw-c221b250f1`](../../en/reference/script-api/settings.md#symbol-setting-client-view-mapdirectdraw-c221b250f1)
 
+<a id="symbol-setting-client-view-maprenderdensity-cc844ac8cb"></a>
+- [`symbol-setting-client-view-maprenderdensity-cc844ac8cb`](../../en/reference/script-api/settings.md#symbol-setting-client-view-maprenderdensity-cc844ac8cb)
+
 <a id="symbol-setting-client-view-maprendertargetscale-64019eb9cb"></a>
 - [`symbol-setting-client-view-maprendertargetscale-64019eb9cb`](../../en/reference/script-api/settings.md#symbol-setting-client-view-maprendertargetscale-64019eb9cb)
 

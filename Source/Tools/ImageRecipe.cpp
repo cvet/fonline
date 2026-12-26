@@ -7,6 +7,7 @@
 #include "ImageImport.h"
 #include "ResourceDefaults.h"
 #include "Settings.h"
+#include "SpriteResource.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -52,6 +53,16 @@ static auto ReadBox(string_view value, string_view fname) -> SpriteGeometryBox
     box.Yaw = SpriteGeometryHelper::NormalizeBoxYaw(box.Yaw);
 
     return box;
+}
+
+static auto ReadDensity(string_view value, string_view fname) -> int32_t
+{
+    int32_t density {};
+    auto parsed {std::from_chars(value.data(), value.data() + value.size(), density)};
+    bool valid {parsed.ec == std::errc {} && parsed.ptr == value.data() + value.size() && density >= 1 && density <= SPRITE_RESOURCE_MAX_DENSITY};
+    FO_VERIFY_AND_THROW(valid, "FOFRM Density requires a supported whole number of pixels per map unit", fname, value, SPRITE_RESOURCE_MAX_DENSITY);
+
+    return density;
 }
 
 auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
@@ -115,6 +126,10 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Effect is allowed only in the unnamed section", fname, section);
             }
 
+            if (key == "Density" && !section.empty()) {
+                throw ImageBakerException("FOFRM Density is allowed only in the unnamed section", fname, section);
+            }
+
             if (key == "Count" || key == "OffsetX" || key == "OffsetY" || key == "Frm" || key == "fps" || key == "count" || key == "offs_x" || key == "offs_y" || key == "effect" || key == "frm" || key == "alias" || key == "offsetX" || key == "offsetY" || is_indexed_key(key, "Frm_") || is_indexed_key(key, "frm_") || is_indexed_key(key, "next_x_") || is_indexed_key(key, "next_y_") || is_indexed_key(key, "nextX_") || is_indexed_key(key, "nextY_") || is_indexed_key(key, "NextX_") || is_indexed_key(key, "NextY_")) {
                 FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
                 throw ImageBakerException("Legacy FOFRM key; migrate to Frame, Frames, Offset and FrameOffsets", fname, section, key);
@@ -125,7 +140,7 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
                 throw ImageBakerException("FOFRM Move/FrameMoves were replaced by Motion/FrameMotions", fname, section, key);
             }
 
-            if (key != "GeometryBox" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Effect" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
+            if (key != "GeometryBox" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Effect" && key != "Density" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {
                 throw ImageBakerException("FOFRM key requires a supported PascalCase name", fname, section, key);
             }
         }
@@ -155,6 +170,10 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
         string effect_ext {static_cast<string&&>(strex(recipe.Effect).get_file_extension())};
         FO_VERIFY_AND_THROW(effect_ext == ResourceExtensions::Fofx, "FOFRM Effect requires a .fofx effect resource path", fname, recipe.Effect);
         FO_VERIFY_AND_THROW(recipe.Effect.size() <= std::numeric_limits<uint16_t>::max(), "FOFRM Effect path exceeds the serialized length", fname, recipe.Effect.size());
+    }
+
+    if (fofrm.HasKey("", "Density")) {
+        recipe.Density = ReadDensity(fofrm.GetAsStr("", "Density"), fname);
     }
 
     bool has_source {fofrm.HasKey("", "Source")};

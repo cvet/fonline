@@ -14,6 +14,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-26
 
+### Added
+
+- FOFRM accepts a root `Density` from `1` to `4`: the number of picture pixels per map unit. The sprite keeps its size, offset and click test in map units, so art drawn at double resolution replaces the old picture without other changes. See [picture density](../how-to/content/image-format.md#picture-density).
+- `View.MapRenderDensity` limits how many pixels per map unit the zoomed map is drawn with. The default `1` keeps the current picture. See [map render density](../explanation/rendering/index.md#map-render-density).
+- `RenderTargetManager::SetRenderTargetDensity` and `RenderTexture::GetProjectedSize` let a native render target hold several pixels per projected unit.
+
+### Changed
+
+- The default effect of tiles, roofs and flat items, `2D_NoDepth`, takes coverage from the nearest texel. At one pixel per texel the picture differs by rounding only, at most 1/255.
+- `SpriteManager::DrawSpriteWithEffect` passes `MainTexBuf` in map units. For a picture of density 1 the values are the same.
+- The sprite resource format is version 5. Images bake again on the first bake.
+
+### Fixed
+
+- The OpenGL renderer places the scissor rectangle by the framebuffer height in pixels. It used the logical height, so clipped interface parts moved vertically when the window was stretched.
+
+### Migration
+
+- Add `View.MapRenderDensity = 1` to the main config: the bake rejects a config that leaves a setting out. An embedding project that replaces the tile effect and raises `View.MapRenderDensity` should take tile coverage from the nearest texel as `2D_NoDepth` does.
+
+## 2026.1.278-dev - 2026-12-26
+
 ### Fixed
 
 - `Game.GetLocation` and `Game.GetMap` by prototype no longer return a location or map that is being destroyed. The lookup by identifier already skipped such entities. The occurrence index now counts only live entities.

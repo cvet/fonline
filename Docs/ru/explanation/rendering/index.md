@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"a27b55a1a2170fdf433872c442f6ece0509860914ceda0e02c189a4cee956a1e"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"d346f0a397404a3725d625d3880e305b0ed6491c126572ecd34b494ec2d9974a"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -893,6 +893,30 @@ Manager владеет каждым созданным target; `MapView` заи�
 render targets карты, освещения и indoor mask как логический размер экрана,
 умноженный на этот коэффициент. Движок ограничивает размер пределом текстуры
 renderer; вид, превышающий получившийся target, разбивается на несколько chunks.
+
+#### Плотность отрисовки карты
+
+У render target есть плотность: число его пикселей на единицу проекции. Она равна `1`,
+пока её не изменит `RenderTargetManager::SetRenderTargetDensity`. Проекция, размер chunk
+и экранные координаты шейдеров берутся из `RenderTexture::GetProjectedSize()`, поэтому
+более плотный target рисует те же единицы карты большим числом пикселей. Размер текстуры
+не меняется: при плотности 2 она покрывает четверть площади, и широкому виду нужно
+больше chunks.
+
+`MapView::ResolveRenderDensity` каждый кадр выбирает плотность targets карты и indoor
+mask: масштаб, округлённый вверх до целого, но не больше `View.MapRenderDensity`.
+Предел по умолчанию `1` рисует карту пиксель в пиксель и растягивает её, как раньше.
+Поднимите его до плотности графики (`Density` в FOFRM), когда проект поставляет более
+плотные картинки. Плотность всегда целая: тогда единица карты занимает целые пиксели,
+стыки плиток остаются закрытыми, а прокрутка не мерцает. Targets освещения и тумана
+сохраняют плотность 1. `View.MapDirectDraw` обходит target вместе с его плотностью.
+
+Картинки плотности 1 на более плотной карте фильтруются так же, как раньше фильтровалась
+растянутая карта. `2D_NoDepth`, стандартный эффект плиток, крыш и плоских предметов,
+берёт покрытие из ближайшего текселя: две сглаженные кромки пропустили бы фон сквозь
+стык. Своему эффекту плиток нужно то же правило. `SpriteManager::DrawSpriteWithEffect`
+передаёт `MainTexBuf` в единицах карты, поэтому контур сохраняет ширину на более
+плотной картинке.
 
 Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для обычного `FlushLight`, и для custom fog-slot path. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
 

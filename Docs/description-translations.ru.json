@@ -10318,6 +10318,10 @@
           "source_sha256": "c179d38c43af58ac16be74cc65dbd5896c4461fa668d1f9f0ac805acb770bbe8",
           "translation": "Рисует карту напрямую в основной framebuffer: ускоряет рендеринг, но отключает масштабирование и делает прокрутку скачкообразной"
         },
+        "/symbols/@id=setting.client.View.MapRenderDensity/description": {
+          "source_sha256": "3f29665a563cd6fd648b7781bc59eaf4ff175bcb3023826d5184a9c775dd87a9",
+          "translation": "Наибольшее число пикселей на единицу карты при её отрисовке, от 1 до 4; следует за масштабом до этого значения, 1 оставляет единице карты один пиксель"
+        },
         "/symbols/@id=setting.client.View.MapRenderTargetScale/description": {
           "source_sha256": "c06e9cdce3785dd47d7df0391ff7af2c53e805645b25ab351399d8a62bea3a91",
           "translation": "Фиксированный масштаб render target карты, освещения и маски помещений относительно логического экрана; ограничивается максимальным размером текстуры устройства"
@@ -16156,6 +16160,19 @@
         "/descriptor_fields/@id=image-format.field.duration/requirement": {
           "source_sha256": "a1c93695256301ff4aa823ce022bb121d818c378288c57b970cdf393cf7f17ed",
           "translation": "Положительное uint32 время всей последовательности; минимум ms на итоговый кадр. Равномерные floor-границы сохраняют сумму. Корневой Duration служит умолчанием; локальные Duration/FrameDurations заменяют его. Конфликты с Fps/FrameDurations в секции запрещены."
+        },
+        "/descriptor_fields/@id=image-format.field.density/name": {
+          "preserve_source": true,
+          "source_sha256": "77a283d69258c2ae985dc2343725d0af253da0fc1d87626966f7cefe4a3c7469",
+          "translation": "Density"
+        },
+        "/descriptor_fields/@id=image-format.field.density/rationale": {
+          "source_sha256": "a9591483fea66b51166e1435c394a93b3b50701a74a6bbec6f01f1b2cf00dd3d",
+          "translation": "Графика более высокого разрешения заменяет картинку, не сдвигая её и не меняя её размер на карте."
+        },
+        "/descriptor_fields/@id=image-format.field.density/requirement": {
+          "source_sha256": "bdafb614ed586c1ca2f8bdc337ff5b23063a6c1910ab5918c14f0a74674bc973",
+          "translation": "Целое число пикселей картинки на единицу карты, только в корневой секции. Offset, FrameOffsets и Motion остаются в единицах карты; Size, Crop, Grid и Canvas считаются в пикселях картинки. Обе стороны каждого кадра должны делиться на плотность. Вложенный описатель передаёт свою плотность дальше; корневое значение, отличное от вложенной плотности больше 1, и ссылки с разной плотностью отклоняются."
         },
         "/descriptor_fields/@id=image-format.field.effect/name": {
           "preserve_source": true,

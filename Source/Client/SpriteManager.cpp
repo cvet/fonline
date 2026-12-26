@@ -361,8 +361,8 @@ void SpriteManager::DrawTextureCopies(ptr<const RenderTexture> tex, bool alpha_b
     int32_t width_from_i {tex->Size.width};
     int32_t height_from_i {tex->Size.height};
     isize32 screen_size {GetScreenSize()};
-    int32_t width_to_i {rt_stack.empty() ? screen_size.width : rt_stack.back()->GetTexture()->Size.width};
-    int32_t height_to_i {rt_stack.empty() ? screen_size.height : rt_stack.back()->GetTexture()->Size.height};
+    int32_t width_to_i {rt_stack.empty() ? screen_size.width : rt_stack.back()->GetProjectedSize().width};
+    int32_t height_to_i {rt_stack.empty() ? screen_size.height : rt_stack.back()->GetProjectedSize().height};
     float32_t width_from_f {numeric_cast<float32_t>(width_from_i)};
     float32_t height_from_f {numeric_cast<float32_t>(height_from_i)};
     float32_t height_to_f {numeric_cast<float32_t>(height_to_i)};
@@ -1480,8 +1480,9 @@ void SpriteManager::DrawSpriteWithEffect(ptr<const Sprite> spr, ipos32 pos, ucol
     auto texture {atlas_spr->GetAtlas()->GetTexture()};
     frect32 sr {region->TextureRect};
     float32_t padding_f {numeric_cast<float32_t>(padding)};
-    float32_t txw {texture->SizeData[2] * padding_f};
-    float32_t txh {texture->SizeData[3] * padding_f};
+    float32_t density_f {numeric_cast<float32_t>(atlas_spr->GetDensity())};
+    float32_t txw {texture->SizeData[2] * density_f * padding_f};
+    float32_t txh {texture->SizeData[3] * density_f * padding_f};
     frect32 textureuv {frect32(sr.x - txw, sr.y - txh, sr.width + txw * 2.0f, sr.height + txh * 2.0f)};
     frect32 borders {frect32(region->DrawRect.x - padding_f, region->DrawRect.y - padding_f, region->DrawRect.width + padding_f * 2.0f, region->DrawRect.height + padding_f * 2.0f)};
 
@@ -1533,6 +1534,16 @@ void SpriteManager::DrawSpriteWithEffect(ptr<const Sprite> spr, ipos32 pos, ucol
         sprite_border_buf->SpriteBorder[1] = sr.y;
         sprite_border_buf->SpriteBorder[2] = sr.x + sr.width;
         sprite_border_buf->SpriteBorder[3] = sr.y + sr.height;
+    }
+
+    // The effect steps over the picture in map units, so an outline keeps its width on a denser picture
+    if (effect->IsNeedMainTexBuf()) {
+        auto& main_tex_buf {effect->MainTexBuf = RenderEffect::MainTexBuffer()};
+
+        main_tex_buf->MainTexSize[0] = texture->SizeData[0] / density_f;
+        main_tex_buf->MainTexSize[1] = texture->SizeData[1] / density_f;
+        main_tex_buf->MainTexSize[2] = texture->SizeData[2] * density_f;
+        main_tex_buf->MainTexSize[3] = texture->SizeData[3] * density_f;
     }
 
     _spriteEffectDrawBuf->Upload(effect->GetUsage());
