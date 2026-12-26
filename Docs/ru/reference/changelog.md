@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"385ae62ae70b4a8bca85b992f217eb119641dae10b6a62de128a21ee36edfbfb"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"90df2b45116051bd9e1d495bb7dbd09b3edfdf62846f0096a76e46db3e2afcb1"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -17,7 +17,8 @@ permalink: /Docs/ru/reference/changelog.html
 ### Добавлено
 
 - Добавлены подписанные манифесты обновления содержимого, внешние источники артефактов и их серверный скриптовый API, расширяемый transport hook, быстрая загрузка по UDP, проверка целостности SHA-256 с возобновлением передачи и инкрементальные патчи ресурсов `.fores`. См. контракт [client updater](../explanation/runtime/client-updater.md).
-- Серверные скрипты управляют внешними источниками обновления: `Game.OnContentUpdateSourceDegraded` сообщает об источнике, который не сработал у клиентов, `Game.GetContentUpdateSource` возвращает его состояние и счётчики отчётов, а `Game.OnContentUpdateSourceSelect` сокращает список провайдеров для подключающегося игрока. Прямая раздача с сервера остаётся доступной всегда.
+- Серверные скрипты управляют внешними источниками обновления: `Game.OnContentUpdateSourceDegraded` сообщает об источнике, который не сработал у клиентов, `Game.GetContentUpdateSource` возвращает его состояние и счётчики отчётов, а `Game.OnContentUpdateSourceSelect` сокращает и упорядочивает список провайдеров для подключающегося игрока. Прямая раздача с сервера остаётся доступной всегда.
+- Логи командной строки и инструмент настроек агента всегда скрывают `ServerNetwork.UpdateManifestSigningKey`, даже если проект заменяет `Common.SecretSettingTokens`.
 - Клиент, потерявший соединение с сервером во время загрузки с зеркала или по UDP, сохраняет передачу, подключается заново и завершает обновление. Ошибка сразу после такой передачи завершает обновление как неудачное, а не закрывает клиент.
 
 ### Миграция

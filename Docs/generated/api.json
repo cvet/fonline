@@ -32435,7 +32435,7 @@
       ],
       "receiver": "Game",
       "signature": "event Game.OnContentUpdateSourceSelect(Player notLoggedInPlayer, string binaryTarget, string[]& providers)",
-      "description": "Runs during the handshake of a client whose update list offers external sources; handlers may remove names from `providers`, and direct delivery always remains",
+      "description": "Runs during the handshake of a client whose update list offers external sources; the client tries `providers` in list order, handlers may reorder or remove names, and direct delivery always remains",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",

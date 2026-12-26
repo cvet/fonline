@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/security-and-secrets.html
 ---
 
 # Безопасность и секреты
-<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"573d23b2e91a3d6ba851db65298ef34bc6f2b37a210711ec701b1ccce187d016"} -->
+<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"5bc7e7995b605e660fbe2a766e18f480450b2f4e69f37428fa93fd65c22b90cc"} -->
 Это руководство определяет переиспользуемые границы FOnline для credentials, подстановки конфигурации, подписи пакетов, CI, диагностики и incident response. Оно не выбирает secret manager, поставщика сертификатов, production account, срок хранения или incident policy для подключающей игры.
 
 Используйте [Project Configuration](../build/project-configuration.md) для общего precedence `.fomain`, [Packaging and Release](packaging.md) для производства артефактов и [Client Updater](../../explanation/runtime/client-updater.md) для границы загружаемого native runtime.
@@ -83,7 +83,7 @@ Packaging.CodeSigningHook = Tools/SignWindowsArtifacts
 
 ## Поймите ограничения redaction
 
-Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password`, `apikey` и `dbstorage`. Логи command-line override для `Server.DbStorage` маскируются всегда, даже если проект заменяет этот список, поскольку значения подключения Mongo могут содержать credentials. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
+Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password`, `apikey` и `dbstorage`. Логи command-line override для `Server.DbStorage` и `ServerNetwork.UpdateManifestSigningKey` маскируются всегда, даже если проект заменяет этот список: значения подключения Mongo могут содержать credentials, а ключ подписи содержит закрытое начальное значение. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
 
 Engine **не** определяет тип credential, не шифрует settings, не обнуляет memory, не заменяет значения и не гарантирует redaction за пределами одной строки лога command-line override. В частности:
 

@@ -52,10 +52,11 @@ public:
     auto operator=(UpdaterFastServer&&) noexcept = delete;
     ~UpdaterFastServer() = default;
 
-    [[nodiscard]] auto Start() -> bool;
-    void Stop() noexcept;
-    void Poll();
     [[nodiscard]] auto IsStarted() const noexcept -> bool { return _started; }
+
+    auto Start() -> bool;
+    void Poll();
+    void Stop() noexcept;
 
 private:
     struct RateBucket
@@ -65,11 +66,11 @@ private:
         int64_t LastSeenMs {};
     };
 
-    [[nodiscard]] auto MakeCookie(const ContentUpdateChunkRequest& request, string_view remote_host, uint16_t remote_port, int64_t expires_at) const noexcept -> ContentUpdateFastCookie;
-    [[nodiscard]] auto IsCookieValid(const ContentUpdateChunkRequest& request, string_view remote_host, uint16_t remote_port, int64_t current_time_ms) const noexcept -> bool;
-    [[nodiscard]] auto CanSendChallenge(int64_t current_time_ms) noexcept -> bool;
-    [[nodiscard]] auto ConsumeResponseBudget(string_view remote_host, uint64_t byte_count, int64_t current_time_ms) -> bool;
-    [[nodiscard]] static auto ConsumeBucket(RateBucket& bucket, uint64_t byte_count, uint64_t rate_per_second, uint64_t burst, int64_t current_time_ms) noexcept -> bool;
+    auto MakeCookie(const ContentUpdateChunkRequest& request, string_view remote_host, uint16_t remote_port, int64_t expires_at) const noexcept -> ContentUpdateFastCookie;
+    auto IsCookieValid(const ContentUpdateChunkRequest& request, string_view remote_host, uint16_t remote_port, int64_t current_time_ms) const noexcept -> bool;
+    auto CanSendChallenge(int64_t current_time_ms) noexcept -> bool;
+    auto ConsumeResponseBudget(string_view remote_host, uint64_t byte_count, int64_t current_time_ms) -> bool;
+    static auto ConsumeBucket(RateBucket& bucket, uint64_t byte_count, uint64_t rate_per_second, uint64_t burst, int64_t current_time_ms) noexcept -> bool;
 
     ptr<GlobalSettings> _settings;
     ptr<const UpdaterBackend> _updaterBackend;

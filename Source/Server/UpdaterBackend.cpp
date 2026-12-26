@@ -21,6 +21,7 @@
 #else
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -89,7 +90,7 @@ static auto TryAcquireContentUpdateSnapshotLock(const string& lock_path, bool cr
     }
 #else
     const int open_flags = O_CLOEXEC | O_RDWR | (create ? O_CREAT : 0);
-    fd = open(path_cstr.get(), open_flags, 0666);
+    fd = open(path_cstr.get(), open_flags, S_IRUSR | S_IWUSR);
 
     if (fd < 0) {
         return -1;
@@ -899,7 +900,28 @@ void UpdaterBackend::VerifyClientResourcesMetadata(const GlobalSettings& setting
     logging::write("Client data packs match the server metadata version {}", client_metadata_version);
 }
 
-auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id, nptr<const vector<string>> allowed_providers) -> shared_ptr<const vector<uint8_t>>
+static void ApplyOfferedProviders(vector<ContentUpdateSource>& sources, const vector<string>& offered_providers)
+{
+    FO_TRACE_ZONE(Core);
+
+    auto offered_end {sources.begin()};
+
+    // Sources of one provider keep their own order. A repeated name finds nothing left to move
+    for (const string& provider : offered_providers) {
+        offered_end = std::stable_partition(offered_end, sources.end(), [&provider](const ContentUpdateSource& source) { return source.Provider == provider; });
+    }
+
+    sources.erase(offered_end, sources.end());
+
+    // The client reads the order from priorities, larger first
+    int32_t priority {numeric_cast<int32_t>(sources.size())};
+
+    for (auto& source : sources) {
+        source.Priority = priority--;
+    }
+}
+
+auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id, nptr<const vector<string>> offered_providers) -> shared_ptr<const vector<uint8_t>>
 {
     FO_TRACE_ZONE(Core);
 
@@ -940,12 +962,13 @@ auto UpdaterBackend::GetUpdateDescriptor(string_view binary_target_name, int64_t
     ContentUpdateManifest manifest = DeserializeContentUpdateManifest(*raw_descriptor);
 
     for (auto& file : manifest.Files) {
-        if (allowed_providers) {
-            std::erase_if(file.Sources, [&allowed_providers](const ContentUpdateSource& source) { return std::ranges::find(*allowed_providers, source.Provider) == allowed_providers->end(); });
-        }
-
+        // A report token covers the published source, so it is issued before the order of this client replaces the priorities
         for (auto& source : file.Sources) {
             source.ReportToken = MakeSourceReportToken(feedback_session_id, *catalog, file.FileIndex, source);
+        }
+
+        if (offered_providers) {
+            ApplyOfferedProviders(file.Sources, *offered_providers);
         }
     }
 
@@ -980,15 +1003,27 @@ auto UpdaterBackend::GetContentUpdateProviders(string_view binary_target_name, i
 
     const auto platform_it = catalog->BinaryTargetUpdateFiles.find(string(binary_target_name));
     const auto platform_files = platform_it != catalog->BinaryTargetUpdateFiles.end() ? make_nptr(&platform_it->second) : nptr<const vector<UpdateFileInfo>> {};
-    set<string> providers;
+    map<string, int32_t> priorities {};
 
     for (const auto& info : GetDescriptorFiles(*catalog, platform_files)) {
         for (const auto& source : *catalog->UpdateFileSources[info->FileIndex]) {
-            providers.emplace(source.Provider);
+            auto [it, added] {priorities.emplace(source.Provider, source.Priority)};
+
+            if (!added) {
+                it->second = std::max(it->second, source.Priority);
+            }
         }
     }
 
-    return {providers.begin(), providers.end()};
+    vector<string> providers {};
+    providers.reserve(priorities.size());
+
+    for (const auto& [provider, priority] : priorities) {
+        providers.emplace_back(provider);
+    }
+
+    std::ranges::stable_sort(providers, [&priorities](const string& left, const string& right) { return priorities.at(left) > priorities.at(right); });
+    return providers;
 }
 
 auto UpdaterBackend::GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) -> refcount_nptr<ContentUpdateSourceState>
@@ -1011,7 +1046,7 @@ auto UpdaterBackend::GetContentUpdateSource(uint64_t generation, uint32_t file_i
 
     uint32_t report_count = 0;
     uint32_t failure_count = 0;
-    const auto feedback_it = _sourceFeedback.find(SourceIdentity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey});
+    const auto feedback_it = _sourceFeedback.find(ContentUpdateSourceIdentity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey});
 
     if (feedback_it != _sourceFeedback.end() && IsFeedbackWindowOpen(feedback_it->second, current_synchronized_time_ms, feedback_window_ms)) {
         report_count = numeric_cast<uint32_t>(feedback_it->second.ReporterFailures.size());
@@ -1118,7 +1153,7 @@ auto UpdaterBackend::UpsertContentUpdateSource(uint64_t generation, uint32_t fil
     }
 
     source.ReportToken = {};
-    const SourceIdentity source_identity {.FileId = file_id, .Provider = source.Provider, .SourceKey = source.SourceKey};
+    const ContentUpdateSourceIdentity source_identity {.FileId = file_id, .Provider = source.Provider, .SourceKey = source.SourceKey};
 
     auto next_catalog = safe_alloc::make_shared<CatalogState>(*_catalog);
     auto next_sources = safe_alloc::make_shared<vector<ContentUpdateSource>>(current_sources);
@@ -1169,7 +1204,7 @@ auto UpdaterBackend::RemoveContentUpdateSource(uint64_t generation, uint32_t fil
     auto next_sources = safe_alloc::make_shared<vector<ContentUpdateSource>>(current_sources);
     next_sources->erase(std::ranges::find_if(*next_sources, [provider, source_key](const ContentUpdateSource& existing) { return existing.Provider == provider && existing.SourceKey == source_key; }));
     next_catalog->UpdateFileSources[file_id] = std::move(next_sources);
-    const SourceIdentity source_identity {.FileId = file_id, .Provider = string(provider), .SourceKey = string(source_key)};
+    const ContentUpdateSourceIdentity source_identity {.FileId = file_id, .Provider = string(provider), .SourceKey = string(source_key)};
 
     BuildAffectedDescriptorSnapshots(*next_catalog, {file_id});
     _catalog = std::move(next_catalog);
@@ -1192,7 +1227,7 @@ auto UpdaterBackend::ClearContentUpdateSources(uint64_t generation, string_view 
     bool changed = false;
     auto next_catalog = safe_alloc::make_shared<CatalogState>(*_catalog);
     vector<uint32_t> affected_file_ids;
-    vector<SourceIdentity> feedback_to_erase;
+    vector<ContentUpdateSourceIdentity> feedback_to_erase;
 
     for (size_t file_id = 0; file_id < next_catalog->UpdateFileSources.size(); file_id++) {
         const auto& current_sources = *next_catalog->UpdateFileSources[file_id];
@@ -1200,7 +1235,7 @@ auto UpdaterBackend::ClearContentUpdateSources(uint64_t generation, string_view 
 
         for (const auto& source : current_sources) {
             if (source.Provider == provider) {
-                const SourceIdentity source_identity {.FileId = numeric_cast<uint32_t>(file_id), .Provider = source.Provider, .SourceKey = source.SourceKey};
+                const ContentUpdateSourceIdentity source_identity {.FileId = numeric_cast<uint32_t>(file_id), .Provider = source.Provider, .SourceKey = source.SourceKey};
                 feedback_to_erase.emplace_back(source_identity);
             }
         }
@@ -1280,7 +1315,7 @@ auto UpdaterBackend::ReportContentUpdateSourceResult(uint64_t generation, uint32
         return {};
     }
 
-    const SourceIdentity source_identity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey};
+    const ContentUpdateSourceIdentity source_identity {.FileId = file_id, .Provider = source_it->Provider, .SourceKey = source_it->SourceKey};
 
     auto& feedback = _sourceFeedback[source_identity];
 
@@ -1546,7 +1581,7 @@ void UpdaterBackend::PruneExpiredSourcesLocked(int64_t current_synchronized_time
     auto next_catalog = safe_alloc::make_shared<CatalogState>(*_catalog);
     bool changed = false;
     vector<uint32_t> affected_file_ids;
-    vector<SourceIdentity> feedback_to_erase;
+    vector<ContentUpdateSourceIdentity> feedback_to_erase;
 
     for (size_t file_id = 0; file_id < next_catalog->UpdateFileSources.size(); file_id++) {
         const auto& current_sources = *next_catalog->UpdateFileSources[file_id];
@@ -1554,7 +1589,7 @@ void UpdaterBackend::PruneExpiredSourcesLocked(int64_t current_synchronized_time
 
         for (const auto& source : current_sources) {
             if (source.ExpiresAt != 0 && source.ExpiresAt <= current_synchronized_time_ms) {
-                const SourceIdentity source_identity {.FileId = numeric_cast<uint32_t>(file_id), .Provider = source.Provider, .SourceKey = source.SourceKey};
+                const ContentUpdateSourceIdentity source_identity {.FileId = numeric_cast<uint32_t>(file_id), .Provider = source.Provider, .SourceKey = source.SourceKey};
                 feedback_to_erase.emplace_back(source_identity);
             }
         }

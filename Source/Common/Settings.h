@@ -100,7 +100,7 @@ public:
     [[nodiscard]] auto GetPackagedRuntimeName() const noexcept -> const string& { return _packagedRuntimeName; }
     [[nodiscard]] auto HasEngineSettingsChanges(const GlobalSettings& other) const -> bool;
     [[nodiscard]] auto HasCompleteConfig() const noexcept -> bool { return _setupState == SetupState::Complete; }
-    // Names matching Server.DbStorage or Common.SecretSettingTokens, case-insensitively
+    // Server.DbStorage, ServerNetwork.UpdateManifestSigningKey and names matching Common.SecretSettingTokens, case-insensitively
     [[nodiscard]] auto IsSecretSettingName(string_view name) const -> bool;
     // Current text of every engine and custom setting, with secret values replaced by ***
     [[nodiscard]] auto CollectSettingTexts() const -> map<string, string>;

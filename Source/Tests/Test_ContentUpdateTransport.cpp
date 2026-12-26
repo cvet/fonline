@@ -64,22 +64,6 @@ public:
         ++_state->DestroyCount;
     }
 
-    void Process() override
-    {
-        FO_TRACE_ZONE(Core);
-
-        ++_state->ProcessCount;
-    }
-
-    void Cancel() noexcept override
-    {
-        FO_TRACE_ZONE(Core);
-
-        ++_state->CancelCount;
-        _state->Status = ContentUpdateTransportStatus::Failed;
-        _state->Error = "cancelled";
-    }
-
     [[nodiscard]] auto GetStatus() const noexcept -> ContentUpdateTransportStatus override
     {
         FO_TRACE_ZONE(Core);
@@ -99,6 +83,22 @@ public:
         FO_TRACE_ZONE(Core);
 
         return _state->Error;
+    }
+
+    void Process() override
+    {
+        FO_TRACE_ZONE(Core);
+
+        ++_state->ProcessCount;
+    }
+
+    void Cancel() noexcept override
+    {
+        FO_TRACE_ZONE(Core);
+
+        ++_state->CancelCount;
+        _state->Status = ContentUpdateTransportStatus::Failed;
+        _state->Error = "cancelled";
     }
 
 private:

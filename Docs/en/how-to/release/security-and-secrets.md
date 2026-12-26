@@ -83,7 +83,7 @@ Do not pass a secret as a command-line setting. `Common.SecretSettingTokens` mas
 
 ## Understand redaction limits
 
-The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password`, `apikey`, and `dbstorage`. `Server.DbStorage` command-line override logs are always masked, even when a project replaces that list, because Mongo connection values may contain credentials. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
+The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password`, `apikey`, and `dbstorage`. `Server.DbStorage` and `ServerNetwork.UpdateManifestSigningKey` command-line override logs are always masked, even when a project replaces that list: Mongo connection values may contain credentials, and the signing key holds a private seed. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
 
 The Engine does **not** infer a credential type, encrypt settings, zero memory, rotate values, or guarantee redaction outside that one command-line override log. In particular:
 

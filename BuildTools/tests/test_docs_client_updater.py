@@ -67,7 +67,7 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
 
         signatures = (
             "void ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size);",
-            "auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0, nptr<const vector<string>> allowed_providers = nullptr) -> shared_ptr<const vector<uint8_t>>;",
+            "auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0, nptr<const vector<string>> offered_providers = nullptr) -> shared_ptr<const vector<uint8_t>>;",
         )
         for signature in signatures:
             self.assertIn(signature, header)

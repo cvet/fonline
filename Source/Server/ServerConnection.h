@@ -144,7 +144,6 @@ public:
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
     [[nodiscard]] auto GetContentUpdateFeedbackSessionId() const noexcept -> uint64_t { return _contentUpdateSourceReportReplayGuard.GetSessionId(); }
-    [[nodiscard]] auto ConsumeContentUpdateSourceReportToken(const ContentUpdateSourceReportToken& token) -> bool;
     [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
@@ -174,6 +173,7 @@ public:
     auto TakeUpdatePortionSize(uint64_t requested_size, uint64_t max_portion_size, nanotime time) -> uint64_t;
     void BeginUpdateFileTransfer(size_t file_index) noexcept;
     void SetContentUpdateFeedbackSessionId(uint64_t session_id);
+    auto ConsumeContentUpdateSourceReportToken(const ContentUpdateSourceReportToken& token) -> bool;
     auto PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion;
     auto QueueUpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
     void ClearUpdateOutputLimit();

@@ -2307,7 +2307,7 @@ TEST_CASE("ContentUpdater")
         CHECK(VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 8000, feedback_session), "Windows-win64").Files[0].Sources.size() == 1);
     }
 
-    SECTION("BackendDescriptorOffersOnlyAllowedProviders")
+    SECTION("BackendDescriptorOffersProvidersInTheRequestedOrder")
     {
         const string temp_dir = MakeTempContentUpdaterDir("content_updater_source_selection");
         const bool removed_before = fs::remove_dir_tree(temp_dir);
@@ -2342,31 +2342,43 @@ TEST_CASE("ContentUpdater")
         add_source("mirror-a", "secondary", 10, 0);
         add_source("mirror-c", "primary", 10, 2000);
 
-        // Names come sorted and without repeats, and an expired provider is not listed
-        CHECK(backend.GetContentUpdateProviders("Windows-win64", 1000) == vector<string> {"mirror-a", "mirror-b", "mirror-c"});
-        CHECK(backend.GetContentUpdateProviders("Windows-win64", 2000) == vector<string> {"mirror-a", "mirror-b"});
+        // Names come by their highest priority without repeats, and an expired provider is not listed
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 1000) == vector<string> {"mirror-b", "mirror-a", "mirror-c"});
+        CHECK(backend.GetContentUpdateProviders("Windows-win64", 2000) == vector<string> {"mirror-b", "mirror-a"});
 
         const uint64_t session = backend.BeginContentUpdateFeedbackSession();
-        const auto read_providers = [&](nptr<const vector<string>> allowed_providers) {
-            const auto manifest = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 2000, session, allowed_providers), "Windows-win64");
+        const auto read_sources = [&](nptr<const vector<string>> offered_providers) {
+            const auto manifest = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 2000, session, offered_providers), "Windows-win64");
             REQUIRE(manifest.Files.size() == 1);
-            vector<string> providers;
+            vector<string> sources;
 
             for (const auto& source : manifest.Files[0].Sources) {
                 CHECK_FALSE(IsContentUpdateSourceReportTokenEmpty(source.ReportToken));
-                providers.emplace_back(source.Provider);
+                sources.emplace_back(strex("{}/{}", source.Provider, source.SourceKey).str());
             }
 
-            return providers;
+            return sources;
         };
+        const vector<string> by_priority {"mirror-b/primary", "mirror-a/primary", "mirror-a/secondary"};
         const vector<string> only_a {"mirror-a", "unknown"};
         const vector<string> none {};
-        CHECK(read_providers(nullptr) == vector<string> {"mirror-b", "mirror-a", "mirror-a"});
-        CHECK(read_providers(&only_a) == vector<string> {"mirror-a", "mirror-a"});
-        CHECK(read_providers(&none).empty());
+        const vector<string> a_first {"mirror-a", "mirror-b", "mirror-a"};
+        CHECK(read_sources(nullptr) == by_priority);
+        CHECK(read_sources(&only_a) == vector<string> {"mirror-a/primary", "mirror-a/secondary"});
+        CHECK(read_sources(&a_first) == vector<string> {"mirror-a/primary", "mirror-a/secondary", "mirror-b/primary"});
+        CHECK(read_sources(&none).empty());
+
+        // A client that was given another order still reports about the published source
+        const auto reordered = VerifyTestDescriptor(*backend.GetUpdateDescriptor("Windows-win64", 2000, session, &a_first), "Windows-win64");
+        const ContentUpdateSourceFeedbackPolicy policy {.Enabled = true, .MinReports = 5, .FailurePercent = 60, .WindowMilliseconds = 300000};
+        (void)backend.ReportContentUpdateSourceResult(generation, catalog[0]->GetFileId(), reordered.Files[0].Sources[0].ReportToken, session, ContentUpdateSourceResult::TransportFailure, 1, 2000, policy);
+        const auto reported_source = backend.GetContentUpdateSource(generation, catalog[0]->GetFileId(), "mirror-a", "primary", 2000, policy.WindowMilliseconds);
+        REQUIRE(reported_source);
+        CHECK(reported_source->GetFailureCount() == 1);
+        CHECK(reported_source->GetPriority() == 50);
 
         // A selection belongs to one connection and never changes what the server publishes
-        CHECK(read_providers(nullptr) == vector<string> {"mirror-b", "mirror-a", "mirror-a"});
+        CHECK(read_sources(nullptr) == by_priority);
     }
 
     SECTION("BackendDescriptorSnapshotsRemainConsistentDuringConcurrentPublication")

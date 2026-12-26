@@ -158,8 +158,9 @@ class ContentUpdateSourceReportReplayGuard final
 {
 public:
     [[nodiscard]] auto GetSessionId() const noexcept -> uint64_t { return _sessionId; }
+
     void Begin(uint64_t session_id);
-    [[nodiscard]] auto Consume(const ContentUpdateSourceReportToken& token) -> bool;
+    auto Consume(const ContentUpdateSourceReportToken& token) -> bool;
 
 private:
     uint64_t _sessionId {};
@@ -195,30 +196,30 @@ struct ContentUpdateChunkDataHeader
     uint64_t ChunkHash {};
 };
 
-[[nodiscard]] auto ParseContentUpdateEndpoint(string_view value) -> optional<ContentUpdateEndpoint>;
+auto ParseContentUpdateEndpoint(string_view value) -> optional<ContentUpdateEndpoint>;
 void ValidateContentUpdateSource(const ContentUpdateSource& source);
 void CanonicalizeContentUpdateSources(vector<ContentUpdateSource>& sources);
 void SerializeContentUpdateManifest(const ContentUpdateManifest& manifest, vector<uint8_t>& data);
-[[nodiscard]] auto DeserializeContentUpdateManifest(const_span<uint8_t> data) -> ContentUpdateManifest;
-[[nodiscard]] auto TryParseContentUpdateTrustedPublicKey(string_view value, ContentUpdateTrustedPublicKey& key) noexcept -> bool;
-[[nodiscard]] auto TryParseContentUpdateSigningKey(string_view value, ContentUpdateSigningKey& key) noexcept -> bool;
-[[nodiscard]] auto IsContentUpdateSourceReportTokenEmpty(const ContentUpdateSourceReportToken& token) noexcept -> bool;
-[[nodiscard]] auto FillContentUpdateSecureRandom(span<uint8_t> data) noexcept -> bool;
+auto DeserializeContentUpdateManifest(const_span<uint8_t> data) -> ContentUpdateManifest;
+auto TryParseContentUpdateTrustedPublicKey(string_view value, ContentUpdateTrustedPublicKey& key) noexcept -> bool;
+auto TryParseContentUpdateSigningKey(string_view value, ContentUpdateSigningKey& key) noexcept -> bool;
+auto IsContentUpdateSourceReportTokenEmpty(const ContentUpdateSourceReportToken& token) noexcept -> bool;
+auto FillContentUpdateSecureRandom(span<uint8_t> data) noexcept -> bool;
 void SignContentUpdateManifestDescriptor(const_span<uint8_t> manifest_data, string_view binary_target, uint64_t release_sequence, const ContentUpdateSigningKey& key, vector<uint8_t>& data);
-[[nodiscard]] auto VerifyContentUpdateManifestDescriptor(const_span<uint8_t> data, string_view expected_binary_target, uint64_t minimum_release_sequence, const vector<ContentUpdateTrustedPublicKey>& trusted_keys) -> VerifiedContentUpdateManifest;
-[[nodiscard]] auto VerifyContentUpdateStagedBinaryAuthorization(const_span<uint8_t> descriptor, string_view expected_binary_target, uint64_t minimum_release_sequence, const vector<ContentUpdateTrustedPublicKey>& trusted_keys, string_view local_runtime_file_name, string_view packaged_runtime_file_name, uint64_t staged_size, const Sha256Digest& staged_sha256) -> bool;
-[[nodiscard]] auto AcceptContentUpdateReleaseSequence(string_view user_writable_path, uint64_t release_sequence, uint64_t minimum_release_sequence) -> bool;
-[[nodiscard]] auto MakeContentUpdateChunkRequestData(const ContentUpdateChunkRequest& request) -> vector<uint8_t>;
-[[nodiscard]] auto TryReadContentUpdateChunkRequestData(const_span<uint8_t> data, ContentUpdateChunkRequest& request) noexcept -> bool;
-[[nodiscard]] auto MakeContentUpdateCookieChallengeData(const ContentUpdateCookieChallenge& challenge) -> vector<uint8_t>;
-[[nodiscard]] auto TryReadContentUpdateCookieChallengeData(const_span<uint8_t> data, ContentUpdateCookieChallenge& challenge) noexcept -> bool;
+auto VerifyContentUpdateManifestDescriptor(const_span<uint8_t> data, string_view expected_binary_target, uint64_t minimum_release_sequence, const vector<ContentUpdateTrustedPublicKey>& trusted_keys) -> VerifiedContentUpdateManifest;
+auto VerifyContentUpdateStagedBinaryAuthorization(const_span<uint8_t> descriptor, string_view expected_binary_target, uint64_t minimum_release_sequence, const vector<ContentUpdateTrustedPublicKey>& trusted_keys, string_view local_runtime_file_name, string_view packaged_runtime_file_name, uint64_t staged_size, const Sha256Digest& staged_sha256) -> bool;
+auto AcceptContentUpdateReleaseSequence(string_view user_writable_path, uint64_t release_sequence, uint64_t minimum_release_sequence) -> bool;
+auto MakeContentUpdateChunkRequestData(const ContentUpdateChunkRequest& request) -> vector<uint8_t>;
+auto TryReadContentUpdateChunkRequestData(const_span<uint8_t> data, ContentUpdateChunkRequest& request) noexcept -> bool;
+auto MakeContentUpdateCookieChallengeData(const ContentUpdateCookieChallenge& challenge) -> vector<uint8_t>;
+auto TryReadContentUpdateCookieChallengeData(const_span<uint8_t> data, ContentUpdateCookieChallenge& challenge) noexcept -> bool;
 void MakeContentUpdateChunkData(const ContentUpdateChunkDataHeader& header, const_span<uint8_t> payload, vector<uint8_t>& data);
-[[nodiscard]] auto TryReadContentUpdateChunkData(const_span<uint8_t> data, ContentUpdateChunkDataHeader& header, const_span<uint8_t>& payload) noexcept -> bool;
+auto TryReadContentUpdateChunkData(const_span<uint8_t> data, ContentUpdateChunkDataHeader& header, const_span<uint8_t>& payload) noexcept -> bool;
 // The largest whole number of chunks that fits the preferred segment size; one chunk when a chunk alone exceeds it
-[[nodiscard]] auto GetContentUpdateSegmentSize(uint32_t chunk_size) noexcept -> uint32_t;
+auto GetContentUpdateSegmentSize(uint32_t chunk_size) noexcept -> uint32_t;
 // Segments follow the same layout as chunks, so these also take a segment size and a segment index
-[[nodiscard]] auto GetContentUpdateChunkCount(uint64_t file_size, uint32_t chunk_size) noexcept -> uint32_t;
-[[nodiscard]] auto GetContentUpdateChunkSize(uint64_t file_size, uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint32_t;
-[[nodiscard]] auto GetContentUpdateChunkOffset(uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint64_t;
+auto GetContentUpdateChunkCount(uint64_t file_size, uint32_t chunk_size) noexcept -> uint32_t;
+auto GetContentUpdateChunkSize(uint64_t file_size, uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint32_t;
+auto GetContentUpdateChunkOffset(uint32_t chunk_size, uint32_t chunk_index) noexcept -> uint64_t;
 
 FO_END_NAMESPACE

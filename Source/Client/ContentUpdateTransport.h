@@ -62,11 +62,12 @@ public:
     auto operator=(ContentUpdateTransportDownload&&) noexcept -> ContentUpdateTransportDownload& = delete;
     virtual ~ContentUpdateTransportDownload() = default;
 
-    virtual void Process() = 0;
-    virtual void Cancel() noexcept = 0;
     [[nodiscard]] virtual auto GetStatus() const noexcept -> ContentUpdateTransportStatus = 0;
     [[nodiscard]] virtual auto GetDownloadedBytes() const noexcept -> uint64_t = 0;
     [[nodiscard]] virtual auto GetError() const noexcept -> string_view = 0;
+
+    virtual void Process() = 0;
+    virtual void Cancel() noexcept = 0;
 };
 
 class ContentUpdateTransportRegistry final
@@ -81,9 +82,10 @@ public:
     auto operator=(ContentUpdateTransportRegistry&&) noexcept -> ContentUpdateTransportRegistry& = delete;
     ~ContentUpdateTransportRegistry() = default;
 
-    void Register(string_view transport, Factory factory);
     [[nodiscard]] auto IsRegistered(string_view transport) const -> bool;
-    [[nodiscard]] auto Create(string_view transport, const ContentUpdateTransportRequest& request) const -> unique_nptr<ContentUpdateTransportDownload>;
+
+    void Register(string_view transport, Factory factory);
+    auto Create(string_view transport, const ContentUpdateTransportRequest& request) const -> unique_nptr<ContentUpdateTransportDownload>;
 
 private:
     map<string, Factory> _factories {};

@@ -172,10 +172,6 @@ public:
     [[nodiscard]] auto GetWorkerThreadCount() const -> int32_t;
     [[nodiscard]] auto GetContentUpdateCatalogGeneration() const noexcept -> uint64_t;
     [[nodiscard]] auto GetContentUpdateCatalog() const -> vector<refcount_ptr<ContentUpdateArtifact>>;
-    [[nodiscard]] auto AcquireContentUpdateArtifact(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256) const -> shared_ptr<ContentUpdateArtifactLease>;
-    [[nodiscard]] auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
-    [[nodiscard]] auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
-    [[nodiscard]] auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
     [[nodiscard]] auto GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key) -> refcount_nptr<ContentUpdateSourceState>;
 
     void Shutdown() override;
@@ -193,6 +189,11 @@ public:
     auto CreateCustomEntity(hstring type_name, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomEntity(type_name, pid); }
     auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<Entity> override;
     void DestroyEntity(ptr<Entity> entity) override { EntityMngr.DestroyEntity(entity); }
+
+    auto AcquireContentUpdateArtifact(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256) const -> shared_ptr<ContentUpdateArtifactLease>;
+    auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
+    auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
+    auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
 
     auto Lock(optional<timespan> max_wait_time) -> bool;
     void Unlock();
@@ -238,7 +239,7 @@ public:
     // Runs once per feedback window when client reports bring an external update source to the failure threshold; reports are hints and the source stays published until a script removes it
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnContentUpdateSourceDegraded, uint64_t /*generation*/, uint32_t /*fileId*/, string /*provider*/, string /*sourceKey*/, int32_t /*failureCount*/, int32_t /*reportCount*/);
-    // Runs during the handshake of a client whose update list offers external sources; handlers may remove names from `providers`, and direct delivery always remains
+    // Runs during the handshake of a client whose update list offers external sources; the client tries `providers` in list order, handlers may reorder or remove names, and direct delivery always remains
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnContentUpdateSourceSelect, ptr<Player> /*notLoggedInPlayer*/, string /*binaryTarget*/, vector<string>& /*providers*/);
     // Runs after script modules initialize and before the world is generated or restored; `StopChain` aborts server initialization

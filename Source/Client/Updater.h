@@ -173,7 +173,7 @@ private:
     void RecoverInterruptedReplacements() const;
     void RemoveStaleTempPacks() const;
     void ProcessExternalUpdate();
-    [[nodiscard]] auto TryStartExternalUpdate(UpdateFile& update_file) -> bool;
+    auto TryStartExternalUpdate(UpdateFile& update_file) -> bool;
     void FallbackFromExternalUpdate(UpdateFile& update_file, ContentUpdateSourceResult result, string_view reason);
     void ReportExternalSourceResult(const UpdateFile& update_file, const ContentUpdateSource& source, ContentUpdateSourceResult result);
     void ProcessFastUpdate();
@@ -185,20 +185,20 @@ private:
     void FinishResourceRange();
     void AdvanceResourcePatch();
     auto IsLocalResourceCurrent(const UpdateFile& file) const -> bool;
-    [[nodiscard]] auto IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool;
+    auto IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool;
     auto IsIdentityVerified(string_view path, const VerifiedFileIdentity& identity) const -> bool;
     void RecordVerifiedIdentity(string_view path, const VerifiedFileIdentity& identity);
     void RecordVerifiedBase(string_view base_path);
     void RecordVerifiedPatch(string_view pack_name);
 
-    [[nodiscard]] auto FinalizeCurrentFile() -> FinalizeResult;
-    [[nodiscard]] auto MakeFileOutputDir(const UpdateFile& update_file) const -> string;
-    [[nodiscard]] auto MakeTempPath(const UpdateFile& update_file) const -> string;
-    [[nodiscard]] auto MakeExternalCandidatePath(const UpdateFile& update_file, size_t source_index) const -> string;
+    auto FinalizeCurrentFile() -> FinalizeResult;
+    auto MakeFileOutputDir(const UpdateFile& update_file) const -> string;
+    auto MakeTempPath(const UpdateFile& update_file) const -> string;
+    auto MakeExternalCandidatePath(const UpdateFile& update_file, size_t source_index) const -> string;
     void CleanupStaleTempFiles(const UpdateFile& update_file, string_view current_temp_path) const;
-    [[nodiscard]] auto MakeLivePath(const UpdateFile& update_file) const -> string;
-    [[nodiscard]] auto MakeFinalPath(const UpdateFile& update_file) const -> string;
-    [[nodiscard]] auto TryPromoteStagedBinary(const UpdateFile& update_file, string_view staged_path) -> bool;
+    auto MakeLivePath(const UpdateFile& update_file) const -> string;
+    auto MakeFinalPath(const UpdateFile& update_file) const -> string;
+    auto TryPromoteStagedBinary(const UpdateFile& update_file, string_view staged_path) -> bool;
 
     void Net_OnConnect(ClientConnection::ConnectResult result);
     void Net_OnDisconnect();
@@ -208,8 +208,8 @@ private:
     void Net_OnUpdateFileData();
 
     auto IsDiskFileHashMatch(string_view file_path, uint64_t expected_size, uint64_t expected_hash) -> bool;
-    [[nodiscard]] auto IsDiskFileSha256Match(string_view file_path, uint64_t expected_size, const Sha256Digest& expected_sha256) const -> bool;
-    [[nodiscard]] auto IsExternalSourceExpired(const ContentUpdateSource& source) const -> bool;
+    auto IsDiskFileSha256Match(string_view file_path, uint64_t expected_size, const Sha256Digest& expected_sha256) const -> bool;
+    auto IsExternalSourceExpired(const ContentUpdateSource& source) const -> bool;
 
     static auto ReadBaseIdentity(string_view base_path) -> optional<VerifiedFileIdentity>;
     static auto ReadPatchIdentity(string_view patch_path, string_view base_path) -> optional<VerifiedFileIdentity>;

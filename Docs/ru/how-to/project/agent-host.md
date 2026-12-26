@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"28b5f34c906069e8526ec36da89827bf437b4bf44b2467073a9472696f09cd3f"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"2f0b6f7524387db7e5f478f7a9db6ae76b24eee9642c362b9431f140c9c12df1"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -147,7 +147,7 @@ Agent.ReportFile =
 | --- | --- | --- | --- |
 | `app.info`, `app.status` | Каждый host | `observe` | Идентичность, готовность, очереди и последний номер события. |
 | `app.log` | Каждый host | `observe` | До 256 последних строк лога с запуска host; `limit` и минимальный `level` (`info`, `warning`, `error`). |
-| `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `Server.DbStorage` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
+| `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `Server.DbStorage`, `ServerNetwork.UpdateManifestSigningKey` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
 | `app.quit` | Клиент, mapper и viewers (`control`, кроме встроенных клиентов); сервер (`operate`) | `control`/`operate` | Запрашивает обычное завершение; деструктивный и поддерживает `dryRun`. Роль, чья маска сборки не содержит scope, не получает tool. |
 | `frontend.capture` | Клиент, mapper и viewers | `observe` | Последний завершённый кадр цели отрисовки сцены в PNG (во viewers — цель предпросмотра; панели ImGui в снимок не входят), усреднённый до `maxSide` (по умолчанию 1024, `0` сохраняет размер); inline как `dataBase64` до 600 KiB или в относительный `.png` `path` под `Common.UserWritablePath`. Отказывает при null-рендерере (`Render.NullRenderer`, его headless-сервер задаёт своим встроенным клиентам): его цели остаются пустыми. |
 | `frontend.window`, `frontend.window_set` | Клиент, mapper и viewers | `observe`, `control` | Размер окна и экрана, позиция, фокус и полноэкранный режим; изменение размера, перемещение, полноэкранный режим или сворачивание. |

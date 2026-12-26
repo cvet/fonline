@@ -42,6 +42,18 @@ struct ContentUpdateSourceFeedbackOutcome
     uint32_t ReportCount {};
 };
 
+struct ContentUpdateSourceIdentity
+{
+    uint32_t FileId {};
+    string Provider {};
+    string SourceKey {};
+};
+
+inline auto operator<(const ContentUpdateSourceIdentity& left, const ContentUpdateSourceIdentity& right) noexcept -> bool
+{
+    return std::tie(left.FileId, left.Provider, left.SourceKey) < std::tie(right.FileId, right.Provider, right.SourceKey);
+}
+
 class ContentUpdateFileStorage final
 {
 public:
@@ -54,7 +66,8 @@ public:
 
     [[nodiscard]] auto GetDiskPath() const noexcept -> string_view { return _diskPath; }
     [[nodiscard]] auto GetSize() const noexcept -> uint64_t { return _size; }
-    [[nodiscard]] auto Read(uint64_t offset, span<uint8_t> data) const -> bool;
+
+    auto Read(uint64_t offset, span<uint8_t> data) const -> bool;
 
 private:
     string _diskPath;
@@ -166,7 +179,8 @@ public:
     [[nodiscard]] auto GetHash() const noexcept -> uint64_t { return _hash; }
     [[nodiscard]] auto GetSha256() const noexcept -> const Sha256Digest& { return _sha256; }
     [[nodiscard]] auto GetBinaryTargets() const noexcept -> const vector<string>& { return _binaryTargets; }
-    [[nodiscard]] auto Read(uint64_t offset, span<uint8_t> data) const -> bool;
+
+    auto Read(uint64_t offset, span<uint8_t> data) const -> bool;
 
 private:
     uint64_t _generation {};
@@ -190,41 +204,34 @@ public:
     auto operator=(const UpdaterBackend&) -> UpdaterBackend& = delete;
     auto operator=(UpdaterBackend&&) -> UpdaterBackend& = delete;
 
-    // A personalized descriptor offers only sources of the allowed providers when the list is given
-    [[nodiscard]] auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0, nptr<const vector<string>> allowed_providers = nullptr) -> shared_ptr<const vector<uint8_t>>;
-    // Distinct providers whose sources the descriptor of the target offers, in name order
+    // A given provider list limits a personalized descriptor to its sources and sets the order in which the client tries them
+    [[nodiscard]] auto GetUpdateDescriptor(string_view binary_target_name, int64_t current_synchronized_time_ms, uint64_t feedback_session_id = 0, nptr<const vector<string>> offered_providers = nullptr) -> shared_ptr<const vector<uint8_t>>;
+    // Distinct providers whose sources the descriptor of the target offers, by their highest priority and then by name
     [[nodiscard]] auto GetContentUpdateProviders(string_view binary_target_name, int64_t current_synchronized_time_ms) -> vector<string>;
-    [[nodiscard]] auto BeginContentUpdateFeedbackSession() -> uint64_t;
     [[nodiscard]] auto GetFastUpdateSessionId() const noexcept -> uint32_t;
     [[nodiscard]] auto IsFastUpdateEnabled() const noexcept -> bool;
     [[nodiscard]] auto GetContentUpdateCatalogGeneration() const noexcept -> uint64_t;
     [[nodiscard]] auto GetContentUpdateCatalog() const -> vector<refcount_ptr<ContentUpdateArtifact>>;
-    [[nodiscard]] auto AcquireContentUpdateArtifact(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256) const -> shared_ptr<ContentUpdateArtifactLease>;
-
-    [[nodiscard]] auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
-    [[nodiscard]] auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
-    [[nodiscard]] auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
     // Null when the generation is stale or the source is not offered at the given time
     [[nodiscard]] auto GetContentUpdateSource(uint64_t generation, uint32_t file_id, string_view provider, string_view source_key, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) -> refcount_nptr<ContentUpdateSourceState>;
-    [[nodiscard]] auto ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackOutcome;
 
-    [[nodiscard]] static auto GetFeedbackWindowMilliseconds(const ServerSettings& settings) -> int64_t;
+    static auto GetFeedbackWindowMilliseconds(const ServerSettings& settings) -> int64_t;
 
     void LoadFromClientResources(const GlobalSettings& settings, string_view server_metadata_version);
+
+    auto AcquireContentUpdateArtifact(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256) const -> shared_ptr<ContentUpdateArtifactLease>;
+    auto UpsertContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, ContentUpdateSource source) -> bool;
+    auto RemoveContentUpdateSource(uint64_t generation, uint32_t file_id, const Sha256Digest& expected_sha256, string_view provider, string_view source_key) -> bool;
+    auto ClearContentUpdateSources(uint64_t generation, string_view provider) -> bool;
+
+    auto BeginContentUpdateFeedbackSession() -> uint64_t;
+    auto ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings) -> ContentUpdateSourceFeedbackOutcome;
+    auto ReportContentUpdateSourceResult(uint64_t generation, uint32_t file_id, const ContentUpdateSourceReportToken& report_token, uint64_t feedback_session_id, ContentUpdateSourceResult result, uint64_t reporter_id, int64_t current_synchronized_time_ms, const ContentUpdateSourceFeedbackPolicy& policy) -> ContentUpdateSourceFeedbackOutcome;
+
     void ProcessUpdateFile(ptr<Player> player, int32_t update_file_max_portion_size);
-    [[nodiscard]] auto ProcessContentUpdateSourceReport(ptr<Player> player, int64_t current_synchronized_time_ms, const ServerSettings& settings) -> ContentUpdateSourceFeedbackOutcome;
-    [[nodiscard]] auto ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_index, vector<uint8_t>& data, uint64_t& chunk_hash) const -> bool;
+    auto ReadFastUpdateChunk(uint32_t file_index, uint32_t chunk_index, vector<uint8_t>& data, uint64_t& chunk_hash) const -> bool;
 
 private:
-    struct SourceIdentity
-    {
-        uint32_t FileId {};
-        string Provider;
-        string SourceKey;
-
-        [[nodiscard]] auto operator<(const SourceIdentity& other) const noexcept -> bool { return std::tie(FileId, Provider, SourceKey) < std::tie(other.FileId, other.Provider, other.SourceKey); }
-    };
-
     struct SourceFeedbackState
     {
         int64_t WindowStart {};
@@ -277,17 +284,17 @@ private:
         optional<ContentUpdateSigningKey> ManifestSigningKey {};
     };
 
-    [[nodiscard]] auto GetCatalogSnapshot() const noexcept -> shared_ptr<const CatalogState>;
-    [[nodiscard]] auto BuildDescriptorSnapshot(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) const -> shared_ptr<const vector<uint8_t>>;
-    [[nodiscard]] auto BuildSignedDescriptorSnapshot(const CatalogState& catalog, const shared_ptr<const vector<uint8_t>>& descriptor, string_view binary_target_name) const -> shared_ptr<const vector<uint8_t>>;
+    auto GetCatalogSnapshot() const noexcept -> shared_ptr<const CatalogState>;
+    auto BuildDescriptorSnapshot(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) const -> shared_ptr<const vector<uint8_t>>;
+    auto BuildSignedDescriptorSnapshot(const CatalogState& catalog, const shared_ptr<const vector<uint8_t>>& descriptor, string_view binary_target_name) const -> shared_ptr<const vector<uint8_t>>;
     void BuildDescriptorSnapshots(CatalogState& catalog) const;
     void BuildAffectedDescriptorSnapshots(CatalogState& catalog, const vector<uint32_t>& affected_file_ids) const;
     void BuildCommonDescriptorSnapshot(CatalogState& catalog) const;
     void BuildBinaryTargetDescriptorSnapshot(CatalogState& catalog, string_view binary_target_name) const;
     void RecalculateNextSourceExpiry(CatalogState& catalog) const;
-    [[nodiscard]] auto GetCurrentCatalogLocked(int64_t current_synchronized_time_ms) -> shared_ptr<const CatalogState> FO_TSA_REQUIRES(_catalogLocker);
+    auto GetCurrentCatalogLocked(int64_t current_synchronized_time_ms) -> shared_ptr<const CatalogState> FO_TSA_REQUIRES(_catalogLocker);
     void PruneExpiredSourcesLocked(int64_t current_synchronized_time_ms) FO_TSA_REQUIRES(_catalogLocker);
-    [[nodiscard]] auto MakeSourceReportToken(uint64_t feedback_session_id, const CatalogState& catalog, uint32_t file_id, const ContentUpdateSource& source) const -> ContentUpdateSourceReportToken;
+    auto MakeSourceReportToken(uint64_t feedback_session_id, const CatalogState& catalog, uint32_t file_id, const ContentUpdateSource& source) const -> ContentUpdateSourceReportToken;
     static auto GetDescriptorFiles(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) -> vector<ptr<const UpdateFileInfo>>;
     static auto IsFeedbackWindowOpen(const SourceFeedbackState& feedback, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) noexcept -> bool;
     static auto CountFailureReports(const SourceFeedbackState& feedback) -> uint32_t;
@@ -297,7 +304,7 @@ private:
     uint64_t _catalogGenerationCounter FO_TSA_GUARDED_BY(_catalogLocker) {};
     uint64_t _sourceFeedbackSessionCounter FO_TSA_GUARDED_BY(_catalogLocker) {};
     Sha256Digest _sourceFeedbackSecret {};
-    map<SourceIdentity, SourceFeedbackState> _sourceFeedback FO_TSA_GUARDED_BY(_catalogLocker) {};
+    map<ContentUpdateSourceIdentity, SourceFeedbackState> _sourceFeedback FO_TSA_GUARDED_BY(_catalogLocker) {};
 };
 
 FO_END_NAMESPACE

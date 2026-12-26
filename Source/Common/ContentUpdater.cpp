@@ -45,6 +45,7 @@
 #elif !FO_WEB
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -852,7 +853,7 @@ ContentUpdateTrustProcessLock::ContentUpdateTrustProcessLock(string_view path) n
     _fd = 0;
 #else
     const string lock_path {path};
-    _fd = open(lock_path.c_str(), O_CLOEXEC | O_RDWR | O_CREAT, 0666);
+    _fd = open(lock_path.c_str(), O_CLOEXEC | O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
 
     if (_fd < 0) {
         return;

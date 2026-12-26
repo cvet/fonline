@@ -52,16 +52,16 @@ public:
     auto operator=(UpdaterFastClient&&) noexcept = delete;
     ~UpdaterFastClient() = default;
 
-    void Process();
-    void Cleanup();
-
     [[nodiscard]] auto IsFinished() const noexcept -> bool { return _finished; }
     [[nodiscard]] auto IsFailed() const noexcept -> bool { return _failed; }
     [[nodiscard]] auto GetError() const noexcept -> string_view { return _error; }
     [[nodiscard]] auto GetReceivedBytes() const noexcept -> uint64_t { return _receivedBytes; }
     [[nodiscard]] auto GetWrittenSegmentCount() const noexcept -> uint32_t { return _writtenSegmentCount; }
-    [[nodiscard]] auto WriteContiguousData(fs::disk_write_file& temp_file, uint64_t& written_bytes) -> bool;
-    [[nodiscard]] auto AssembleFile(string_view temp_file_path) -> bool;
+
+    void Process();
+    auto WriteContiguousData(fs::disk_write_file& temp_file, uint64_t& written_bytes) -> bool;
+    auto AssembleFile(string_view temp_file_path) -> bool;
+    void Cleanup();
 
 private:
     struct ChunkState
@@ -111,13 +111,13 @@ private:
     void RetrySegment(uint32_t segment_index);
     void WriteVerifiedSegments();
 
-    [[nodiscard]] auto ReadVerifiedSegment(const fs::disk_read_file& file, uint32_t segment_index, vector<uint8_t>& data) const -> bool;
-    [[nodiscard]] auto GetSegmentFirstChunk(uint32_t segment_index) const noexcept -> uint32_t;
-    [[nodiscard]] auto GetSegmentChunkEnd(uint32_t segment_index) const noexcept -> uint32_t;
-    [[nodiscard]] auto FindNextChunkToRequest() const noexcept -> int32_t;
-    [[nodiscard]] auto IsExpectedReply(const ChunkState& chunk, string_view remote_host, uint16_t remote_port) const -> bool;
-    [[nodiscard]] auto GetChunkEndpointIndex(const ChunkState& chunk) const -> int32_t;
-    [[nodiscard]] auto GetMaxAttempts() const -> int32_t;
+    auto ReadVerifiedSegment(const fs::disk_read_file& file, uint32_t segment_index, vector<uint8_t>& data) const -> bool;
+    auto GetSegmentFirstChunk(uint32_t segment_index) const noexcept -> uint32_t;
+    auto GetSegmentChunkEnd(uint32_t segment_index) const noexcept -> uint32_t;
+    auto FindNextChunkToRequest() const noexcept -> int32_t;
+    auto IsExpectedReply(const ChunkState& chunk, string_view remote_host, uint16_t remote_port) const -> bool;
+    auto GetChunkEndpointIndex(const ChunkState& chunk) const -> int32_t;
+    auto GetMaxAttempts() const -> int32_t;
 
     ptr<const GlobalSettings> _settings;
     uint32_t _sessionId {};

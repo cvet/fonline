@@ -146,7 +146,7 @@ Built-in tools by host:
 | --- | --- | --- | --- |
 | `app.info`, `app.status` | Every host | `observe` | Identity, readiness, queues and the latest event sequence. |
 | `app.log` | Every host | `observe` | Up to 256 latest log lines since the host started; `limit` and a minimum `level` (`info`, `warning`, `error`). |
-| `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `Server.DbStorage` and names containing a `Common.SecretSettingTokens` entry read `***`. |
+| `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `Server.DbStorage`, `ServerNetwork.UpdateManifestSigningKey` and names containing a `Common.SecretSettingTokens` entry read `***`. |
 | `app.quit` | Client, mapper and viewers (`control`, not embedded clients); server (`operate`) | `control`/`operate` | Requests the ordinary shutdown; destructive and supports `dryRun`. A role whose build cap lacks the scope has no such tool. |
 | `frontend.capture` | Client, mapper and viewers | `observe` | Last complete frame of the scene render target as PNG (the preview target in the viewers; ImGui panels are never included), averaged down to `maxSide` (default 1024, `0` keeps the size); inline as `dataBase64` up to 600 KiB, or written to a relative `.png` `path` under `Common.UserWritablePath`. Fails under the null renderer (`Render.NullRenderer`, which a headless server sets for its embedded clients), whose targets stay blank. |
 | `frontend.window`, `frontend.window_set` | Client, mapper and viewers | `observe`, `control` | Window size, screen size, position, focus and fullscreen state; resize, move, fullscreen or minimize. |
