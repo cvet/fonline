@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- A critter that another player or an NPC moves no longer jumps when its new movement plan arrives already under way. The server clock can tick between the start of a plan and its sending, and the client then placed the visible copy at the server's position at once. Now the copy starts from where it is drawn and catches up at `Client.MoveCatchUpRate`. Only a critter that has just come into sight is placed at the plan's progress, unless it stands at the plan's start.
+- A copy that joined the plan further along no longer catches up the steps it has already walked.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.297-dev`. It affects how the client plays the movement of critters other than the player's own.
+- **Steps.** Rebuild the client. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` covers copies one hex ahead of the plan, behind it and beside it, for a plan 1 ms and 300 ms under way.
+
+## 2026.1.297-dev - 2026-12-28
+
+### Changed
+
 - A corpse or loot lying on the foot of a large static picture, such as a rock, is no longer cut by it. Its ground bands sort in front of the item whose foot is under the body. A picture whose foot is no longer than one row, such as a wall, still hides what lies behind it.
 - Static standing scenery wider than two hexes, without sprite geometry and not marked as a wall, takes light from every hex of its row. Wide pictures standing side by side no longer differ in brightness at their common edge.
 

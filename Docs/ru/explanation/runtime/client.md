@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"daa04c0e5972ac1b3b2576b39d796b4e0c48be276e2b37b115cb91c48adb6844"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"e4144174e84c7523e62fec6598ede007aab81df3e384547465881a5ce30e815a"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -497,7 +497,7 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 
 `SendCritterMove`, `SendStopCritterMove`, `SendCritterMoveLease`, `CritterMove`, `CritterMoveLease` и `Ping` несут метку часов отправителя. `LinkDelayEstimator` каждого соединения измеряет превышение медианного смещения «получено минус отправлено» за `Network.LinkDelayWindowMs`; общие часы не нужны. Несколько обычных выборок переживают паузу. Выборки с опозданием от `Network.MoveLateCatchUpMinMs` исключаются из обычных, поэтому пачка задержанных сообщений не скрывает себя. Непрерывное опоздание в течение `Network.LinkDelayRebaseMs` меняет обычное время доставки независимо от ограниченной очереди выборок. Медиана вместо минимального времени не позволяет обычному jitter увести сервер вперёд и за запоздавшую остановку.
 
-Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение проигрывается от начала плана, если наблюдатель стоит там; вновь видимые копии ставятся на текущий прогресс. Собственный ввод выбранного существа не догоняется.
+Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение наблюдатель проигрывает оттуда, где копия нарисована, за вычетом шагов, которые присоединённая копия уже прошла; вновь видимая копия ставится на текущий прогресс, если не стоит в начале плана. Собственный ввод выбранного существа не догоняется.
 
 ### Присоединение к уже начатому плану
 
