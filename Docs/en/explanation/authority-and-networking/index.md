@@ -345,7 +345,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 
 | Side | Event | Fields |
 | --- | --- | --- |
-| srv | `move_req` | `cr player client_start server_hex steps bridge joined truncated speed late_ms rtt_ms` |
+| srv | `move_req` | `cr player client_start server_hex steps bridge caught_up joined truncated speed late_ms rtt_ms` |
 | srv | `move_start` | `cr revision start end start_off end_off whole_ms offset_ms lease_ms speed was_moving initiator` |
 | srv | `lease_req` | `cr revision seq lease_ms late_ms catchup_ms elapsed_ms` |
 | srv | `step` | `cr revision hex elapsed_ms runtime_ms` |
@@ -365,7 +365,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 | cl | `in`, `out` | `cr own hex`, plus `moving` on `in` |
 | cl | project `mark`, `input` | `label=begin:<name>` / `end:<name>`; `state=<keys or stick> pattern_ms` |
 
-`joined` counts traversed prefix steps; `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
+`joined` counts traversed prefix steps; `caught_up` counts the missing steps the server walked at once before the plan, and `bridge` those it put in front of the plan; `server_hex` is the position before either. `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
 
 `finish_req` outcomes are `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` and `reconcile_failed`. `BuildTools/move_sync_analysis.py` merges server and client logs, cuts them into scenarios and reports convergence, lag and corrections; see [Analyse movement synchronization traces](../../how-to/project/content-and-diagnostics-tools.md#analyse-movement-synchronization-traces). Scenario marks, harnesses and acceptance thresholds belong to embedding tools. Keep this verbose trace disabled in production.
 

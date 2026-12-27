@@ -11290,6 +11290,10 @@
           "source_sha256": "a389080c1c45f52a0298f241fb477dcaf08fa152398d39bdfd3753a40e52be8d",
           "translation": "Максимальное число строк серверного лога в UI"
         },
+        "/symbols/@id=setting.server.Server.MoveBridgeCatchUpMaxMs/description": {
+          "source_sha256": "f356e84be3026336bc50b3451d36ff13a66699860c35d0e3b12cbddc04c46e2b",
+          "translation": "Сколько времени ходьбы в миллисекундах существо может выиграть сразу, когда его переносят к началу нового плана игрока; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит этот путь в составе плана"
+        },
         "/symbols/@id=setting.server.Server.MoveBridgeReportHexes/description": {
           "source_sha256": "739cabff521eafd8c2911bb72cb1602a2ecd294e3efecabf96de3fd345dd5171",
           "translation": "Длина async-fix bridge в гексах, начиная с которой логируется расхождение движения клиента и сервера; 0 отключает отчёт"

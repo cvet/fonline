@@ -1091,6 +1091,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-server-maxserverloglines-942b1f7897"></a>
 - [`symbol-setting-server-server-maxserverloglines-942b1f7897`](../../en/reference/script-api/settings.md#symbol-setting-server-server-maxserverloglines-942b1f7897)
 
+<a id="symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed"></a>
+- [`symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed`](../../en/reference/script-api/settings.md#symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed)
+
 <a id="symbol-setting-server-server-movebridgereporthexes-2d8ec276c6"></a>
 - [`symbol-setting-server-server-movebridgereporthexes-2d8ec276c6`](../../en/reference/script-api/settings.md#symbol-setting-server-server-movebridgereporthexes-2d8ec276c6)
 

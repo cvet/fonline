@@ -384,6 +384,7 @@ Server.FrameTimePeriodNs = 900
 Server.ConnectionProcessPeriodMs = 100
 Server.CritterMovingPeriodMs = 50
 Server.MoveBridgeReportHexes = 2
+Server.MoveBridgeCatchUpMaxMs = 2000
 Server.MoveFinishCatchUpMaxMs = 300
 Server.HealthFilePeriodMs = 300
 Server.ShutdownGraceMs = 5000

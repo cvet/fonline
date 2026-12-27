@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/authority-and-networking/
 ---
 
 # Сеть и авторитетность
-<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"752ab56448755910bd4eda6dfb31d0abdce465f7a21fb9a0f20806abd8bf71f8"} -->
+<!-- docs-translation: {"document_id":"networking","locale":"ru","source_path":"Docs/en/explanation/authority-and-networking/index.md","source_sha256":"ab12ae97cf4af8eb28c0f9c658980701efe89036331f85cd600ee01100d532f9"} -->
 Разрабатывая игровую механику, проследите путь [запроса действия](../../how-to/mechanics/validated-action.md) от клиента до решения сервера. Для отдельных сообщений используйте [удалённые вызовы](../../reference/scripting/remote-calls.md), для состояния, которое нужно показать новому наблюдателю, — [синхронизацию свойств](#связь-с-состоянием-сущностей-и-свойств). Предсказание движения разобрано в разделе о [праве игрока на движение](#право-игрока-на-движение).
 
 При сбоях соединения начните с [причины отключения](#причины-отключения), затем проверьте [выбор транспорта](#выбор-транспорта) и [защищённый канал](#защищённый-канал). Ниже описаны буферы сообщений, доставка хешей и жизненный цикл соединений на обеих сторонах.
@@ -334,7 +334,7 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 
 | Сторона | Событие | Поля |
 | --- | --- | --- |
-| srv | `move_req` | `cr player client_start server_hex steps bridge joined truncated speed late_ms rtt_ms` |
+| srv | `move_req` | `cr player client_start server_hex steps bridge caught_up joined truncated speed late_ms rtt_ms` |
 | srv | `move_start` | `cr revision start end start_off end_off whole_ms offset_ms lease_ms speed was_moving initiator` |
 | srv | `lease_req` | `cr revision seq lease_ms late_ms catchup_ms elapsed_ms` |
 | srv | `step` | `cr revision hex elapsed_ms runtime_ms` |
@@ -354,7 +354,7 @@ MOVESYNC side=<srv|cl> ev=<event> t=<monotonic µs> st=<synchronized ms> [viewer
 | cl | `in`, `out` | `cr own hex`, при `in` также `moving` |
 | cl | проектные `mark`, `input` | `label=begin:<name>` / `end:<name>`; `state=<keys or stick> pattern_ms` |
 
-`joined` считает пройденные шаги начала пути; `late_ms` — превышение обычного времени доставки. Нулевой `lease_ms` проигрывает план до конца; `hold on=1` ждёт продления. `after_end=1` согласует остановку уже завершённого плана игрока. `runtime_ms - elapsed_ms` показывает прогресс, отброшенный при изменении скорости. `own=1` — коррекция выбранного существа получателя. `jump` измеряет смещение гекса, `err_px` — ошибку нарисованной позиции: нормализация внутри гекса может менять гекс без перемещения изображения. Между `out` и `in` старая позиция неизвестна и не доказывает расхождение. Входное `in` определяет выбранного зрителя. Нехватка кадров относится к хосту, а не к синхронизации; движение обрабатывается один раз за кадр.
+`joined` считает пройденные шаги начала пути; `caught_up` — недостающие шаги, которые сервер прошёл сразу перед планом, `bridge` — шаги, добавленные в начало плана; `server_hex` — позиция до тех и других. `late_ms` — превышение обычного времени доставки. Нулевой `lease_ms` проигрывает план до конца; `hold on=1` ждёт продления. `after_end=1` согласует остановку уже завершённого плана игрока. `runtime_ms - elapsed_ms` показывает прогресс, отброшенный при изменении скорости. `own=1` — коррекция выбранного существа получателя. `jump` измеряет смещение гекса, `err_px` — ошибку нарисованной позиции: нормализация внутри гекса может менять гекс без перемещения изображения. Между `out` и `in` старая позиция неизвестна и не доказывает расхождение. Входное `in` определяет выбранного зрителя. Нехватка кадров относится к хосту, а не к синхронизации; движение обрабатывается один раз за кадр.
 
 Итоги `finish_req`: `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` и `reconcile_failed`. `BuildTools/move_sync_analysis.py` объединяет журналы сервера и клиента, делит их на сценарии и сообщает о сходимости, задержке и коррекциях; см. [Анализ трейсов синхронизации движения](../../how-to/project/content-and-diagnostics-tools.md#анализ-трейсов-синхронизации-движения). Метки сценариев, обвязки и пороги приёмки принадлежат инструментам проекта. Подробная трасса должна быть выключена в production.
 

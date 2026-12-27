@@ -22752,6 +22752,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.286-dev, Changed and Migration.",
       "compatibility": "Only incremental checks and diagnostics change. The authored syntax, language resolution, binary text format and runtime compatibility are unchanged.",
       "owner": "localization"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.cf686ab627f03156",
+      "baseline_contract_sha256": "f01e86854e64c9d87776065338527e3b5c938b5a3c67f40c557b18b4fda2e2fa",
+      "current_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the additive server setting Server.MoveBridgeCatchUpMaxMs, so SymbolCount and InventorySha256 move. No existing symbol, signature or default changes.",
+      "migration": "Add Server.MoveBridgeCatchUpMaxMs = 2000 to a main config that lists every setting; 0 restores the previous behavior. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-27, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-27, sections Changed and Migration.",
+      "compatibility": "Existing scripts, persisted data and the wire protocol keep their meaning; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "Engine networking maintainers"
     }
   ]
 }

@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2670,
-      "inventory_sha256": "65199443104c1fc721f7bad9d8842c8cadf15429e97aa9faa12e3dc40229d3e3",
+      "symbol_count": 2671,
+      "inventory_sha256": "3df0bfc790cc32852adf432bbfa5f306cfd763eed67975969bc228c4e4d8a79a",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,7 +68,7 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2670,
+    "symbol_count": 2671,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 60,
@@ -80,22 +80,22 @@
       "ref-field": 44,
       "ref-method": 30,
       "ref-type": 7,
-      "setting": 340,
+      "setting": 341,
       "value-field": 69,
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2669,
+      "experimental": 2670,
       "internal": 1
     },
     "explicit_contract_declaration_count": 21,
-    "explicit_contract_symbol_count": 2670,
+    "explicit_contract_symbol_count": 2671,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2669,
+      "experimental": 2670,
       "internal": 1
     },
-    "described_symbol_count": 2670,
+    "described_symbol_count": 2671,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -32033,7 +32033,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 144
+        "line": 145
       },
       "contract": {
         "explicit": true,
@@ -32073,7 +32073,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 147
+        "line": 148
       },
       "contract": {
         "explicit": true,
@@ -32113,7 +32113,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 150
+        "line": 151
       },
       "contract": {
         "explicit": true,
@@ -32160,7 +32160,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 141
+        "line": 142
       },
       "contract": {
         "explicit": true,
@@ -32192,7 +32192,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 153
+        "line": 154
       },
       "contract": {
         "explicit": true,
@@ -32239,7 +32239,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 159
+        "line": 160
       },
       "contract": {
         "explicit": true,
@@ -32279,7 +32279,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 156
+        "line": 157
       },
       "contract": {
         "explicit": true,
@@ -117463,6 +117463,46 @@
       "mutability": "read-only",
       "default_values": [
         "1000"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.server.Server.MoveBridgeCatchUpMaxMs",
+      "family_id": "setting.server.Server.MoveBridgeCatchUpMaxMs",
+      "kind": "setting",
+      "name": "Server.MoveBridgeCatchUpMaxMs",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "int32 Server.MoveBridgeCatchUpMaxMs = 2000",
+      "description": "How much walking time in milliseconds a critter may be brought ahead by at once to where its player's new plan starts; the amount used comes back at a quarter of real time. 0 makes the critter walk that way as part of the plan",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 428
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "int32",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "2000"
       ],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"

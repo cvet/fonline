@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- The server's copy of a running player no longer falls behind for the rest of the run. When a new movement plan starts further on than the server holds the critter, the server walks the way between at once, with the usual blocking checks, triggers and visibility updates, and then plays the plan as sent. Before, that way was put in front of the plan and walked again, so every turn could add to the lag and the critter jumped back by all of it when the server stopped it. `Server.MoveBridgeCatchUpMaxMs` bounds the walking time gained this way; it comes back at a quarter of real time.
+- The divergence log line of `Process_Move` also reports `caught_up`, `held_direction` and `late_ms`, and its `server_hex` is the position before the catch-up. The `move_req` line of the `MOVESYNC` trace has a new `caught_up` field, and `move_sync_analysis.py` summarizes it as `caughtUp` and `caughtUpRequests`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.287-dev`. It affects the server side of player movement; the client and the wire protocol are unchanged.
+- **Steps.** Add `Server.MoveBridgeCatchUpMaxMs = 2000` to a main config that lists every setting. `0` restores the previous behavior. A tool that parses the `Process_Move` divergence line must accept the three new fields; `bridge` there still counts all the missing hexes, while in the `MOVESYNC` trace it counts only those put in front of the plan.
+- **Data, network and rollback.** Persisted data and compatibility markers do not change. Rolling back needs only the removal of the setting.
+- **Acceptance.** `ServerCritterMovePositionReconciliation` covers a plan walked from where the player stands, a way longer than the allowance and the allowance's return.
+
+## 2026.1.287-dev - 2026-12-27
+
+### Changed
+
 - The client checks the combined size of new downloads before starting them. On a full volume the updater can display the game's embedded translation and the additional space to free, rounded up after subtracting free bytes.
 
 ### Migration
