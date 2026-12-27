@@ -89,6 +89,79 @@ TEST_CASE("MapSceneRestrictsPlaybackToFullVisibilityAndOnlinePlayers")
     server->MapMngr.DestroyLocation(loc);
 }
 
+TEST_CASE("MapSceneKeepsVisibleItemsInFrameOrderForEachViewer")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+
+    auto first {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(first, map, mpos {20, 20}, mdir {}, std::nullopt);
+    auto left {EntityLifecycleTests::CreateLoggedPlayer(server, "LeftViewer")};
+    server->SwitchPlayerCritter(left, first);
+
+    auto second {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(second, map, mpos {23, 20}, mdir {}, std::nullopt);
+    auto right {EntityLifecycleTests::CreateLoggedPlayer(server, "RightViewer")};
+    server->SwitchPlayerCritter(right, second);
+
+    auto add {[&](mpos pos) { return server->ItemMngr.CreateItemOnHex(map, pos, mdir {}, fn("TestItem"), nullptr)->GetId(); }};
+    ident_t common {add(mpos {20, 21})};
+    ident_t restricted {add(mpos {21, 21})};
+    ident_t personal {add(mpos {22, 21})};
+
+    // Drop setup locks and read both caches under the same map cover as the recorder
+    auto context {server->RequireCurrentSyncContext()};
+    context->Release();
+    REQUIRE(context->TrySyncEntity(map));
+    REQUIRE(context->GetHeldEntities().size() == 1);
+    REQUIRE(context->GetHeldEntities().front()->GetId() == map->GetId());
+
+    (void)first->AddVisibleItem(personal);
+    (void)first->AddVisibleItem(restricted);
+    (void)first->AddVisibleItem(common);
+    (void)second->AddVisibleItem(restricted);
+    (void)second->AddVisibleItem(common);
+    (void)second->RemoveVisibleItem(personal);
+
+    MapSceneOptions options {};
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    options.AllowViewItem = [restricted](ptr<const Item> item) { return item->GetId() != restricted; };
+    MapSceneFrame initial {CaptureMapScene(map, options)};
+    REQUIRE(initial.Items.size() == 3);
+    REQUIRE(initial.Eyes.size() == 2);
+    REQUIRE(initial.Eyes.front().Id == first->GetId());
+    REQUIRE(initial.Eyes.back().Id == second->GetId());
+    REQUIRE(initial.Eyes.front().Items.size() == 2);
+    CHECK(initial.Eyes.front().Items.front() == common);
+    CHECK(initial.Eyes.front().Items.back() == personal);
+    REQUIRE(initial.Eyes.back().Items.size() == 1);
+    CHECK(initial.Eyes.back().Items.front() == common);
+
+    REQUIRE(first->RemoveVisibleItem(common));
+    REQUIRE(first->RemoveVisibleItem(restricted));
+    REQUIRE(first->RemoveVisibleItem(personal));
+    REQUIRE(second->AddVisibleItem(personal));
+
+    MapSceneFrame changed {CaptureMapScene(map, options)};
+    REQUIRE(changed.Eyes.size() == 2);
+    CHECK(changed.Eyes.front().Items.empty());
+    REQUIRE(changed.Eyes.back().Items.size() == 2);
+    CHECK(changed.Eyes.back().Items.front() == common);
+    CHECK(changed.Eyes.back().Items.back() == personal);
+    CHECK(initial.Eyes.front().Items.size() == 2);
+    CHECK(initial.Eyes.back().Items.size() == 1);
+}
+
 TEST_CASE("EntityManagerCppApi")
 {
     auto settings {EntityLifecycleTests::MakeSettings()};

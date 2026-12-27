@@ -209,8 +209,17 @@ static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> c
             }
         }
 
+        if (frame.Items.empty()) {
+            continue;
+        }
+
+        const auto& visible_items {viewer->GetVisibleItems()};
+        if (visible_items.empty()) {
+            continue;
+        }
+
         for (const auto& item : frame.Items) {
-            if (!item.Blocked && viewer->IsSeeItem(item.Id)) {
+            if (!item.Blocked && visible_items.contains(item.Id)) {
                 eye.Items.emplace_back(item.Id);
             }
         }
