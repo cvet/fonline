@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- The documentation translation test counts the description of `Server.MoveBridgeCatchUpMaxMs`, so the documentation job passes again. Runtime behavior is unchanged.
+
+### Migration
+
+- No migration is required. Settings, native and Managed APIs, resource formats, save data, the network protocol and compatibility markers are unchanged.
+
+## 2026.1.288-dev - 2026-12-27
+
+### Changed
+
 - The server's copy of a running player no longer falls behind for the rest of the run. When a new movement plan starts further on than the server holds the critter, the server walks the way between at once, with the usual blocking checks, triggers and visibility updates, and then plays the plan as sent. Before, that way was put in front of the plan and walked again, so every turn could add to the lag and the critter jumped back by all of it when the server stopped it. `Server.MoveBridgeCatchUpMaxMs` bounds the walking time gained this way; it comes back at a quarter of real time.
 - The divergence log line of `Process_Move` also reports `caught_up`, `held_direction` and `late_ms`, and its `server_hex` is the position before the catch-up. The `move_req` line of the `MOVESYNC` trace has a new `caught_up` field, and `move_sync_analysis.py` summarizes it as `caughtUp` and `caughtUpRequests`.
 

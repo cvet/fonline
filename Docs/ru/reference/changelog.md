@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d3e0ba2c2852e81f32e37efed67734ed80e3f0e43c49842d13855097bcec7964"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"423083f67850c55b8dffc1e28b88c24d8aa3a7497f92ed9474f03ad163160130"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-27
+
+### Изменено
+
+- Тест переводов документации учитывает описание `Server.MoveBridgeCatchUpMaxMs`, поэтому задание проверки документации снова проходит. Поведение движка не меняется.
+
+### Миграция
+
+- Миграция не требуется. Настройки, нативный и Managed API, форматы ресурсов, сохранения, сетевой протокол и маркеры совместимости не меняются.
+
+## 2026.1.288-dev - 2026-12-27
 
 ### Изменено
 
