@@ -4624,10 +4624,16 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
         return;
     }
 
-    // A stop that reaches the server only after the player's own plan has run out there - a stalled uplink, most likely
-    // with the short plans a held direction is walked as - still names a point on that plan: walk back to it
+    // A stop received after the player's plan ran out still names a point on that plan. Without either plan, only
+    // correct differences: an echoed position can arrive after the player has started moving again and stop that move
     if (!cr->IsMoving() && !cr->GetFinishedPlayerMoving()) {
-        player->Send_Moving(cr);
+        if (client_hex != cr->GetHex() || client_hex_offset != cr->GetHexOffset()) {
+            player->Send_Moving(cr);
+        }
+        else if (client_dir != cr->GetDir()) {
+            player->Send_Dir(cr);
+        }
+
         return;
     }
 

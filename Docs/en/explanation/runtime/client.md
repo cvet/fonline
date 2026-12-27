@@ -687,6 +687,8 @@ For local critter movement prediction, `ClientEngine::CritterMoveTo()` synchroni
 
 `Critter.MoveToDir(dir, speed)` is a held direction — keyboard, D-pad or stick — not a path to a point ahead. It sets or steers the critter's *direct-move intent*, which lasts until `StopMove()`, a path order (`MoveToHex()`), or the critter leaving the current map (`UnloadMap()` drops it). A stop still sends `SendStopCritterMove` when local playback has already ended but the direct intent remains active; the server may still hold its lease.
 
+Call `Critter.HoldDirectMove()` before map processing on each frame in which a pending server decision should hold local directional prediction. It keeps the current plan and sends no stop. Calling it twice in a frame has the same effect as calling it once. When the calls cease, the same plan recovers the deferred time at `Client.MoveCatchUpRate`. A stop or replacement discards that time. The method ignores path orders and server plans.
+
 The client materialises the intent itself:
 
 - `Client.DirectMoveTraceSteps` bounds each trace. `Client.DirectMoveSlide` allows forward side steps around blockers. Extensions retain the ray and authoritative speed without rounding drift. Only full traces extend when `Client.DirectMoveExtendAheadSteps` remain.

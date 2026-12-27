@@ -1,5 +1,34 @@
 # Documentation Verification Report
 
+## 2026-12-27 - Direct movement after the dependency update
+
+Reviewed the incoming range from `44d9990456359ea7e7c68f7b43b4f7520be0dec0`
+to `c7f7a2dd43ed0483323f359dcc5304f3868d1bb7` for the movement change from
+`9e6d9a0b5bed18bd74c829a0d50448cd2e2e4b1a`. The item tests and the updates
+to AngelScript, SPARK, WebSocket++ and Effekseer leave the generated API
+inventory unchanged. The migration notes for 2026.1.292-dev cover the native
+rebuild and dependency checks. The new client method and its corresponding
+inventory change now belong to 2026.1.293-dev. The earlier runtime guides
+and movement tests still describe the same behavior.
+
+## 2026-12-27 - Direct movement and text collection keys
+
+Reviewed the incoming range from `2a3c8a8cee556974d7878c2003deb128bed961d9`
+to `44d9990456359ea7e7c68f7b43b4f7520be0dec0` while moving the client and
+server changes from `9cb380ed39784af9bcd1160fa6f9c332aae04252` onto that base.
+The text loader and Baker now use collection and language prefixes inside
+raw text files. The text format and helper CLI models keep the conversion
+instructions and validation rules of 2026.1.290-dev. Its 17 dispositions
+now point to that release in both changelogs.
+
+The client method `Critter.HoldDirectMove` is the only method added on top
+of that API. The client and server runtime guides describe prediction and
+the handling of a matching stop. Checked the API model, generated references,
+text format, helper CLI, contract diff and bilingual migration notes against
+the new base. The inventory includes 5,620 translated descriptions, with
+2,676 in the API and 187 in the text format. Preparation, localization and
+documentation validation passed. These checks cover source and documentation.
+
 ## 2026-12-27 - Server item tests after the text format update
 
 Reviewed `2a3c8a8cee556974d7878c2003deb128bed961d9..44d9990456359ea7e7c68f7b43b4f7520be0dec0`.

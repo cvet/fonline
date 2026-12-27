@@ -110,6 +110,7 @@ public:
 
     void UpdateCurrentTime(nanotime current_time);
     void UpdateCurrentTimeToNextHex(nanotime current_time, mpos current_hex);
+    [[nodiscard]] auto HoldCurrentTime(nanotime current_time) -> timespan;
     void ChangeSpeed(uint16_t speed, nanotime current_time);
     void FastForward(timespan time);
     // A held direction is traced far ahead but runs only as far as its player has confirmed holding it: at the lease

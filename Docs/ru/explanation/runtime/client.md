@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"ad81f82eb96e1fac544ea3bce9edaf1d9f47f975dc54b2318ce10167036f8352"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"daa04c0e5972ac1b3b2576b39d796b4e0c48be276e2b37b115cb91c48adb6844"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -481,6 +481,8 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 ### Движение при удержании направления
 
 `Critter.MoveToDir(dir, speed)` удерживает направление до `StopMove()`, `MoveToHex()` или выгрузки карты. Намерением владеет клиент; `PathFinding::TraceDirection()` строит планы с блокировкой карты и размером тела существа.
+
+Пока клиент ждёт решения сервера, вызывайте `Critter.HoldDirectMove()` до обработки карты в каждом кадре, в котором нужно придержать локальное движение по направлению. План сохраняется, команда остановки не отправляется. Повторный вызов в том же кадре ничего не меняет. Когда вызовы прекращаются, тот же план наверстывает пропущенное время с коэффициентом `Client.MoveCatchUpRate`. Остановка или замена плана сбрасывает накопленное время. Метод не влияет на движение к указанной точке и на планы, полученные от сервера.
 
 Остановка отправляет `SendStopCritterMove` и после завершения локального проигрывания, если намерение прямого управления ещё активно: сервер всё ещё может удерживать lease.
 

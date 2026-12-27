@@ -397,6 +397,14 @@ void MovingContext::UpdateCurrentTime(nanotime current_time)
     _elapsedTime = HoldAtLease(current_time);
 }
 
+// Keep playback at its last sampled position. Repeated holds in the same frame defer no additional time
+auto MovingContext::HoldCurrentTime(nanotime current_time) -> timespan
+{
+    timespan deferred {std::max(HoldAtLease(current_time) - _elapsedTime, timespan::zero)};
+    _offsetTime -= deferred;
+    return deferred;
+}
+
 void MovingContext::UpdateCurrentTimeToNextHex(nanotime current_time, mpos current_hex)
 {
     timespan runtime_elapsed {HoldAtLease(current_time)};
