@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Both gamepad sticks use a radial dead zone. Equal deflections now have equal strength on axes and diagonals. Changing the active device exposes one disconnected frame so that clients can release held controls.
+
+### Migration
+
+- Rebuild the frontend. No project, save, wire or ABI migration is required. The snapshot keeps its fields, units and ranges. Projects that apply an additional dead zone should test diagonal input and release held actions on disconnection. Reverting the frontend restores per-axis filtering and immediate device replacement.
+
+## 2026.1.293-dev - 2026-12-27
+
+### Changed
+
 - Client scripts can call `Critter.HoldDirectMove()` before map processing to hold local `MoveToDir` playback for one frame while awaiting a server decision. It sends no stop. If the plan continues, it gradually recovers the deferred time.
 - When a client reports the same stop the server already applied, the server no longer echoes the position. A late echo could interrupt a new move. A difference in facing alone now gets a direction update.
 
