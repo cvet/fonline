@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"8546d2246da422681eb28828fcb829d7b12fee5bc91704703b800a5487eac5d7"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"0d29c99716da507ec8f67fb4008702eccb97bf9980468785c147f7e03ee6b1a8"} -->
 > Документация принадлежит движку. Страница описывает тестовое приложение движка, сгенерированные цели тестов и покрытия, а также группы наборов `Source/Tests/Test_*.cpp` по областям ответственности. Полный список файлов тестов содержит сгенерированная [опись исходников](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Назначение
@@ -307,8 +307,12 @@ python BuildTools/docs_inventory.py --check
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
 - `Source/Tests/Test_ClientServerIntegration.cpp`
 - `Source/Tests/Test_DataBase.cpp`
+- `Source/Tests/Test_DataBaseContract.cpp`
+- `Source/Tests/Test_DataBaseCrash.cpp`
+- `Source/Tests/Test_DataBaseRecoveryLog.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_FogOfWar.cpp`
+- `Source/Tests/Test_IdSequence.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_ModelAnimation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -321,6 +325,17 @@ python BuildTools/docs_inventory.py --check
 - `Source/Tests/Test_ServerItems.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
 - `Source/Tests/Test_SecureChannel.cpp`
+
+`Test_DataBaseContract.cpp` прогоняет один набор тестов на каждой базе, включённой в сборку. Mongo участвует, когда
+`FO_TEST_MONGO_URI` указывает на отдельный тестовый сервер: каждый тест создаёт в нём свою базу и потом удаляет её.
+
+Скрытую пробу `DataBaseCrashProcessProbe` запускает `BuildTools/tests/test_database_crash.py`. Задайте
+`FO_TEST_UNIT_TEST_BINARY` — собранный исполняемый файл UnitTests, а для Mongo ещё и `FO_TEST_MONGOD_BINARY` — путь к
+`mongod`: тест поднимает свой сервер на свободном порту. Он убивает пишущий процесс или сам сервер в случайные
+моменты. После каждого перезапуска проверяется, что в базе лежит начало записанной истории и всё, что было
+подтверждено. Для JSON и SQLite этот тест запускает задача `unit-tests` из `validate.yml`. Сервера Mongo в CI нет, поэтому
+после изменения Mongo или общей логики базы запустите тест и общий набор сами, задав `FO_TEST_MONGOD_BINARY` и
+`FO_TEST_MONGO_URI`.
 
 ### Скрипты и API, доступные скриптам
 

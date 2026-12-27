@@ -465,11 +465,11 @@ auto winapi::write_file_chunk(int32_t fd, ptr<const char> data, size_t size) noe
     return ::_write(fd, data.get(), chunk);
 }
 
-auto winapi::truncate_file(int32_t fd) noexcept -> bool
+auto winapi::truncate_file(int32_t fd, uint64_t size) noexcept -> bool
 {
     FO_TRACE_ZONE(FileSystem);
 
-    return ::_chsize_s(fd, 0) == 0;
+    return ::_chsize_s(fd, static_cast<int64_t>(size)) == 0;
 }
 
 auto winapi::is_last_file_error_no_space() noexcept -> bool

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"e4c6a464a3ae957becb440bad166e8b9313b039a3f08f44ffdcc82bf9dd12fe9"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"8870a15b54554e0ecdcb274c5dd7df8ca8681203940ab0c3d40ac93070037bf0"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -52,9 +52,9 @@ Engine предоставляет согласованные байтовые с
 | Backend | Долговечные данные | Граница согласованности и восстановления |
 |---|---|---|
 | `Memory` | Нет | Локальное для процесса тестовое состояние. Оно не может удовлетворить цели постоянного backup или recovery. |
-| `JSON <directory>` | Один JSON-файл на запись в каталогах коллекций | Каждая вставка или update публикуется через `fs::write_file` с уникальным временным файлом рядом с записью, но операции над несколькими записями не образуют одну транзакцию. Делайте копию остановленного процесса или filesystem snapshot, согласованность которого доказана для всего каталога. |
-| `SQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=NORMAL`; отдельные записи выполняются с autocommit. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
-| `Mongo <URI> <database>` | Именованная база Mongo в настроенном deployment | URI и provider определяют write concern, репликацию, snapshot, dump и point-in-time возможности; Engine их не переопределяет. Используйте нативный согласованный метод провайдера и запишите его гарантии. |
+| `JSON <directory>` | Один JSON-файл на запись в каталогах коллекций | Каждая вставка или update публикуется через `fs::write_file` с уникальным временным файлом рядом с записью, но операции над несколькими записями не образуют одну транзакцию. Работающий сервер удерживает `Storage.lock` в этом каталоге. Делайте копию остановленного процесса или filesystem snapshot, согласованность которого доказана для всего каталога. |
+| `SQLite <directory>` | `<directory>/Storage.sqlite` и активные SQLite WAL sidecars | Engine открывает WAL mode с `synchronous=FULL`; каждая пачка изменений из очереди — одна транзакция. Не копируйте только `Storage.sqlite` во время работы сервера. Используйте согласованный с provider/SQLite online backup либо остановите сервер и сохраните весь каталог хранилища. Engine не предоставляет команду online backup или checkpoint. |
+| `Mongo <URI> <database>` | Именованная база Mongo в настроенном deployment | Engine ждёт записи в журнал сервера и, если URI не задаёт `w`, подтверждения большинства replica set. URI и provider определяют репликацию, snapshot, dump и point-in-time возможности. Используйте нативный согласованный метод провайдера и запишите его гарантии. |
 
 JSON/SQLite сохраняют внутренние пробелы каталога. См. [грамматику подключения](../../explanation/persistence/).
 
@@ -68,18 +68,18 @@ Engine также открывает `DataBase.OpLogPath` и получает п
 
 Recovery oplog не является резервной копией, replication stream, audit history или point-in-time log.
 
-Обычные записи идут напрямую из in-memory commit queue в backend. Команда добавляется и синхронно записывается в pending oplog только после того, как backend сообщил об ошибке записи при включённом `DataBase.OpLogEnabled`. Затем commit queue удаляет эту команду. После успешного переподключения или следующего запуска Engine:
+Обычные записи идут напрямую из in-memory commit queue в backend, пачками. Изменения добавляются и синхронно записываются в pending oplog только после того, как backend сообщил об ошибке записи при включённом `DataBase.OpLogEnabled`. Затем commit queue удаляет их. Одно добавление — это порция: строка `batch` с числом команд и контрольной суммой, затем сами команды, по одной в строке. Пока backend недоступен, Engine перед каждой попыткой переподключиться снова сохраняет очередь в pending-файл. После успешного переподключения или следующего запуска backend сначала подтверждает, что ничего из сохранённого уже не пропадёт. Затем Engine:
 
 1. проверяет оба файла и требует, чтобы committed prefix совпадал с pending prefix;
-2. повторно применяет только pending-команды после committed prefix;
-3. добавляет и синхронно записывает каждую повторённую команду в committed-файл;
-4. проверяет точное равенство строк, обрезает и синхронизирует pending-файл, выводя из обращения восстановленное поколение, затем обрезает и синхронизирует committed-файл.
+2. соединяет оставшиеся порции в шаги хотя бы по 256 команд, сравнивает первый шаг с сохранёнными записями и определяет, какую его часть backend успел принять до сбоя;
+3. применяет остаток этого шага и следующие шаги, а каждый законченный шаг добавляет и синхронно записывает в committed-файл одной порцией;
+4. обрезает и синхронизирует pending-файл, выводя из обращения восстановленное поколение, затем обрезает и синхронизирует committed-файл.
 
-Пустой pending-файл при оставшемся committed-progress означает, что очистка прервалась после вывода поколения из обращения. Engine повторно синхронизирует пустой pending-файл и завершает очистку progress без replay. Если очистка не удалась внутри процесса, она должна завершиться до того, как commit после сбоя backend добавит новые команды в pending-файл. Непустые pending-файлы по-прежнему требуют совпадающего committed-префикса. Это не выводит потерянный progress из журналов, повреждённых старым порядком очистки «сначала committed»; сохраните эти свидетельства и используйте изолированную процедуру восстановления. Перед откатом на более старый runtime завершите recovery и остановитесь с пустыми журналами, поскольку он отклоняет состояние очистки только progress.
+Пустой pending-файл при оставшемся committed-progress означает, что очистка прервалась после вывода поколения из обращения. Engine повторно синхронизирует пустой pending-файл и завершает очистку progress без replay. Если очистка не удалась внутри процесса, она должна завершиться до того, как commit после сбоя backend добавит новые команды в pending-файл. Непустые pending-файлы по-прежнему требуют совпадающего committed-префикса. Это не выводит потерянный progress из журналов, повреждённых старым порядком очистки «сначала committed»; сохраните эти свидетельства и используйте изолированную процедуру восстановления. Перед откатом на более старый runtime завершите recovery и остановитесь с пустыми журналами, поскольку он отклоняет состояние очистки только progress и порции.
 
-Replay намеренно идемпотентен только в узких случаях: удаление отсутствующей записи принимается, идентичная уже существующая вставка принимается, а update, уже содержащийся в сохранённом документе, принимается. Конфликтующая вставка, malformed file, несовпадающий prefix, ошибка replay, append или truncation останавливает восстановление.
+Replay намеренно идемпотентен только в узких пределах: сохранённые записи должны выглядеть ровно так, как после какого-то начала первого из оставшихся шагов, и replay продолжается с самого длинного такого начала. Нечитаемые данные в конце файла, след сбоя во время добавления, отбрасываются с предупреждением. Восстановление останавливают запись, которую не объясняет ни одно начало, неизвестная команда, повреждённая порция, за которой следует другая, несовпадающий prefix, пять повторов подряд без продвижения, ошибка append или truncation.
 
-При отключённом oplog первая ошибка записи backend запускает database panic. При включённом Engine повторяет попытки согласно `DataBase.ReconnectRetryPeriod`; достижение `DataBase.PanicOpLogSizeThreshold` или ошибка восстановления запускает panic. Panic запрашивает остановку приложения и после `DataBase.PanicShutdownTimeout` принудительно завершает процесс.
+При отключённом oplog первая неудачная запись изменений из очереди запускает database panic. При включённом Engine повторяет попытки согласно `DataBase.ReconnectRetryPeriod`; достижение `DataBase.PanicOpLogSizeThreshold` или ошибка восстановления запускает panic. Panic запрашивает остановку приложения и после `DataBase.PanicShutdownTimeout` принудительно завершает процесс.
 
 Oplog не может восстановить успешные изменения после старой резервной копии и не покрывает потерю питания, о которой backend не успел сообщить. Никогда не объединяйте устаревший snapshot с более поздним oplog и не называйте результат point-in-time recovery.
 
@@ -176,16 +176,19 @@ Drill проходит только тогда, когда evidence опреде
 
 Для каждого поддерживаемого persistent backend автоматизируйте создание backup, изолированный restore, integrity checks, startup сервера, semantic read/write/restart checks и измеряемое recovery evidence на синтетических данных. Проверяйте точную production topology и provider method в проектной lane; unit tests Engine доказывают механику backend и oplog, а не систему резервного копирования оператора.
 
-При изменении persistence или recovery source запускайте `Source/Tests/Test_DataBase.cpp` через Engine unit-test target. Сохраняйте failure-injection coverage для spill в oplog, reconnect/replay, invalid records, conflicts, thresholds и round trips backend. Запускайте package и release-operations lanes при изменении recovery unit или process procedure.
+При изменении persistence или recovery source запускайте `Source/Tests/Test_DataBase.cpp` через Engine unit-test target. `Source/Tests/Test_DataBaseContract.cpp` проверяет обещания, общие для всех backend, а `BuildTools/tests/test_database_crash.py` — принудительно завершённые процессы. Сохраняйте failure-injection coverage для spill в oplog, reconnect/replay, invalid records, conflicts, thresholds и round trips backend. Запускайте package и release-operations lanes при изменении recovery unit или process procedure.
 
 ## Проверенные пути исходников
 
 - `Source/Common/Settings.inc`
 - `Source/Server/DataBase.h`
 - `Source/Server/DataBase.cpp`
+- `Source/Server/DataBaseRecoveryLog.cpp`
 - `Source/Server/DataBase-Json.cpp`
 - `Source/Server/DataBase-SQLite.cpp`
 - `Source/Server/DataBase-Mongo.cpp`
 - `Source/Server/DataBase-Memory.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Tests/Test_DataBase.cpp`
+- `Source/Tests/Test_DataBaseContract.cpp`
+- `BuildTools/tests/test_database_crash.py`

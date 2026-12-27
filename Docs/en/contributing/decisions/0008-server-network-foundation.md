@@ -8,7 +8,7 @@ permalink: /Docs/en/contributing/decisions/0008-server-network-foundation.html
 
 # ADR-0008: Server Network Foundation
 
-- Status: accepted, not implemented
+- Status: accepted, storage contract implemented
 - Date: 2026-12-26
 - Owners: runtime, networking
 
@@ -65,10 +65,11 @@ The Engine should supply them as primitives and leave the topology to the projec
    A forced release closes the run of the node and takes a new number from a counter that
    only grows. Every part held by that run gets the number stamped on each of its records
    before anyone reads the record again, including the same node after a restart. A claim
-   raises the node's own number to the current counter and then checks that its run is
-   still open. A closed run therefore always has a lower number than the stamp: if its
-   process wakes up, its writes are refused and it stops. The recovery log and working
-   copy of a closed run are set aside and never applied.
+   reads the counter, checks that the run of the node is still open and only then raises
+   the node's own number to the value it has read. A closed run therefore always has a
+   lower number than the stamp: if its process wakes up, its writes are refused and it
+   stops. The recovery log and working copy of a closed run are set aside and never
+   applied.
 5. **Nodes talk over a private, mutually authenticated link.** It carries transfer keys,
    copies of shared data, common time and typed messages that project scripts declare. A
    request whose link breaks ends with an explicit unknown outcome. Losing the link
@@ -122,9 +123,10 @@ The Engine should supply them as primitives and leave the topology to the projec
   one process.
 - A transfer keeps what unloading and loading keep today: persistent properties. Timers,
   movement and temporary properties do not move.
-- The transfer message changes the client protocol and raises the compatibility version
-  when it is added. Clients receive only the next address, a public key and their own
-  transfer key, never the composition of the network.
+- The transfer message changes the client protocol. A new message does not change the
+  compatibility version by itself, so the version marker is raised together with it.
+  Clients receive only the next address, a public key and their own transfer key, never
+  the composition of the network.
 
 ## Rejected alternatives
 
@@ -171,11 +173,14 @@ link stay behind interfaces, so a project can replace the implementation.
 
 ## Verification
 
-Nothing is implemented yet. A stage is complete only with its own evidence:
+The storage contract is implemented, together with entity ids that servers of one database
+take in blocks from a common counter. No server can join a network yet. A stage is
+complete only with its own evidence:
 
-- storage contract: one suite for every backend covers a crash at any point of the write
-  sequence and refused writes, and for shareable backends also conditional changes from
-  two processes at once;
+- storage contract: `Test_DataBaseContract.cpp` runs one suite for every backend. It
+  covers refused writes and, for shareable backends, conditional changes from two
+  connections at once. `test_database_crash.py` kills the server process and the database
+  at random points of the write sequence;
 - ownership, return and transfer: a state-machine test without a network or a database
   goes through different orders of events;
 - network: several servers in one process fail at every step of a transfer, a return and

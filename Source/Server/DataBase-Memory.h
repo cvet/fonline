@@ -11,7 +11,8 @@ FO_BEGIN_NAMESPACE
 
 namespace DataBaseMemory
 {
-    auto Create(ptr<DataBaseSettings> db_settings, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
+    // Databases of one process that name the same storage share its records, an unnamed storage is private
+    auto Create(ptr<DataBaseSettings> db_settings, string_view storage_name, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>;
 }
 
 FO_END_NAMESPACE

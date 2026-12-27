@@ -192,7 +192,7 @@ Per-situation guidance:
 - **Commit-or-rollback (`scope_fail`/`scope_exit`)** — only when a step that genuinely can fail at runtime would otherwise leave **two representations out of sync** with no design intent to keep the partial state, and there is no allocation-only excuse (§1). The rollback body must be `noexcept` (`safe_call`). Confirm with a failing test first.
 - **Reorder (validate-first, mutate-last)** — do all fallible/validating work before the first irreversible mutation; insert into the authoritative store (with its duplicate guard) before populating any derived cache. (Example: `ProtoManager::AddProto`.)
 
-Persistence note: DB writes (`DbStorage.Insert/Update/Delete`) are **enqueue-only** and never perform synchronous backend I/O; a backend failure is handled asynchronously (recovery op-log + reconnect + panic-shutdown with replay on restart). So a DB write cannot throw a backend error mid-mutation — no write-through rollback is needed. See `Source/Server/DataBase.cpp`.
+Persistence note: queued DB writes (`DbStorage.Insert/Update/UpdateFields/Delete`) are **enqueue-only** and never perform synchronous backend I/O; a backend failure is handled asynchronously (recovery op-log + reconnect + panic-shutdown with replay on restart). So a queued write cannot throw a backend error mid-mutation — no write-through rollback is needed. Conditional changes (`TryInsert/TryUpdate/TryDelete/CompareExchange/AdvanceCounter/RewindCounter`), `MarkRecords` and reads do talk to the backend: they can throw at any time, and after a throw the outcome of a change is unknown. Make such a call before the first mutation in memory. See `Source/Server/DataBase.cpp`.
 
 ## 6. Primitives
 

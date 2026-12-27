@@ -48,6 +48,8 @@ Read this page together with:
 - `Source/Server/Server.cpp`
 - `Source/Server/EntityManager.h`
 - `Source/Server/EntityManager.cpp`
+- `Source/Server/IdSequence.h`
+- `Source/Server/IdSequence.cpp`
 - `Source/Server/MapManager.h`
 - `Source/Server/MapManager.cpp`
 - `Source/Server/CritterManager.h`
@@ -204,14 +206,14 @@ player's connection is closed, `Disconnected player <name> <ident> (reason <reas
 names the player, the disconnect reason and the address that joins the connection's own
 `Closed connection` line.
 
-Startup runs on `_starter`, so mandatory job failures surface asynchronously: the exception handler reports the fault, sets `IsStartingError()` and clears the remaining startup jobs; `IsStarted()` stays false. Host apps wait for quit or startup error and request a non-success quit on failure. Resources already initialized at the failure point still exist. `Shutdown()` therefore accepts partial startup, joins the starter and gates worker drain and database/time flushing on actual pool presence. The pool is created in `InitGameLogicJob()` after loading globals and reserving the entity-id boundary, before initialization callbacks. `ServerEngineShutdownIsSafeAfterStartupFailure` covers failure before that phase.
+Startup runs on `_starter`, so mandatory job failures surface asynchronously: the exception handler reports the fault, sets `IsStartingError()` and clears the remaining startup jobs; `IsStarted()` stays false. Host apps wait for quit or startup error and request a non-success quit on failure. Resources already initialized at the failure point still exist. `Shutdown()` therefore accepts partial startup, joins the starter, drains the workers only when the pool exists, and flushes ids, time and the database only when the commits have started. The pool is created in `InitGameLogicJob()` after loading globals and setting the lower bounds of the id sequences, before initialization callbacks. The commits start at the end of that job, and a database that does not take the changes of the start fails it. `ServerEngineShutdownIsSafeAfterStartupFailure` covers failure before that phase.
 
 The graphical server (`Source/Applications/ServerApp.cpp`) keeps its log buffer
 alive through fatal error reporting. Removing logging callbacks can flush pending
 repeat summaries into that buffer. A failure while flushing is reported before the
 original startup or frame error terminates the process.
 
-`InitGameLogicJob()` calls `EntityManager::InitEntityIdBoundary()` as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore retains its exact stored boundary. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
+`InitGameLogicJob()` tells `EntityIds` and `HistoryIds` the stored bounds as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore goes on right after its exact stored bound. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
 
 [Release Operations](../../how-to/release/operations.md) turns these startup/error/shutdown states, log markers, and optional health-file output into a deployment readiness and rollback procedure. It does not make process existence or an open listener equivalent to readiness.
 
@@ -452,7 +454,7 @@ Custom inner entities are batched per holder entry in the same way: `LoadInnerEn
 
 Custom entities held directly by the global game object share its singleton `EntityLock`. Managed scripts take that lock through `using GameLock scope = GameLock.Acquire();`; raw `Game.Lock()` / `Game.Unlock()` are reserved for the wrapper. When an engine operation synchronizes one of those entities inside the scope, the current context reuses the singleton acquisition instead of tracking the same physical lock twice, and scope disposal releases it completely.
 
-Fresh entity ids come from a range of `Server.EntityIdReserveBatch` ids whose upper bound is persisted as the Game `LastEntityId` property. Persisting a new range takes the Game singleton lock, and that lock ranks above the registry lock because code inside a `GameLock` scope looks entities up. `ReserveRegistrationId()` therefore reserves the id before a registration takes the registry, and no thread waits for the Game lock while it holds the registry; `FlushExactEntityId()` takes the Game lock first as well. The bound is stored before any id of its range is handed out. `ServerEntityIdReserveWaitsForGameLockOutsideRegistry` pins the order.
+Fresh entity ids come from [blocks of a counter in the database](../persistence/#entity-id-blocks): `IdSequence` takes `Server.EntityIdReserveBatch` ids at once, so several servers of one database never hand out the same id. The upper bound of the taken ids is saved as the Game `LastEntityId` property before any id of a block is handed out. Saving it takes the Game singleton lock, and that lock ranks above the registry lock because code inside a `GameLock` scope looks entities up. `ReserveRegistrationId()` therefore takes the id before a registration takes the registry, and no thread waits for the Game lock while it holds the registry. A job of the worker pool takes the next block when less than half of one is left. Threads that find no ids at all take blocks of their own instead of waiting for each other, because one of them may hold the Game lock. `ServerEntityIdReserveWaitsForGameLockOutsideRegistry` pins the order.
 
 The Game lock also ranks above a player's connection lock, because writing a public Game property or calling a client from inside a `GameLock` scope sends to players while the Game lock is held. `Player::Send_LoginSuccess()` and `Player::Send_InitData()` therefore encode the global values with `CaptureGlobalVars()` before they take the connection and write the finished bytes into the message; no thread waits for the Game lock while it holds a connection. `PlayerGlobalVarsAreCapturedBeforeTheConnectionIsTaken` pins this order.
 

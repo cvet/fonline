@@ -596,11 +596,11 @@ auto posix::write_file_chunk(int32_t fd, ptr<const char> data, size_t size) noex
     return ::write(fd, data.get(), size);
 }
 
-auto posix::truncate_file(int32_t fd) noexcept -> bool
+auto posix::truncate_file(int32_t fd, uint64_t size) noexcept -> bool
 {
     FO_TRACE_ZONE(FileSystem);
 
-    return truncate_file_to(fd, 0) == 0;
+    return truncate_file_to(fd, size) == 0;
 }
 
 auto posix::is_last_file_error_no_space() noexcept -> bool

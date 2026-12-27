@@ -299,23 +299,6 @@ auto EntityManager::GetItemsCount() const noexcept -> size_t
     return _allItems.size();
 }
 
-void EntityManager::InitEntityIdBoundary()
-{
-    int64_t last {_engine->GetLastEntityId().underlying_value()};
-    int64_t start {_engine->Settings->Server.EntityStartId};
-
-    scoped_lock lock {_registryLock};
-
-    FO_VERIFY_AND_THROW(_allEntities.empty(), "Entity id boundary must be set before any entity is registered", _allEntities.size());
-
-    scoped_lock id_lock {_entityIdLock};
-
-    // A snapshot carries the exact boundary its world stopped at and validates it against the payload
-    // before this runs, so raising it to the configured floor would break the continuity it promises
-    _lastEntityId = _engine->IsRestoredFromSnapshot() ? last : std::max(last, start);
-    _persistedEntityId = _lastEntityId;
-}
-
 // Runs single-threaded during init and calls back into the engine, which re-locks the registry
 void EntityManager::LoadEntities() FO_TSA_NO_ANALYSIS
 {
@@ -371,24 +354,6 @@ void EntityManager::InitLoadedEntities() FO_TSA_NO_ANALYSIS
             _engine->MapMngr.ProcessVisibleItems(cr);
         }
     }
-}
-
-void EntityManager::FlushExactEntityId()
-{
-    // Same order as a range reserve: an exhausted range cannot hand out an id until this engine lock is released
-    _engine->LockForPropertyAccess();
-    auto unlock_prop {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
-
-    int64_t last_id {};
-
-    {
-        scoped_lock lock {_entityIdLock};
-
-        _persistedEntityId = _lastEntityId;
-        last_id = _lastEntityId;
-    }
-
-    _engine->SetLastEntityId(ident_t {last_id});
 }
 
 // Failed restoration prunes runtime IDs without overwriting the durable list needed by the next attempt
@@ -1684,55 +1649,11 @@ auto EntityManager::StoreEntityDoc(ptr<ServerEntity> entity) -> AnyData::Documen
     }
 }
 
-// Persisting a new id range takes the engine lock, which ranks above the registry because `Game.Lock()` holders look
-// entities up, so a fresh id is reserved before the caller takes the registry
+// A new block of ids takes the engine lock, which ranks above the registry because `Game.Lock()` holders look entities up,
+// so a fresh id is reserved before the caller takes the registry
 auto EntityManager::ReserveRegistrationId(ptr<const ServerEntity> entity) -> ident_t
 {
-    if (entity->GetId()) {
-        return ident_t {};
-    }
-
-    while (true) {
-        {
-            scoped_lock lock {_entityIdLock};
-
-            if (_lastEntityId < _persistedEntityId) {
-                int64_t id_num {++_lastEntityId};
-                return ident_t {id_num};
-            }
-        }
-
-        ReserveEntityIdRange();
-    }
-}
-
-void EntityManager::ReserveEntityIdRange()
-{
-    int64_t batch {_engine->Settings->Server.EntityIdReserveBatch};
-    FO_VERIFY_AND_THROW(batch > 0, "Entity id reserve batch must be positive", batch);
-
-    _engine->LockForPropertyAccess();
-    auto unlock_prop {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
-
-    int64_t boundary {};
-
-    {
-        scoped_lock lock {_entityIdLock};
-
-        // Another thread may have persisted a range while this one waited for the engine lock
-        if (_lastEntityId < _persistedEntityId) {
-            return;
-        }
-
-        boundary = _lastEntityId + batch;
-    }
-
-    // The boundary is stored before any id of its range is handed out
-    _engine->SetLastEntityId(ident_t {boundary});
-
-    scoped_lock lock {_entityIdLock};
-
-    _persistedEntityId = boundary;
+    return entity->GetId() ? ident_t {} : _engine->EntityIds.TakeId();
 }
 
 void EntityManager::CaptureFreshEntity(ptr<ServerEntity> entity)
@@ -1754,11 +1675,7 @@ void EntityManager::RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id)
     else {
         FO_VERIFY_AND_THROW(!fresh_id, "Entity with an id is registered with a reserved id", entity->GetTypeName(), entity->GetId(), fresh_id);
 
-        int64_t id_num {entity->GetId().underlying_value()};
-
-        scoped_lock id_lock {_entityIdLock};
-
-        _lastEntityId = std::max(_lastEntityId, id_num);
+        _engine->EntityIds.SkipId(entity->GetId());
     }
 
     const auto [it, inserted] {_allEntities.emplace(entity->GetId(), entity.hold_ref())};

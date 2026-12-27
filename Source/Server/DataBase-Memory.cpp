@@ -7,11 +7,30 @@
 
 FO_BEGIN_NAMESPACE
 
+// Outlives the engine that has created it, so collections are named by plain strings instead of engine hashes
+struct MemoryStorage
+{
+    mutable mutex Locker {};
+    unordered_map<string, DataBaseCollection> Collections FO_TSA_GUARDED_BY(Locker) {};
+};
+
+// Process-wide on purpose: a named storage stands in for a database server that several engines connect to
+struct NamedMemoryStoragesData
+{
+    mutex Locker {};
+    unordered_map<string, weak_ptr<MemoryStorage>> Storages FO_TSA_GUARDED_BY(Locker) {};
+};
+FO_GLOBAL_DATA(NamedMemoryStoragesData, NamedMemoryStorages);
+
+static auto OpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>;
+
 class DbMemory final : public DataBaseImpl
 {
 public:
-    explicit DbMemory(ptr<DataBaseSettings> db_settings, DataBasePanicCallback panic_callback) :
-        DataBaseImpl(db_settings, std::move(panic_callback))
+    explicit DbMemory(ptr<DataBaseSettings> db_settings, string_view storage_name, DataBasePanicCallback panic_callback) :
+        DataBaseImpl(db_settings, std::move(panic_callback)),
+        _storage {OpenMemoryStorage(storage_name)},
+        _shared {!storage_name.empty()}
     {
         StartCommitThread();
     }
@@ -22,6 +41,8 @@ public:
     auto operator=(DbMemory&&) noexcept = delete;
     ~DbMemory() override { StopCommitThread(); }
 
+    [[nodiscard]] auto IsShared() const noexcept -> bool override { return _shared; }
+
 protected:
     auto GetStringKeyEscaping() const noexcept -> DataBaseStringKeyEscaping override { return DataBaseStringKeyEscaping::Raw; }
 
@@ -29,18 +50,18 @@ protected:
     {
         ignore_unused(key_type);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
-        _collections.try_emplace(collection_name);
+        _storage->Collections.try_emplace(string(collection_name));
     }
 
     auto GetAllRecordIds(hstring collection_name) const -> vector<DataBaseKey> override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
-        const auto& collection {_collections.at(collection_name)};
+        const auto& collection {_storage->Collections.at(collection_name.as_str())};
 
         vector<DataBaseKey> ids {};
         ids.reserve(collection.size());
@@ -52,26 +73,13 @@ protected:
         return ids;
     }
 
-protected:
-    auto GetRecord(hstring collection_name, const DataBaseKey& id) const -> AnyData::Document override
-    {
-        FO_TRACE_ZONE(Database);
-
-        scoped_lock locker {_storageLocker};
-
-        const auto& collection {_collections.at(collection_name)};
-
-        auto it {collection.find(id)};
-        return it != collection.end() ? it->second.Copy() : AnyData::Document();
-    }
-
     auto GetRecords(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<AnyData::Document> override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
-        const auto& collection {_collections.at(collection_name)};
+        const auto& collection {_storage->Collections.at(collection_name.as_str())};
         vector<AnyData::Document> docs {};
         docs.reserve(ids.size());
 
@@ -83,57 +91,63 @@ protected:
         return docs;
     }
 
-    void InsertRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
+    auto WriteRecords(const_span<DataBaseWrite> writes, int64_t writer_number) -> DataBaseWriteResult override
     {
         FO_TRACE_ZONE(Database);
 
-        FO_VERIFY_AND_THROW(!doc.Empty(), "Memory database insert received an empty document", collection_name, id);
+        DataBaseWriteResult result {};
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
-        auto& collection {_collections.at(collection_name)};
-        FO_VERIFY_AND_THROW(!collection.count(id), "Memory database collection already contains the inserted record id", collection_name, id);
+        for (const auto& write : writes) {
+            auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
+            auto it {collection.try_emplace(write.RecordId).first};
+            bool applied {ApplyWrite(it->second, write, writer_number, result)};
 
-        collection.emplace(id, doc.Copy());
+            if (it->second.Empty()) {
+                collection.erase(it);
+            }
+            if (!applied) {
+                break;
+            }
+        }
+
+        return result;
     }
 
-    void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
+    auto WriteRecordIf(const DataBaseWrite& write, const AnyData::Document& expected, int64_t writer_number) -> DataBaseConditionResult override
     {
         FO_TRACE_ZONE(Database);
 
-        FO_VERIFY_AND_THROW(!doc.Empty(), "Memory database update received an empty document", collection_name, id);
+        scoped_lock locker {_storage->Locker};
 
-        scoped_lock locker {_storageLocker};
+        auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
+        auto it {collection.try_emplace(write.RecordId).first};
+        auto result {ApplyWriteIf(it->second, write, expected, writer_number)};
 
-        auto& collection {_collections.at(collection_name)};
-
-        auto it_collection {collection.find(id)};
-
-        if (it_collection == collection.end()) {
-            throw DataBaseException("DbMemory Document not found for update", collection_name, id);
+        if (it->second.Empty()) {
+            collection.erase(it);
         }
 
-        for (auto&& [doc_key, doc_value] : doc) {
-            it_collection->second.Assign(doc_key, doc_value.Copy());
-        }
+        return result;
     }
 
-    void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
+    void WriteMarks(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark) override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
-        auto& collection {_collections.at(collection_name)};
+        auto& collection {_storage->Collections.at(collection_name.as_str())};
 
-        auto it {collection.find(id)};
-
-        if (it == collection.end()) {
-            throw DataBaseException("DbMemory Document not found for delete", collection_name, id);
+        for (const auto& id : ids) {
+            if (auto it {collection.find(id)}; it != collection.end()) {
+                (void)RaiseDocumentMark(it->second, mark);
+            }
         }
-
-        collection.erase(it);
     }
+
+    auto TryReconnect() -> bool override { return true; }
 
     void DrawGui() override
     {
@@ -151,7 +165,7 @@ protected:
             ImGuiTextUnformatted(value);
         }};
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_storage->Locker};
 
         // The data model is built before any ImGui push, so every recoverable throw happens while ImGui's ID, tree
         // and table stacks are still balanced
@@ -173,14 +187,14 @@ protected:
             vector<DocEntry> docs {};
         };
 
-        string memory_docs_label {strex("Memory documents ({} collections)###MemoryDocs", _collections.size()).str()};
+        string memory_docs_label {strex("Memory documents ({} collections)###MemoryDocs", _storage->Collections.size()).str()};
 
         vector<CollEntry> model {};
-        model.reserve(_collections.size());
+        model.reserve(_storage->Collections.size());
 
-        for (auto&& [collection_name, collection] : _collections) {
+        for (auto&& [collection_name, collection] : _storage->Collections) {
             CollEntry coll_entry {};
-            coll_entry.label = strex("{} ({})", collection_name.as_str(), collection.size()).str();
+            coll_entry.label = strex("{} ({})", collection_name, collection.size()).str();
             coll_entry.id = static_cast<const void*>(&collection);
             coll_entry.docs.reserve(collection.size());
 
@@ -247,13 +261,32 @@ protected:
     }
 
 private:
-    mutable mutex _storageLocker {};
-    DataBase::Collections _collections FO_TSA_GUARDED_BY(_storageLocker) {};
+    shared_ptr<MemoryStorage> _storage;
+    bool _shared {};
 };
 
-auto DataBaseMemory::Create(ptr<DataBaseSettings> db_settings, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>
+auto DataBaseMemory::Create(ptr<DataBaseSettings> db_settings, string_view storage_name, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>
 {
-    return safe_alloc::make_unique<DbMemory>(db_settings, std::move(panic_callback));
+    return safe_alloc::make_unique<DbMemory>(db_settings, storage_name, std::move(panic_callback));
+}
+
+static auto OpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>
+{
+    if (storage_name.empty()) {
+        return safe_alloc::make_shared<MemoryStorage>();
+    }
+
+    scoped_lock locker {NamedMemoryStorages->Locker};
+
+    auto& known_storage {NamedMemoryStorages->Storages[string(storage_name)]};
+    auto storage {known_storage.lock()};
+
+    if (!storage) {
+        storage = safe_alloc::make_shared<MemoryStorage>();
+        known_storage = storage;
+    }
+
+    return storage;
 }
 
 FO_END_NAMESPACE

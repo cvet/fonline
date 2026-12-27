@@ -18,18 +18,22 @@ FO_DISABLE_WARNINGS_POP()
 
 FO_BEGIN_NAMESPACE
 
-#if FO_WINDOWS
-namespace osfile = winapi;
-#else
-namespace osfile = posix;
-#endif
-
 static constexpr std::chrono::milliseconds FAILED_BACKEND_POLL_INTERVAL {10};
+static constexpr std::chrono::minutes REPORT_REPEAT_PERIOD {1};
+// A storage that answers again, but gets no further with the replay this many times in a row, will not take the changes
+static constexpr int32_t MAX_FAILED_REPLAYS {5};
+static constexpr int32_t MAX_COUNTER_ATTEMPTS {1000};
+static constexpr std::chrono::seconds REPLAY_PROGRESS_PERIOD {1};
+// The first step of a replay looks for what a broken step has left in the storage, so a later version may not make it shorter
+static constexpr size_t REPLAY_STEP_SIZE {256};
+static constexpr string_view COUNTER_FIELD {"Value"};
 
 static void ValidateFiniteAnyValue(const AnyData::Value& value);
-static void ValidateFiniteAnyDocument(const AnyData::Document& doc);
-static auto AreDocumentsEqual(const AnyData::Document& left, const AnyData::Document& right) -> bool;
+static void ValidateDocument(const AnyData::Document& doc);
+static void ValidateCondition(const AnyData::Document& expected);
+static void AssignFields(AnyData::Document& target, const AnyData::Document& patch);
 static auto DoesDocumentContain(const AnyData::Document& target, const AnyData::Document& patch) -> bool;
+static auto IsSameValue(const AnyData::Value& left, const AnyData::Value& right) -> bool;
 static auto IsDbKeyValueValid(const DataBaseKey& key) noexcept -> bool;
 static auto DbKeyTypeName(DataBaseKeyType key_type) noexcept -> string_view;
 static auto EncodeStorageDbKey(const DataBaseKey& key, DataBaseKeyType key_type, DataBaseStringKeyEscaping escaping) -> string;
@@ -68,6 +72,18 @@ auto DataBase::InValidState() const noexcept -> bool
     return _impl->InValidState();
 }
 
+auto DataBase::IsShared() const -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->IsShared();
+}
+
+auto DataBase::GetQueueState() const -> DataBaseQueueState
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetQueueState();
+}
+
 auto DataBase::GetDbRequestsPerMinute() const -> size_t
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -78,6 +94,18 @@ auto DataBase::GetDbRequestsTotal() const -> size_t
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
     return _impl->GetDbRequestsTotal();
+}
+
+auto DataBase::GetWriterNumber() const -> int64_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetWriterNumber();
+}
+
+auto DataBase::GetRecordMark(hstring collection_name, const DataBaseKey& id) const -> int64_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetRecordMark(collection_name, id);
 }
 
 auto DataBase::GetAllIds(hstring collection_name) const -> vector<DataBaseKey>
@@ -158,22 +186,64 @@ void DataBase::UpdateFields(hstring collection_name, const DataBaseKey& id, cons
     _impl->UpdateFields(collection_name, id, changes);
 }
 
-auto DataBase::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool
-{
-    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
-    return _impl->TryInsert(collection_name, id, doc);
-}
-
-auto DataBase::CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool
-{
-    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
-    return _impl->CompareExchange(collection_name, id, key, expected, desired);
-}
-
 void DataBase::Delete(hstring collection_name, const DataBaseKey& id)
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
     _impl->Delete(collection_name, id);
+}
+
+auto DataBase::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc, DataBaseChangeOrder order) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->TryInsert(collection_name, id, doc, order);
+}
+
+auto DataBase::TryUpdate(hstring collection_name, const DataBaseKey& id, const AnyData::Document& expected, const AnyData::Document& changes, DataBaseChangeOrder order) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->TryUpdate(collection_name, id, expected, changes, order);
+}
+
+auto DataBase::TryDelete(hstring collection_name, const DataBaseKey& id, const AnyData::Document& expected, DataBaseChangeOrder order) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->TryDelete(collection_name, id, expected, order);
+}
+
+auto DataBase::CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired, DataBaseChangeOrder order) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->CompareExchange(collection_name, id, key, expected, desired, order);
+}
+
+auto DataBase::AdvanceCounter(hstring collection_name, const DataBaseKey& id, int64_t amount, int64_t min_value) -> int64_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->AdvanceCounter(collection_name, id, amount, min_value);
+}
+
+auto DataBase::RewindCounter(hstring collection_name, const DataBaseKey& id, int64_t last_taken, int64_t first_unused) -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->RewindCounter(collection_name, id, last_taken, first_unused);
+}
+
+void DataBase::SetRefusalCallback(function<void()> callback)
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->SetRefusalCallback(std::move(callback));
+}
+
+void DataBase::RaiseWriterNumber(int64_t number)
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->RaiseWriterNumber(number);
+}
+
+void DataBase::MarkRecords(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark)
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->MarkRecords(collection_name, ids, mark);
 }
 
 void DataBase::StartCommitChanges()
@@ -182,10 +252,10 @@ void DataBase::StartCommitChanges()
     _impl->StartCommitChanges();
 }
 
-void DataBase::WaitCommitChanges()
+auto DataBase::WaitCommitChanges() -> bool
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
-    _impl->WaitCommitChanges();
+    return _impl->WaitCommitChanges();
 }
 
 auto DataBase::CreateSnapshot() -> vector<uint8_t>
@@ -221,284 +291,24 @@ DataBaseImpl::DataBaseImpl(ptr<DataBaseSettings> db_settings, DataBasePanicCallb
     _settings {db_settings},
     _opLogEnabled {_settings->DataBase.OpLogEnabled},
     _pendingChangesPanicThreshold {numeric_cast<size_t>(_settings->DataBase.PanicOpLogSizeThreshold)},
+    _commitBatchSize {numeric_cast<size_t>(std::max(_settings->DataBase.CommitBatchSize, 1))},
+    _queueWarningSize {numeric_cast<size_t>(std::max(_settings->DataBase.QueueWarningSize, 0))},
+    _queueWarningAge {std::chrono::milliseconds {std::max(_settings->DataBase.QueueWarningAge, 0)}},
     _panicShutdownTimeout {std::chrono::milliseconds {_settings->DataBase.PanicShutdownTimeout}},
     _reconnectRetryPeriod {std::chrono::milliseconds {std::max(_settings->DataBase.ReconnectRetryPeriod, 1)}},
     _panicCallback {std::move(panic_callback)}
 {
 }
 
-auto DataBaseImpl::GetCollectionKeyType(hstring collection_name) const -> DataBaseKeyType
-{
-    auto it {_collectionKeyTypes.find(collection_name)};
-
-    if (it == _collectionKeyTypes.end()) {
-        throw DataBaseException("Unknown database collection", collection_name);
-    }
-
-    return it->second;
-}
-
-auto DataBaseImpl::ResolveCollectionName(string_view collection_name) const -> hstring
-{
-    auto it {_collectionNames.find(collection_name)};
-
-    if (it == _collectionNames.end()) {
-        throw DataBaseException("Unknown database collection name", collection_name);
-    }
-
-    return it->second;
-}
-
-void DataBaseImpl::InitializeCollections(const DataBaseCollectionSchemas& collection_schemas)
-{
-    FO_TRACE_ZONE(Database);
-
-    for (const auto& [collection_name, key_type] : collection_schemas) {
-        FO_VERIFY_AND_THROW(!_collectionNames.contains(collection_name.as_str()), "Database collection name is already registered", collection_name, key_type);
-        _collectionNames.emplace(collection_name.as_str(), collection_name);
-        _collectionKeyTypes.emplace(collection_name, key_type);
-        EnsureCollection(collection_name, key_type);
-    }
-}
-
-void DataBaseImpl::InitializeOpLogs()
-{
-    FO_TRACE_ZONE(Database);
-
-    if (!_opLogEnabled) {
-        return;
-    }
-
-    if (_settings->DataBase.OpLogPath.empty()) {
-        throw DataBaseException("Empty oplog path in settings");
-    }
-
-    auto open_log_file {[&](optional<RecoveryLogHandle>& handle, string_view file_path, string_view file_desc) {
-        if (file_path.empty()) {
-            throw DataBaseException("Empty oplog path", file_desc);
-        }
-
-        string dir {strex(file_path).extract_dir().str()};
-
-        if (!dir.empty() && !fs::create_directories(dir)) {
-            throw DataBaseException("Oplog directory can't be created", file_desc, dir);
-        }
-
-        handle.emplace(string(file_path));
-
-        // Validate oplog line format
-        const_span<string> content {handle->GetContent()};
-
-        for (size_t i {0}; i < handle->GetLinesCount(); i++) {
-            auto line {string_view {content[i]}};
-            auto first_space {line.find(' ')};
-            size_t second_space {first_space != string_view::npos ? line.find(' ', first_space + 1) : string_view::npos};
-            size_t third_space {second_space != string_view::npos ? line.find(' ', second_space + 1) : string_view::npos};
-
-            if (first_space == string_view::npos || first_space == 0 || second_space == string_view::npos || second_space == first_space + 1) {
-                throw DataBaseException("Oplog file has invalid command format", i + 1, file_path);
-            }
-
-            auto command {line.substr(0, first_space)};
-            auto collection {line.substr(first_space + 1, second_space - first_space - 1)};
-            string_view record_id_str {};
-            string_view other {};
-            bool has_other {false};
-
-            if (third_space == string_view::npos) {
-                if (second_space + 1 >= line.size()) {
-                    throw DataBaseException("Oplog file has invalid command format", i + 1, file_path);
-                }
-
-                record_id_str = line.substr(second_space + 1);
-            }
-            else {
-                if (third_space == second_space + 1 || third_space + 1 >= line.size()) {
-                    throw DataBaseException("Oplog file has invalid command format", i + 1, file_path);
-                }
-
-                record_id_str = line.substr(second_space + 1, third_space - second_space - 1);
-                other = line.substr(third_space + 1);
-                has_other = true;
-            }
-
-            if (command != "insert" && command != "update" && command != "delete") {
-                throw DataBaseException("Oplog file has unknown command", command, i + 1, file_path);
-            }
-            if ((command == "insert" || command == "update") && !has_other) {
-                throw DataBaseException("Oplog file has invalid insert/update command format", i + 1, file_path);
-            }
-            if (command == "delete" && has_other) {
-                throw DataBaseException("Oplog file has invalid delete command format", i + 1, file_path);
-            }
-
-            try {
-                hstring collection_name {ResolveCollectionName(collection)};
-                auto record_id {DecodeStorageDbKey(record_id_str, GetCollectionKeyType(collection_name), GetStringKeyEscaping())};
-
-                if (!IsDbKeyValueValid(record_id)) {
-                    throw DataBaseException("Oplog file has invalid record id value", record_id_str, i + 1, file_path);
-                }
-            }
-            catch (const std::exception&) {
-                throw DataBaseException("Oplog file has invalid record id value", record_id_str, i + 1, file_path);
-            }
-
-            if (has_other && (other.find('\n') != string_view::npos || other.find('\r') != string_view::npos)) {
-                throw DataBaseException("Oplog file has invalid payload line break", i + 1, file_path);
-            }
-        }
-
-        return;
-    }};
-
-    string oplog_path {fs::make_writable_path(_settings->Common.UserWritablePath, _settings->DataBase.OpLogPath)};
-    open_log_file(_pendingChangesLog, oplog_path, "pending database changes file");
-    open_log_file(_committedChangesLog, strex(oplog_path).replace(".oplog", "-committed.oplog").str(), "committed database changes file");
-
-    const_span<string> pending_changes_content {_pendingChangesLog->GetContent()};
-    const_span<string> committed_changes_content {_committedChangesLog->GetContent()};
-
-    if (!pending_changes_content.empty() && committed_changes_content.size() > pending_changes_content.size()) {
-        throw DataBaseException("Committed database changes file line count is greater than pending database changes file line count");
-    }
-}
-
-void DataBaseImpl::RestorePendingChanges()
-{
-    FO_TRACE_ZONE(Database);
-
-    if (!_opLogEnabled) {
-        return;
-    }
-
-    FO_VERIFY_AND_THROW(_pendingChangesLog, "Missing required pending changes log");
-    FO_VERIFY_AND_THROW(_committedChangesLog, "Missing required committed changes log");
-
-    const_span<string> pending_changes_content {_pendingChangesLog->GetContent()};
-    const_span<string> committed_changes_content {_committedChangesLog->GetContent()};
-
-    // An empty pending log marks a retired recovery generation; remaining progress belongs to interrupted cleanup
-    if (!pending_changes_content.empty()) {
-        if (committed_changes_content.size() > pending_changes_content.size()) {
-            throw DataBaseException("Committed database changes file has more lines than pending database changes file");
-        }
-
-        for (size_t i {0}; i < committed_changes_content.size(); i++) {
-            FO_VERIFY_AND_THROW(i < pending_changes_content.size(), "Committed oplog line index is outside the pending oplog content", i, pending_changes_content.size(), committed_changes_content.size(), _settings->DataBase.OpLogPath);
-            size_t line_index {i + 1};
-
-            if (pending_changes_content[i] != committed_changes_content[i]) {
-                throw DataBaseException("Committed oplog line doesn't match pending oplog line", line_index, _settings->DataBase.OpLogPath);
-            }
-        }
-
-        size_t pending_commands_to_replay {pending_changes_content.size() - committed_changes_content.size()};
-        size_t replayed_commands {0};
-
-        try {
-            for (size_t i {committed_changes_content.size()}; i < pending_changes_content.size(); i++) {
-                const auto& line {pending_changes_content[i]};
-                auto line_view {string_view {line}};
-                auto first_space {line_view.find(' ')};
-                auto second_space {line_view.find(' ', first_space + 1)};
-                FO_VERIFY_AND_THROW(first_space != string_view::npos && first_space != 0, "Pending database oplog command has no collection name", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space);
-                FO_VERIFY_AND_THROW(second_space != string_view::npos && second_space != first_space + 1, "Pending database oplog command has no record id", i + 1, _settings->DataBase.OpLogPath, line_view.size(), first_space, second_space);
-
-                auto command {line_view.substr(0, first_space)};
-                auto collection {line_view.substr(first_space + 1, second_space - first_space - 1)};
-                string_view record_id_str {};
-                string_view other {};
-
-                auto third_space {line_view.find(' ', second_space + 1)};
-
-                if (third_space == string_view::npos) {
-                    FO_VERIFY_AND_THROW(second_space + 1 < line_view.size(), "Pending database oplog command has no record id after the second separator", i + 1, command, collection, second_space, line_view.size());
-                    record_id_str = line_view.substr(second_space + 1);
-                }
-                else {
-                    FO_VERIFY_AND_THROW(third_space != second_space + 1 && third_space + 1 < line_view.size(), "Pending database oplog command has an empty record id or missing payload", i + 1, command, collection, second_space, third_space, line_view.size());
-                    record_id_str = line_view.substr(second_space + 1, third_space - second_space - 1);
-                    other = line_view.substr(third_space + 1);
-                }
-
-                hstring collection_name {ResolveCollectionName(collection)};
-                auto key_type {GetCollectionKeyType(collection_name)};
-                auto record_id {DecodeStorageDbKey(record_id_str, key_type, GetStringKeyEscaping())};
-                auto storage_record_id {EncodeBackendDbKey(record_id, key_type, GetStringKeyEscaping())};
-                auto current_doc {GetRecord(collection_name, storage_record_id)};
-
-                if (command == "delete") {
-                    if (!current_doc.Empty()) {
-                        DeleteRecord(collection_name, storage_record_id);
-                    }
-                }
-                else {
-                    auto doc {DataBaseSerialization::FromJson(nlohmann::json::parse(other))};
-
-                    if (command == "insert") {
-                        if (current_doc.Empty()) {
-                            InsertRecord(collection_name, storage_record_id, doc);
-                        }
-                        else if (!AreDocumentsEqual(current_doc, doc)) {
-                            throw DataBaseException("Pending database insert replay conflict", record_id, _settings->DataBase.OpLogPath);
-                        }
-                    }
-                    else if (!DoesDocumentContain(current_doc, doc)) {
-                        UpdateRecord(collection_name, storage_record_id, doc);
-                    }
-                }
-
-                if (!_committedChangesLog->Append(strex("{}\n", line).str())) {
-                    throw DataBaseException("Committed pending database changes file append failed during restore");
-                }
-
-                if (++replayed_commands % 100 == 0) {
-                    logging::write("Replayed {}/{} pending database commands", replayed_commands, pending_commands_to_replay);
-                }
-            }
-        }
-        catch (const DataBaseException&) {
-            throw;
-        }
-        catch (const std::exception& ex) {
-            throw DataBaseException("Pending database command parsing failed", ex.what(), _settings->DataBase.OpLogPath);
-        }
-
-        FO_VERIFY_AND_THROW(_pendingChangesLog->GetLinesCount() == _committedChangesLog->GetLinesCount(), "Pending and committed database logs have different command counts", _pendingChangesLog->GetLinesCount(), _committedChangesLog->GetLinesCount());
-        FO_VERIFY_AND_THROW(std::ranges::equal(_pendingChangesLog->GetContent(), _committedChangesLog->GetContent()), "Pending and committed database logs contain different command payloads");
-        logging::write("Pending database changes successfully restored, total {} commands replayed", replayed_commands);
-    }
-    else if (!committed_changes_content.empty()) {
-        logging::write("Completing interrupted database recovery log cleanup");
-    }
-
-    _recoveryLogCleanupPending = true;
-    FinishRecoveryLogCleanup();
-
-    _backendFailed = false;
-    OnPendingChangesRestored();
-}
-
-void DataBaseImpl::FinishRecoveryLogCleanup()
-{
-    FO_TRACE_ZONE(Database);
-
-    // Retire and sync pending commands before discarding their durable replay progress.
-    // Re-sync an already empty pending log as well when resuming interrupted cleanup
-    if (!_pendingChangesLog->Truncate()) {
-        throw DataBaseException("Pending database changes file can't be truncated after successful restore", _settings->DataBase.OpLogPath);
-    }
-    if (!_committedChangesLog->Truncate()) {
-        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog").str());
-    }
-
-    _recoveryLogCleanupPending = false;
-}
-
 auto DataBaseImpl::InValidState() const noexcept -> bool
 {
-    return !_backendFailed.load(std::memory_order_relaxed) && !_panicStarted.load(std::memory_order_relaxed);
+    return !_backendFailed.load(std::memory_order_relaxed) && !_refused.load(std::memory_order_relaxed) && !_panicStarted.load(std::memory_order_relaxed);
+}
+
+auto DataBaseImpl::GetQueueState() const -> DataBaseQueueState
+{
+    scoped_lock locker {_stateLocker};
+    return MeasureQueue(nanotime::now());
 }
 
 auto DataBaseImpl::GetDbRequestsPerMinute() const -> size_t
@@ -510,6 +320,36 @@ auto DataBaseImpl::GetDbRequestsPerMinute() const -> size_t
 auto DataBaseImpl::GetDbRequestsTotal() const -> size_t
 {
     return _dbRequestsTotal.load(std::memory_order_relaxed);
+}
+
+auto DataBaseImpl::GetWriterNumber() const -> int64_t
+{
+    scoped_lock locker {_stateLocker};
+    return _writerNumber;
+}
+
+auto DataBaseImpl::GetRecordMark(hstring collection_name, const DataBaseKey& id) const -> int64_t
+{
+    FO_TRACE_ZONE(Database);
+
+    ValidateCollectionKey(collection_name, id);
+
+    if (!InValidState()) {
+        throw DataBaseException("Database backend is in failed state");
+    }
+
+    return ReadRecords(collection_name, {id}).front().Mark;
+}
+
+auto DataBaseImpl::GetCollectionKeyType(hstring collection_name) const -> DataBaseKeyType
+{
+    auto it {_collectionKeyTypes.find(collection_name)};
+
+    if (it == _collectionKeyTypes.end()) {
+        throw DataBaseException("Unknown database collection", collection_name);
+    }
+
+    return it->second;
 }
 
 auto DataBaseImpl::GetAllDocumentIds(hstring collection_name) const -> vector<DataBaseKey>
@@ -558,18 +398,18 @@ auto DataBaseImpl::GetAllDocumentIds(hstring collection_name) const -> vector<Da
         unordered_set<DataBaseKey> present {ids.begin(), ids.end()};
         vector<DataBaseKey> inserted {};
 
-        for (const auto& pending_op : _pendingCommitOperations) {
-            if (pending_op->CollectionName != collection_name) {
+        for (const auto& change : _pendingChanges) {
+            if (change->CollectionName != collection_name) {
                 continue;
             }
 
-            if (pending_op->Type == CommitOperationType::Insert) {
-                if (present.emplace(pending_op->RecordId).second) {
-                    inserted.emplace_back(pending_op->RecordId);
+            if (change->Type == DataBaseChangeType::Insert) {
+                if (present.emplace(change->RecordId).second) {
+                    inserted.emplace_back(change->RecordId);
                 }
             }
-            else if (pending_op->Type == CommitOperationType::Delete) {
-                present.erase(pending_op->RecordId);
+            else if (change->Type == DataBaseChangeType::Delete) {
+                present.erase(change->RecordId);
             }
         }
 
@@ -607,11 +447,8 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
         return docs;
     }
 
-    auto key_type {GetCollectionKeyType(collection_name)};
-    auto key_escaping {GetStringKeyEscaping()};
     unordered_map<DataBaseKey, size_t> unique_index_by_id {};
     vector<DataBaseKey> unique_ids {};
-    vector<DataBaseKey> storage_ids {};
     vector<size_t> doc_unique_index {};
     doc_unique_index.reserve(ids.size());
 
@@ -620,7 +457,6 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
 
         if (inserted) {
             ValidateCollectionKey(collection_name, id);
-            storage_ids.emplace_back(EncodeBackendDbKey(id, key_type, key_escaping));
             unique_ids.emplace_back(id);
         }
 
@@ -631,21 +467,16 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
         scoped_lock locker {_stateLocker};
 
         for (const auto& id : unique_ids) {
-            _documentReadStates[{collection_name, id}].Readers++;
+            _recordStates[{collection_name, id}].Users++;
         }
     }
 
-    auto release_readers {scope_exit([&]() noexcept {
+    auto release_records {scope_exit([&]() noexcept {
         safe_call([&]() {
             scoped_lock locker {_stateLocker};
 
             for (const auto& id : unique_ids) {
-                auto it {_documentReadStates.find({collection_name, id})};
-                FO_STRONG_ASSERT(it != _documentReadStates.end() && it->second.Readers != 0, "Database reader tracking is missing", collection_name, id);
-
-                if (--it->second.Readers == 0) {
-                    _documentReadStates.erase(it);
-                }
+                ReleaseRecord({collection_name, id});
             }
         });
     })};
@@ -654,18 +485,18 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
     vector<size_t> pending_indices {vector<size_t>(unique_ids.size())};
     std::iota(pending_indices.begin(), pending_indices.end(), size_t {0});
 
-    // A record committed while it was being read changes its generation and is read again, so
-    // every returned document is the stored one with the still-pending operations laid over it
+    // A record changed in the storage while it was being read has a new generation and is read again, so every
+    // returned document is the stored one with the still-queued changes laid over it
     while (!pending_indices.empty()) {
-        vector<DataBaseKey> request_ids {vec_transform(pending_indices, [&](size_t index) -> DataBaseKey { return storage_ids[index]; })};
+        vector<DataBaseKey> request_ids {vec_transform(pending_indices, [&](size_t index) -> DataBaseKey { return unique_ids[index]; })};
         vector<uint64_t> expected_generations {};
         expected_generations.reserve(pending_indices.size());
 
         {
             scoped_lock locker {_stateLocker};
 
-            for (size_t index : pending_indices) {
-                expected_generations.emplace_back(_documentReadStates.at({collection_name, unique_ids[index]}).Generation);
+            for (const auto& id : request_ids) {
+                expected_generations.emplace_back(_recordStates.at({collection_name, id}).Generation);
             }
         }
 
@@ -674,73 +505,50 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
             throw DataBaseException("Database backend is in failed state");
         }
 
-        vector<AnyData::Document> records {};
-
-        try {
-            records = GetRecords(collection_name, request_ids);
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-            MarkBackendFailed();
-            throw DataBaseException("Database backend failed to get document", ex.what());
-        }
-
-        FO_VERIFY_AND_THROW(records.size() == request_ids.size(), "Database backend returned a different number of documents than requested", collection_name, request_ids.size(), records.size());
-        RegisterDbRequests(1);
-
+        auto records {ReadRecords(collection_name, request_ids)};
         vector<size_t> retry_indices {};
-        vector<uint8_t> read_completed {vector<uint8_t>(unique_ids.size())};
-        vector<vector<shared_ptr<CommitOperationData>>> pending_ops {vector<vector<shared_ptr<CommitOperationData>>>(unique_ids.size())};
+        vector<uint8_t> read_completed {vector<uint8_t>(request_ids.size())};
+        vector<vector<shared_ptr<PendingChange>>> queued_changes {vector<vector<shared_ptr<PendingChange>>>(request_ids.size())};
 
         {
             scoped_lock locker {_stateLocker};
 
-            for (size_t request_index {0}; request_index < pending_indices.size(); request_index++) {
-                size_t index {pending_indices[request_index]};
+            for (size_t i {0}; i < request_ids.size(); i++) {
+                const auto& state {_recordStates.at({collection_name, request_ids[i]})};
 
-                if (_documentReadStates.at({collection_name, unique_ids[index]}).Generation != expected_generations[request_index]) {
-                    retry_indices.emplace_back(index);
-                }
-                else {
-                    read_completed[index] = 1;
-                }
-            }
-
-            for (const auto& pending_op : _pendingCommitOperations) {
-                if (pending_op->CollectionName != collection_name) {
+                if (state.Generation != expected_generations[i]) {
+                    retry_indices.emplace_back(pending_indices[i]);
                     continue;
                 }
 
-                if (auto it {unique_index_by_id.find(pending_op->RecordId)}; it != unique_index_by_id.end() && read_completed[it->second] != 0) {
-                    pending_ops[it->second].emplace_back(pending_op);
+                read_completed[i] = 1;
+
+                for (uint64_t sequence {state.FirstChange}; sequence != 0; sequence = queued_changes[i].back()->NextOfRecord) {
+                    queued_changes[i].emplace_back(_pendingChanges[GetChangeIndex(sequence)]);
                 }
             }
         }
 
-        for (size_t i {0}; i < pending_indices.size(); i++) {
-            size_t index {pending_indices[i]};
-
-            if (read_completed[index] == 0) {
+        for (size_t i {0}; i < request_ids.size(); i++) {
+            if (read_completed[i] == 0) {
                 continue;
             }
 
-            AnyData::Document doc {std::move(records[i])};
+            AnyData::Document doc {std::move(records[i].Doc)};
 
-            for (const auto& pending_op : pending_ops[index]) {
-                if (pending_op->Type == CommitOperationType::Insert) {
-                    doc = pending_op->Doc.Copy();
+            for (const auto& change : queued_changes[i]) {
+                if (change->Type == DataBaseChangeType::Insert) {
+                    doc = change->Doc.Copy();
                 }
-                else if (pending_op->Type == CommitOperationType::Update) {
-                    for (const auto& [key, value] : pending_op->Doc) {
-                        doc.Assign(key, value.Copy());
-                    }
+                else if (change->Type == DataBaseChangeType::Update) {
+                    AssignFields(doc, change->Doc);
                 }
-                else if (pending_op->Type == CommitOperationType::Delete) {
+                else {
                     doc = {};
                 }
             }
 
-            unique_docs[index] = std::move(doc);
+            unique_docs[pending_indices[i]] = std::move(doc);
         }
 
         pending_indices = std::move(retry_indices);
@@ -763,85 +571,84 @@ auto DataBaseImpl::GetDocuments(hstring collection_name, const vector<DataBaseKe
     return docs;
 }
 
-auto DataBaseImpl::GetRecords(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<AnyData::Document>
+void DataBaseImpl::InitializeCollections(const DataBaseCollectionSchemas& collection_schemas)
 {
-    return vec_transform(ids, [&](const DataBaseKey& id) -> AnyData::Document { return GetRecord(collection_name, id); });
+    FO_TRACE_ZONE(Database);
+
+    for (const auto& [collection_name, key_type] : collection_schemas) {
+        FO_VERIFY_AND_THROW(!_collectionNames.contains(collection_name.as_str()), "Database collection name is already registered", collection_name, key_type);
+        _collectionNames.emplace(collection_name.as_str(), collection_name);
+        _collectionKeyTypes.emplace(collection_name, key_type);
+        EnsureCollection(collection_name, key_type);
+    }
+}
+
+void DataBaseImpl::InitializeOpLogs()
+{
+    FO_TRACE_ZONE(Database);
+
+    if (!_opLogEnabled) {
+        return;
+    }
+
+    if (_settings->DataBase.OpLogPath.empty()) {
+        throw DataBaseException("Empty oplog path in settings");
+    }
+
+    string pending_path {fs::make_writable_path(_settings->Common.UserWritablePath, _settings->DataBase.OpLogPath)};
+    string committed_path {strex(pending_path).replace(".oplog", "-committed.oplog").str()};
+    string dir {strex(pending_path).extract_dir().str()};
+
+    if (!dir.empty() && !fs::create_directories(dir)) {
+        throw DataBaseException("Oplog directory can't be created", dir);
+    }
+
+    _pendingChangesLog.emplace(std::move(pending_path));
+    _committedChangesLog.emplace(std::move(committed_path));
+
+    // A command nobody can replay has to stop the start before anything is written
+    for (const auto& portion : _pendingChangesLog->GetPortions()) {
+        for (const auto& command : portion) {
+            (void)ParseLogCommand(command);
+        }
+    }
+}
+
+void DataBaseImpl::RestorePendingChanges()
+{
+    FO_TRACE_ZONE(Database);
+
+    if (!_opLogEnabled) {
+        return;
+    }
+
+    // The storage may still lose what it has got before the crash, and the replay would take that for saved
+    if (_pendingChangesLog->GetCommandsCount() != 0 && !TryReconnect()) {
+        throw DataBaseException("Storage is not ready to take pending database changes", _settings->DataBase.OpLogPath);
+    }
+
+    switch (ReplayPendingChanges()) {
+    case ReplayResult::Restored:
+        break;
+    case ReplayResult::StorageFailed:
+        throw DataBaseException("Storage failed while pending database changes were restored", _settings->DataBase.OpLogPath);
+    case ReplayResult::Refused:
+        throw DataBaseException("Storage refused pending database changes, their records have a newer owner", _settings->DataBase.OpLogPath);
+    }
+
+    _backendFailed = false;
+    OnPendingChangesRestored();
 }
 
 void DataBaseImpl::Insert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc)
 {
     FO_TRACE_ZONE(Database);
 
-    scoped_lock mutation_locker {_mutationLocker};
-
-    InsertInner(collection_name, id, doc);
-}
-
-auto DataBaseImpl::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) -> bool
-{
-    FO_TRACE_ZONE(Database);
-
     if (doc.Empty()) {
         throw DataBaseException("Cannot insert empty document");
     }
 
-    ValidateFiniteAnyDocument(doc);
-
-    scoped_lock mutation_locker {_mutationLocker};
-
-    if (!GetDocument(collection_name, id).Empty()) {
-        return false;
-    }
-
-    InsertInner(collection_name, id, doc);
-    return true;
-}
-
-auto DataBaseImpl::CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired) -> bool
-{
-    FO_TRACE_ZONE(Database);
-
-    ValidateFiniteAnyValue(desired);
-
-    scoped_lock mutation_locker {_mutationLocker};
-
-    auto doc {GetDocument(collection_name, id)};
-
-    if (!doc.Contains(key) || doc[string {key}] != expected) {
-        return false;
-    }
-
-    AnyData::Document changes {};
-    changes.Assign(string(key), desired.Copy());
-    UpdateInner(collection_name, id, std::move(changes));
-    return true;
-}
-
-void DataBaseImpl::InsertInner(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc)
-{
-    if (doc.Empty()) {
-        throw DataBaseException("Cannot insert empty document");
-    }
-
-    ValidateFiniteAnyDocument(doc);
-    ValidateCollectionKey(collection_name, id);
-
-    {
-        unique_lock locker {_stateLocker};
-
-        while (_snapshotInProgress) {
-            _snapshotDoneSignal.wait(locker);
-        }
-
-        auto op {safe_alloc::make_shared<CommitOperationData>()};
-        op->Type = CommitOperationType::Insert;
-        op->CollectionName = collection_name;
-        op->RecordId = id;
-        op->Doc = doc.Copy();
-        _pendingCommitOperations.emplace_back(std::move(op));
-    }
-
-    _commitThreadSignal.notify_one();
+    EnqueueChange(DataBaseChangeType::Insert, collection_name, id, doc.Copy());
 }
 
 void DataBaseImpl::Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value)
@@ -849,9 +656,7 @@ void DataBaseImpl::Update(hstring collection_name, const DataBaseKey& id, string
     AnyData::Document changes {};
     changes.Assign(string(key), value.Copy());
 
-    scoped_lock mutation_locker {_mutationLocker};
-
-    UpdateInner(collection_name, id, std::move(changes));
+    EnqueueChange(DataBaseChangeType::Update, collection_name, id, std::move(changes));
 }
 
 void DataBaseImpl::UpdateFields(hstring collection_name, const DataBaseKey& id, const AnyData::Document& changes)
@@ -862,57 +667,167 @@ void DataBaseImpl::UpdateFields(hstring collection_name, const DataBaseKey& id, 
         throw DataBaseException("Cannot update with empty document");
     }
 
-    scoped_lock mutation_locker {_mutationLocker};
-
-    UpdateInner(collection_name, id, changes.Copy());
-}
-
-void DataBaseImpl::UpdateInner(hstring collection_name, const DataBaseKey& id, AnyData::Document changes)
-{
-    ValidateFiniteAnyDocument(changes);
-    ValidateCollectionKey(collection_name, id);
-
-    {
-        unique_lock locker {_stateLocker};
-
-        while (_snapshotInProgress) {
-            _snapshotDoneSignal.wait(locker);
-        }
-
-        auto op {safe_alloc::make_shared<CommitOperationData>()};
-        op->Type = CommitOperationType::Update;
-        op->CollectionName = collection_name;
-        op->RecordId = id;
-        op->Doc = std::move(changes);
-        _pendingCommitOperations.emplace_back(std::move(op));
-    }
-
-    _commitThreadSignal.notify_one();
+    EnqueueChange(DataBaseChangeType::Update, collection_name, id, changes.Copy());
 }
 
 void DataBaseImpl::Delete(hstring collection_name, const DataBaseKey& id)
 {
     FO_TRACE_ZONE(Database);
 
-    scoped_lock mutation_locker {_mutationLocker};
+    EnqueueChange(DataBaseChangeType::Delete, collection_name, id, {});
+}
+
+auto DataBaseImpl::TryInsert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc, DataBaseChangeOrder order) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    if (doc.Empty()) {
+        throw DataBaseException("Cannot insert empty document");
+    }
+
+    return ChangeDirectly(DataBaseChangeType::Insert, collection_name, id, doc, {}, order);
+}
+
+auto DataBaseImpl::TryUpdate(hstring collection_name, const DataBaseKey& id, const AnyData::Document& expected, const AnyData::Document& changes, DataBaseChangeOrder order) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    if (changes.Empty()) {
+        throw DataBaseException("Cannot update with empty document");
+    }
+
+    return ChangeDirectly(DataBaseChangeType::Update, collection_name, id, changes, expected, order);
+}
+
+auto DataBaseImpl::TryDelete(hstring collection_name, const DataBaseKey& id, const AnyData::Document& expected, DataBaseChangeOrder order) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    return ChangeDirectly(DataBaseChangeType::Delete, collection_name, id, {}, expected, order);
+}
+
+auto DataBaseImpl::CompareExchange(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& expected, const AnyData::Value& desired, DataBaseChangeOrder order) -> bool
+{
+    AnyData::Document expected_fields {};
+    expected_fields.Assign(string(key), expected.Copy());
+    AnyData::Document changes {};
+    changes.Assign(string(key), desired.Copy());
+
+    return TryUpdate(collection_name, id, expected_fields, changes, order);
+}
+
+auto DataBaseImpl::AdvanceCounter(hstring collection_name, const DataBaseKey& id, int64_t amount, int64_t min_value) -> int64_t
+{
+    FO_TRACE_ZONE(Database);
+
+    if (amount <= 0) {
+        throw DataBaseException("Database counter can only grow", collection_name, id, amount);
+    }
 
     ValidateCollectionKey(collection_name, id);
 
-    {
-        unique_lock locker {_stateLocker};
+    vector<DataBaseKey> ids {id};
+    bool keys_changed {false};
+    auto direct_change {RegisterDirectChange(collection_name, ids)};
+    auto finish_change {scope_exit([&]() noexcept { FinishDirectChange(collection_name, ids, direct_change, keys_changed); })};
+    WaitDirectChangeTurn(collection_name, ids, direct_change, DataBaseChangeOrder::PastQueue);
 
-        while (_snapshotInProgress) {
-            _snapshotDoneSignal.wait(locker);
+    // The other threads wait for this turn to end, so an attempt fails only when another process gets in between
+    for (int32_t attempt {0}; attempt < MAX_COUNTER_ATTEMPTS; attempt++) {
+        auto counter {std::move(ReadRecords(collection_name, ids).front().Doc)};
+        AnyData::Document changes {};
+
+        if (counter.Empty()) {
+            changes.Assign(string(COUNTER_FIELD), checked_add(min_value, amount));
+
+            if (ChangeRecordIf(DataBaseChangeType::Insert, collection_name, id, changes, {}, keys_changed)) {
+                return min_value;
+            }
+
+            continue;
         }
 
-        auto op {safe_alloc::make_shared<CommitOperationData>()};
-        op->Type = CommitOperationType::Delete;
-        op->CollectionName = collection_name;
-        op->RecordId = id;
-        _pendingCommitOperations.emplace_back(std::move(op));
+        FO_VERIFY_AND_THROW(counter.Contains(COUNTER_FIELD) && counter[string(COUNTER_FIELD)].Type() == AnyData::ValueType::Int64, "Database counter record has no numeric value", collection_name, id);
+        int64_t stored_value {counter[string(COUNTER_FIELD)].AsInt64()};
+        int64_t last_taken {std::max(stored_value, min_value)};
+        AnyData::Document expected {};
+        expected.Assign(string(COUNTER_FIELD), stored_value);
+        changes.Assign(string(COUNTER_FIELD), checked_add(last_taken, amount));
+
+        if (ChangeRecordIf(DataBaseChangeType::Update, collection_name, id, changes, expected, keys_changed)) {
+            return last_taken;
+        }
     }
 
-    _commitThreadSignal.notify_one();
+    throw DataBaseException("Database counter stays contended", collection_name, id, MAX_COUNTER_ATTEMPTS);
+}
+
+auto DataBaseImpl::RewindCounter(hstring collection_name, const DataBaseKey& id, int64_t last_taken, int64_t first_unused) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    if (first_unused > last_taken + 1) {
+        throw DataBaseException("Database counter gives back numbers that it has not given out", collection_name, id, last_taken, first_unused);
+    }
+
+    return CompareExchange(collection_name, id, COUNTER_FIELD, last_taken, first_unused - 1, DataBaseChangeOrder::PastQueue);
+}
+
+void DataBaseImpl::SetRefusalCallback(function<void()> callback)
+{
+    scoped_lock locker {_stateLocker};
+
+    FO_VERIFY_AND_THROW(!_commitThreadActive, "Refusal callback has to be set before commits start");
+    _refusalCallback = std::move(callback);
+}
+
+void DataBaseImpl::RaiseWriterNumber(int64_t number)
+{
+    scoped_lock locker {_stateLocker};
+
+    _writerNumber = std::max(_writerNumber, number);
+}
+
+void DataBaseImpl::MarkRecords(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark)
+{
+    FO_TRACE_ZONE(Database);
+
+    if (mark <= 0) {
+        throw DataBaseException("Record mark has to be positive", collection_name, mark);
+    }
+    if (ids.empty()) {
+        return;
+    }
+
+    vector<DataBaseKey> storage_ids {};
+    storage_ids.reserve(ids.size());
+
+    for (const auto& id : ids) {
+        ValidateCollectionKey(collection_name, id);
+        storage_ids.emplace_back(EncodeBackendDbKey(id, GetCollectionKeyType(collection_name), GetStringKeyEscaping()));
+    }
+
+    auto direct_change {RegisterDirectChange(collection_name, ids)};
+    auto finish_change {scope_exit([&]() noexcept { FinishDirectChange(collection_name, ids, direct_change, false); })};
+    WaitDirectChangeTurn(collection_name, ids, direct_change, DataBaseChangeOrder::PastQueue);
+
+    try {
+        WriteMarks(collection_name, storage_ids, mark);
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+        MarkBackendFailed(true);
+        throw DataBaseException("Database backend failed to mark records", collection_name, ids.size(), ex.what());
+    }
+
+    RegisterDbRequests(1);
+
+    scoped_lock locker {_stateLocker};
+
+    for (const auto& id : ids) {
+        auto& known_mark {_recordMarks[{collection_name, id}]};
+        known_mark = std::max(known_mark, mark);
+    }
 }
 
 void DataBaseImpl::StartCommitChanges()
@@ -920,30 +835,30 @@ void DataBaseImpl::StartCommitChanges()
     {
         scoped_lock locker {_stateLocker};
 
-        _commitThreadActive = true;
+        if (!_commitThreadActive) {
+            _commitThreadActive = true;
+            _commitStartTime = nanotime::now();
+        }
     }
 
     _commitThreadSignal.notify_one();
 }
 
-void DataBaseImpl::WaitCommitChanges()
+auto DataBaseImpl::WaitCommitChanges() -> bool
 {
     FO_TRACE_ZONE(Database);
 
     unique_lock locker {_stateLocker};
 
-    if (!_commitThreadActive) {
-        return;
-    }
+    uint64_t last_change {_lastSequence};
+    uint64_t clear_generation {_clearGeneration};
 
-    while (!_pendingCommitOperations.empty()) {
-        if (!InValidState()) {
-            logging::write(logging::type::error, "Database is not in valid state, pending commit operations can't be guaranteed to be durably committed");
-            break;
-        }
-
+    while (_commitThreadActive && InValidState() && _clearGeneration == clear_generation && HasChangesUpTo(last_change)) {
+        OnWaitForChanges();
         _commitThreadDoneSignal.wait(locker);
     }
+
+    return InValidState() && _clearGeneration == clear_generation && !HasChangesUpTo(last_change);
 }
 
 auto DataBaseImpl::CreateSnapshot() -> vector<uint8_t>
@@ -953,15 +868,16 @@ auto DataBaseImpl::CreateSnapshot() -> vector<uint8_t>
     {
         unique_lock locker {_stateLocker};
 
-        while (_snapshotInProgress) {
-            _snapshotDoneSignal.wait(locker);
-        }
+        // Another snapshot may begin while this one waits for the queue
+        while (_snapshotInProgress || !_pendingChanges.empty() || !_directChanges.empty()) {
+            if (_snapshotInProgress) {
+                _snapshotDoneSignal.wait(locker);
+                continue;
+            }
 
-        if (!_commitThreadActive) {
-            throw DataBaseException("Database snapshot requires an active commit thread");
-        }
-
-        while (!_pendingCommitOperations.empty()) {
+            if (!_commitThreadActive) {
+                throw DataBaseException("Database snapshot requires an active commit thread");
+            }
             if (!InValidState()) {
                 throw DataBaseException("Database snapshot cannot drain a failed backend");
             }
@@ -969,6 +885,9 @@ auto DataBaseImpl::CreateSnapshot() -> vector<uint8_t>
             _commitThreadDoneSignal.wait(locker);
         }
 
+        if (!_commitThreadActive) {
+            throw DataBaseException("Database snapshot requires an active commit thread");
+        }
         if (!InValidState()) {
             throw DataBaseException("Database snapshot requires a valid backend");
         }
@@ -976,17 +895,7 @@ auto DataBaseImpl::CreateSnapshot() -> vector<uint8_t>
         _snapshotInProgress = true;
     }
 
-    auto finish_snapshot {scope_exit([this]() noexcept {
-        safe_call([this] {
-            {
-                scoped_lock locker {_stateLocker};
-
-                _snapshotInProgress = false;
-            }
-
-            _snapshotDoneSignal.notify_all();
-        });
-    })};
+    auto finish_snapshot {scope_exit([this]() noexcept { FinishSnapshot(); })};
 
     return CreateSnapshotData();
 }
@@ -995,8 +904,6 @@ void DataBaseImpl::RestoreSnapshot(const_span<uint8_t> snapshot_data)
 {
     FO_TRACE_ZONE(Database);
 
-    scoped_lock mutation_locker {_mutationLocker};
-
     if (snapshot_data.empty()) {
         throw DataBaseException("Database snapshot data is empty");
     }
@@ -1004,52 +911,85 @@ void DataBaseImpl::RestoreSnapshot(const_span<uint8_t> snapshot_data)
     {
         unique_lock locker {_stateLocker};
 
-        while (_snapshotInProgress) {
-            _snapshotDoneSignal.wait(locker);
+        while (_snapshotInProgress || !_directChanges.empty()) {
+            if (_snapshotInProgress) {
+                _snapshotDoneSignal.wait(locker);
+            }
+            else {
+                _commitThreadDoneSignal.wait(locker);
+            }
         }
 
-        if (!_pendingCommitOperations.empty()) {
-            throw DataBaseException("Database snapshot restore requires a drained commit queue", _pendingCommitOperations.size());
+        if (!_pendingChanges.empty()) {
+            throw DataBaseException("Database snapshot restore requires a drained commit queue", _pendingChanges.size());
         }
         if (!InValidState()) {
             throw DataBaseException("Database snapshot restore requires a valid backend");
         }
 
         _snapshotInProgress = true;
+        _recordMarks.clear();
     }
 
-    auto finish_restore {scope_exit([this]() noexcept {
-        safe_call([this] {
-            {
-                scoped_lock locker {_stateLocker};
-
-                _snapshotInProgress = false;
-            }
-
-            _snapshotDoneSignal.notify_all();
-        });
-    })};
+    auto finish_restore {scope_exit([this]() noexcept { FinishSnapshot(); })};
 
     RestoreSnapshotData(snapshot_data);
+
+    // The snapshot can come from a server without some of the collections
+    for (const auto& [collection_name, key_type] : _collectionKeyTypes) {
+        EnsureCollection(collection_name, key_type);
+    }
 }
 
-auto DataBaseImpl::CreateSnapshotData() -> vector<uint8_t>
+void DataBaseImpl::FinishSnapshot() noexcept
 {
-    throw DataBaseException("Database backend does not support snapshots");
-}
+    {
+        scoped_lock locker {_stateLocker};
 
-void DataBaseImpl::RestoreSnapshotData(const_span<uint8_t> snapshot_data)
-{
-    throw DataBaseException("Database backend does not support snapshots", snapshot_data.size());
+        _snapshotInProgress = false;
+    }
+
+    _snapshotDoneSignal.notify_all();
 }
 
 void DataBaseImpl::ClearChanges() noexcept
 {
-    scoped_lock mutation_locker {_mutationLocker};
+    {
+        scoped_lock locker {_stateLocker};
 
-    scoped_lock locker {_stateLocker};
+        if (_pendingChanges.size() == _takenChanges) {
+            return;
+        }
 
-    _pendingCommitOperations.clear();
+        // The front of the queue is already on its way to the storage, so it stays
+        _lastSequence -= _pendingChanges.size() - _takenChanges;
+
+        while (_pendingChanges.size() > _takenChanges) {
+            _pendingChanges.pop_back();
+        }
+
+        _clearGeneration++;
+
+        for (auto it {_recordStates.begin()}; it != _recordStates.end();) {
+            it->second.FirstChange = 0;
+            it->second.LastChange = 0;
+            it = it->second.Users == 0 ? _recordStates.erase(it) : std::next(it);
+        }
+
+        for (auto& change : _pendingChanges) {
+            change->NextOfRecord = 0;
+            LinkChange(change);
+        }
+
+        // The next queued changes repeat the dropped sequences, and they still go after the changes past the queue
+        for (auto& direct_changes : _directChanges | std::views::values) {
+            for (auto& direct_change : direct_changes) {
+                direct_change.LastQueued = std::min(direct_change.LastQueued, _lastSequence);
+            }
+        }
+    }
+
+    _commitThreadDoneSignal.notify_all();
 }
 
 void DataBaseImpl::DrawGui()
@@ -1064,13 +1004,12 @@ void DataBaseImpl::DrawGui()
         ImGuiTextUnformatted(value);
     }};
 
-    size_t pending_count {0};
+    auto queue_state {GetQueueState()};
     bool commit_thread_active {false};
 
     {
         scoped_lock locker {_stateLocker};
 
-        pending_count = _pendingCommitOperations.size();
         commit_thread_active = _commitThreadActive;
     }
 
@@ -1080,23 +1019,26 @@ void DataBaseImpl::DrawGui()
 
         info_row("Valid state", strex("{}", InValidState()).str());
         info_row("Backend failed", strex("{}", _backendFailed.load()).str());
+        info_row("Refused by newer owner", strex("{}", _refused.load()).str());
         info_row("Panic started", strex("{}", _panicStarted.load()).str());
         info_row("Op log enabled", strex("{}", _opLogEnabled).str());
         info_row("Commit thread active", strex("{}", commit_thread_active).str());
-        info_row("Pending commit operations", strex("{}", pending_count).str());
+        info_row("Queued changes", strex("{}", queue_state.PendingChanges).str());
+        info_row("Oldest queued change age", strex("{}", queue_state.OldestChangeAge).str());
+        info_row("Writer number", strex("{}", GetWriterNumber()).str());
         info_row("Pending changes panic threshold", strex("{}", _pendingChangesPanicThreshold).str());
         info_row("DB requests per minute", strex("{}", GetDbRequestsPerMinute()).str());
         info_row("Collections", strex("{}", _collectionKeyTypes.size()).str());
 
         if (_pendingChangesLog) {
             info_row("Pending changes log path", _pendingChangesLog->GetPath());
-            info_row("Pending changes log lines", strex("{}", _pendingChangesLog->GetLinesCount()).str());
+            info_row("Pending changes log commands", strex("{}", _pendingChangesLog->GetCommandsCount()).str());
             info_row("Pending changes log size", strex("{}", _pendingChangesLog->GetTextSize()).str());
         }
 
         if (_committedChangesLog) {
             info_row("Committed changes log path", _committedChangesLog->GetPath());
-            info_row("Committed changes log lines", strex("{}", _committedChangesLog->GetLinesCount()).str());
+            info_row("Committed changes log commands", strex("{}", _committedChangesLog->GetCommandsCount()).str());
             info_row("Committed changes log size", strex("{}", _committedChangesLog->GetTextSize()).str());
         }
 
@@ -1122,23 +1064,6 @@ void DataBaseImpl::DrawGui()
 
             ImGui::TreePop();
         }
-    }
-}
-
-void DataBaseImpl::ScheduleCommit()
-{
-    bool should_notify {false};
-
-    {
-        scoped_lock locker {_stateLocker};
-
-        if (!_pendingCommitOperations.empty()) {
-            should_notify = true;
-        }
-    }
-
-    if (should_notify) {
-        _commitThreadSignal.notify_one();
     }
 }
 
@@ -1180,6 +1105,423 @@ void DataBaseImpl::StopCommitThread() noexcept
     }
 }
 
+auto DataBaseImpl::CreateSnapshotData() -> vector<uint8_t>
+{
+    throw DataBaseException("Database backend does not support snapshots");
+}
+
+void DataBaseImpl::RestoreSnapshotData(const_span<uint8_t> snapshot_data)
+{
+    throw DataBaseException("Database backend does not support snapshots", snapshot_data.size());
+}
+
+auto DataBaseImpl::GetDocumentMark(const AnyData::Document& record) -> int64_t
+{
+    return record.Contains(DATABASE_MARK_FIELD) ? record[string(DATABASE_MARK_FIELD)].AsInt64() : 0;
+}
+
+// Returns false when the record needs no change
+auto DataBaseImpl::RaiseDocumentMark(AnyData::Document& record, int64_t mark) -> bool
+{
+    if (record.Empty() || GetDocumentMark(record) >= mark) {
+        return false;
+    }
+
+    record.Assign(string(DATABASE_MARK_FIELD), mark);
+    return true;
+}
+
+// Returns false when the call that writes the records has to stop
+auto DataBaseImpl::ApplyWrite(AnyData::Document& record, const DataBaseWrite& write, int64_t writer_number, DataBaseWriteResult& result) -> bool
+{
+    if (GetDocumentMark(record) > writer_number) {
+        result.Refused = true;
+        return false;
+    }
+
+    if (write.Type == DataBaseChangeType::Insert) {
+        if (!record.Empty()) {
+            throw DataBaseException("Inserted database record already exists", write.CollectionName, write.RecordId);
+        }
+
+        record = write.Doc->Copy();
+        RaiseDocumentMark(record, write.KnownMark);
+    }
+    else if (record.Empty()) {
+        result.Applied++;
+        result.Missing++;
+        return false;
+    }
+    else if (write.Type == DataBaseChangeType::Update) {
+        AssignFields(record, *write.Doc);
+    }
+    else {
+        record = {};
+    }
+
+    result.Applied++;
+    return true;
+}
+
+auto DataBaseImpl::ApplyWriteIf(AnyData::Document& record, const DataBaseWrite& write, const AnyData::Document& expected, int64_t writer_number) -> DataBaseConditionResult
+{
+    bool matched {write.Type == DataBaseChangeType::Insert ? record.Empty() : !record.Empty() && DoesDocumentContain(record, expected)};
+
+    if (!matched) {
+        return DataBaseConditionResult::Mismatch;
+    }
+
+    DataBaseWriteResult result {};
+    (void)ApplyWrite(record, write, writer_number, result);
+
+    return result.Refused ? DataBaseConditionResult::Refused : DataBaseConditionResult::Applied;
+}
+
+DataBaseQueueState DataBaseImpl::MeasureQueue(nanotime now) const
+{
+    DataBaseQueueState state {.PendingChanges = _pendingChanges.size(), .LoggedChanges = _loggedChanges};
+
+    // Before the commits start, the queue waits on purpose
+    if (_commitThreadActive && !_pendingChanges.empty()) {
+        state.OldestChangeAge = now - std::max(_pendingChanges.front()->QueuedTime, _commitStartTime);
+    }
+
+    return state;
+}
+
+// Returns what to log when the queue becomes too long or gets back to normal
+optional<DataBaseImpl::QueueNotice> DataBaseImpl::CheckQueueLoad(nanotime now)
+{
+    if (!_commitThreadActive) {
+        return std::nullopt;
+    }
+
+    auto state {MeasureQueue(now)};
+    bool too_long {_queueWarningSize != 0 && state.PendingChanges >= _queueWarningSize};
+    bool too_old {_queueWarningAge && state.OldestChangeAge >= _queueWarningAge};
+
+    if (too_long || too_old) {
+        if (_queueWarningTime && now - _queueWarningTime < REPORT_REPEAT_PERIOD) {
+            return std::nullopt;
+        }
+
+        _queueWarningTime = now;
+        return QueueNotice {.Type = logging::type::warning, .Text = strex("Database falls behind the server: {} changes are queued, the oldest one waits for {}, the recovery log has {} more", state.PendingChanges, state.OldestChangeAge, state.LoggedChanges).str()};
+    }
+
+    // Half of the limits, so a queue that stays near one of them does not flood the log
+    bool still_long {_queueWarningSize != 0 && state.PendingChanges > _queueWarningSize / 2};
+    bool still_old {_queueWarningAge && state.OldestChangeAge + state.OldestChangeAge > _queueWarningAge};
+
+    if (!_queueWarningTime || still_long || still_old) {
+        return std::nullopt;
+    }
+
+    // The queue of a failed storage gets short because the recovery log takes it
+    if (_backendFailed || state.LoggedChanges != 0) {
+        return std::nullopt;
+    }
+
+    _queueWarningTime = {};
+    return QueueNotice {.Type = logging::type::info, .Text = strex("Database has caught up with the server: {} changes are queued", state.PendingChanges).str()};
+}
+
+void DataBaseImpl::LogQueueNotice(const optional<QueueNotice>& notice)
+{
+    if (notice.has_value()) {
+        logging::write(notice->Type, "{}", notice->Text);
+    }
+}
+
+auto DataBaseImpl::ReadRecords(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<StoredRecord>
+{
+    FO_TRACE_ZONE(Database);
+
+    auto key_type {GetCollectionKeyType(collection_name)};
+    vector<DataBaseKey> storage_ids {vec_transform(ids, [&](const DataBaseKey& id) -> DataBaseKey { return EncodeBackendDbKey(id, key_type, GetStringKeyEscaping()); })};
+    vector<AnyData::Document> docs {};
+
+    try {
+        docs = GetRecords(collection_name, storage_ids);
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+        MarkBackendFailed(false);
+        throw DataBaseException("Database backend failed to get document", ex.what());
+    }
+
+    FO_VERIFY_AND_THROW(docs.size() == ids.size(), "Database backend returned a different number of documents than requested", collection_name, ids.size(), docs.size());
+    RegisterDbRequests(1);
+
+    vector<StoredRecord> records {};
+    records.reserve(docs.size());
+    bool has_marks {false};
+
+    for (auto& doc : docs) {
+        int64_t mark {GetDocumentMark(doc)};
+
+        if (mark != 0) {
+            doc.Erase(string(DATABASE_MARK_FIELD));
+            has_marks = true;
+        }
+
+        records.emplace_back(StoredRecord {.Doc = std::move(doc), .Mark = mark});
+    }
+
+    if (has_marks) {
+        scoped_lock locker {_stateLocker};
+
+        for (size_t i {0}; i < ids.size(); i++) {
+            if (records[i].Mark != 0) {
+                auto& known_mark {_recordMarks[{collection_name, ids[i]}]};
+                known_mark = std::max(known_mark, records[i].Mark);
+            }
+        }
+    }
+
+    return records;
+}
+
+void DataBaseImpl::EnqueueChange(DataBaseChangeType type, hstring collection_name, const DataBaseKey& id, AnyData::Document doc)
+{
+    ValidateDocument(doc);
+    ValidateCollectionKey(collection_name, id);
+
+    auto change {safe_alloc::make_shared<PendingChange>()};
+    change->Type = type;
+    change->CollectionName = collection_name;
+    change->RecordId = id;
+    change->Doc = std::move(doc);
+
+    optional<QueueNotice> queue_notice {};
+
+    {
+        unique_lock locker {_stateLocker};
+
+        while (_snapshotInProgress) {
+            _snapshotDoneSignal.wait(locker);
+        }
+
+        change->QueuedTime = nanotime::now();
+        change->Sequence = ++_lastSequence;
+        LinkChange(change);
+        _pendingChanges.emplace_back(change);
+        queue_notice = CheckQueueLoad(change->QueuedTime);
+    }
+
+    _commitThreadSignal.notify_one();
+    LogQueueNotice(queue_notice);
+}
+
+void DataBaseImpl::LinkChange(const shared_ptr<PendingChange>& change)
+{
+    auto& state {_recordStates[{change->CollectionName, change->RecordId}]};
+
+    if (state.LastChange != 0) {
+        _pendingChanges[GetChangeIndex(state.LastChange)]->NextOfRecord = change->Sequence;
+    }
+    else {
+        state.FirstChange = change->Sequence;
+    }
+
+    state.LastChange = change->Sequence;
+}
+
+size_t DataBaseImpl::GetChangeIndex(uint64_t sequence) const
+{
+    return numeric_cast<size_t>(sequence - _pendingChanges.front()->Sequence);
+}
+
+int64_t DataBaseImpl::GetKnownMark(const RecordName& record) const
+{
+    auto it {_recordMarks.find(record)};
+    return it != _recordMarks.end() ? it->second : 0;
+}
+
+bool DataBaseImpl::HasChangesUpTo(uint64_t sequence) const
+{
+    return !_pendingChanges.empty() && _pendingChanges.front()->Sequence <= sequence;
+}
+
+// Everything the commit thread may write now: a queued change waits for an earlier change of its record past the queue
+size_t DataBaseImpl::CountChangesToTake() const
+{
+    // Without the oplog nothing holds the order for a change past the queue that may still be on its way to the storage
+    if (_directChangeLost && !_opLogEnabled && !_commitThreadStopRequested) {
+        return 0;
+    }
+
+    size_t count {std::min(_pendingChanges.size(), _commitBatchSize)};
+
+    if (_directChanges.empty()) {
+        return count;
+    }
+
+    for (size_t i {0}; i < count; i++) {
+        const auto& change {*_pendingChanges[i]};
+        auto it {_directChanges.find({change.CollectionName, change.RecordId})};
+
+        if (it != _directChanges.end() && it->second.front().LastQueued < change.Sequence) {
+            return i;
+        }
+    }
+
+    return count;
+}
+
+auto DataBaseImpl::ChangeDirectly(DataBaseChangeType type, hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc, const AnyData::Document& expected, DataBaseChangeOrder order) -> bool
+{
+    ValidateDocument(doc);
+    ValidateCondition(expected);
+    ValidateCollectionKey(collection_name, id);
+
+    vector<DataBaseKey> ids {id};
+    bool keys_changed {false};
+    auto direct_change {RegisterDirectChange(collection_name, ids)};
+    auto finish_change {scope_exit([&]() noexcept { FinishDirectChange(collection_name, ids, direct_change, keys_changed); })};
+    WaitDirectChangeTurn(collection_name, ids, direct_change, order);
+
+    return ChangeRecordIf(type, collection_name, id, doc, expected, keys_changed);
+}
+
+// Needs the turn of a registered direct change
+auto DataBaseImpl::ChangeRecordIf(DataBaseChangeType type, hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc, const AnyData::Document& expected, bool& keys_changed) -> bool
+{
+    DataBaseWrite write {.Type = type, .CollectionName = collection_name, .RecordId = EncodeBackendDbKey(id, GetCollectionKeyType(collection_name), GetStringKeyEscaping()), .Doc = &doc};
+    int64_t writer_number {0};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        write.KnownMark = GetKnownMark({collection_name, id});
+        writer_number = _writerNumber;
+    }
+
+    DataBaseConditionResult result {};
+    keys_changed = type != DataBaseChangeType::Update;
+
+    try {
+        result = WriteRecordIf(write, expected, writer_number);
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+        MarkBackendFailed(true);
+        throw DataBaseException("Outcome of a conditional database change is unknown", collection_name, id, ex.what());
+    }
+
+    keys_changed = keys_changed && result == DataBaseConditionResult::Applied;
+    RegisterDbRequests(1);
+
+    if (result == DataBaseConditionResult::Refused) {
+        StopRefused();
+        throw DataBaseException("Conditional database change is refused, its record has a newer owner", collection_name, id, writer_number);
+    }
+
+    return result == DataBaseConditionResult::Applied;
+}
+
+// Takes the place of the change among the other changes of these records: each of them waits only for the earlier ones,
+// so they never wait for each other in a circle
+auto DataBaseImpl::RegisterDirectChange(hstring collection_name, const vector<DataBaseKey>& ids) -> DirectChange
+{
+    unique_lock locker {_stateLocker};
+
+    while (_snapshotInProgress) {
+        _snapshotDoneSignal.wait(locker);
+    }
+
+    DirectChange change {.Ticket = ++_lastTicket, .LastQueued = _lastSequence, .ClearGeneration = _clearGeneration};
+
+    for (const auto& id : ids) {
+        _directChanges[{collection_name, id}].emplace_back(change);
+        _recordStates[{collection_name, id}].Users++;
+    }
+
+    return change;
+}
+
+void DataBaseImpl::WaitDirectChangeTurn(hstring collection_name, const vector<DataBaseKey>& ids, const DirectChange& change, DataBaseChangeOrder order)
+{
+    FO_TRACE_ZONE(Database);
+
+    unique_lock locker {_stateLocker};
+
+    size_t ready_ids {0};
+
+    while (true) {
+        if (!InValidState()) {
+            throw DataBaseException("Database backend is in failed state");
+        }
+        if (_clearGeneration != change.ClearGeneration) {
+            throw DataBaseException("Changes queued before a direct database change are dropped", collection_name, ids.front());
+        }
+
+        while (ready_ids != ids.size()) {
+            const auto& state {_recordStates.at({collection_name, ids[ready_ids]})};
+            bool queued_before {state.FirstChange != 0 && state.FirstChange <= change.LastQueued};
+
+            if (queued_before && !_commitThreadActive) {
+                throw DataBaseException("Record can't be changed past its queued changes before commits start", collection_name, ids[ready_ids]);
+            }
+            if (queued_before || _directChanges.at({collection_name, ids[ready_ids]}).front().Ticket != change.Ticket) {
+                break;
+            }
+
+            ready_ids++;
+        }
+
+        bool wait_queue {order == DataBaseChangeOrder::AfterQueue && _commitThreadActive && HasChangesUpTo(change.LastQueued)};
+
+        if (ready_ids == ids.size() && !wait_queue) {
+            return;
+        }
+
+        OnWaitForChanges();
+        _commitThreadDoneSignal.wait(locker);
+    }
+}
+
+void DataBaseImpl::FinishDirectChange(hstring collection_name, const vector<DataBaseKey>& ids, const DirectChange& change, bool keys_changed) noexcept
+{
+    safe_call([&]() {
+        scoped_lock locker {_stateLocker};
+
+        for (const auto& id : ids) {
+            RecordName record {collection_name, id};
+
+            if (auto it {_directChanges.find(record)}; it != _directChanges.end()) {
+                std::erase_if(it->second, [&change](const DirectChange& other) { return other.Ticket == change.Ticket; });
+
+                if (it->second.empty()) {
+                    _directChanges.erase(it);
+                }
+            }
+
+            _recordStates.at(record).Generation++;
+            ReleaseRecord(record);
+        }
+
+        if (keys_changed) {
+            _committedKeyChanges[collection_name]++;
+        }
+    });
+
+    _commitThreadSignal.notify_one();
+    _commitThreadDoneSignal.notify_all();
+}
+
+void DataBaseImpl::ReleaseRecord(const RecordName& record) const
+{
+    auto it {_recordStates.find(record)};
+    FO_VERIFY_AND_THROW(it != _recordStates.end() && it->second.Users != 0, "Released database record is not in use", record.first, record.second);
+
+    it->second.Users--;
+
+    if (it->second.Users == 0 && it->second.FirstChange == 0) {
+        _recordStates.erase(it);
+    }
+}
+
 void DataBaseImpl::CommitThreadEntry() noexcept
 {
     while (true) {
@@ -1190,65 +1532,41 @@ void DataBaseImpl::CommitThreadEntry() noexcept
             {
                 unique_lock locker {_stateLocker};
 
-                while ((!_commitThreadActive || _pendingCommitOperations.empty()) && !_commitThreadStopRequested && !_backendFailed) {
+                // Until the owner starts the commits, a failed storage waits as well: the owner may stop the database instead
+                while ((!_commitThreadActive || (CountChangesToTake() == 0 && !_backendFailed)) && !_commitThreadStopRequested && !_refused) {
                     _commitThreadDoneSignal.notify_all();
                     _commitThreadSignal.wait(locker);
                 }
 
-                if (!_commitThreadActive) {
-                    if (_commitThreadStopRequested) {
-                        break;
-                    }
-
-                    if (_backendFailed) {
-                        // The owner that met the failure usually shuts the database down at once, so let its stop request
-                        // arrive before the panic; a failure nobody stops still panics one poll interval later
-                        nanotime panic_deadline {nanotime::now() + FAILED_BACKEND_POLL_INTERVAL};
-
-                        while (!_commitThreadStopRequested && !_commitThreadActive && nanotime::now() < panic_deadline) {
-                            _commitThreadSignal.wait_until(locker, panic_deadline.value());
-                        }
-
-                        if (_commitThreadStopRequested || _commitThreadActive || !_backendFailed) {
-                            continue;
-                        }
-
-                        StartPanic("Database backend is in failed state and commit thread is not active, can't recover");
-                        break;
-                    }
-
-                    continue;
+                // The records of a refused queue belong to a newer owner, so nothing of it may be saved anywhere
+                if (_refused || !_commitThreadActive) {
+                    break;
                 }
 
-                has_changes = !_pendingCommitOperations.empty();
+                has_changes = CountChangesToTake() != 0;
                 stop_requested = _commitThreadStopRequested;
             }
 
             if (stop_requested) {
-                while (has_changes && CommitNextChange()) {
+                while (has_changes && CommitPendingChanges()) {
                     scoped_lock locker {_stateLocker};
 
-                    has_changes = !_pendingCommitOperations.empty();
+                    has_changes = CountChangesToTake() != 0;
                 }
 
                 break;
             }
             else if (_backendFailed && !_panicStarted && nanotime::now() >= _reconnectRetryTime) {
-                _reconnectRetryTime = nanotime::now() + _reconnectRetryPeriod;
-
-                try {
-                    if (TryReconnect()) {
-                        RestorePendingChanges();
-                        _backendFailed = false;
-                    }
+                // An attempt may take long, and only the oplog keeps the queue from a crash meanwhile
+                if (_opLogEnabled && !LogQueue()) {
+                    break;
                 }
-                catch (const std::exception& ex) {
-                    exceptions::report_and_continue(ex);
-                    StartPanic("Failed to restore pending changes after successful backend reconnection");
+                if (!_panicStarted) {
+                    RecoverBackend();
                 }
             }
             else if (has_changes) {
-                if (!CommitNextChange()) {
+                if (!CommitPendingChanges()) {
                     break;
                 }
             }
@@ -1264,152 +1582,652 @@ void DataBaseImpl::CommitThreadEntry() noexcept
     _commitThreadDoneSignal.notify_all();
 }
 
-// Returns false when a panic left the change queued, so another attempt cannot save it either
-auto DataBaseImpl::CommitNextChange() noexcept -> bool
+// Moves what is queued by now to the oplog of a failed storage. Returns false when nothing else can be saved
+auto DataBaseImpl::LogQueue() -> bool
 {
     FO_TRACE_ZONE(Database);
 
-    shared_ptr<CommitOperationData> op {};
+    uint64_t last_sequence {0};
 
     {
         scoped_lock locker {_stateLocker};
 
-        if (_pendingCommitOperations.empty()) {
-            return true;
-        }
-
-        op = _pendingCommitOperations.front();
+        last_sequence = _lastSequence;
     }
 
-    bool saved {false};
+    while (true) {
+        {
+            scoped_lock locker {_stateLocker};
 
-    // Without the oplog a change is always written: a failed read alone must not lead to the panic below
-    if (!_backendFailed || !_opLogEnabled) {
-        try {
-            auto storage_record_id {EncodeBackendDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
-
-            switch (op->Type) {
-            case CommitOperationType::Insert:
-                InsertRecord(op->CollectionName, storage_record_id, op->Doc);
-                break;
-            case CommitOperationType::Update:
-                UpdateRecord(op->CollectionName, storage_record_id, op->Doc);
-                break;
-            case CommitOperationType::Delete:
-                DeleteRecord(op->CollectionName, storage_record_id);
-                break;
+            if (!HasChangesUpTo(last_sequence) || CountChangesToTake() == 0) {
+                return true;
             }
-
-            saved = true;
         }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-            MarkBackendFailed();
-            _reconnectRetryTime = nanotime::now() + _reconnectRetryPeriod;
-        }
-    }
 
-    if (!saved) {
-        try {
-            if (!_opLogEnabled) {
-                StartPanic("Database backend write failed and oplog is disabled, can't recover");
-                return false;
-            }
-
-            // Cleanup can fail after retiring pending commands; finish it before reusing that file
-            if (_recoveryLogCleanupPending) {
-                FinishRecoveryLogCleanup();
-            }
-
-            string log_data {};
-
-            switch (op->Type) {
-            case CommitOperationType::Insert: {
-                auto doc_json {DataBaseSerialization::ToJson(op->Doc).dump()};
-                FO_VERIFY_AND_THROW(doc_json.find_first_of("\r\n") == string::npos, "Database insert oplog JSON contains a newline and cannot be stored as a single log command", op->CollectionName, doc_json.size(), doc_json.find_first_of("\r\n"));
-                string key {EncodeStorageDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
-                log_data += strex("insert {} {} {}\n", op->CollectionName.as_str(), key, doc_json).str();
-            } break;
-            case CommitOperationType::Update: {
-                auto doc_json {DataBaseSerialization::ToJson(op->Doc).dump()};
-                FO_VERIFY_AND_THROW(doc_json.find_first_of("\r\n") == string::npos, "Database update oplog JSON contains a newline and cannot be stored as a single log command", op->CollectionName, doc_json.size(), doc_json.find_first_of("\r\n"));
-                string key {EncodeStorageDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
-                log_data += strex("update {} {} {}\n", op->CollectionName.as_str(), key, doc_json).str();
-            } break;
-            case CommitOperationType::Delete: {
-                string key {EncodeStorageDbKey(op->RecordId, GetCollectionKeyType(op->CollectionName), GetStringKeyEscaping())};
-                log_data += strex("delete {} {}\n", op->CollectionName.as_str(), key).str();
-            } break;
-            }
-
-            if (!_pendingChangesLog->Append(log_data)) {
-                StartPanic("Append failed during commit failure handling");
-                return false;
-            }
-            if (_pendingChangesLog->GetTextSize() >= _pendingChangesPanicThreshold) {
-                StartPanic("Oplog file exceeds configured panic threshold");
-            }
-
-            OnCommitOperationWrittenToOpLog();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-            StartPanic("Exception during commit failure handling");
+        if (!CommitPendingChanges()) {
             return false;
         }
     }
+}
+
+// Returns false when nothing else can be saved: after a refusal, or after a panic that left the changes queued
+auto DataBaseImpl::CommitPendingChanges() noexcept -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    auto finish_commit {scope_exit([this]() noexcept {
+        scoped_lock locker {_stateLocker};
+
+        _takenChanges = 0;
+    })};
 
     try {
-        RegisterDbRequests(1);
+        vector<shared_ptr<PendingChange>> changes {};
+        int64_t writer_number {0};
+
+        {
+            scoped_lock locker {_stateLocker};
+
+            _takenChanges = CountChangesToTake();
+            changes.assign(_pendingChanges.begin(), _pendingChanges.begin() + numeric_cast<ptrdiff_t>(_takenChanges));
+            writer_number = _writerNumber;
+
+            if (!_recordMarks.empty()) {
+                for (auto& change : changes) {
+                    change->KnownMark = GetKnownMark({change->CollectionName, change->RecordId});
+                }
+            }
+        }
+
+        size_t written {0};
+
+        // Without the oplog the changes are always written: a failed read alone must not lead to the panic below
+        if (!_backendFailed || !_opLogEnabled) {
+            bool accepted {true};
+
+            try {
+                accepted = WriteChanges(changes, writer_number, written);
+            }
+            catch (const std::exception& ex) {
+                exceptions::report_and_continue(ex);
+                MarkBackendFailed(false);
+                _reconnectRetryTime = nanotime::now() + _reconnectRetryPeriod;
+            }
+
+            // Before the waiters learn that the changes are saved
+            safe_call([&]() { RegisterDbRequests(written); });
+            SettleChanges(written);
+
+            if (!accepted) {
+                StopRefused();
+                return false;
+            }
+        }
+
+        if (written == changes.size()) {
+            return true;
+        }
+
+        // Another thread has met the newer owner while the write was failing
+        if (_refused) {
+            return false;
+        }
+
+        if (!_opLogEnabled) {
+            StartPanic("Database backend write failed and oplog is disabled, can't recover");
+            return false;
+        }
+
+        auto unwritten {const_span<shared_ptr<PendingChange>> {changes}.subspan(written)};
+
+        if (!LogChanges(unwritten)) {
+            return false;
+        }
+
+        SettleChanges(unwritten.size());
+        OnChangesWrittenToOpLog(unwritten.size());
+        return true;
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
-    }
-
-    try {
-        scoped_lock state_locker {_stateLocker};
-
-        // The change stops being laid over reads here, so a reader that fetched the record before the write reads it again
-        if (auto it {_documentReadStates.find({op->CollectionName, op->RecordId})}; it != _documentReadStates.end()) {
-            it->second.Generation++;
-        }
-
-        if (op->Type != CommitOperationType::Update) {
-            _committedKeyChanges[op->CollectionName]++;
-        }
-
-        // The queue could have been cleared and filled again during the write
-        if (!_pendingCommitOperations.empty() && _pendingCommitOperations.front() == op) {
-            _pendingCommitOperations.pop_front();
-        }
-    }
-    catch (const std::exception& ex) {
-        exceptions::report_and_continue(ex);
-        StartPanic("Exception during post-commit bookkeeping");
+        StartPanic("Exception while queued database changes were saved");
         return false;
+    }
+}
+
+// Returns false when a newer owner refuses the next change. A throw leaves it unknown whether the storage has got anything
+// after the first `written` changes
+auto DataBaseImpl::WriteChanges(const_span<shared_ptr<PendingChange>> changes, int64_t writer_number, size_t& written) -> bool
+{
+    FO_TRACE_ZONE(Database);
+
+    vector<DataBaseWrite> writes {};
+    vector<size_t> write_ends {};
+    deque<AnyData::Document> merged_docs {};
+    writes.reserve(changes.size());
+    write_ends.reserve(changes.size());
+
+    for (size_t i {0}; i < changes.size(); i++) {
+        const auto& change {changes[i]};
+
+        // The storage changes a record in one step, so neighbouring changes of the same record may arrive as one
+        if (i != 0 && change->Type == DataBaseChangeType::Update && changes[i - 1]->Type != DataBaseChangeType::Delete && change->CollectionName == changes[i - 1]->CollectionName && change->RecordId == changes[i - 1]->RecordId) {
+            auto& last_write {writes.back()};
+
+            if (merged_docs.empty() || last_write.Doc != &merged_docs.back()) {
+                merged_docs.emplace_back(last_write.Doc->Copy());
+                last_write.Doc = &merged_docs.back();
+            }
+
+            AssignFields(merged_docs.back(), change->Doc);
+            write_ends.back() = i + 1;
+            continue;
+        }
+
+        auto storage_id {EncodeBackendDbKey(change->RecordId, GetCollectionKeyType(change->CollectionName), GetStringKeyEscaping())};
+        writes.emplace_back(DataBaseWrite {.Type = change->Type, .CollectionName = change->CollectionName, .RecordId = std::move(storage_id), .Doc = &change->Doc, .KnownMark = change->KnownMark});
+        write_ends.emplace_back(i + 1);
+    }
+
+    size_t applied_writes {0};
+
+    while (applied_writes < writes.size()) {
+        // Another thread may have met the newer owner meanwhile
+        if (_refused) {
+            return false;
+        }
+
+        auto rest {const_span<DataBaseWrite> {writes}.subspan(applied_writes)};
+        auto result {WriteRecords(rest, writer_number)};
+        FO_VERIFY_AND_THROW(result.Applied <= rest.size() && result.Missing <= result.Applied && (result.Applied != 0 || result.Refused), "Database backend returned an invalid write result", rest.size(), result.Applied, result.Missing, result.Refused);
+
+        if (result.Applied != 0) {
+            applied_writes += result.Applied;
+            written = write_ends[applied_writes - 1];
+        }
+        if (result.Missing != 0) {
+            ReportMissingRecords(*changes[written - 1], result.Missing);
+        }
+        if (result.Refused) {
+            return false;
+        }
     }
 
     return true;
 }
 
-// Wakes the commit waiters, and an active commit thread too: idle, it would reconnect only after the next write.
-// With commits inactive it could only panic, so it is left asleep
-void DataBaseImpl::MarkBackendFailed() const
+auto DataBaseImpl::LogChanges(const_span<shared_ptr<PendingChange>> changes) -> bool
 {
-    bool commit_thread_active {false};
+    FO_TRACE_ZONE(Database);
+
+    // Cleanup can fail after retiring pending commands; finish it before reusing that file
+    if (_recoveryLogCleanupPending) {
+        FinishRecoveryLogCleanup();
+    }
+
+    vector<string> commands {};
+    commands.reserve(changes.size());
+
+    for (const auto& change : changes) {
+        commands.emplace_back(FormatLogCommand(*change));
+    }
+
+    if (!_pendingChangesLog->Append(std::move(commands))) {
+        StartPanic("Append failed during commit failure handling");
+        return false;
+    }
+
+    CountLoggedChanges();
+
+    // The changes are saved, but nobody knows whether the storage will ever come back to take them
+    if (_pendingChangesLog->GetTextSize() >= _pendingChangesPanicThreshold) {
+        StartPanic("Oplog file exceeds configured panic threshold");
+    }
+
+    return true;
+}
+
+// Removes saved changes from the front of the queue, from now on reads do not lay them over the stored records
+void DataBaseImpl::SettleChanges(size_t count) noexcept
+{
+    if (count == 0) {
+        return;
+    }
+
+    optional<QueueNotice> queue_notice {};
 
     {
         scoped_lock locker {_stateLocker};
 
-        _backendFailed = true;
-        commit_thread_active = _commitThreadActive;
-    }
+        for (size_t i {0}; i < count; i++) {
+            auto change {std::move(_pendingChanges.front())};
+            _pendingChanges.pop_front();
 
-    if (commit_thread_active) {
-        _commitThreadSignal.notify_one();
+            auto it {_recordStates.find({change->CollectionName, change->RecordId})};
+            FO_STRONG_ASSERT(it != _recordStates.end() && it->second.FirstChange == change->Sequence, "Saved database change is not the first one of its record", change->CollectionName, change->RecordId, change->Sequence);
+
+            it->second.Generation++;
+            it->second.FirstChange = change->NextOfRecord;
+
+            if (change->NextOfRecord == 0) {
+                it->second.LastChange = 0;
+
+                if (it->second.Users == 0) {
+                    _recordStates.erase(it);
+                }
+            }
+
+            if (change->Type != DataBaseChangeType::Update) {
+                _committedKeyChanges[change->CollectionName]++;
+            }
+        }
+
+        _takenChanges -= count;
+        queue_notice = CheckQueueLoad(nanotime::now());
     }
 
     _commitThreadDoneSignal.notify_all();
+
+    safe_call([&]() { LogQueueNotice(queue_notice); });
+}
+
+// A change of a record that does not exist is a mistake of the caller, and the queue goes on without it. The report names
+// the last change the storage had taken by then: among several deletes it does not tell the absent record
+void DataBaseImpl::ReportMissingRecords(const PendingChange& change, size_t count)
+{
+    _missingRecords += count;
+
+    nanotime now {nanotime::now()};
+
+    if (_missingReportTime && now - _missingReportTime < REPORT_REPEAT_PERIOD) {
+        return;
+    }
+
+    _missingReportTime = now;
+    exceptions::report_and_continue(DataBaseException("Database change found no record", change.CollectionName, change.RecordId, _missingRecords));
+}
+
+void DataBaseImpl::RecoverBackend()
+{
+    FO_TRACE_ZONE(Database);
+
+    _reconnectRetryTime = nanotime::now() + _reconnectRetryPeriod;
+
+    size_t replayed_before {_replayedChanges};
+    uint64_t failures_before {0};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        failures_before = _backendFailures;
+    }
+
+    try {
+        if (!TryReconnect()) {
+            return;
+        }
+
+        switch (_opLogEnabled ? ReplayPendingChanges() : ReplayResult::Restored) {
+        case ReplayResult::Restored:
+            _failedReplays = 0;
+            _replayedChanges = 0;
+
+            {
+                scoped_lock locker {_stateLocker};
+
+                // A change of another thread may have failed after the reconnection, and its outcome is not confirmed
+                if (_backendFailures == failures_before) {
+                    _backendFailed = false;
+                    _directChangeLost = false;
+                }
+            }
+
+            if (_opLogEnabled) {
+                OnPendingChangesRestored();
+            }
+
+            break;
+        case ReplayResult::StorageFailed:
+            if (_replayedChanges != replayed_before) {
+                _failedReplays = 0;
+            }
+            else if (++_failedReplays >= MAX_FAILED_REPLAYS) {
+                StartPanic("Storage is connected, but keeps failing to take pending changes");
+            }
+
+            break;
+        case ReplayResult::Refused:
+            StopRefused();
+            break;
+        }
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_continue(ex);
+        StartPanic("Failed to restore pending changes after successful backend reconnection");
+    }
+}
+
+// Throws when the storage contradicts the log, then it needs a decision of an operator
+auto DataBaseImpl::ReplayPendingChanges() -> ReplayResult
+{
+    FO_TRACE_ZONE(Database);
+
+    FO_VERIFY_AND_THROW(_pendingChangesLog, "Missing required pending changes log");
+    FO_VERIFY_AND_THROW(_committedChangesLog, "Missing required committed changes log");
+
+    auto pending_portions {_pendingChangesLog->GetPortions()};
+
+    // An empty pending log marks a retired recovery generation; remaining progress belongs to interrupted cleanup
+    if (!pending_portions.empty()) {
+        size_t next_portion {CountCommittedPortions()};
+        int64_t writer_number {GetWriterNumber()};
+        size_t commands_to_replay {_pendingChangesLog->GetCommandsCount() - _committedChangesLog->GetCommandsCount()};
+        size_t replayed_commands {0};
+        nanotime progress_time {nanotime::now()};
+
+        while (next_portion < pending_portions.size()) {
+            vector<string> commands {};
+
+            // An outage leaves many small portions, and each step waits for the disk twice
+            while (next_portion < pending_portions.size() && commands.size() < REPLAY_STEP_SIZE) {
+                commands.insert(commands.end(), pending_portions[next_portion].begin(), pending_portions[next_portion].end());
+                next_portion++;
+            }
+
+            vector<shared_ptr<PendingChange>> changes {vec_transform(commands, [this](const string& command) -> shared_ptr<PendingChange> { return ParseLogCommand(command); })};
+            optional<size_t> applied {size_t {0}};
+            size_t written {0};
+            bool accepted {true};
+
+            try {
+                // The storage could have got a part of the step before a failure, and nothing of the later ones
+                if (replayed_commands == 0) {
+                    applied = CountAppliedChanges(changes);
+                    accepted = !HasNewerOwner(changes, writer_number);
+                }
+                if (accepted && applied.has_value()) {
+                    accepted = WriteChanges(const_span<shared_ptr<PendingChange>> {changes}.subspan(*applied), writer_number, written);
+                }
+            }
+            catch (const std::exception& ex) {
+                exceptions::report_and_continue(ex);
+                _replayedChanges = std::max(_replayedChanges, _committedChangesLog->GetCommandsCount() + applied.value_or(0) + written);
+                return ReplayResult::StorageFailed;
+            }
+
+            if (!accepted) {
+                return ReplayResult::Refused;
+            }
+            if (!applied.has_value()) {
+                throw DataBaseException("Pending database changes conflict with the stored records", _committedChangesLog->GetCommandsCount() + 1, changes.front()->CollectionName, changes.front()->RecordId, _settings->DataBase.OpLogPath);
+            }
+            if (!_committedChangesLog->Append(std::move(commands))) {
+                throw DataBaseException("Committed pending database changes file append failed during restore", _settings->DataBase.OpLogPath);
+            }
+
+            CountLoggedChanges();
+            replayed_commands += changes.size();
+            RegisterDbRequests(written);
+
+            if (nanotime::now() - progress_time >= REPLAY_PROGRESS_PERIOD) {
+                progress_time = nanotime::now();
+                logging::write("Replayed {}/{} pending database commands", replayed_commands, commands_to_replay);
+            }
+        }
+
+        logging::write("Pending database changes successfully restored, total {} commands replayed", replayed_commands);
+    }
+    else if (_committedChangesLog->GetCommandsCount() != 0) {
+        logging::write("Completing interrupted database recovery log cleanup");
+    }
+
+    _recoveryLogCleanupPending = true;
+    FinishRecoveryLogCleanup();
+
+    return ReplayResult::Restored;
+}
+
+// The committed log repeats the commands of the pending one, and one portion of it holds several whole portions of that
+auto DataBaseImpl::CountCommittedPortions() const -> size_t
+{
+    auto pending_portions {_pendingChangesLog->GetPortions()};
+    size_t count {0};
+
+    for (const auto& committed_portion : _committedChangesLog->GetPortions()) {
+        const_span<string> commands {committed_portion};
+
+        while (!commands.empty()) {
+            if (count == pending_portions.size() || pending_portions[count].size() > commands.size() || !std::ranges::equal(pending_portions[count], commands.first(pending_portions[count].size()))) {
+                throw DataBaseException("Committed database changes file doesn't match pending database changes file", count + 1, pending_portions.size(), _settings->DataBase.OpLogPath);
+            }
+
+            commands = commands.subspan(pending_portions[count].size());
+            count++;
+        }
+    }
+
+    return count;
+}
+
+// Finds how many of the changes the storage has already got: the longest beginning of them after which every record
+// would look as it is stored. Nothing is returned when the storage could not come from these changes at all
+auto DataBaseImpl::CountAppliedChanges(const_span<shared_ptr<PendingChange>> changes) const -> optional<size_t>
+{
+    FO_TRACE_ZONE(Database);
+
+    unordered_map<RecordName, vector<size_t>> record_changes {};
+    unordered_map<hstring, vector<DataBaseKey>> record_ids {};
+
+    for (size_t i {0}; i < changes.size(); i++) {
+        auto [it, inserted] {record_changes.try_emplace({changes[i]->CollectionName, changes[i]->RecordId})};
+
+        if (inserted) {
+            record_ids[changes[i]->CollectionName].emplace_back(changes[i]->RecordId);
+        }
+
+        it->second.emplace_back(i);
+    }
+
+    // Each record adds one to every count of changes it agrees with, kept as differences between neighbouring counts
+    vector<int64_t> agreed_records {vector<int64_t>(changes.size() + 2)};
+
+    for (const auto& [collection_name, ids] : record_ids) {
+        auto records {ReadRecords(collection_name, ids)};
+
+        for (size_t i {0}; i < ids.size(); i++) {
+            const auto& stored_doc {records[i].Doc};
+            const auto& change_indices {record_changes.at({collection_name, ids[i]})};
+            AnyData::Document expected_doc {};
+            bool whole_doc_known {false};
+            size_t first_count {0};
+
+            auto check_record {[&](size_t end_count, bool insert_follows) {
+                bool agrees {false};
+
+                if (whole_doc_known) {
+                    agrees = stored_doc.Size() == expected_doc.Size() && DoesDocumentContain(stored_doc, expected_doc);
+                }
+                else if (insert_follows) {
+                    agrees = stored_doc.Empty();
+                }
+                else {
+                    agrees = stored_doc.Empty() || DoesDocumentContain(stored_doc, expected_doc);
+                }
+
+                if (agrees) {
+                    agreed_records[first_count]++;
+                    agreed_records[end_count]--;
+                }
+
+                first_count = end_count;
+            }};
+
+            for (size_t change_index : change_indices) {
+                const auto& change {*changes[change_index]};
+                check_record(change_index + 1, change.Type == DataBaseChangeType::Insert);
+
+                auto stored_changes {MakeStoredDocument(change.Doc)};
+
+                if (change.Type != DataBaseChangeType::Update) {
+                    expected_doc = std::move(stored_changes);
+                    whole_doc_known = true;
+                }
+                else if (!whole_doc_known || !expected_doc.Empty()) {
+                    AssignFields(expected_doc, stored_changes);
+                }
+            }
+
+            check_record(changes.size() + 1, false);
+        }
+    }
+
+    optional<size_t> applied {};
+    int64_t agreed_count {0};
+
+    for (size_t i {0}; i <= changes.size(); i++) {
+        agreed_count += agreed_records[i];
+
+        if (agreed_count == numeric_cast<int64_t>(record_changes.size())) {
+            applied = i;
+        }
+    }
+
+    return applied;
+}
+
+auto DataBaseImpl::HasNewerOwner(const_span<shared_ptr<PendingChange>> changes, int64_t writer_number) const -> bool
+{
+    scoped_lock locker {_stateLocker};
+
+    for (const auto& change : changes) {
+        if (GetKnownMark({change->CollectionName, change->RecordId}) > writer_number) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+auto DataBaseImpl::FormatLogCommand(const PendingChange& change) const -> string
+{
+    string key {EncodeStorageDbKey(change.RecordId, GetCollectionKeyType(change.CollectionName), GetStringKeyEscaping())};
+
+    switch (change.Type) {
+    case DataBaseChangeType::Insert: {
+        auto doc {change.Doc.Copy()};
+        RaiseDocumentMark(doc, change.KnownMark);
+        return strex("insert {} {} {}", change.CollectionName, key, DataBaseSerialization::ToJson(doc).dump()).str();
+    }
+    case DataBaseChangeType::Update:
+        return strex("update {} {} {}", change.CollectionName, key, DataBaseSerialization::ToJson(change.Doc).dump()).str();
+    case DataBaseChangeType::Delete:
+        return strex("delete {} {}", change.CollectionName, key).str();
+    }
+
+    FO_UNREACHABLE_PLACE();
+}
+
+auto DataBaseImpl::ParseLogCommand(string_view command) const -> shared_ptr<PendingChange>
+{
+    string_view payload {command};
+
+    auto take_word {[&payload]() -> string_view {
+        size_t word_size {payload.find(' ')};
+        string_view word {payload.substr(0, word_size)};
+        payload = word_size != string_view::npos ? payload.substr(word_size + 1) : string_view {};
+        return word;
+    }};
+
+    string_view type_name {take_word()};
+    string_view collection_name {take_word()};
+    string_view key {take_word()};
+
+    auto change {safe_alloc::make_shared<PendingChange>()};
+
+    if (type_name == "insert") {
+        change->Type = DataBaseChangeType::Insert;
+    }
+    else if (type_name == "update") {
+        change->Type = DataBaseChangeType::Update;
+    }
+    else if (type_name == "delete") {
+        change->Type = DataBaseChangeType::Delete;
+    }
+    else {
+        throw DataBaseException("Oplog file has unknown command", type_name, _settings->DataBase.OpLogPath);
+    }
+
+    if (collection_name.empty() || key.empty() || command.ends_with(' ') || payload.empty() != (change->Type == DataBaseChangeType::Delete)) {
+        throw DataBaseException("Oplog file has invalid command format", type_name, collection_name, key, payload.size(), _settings->DataBase.OpLogPath);
+    }
+
+    change->CollectionName = ResolveCollectionName(collection_name);
+    change->RecordId = DecodeStorageDbKey(key, GetCollectionKeyType(change->CollectionName), GetStringKeyEscaping());
+
+    if (change->Type != DataBaseChangeType::Delete) {
+        try {
+            change->Doc = DataBaseSerialization::FromJson(nlohmann::json::parse(payload));
+        }
+        catch (const std::exception& ex) {
+            throw DataBaseException("Oplog file has invalid command payload", type_name, collection_name, key, ex.what(), _settings->DataBase.OpLogPath);
+        }
+
+        change->KnownMark = GetDocumentMark(change->Doc);
+        change->Doc.Erase(string(DATABASE_MARK_FIELD));
+
+        if (change->Doc.Empty()) {
+            throw DataBaseException("Oplog file has a command without fields", type_name, collection_name, key, _settings->DataBase.OpLogPath);
+        }
+    }
+
+    return change;
+}
+
+// Wakes the commit waiters, and the commit thread too: idle, it would reconnect only after the next write
+void DataBaseImpl::MarkBackendFailed(bool direct_change_lost) const
+{
+    {
+        scoped_lock locker {_stateLocker};
+
+        _backendFailed = true;
+        _backendFailures++;
+
+        if (direct_change_lost) {
+            _directChangeLost = true;
+        }
+    }
+
+    _commitThreadSignal.notify_one();
+    _commitThreadDoneSignal.notify_all();
+}
+
+void DataBaseImpl::FinishRecoveryLogCleanup()
+{
+    FO_TRACE_ZONE(Database);
+
+    // Retire and sync pending commands before discarding their durable replay progress.
+    // Re-sync an already empty pending log as well when resuming interrupted cleanup
+    if (!_pendingChangesLog->Truncate()) {
+        throw DataBaseException("Pending database changes file can't be truncated after successful restore", _settings->DataBase.OpLogPath);
+    }
+    if (!_committedChangesLog->Truncate()) {
+        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog").str());
+    }
+
+    _recoveryLogCleanupPending = false;
+    CountLoggedChanges();
+}
+
+// Tells the observers in other threads what the logs hold
+void DataBaseImpl::CountLoggedChanges()
+{
+    // The cleanup empties the pending log first, and what is left of the progress then means nothing
+    size_t logged_changes {_pendingChangesLog->GetCommandsCount()};
+    size_t restored_changes {_committedChangesLog->GetCommandsCount()};
+
+    scoped_lock locker {_stateLocker};
+
+    _loggedChanges = logged_changes > restored_changes ? logged_changes - restored_changes : 0;
 }
 
 void DataBaseImpl::RegisterDbRequests(size_t request_count) const
@@ -1443,6 +2261,17 @@ void DataBaseImpl::RegisterDbRequests(size_t request_count) const
     _dbRequestsTotal.fetch_add(request_count, std::memory_order_relaxed);
 }
 
+auto DataBaseImpl::ResolveCollectionName(string_view collection_name) const -> hstring
+{
+    auto it {_collectionNames.find(collection_name)};
+
+    if (it == _collectionNames.end()) {
+        throw DataBaseException("Unknown database collection name", collection_name);
+    }
+
+    return it->second;
+}
+
 void DataBaseImpl::ValidateCollectionKey(hstring collection_name, const DataBaseKey& id) const
 {
     if (!IsDbKeyValueValid(id)) {
@@ -1456,14 +2285,41 @@ void DataBaseImpl::ValidateCollectionKey(hstring collection_name, const DataBase
     }
 }
 
+// The numbers of a newer owner are above ours, so not even the recovery log may keep the refused changes for a retry
+void DataBaseImpl::StopRefused()
+{
+    function<void()> refusal_callback {};
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        if (_refused.exchange(true)) {
+            return;
+        }
+
+        refusal_callback = std::move(_refusalCallback);
+    }
+
+    logging::write(logging::type::error, "Database refused a change, its record has a newer owner");
+
+    _commitThreadSignal.notify_one();
+    _commitThreadDoneSignal.notify_all();
+
+    if (refusal_callback) {
+        safe_call([&refusal_callback]() { refusal_callback(); });
+    }
+    else {
+        StartPanic("Database refused a change, its record has a newer owner");
+    }
+}
+
 void DataBaseImpl::StartPanic(string_view message)
 {
-    if (_panicStarted) {
+    if (_panicStarted.exchange(true)) {
         return;
     }
 
     logging::write(logging::type::error, "Critical database failure: {}", message);
-    _panicStarted = true;
 
     if (_panicCallback) {
         safe_call([this] { _panicCallback(); });
@@ -1473,208 +2329,6 @@ void DataBaseImpl::StartPanic(string_view message)
         coarse_sleep(timeout);
         fatal::report_and_exit("Database panic shutdown timed out");
     }).detach();
-}
-
-DataBaseImpl::RecoveryLogHandle::RecoveryLogHandle(string path) :
-    _path {std::move(path)}
-{
-    FO_TRACE_ZONE(Database);
-
-    if (_path.empty()) {
-        throw DataBaseException("Empty recovery log file path");
-    }
-
-    _fd = osfile::open_exclusive_file(_path);
-
-    if (_fd < 0) {
-        throw DataBaseException("Failed to open recovery oplog file, it may be used by another process", _path);
-    }
-
-    auto fd_guard {scope_fail([this]() noexcept { osfile::close_exclusive_file(_fd); })};
-
-    auto read_content {Read()};
-
-    if (!read_content.has_value()) {
-        throw DataBaseException("Oplog file can't be read", _path);
-    }
-
-    string normalized_content {strex(read_content.value()).normalize_line_endings().str()};
-
-    if (!normalized_content.empty() && !normalized_content.ends_with('\n')) {
-        throw DataBaseException("Oplog file has invalid line ending", _path);
-    }
-
-    _content = strex(normalized_content).split('\n');
-    _textSize = normalized_content.size();
-
-    fd_guard.release();
-}
-
-DataBaseImpl::RecoveryLogHandle::~RecoveryLogHandle() noexcept
-{
-    osfile::close_exclusive_file(_fd);
-}
-
-auto DataBaseImpl::RecoveryLogHandle::Read() noexcept -> optional<string>
-{
-    int64_t size {osfile::seek_file_end(_fd)};
-
-    if (size < 0) {
-        return std::nullopt;
-    }
-
-    if (!osfile::seek_file_begin(_fd)) {
-        return std::nullopt;
-    }
-
-    string content {};
-    content.resize(static_cast<size_t>(size));
-
-    size_t offset {0};
-
-    while (offset < content.size()) {
-        size_t remaining {content.size() - offset};
-        auto read_pos {make_ptr(content.data() + offset)};
-
-        int64_t read_size {osfile::read_file_chunk(_fd, read_pos, remaining)};
-
-        if (read_size <= 0) {
-            return std::nullopt;
-        }
-
-        offset += static_cast<size_t>(read_size);
-    }
-
-    if (osfile::seek_file_end(_fd) < 0) {
-        return std::nullopt;
-    }
-
-    return content;
-}
-
-auto DataBaseImpl::RecoveryLogHandle::Truncate() noexcept -> bool
-{
-    FO_TRACE_ZONE(Database);
-
-    if (!osfile::truncate_file(_fd)) {
-        return false;
-    }
-
-    if (!osfile::seek_file_begin(_fd)) {
-        return false;
-    }
-
-    if (!osfile::sync_file(_fd)) {
-        return false;
-    }
-
-    _content.clear();
-    _textSize = 0;
-    return true;
-}
-
-auto DataBaseImpl::RecoveryLogHandle::Append(string_view text) noexcept -> bool
-{
-    FO_TRACE_ZONE(Database);
-
-    if (_fd < 0) {
-        return false;
-    }
-
-    if (text.empty()) {
-        return true;
-    }
-
-    string normalized_content {strex(text).normalize_line_endings().str()};
-
-    if (!normalized_content.ends_with('\n')) {
-        return false;
-    }
-
-    vector<string> parsed_content {};
-    size_t line_begin {0};
-
-    while (line_begin < normalized_content.size()) {
-        auto line_end {normalized_content.find('\n', line_begin)};
-
-        if (line_end == string::npos || line_end == line_begin) {
-            return false;
-        }
-
-        auto line {string_view {normalized_content}.substr(line_begin, line_end - line_begin)};
-        auto first_space {line.find(' ')};
-        size_t second_space {first_space != string_view::npos ? line.find(' ', first_space + 1) : string_view::npos};
-        size_t third_space {second_space != string_view::npos ? line.find(' ', second_space + 1) : string_view::npos};
-
-        if (first_space == string_view::npos || first_space == 0 || second_space == string_view::npos || second_space == first_space + 1) {
-            return false;
-        }
-
-        auto command {line.substr(0, first_space)};
-        string_view other {};
-        bool has_other {false};
-
-        if (third_space == string_view::npos) {
-            if (second_space + 1 >= line.size()) {
-                return false;
-            }
-        }
-        else {
-            if (third_space == second_space + 1 || third_space + 1 >= line.size()) {
-                return false;
-            }
-
-            other = line.substr(third_space + 1);
-            has_other = true;
-        }
-
-        if (command != "insert" && command != "update" && command != "delete") {
-            return false;
-        }
-        if ((command == "insert" || command == "update") && !has_other) {
-            return false;
-        }
-        if (command == "delete" && has_other) {
-            return false;
-        }
-        if (has_other && (other.find('\n') != string_view::npos || other.find('\r') != string_view::npos)) {
-            return false;
-        }
-
-        parsed_content.emplace_back(line);
-        line_begin = line_end + 1;
-    }
-
-    if (osfile::seek_file_end(_fd) < 0) {
-        return false;
-    }
-
-    size_t offset {0};
-
-    while (offset < normalized_content.size()) {
-        size_t remaining {normalized_content.size() - offset};
-        auto write_pos {make_ptr(normalized_content.data() + offset)};
-
-        int64_t written_size {osfile::write_file_chunk(_fd, write_pos, remaining)};
-
-        if (written_size <= 0) {
-            return false;
-        }
-
-        offset += static_cast<size_t>(written_size);
-    }
-
-    if (!osfile::sync_file(_fd)) {
-        return false;
-    }
-
-    for (auto& line : parsed_content) {
-        _content.emplace_back(std::move(line));
-    }
-
-    _textSize += normalized_content.size();
-
-    return true;
 }
 
 auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, DataBasePanicCallback panic_callback) -> DataBase
@@ -1727,8 +2381,8 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
             throw DataBaseException("Database provider is disabled; enable FO_DATABASE_MONGO");
         }
 #endif
-        if (provider == "Memory" && options.size() == 1) {
-            return finish_connect(DataBaseMemory::Create(db_settings, std::move(panic_callback)));
+        if (provider == "Memory" && options.size() <= 2) {
+            return finish_connect(DataBaseMemory::Create(db_settings, storage_dir, std::move(panic_callback)));
         }
     }
 
@@ -1765,30 +2419,64 @@ static void ValidateFiniteAnyValue(const AnyData::Value& value)
     }
 }
 
-static void ValidateFiniteAnyDocument(const AnyData::Document& doc)
+static void ValidateDocument(const AnyData::Document& doc)
 {
+    if (doc.Contains(DATABASE_MARK_FIELD)) {
+        throw DataBaseException("Database document uses a reserved field name", DATABASE_MARK_FIELD);
+    }
+
     for (const auto& doc_entry : doc) {
         ValidateFiniteAnyValue(doc_entry.second);
     }
 }
 
-static auto AreDocumentsEqual(const AnyData::Document& left, const AnyData::Document& right) -> bool
+// Storages compare nested values and their field order differently, so a condition may only ask for simple ones
+static void ValidateCondition(const AnyData::Document& expected)
 {
-    return left == right;
+    ValidateDocument(expected);
+
+    for (auto&& [key, value] : expected) {
+        if (value.Type() == AnyData::ValueType::Array || value.Type() == AnyData::ValueType::Dict) {
+            throw DataBaseException("Expected value of a conditional database change has to be a number, a flag or a string", key);
+        }
+    }
+}
+
+static void AssignFields(AnyData::Document& target, const AnyData::Document& patch)
+{
+    for (auto&& [patch_key, patch_value] : patch) {
+        target.Assign(patch_key, patch_value.Copy());
+    }
 }
 
 static auto DoesDocumentContain(const AnyData::Document& target, const AnyData::Document& patch) -> bool
 {
     for (auto&& [patch_key, patch_value] : patch) {
-        if (!target.Contains(patch_key)) {
-            return false;
-        }
-        if (!(target[patch_key] == patch_value)) {
+        if (!target.Contains(patch_key) || !IsSameValue(target[patch_key], patch_value)) {
             return false;
         }
     }
 
     return true;
+}
+
+// Every digit counts here, while the values compare themselves with a tolerance for fractional numbers
+static auto IsSameValue(const AnyData::Value& left, const AnyData::Value& right) -> bool
+{
+    if (left.Type() != right.Type()) {
+        return false;
+    }
+
+    switch (left.Type()) {
+    case AnyData::ValueType::Float64:
+        return left.AsDouble() == right.AsDouble();
+    case AnyData::ValueType::Array:
+        return std::ranges::equal(left.AsArray(), right.AsArray(), IsSameValue);
+    case AnyData::ValueType::Dict:
+        return std::ranges::equal(left.AsDict(), right.AsDict(), [](const auto& left_entry, const auto& right_entry) { return left_entry.first == right_entry.first && IsSameValue(left_entry.second, right_entry.second); });
+    default:
+        return left == right;
+    }
 }
 
 static auto IsDbKeyValueValid(const DataBaseKey& key) noexcept -> bool

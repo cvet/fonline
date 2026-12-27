@@ -14,11 +14,41 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
-- [ADR-0008](../contributing/decisions/0008-server-network-foundation.md) records the design of a server network: ownership of world parts, the storage contract, working copies in a local database, release of a failed node, the node link, player transfer and the switch between builds. Nothing is implemented yet, and the rule against two servers on one database stays in force.
+- [ADR-0008](../contributing/decisions/0008-server-network-foundation.md) records the design of a server network: ownership of world parts, the storage contract, working copies in a local database, release of a failed node, the node link, player transfer and the switch between builds. Its first stage is implemented: every database backend now keeps the same promises, and entity ids come from a counter in the database. Servers cannot join a network yet, and the rule against two servers on one database stays in force.
+- One [storage contract](../explanation/persistence/#the-storage-contract) for MongoDB, SQLite, JSON and Memory. Changes reach the storage in the order of the calls, so a crash leaves a beginning of the history. The barrier waits until the changes are durable. Conditional changes are checked by the storage itself. `Test_DataBaseContract.cpp` runs the same tests on every backend, and `BuildTools/tests/test_database_crash.py` kills the writing process and the Mongo server.
+- Native code gets `DataBase::TryUpdate`, `TryDelete`, `AdvanceCounter` and `RewindCounter` for conditional changes, `DataBaseChangeOrder` to choose whether such a change waits for the whole queue, `IsShared` to learn whether several processes may open the storage, and `GetWriterNumber`, `RaiseWriterNumber`, `GetRecordMark`, `MarkRecords` and `SetRefusalCallback` to keep a former owner from writing to records it has lost.
+- The database queue is visible. The health file has the lines `DB queued changes`, `DB oldest queued change age` and `DB changes in the recovery log`, and the agent operation `server.status` returns `dbQueuedChanges`, `dbOldestQueuedChangeMs` and `dbLoggedChanges`. The log warns when the queue reaches `DataBase.QueueWarningSize` changes or its oldest change waits for `DataBase.QueueWarningAge` milliseconds.
+- `Memory <name>` in `Server.DbStorage` is one storage for all connections of the process that use the name. Tests of several servers need it.
+
+### Changed
+
+- The commit thread writes up to `DataBase.CommitBatchSize` queued changes as one batch. On a test machine MongoDB took 12,700 instead of 4,900 changes of different records per second, and 27,000 instead of 5,000 when five fields of one record changed in a row. SQLite took 28,900 instead of 18,500 and 66,500 instead of 19,100. Reads use a connection of their own: under a constant stream of writes a read took 0.3 ms instead of 5.8 ms on MongoDB and 0.05 ms instead of 7.6 ms on SQLite.
+- A written change now survives a crash of the database and of the machine. SQLite works with `synchronous=FULL`. MongoDB waits for its journal, and a replica set for the majority as well, whatever the connection string says about the journal. Therefore one change followed by `WaitCommitChanges()` takes about 2 ms instead of 0.1 to 0.2 ms.
+- `Game.DbTryInsertRecord` and `Game.DbCompareExchangeRecordString` are checked by the database instead of the server process. Their result is durable when they return, and they wait for all changes queued before them.
+- `WaitCommitChanges()` waits for the changes queued before the call and returns `false` when they have not reached the storage. It used to wait until the queue was empty.
+- Entity ids and ids of history records come in blocks from the new collection `NetworkCounters`. `Server.EntityIdReserveBatch` is now 100000 by default, so a server can create entities for a long time while the database is away.
+- A failed MongoDB connection is taken back only when nothing it holds can be lost any more. After a lost answer to a write the server waits up to 36 seconds, until the write can no longer be running. The bundled driver no longer sends data of a connection that it has closed.
+- The recovery log is written in portions with a checksum. An unfinished portion at the end of the file, which a crash leaves, no longer stops the start. Before the replay the server finds out what the storage already has. Then it stores several portions at once, so a long outage is caught up much faster. The size that causes a panic, `DataBase.PanicOpLogSizeThreshold`, is now 100 MB by default instead of 10 MB.
+- A database failure before `StartCommitChanges()` is no longer a panic. It is recovered after the start, or the server that could not start closes the database.
+- "DB requests" in the health file counts a change when the storage has it. Changes saved to the recovery log are counted later, when they are replayed.
+
+### Fixed
+
+- An update or a delete of a record that does not exist no longer stops the queue. The server reports it and goes on.
+- While reconnection attempts last long, new changes are saved to the recovery log between them instead of staying in memory.
+- The JSON storage no longer takes an unreachable directory for absent records, and it waits for a full disk instead of failing the replay.
 
 ### Migration
 
-- No project migration is required. The record describes planned work and changes no code, settings or data.
+- Rebuild the server, regenerate the script bindings and rebake server scripts. Client data is unaffected, and existing databases need no conversion.
+- Remove `Server.EntityIdReserveBatch` from the project configuration, or raise an explicit value such as 1000 to about 100000. Half of a block has to last for the longest database outage that the server should survive.
+- `NetworkCounters` is a collection of the engine and `_WriterMark` a field of the engine. A document that brings this field is rejected.
+- `Game.LastEntityId` and `Game.HistoryRecordsId` are upper bounds of the ids in use, not the last issued ids.
+- The conditional script functions wait for the queue. Do not call them under a lock that other work needs. Where one owner writes the record, use `Game.DbHasRecord` with `Game.DbInsertRecord` or `Game.DbUpdateRecordString`. If several threads compete for a new record, all of them must use `Game.DbTryInsertRecord`.
+- Before returning to an older engine, stop the server with empty recovery logs. The older engine does not read logs with portions.
+- JSON: only one server can open a storage directory, which now contains `Storage.lock`.
+- MongoDB: an unacknowledged write concern and a read preference other than `primary` are refused. Do not add unique indexes to the collections of the engine.
+- A custom database backend implements `IsShared`, `GetRecords`, `WriteRecords`, `WriteRecordIf`, `WriteMarks` and `TryReconnect` instead of `GetRecord`, `InsertRecord`, `UpdateRecord` and `DeleteRecord`. Run it through `Test_DataBaseContract.cpp`.
 
 ## Current - 2026-12-26
 

@@ -12,6 +12,7 @@
 #include "EngineBase.h"
 #include "EntityManager.h"
 #include "Geometry.h"
+#include "IdSequence.h"
 #include "ImGuiStuff.h"
 #include "Item.h"
 #include "ItemManager.h"
@@ -178,6 +179,8 @@ public:
     void UnlockForPropertyAccessShared() noexcept override;
 
     void ScheduleDelayedCallback(timespan delay, function<void()> body) override;
+    // Returns false when no other thread is going to take the block
+    auto RequestIdBlock(ptr<IdSequence> ids) -> bool;
     auto RunScriptContext(const function<void()>& callback) -> timespan override;
 
     auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> nptr<Entity> override { return EntityMngr.CreateCustomInnerEntity(holder, entry, pid); }
@@ -327,6 +330,7 @@ public:
 private:
     std::atomic_bool _started {false};
     std::atomic_bool _startingError {false};
+    std::atomic_bool _commitsStarted {false};
     std::atomic_bool _shutdownInProgress {false};
     std::atomic_bool _shutdownCompleted {false};
     std::atomic<int32_t> _liveEntityCount {};
@@ -343,6 +347,9 @@ public:
     const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
+    const hstring CountersCollectionName {Hashes.to_hashed_string("NetworkCounters")};
+    IdSequence EntityIds {make_ptr(this), "EntityIds", GetPropertyLastEntityId()};
+    IdSequence HistoryIds {make_ptr(this), "HistoryIds", GetPropertyHistoryRecordsId()};
 
     EventObserver<> OnWillFinish {};
     EventObserver<> OnDidFinish {};

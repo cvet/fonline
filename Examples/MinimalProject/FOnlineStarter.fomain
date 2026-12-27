@@ -9,7 +9,7 @@ Network.WebSocketPort = 4001
 
 Server.DbStorage = Memory
 Server.EntityStartId = 10000000001
-Server.EntityIdReserveBatch = 1000
+Server.EntityIdReserveBatch = 100000
 Server.ProtoMapGridType = Dynamic
 Server.MapInstanceGridType = Dynamic
 

@@ -37,7 +37,7 @@ OVERRIDES = {
     "Server.DbStorage": "Memory",
     "Server.WorkerThreads": "2",
     "Server.EntityStartId": "10000000001",
-    "Server.EntityIdReserveBatch": "1000",
+    "Server.EntityIdReserveBatch": "100000",
     "ServerNetwork.DisableNetworking": "False",
     "Baking.ForceBaking": "False",
     "Baking.SingleThreadBaking": "False",

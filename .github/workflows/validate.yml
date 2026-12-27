@@ -545,6 +545,10 @@ jobs:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh linux-packages
     - run: BuildTools/validate.sh unit-tests
+    # The test kills a process of the finished executable again and again, so the run above cannot do it itself
+    - run: python3 -m pytest -q BuildTools/tests/test_database_crash.py
+      env:
+        FO_TEST_UNIT_TEST_BINARY: ${{ github.workspace }}/Workspace/validate-unit-tests/Binaries/Tests-Linux-x64/FOTEST_UnitTests
   unity:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'unity'}}
     name: Validate unity build

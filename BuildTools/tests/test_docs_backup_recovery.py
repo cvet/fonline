@@ -33,7 +33,7 @@ class DocumentationBackupRecoveryTests(unittest.TestCase):
             "The recovery oplog is not a backup",
             "Storage.sqlite",
             "WAL",
-            "synchronous=NORMAL",
+            "synchronous=FULL",
             "provider-native",
             "Server stopped!",
             "Start server complete!",
@@ -47,6 +47,7 @@ class DocumentationBackupRecoveryTests(unittest.TestCase):
     def test_source_still_exposes_documented_backend_and_replay_contracts(self) -> None:
         settings = (ENGINE_ROOT / "Source/Common/Settings.inc").read_text(encoding="utf-8")
         database = (ENGINE_ROOT / "Source/Server/DataBase.cpp").read_text(encoding="utf-8")
+        recovery_log = (ENGINE_ROOT / "Source/Server/DataBaseRecoveryLog.cpp").read_text(encoding="utf-8")
         posix = (ENGINE_ROOT / "Source/Essentials/Posix.cpp").read_text(encoding="utf-8")
         winapi = (ENGINE_ROOT / "Source/Essentials/WinApi.cpp").read_text(encoding="utf-8")
         json_backend = (ENGINE_ROOT / "Source/Server/DataBase-Json.cpp").read_text(encoding="utf-8")
@@ -67,17 +68,17 @@ class DocumentationBackupRecoveryTests(unittest.TestCase):
             "RestorePendingChanges()",
             "Empty oplog path in settings",
             'strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog")',
-            "Pending database insert replay conflict",
+            "Pending database changes conflict with the stored records",
             "StartPanic",
-            "osfile::sync_file(_fd)",
         ):
             self.assertIn(marker, database)
+        self.assertIn("osfile::sync_file(_fd)", recovery_log)
         self.assertIn("return ::fsync(fd) == 0;", posix)
         self.assertIn("::_commit(fd)", winapi)
-        self.assertIn("fs::write_file(path, pretty_json_dump)", json_backend)
+        self.assertIn("fs::write_file(path, json)", json_backend)
         self.assertIn('strex("{}/Storage.sqlite", _storageDir)', sqlite_backend)
-        self.assertIn('Execute("PRAGMA journal_mode = WAL"', sqlite_backend)
-        self.assertIn('Execute("PRAGMA synchronous = NORMAL"', sqlite_backend)
+        self.assertIn('"PRAGMA journal_mode = WAL"', sqlite_backend)
+        self.assertIn('Execute(GetWriter(), "PRAGMA synchronous = FULL"', sqlite_backend)
         self.assertIn("mongoc_client_new_from_uri", mongo_backend)
 
     def test_manifest_registers_public_human_recovery_guide(self) -> None:

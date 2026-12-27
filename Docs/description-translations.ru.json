@@ -11198,6 +11198,10 @@
           "source_sha256": "e94ea6a9f646e2598d38b54681b51791469b7150eca7ddeb67f74193b7112f4b",
           "translation": "Код версии приложения Android для инструментов упаковки"
         },
+        "/symbols/@id=setting.server.DataBase.CommitBatchSize/description": {
+          "source_sha256": "f001470f7b96c0779ce401b79259404563fda18910890183cbe3d00007732e41",
+          "translation": "Наибольшее число изменений из очереди, которое backend базы данных получает за один раз"
+        },
         "/symbols/@id=setting.server.DataBase.CustomCollections/description": {
           "source_sha256": "49e668ada0a8f61e885b5a64f5ce523b3af410855d9b363e12975d8e8d3c2ac4",
           "translation": "Разделенные пробелами пользовательские коллекции базы данных в формате CollectionName:Int или CollectionName:Str"
@@ -11211,8 +11215,8 @@
           "translation": "Один символ для замены точек в ключах документов Mongo"
         },
         "/symbols/@id=setting.server.DataBase.OpLogEnabled/description": {
-          "source_sha256": "7749a4e4a05f466fd4f7076f96264e1eaa560a80ca5e614416f2993d0fdd4bba",
-          "translation": "Если true, ожидающие изменения базы данных зеркалируются в oplog для восстановления; если false, любая ошибка записи в базу данных немедленно вызывает panic"
+          "source_sha256": "ff3a93755f11402679d0990f90566ffc283dc5fc52b2aba8054f61e48527fd66",
+          "translation": "Если true, изменения, которые не приняла отказавшая база, сохраняются в oplog и записываются позже; если false, неудачная запись изменений из очереди немедленно вызывает panic"
         },
         "/symbols/@id=setting.server.DataBase.OpLogPath/description": {
           "source_sha256": "a0ce5dfec1ff5ec542aad25fefe42558bfdbcea95aefa446fde8b3f561e3148d",
@@ -11225,6 +11229,14 @@
         "/symbols/@id=setting.server.DataBase.PanicShutdownTimeout/description": {
           "source_sha256": "19a0330902ff5395add96686711ea17af1e5000d684d8e20aff82d509bc585de",
           "translation": "Тайм-аут штатного завершения в миллисекундах после callback паники базы данных, по истечении которого процесс завершается принудительно"
+        },
+        "/symbols/@id=setting.server.DataBase.QueueWarningAge/description": {
+          "source_sha256": "657bb64bec0b622e256389c0fd8ad6e9bdec6dd56ca15b613cdbb829cab1c013",
+          "translation": "Возраст самого старого изменения в очереди в миллисекундах, при котором сервер предупреждает, что база данных отстает; 0 отключает предупреждение"
+        },
+        "/symbols/@id=setting.server.DataBase.QueueWarningSize/description": {
+          "source_sha256": "38a33ed4f20cd6b46d66a894ed856cd0324bf80e5b20b6f58e69fe5f9f9857ed",
+          "translation": "Число изменений в очереди, при котором сервер предупреждает, что база данных отстает; 0 отключает предупреждение"
         },
         "/symbols/@id=setting.server.DataBase.ReconnectRetryPeriod/description": {
           "source_sha256": "2895ccf785720b567efc1af6c107419e53b8a4b3e6b155822b88ef69298f2a47",
@@ -11263,8 +11275,8 @@
           "translation": "Тип хранилища базы данных"
         },
         "/symbols/@id=setting.server.Server.EntityIdReserveBatch/description": {
-          "source_sha256": "3d958f0ce097b31e3ca850bab3a4a636bdb7fe5af270a438b009c9ade7fff843",
-          "translation": "Число ID сущностей, резервируемых при каждом увеличении сохраняемого счетчика, чтобы создание каждой сущности не требовало записи маркера последнего ID в базу данных"
+          "source_sha256": "b8d2b50cfe9f50c1588225908a1575e164861d1da02b27e1a59f23081e2a2a95",
+          "translation": "Число ID сущностей, которое сервер берет из общего счетчика базы данных за один раз. Пока база данных недоступна, новые сущности можно создавать, пока взятые ID не закончатся"
         },
         "/symbols/@id=setting.server.Server.EntityStartId/description": {
           "source_sha256": "50b79c4e96d6befe77bb00c5fa1c0cc86a114eb5e44fd428ca6192e2ec2de5e1",

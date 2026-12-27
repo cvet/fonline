@@ -145,6 +145,10 @@ void DataBaseSQLite::InitializeRuntime()
 
 // Ids one batch read binds to a single `key IN (...)` statement, far below SQLITE_MAX_VARIABLE_NUMBER
 static constexpr size_t SQLITE_BATCH_READ_SIZE {1000};
+// How long one process waits for the write transaction of another one. A busy process leaves the file free only for
+// moments, which the pauses of SQLite itself, up to 100 ms, would miss for too long
+static constexpr std::chrono::milliseconds SQLITE_LOCK_WAIT_TIMEOUT {30000};
+static constexpr std::chrono::milliseconds SQLITE_LOCK_POLL_INTERVAL {1};
 
 class DbSQLite final : public DataBaseImpl
 {
@@ -167,18 +171,13 @@ public:
 
     ~DbSQLite() override
     {
-        // The commit thread drives this backend, so it must be stopped before the handle closes
+        // The commit thread drives this backend, so it must be stopped before the handles close
         StopCommitThread();
-
-        scoped_lock locker {_storageLocker};
-
-        _collections.clear();
-
-        if (_db) {
-            (void)sqlite3_close(_db.get());
-            _db = nullptr;
-        }
+        CloseDataBase();
     }
+
+    // The locks of the file work between the processes of one machine
+    [[nodiscard]] auto IsShared() const noexcept -> bool override { return true; }
 
 protected:
     auto GetStringKeyEscaping() const noexcept -> DataBaseStringKeyEscaping override { return DataBaseStringKeyEscaping::Hex; }
@@ -187,29 +186,20 @@ protected:
     {
         ignore_unused(key_type);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_writeLocker};
 
-        if (_collections.count(collection_name) != 0) {
-            return;
-        }
-
-        string sql {strex("CREATE TABLE IF NOT EXISTS {} (key BLOB PRIMARY KEY NOT NULL, value BLOB NOT NULL) WITHOUT ROWID", QuoteIdentifier(collection_name.as_str())).str()};
-        Execute(sql, collection_name);
-        _collections.emplace(collection_name);
+        Execute(GetWriter(), strex("CREATE TABLE IF NOT EXISTS {} (key BLOB PRIMARY KEY NOT NULL, value BLOB NOT NULL) WITHOUT ROWID", QuoteIdentifier(collection_name.as_str())).str(), collection_name);
     }
 
     auto GetAllRecordIds(hstring collection_name) const -> vector<DataBaseKey> override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
-
         DataBaseKeyType key_type {GetCollectionKeyType(collection_name)};
-        VerifyCollection(collection_name);
 
-        string sql {strex("SELECT key FROM {}", QuoteIdentifier(collection_name.as_str())).str()};
-        Statement stmt {*this, sql, collection_name};
+        scoped_lock locker {_readLocker};
 
+        Statement stmt {GetReader(), strex("SELECT key FROM {}", QuoteIdentifier(collection_name.as_str())).str(), collection_name};
         vector<DataBaseKey> ids {};
 
         while (stmt.Step()) {
@@ -217,15 +207,6 @@ protected:
         }
 
         return ids;
-    }
-
-    auto GetRecord(hstring collection_name, const DataBaseKey& id) const -> AnyData::Document override
-    {
-        FO_TRACE_ZONE(Database);
-
-        scoped_lock locker {_storageLocker};
-
-        return GetRecordUnlocked(collection_name, id);
     }
 
     auto GetRecords(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<AnyData::Document> override
@@ -241,9 +222,7 @@ protected:
             FO_VERIFY_AND_THROW(first_request, "Batch read requested the same record twice", collection_name, FormatSqliteDbKey(ids[i]));
         }
 
-        scoped_lock locker {_storageLocker};
-
-        VerifyCollection(collection_name);
+        scoped_lock locker {_readLocker};
 
         for (size_t chunk_start {0}; chunk_start < ids.size(); chunk_start += SQLITE_BATCH_READ_SIZE) {
             size_t chunk_end {std::min(chunk_start + SQLITE_BATCH_READ_SIZE, ids.size())};
@@ -253,8 +232,7 @@ protected:
                 placeholders += i == chunk_start ? "?" : ", ?";
             }
 
-            string sql {strex("SELECT key, value FROM {} WHERE key IN ({})", QuoteIdentifier(collection_name.as_str()), placeholders).str()};
-            Statement stmt {*this, sql, collection_name};
+            Statement stmt {GetReader(), strex("SELECT key, value FROM {} WHERE key IN ({})", QuoteIdentifier(collection_name.as_str()), placeholders).str(), collection_name};
 
             for (size_t i {chunk_start}; i < chunk_end; i++) {
                 stmt.BindBlob(numeric_cast<int32_t>(i - chunk_start + 1), MakeSqliteKey(ids[i], key_type));
@@ -264,85 +242,96 @@ protected:
                 DataBaseKey id {ParseSqliteKey(stmt.ColumnBlob(0), key_type)};
                 auto it {index_by_id.find(id)};
                 FO_VERIFY_AND_THROW(it != index_by_id.end(), "Batch read returned a record that was not requested", collection_name, FormatSqliteDbKey(id));
-                docs[it->second] = DecodeRecordValue(collection_name, stmt.ColumnBlob(1));
+                docs[it->second] = DataBaseSerialization::FromCbor(stmt.ColumnBlob(1));
             }
         }
 
         return docs;
     }
 
-    void InsertRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
+    auto WriteRecords(const_span<DataBaseWrite> writes, int64_t writer_number) -> DataBaseWriteResult override
     {
         FO_TRACE_ZONE(Database);
 
-        FO_VERIFY_AND_THROW(!doc.Empty(), "SQLite database insert received an empty document", collection_name, id);
+        DataBaseWriteResult result {};
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_writeLocker};
 
-        VerifyCollection(collection_name);
+        Transaction transaction {GetWriter()};
+        map<hstring, RecordEditor> editors {};
 
-        auto key {MakeSqliteKey(id, GetCollectionKeyType(collection_name))};
-        string sql {strex("INSERT INTO {} (key, value) VALUES (?, ?)", QuoteIdentifier(collection_name.as_str())).str()};
+        for (const auto& write : writes) {
+            auto it {editors.find(write.CollectionName)};
 
-        WriteDocument(sql, collection_name, id, key, doc);
+            if (it == editors.end()) {
+                it = editors.try_emplace(write.CollectionName, GetWriter(), write.CollectionName, GetCollectionKeyType(write.CollectionName)).first;
+            }
+
+            auto record {it->second.Read(write.RecordId)};
+
+            if (!ApplyWrite(record, write, writer_number, result)) {
+                break;
+            }
+
+            it->second.Write(write.RecordId, record);
+        }
+
+        transaction.Commit();
+
+        return result;
     }
 
-    void UpdateRecord(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc) override
+    auto WriteRecordIf(const DataBaseWrite& write, const AnyData::Document& expected, int64_t writer_number) -> DataBaseConditionResult override
     {
         FO_TRACE_ZONE(Database);
 
-        FO_VERIFY_AND_THROW(!doc.Empty(), "SQLite database update received an empty document", collection_name, id);
+        scoped_lock locker {_writeLocker};
 
-        scoped_lock locker {_storageLocker};
+        Transaction transaction {GetWriter()};
+        RecordEditor editor {GetWriter(), write.CollectionName, GetCollectionKeyType(write.CollectionName)};
+        auto record {editor.Read(write.RecordId)};
+        auto result {ApplyWriteIf(record, write, expected, writer_number)};
 
-        VerifyCollection(collection_name);
-
-        auto actual_doc {GetRecordUnlocked(collection_name, id)};
-
-        if (actual_doc.Empty()) {
-            throw DataBaseException("DbSQLite Document not found", collection_name, FormatSqliteDbKey(id));
+        if (result == DataBaseConditionResult::Applied) {
+            editor.Write(write.RecordId, record);
         }
 
-        for (auto&& [doc_key, doc_value] : doc) {
-            actual_doc.Assign(doc_key, doc_value.Copy());
-        }
+        transaction.Commit();
 
-        auto key {MakeSqliteKey(id, GetCollectionKeyType(collection_name))};
-        string sql {strex("UPDATE {} SET value = ?2 WHERE key = ?1", QuoteIdentifier(collection_name.as_str())).str()};
-
-        WriteDocument(sql, collection_name, id, key, actual_doc);
+        return result;
     }
 
-    void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
+    void WriteMarks(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark) override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_writeLocker};
 
-        VerifyCollection(collection_name);
+        Transaction transaction {GetWriter()};
+        RecordEditor editor {GetWriter(), collection_name, GetCollectionKeyType(collection_name)};
 
-        auto key {MakeSqliteKey(id, GetCollectionKeyType(collection_name))};
-        string sql {strex("DELETE FROM {} WHERE key = ?", QuoteIdentifier(collection_name.as_str())).str()};
+        for (const auto& id : ids) {
+            auto record {editor.Read(id)};
 
-        Statement stmt {*this, sql, collection_name};
-        stmt.BindBlob(1, key);
-
-        while (stmt.Step()) {
-            // No rows are produced; drain for symmetry with the other statements
+            if (RaiseDocumentMark(record, mark)) {
+                editor.Write(id, record);
+            }
         }
+
+        transaction.Commit();
     }
 
     auto CreateSnapshotData() -> vector<uint8_t> override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock locker {_writeLocker};
 
         sqlite3_int64 serialized_size {0};
-        nptr<uint8_t> serialized {sqlite3_serialize(GetHandle().get(), "main", &serialized_size, 0)};
+        nptr<uint8_t> serialized {sqlite3_serialize(GetWriter().get(), "main", &serialized_size, 0)};
 
         if (!serialized) {
-            throw DataBaseException("DbSQLite sqlite3_serialize", sqlite3_errcode(GetHandle().get()), sqlite3_errmsg(GetHandle().get()));
+            throw DataBaseException("DbSQLite sqlite3_serialize", GetSqliteError(GetWriter()));
         }
 
         auto free_serialized {scope_exit([&]() noexcept { sqlite3_free(serialized.get()); })};
@@ -392,12 +381,13 @@ protected:
             }
         })};
 
-        scoped_lock locker {_storageLocker};
+        scoped_lock write_locker {_writeLocker};
+        scoped_lock read_locker {_readLocker};
 
-        nptr<sqlite3_backup> backup {sqlite3_backup_init(GetHandle().get(), "main", source_db.get(), "main")};
+        nptr<sqlite3_backup> backup {sqlite3_backup_init(GetWriter().get(), "main", source_db.get(), "main")};
 
         if (!backup) {
-            throw DataBaseException("DbSQLite snapshot restore sqlite3_backup_init", sqlite3_errcode(GetHandle().get()), sqlite3_errmsg(GetHandle().get()));
+            throw DataBaseException("DbSQLite snapshot restore sqlite3_backup_init", GetSqliteError(GetWriter()));
         }
 
         int32_t step {sqlite3_backup_step(backup.get(), -1)};
@@ -405,7 +395,7 @@ protected:
         backup = nullptr;
 
         if (step != SQLITE_DONE || finish != SQLITE_OK) {
-            throw DataBaseException("DbSQLite snapshot restore sqlite3_backup_step", step, finish, sqlite3_errmsg(GetHandle().get()));
+            throw DataBaseException("DbSQLite snapshot restore sqlite3_backup_step", step, finish, GetSqliteError(GetWriter()));
         }
     }
 
@@ -414,12 +404,12 @@ protected:
         FO_TRACE_ZONE(Database);
 
         try {
-            scoped_lock locker {_storageLocker};
+            scoped_lock locker {_writeLocker};
 
-            // BEGIN IMMEDIATE takes the write lock, which proves the file is still writable, and the
-            // rollback leaves nothing behind
-            Execute("BEGIN IMMEDIATE", hstring());
-            Execute("ROLLBACK", hstring());
+            // Any change proves that the file is writable, and its sync covers everything written before. The field is unused
+            Transaction transaction {GetWriter()};
+            Execute(GetWriter(), "PRAGMA user_version = 0", hstring());
+            transaction.Commit();
             return true;
         }
         catch (const std::exception& ex) {
@@ -432,20 +422,17 @@ private:
     class Statement
     {
     public:
-        Statement(const DbSQLite& db, string_view sql, hstring context) FO_TSA_REQUIRES(db._storageLocker)
+        Statement(ptr<sqlite3> db, string_view sql, hstring context) :
+            _db {db},
+            _context {context}
         {
-            ptr<sqlite3> db_handle {db.GetHandle()};
-            nptr<sqlite3_stmt> stmt {};
-            int32_t prepare {sqlite3_prepare_v2(db_handle.get(), sql.data(), numeric_cast<int32_t>(sql.size()), stmt.get_pp(), nullptr)};
+            int32_t prepare {sqlite3_prepare_v2(_db.get(), sql.data(), numeric_cast<int32_t>(sql.size()), _stmt.get_pp(), nullptr)};
 
             if (prepare != SQLITE_OK) {
-                throw DataBaseException("DbSQLite sqlite3_prepare_v2", context, sql, db.LastError());
+                throw DataBaseException("DbSQLite sqlite3_prepare_v2", _context, sql, GetSqliteError(_db));
             }
 
-            FO_VERIFY_AND_THROW(stmt, "Prepared statement is null");
-            _stmt = stmt;
-            _db = db_handle;
-            _context = context;
+            FO_VERIFY_AND_THROW(_stmt, "Prepared statement is null", _context, sql);
         }
 
         Statement(const Statement&) = delete;
@@ -460,23 +447,14 @@ private:
             }
         }
 
-        void BindBlob(int32_t index, const vector<uint8_t>& data)
+        void BindBlob(int32_t index, const_span<uint8_t> data)
         {
             // SQLITE_TRANSIENT makes SQLite copy the bytes, so the caller's buffer need not outlive
             // the bind
             int32_t bind {sqlite3_bind_blob(_stmt.get(), index, data.data(), numeric_cast<int32_t>(data.size()), SQLITE_TRANSIENT)};
 
             if (bind != SQLITE_OK) {
-                throw DataBaseException("DbSQLite sqlite3_bind_blob", _context, LastError());
-            }
-        }
-
-        void BindBlob(int32_t index, const_span<uint8_t> data)
-        {
-            int32_t bind {sqlite3_bind_blob(_stmt.get(), index, data.data(), numeric_cast<int32_t>(data.size()), SQLITE_TRANSIENT)};
-
-            if (bind != SQLITE_OK) {
-                throw DataBaseException("DbSQLite sqlite3_bind_blob", _context, LastError());
+                throw DataBaseException("DbSQLite sqlite3_bind_blob", _context, GetSqliteError(_db));
             }
         }
 
@@ -491,7 +469,14 @@ private:
                 return false;
             }
 
-            throw DataBaseException("DbSQLite sqlite3_step", _context, LastError());
+            throw DataBaseException("DbSQLite sqlite3_step", _context, GetSqliteError(_db));
+        }
+
+        // Ends the current run, so the statement may be bound and stepped again
+        void Reset()
+        {
+            // The returned code repeats the error of the run that has just ended
+            (void)sqlite3_reset(_stmt.get());
         }
 
         auto ColumnBlob(int32_t index) const -> const_span<uint8_t>
@@ -511,124 +496,196 @@ private:
         }
 
     private:
-        auto LastError() const -> string
+        ptr<sqlite3> _db;
+        nptr<sqlite3_stmt> _stmt {};
+        hstring _context {};
+    };
+
+    // Takes the write lock of the file at once and rolls back unless committed
+    class Transaction
+    {
+    public:
+        explicit Transaction(ptr<sqlite3> db) :
+            _db {db}
         {
-            auto text {make_nptr(sqlite3_errmsg(make_ptr(_db.get_no_const()).get()))};
-            return text ? string(text.get()) : string("unknown");
+            Execute(_db, "BEGIN IMMEDIATE", hstring());
         }
 
-        nptr<sqlite3_stmt> _stmt {};
-        nptr<sqlite3> _db {};
-        hstring _context {};
+        Transaction(const Transaction&) = delete;
+        Transaction(Transaction&&) noexcept = delete;
+        auto operator=(const Transaction&) = delete;
+        auto operator=(Transaction&&) noexcept = delete;
+
+        ~Transaction()
+        {
+            if (sqlite3_get_autocommit(_db.get()) == 0) {
+                (void)sqlite3_exec(_db.get(), "ROLLBACK", nullptr, nullptr, nullptr);
+            }
+        }
+
+        void Commit() { Execute(_db, "COMMIT", hstring()); }
+
+    private:
+        ptr<sqlite3> _db;
+    };
+
+    // Prepared statements for the records of one collection
+    class RecordEditor
+    {
+    public:
+        RecordEditor(ptr<sqlite3> db, hstring collection_name, DataBaseKeyType key_type) :
+            _readStmt {db, strex("SELECT value FROM {} WHERE key = ?1", QuoteIdentifier(collection_name.as_str())).str(), collection_name},
+            _writeStmt {db, strex("INSERT INTO {} (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", QuoteIdentifier(collection_name.as_str())).str(), collection_name},
+            _deleteStmt {db, strex("DELETE FROM {} WHERE key = ?1", QuoteIdentifier(collection_name.as_str())).str(), collection_name},
+            _keyType {key_type}
+        {
+        }
+
+        RecordEditor(const RecordEditor&) = delete;
+        RecordEditor(RecordEditor&&) noexcept = delete;
+        auto operator=(const RecordEditor&) = delete;
+        auto operator=(RecordEditor&&) noexcept = delete;
+        ~RecordEditor() = default;
+
+        // An absent record is an empty document
+        auto Read(const DataBaseKey& id) -> AnyData::Document
+        {
+            auto reset_stmt {scope_exit([this]() noexcept { _readStmt.Reset(); })};
+
+            _readStmt.BindBlob(1, MakeSqliteKey(id, _keyType));
+            return _readStmt.Step() ? DataBaseSerialization::FromCbor(_readStmt.ColumnBlob(0)) : AnyData::Document {};
+        }
+
+        void Write(const DataBaseKey& id, const AnyData::Document& record)
+        {
+            auto& stmt {record.Empty() ? _deleteStmt : _writeStmt};
+            auto reset_stmt {scope_exit([&stmt]() noexcept { stmt.Reset(); })};
+
+            stmt.BindBlob(1, MakeSqliteKey(id, _keyType));
+
+            if (!record.Empty()) {
+                stmt.BindBlob(2, DataBaseSerialization::ToCbor(record));
+            }
+
+            (void)stmt.Step();
+        }
+
+    private:
+        Statement _readStmt;
+        Statement _writeStmt;
+        Statement _deleteStmt;
+        DataBaseKeyType _keyType {};
     };
 
     void OpenDataBase()
     {
-        scoped_lock locker {_storageLocker};
-
         string db_path {static_cast<string&&>(strex("{}/Storage.sqlite", _storageDir))};
-        auto db_path_ptr {make_ptr(db_path.c_str())};
+        auto close_handles {scope_fail([this]() noexcept { CloseDataBase(); })};
 
-        nptr<sqlite3> db {};
-        int32_t open {sqlite3_open_v2(db_path_ptr.get(), db.get_pp(), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr)};
+        {
+            scoped_lock locker {_writeLocker};
+
+            _writer = OpenHandle(db_path, &_writerLockWaitStart);
+
+            // A committed transaction has to survive a power loss, and NORMAL would leave the last ones to the page cache
+            Execute(GetWriter(), "PRAGMA synchronous = FULL", hstring());
+            Execute(GetWriter(), "PRAGMA foreign_keys = ON", hstring());
+        }
+
+        {
+            scoped_lock locker {_readLocker};
+
+            _reader = OpenHandle(db_path, &_readerLockWaitStart);
+            Execute(GetReader(), "PRAGMA query_only = ON", hstring());
+        }
+    }
+
+    void CloseDataBase() noexcept
+    {
+        scoped_lock write_locker {_writeLocker};
+        scoped_lock read_locker {_readLocker};
+
+        (void)sqlite3_close(_reader.get());
+        _reader = nullptr;
+        (void)sqlite3_close(_writer.get());
+        _writer = nullptr;
+    }
+
+    static auto OpenHandle(string_view db_path, ptr<nanotime> lock_wait_start) -> ptr<sqlite3>
+    {
+        string db_path_str {db_path};
+        auto db_path_ptr {make_ptr(db_path_str.c_str())};
+        nptr<sqlite3> opened_db {};
+        int32_t open {sqlite3_open_v2(db_path_ptr.get(), opened_db.get_pp(), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr)};
+        // sqlite3_open_v2 hands back a handle even on failure so the error can be read from it
+        auto close_db {scope_fail([&opened_db]() noexcept { (void)sqlite3_close(opened_db.get()); })};
 
         if (open != SQLITE_OK) {
-            // sqlite3_open_v2 hands back a handle even on failure so the error can be read from it
-            string error {db ? string(sqlite3_errmsg(db.get())) : string("unknown")};
-
-            if (db) {
-                (void)sqlite3_close(db.get());
-            }
-
-            throw DataBaseException("DbSQLite sqlite3_open_v2", db_path, open, error);
+            throw DataBaseException("DbSQLite sqlite3_open_v2", db_path, open, opened_db ? string(sqlite3_errmsg(opened_db.get())) : string("unknown"));
         }
 
-        FO_VERIFY_AND_THROW(db, "Opened database handle is null");
-        _db = db;
+        FO_VERIFY_AND_THROW(opened_db, "Opened database handle is null", db_path);
+        ptr<sqlite3> db {opened_db};
 
-        auto close_db {scope_fail([&]() FO_TSA_REQUIRES(_storageLocker) noexcept {
-            (void)sqlite3_close(_db.get());
-            _db = nullptr;
-        })};
+        (void)sqlite3_busy_handler(db.get(), &WaitForLock, lock_wait_start.void_cast());
 
-        // WAL keeps readers from blocking the writer, which matches the commit-thread model
-        Execute("PRAGMA journal_mode = WAL", hstring());
-        // NORMAL pairs with WAL: a crash may lose the last transactions but cannot corrupt the database, and
-        // FULL closes only that window at a real write cost
-        Execute("PRAGMA synchronous = NORMAL", hstring());
-        Execute("PRAGMA foreign_keys = ON", hstring());
-    }
+        // WAL keeps readers from blocking the writer, which matches the commit-thread model. Processes that switch the mode
+        // of a new file at the same moment get an error at once instead of waiting
+        nanotime switch_deadline {nanotime::now() + SQLITE_LOCK_WAIT_TIMEOUT};
 
-    ptr<sqlite3> GetHandle() const FO_TSA_REQUIRES(_storageLocker)
-    {
-        FO_VERIFY_AND_THROW(_db, "SQLite database is not open");
-        return make_ptr(_db.get_no_const());
-    }
-
-    string LastError() const FO_TSA_REQUIRES(_storageLocker)
-    {
-        if (!_db) {
-            return "database is not open";
+        while (sqlite3_exec(db.get(), "PRAGMA journal_mode = WAL", nullptr, nullptr, nullptr) == SQLITE_BUSY && nanotime::now() < switch_deadline) {
+            coarse_sleep(SQLITE_LOCK_POLL_INTERVAL);
         }
 
-        auto text {make_nptr(sqlite3_errmsg(make_ptr(_db.get_no_const()).get()))};
-        return text ? string(text.get()) : string("unknown");
+        Statement journal_mode {db, "PRAGMA journal_mode", hstring()};
+
+        if (!journal_mode.Step() || span_to_string(journal_mode.ColumnBlob(0)) != "wal") {
+            throw DataBaseException("DbSQLite can't switch the database file to the write-ahead log", db_path, GetSqliteError(db));
+        }
+
+        return db;
     }
 
-    void Execute(string_view sql, hstring context) const FO_TSA_REQUIRES(_storageLocker)
+    // Called by SQLite again and again while another process holds a lock, zero gives up
+    static auto WaitForLock(void* wait_start_data, int32_t earlier_attempts) -> int32_t
     {
-        Statement stmt {*this, sql, context};
+        ptr<nanotime> wait_start {cast_from_void<nanotime*>(wait_start_data)};
+
+        if (earlier_attempts == 0) {
+            *wait_start = nanotime::now();
+        }
+        if (nanotime::now() - *wait_start >= SQLITE_LOCK_WAIT_TIMEOUT) {
+            return 0;
+        }
+
+        coarse_sleep(SQLITE_LOCK_POLL_INTERVAL);
+        return 1;
+    }
+
+    ptr<sqlite3> GetWriter() const FO_TSA_REQUIRES(_writeLocker)
+    {
+        FO_VERIFY_AND_THROW(_writer, "SQLite database is not open for writing");
+        return make_ptr(_writer.get_no_const());
+    }
+
+    ptr<sqlite3> GetReader() const FO_TSA_REQUIRES(_readLocker)
+    {
+        FO_VERIFY_AND_THROW(_reader, "SQLite database is not open for reading");
+        return make_ptr(_reader.get_no_const());
+    }
+
+    static auto GetSqliteError(ptr<sqlite3> db) -> string
+    {
+        auto text {make_nptr(sqlite3_errmsg(db.get()))};
+        return strex("{} ({})", text ? text.get() : "unknown", sqlite3_extended_errcode(db.get())).str();
+    }
+
+    static void Execute(ptr<sqlite3> db, string_view sql, hstring context)
+    {
+        Statement stmt {db, sql, context};
 
         while (stmt.Step()) {
             // Drain any rows a PRAGMA may return
-        }
-    }
-
-    void WriteDocument(string_view sql, hstring collection_name, const DataBaseKey& id, const vector<uint8_t>& key, const AnyData::Document& doc) FO_TSA_REQUIRES(_storageLocker)
-    {
-        vector<uint8_t> data {DataBaseSerialization::ToCbor(doc)};
-
-        Statement stmt {*this, sql, collection_name};
-        stmt.BindBlob(1, key);
-        stmt.BindBlob(2, data);
-
-        while (stmt.Step()) {
-            // No rows are produced by INSERT/UPDATE
-        }
-
-        if (sqlite3_changes(GetHandle().get()) == 0) {
-            throw DataBaseException("DbSQLite write affected no rows", collection_name, FormatSqliteDbKey(id));
-        }
-    }
-
-    AnyData::Document GetRecordUnlocked(hstring collection_name, const DataBaseKey& id) const FO_TSA_REQUIRES(_storageLocker)
-    {
-        VerifyCollection(collection_name);
-
-        auto key {MakeSqliteKey(id, GetCollectionKeyType(collection_name))};
-        string sql {strex("SELECT value FROM {} WHERE key = ?", QuoteIdentifier(collection_name.as_str())).str()};
-
-        Statement stmt {*this, sql, collection_name};
-        stmt.BindBlob(1, key);
-
-        if (!stmt.Step()) {
-            return {};
-        }
-
-        return DecodeRecordValue(collection_name, stmt.ColumnBlob(0));
-    }
-
-    static auto DecodeRecordValue(hstring collection_name, const_span<uint8_t> value) -> AnyData::Document
-    {
-        ignore_unused(collection_name);
-
-        return DataBaseSerialization::FromCbor(value);
-    }
-
-    void VerifyCollection(hstring collection_name) const FO_TSA_REQUIRES(_storageLocker)
-    {
-        if (_collections.count(collection_name) == 0) {
-            throw DataBaseException("DbSQLite Invalid collection", collection_name);
         }
     }
 
@@ -714,9 +771,13 @@ private:
     }
 
     string _storageDir {};
-    mutable mutex _storageLocker {};
-    nptr<sqlite3> _db FO_TSA_GUARDED_BY(_storageLocker) {};
-    set<hstring> _collections FO_TSA_GUARDED_BY(_storageLocker) {};
+    mutable mutex _writeLocker {};
+    mutable mutex _readLocker {};
+    nanotime _writerLockWaitStart FO_TSA_GUARDED_BY(_writeLocker) {};
+    nanotime _readerLockWaitStart FO_TSA_GUARDED_BY(_readLocker) {};
+    nptr<sqlite3> _writer FO_TSA_GUARDED_BY(_writeLocker) {};
+    // Reads have a handle of their own, so they do not wait for the disk together with the commit thread
+    nptr<sqlite3> _reader FO_TSA_GUARDED_BY(_readLocker) {};
 };
 
 auto DataBaseSQLite::Create(ptr<DataBaseSettings> db_settings, string_view storage_dir, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>

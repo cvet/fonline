@@ -356,11 +356,14 @@ SETTING_GROUP_END(Hex);
 
 ///@ ExportSettings Server
 SETTING_GROUP(DataBase, virtual CommonSettings)
-SETTING(bool, DataBase, OpLogEnabled, true); // If true, pending database changes are mirrored to oplog for recovery; if false, any database write failure causes immediate panic
+SETTING(bool, DataBase, OpLogEnabled, true); // If true, changes that a failed database has not taken are saved to the oplog and replayed later; if false, a failed write of queued changes causes immediate panic
 SETTING(string, DataBase, OpLogPath, "DbPendingChanges.oplog"); // Pending database changes oplog path; committed replay progress path is derived as this value plus -committed
 SETTING(int32_t, DataBase, ReconnectRetryPeriod, 1000); // Database backend retry period in milliseconds while oplog mode is active
-SETTING(int32_t, DataBase, PanicOpLogSizeThreshold, 10000000); // Pending database changes file size threshold in bytes after which panic is triggered
+SETTING(int32_t, DataBase, PanicOpLogSizeThreshold, 100000000); // Pending database changes file size threshold in bytes after which panic is triggered
 SETTING(int32_t, DataBase, PanicShutdownTimeout, 5000); // Graceful shutdown timeout in milliseconds after database panic callback before forced termination
+SETTING(int32_t, DataBase, CommitBatchSize, 256); // Maximum number of queued changes passed to the database backend at once
+SETTING(int32_t, DataBase, QueueWarningSize, 50000); // Number of queued changes at which the server warns that the database falls behind, 0 disables the warning
+SETTING(int32_t, DataBase, QueueWarningAge, 10000); // Age in milliseconds of the oldest queued change at which the server warns that the database falls behind, 0 disables the warning
 SETTING(int32_t, DataBase, JsonIndent, 4); // JSON backend indentation, 0 for compact output
 SETTING(string, DataBase, MongoEscapeChar, ":"); // Single character used to replace dots in Mongo document keys
 SETTING(vector<string>, DataBase, CustomCollections); // Space-separated user-defined database collections in format CollectionName:Int or CollectionName:Str
@@ -442,7 +445,7 @@ SETTING(bool, Server, WriteHealthFile, false); // If true, health file is writte
 SETTING(string, Server, ProtoMapGridType, "Dynamic"); // Shared prototype field storage: Static, Chunked or Dynamic
 SETTING(string, Server, MapInstanceGridType, "Dynamic"); // Runtime map field storage: Static, Chunked or Dynamic
 SETTING(int64_t, Server, EntityStartId, 10000000001); // Entity start ID
-SETTING(int64_t, Server, EntityIdReserveBatch, 1000); // Entity IDs reserved per persisted-counter bump, so a new entity does not force a DB write of the last-id marker every time
+SETTING(int64_t, Server, EntityIdReserveBatch, 100000); // Entity IDs taken from the shared counter of the database at once. While the database is unavailable, new entities can be created until the taken IDs run out
 SETTING(int32_t, Server, SyncPeriodMs, 10); // Sync-point job period in milliseconds (100 FPS by default)
 SETTING(int32_t, Server, FrameTimePeriodNs, 900); // Frame-time update job period in nanoseconds
 SETTING(int32_t, Server, ConnectionProcessPeriodMs, 100); // Player / unlogined-player connection job re-poll period between data-arrival wakes, in milliseconds

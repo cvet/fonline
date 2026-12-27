@@ -1008,6 +1008,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 Continue with the [canonical reference](../../en/reference/script-api/settings.md).
 
+<a id="symbol-setting-server-database-commitbatchsize-30cf17c06d"></a>
+- [`symbol-setting-server-database-commitbatchsize-30cf17c06d`](../../en/reference/script-api/settings.md#symbol-setting-server-database-commitbatchsize-30cf17c06d)
+
 <a id="symbol-setting-server-database-customcollections-8a83d6d2c0"></a>
 - [`symbol-setting-server-database-customcollections-8a83d6d2c0`](../../en/reference/script-api/settings.md#symbol-setting-server-database-customcollections-8a83d6d2c0)
 
@@ -1028,6 +1031,12 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-database-panicshutdowntimeout-12a7dace0e"></a>
 - [`symbol-setting-server-database-panicshutdowntimeout-12a7dace0e`](../../en/reference/script-api/settings.md#symbol-setting-server-database-panicshutdowntimeout-12a7dace0e)
+
+<a id="symbol-setting-server-database-queuewarningage-c6143021fc"></a>
+- [`symbol-setting-server-database-queuewarningage-c6143021fc`](../../en/reference/script-api/settings.md#symbol-setting-server-database-queuewarningage-c6143021fc)
+
+<a id="symbol-setting-server-database-queuewarningsize-e77ccf9c91"></a>
+- [`symbol-setting-server-database-queuewarningsize-e77ccf9c91`](../../en/reference/script-api/settings.md#symbol-setting-server-database-queuewarningsize-e77ccf9c91)
 
 <a id="symbol-setting-server-database-reconnectretryperiod-f64e3af8b7"></a>
 - [`symbol-setting-server-database-reconnectretryperiod-f64e3af8b7`](../../en/reference/script-api/settings.md#symbol-setting-server-database-reconnectretryperiod-f64e3af8b7)

@@ -51,9 +51,9 @@ Treat one recoverable release as a compatible unit: immutable server package, ef
 | Backend | Durable data | Consistency and recovery boundary |
 |---|---|---|
 | `Memory` | None | Process-local test state. It cannot satisfy a persistent backup or recovery objective. |
-| `JSON <directory>` | One JSON file per record under collection directories | Each insert/update publishes through `fs::write_file` with unique sibling staging, but operations spanning records are not one transaction. Take a stopped copy or a filesystem snapshot whose consistency has been proven for the complete directory. |
-| `SQLite <directory>` | `<directory>/Storage.sqlite` plus active SQLite WAL sidecars | The Engine opens WAL mode with `synchronous=NORMAL`; individual writes autocommit. Do not copy only `Storage.sqlite` while the server is running. Use a provider/SQLite-consistent online backup or stop the server and preserve the complete storage directory. The Engine exposes no online backup or checkpoint command. |
-| `Mongo <URI> <database>` | The named Mongo database in the configured deployment | The URI/provider defines write concern, replication, snapshot, dump, and point-in-time capabilities; the Engine does not override them. Use a provider-native database-consistent method and record its guarantees. |
+| `JSON <directory>` | One JSON file per record under collection directories | Each insert/update publishes through `fs::write_file` with unique sibling staging, but operations spanning records are not one transaction. The running server holds `Storage.lock` in the directory. Take a stopped copy or a filesystem snapshot whose consistency has been proven for the complete directory. |
+| `SQLite <directory>` | `<directory>/Storage.sqlite` plus active SQLite WAL sidecars | The Engine opens WAL mode with `synchronous=FULL`; every batch of queued changes is one transaction. Do not copy only `Storage.sqlite` while the server is running. Use a provider/SQLite-consistent online backup or stop the server and preserve the complete storage directory. The Engine exposes no online backup or checkpoint command. |
+| `Mongo <URI> <database>` | The named Mongo database in the configured deployment | The Engine waits for the journal of the server and, unless the URI sets `w`, for the majority of a replica set. The URI/provider defines replication, snapshot, dump, and point-in-time capabilities. Use a provider-native database-consistent method and record its guarantees. |
 
 JSON/SQLite preserve internal directory spaces. See the [connection grammar](../../explanation/persistence/).
 
@@ -67,18 +67,18 @@ Both oplog files belong to capture and incident evidence. Preserve them with the
 
 The recovery oplog is not a backup, replication stream, audit history, or point-in-time log.
 
-Normal writes go directly from the in-memory commit queue to the backend. A command is appended and flushed to the pending oplog only after a backend write reports failure while `DataBase.OpLogEnabled` is true. The commit queue then removes that command. On a successful reconnect or a later process start, the Engine:
+Normal writes go directly from the in-memory commit queue to the backend, in batches. Changes are appended and flushed to the pending oplog only after a backend write reports failure while `DataBase.OpLogEnabled` is true. The commit queue then removes them. One append is a portion: a `batch` line with the number and the checksum of the commands, then the commands, one per line. While the backend is away, the Engine saves the queue to the pending file again before every attempt to reconnect. On a successful reconnect or a later process start, the backend first confirms that nothing it holds can still be lost. Then the Engine:
 
 1. validates both files and requires the committed prefix to match the pending prefix;
-2. replays only pending commands beyond the committed prefix;
-3. appends and flushes each replayed command to the committed file;
-4. verifies exact line equality, truncates and syncs the pending file to retire the recovered generation, then truncates and syncs the committed file.
+2. joins the remaining portions into steps of at least 256 commands and compares the first step with the stored records, to find out how much of it the backend had taken before the failure;
+3. replays the rest of it and the later steps, and appends and flushes every finished step to the committed file as one portion;
+4. truncates and syncs the pending file to retire the recovered generation, then truncates and syncs the committed file.
 
-An empty pending file with surviving committed progress means cleanup was interrupted after generation retirement. The Engine re-syncs the empty pending file and finishes clearing progress without replay. If cleanup fails in-process, it must finish before failed-backend commits can append new commands to the pending file. Nonempty pending files still require a matching committed prefix. This does not infer lost progress from journals damaged by the older committed-first cleanup order; preserve that evidence and use the isolated recovery procedure. Before rolling back to an older runtime, complete recovery and stop with both journals empty, since it rejects the progress-only cleanup state.
+An empty pending file with surviving committed progress means cleanup was interrupted after generation retirement. The Engine re-syncs the empty pending file and finishes clearing progress without replay. If cleanup fails in-process, it must finish before failed-backend commits can append new commands to the pending file. Nonempty pending files still require a matching committed prefix. This does not infer lost progress from journals damaged by the older committed-first cleanup order; preserve that evidence and use the isolated recovery procedure. Before rolling back to an older runtime, complete recovery and stop with both journals empty, since it rejects the progress-only cleanup state and portions.
 
-Replay is deliberately idempotent within narrow rules: an absent delete is accepted, an identical existing insert is accepted, and an update already contained by the stored document is accepted. A conflicting insert, malformed file, mismatched prefix, replay failure, append failure, or failed truncation stops recovery.
+Replay is deliberately idempotent within narrow rules: the stored records must look exactly as they would after some beginning of the first remaining step, and replay goes on from the longest such beginning. Unreadable data at the end of a file, the trace of a crash during an append, is dropped with a warning. A record that no beginning explains, an unknown command, a damaged portion with another one behind it, a mismatched prefix, five replays in a row that get no further, an append failure, or a failed truncation stops recovery.
 
-With oplog disabled, the first backend write failure starts database panic. With it enabled, the Engine retries according to `DataBase.ReconnectRetryPeriod`; reaching `DataBase.PanicOpLogSizeThreshold` or failing recovery starts panic. Panic requests application shutdown and, after `DataBase.PanicShutdownTimeout`, forces termination.
+With oplog disabled, the first failed write of queued changes starts database panic. With it enabled, the Engine retries according to `DataBase.ReconnectRetryPeriod`; reaching `DataBase.PanicOpLogSizeThreshold` or failing recovery starts panic. Panic requests application shutdown and, after `DataBase.PanicShutdownTimeout`, forces termination.
 
 An oplog cannot reconstruct successful changes made after an older backup, and it cannot cover a power loss that the backend did not report. Never combine a stale snapshot and a later oplog and call the result point-in-time recovery.
 
@@ -163,7 +163,7 @@ A drill passes only when evidence identifies the backup, release unit, restore o
 |---|---|
 | No `Server stopped!` or pending commits are not guaranteed | Preserve an incident set; do not label the copy quiesced |
 | Pending/committed oplogs differ or fail parsing | Stop; preserve both exact files and escalate to Engine/runtime plus project data owner |
-| Replay reports a conflicting insert or cannot truncate | Stop restart automation; investigate a cloned backend and oplogs |
+| Replay reports that pending changes conflict with the stored records, or cannot truncate | Stop restart automation; investigate a cloned backend and oplogs |
 | JSON backup contains unexplained `.tmp` files | Treat it as interrupted/inconsistent until source state is proven |
 | SQLite live copy omitted WAL state | Reject it; use a complete stopped copy or a proven SQLite-consistent method |
 | Mongo restore guarantee is unknown | Reject production promotion until provider consistency and write concern are documented |
@@ -175,16 +175,19 @@ A drill passes only when evidence identifies the backup, release unit, restore o
 
 For every supported persistent backend, automate backup creation, isolated restore, integrity checks, server startup, semantic read/write/restart checks, and measured recovery evidence using synthetic data. Test the exact production topology and provider method in the project lane; Engine unit tests prove backend and oplog mechanics, not an operator's backup system.
 
-When persistence or recovery source changes, run `Source/Tests/Test_DataBase.cpp` through the Engine unit-test target. Keep failure-injection coverage for spill-to-oplog, reconnect/replay, invalid records, conflicts, thresholds, and backend round trips. Run the package and release-operations lanes when a recovery unit or process procedure changes.
+When persistence or recovery source changes, run `Source/Tests/Test_DataBase.cpp` through the Engine unit-test target. Run `Source/Tests/Test_DataBaseContract.cpp` for the promises every backend keeps and `BuildTools/tests/test_database_crash.py` for killed processes. Keep failure-injection coverage for spill-to-oplog, reconnect/replay, invalid records, conflicts, thresholds, and backend round trips. Run the package and release-operations lanes when a recovery unit or process procedure changes.
 
 ## Source paths inspected
 
 - `Source/Common/Settings.inc`
 - `Source/Server/DataBase.h`
 - `Source/Server/DataBase.cpp`
+- `Source/Server/DataBaseRecoveryLog.cpp`
 - `Source/Server/DataBase-Json.cpp`
 - `Source/Server/DataBase-SQLite.cpp`
 - `Source/Server/DataBase-Mongo.cpp`
 - `Source/Server/DataBase-Memory.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Tests/Test_DataBase.cpp`
+- `Source/Tests/Test_DataBaseContract.cpp`
+- `BuildTools/tests/test_database_crash.py`

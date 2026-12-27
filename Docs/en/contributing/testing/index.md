@@ -480,8 +480,12 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
 - `Source/Tests/Test_ClientServerIntegration.cpp`
 - `Source/Tests/Test_DataBase.cpp`
+- `Source/Tests/Test_DataBaseContract.cpp`
+- `Source/Tests/Test_DataBaseCrash.cpp`
+- `Source/Tests/Test_DataBaseRecoveryLog.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_FogOfWar.cpp`
+- `Source/Tests/Test_IdSequence.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_ModelAnimation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -494,6 +498,17 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ServerItems.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
 - `Source/Tests/Test_SecureChannel.cpp`
+
+`Test_DataBaseContract.cpp` runs one suite against every database backend of the build. Mongo joins when
+`FO_TEST_MONGO_URI` names a disposable server; each test then uses a database of its own and drops it.
+
+The hidden `DataBaseCrashProcessProbe` is driven by `BuildTools/tests/test_database_crash.py`. Set
+`FO_TEST_UNIT_TEST_BINARY` to a generated UnitTests executable, and `FO_TEST_MONGOD_BINARY` to a `mongod` for the
+Mongo part, which starts a server of its own on a free port. The driver kills the writing process, or the server,
+at random moments. Every restart checks that the stored records are a beginning of the written history and hold
+everything that was acknowledged. The `unit-tests` job of `validate.yml` runs this driver for JSON and SQLite. CI has no
+Mongo server, so run the driver and the contract suite with `FO_TEST_MONGOD_BINARY` and `FO_TEST_MONGO_URI` yourself when
+you change the Mongo backend or the shared database logic.
 
 ### Scripting and script-visible APIs
 

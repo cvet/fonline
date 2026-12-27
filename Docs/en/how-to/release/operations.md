@@ -59,7 +59,7 @@ Process existence is liveness, not readiness. A reusable readiness gate requires
 2. The log reaches `Start server complete!` after runtime, world, scripts, and initial commit succeed.
 3. A project-owned functional probe, such as a compatible client handshake/login, succeeds through the real network route.
 
-With `Server.WriteHealthFile = True`, startup writes `Starting...` to `<executable>_Health.txt`; after `_started`, the periodic writer replaces it with version, time, load, connection, entity, job, rejection, and database metrics. Therefore:
+With `Server.WriteHealthFile = True`, startup writes `Starting...` to `<executable>_Health.txt`; after `_started`, the periodic writer replaces it with version, time, load, connection, entity, job, rejection, and database metrics. `DB queued changes` and `DB oldest queued change age` show how far the storage is behind the game: both stay near zero on a healthy server, and an age that keeps growing means that a killed process loses everything the world did in that time. `DB changes in the recovery log` stays zero until the database fails. Then the queue moves to the recovery log on the disk of the server: a killed process no longer loses these changes, but the database does not have them yet. The log warns once `DataBase.QueueWarningSize` or `DataBase.QueueWarningAge` is exceeded. Therefore:
 
 - `Starting...` is explicitly not ready;
 - require the expected version and compatibility version, a parseable body, and a recent modification time;
@@ -92,7 +92,7 @@ Use a staged rollout even when the final topology has one server:
 3. Activate the immutable release directory or versioned image and its matching configuration.
 4. Start under a bounded restart policy; repeated startup failure is an incident.
 5. Require the complete readiness gate. A Windows `SERVICE_RUNNING` state is useful first-party evidence, but still pair it with a functional probe.
-6. Restore traffic gradually; watch restarts, health freshness, connections/rejections, jobs, database/updater errors, and game indicators.
+6. Restore traffic gradually; watch restarts, health freshness, connections/rejections, jobs, the database queue, database/updater errors, and game indicators.
 7. Record manifest, environment/config, run identity, timestamps, evidence, and disposition.
 
 Before traffic returns, check [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md). Unsupported updater generations require a new full client package.
@@ -110,7 +110,7 @@ their current work (no immediate cancellation guarantee). This does not handle
 console close, logoff, system shutdown, or forced termination. A GUI process
 without an attached console uses its normal window/application quit controls.
 
-`ServerEngine::Shutdown()` stops networking/jobs, fires `OnFinish`, destroys entities/backends, flushes identity/time, waits for database commits, disconnects players, and logs `Server stopped!`.
+`ServerEngine::Shutdown()` stops networking/jobs, fires `OnFinish`, destroys entities/backends, gives unused entity ids back and flushes time, waits for database commits, disconnects players, and logs `Server stopped!`.
 
 `Server.ShutdownGraceMs` bounds only the first worker-pool drain. Then parked lock waiters are aborted and an unbounded wait resumes; scripts, `OnFinish`, backends, and commits can extend stop. Size manager timeout from measured worst case; forced kill may lose pending state.
 

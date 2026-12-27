@@ -48,15 +48,15 @@ class ReleaseSafetyFoundationsDocumentationTests(unittest.TestCase):
             'provider == "JSON" && !storage_dir.empty()',
             'provider == "SQLite" && !storage_dir.empty()',
             'provider == "Mongo" && options.size() == 3',
-            'provider == "Memory" && options.size() == 1',
+            'provider == "Memory" && options.size() <= 2',
         ):
             self.assertIn(connection, database)
         self.assertIn('connection_info = strvex(connection_info).trim();', database)
         self.assertIn('string_view storage_dir {static_cast<string_view>(strvex(connection_info.substr(provider.size())).trim())};', database)
         for provider in ("DataBaseJson", "DataBaseSQLite"):
             self.assertIn(f'{provider}::Create(db_settings, storage_dir, std::move(panic_callback))', database)
-        self.assertIn('Execute("PRAGMA journal_mode = WAL"', sqlite)
-        self.assertIn('Execute("PRAGMA synchronous = NORMAL"', sqlite)
+        self.assertIn('"PRAGMA journal_mode = WAL"', sqlite)
+        self.assertIn('Execute(GetWriter(), "PRAGMA synchronous = FULL"', sqlite)
 
         for marker in (
             "plausible size/count comparison with prior recovery points",

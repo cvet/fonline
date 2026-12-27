@@ -56,6 +56,7 @@ private:
 static constexpr timespan JOB_STATS_SAMPLE_INTERVAL {std::chrono::seconds {1}};
 static constexpr timespan JOB_STATS_ROLLING_WINDOW {std::chrono::minutes {1}};
 static constexpr timespan PLAYER_LOCK_WAIT_REPORT_TIME {std::chrono::milliseconds {200}};
+static constexpr timespan ID_BLOCK_RETRY_PERIOD {std::chrono::seconds {1}};
 
 // An off-thread caller that Locks to pause the main worker still mutates engine state on its own thread, and
 // the engine-wide invariant requires an active SyncContext there
@@ -246,6 +247,29 @@ void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body
         body();
         return std::nullopt;
     });
+}
+
+auto ServerEngine::RequestIdBlock(ptr<IdSequence> ids) -> bool
+{
+    if (IsShutdownInProgress() || !_workerPool) {
+        return false;
+    }
+
+    auto key {WorkerJobKey {.Type = WorkerJobType::IdBlock, .Id = static_cast<size_t>(ids.as_uintptr())}};
+
+    _workerPool->Submit(key, [this, ids]() mutable FO_DEFERRED -> std::optional<timespan> {
+        auto complete_stats_job {scope_exit([this]() noexcept { CountServerStatsJob(); })};
+
+        // The ids at hand last for a while, so an unavailable database is no news here
+        if (!DbStorage.InValidState()) {
+            return ID_BLOCK_RETRY_PERIOD;
+        }
+
+        ids->TakeBlock();
+        return std::nullopt;
+    });
+
+    return true;
 }
 
 auto ServerEngine::InitHealthFileJob() -> std::optional<timespan>
@@ -498,7 +522,7 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
     collection_schemas.reserve(3 + entity_types.size() + Settings->DataBase.CustomCollections.size());
 
     unordered_map<hstring, DataBaseKeyType> registered_collection_types {};
-    registered_collection_types.reserve(2 + entity_types.size() + Settings->DataBase.CustomCollections.size());
+    registered_collection_types.reserve(3 + entity_types.size() + Settings->DataBase.CustomCollections.size());
 
     auto register_collection {[&collection_schemas, &registered_collection_types](hstring collection_name, DataBaseKeyType key_type) {
         FO_VERIFY_AND_THROW(!collection_name.as_str().empty(), "Database collection registration received an empty collection name", key_type, registered_collection_types.size());
@@ -543,6 +567,7 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
 
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
+    register_collection(CountersCollectionName, DataBaseKeyType::String);
 
     for (const auto& type_desc : entity_types | std::views::values) {
         register_collection(type_desc.PropRegistrar->GetTypeNamePlural(), DataBaseKeyType::IntId);
@@ -789,7 +814,14 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
         // Before any script can create an entity: a generated world, like a restored one, must never hand out
         // an id a baked map file already uses for its static items, which share the client's item index
-        EntityMngr.InitEntityIdBoundary();
+        EntityIds.SkipId(GetLastEntityId());
+
+        // A snapshot carries the exact bound its world stopped at, and the restored world goes on right after it
+        if (!_restoreSnapshot) {
+            EntityIds.SkipId(ident_t {Settings->Server.EntityStartId});
+        }
+
+        HistoryIds.SkipId(GetHistoryRecordsId());
 
         // Worker pool
         int32_t worker_threads {Settings->Server.SingleThreadedLogic ? 1 : Settings->Server.WorkerThreads};
@@ -881,7 +913,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         }
     }
     catch (...) {
-        // Don't change database
+        // Only the changes past the queue stay in the database after a failed start
         DbStorage.ClearChanges();
 
         throw;
@@ -889,7 +921,15 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
     // Start automatic committing only after successful initialization
     DbStorage.StartCommitChanges();
-    DbStorage.WaitCommitChanges();
+    _commitsStarted = true;
+
+    if (!DbStorage.WaitCommitChanges()) {
+        throw ServerInitException("Database has not taken the changes of the server start");
+    }
+
+    // From now on the world goes on while the database is away, and it needs ids at hand for that
+    EntityIds.TakeBlock();
+    HistoryIds.TakeBlock();
 
     // Advance time after initialization
     FrameAdvance(false);
@@ -1323,11 +1363,8 @@ void ServerEngine::Shutdown()
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (entityCount={})", EntityMngr.GetEntitiesCount());
     TimeEventMngr.ClearTimeEvents();
 
-    // The pool's presence marks that startup reached a running state, so a Shutdown after a failed start must
-    // skip the drain and the database flushes below rather than assume either exists
-    bool reached_running_state {_workerPool.has_value()};
-
-    if (reached_running_state) {
+    // A start that failed early has not created the pool
+    if (_workerPool) {
         // The dispatcher is cut off before the drain, or an in-flight script starting a repeating time event
         // would enqueue a job Clear never cancel-marked and WaitIdle would never return
         logging::write("Shutdown stage: TimeEventMngr.PauseDispatcherHooks");
@@ -1439,16 +1476,19 @@ void ServerEngine::Shutdown()
     logging::write("Shutdown stage: ShutdownBackends");
     ShutdownBackends();
 
-    // These flushes need a connected database and synchronized time, which exist only after startup reached
-    // the running state; a failed start has nothing to persist anyway
-    if (reached_running_state) {
+    // A failed start has nothing to save
+    if (_commitsStarted) {
         logging::write("Shutdown stage: FlushExactEntityId");
-        EntityMngr.FlushExactEntityId();
+        EntityIds.ReturnBlocks();
+        HistoryIds.ReturnBlocks();
         logging::write("Shutdown stage: FlushExactSyncTime");
         FlushExactSyncTime();
 
         logging::write("Shutdown stage: DbStorage.WaitCommitChanges");
-        DbStorage.WaitCommitChanges();
+
+        if (!DbStorage.WaitCommitChanges()) {
+            logging::write(logging::type::error, "Database has not taken all changes before the shutdown");
+        }
     }
 
     // LoggedIn players
@@ -2080,7 +2120,16 @@ auto ServerEngine::CreateSnapshot(optional<timespan> max_wait_time) -> ServerSna
             return;
         }
 
-        EntityMngr.FlushExactEntityId();
+        // The world goes on after the snapshot, and it needs ids at hand in case the database goes away
+        auto request_ids {scope_exit([this]() noexcept {
+            safe_call([this] {
+                RequestIdBlock(&EntityIds);
+                RequestIdBlock(&HistoryIds);
+            });
+        })};
+
+        EntityIds.ReturnBlocks();
+        HistoryIds.ReturnBlocks();
         FlushExactSyncTime();
 
         ServerSnapshotState state {};
@@ -2240,6 +2289,8 @@ void ServerEngine::DrawGui()
     }};
 
     if (ImGui::CollapsingHeader("Info", ImGuiTreeNodeFlags_DefaultOpen)) {
+        DataBaseQueueState db_queue_state {DbStorage.GetQueueState()};
+
         if (begin_info_table("##InfoTable")) {
             info_row("Version", strex("{}", Settings->Common.GameVersion).str());
             info_row("Compatibility version", strex("{}", Settings->Network.CompatibilityVersion).str());
@@ -2261,6 +2312,9 @@ void ServerEngine::DrawGui()
             info_row("Rejected by rate", strex("{}", _stats.RejectedByRate).str());
             info_row("CPU load", _stats.CpuUsageAvailable ? strex("{:.1f}% / {:.1f}%", numeric_cast<float64_t>(_stats.CpuProcessLoad), numeric_cast<float64_t>(_stats.CpuSystemLoad)).str() : string("n/a"));
             info_row("DB requests per minute", strex("{}", DbStorage.GetDbRequestsPerMinute()).str());
+            info_row("DB queued changes", strex("{}", db_queue_state.PendingChanges).str());
+            info_row("DB oldest queued change age", strex("{}", db_queue_state.OldestChangeAge).str());
+            info_row("DB changes in the recovery log", strex("{}", db_queue_state.LoggedChanges).str());
 
             ImGui::EndTable();
         }
@@ -2641,6 +2695,11 @@ auto ServerEngine::GetHealthInfo() const -> string
     buf += strex("Rejected by rate: {}\n", _stats.RejectedByRate);
     buf += strex("CPU load: {}\n", _stats.CpuUsageAvailable ? strex("system {:.1f}%, process {:.1f}%", numeric_cast<float64_t>(_stats.CpuSystemLoad), numeric_cast<float64_t>(_stats.CpuProcessLoad)).str() : string("n/a"));
     buf += strex("DB requests per minute: {}\n", DbStorage.GetDbRequestsPerMinute());
+
+    DataBaseQueueState db_queue_state {DbStorage.GetQueueState()};
+    buf += strex("DB queued changes: {}\n", db_queue_state.PendingChanges);
+    buf += strex("DB oldest queued change age: {}\n", db_queue_state.OldestChangeAge);
+    buf += strex("DB changes in the recovery log: {}\n", db_queue_state.LoggedChanges);
 
     return buf;
 }
@@ -5272,11 +5331,7 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
     DbStorage.Update(collection_name, entry_id, prop->GetName(), value);
 
     if (prop->IsHistorical()) {
-        auto history_id_num {GetHistoryRecordsId().underlying_value() + 1};
-        ident_t history_id {ident_t {history_id_num}};
-
-        SetHistoryRecordsId(history_id);
-
+        ident_t history_id {HistoryIds.TakeId()};
         synctime time {GameTime.GetSynchronizedTime()};
 
         AnyData::Document doc {};

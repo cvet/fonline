@@ -22704,6 +22704,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.279-dev, Added.",
       "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1f8b460e81d0e90e",
+      "baseline_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "current_contract_sha256": "6dbf4ee8419a8a51a04c6a0caeefcea052d4b0b41ac45f02db4f2f19a8c6e30d",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the settings DataBase.CommitBatchSize, DataBase.QueueWarningSize and DataBase.QueueWarningAge, so SymbolCount and InventorySha256 move. No existing symbol changes its signature.",
+      "migration": "Regenerate the script bindings and rebake server scripts. The new settings have defaults.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Added and Changed.",
+      "compatibility": "No save, network or package format changes; strict API-model consumers adopt the regenerated inventory.",
+      "owner": "runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.50a1f54e41a02abc",
+      "baseline_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "current_contract_sha256": "6dbf4ee8419a8a51a04c6a0caeefcea052d4b0b41ac45f02db4f2f19a8c6e30d",
+      "classification": "breaking",
+      "rationale": "The default grows from 10 MB to 100 MB. A long outage is now caught up by replaying many changes at once, so a larger recovery log no longer means a long recovery, and a server survives a longer outage before it stops.",
+      "migration": "A project that sets the value keeps it. Remove it from the project configuration to use the new default.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Changed.",
+      "compatibility": "The setting keeps its name, type and unit. The recovery log needs up to 100 MB of free disk space during an outage.",
+      "owner": "runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.62c7f5c7a17dea3c",
+      "baseline_contract_sha256": "3e3f28647555507964b194bf8178661d6afe356120c2cac9f66a8aa74dc6adee",
+      "current_contract_sha256": "6dbf4ee8419a8a51a04c6a0caeefcea052d4b0b41ac45f02db4f2f19a8c6e30d",
+      "classification": "breaking",
+      "rationale": "Entity ids and ids of history records now come in blocks from a counter in the database, and the setting is the size of a block. The default grows from 1000 to 100000, so half of a block lasts for a long outage of the database.",
+      "migration": "Remove the setting from the project configuration, or raise an explicit value such as 1000 to about 100000. See Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Unreleased, Changed.",
+      "compatibility": "Ids that are already in use stay valid. A server that is killed leaves up to two blocks of numbers unused.",
+      "owner": "runtime"
     }
   ]
 }

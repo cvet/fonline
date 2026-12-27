@@ -4474,8 +4474,8 @@ TEST_CASE("ServerEntityIdReserveWaitsForGameLockOutsideRegistry")
     hstring pid {server->Hashes.to_hashed_string("TestItem")};
     REQUIRE(server->GetProtoItem(pid));
 
-    // An exhausted range makes the next fresh id persist a new boundary, which needs the Game lock
-    server->EntityMngr.FlushExactEntityId();
+    // Without a block the next fresh id saves a new bound, which needs the Game lock
+    server->EntityIds.ReturnBlocks();
 
     auto engine_lock {server->GetEntityLock()};
     auto ctx {server->RequireCurrentSyncContext()};

@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"02e73ca2b4c32860956e821395172f14ca33a7461704cc4e1951cf6b3c17c447"} -->
+<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"4e92b8fb76e116d0f82900e2b9529716b44348386ee49ad99289adbc4bb9b0fb"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться вне карты в своей внекартовой группе. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
@@ -47,6 +47,8 @@ permalink: /Docs/ru/explanation/runtime/server.html
 - `Source/Server/Server.cpp`
 - `Source/Server/EntityManager.h`
 - `Source/Server/EntityManager.cpp`
+- `Source/Server/IdSequence.h`
+- `Source/Server/IdSequence.cpp`
 - `Source/Server/MapManager.h`
 - `Source/Server/MapManager.cpp`
 - `Source/Server/CritterManager.h`
@@ -205,14 +207,14 @@ Handler удалённого вызова, бросивший исключени
 `Disconnected player <name> <ident> (reason <reason>, host <ip>:<port>)` называет игрока,
 причину отключения и адрес, который связывает её со строкой `Closed connection` этого соединения.
 
-Старт выполняется на `_starter`, поэтому сбой обязательной задачи проявляется асинхронно: обработчик сообщает исключение, устанавливает `IsStartingError()` и очищает оставшиеся стартовые задачи; `IsStarted()` остаётся false. Host-приложения ждут запрос завершения либо ошибку старта и при ошибке запрашивают неуспешное завершение. Ресурсы, уже созданные к моменту сбоя, сохраняются. Поэтому `Shutdown()` допускает частичный старт, дожидается starter и проверяет наличие пула перед drain и сбросом базы/времени. Пул создаётся в `InitGameLogicJob()` после загрузки globals и резервирования границы id сущностей, до init-callback. `ServerEngineShutdownIsSafeAfterStartupFailure` проверяет сбой до этой фазы.
+Старт выполняется на `_starter`, поэтому сбой обязательной задачи проявляется асинхронно: обработчик сообщает исключение, устанавливает `IsStartingError()` и очищает оставшиеся стартовые задачи; `IsStarted()` остаётся false. Host-приложения ждут запрос завершения либо ошибку старта и при ошибке запрашивают неуспешное завершение. Ресурсы, уже созданные к моменту сбоя, сохраняются. Поэтому `Shutdown()` допускает частичный старт, дожидается starter, выполняет drain исполнителей, только если пул существует, и сбрасывает номера, время и базу, только если запись в базу уже началась. Пул создаётся в `InitGameLogicJob()` после загрузки globals и установки нижних границ последовательностей номеров, до init-callback. Запись в базу начинается в конце этой задачи; если база не приняла изменения старта, задача завершается ошибкой. `ServerEngineShutdownIsSafeAfterStartupFailure` проверяет сбой до этой фазы.
 
 Графический сервер (`Source/Applications/ServerApp.cpp`) удерживает буфер журнала
 до завершения аварийной диагностики. При снятии обработчиков в буфер ещё может
 поступить сводка повторённых сообщений. Ошибка при её записи выводится перед
 исходной ошибкой запуска или кадра, по которой процесс завершается.
 
-`InitGameLogicJob()` вызывает `EntityManager::InitEntityIdBoundary()` сразу после загрузки globals document, до `OnInit` и до генерации либо восстановления мира. В generated world следующий id выбирается выше `max(stored LastEntityId, Server.EntityStartId)`; явный snapshot restore сохраняет точную stored boundary. `Server.EntityStartId` должен быть выше каждого map-authored id, потому что static и runtime items используют один client item index, а collision id заменит авторскую декорацию.
+`InitGameLogicJob()` передаёт `EntityIds` и `HistoryIds` сохранённые границы сразу после загрузки globals document, до `OnInit` и до генерации либо восстановления мира. В generated world следующий id выбирается выше `max(stored LastEntityId, Server.EntityStartId)`; явный snapshot restore продолжает сразу после своей точной сохранённой границы. `Server.EntityStartId` должен быть выше каждого map-authored id, потому что static и runtime items используют один client item index, а collision id заменит авторскую декорацию.
 
 [Release Operations](../../how-to/release/operations.md) превращает эти состояния запуска, ошибки и остановки, маркеры журналов и необязательный файл состояния в процедуру проверки готовности развёртывания и отката. Само существование процесса или открытого слушателя не считается готовностью.
 
@@ -455,7 +457,7 @@ Custom inner entities так же читаются batch-ом на holder entry:
 
 Пользовательские сущности, непосредственно принадлежащие глобальному игровому объекту, используют его единственный `EntityLock`. Managed scripts захватывают его через `using GameLock scope = GameLock.Acquire();`; raw `Game.Lock()` / `Game.Unlock()` зарезервированы за wrapper. Когда операция движка синхронизирует такую сущность внутри scope, текущий context повторно использует singleton acquisition, а не учитывает одну физическую блокировку дважды, и disposal scope полностью освобождает её.
 
-Новые id сущностей выдаются из диапазона в `Server.EntityIdReserveBatch` id, верхняя граница которого сохраняется в свойстве Game `LastEntityId`. Сохранение нового диапазона захватывает singleton-блокировку Game, а она стоит в порядке блокировок выше блокировки реестра, потому что код внутри scope `GameLock` ищет сущности. Поэтому `ReserveRegistrationId()` резервирует id до того, как регистрация захватит реестр, и ни один поток не ждёт блокировку Game, удерживая реестр; `FlushExactEntityId()` тоже сначала захватывает блокировку Game. Граница сохраняется раньше, чем выдаётся любой id её диапазона. Порядок закрепляет `ServerEntityIdReserveWaitsForGameLockOutsideRegistry`.
+Новые id сущностей берутся из [блоков счётчика в базе](../persistence/#entity-id-blocks): `IdSequence` берёт сразу `Server.EntityIdReserveBatch` id, поэтому несколько серверов одной базы никогда не выдадут один и тот же id. Верхняя граница взятых id сохраняется в свойстве Game `LastEntityId` раньше, чем выдаётся любой id блока. Сохранение захватывает singleton-блокировку Game, а она стоит в порядке блокировок выше блокировки реестра, потому что код внутри scope `GameLock` ищет сущности. Поэтому `ReserveRegistrationId()` берёт id до того, как регистрация захватит реестр, и ни один поток не ждёт блокировку Game, удерживая реестр. Следующий блок берёт задача пула исполнителей, когда от текущего осталось меньше половины. Потоки, которым не досталось ни одного id, берут каждый свой блок, а не ждут друг друга: один из них может удерживать блокировку Game. Порядок закрепляет `ServerEntityIdReserveWaitsForGameLockOutsideRegistry`.
 
 Блокировка Game также стоит выше блокировки соединения игрока: запись публичного свойства Game или вызов клиента внутри scope `GameLock` отправляют данные игрокам, удерживая блокировку Game. Поэтому `Player::Send_LoginSuccess()` и `Player::Send_InitData()` кодируют глобальные значения через `CaptureGlobalVars()` до захвата соединения и записывают в сообщение готовые байты; ни один поток не ждёт блокировку Game, удерживая соединение. Порядок закрепляет `PlayerGlobalVarsAreCapturedBeforeTheConnectionIsTaken`.
 

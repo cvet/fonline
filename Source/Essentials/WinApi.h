@@ -66,7 +66,7 @@ namespace winapi
     [[nodiscard]] auto seek_file_begin(int32_t fd) noexcept -> bool;
     [[nodiscard]] auto read_file_chunk(int32_t fd, ptr<char> buffer, size_t size) noexcept -> int64_t;
     [[nodiscard]] auto write_file_chunk(int32_t fd, ptr<const char> data, size_t size) noexcept -> int64_t;
-    [[nodiscard]] auto truncate_file(int32_t fd) noexcept -> bool;
+    [[nodiscard]] auto truncate_file(int32_t fd, uint64_t size) noexcept -> bool;
     // Reads the error of the file call that has just failed, so nothing may run in between
     [[nodiscard]] auto is_last_file_error_no_space() noexcept -> bool;
     [[nodiscard]] auto sync_file(int32_t fd) noexcept -> bool;

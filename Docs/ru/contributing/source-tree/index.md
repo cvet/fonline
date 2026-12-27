@@ -5,7 +5,7 @@ locale: ru
 document_id: source-tree
 permalink: /Docs/ru/contributing/source-tree/
 ---
-<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"907d7d485339589dc6a708c3aff7a2aac6c9b6b04b89146c6fe9c224436a017c"} -->
+<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"217dbcb83247d5a30d899b49e7f5781bde20d7764d952caa8d14853d0168393b"} -->
 # Руководство по дереву исходного кода
 
 Это руководство объясняет, откуда начинать навигацию по `Source/`. Оно дополняет краткий [Source README](../../../../Source/README.ru.md).
@@ -219,4 +219,4 @@ Particle authoring имеет отдельный `ParticleBaker`: работу �
 
 ## Соседние опциональные модули
 
-`Common/DataSource-*`, `Server/DataBase-*`, `Tools/ImageBaker-*` и `Tools/AudioBaker-*` — соседние `.h/.cpp` под внутренними числовыми guards, с безусловной регистрацией/includes. Координаторы сохраняют dispatch; `ImageImport` владеет frames/context, `DataBaseSerialization` — JSON/CBOR, Mongo — BSON. [Выбор компонентов](../../how-to/build/project-configuration.md#optional-native-components) перечисляет модули, роли и зависимости.
+`Common/DataSource-*`, `Server/DataBase-*`, `Tools/ImageBaker-*` и `Tools/AudioBaker-*` — соседние `.h/.cpp` под внутренними числовыми guards, с безусловной регистрацией/includes. Координаторы сохраняют dispatch; `ImageImport` владеет frames/context, `DataBaseSerialization` — JSON/CBOR, Mongo — BSON. `Server/DataBase` владеет очередью записи и договором хранилища, `Server/DataBaseRecoveryLog` — файлами восстановления, `Server/IdSequence` — блоками номеров сущностей, взятыми из хранилища. [Выбор компонентов](../../how-to/build/project-configuration.md#optional-native-components) перечисляет модули, роли и зависимости.

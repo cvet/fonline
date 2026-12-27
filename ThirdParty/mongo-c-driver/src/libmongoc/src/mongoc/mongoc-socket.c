@@ -990,6 +990,13 @@ mongoc_socket_new(int domain,   /* IN */
          MONGOC_WARNING("Failed to enable TCP_NODELAY.");
       }
       _mongoc_socket_setkeepalive(sd);
+
+      // (FOnline Patch) Drop unsent data on close: the system could deliver a write long after its connection was given up.
+      struct linger drop_unsent = {.l_onoff = 1, .l_linger = 0};
+
+      if (setsockopt(sd, SOL_SOCKET, SO_LINGER, (char *)&drop_unsent, sizeof drop_unsent) != 0) {
+         MONGOC_WARNING("Failed to set SO_LINGER.");
+      }
    }
 
    /* Set SO_NOSIGPIPE, to ignore SIGPIPE on writes for platforms where

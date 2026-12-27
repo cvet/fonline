@@ -159,6 +159,11 @@ void ServerEngine::UpdateAgentStatus(nanotime cur_time)
     stats["rejectedByRate"] = _stats.RejectedByRate;
     stats["dbRequestsPerMinute"] = DbStorage.GetDbRequestsPerMinute();
 
+    DataBaseQueueState db_queue_state {DbStorage.GetQueueState()};
+    stats["dbQueuedChanges"] = db_queue_state.PendingChanges;
+    stats["dbOldestQueuedChangeMs"] = db_queue_state.OldestChangeAge.to_ms<int64_t>();
+    stats["dbLoggedChanges"] = db_queue_state.LoggedChanges;
+
     if (_stats.CpuUsageAvailable) {
         stats["cpu"] = {{"system", _stats.CpuSystemLoad}, {"process", _stats.CpuProcessLoad}};
     }

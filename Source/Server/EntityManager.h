@@ -82,7 +82,6 @@ public:
         return it->second.template dyn_cast<const T>();
     }
 
-    void InitEntityIdBoundary();
     void LoadEntities();
     void InitLoadedEntities();
     auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
@@ -122,7 +121,6 @@ public:
     void DestroyEntity(ptr<Entity> entity);
     void DestroyInnerEntities(ptr<Entity> holder);
     void DestroyAllEntities();
-    void FlushExactEntityId();
 
 private:
     void MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
@@ -146,7 +144,6 @@ private:
     auto GetCustomEntityHolder(ptr<CustomEntity> entity) -> refcount_ptr<Entity>;
 
     ident_t ReserveRegistrationId(ptr<const ServerEntity> entity) FO_TSA_EXCLUDES(_registryLock);
-    void ReserveEntityIdRange() FO_TSA_EXCLUDES(_registryLock);
     void CaptureFreshEntity(ptr<ServerEntity> entity) FO_TSA_REQUIRES(_registryLock);
     void RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id) FO_TSA_REQUIRES(_registryLock);
     void UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db) FO_TSA_REQUIRES(_registryLock);
@@ -161,10 +158,6 @@ private:
     unordered_map<ident_t, ptr<Item>> _allItems FO_TSA_GUARDED_BY(_registryLock) {};
     unordered_map<hstring, unordered_map<ident_t, ptr<CustomEntity>>> _allCustomEntities FO_TSA_GUARDED_BY(_registryLock) {};
     unordered_map<ident_t, refcount_ptr<ServerEntity>> _allEntities FO_TSA_GUARDED_BY(_registryLock) {};
-
-    mutex _entityIdLock {};
-    int64_t _lastEntityId FO_TSA_GUARDED_BY(_entityIdLock) {};
-    int64_t _persistedEntityId FO_TSA_GUARDED_BY(_entityIdLock) {};
 
     hstring _playerTypeName {};
     hstring _locationTypeName {};
