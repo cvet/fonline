@@ -5,9 +5,18 @@
 
 FO_BEGIN_NAMESPACE
 
-auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item) const -> bool
+auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item, bool on_failure) const noexcept -> bool
 {
-    return _inventoryItemVisibility && _inventoryItemVisibility(item);
+    if (!_inventoryItemVisibility) {
+        return false;
+    }
+
+    bool visible {on_failure};
+
+    // Removal and destruction ask as well, and a project error must not stop them
+    safe_call([&] { visible = _inventoryItemVisibility(item); });
+
+    return visible;
 }
 
 auto ServerHooks::CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) const -> CritterVisibilityMode

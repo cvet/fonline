@@ -180,17 +180,13 @@ Primary view types:
 
 `Item.Ownership` is not synchronized. Item snapshots received outside an owned
 holder therefore pass through `ClientEngine::ReceiveDetachedItem()`, which
-restores their data and explicitly assigns `ItemOwnership::Nowhere`. This shared
-path covers item-list payloads and action context items. A
-detached snapshot must never retain the enum's zero default (`MapHex`), because
-client presentation and actions would then treat another inventory's item as an
-object lying on the current map. Item-list payloads still require a nonzero
-entity id because callers retain and address those items. An action-context
-snapshot may instead represent an immutable static map item and legitimately
-carry an empty id; `ReceiveDetachedItem()` accepts that generic state, while the
-list handler enforces identity at its narrower boundary.
+restores their data and explicitly assigns `ItemOwnership::Nowhere`. Item lists
+arrive this way. A detached snapshot must never retain the enum's zero default
+(`MapHex`), because client presentation and actions would then treat another
+inventory's item as an object lying on the current map. The list handler also
+requires a nonzero entity id because callers retain and address those items.
 
-`ClientEngine::Net_OnCritterInventory()` applies the server's inventory update on the current map or off it. The owner flag must agree with the critter's chosen state. For the chosen critter each id selects an existing item. An id absent from that inventory is consumed and skipped. The remaining items keep their state. The client restores the marked `InventoryData` fields in registration order. A property callback can therefore run before other items have their new values.
+`ClientEngine::Net_OnCritterInventory()` applies the server's inventory update on the current map or off it. The owner flag must agree with the critter's chosen state. For the chosen critter each id selects an existing item. An id absent from that inventory is consumed and skipped. The remaining items keep their state. The client takes the items in message order and restores the marked `InventoryData` fields of each one in registration order. A property callback can therefore run before other items have their new values. The client reports an exception from such a callback, applies the rest of the message and keeps the connection.
 
 For another critter the same message replaces the entire visible inventory, including an empty result. New item views receive their prototype, inventory data, public properties and visible inner entities. After processing the message the client refreshes a hex critter's view and light source. Projects define any higher-level action, prediction and notification. See [inventory delivery](../authority-and-networking/#change-routing).
 

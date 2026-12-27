@@ -220,15 +220,16 @@ MethodDesc::Call(call)
   → NativeDataProvider::CheckReturnNotNull(call, "...", "...")                                  // for non-nullable entity return
 ```
 
-Array parameters and returns are not blanket-scanned at this boundary. Script arrays can intentionally contain null handle cells (for sparse grids, nullable-element arrays, or caller-owned filtering), and the native export metadata currently has no per-element nullability bit that can distinguish `array<T>` from `array<T?>` for generated C++ wrappers. If a particular API requires non-null elements, enforce that invariant in the API-specific producer/consumer and document it there; do not rely on a global codegen check that would reject legitimate nullable arrays.
+Script arrays can intentionally contain null handle cells (for sparse grids, nullable-element arrays, or caller-owned filtering), and the native export metadata currently has no per-element nullability bit that can distinguish `array<T>` from `array<T?>`. The element type of the exported C++ parameter states the contract instead. A null cell of an array or a dictionary value never becomes `ptr<T>`: the argument conversion throws a `ScriptException`. An `nptr<T>` array element reaches the method, which skips or rejects it as its own contract says. The generator declares every dictionary value of a handle type as `ptr<T>`, so an exported dictionary of handles never takes null values. Array returns are not scanned. Document in the API which of the two it expects.
 
 Doing scalar checks at the `MethodDesc::Call` boundary means **every** caller of an `///@ ExportMethod` is covered — the AngelScript, Managed C#, and native C++ script backends and native test harnesses alike. Scalar checks cost a single pointer compare.
 
-Violation surface: `ScriptException`, propagated to the calling script. Three distinct messages:
+Violation surface: `ScriptException`, propagated to the calling script. Four distinct messages:
 
 - *"Null assignment to non-nullable handle"* — raised by `asBC_RefCpyChk` (the AS-side check on bare-handle writes). Distinct from the generic null-deref so stack traces clearly point at the bad assignment rather than a downstream method call.
 - *"Null pointer access"* — the original AS message, raised by `asBC_CHKREF` / `asBC_ChkRefS` / `asBC_ChkNullV` / `asBC_ChkNullS` for dereferences, indexing, and method calls on a null handle.
 - Native-boundary scalar checks emit the method name, parameter name when applicable, and type via the codegen-generated `NativeDataProvider::CheckArgNotNull` / `CheckReturnNotNull`.
+- *"Null passed as a non-nullable collection element"* — raised by `NativeDataCaller::ConvertArg` for a null cell where the exported parameter declares `ptr<T>` elements.
 
 ### Compile-time guarantees
 

@@ -2447,6 +2447,167 @@ TEST_CASE("ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails", "[network
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("InventoryUpdatesKeepTheConnectionWhenCallbacksFailOrEntitiesAreUnknown", "[network][property]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto owner_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    // Only a negative mark hides an item, so a new one with its zero mark is public at once
+    auto rule_fails {safe_alloc::make_shared<std::atomic_bool>()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&server_settings, TestClientServerIntegration::MakeServerTestResources(), std::nullopt, [rule_fails](ServerHooks& hooks) {
+        hooks.SetInventoryItemVisibility("Test", [rule_fails](ptr<const Item> item) {
+            if (rule_fails->load()) {
+                throw GenericException("Inventory visibility failed");
+            }
+
+            return item->GetProperties()->GetValue<int32_t>(item->GetProperties()->GetRegistrar()->FindProperty("InventoryMark")) >= 0;
+        });
+    })};
+    auto owner {TestClientServerIntegration::MakeClientEngine(owner_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { owner->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, unannounced_id = ident_t {}, announced_id = ident_t {}](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Inventory steps require a controlled critter");
+                data_reader reader {data};
+                int32_t step {reader.read<int32_t>()};
+                hstring item_pid {server->Hashes.to_hashed_string("UnitTestSharedItem")};
+                auto mark {server->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)->FindProperty("InventoryMark")};
+                FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
+
+                if (step == 0) {
+                    // Map generation adds items this way: the owner is not told, the observers of the critter are
+                    unannounced_id = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)->GetId();
+                }
+                else if (step == 1) {
+                    auto announced {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+                    announced_id = announced->GetId();
+                    announced->GetPropertiesForEdit()->SetValue<int32_t>(mark, 513);
+
+                    // The owner's client does not know the first item, and neither knows the stranger
+                    auto stranger {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+                    auto stranger_item {server->CrMngr.AddItemToCritter(stranger, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+                    player->Send_Inventory(stranger, false, vector<ptr<const Item>> {stranger_item});
+                    server->CrMngr.DestroyCritter(stranger);
+                    cr->SendAndBroadcast_Inventory(vector<ptr<const Item>> {cr->GetInvItem(unannounced_id), announced});
+                }
+                else if (step == 2) {
+                    auto announced {cr->GetInvItem(announced_id)};
+                    FO_VERIFY_AND_THROW(announced, "Announced item is missing");
+                    announced->GetPropertiesForEdit()->SetValue<int32_t>(mark, -5);
+                    cr->SendAndBroadcast_Inventory(vector<ptr<const Item>> {announced});
+                }
+                else {
+                    auto unannounced {cr->GetInvItem(unannounced_id)};
+                    FO_VERIFY_AND_THROW(unannounced, "Unannounced item is missing");
+                    server->ItemMngr.DestroyItem(unannounced);
+                }
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(owner, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, owner, server, 2));
+
+    ident_t owner_id {owner->GetChosen()->GetId()};
+    auto find_mark {[](ptr<ClientEngine> client) { return client->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)->FindProperty("InventoryMark"); }};
+    auto owner_mark {find_mark(owner)};
+    auto observer_mark {find_mark(observer)};
+    REQUIRE(owner_mark);
+    REQUIRE(observer_mark);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return static_cast<bool>(FindMapCritter(observer, owner_id)); }));
+
+    auto read_marks {[](nptr<CritterView> cr, ptr<const Property> mark) {
+        vector<int32_t> marks {};
+
+        if (cr) {
+            for (const auto& item : cr->GetInvItems()) {
+                marks.emplace_back(item->GetProperties()->GetValue<int32_t>(mark));
+            }
+        }
+
+        return marks;
+    }};
+    auto owner_marks {[&]() { return read_marks(owner->GetChosen(), owner_mark); }};
+    auto observer_marks {[&]() { return read_marks(FindMapCritter(observer, owner_id), observer_mark); }};
+
+    auto run_step {[&](int32_t step) {
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(step);
+        owner->SendRemoteCall(owner->Hashes.to_hashed_string("UnitTestWorldStep"), owner->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+    }};
+
+    std::atomic_int failed_callbacks {};
+
+    for (auto mark : {owner_mark, observer_mark}) {
+        mark->AddPostSetter([&failed_callbacks](nptr<Entity>, ptr<const Property>) {
+            failed_callbacks.fetch_add(1);
+            throw GenericException("Inventory callback failed");
+        });
+    }
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    run_step(0);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return observer_marks() == vector<int32_t> {0}; }));
+    CHECK(owner_marks().empty());
+
+    // Every step proves that the connection still carries messages after the failures of the previous one
+    run_step(1);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks() == vector<int32_t> {513} && observer_marks() == vector<int32_t> {0, 513}; }));
+    run_step(2);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks() == vector<int32_t> {-5} && observer_marks() == vector<int32_t> {0}; }));
+
+    CHECK(failed_callbacks.load() >= 3);
+    CHECK(exception_reports.load() == failed_callbacks.load());
+
+    // The observer already has the item, so its removal arrives even when the visibility rule fails
+    rule_fails->store(true);
+    run_step(3);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return observer_marks().empty(); }));
+    rule_fails->store(false);
+    CHECK(owner_marks() == vector<int32_t> {-5});
+    CHECK(exception_reports.load() > failed_callbacks.load());
+    CHECK(owner->IsConnected());
+    CHECK(observer->IsConnected());
+
+    owner->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ServerReportsPlayerInputWaitingForALock", "[network][server][locks]")
 {
     struct Probe

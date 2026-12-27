@@ -1097,22 +1097,31 @@ void Properties::RestoreInventoryData(const vector<uint8_t>& data)
     size_t offset {};
 
     for (auto prop : _registrar->GetInventoryProperties()) {
-        PropertyRawData value {};
         auto bytes {const_span<uint8_t> {data}.subspan(offset, prop->GetBaseSize())};
+        offset += bytes.size();
+
         if (prop->IsBaseTypeBool()) {
             FO_VERIFY_AND_THROW(bytes.front() <= 1, "Invalid boolean inventory value", prop->GetName());
         }
 
+        if (IsRawDataEqual(prop, bytes)) {
+            continue;
+        }
+
+        PropertyRawData value {};
         value.Set(bytes.data(), bytes.size());
-        SetValue(prop, value);
-        offset += bytes.size();
+
+        // The server owns the values, so a failed callback is not a fault of the message
+        SetValueFromData(prop, value, true);
     }
 }
 
 void Properties::ResetInventoryData()
 {
     for (auto prop : _registrar->GetInventoryProperties()) {
-        SetPlainDataValueAsInt(prop, 0);
+        PropertyRawData zero {};
+        memory::fill(zero.Alloc(prop->GetBaseSize()), 0, prop->GetBaseSize());
+        SetValue(prop, zero);
     }
 }
 
@@ -2823,7 +2832,8 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isNoSync || !(prop->_isOwnerSync || prop->_isPublicSync), "NoSync property also has network sync flags");
     FO_VERIFY_AND_THROW(!prop->_isOwnerSync || !(prop->_isNoSync || prop->_isPublicSync), "OwnerSync property has conflicting sync flags");
     FO_VERIFY_AND_THROW(!prop->_isPublicSync || !(prop->_isNoSync || prop->_isOwnerSync), "PublicSync property has conflicting sync flags");
-    FO_VERIFY_AND_THROW(!(prop->_isMutable && prop->_isCommon && !prop->_isVirtual) || (prop->_isOwnerSync || prop->_isPublicSync || prop->_isNoSync), "Mutable common property has no explicit sync mode");
+    FO_VERIFY_AND_THROW(!prop->_isInventoryData || !(prop->_isNoSync || prop->_isOwnerSync || prop->_isPublicSync), "InventoryData property has conflicting sync flags", _typeName, prop->GetName());
+    FO_VERIFY_AND_THROW(!(prop->_isMutable && prop->_isCommon && !prop->_isVirtual) || (prop->_isOwnerSync || prop->_isPublicSync || prop->_isNoSync || prop->_isInventoryData), "Mutable common property has no explicit sync mode");
     FO_VERIFY_AND_THROW(!prop->_isModifiableByClient || prop->_isSynced, "Client-modifiable property is not synchronized");
     FO_VERIFY_AND_THROW(!prop->_isModifiableByAnyClient || prop->_isPublicSync, "Any-client-modifiable property is not public synchronized");
     FO_VERIFY_AND_THROW(!(prop->_isModifiableByClient || prop->_isModifiableByAnyClient) || prop->_isMutable, "Client-modifiable property is not mutable");
@@ -2838,11 +2848,14 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeFloat() || prop->_minValueFloat <= prop->_maxValueFloat, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueFloat, prop->_maxValueFloat);
 
     if (prop->_isInventoryData) {
-        FO_VERIFY_AND_THROW(_typeName.as_str() == "Item" && prop->_isCommon && prop->_isMutable && prop->_isNoSync && !prop->_isVirtual, "InventoryData requires a Common Mutable NoSync stored Item property", _typeName, prop->GetName());
+        FO_VERIFY_AND_THROW(_typeName.as_str() == "Item" && prop->_isCommon && prop->_isMutable && !prop->_isVirtual, "InventoryData requires a stored Common Mutable Item property", _typeName, prop->GetName());
         FO_VERIFY_AND_THROW(prop->IsPlainData() && (prop->IsBaseTypeInt() || prop->IsBaseTypeEnum() || prop->IsBaseTypeBool()), "InventoryData requires a scalar integer, boolean or enum", prop->GetName());
+        FO_VERIFY_AND_THROW((!prop->_checkMinValue || prop->_minValueInt <= 0) && (!prop->_checkMaxValue || prop->_maxValueInt >= 0), "InventoryData value range must include zero", prop->GetName(), prop->_minValueInt, prop->_maxValueInt);
 
         if (prop->IsBaseTypeEnum()) {
-            (void)_nameResolver->ResolveEnumValueName(prop->GetBaseType().Name, 0);
+            bool zero_missing {};
+            (void)_nameResolver->ResolveEnumValueName(prop->GetBaseType().Name, 0, &zero_missing);
+            FO_VERIFY_AND_THROW(!zero_missing, "InventoryData enum has no zero value", prop->GetName(), prop->GetBaseType().Name);
         }
     }
 

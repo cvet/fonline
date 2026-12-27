@@ -1,5 +1,44 @@
 # Documentation Verification Report
 
+## 2026-12-27 - Review of inventory data and equipment ownership
+
+Reviewed the `2026.1.285-dev` change at
+`7212d6af6e541861f07968522df990cacb17900a` and corrected its code and guides
+together. The Engine now zeroes `InventoryData` whenever an item enters or
+leaves an inventory, so the guides no longer ask a project to clear it. The flag
+is a delivery mode of its own and does not combine with `NoSync`, `OwnerSync` or
+`PublicSync`. A native script library can own the inventory visibility rule.
+The server, native scripting and native extension guides describe it, and the
+native script ABI advances to version 13.
+
+The runtime guides now state what happens when a project callback fails. The
+client reports the exception and keeps the connection. The server hides the
+item and still finishes a removal. The nullability page left an empty element of
+a script collection to the called method, although a `ptr<T>` element stopped
+the server before the method could check it. That page and the smart pointer
+page now say that the declared element type decides. A native test covers arrays
+and dictionaries.
+The changelog repeats the new flag form in its migration steps and lists the
+order of items in an exchange, the exact error texts and the search terms.
+
+The Equip Slot recipe was rewritten in both languages. One event reports the
+displaced and the equipped item, and it is also raised when an equipped item
+leaves the inventory. Its code blocks are contiguous parts of the checked
+Mechanics Sandbox sources.
+
+The comparison with `7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` still finds
+71 changes across 17 domains and all 63 required dispositions. Preparation
+checked 657 normative snippets and 5,599 translations. The version check and the
+recipe check passed.
+
+On Windows the native suites passed in an embedding project with Managed C# and
+in the validation project with AngelScript. The first MechanicsSandbox run failed
+in both equipment scenarios. The rewritten recipe called a method of an array
+declared without an initializer, which is a null handle in this dialect. The
+recipe and both pages now create the list explicitly, and all 32 scenarios
+pass. The C# form of the recipe is compared with the AngelScript declarations
+and was not compiled. The rendered site was not built.
+
 ## 2026-12-26 - Inventory and project equipment
 
 Compared the working changes for `2026.1.285-dev` with

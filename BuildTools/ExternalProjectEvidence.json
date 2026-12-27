@@ -2218,7 +2218,7 @@
           "path": "Scripts/CritterActions.fos"
         }
       ],
-      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine offers no veto before a move, so the server must repeat the rule in its request handler.",
+      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and publishes the accepted change.",
       "disposition": "promoted",
       "owner": "scripting",
       "priority": "P2",
@@ -2234,8 +2234,8 @@
         "scripting",
         "runtime"
       ],
-      "promotion_gate": "A real headless client sends forged equip requests and the server refuses them; a negative control shows that a script move reaches the slot before the audit repairs it.",
-      "decision": "The Engine owns the shared-rule pattern and the statement that no pre-move veto exists; the slot rules stay project policy."
+      "promotion_gate": "A real headless client sends forged equip requests, the server refuses them and the client receives the final values of the valid ones; server tests check one event for an exchange and an empty place after a transfer to another critter.",
+      "decision": "The Engine owns the shared-rule pattern, the InventoryData delivery through RefreshInventory and the OnItemInvIn and OnItemInvOut events; slots, their rule and the exchange stay project policy."
     },
     {
       "id": "mechanics-derived-stats",

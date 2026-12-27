@@ -75005,7 +75005,7 @@
       ],
       "receiver": "Critter",
       "signature": "void Critter.RefreshInventory(Item[] changedItems)",
-      "description": "Publish inventory data for distinct owned items and replace the inventory visible to observers",
+      "description": "Publish inventory data for distinct owned items in list order and replace the inventory visible to observers",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",

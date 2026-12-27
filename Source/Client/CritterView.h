@@ -38,7 +38,6 @@ public:
     auto AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, const vector<uint8_t>& inventory_data, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>;
     auto AddRawInvItem(ptr<ItemView> item) -> ptr<ItemView>;
     void DeleteInvItem(ptr<ItemView> item);
-    void DeleteInvItemDeferred(ptr<ItemView> item);
     void DeleteAllInvItems();
     void SetName(string_view name);
     void SetAttachedCritters(vector<ident_t> attached_critters);

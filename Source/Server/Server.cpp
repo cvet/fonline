@@ -442,6 +442,14 @@ static void InstallNativeScriptHooks(ptr<ServerEngine> server)
             return hook->Invoke(args) != 0;
         });
     }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_INVENTORY_ITEM_VISIBILITY)}) {
+        server->Hooks.SetInventoryItemVisibility(owner, [hook](ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(item);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
 }
 #endif
 

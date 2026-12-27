@@ -716,6 +716,21 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestAttachedCritterTransferEventMayDestroyLeaderBeforeFinalTransfer");
     }
 
+    SECTION("CritterAppearedEventMayDestroyTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
+    }
+
+    SECTION("CritterAppearedEventMayTransferTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
+    }
+
+    SECTION("CritterDisappearedEventMayTransferTarget")
+    {
+        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
+    }
+
     SECTION("ItemOnMapAppearedEventMayDestroyItem")
     {
         RUN_FUNC("MapOpsTest::TestItemOnMapAppearedEventMayDestroyItem");
@@ -819,31 +834,6 @@ TEST_CASE("AngelScriptMapReentrantEvents")
     SECTION("MapAddedEventMayDestroyMap")
     {
         RUN_FUNC("MapOpsTest::TestMapAddedEventMayDestroyMap");
-    }
-}
-
-TEST_CASE("AngelScriptMapReentrantVisibilityEvents")
-{
-    // Only these cases drive visibility transitions by changing the observer's look distance
-    MAKE_SERVER_WITH_HOOKS([](ServerHooks& hooks) {
-        hooks.SetCritterVisibility("MapReentrantVisibility", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) {
-            return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None;
-        });
-    });
-
-    SECTION("CritterAppearedEventMayDestroyTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
-    }
-
-    SECTION("CritterAppearedEventMayTransferTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
-    }
-
-    SECTION("CritterDisappearedEventMayTransferTarget")
-    {
-        RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
     }
 }
 

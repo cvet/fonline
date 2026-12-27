@@ -614,8 +614,8 @@ static auto MakeInventoryLifetimeMetadata() -> vector<uint8_t>
 {
     return BakerTests::MakeMetadataBlob({{"Property",
         {
-            {"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"},
-            {"Item", "Common", "uint8", "InventoryGroup", "Mutable", "NoSync", "Persistent", "InventoryData"},
+            {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
+            {"Item", "Common", "uint8", "InventoryGroup", "Mutable", "Persistent", "InventoryData"},
         }}});
 }
 
@@ -732,63 +732,7 @@ TEST_CASE("ClientInventoryDataRestoresOnlyDeclaredFieldsAndLeavesPeersIntact")
     CHECK(second->GetLightDistance() == 11);
 }
 
-TEST_CASE("ClientInventoryDataCallbacksCanDetachAnItemDuringRefresh")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    auto client {MakeClientLifetimeEngine(settings, {}, MakeInventoryLifetimeMetadata())};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("ReentrantCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("ReentrantItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1101}, critter_proto)};
-    auto callback_active {safe_alloc::make_shared<bool>(true)};
-    auto cleanup {scope_exit([&critter, callback_active]() mutable noexcept {
-        *callback_active = false;
-        safe_call([&critter] { critter->DestroySelf(); });
-    })};
-
-    auto first {critter->AddMapperInvItem(ident_t {1102}, item_proto, nullptr).hold_ref()};
-    auto peer {critter->AddMapperInvItem(ident_t {1103}, item_proto, nullptr).hold_ref()};
-    auto mark {client->GetPropertyRegistrar("Item")->FindProperty("InventoryMark")};
-    REQUIRE(mark);
-    auto values {first->GetProperties()->Copy()};
-    values.SetValue<int32_t>(mark, 771);
-    auto data {values.StoreInventoryData()};
-
-    bool remove_peer {GENERATE(false, true)};
-    int32_t callback_count {0};
-    int32_t last_mark {};
-    mark->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
-        if (*callback_active && entity == first) {
-            callback_count++;
-            last_mark = first->GetProperties()->GetValue<int32_t>(mark);
-
-            // Teardown resets the field after detachment. Only the incoming value requests removal
-            if (last_mark == 771) {
-                critter->DeleteInvItemDeferred(remove_peer ? peer : first);
-            }
-        }
-    });
-
-    first->GetPropertiesForEdit()->RestoreInventoryData(data);
-    CHECK(callback_count == 1);
-    CHECK(first->GetProperties()->GetValue<int32_t>(mark) == 771);
-    CHECK(peer->GetProperties()->GetValue<int32_t>(mark) == 0);
-
-    auto removed {remove_peer ? peer : first};
-    auto retained {remove_peer ? first : peer};
-    CHECK_FALSE(removed->IsDestroyed());
-    CHECK(removed->GetOwnership() == ItemOwnership::Nowhere);
-    CHECK_FALSE(critter->GetInvItem(removed->GetId()));
-    CHECK(critter->GetInvItem(retained->GetId()) == retained);
-
-    client->ProcessDeferredTeardown();
-    CHECK(removed->IsDestroyed());
-    CHECK_FALSE(retained->IsDestroyed());
-    CHECK(callback_count == (remove_peer ? 1 : 2));
-    CHECK(last_mark == (remove_peer ? 771 : 0));
-}
-
-TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNextPass")
+TEST_CASE("ClientDeferredTeardownWaitsForItsOwnPass")
 {
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
@@ -800,15 +744,10 @@ TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNext
     auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, nullptr).hold_ref()};
     auto kept {critter->AddMapperInvItem(ident_t {1203}, item_proto, nullptr).hold_ref()};
 
-    critter->DeleteInvItemDeferred(item);
+    client->DeferTeardown([critter, item]() mutable FO_DEFERRED { critter->DeleteInvItem(item); });
 
-    CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
-    CHECK(critter->GetInvItems().size() == 1);
-    CHECK(critter->GetInvItem(kept->GetId()) == kept);
+    CHECK(critter->GetInvItem(item->GetId()) == item);
     CHECK_FALSE(item->IsDestroying());
-    CHECK_FALSE(item->IsDestroyed());
-    CHECK(item->GetOwnership() == ItemOwnership::Nowhere);
-    CHECK(item->GetCritterId() == ident_t {});
     CHECK(client->GetEntity(item->GetId()) == item);
 
     // Ordinary delayed callbacks do not carry teardown
@@ -818,6 +757,8 @@ TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNext
     client->ProcessDeferredTeardown();
 
     CHECK(item->IsDestroyed());
+    CHECK(critter->GetInvItems().size() == 1);
+    CHECK(critter->GetInvItem(kept->GetId()) == kept);
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1202})));
     CHECK_FALSE(kept->IsDestroyed());
     CHECK(kept->GetOwnership() == ItemOwnership::CritterInventory);
@@ -832,16 +773,16 @@ TEST_CASE("ClientShutdownCompletesDeferredTeardown")
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1301}, critter_proto)};
     auto item {critter->AddMapperInvItem(ident_t {1302}, item_proto, nullptr).hold_ref()};
 
-    critter->DeleteInvItemDeferred(item);
-    critter->DestroySelf();
-    CHECK_FALSE(item->IsDestroyed());
+    client->DeferTeardown([critter]() mutable FO_DEFERRED { critter->DestroySelf(); });
+    CHECK_FALSE(critter->IsDestroyed());
 
     client->Shutdown();
 
+    CHECK(critter->IsDestroyed());
     CHECK(item->IsDestroyed());
 }
 
-TEST_CASE("ClientInventoryDataPreservesCommittedPropertyOnCallbackFailure")
+TEST_CASE("ClientInventoryDataSurvivesCallbackFailure")
 {
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings, {}, MakeInventoryLifetimeMetadata())};
@@ -858,9 +799,12 @@ TEST_CASE("ClientInventoryDataPreservesCommittedPropertyOnCallbackFailure")
     })};
 
     auto mark {client->GetPropertyRegistrar("Item")->FindProperty("InventoryMark")};
+    auto group {client->GetPropertyRegistrar("Item")->FindProperty("InventoryGroup")};
     REQUIRE(mark);
+    REQUIRE(group);
     auto values {item->GetProperties()->Copy()};
     values.SetValue<int32_t>(mark, 117);
+    values.SetValue<uint8_t>(group, 4);
     auto data {values.StoreInventoryData()};
     int32_t callback_count {0};
     mark->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
@@ -870,13 +814,32 @@ TEST_CASE("ClientInventoryDataPreservesCommittedPropertyOnCallbackFailure")
         }
     });
 
-    CHECK_THROWS_AS(item->GetPropertiesForEdit()->RestoreInventoryData(data), ScriptException);
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    CHECK_NOTHROW(item->GetPropertiesForEdit()->RestoreInventoryData(data));
     CHECK(callback_count == 1);
+    CHECK(exception_reports == 1);
     CHECK_FALSE(critter->IsDestroyed());
     CHECK(critter->GetInvItem(item->GetId()) == item);
     CHECK(critter->GetInvItem(peer->GetId()) == peer);
     CHECK(item->GetProperties()->GetValue<int32_t>(mark) == 117);
+    CHECK(item->GetProperties()->GetValue<uint8_t>(group) == 4);
     CHECK(peer->GetProperties()->GetValue<int32_t>(mark) == 0);
+
+    // Unchanged values run no callbacks
+    CHECK_NOTHROW(item->GetPropertiesForEdit()->RestoreInventoryData(data));
+    CHECK(callback_count == 1);
+
+    // An observer update replaces the items, so a failing callback must not stop their removal either
+    auto removed {item.hold_ref()};
+    CHECK_NOTHROW(critter->DeleteAllInvItems());
+    CHECK(callback_count == 2);
+    CHECK(exception_reports == 2);
+    CHECK(removed->IsDestroyed());
+    CHECK(critter->GetInvItems().empty());
 }
 
 TEST_CASE("ClientEntityFinalReleasePreservesSuccessorRegistration")

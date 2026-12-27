@@ -526,7 +526,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
     return result;
 }
 
-// Publish inventory data for distinct owned items and replace the inventory visible to observers
+// Publish inventory data for distinct owned items in list order and replace the inventory visible to observers
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_RefreshInventory(ptr<Critter> self, readonly_vector<ptr<Item>> changedItems)
 {

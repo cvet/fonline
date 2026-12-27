@@ -1130,6 +1130,29 @@ TEST_CASE("MapperPanelControlsRunTheirActions")
         press("Content", "Clear", draw_content);
         CHECK(mapper->MessBox.empty());
     }
+
+    SECTION("RemovingAWornItemRedrawsTheCritter")
+    {
+        auto cr {map->GetCritter(ident_t {12})};
+        REQUIRE(cr);
+        auto proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(SCENERY_A))};
+        REQUIRE(proto);
+        auto worn {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
+        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        REQUIRE(mark);
+        auto drawn {TrackDrawnInventory(mapper)};
+        REQUIRE(mapper->ApplyEntityPropertyText(worn, mark, "257"));
+        REQUIRE(drawn->at(ident_t {12}) == 257);
+
+        mapper->SelectClear();
+        mapper->SelectAdd(cr);
+        mapper->SetActivePanelMode(MapperEngine::INT_MODE_INCONT);
+        mapper->InContItem = worn.hold_ref();
+
+        press("Content", "Remove item", draw_content);
+        CHECK(cr->GetInvItems().empty());
+        CHECK(drawn->at(ident_t {12}) == 0);
+    }
 }
 
 TEST_CASE("MapperEntityBufferOwnsNestedPropertySnapshots")
@@ -2872,6 +2895,87 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         verify_copy();
     }
 
+    SECTION("An edited inventory place redraws the critter that wears the item")
+    {
+        auto cr {map->AddMapperCritter(mapper->Hashes.to_hashed_string(CRITTER_A), mpos {12, 12}, mdir {}, nullptr)};
+        auto proto {mapper->GetProtoItem(item->GetProtoId())};
+        REQUIRE(proto);
+        auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
+        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
+        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        REQUIRE(prop);
+
+        int32_t redraws {};
+        Entity::EventCallbackData redraw {};
+        redraw.Callback = [&redraws](FuncCallData&) {
+            redraws++;
+            return Entity::EventResult::ContinueChain;
+        };
+        redraw.SubscriptionPtr = reinterpret_cast<uintptr_t>(&redraws);
+        mapper->OnCritterAnimationPlaybackInit.Subscribe(std::move(redraw));
+        auto unsubscribe {scope_exit([&]() noexcept { mapper->OnCritterAnimationPlaybackInit.Unsubscribe(reinterpret_cast<uintptr_t>(&redraws)); })};
+
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
+        CHECK(redraws == 1);
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, carried->GetPropertyLightDistance(), "7"));
+        REQUIRE(mapper->ApplyEntityPropertyText(child, prop, "257"));
+        CHECK(redraws == 1);
+    }
+
+    SECTION("A critter is drawn with the items it wears after every inventory change")
+    {
+        bool paste {GENERATE(false, true)};
+        ident_t cr_id {20};
+        ident_t worn_id {21};
+        auto drawn {TrackDrawnInventory(mapper)};
+
+        string body {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20\nAuthoringInventory = 257")};
+        auto worn_map {mapper->LoadMapFromText("WornItems", "WornItems.fomap", MakeMapText(body))};
+        REQUIRE(worn_map);
+        mapper->ShowMap(worn_map);
+        auto cr {worn_map->GetCritter(cr_id)};
+        REQUIRE(cr);
+        auto worn {cr->GetInvItem(worn_id)};
+        REQUIRE(worn);
+        CHECK(drawn->at(cr_id) == 257);
+
+        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        REQUIRE(mark);
+        REQUIRE(mapper->ApplyEntityPropertyText(worn, mark, "513"));
+        CHECK(drawn->at(cr_id) == 513);
+
+        mapper->DeleteEntity(worn);
+        CHECK(drawn->at(cr_id) == 0);
+        REQUIRE(mapper->ExecuteUndo());
+        CHECK(drawn->at(cr_id) == 513);
+
+        mapper->SelectClear();
+
+        if (paste) {
+            mapper->SelectAdd(cr);
+            mapper->BufferCopy();
+            mapper->BufferPaste();
+        }
+        else {
+            REQUIRE(mapper->CloneEntity(cr));
+        }
+
+        REQUIRE(mapper->SelectedEntities.size() == 1);
+        ident_t copy_id {mapper->SelectedEntities.front()->GetId()};
+        REQUIRE(copy_id != cr_id);
+        CHECK(drawn->at(copy_id) == 513);
+
+        REQUIRE(mapper->ExecuteUndo());
+        drawn->erase(copy_id);
+        REQUIRE(mapper->ExecuteRedo());
+        CHECK(drawn->at(copy_id) == 513);
+
+        drawn->erase(cr_id);
+        (void)mapper->CreateItem(mapper->Hashes.to_hashed_string(SCENERY_A), mpos {}, cr);
+        CHECK(drawn->at(cr_id) == 513);
+    }
+
     SECTION("Save and clone creation reject direct raw property bypasses")
     {
         auto prop {item->GetProperties()->GetRegistrar()->FindProperty("AuthoringList")};
@@ -2890,6 +2994,184 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         CHECK_THROWS_AS(item->AddMapperInnerItem(ident_t {102}, proto, any_t {}, item->GetProperties()), MapLoaderException);
         CHECK(item->GetInnerItems().empty());
     }
+}
+
+TEST_CASE("MapperEditsItemsThatAMapFilePutsIntoAnOwner")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    string worn {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20")};
+    string contained {MakeItemBlock(22, SCENERY_A, 5, 5, "Static = False") + MakeItemBlock(23, SCENERY_A, 0, 0, "Ownership = ItemContainer\nContainerId = 22")};
+    auto map {mapper->LoadMapFromText("HeldItems", "HeldItems.fomap", MakeMapText(worn + contained))};
+    REQUIRE(map);
+    mapper->ShowMap(map);
+
+    REQUIRE(map->GetItems().size() == 1);
+
+    for (ident_t id : {ident_t {21}, ident_t {23}}) {
+        auto item {mapper->FindEntityById(map, id).dyn_cast<ItemView>()};
+        REQUIRE(item);
+        REQUIRE(mapper->ApplyEntityPropertyText(item, item->GetPropertyDir(), "90"));
+        mapper->DeleteEntity(item);
+        CHECK_FALSE(mapper->FindEntityById(map, id));
+        REQUIRE(mapper->ExecuteUndo());
+
+        auto restored {mapper->FindEntityById(map, id).dyn_cast<ItemView>()};
+        REQUIRE(restored);
+        CHECK(restored->GetDir() == mdir {90});
+    }
+
+    CHECK(map->GetItems().size() == 1);
+}
+
+TEST_CASE("MapperKeepsEditsWhoseDrawingFails")
+{
+    bool paste {GENERATE(false, true)};
+    ident_t cr_id {20};
+    ident_t worn_id {21};
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    // Only a critter that carries something cannot be drawn
+    Entity::EventCallbackData draw {};
+    draw.Callback = [](FuncCallData& call) {
+        nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+        auto drawn_cr {entity.dyn_cast<CritterHexView>()};
+        FO_VERIFY_AND_THROW(drawn_cr, "Drawn critter is missing");
+
+        if (!drawn_cr->GetInvItems().empty()) {
+            *cast_from_void<float32_t*>(call.ArgsData[8]) = 0.0f;
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    mapper->OnCritterAnimationPlaybackInit.Subscribe(std::move(draw));
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    string held {"Ownership = CritterInventory\nCritterId = 20"};
+    string body {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, held) + MakeItemBlock(22, SCENERY_A, 0, 0, held)};
+    auto map {mapper->LoadMapFromText("FailedDraw", "FailedDraw.fomap", MakeMapText(body))};
+    REQUIRE(map);
+    CHECK(exception_reports == 1);
+    CHECK(std::ranges::any_of(mapper->MessBox, [](const auto& message) { return message.Mess.find("Unable to draw critter") != string::npos; }));
+    CHECK_FALSE(mapper->IsMapDirty(map));
+
+    mapper->ShowMap(map);
+    auto cr {map->GetCritter(cr_id)};
+    REQUIRE(cr);
+    REQUIRE(cr->GetInvItems().size() == 2);
+
+    auto worn {cr->GetInvItem(worn_id)};
+    REQUIRE(worn);
+    mapper->DeleteEntity(worn);
+    CHECK(exception_reports == 2);
+    CHECK(cr->GetInvItems().size() == 1);
+    CHECK(mapper->IsMapDirty(map));
+    REQUIRE(mapper->ExecuteUndo());
+    CHECK(exception_reports == 3);
+    CHECK(cr->GetInvItem(worn_id));
+    CHECK_FALSE(mapper->IsMapDirty(map));
+
+    (void)mapper->CreateItem(mapper->Hashes.to_hashed_string(SCENERY_A), mpos {}, cr);
+    CHECK(exception_reports == 4);
+    CHECK(cr->GetInvItems().size() == 3);
+    CHECK(mapper->IsMapDirty(map));
+    REQUIRE(mapper->ExecuteUndo());
+    CHECK(exception_reports == 5);
+    CHECK(cr->GetInvItems().size() == 2);
+    CHECK_FALSE(mapper->IsMapDirty(map));
+
+    auto edited {cr->GetInvItem(worn_id)};
+    REQUIRE(edited);
+    auto mark {edited->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+    REQUIRE(mark);
+    mapper->ShowProps = {mark};
+    mapper->InspectorSelectedLine = 3;
+    mapper->InspectorSelectedLineInitialValue = "0";
+    mapper->InspectorSelectedLineValue = "257";
+    mapper->ApplyInspectorPropertyEdit(edited);
+    CHECK(exception_reports == 6);
+    CHECK(edited->GetProperties()->GetValueFast<int32_t>(mark) == 257);
+    CHECK(mapper->IsMapDirty(map));
+    REQUIRE(mapper->ExecuteUndo());
+    CHECK(exception_reports == 7);
+    CHECK(edited->GetProperties()->GetValueFast<int32_t>(mark) == 0);
+    CHECK_FALSE(mapper->IsMapDirty(map));
+
+    mapper->SelectClear();
+
+    if (paste) {
+        mapper->SelectAdd(cr);
+        mapper->BufferCopy();
+        mapper->BufferPaste();
+    }
+    else {
+        REQUIRE(mapper->CloneEntity(cr));
+    }
+
+    CHECK(exception_reports == 8);
+    REQUIRE(mapper->SelectedEntities.size() == 1);
+    ident_t copy_id {mapper->SelectedEntities.front()->GetId()};
+    REQUIRE(copy_id != cr_id);
+    REQUIRE(mapper->ExecuteUndo());
+    CHECK_FALSE(map->GetCritter(copy_id));
+    REQUIRE(mapper->ExecuteRedo());
+    CHECK(exception_reports == 9);
+    CHECK(map->GetCritter(copy_id));
+
+    // The undo of a resize loads the whole map again
+    mapper->ResizeMap(map, 40, 40);
+    int32_t reports_before_reload {exception_reports};
+    REQUIRE(mapper->ExecuteUndo());
+    CHECK(exception_reports == reports_before_reload + 2);
+    REQUIRE(mapper->GetCurMap());
+    CHECK(mapper->GetCurMap()->GetSize() == msize {32, 32});
+    CHECK(mapper->GetCurMap()->GetCritters().size() == 2);
+}
+
+TEST_CASE("MapperDestroysAMapThatFailsWhileItIsLoaded")
+{
+    int32_t failures {};
+    bool fail {true};
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+
+    // Adjacent tiles are merged after the file has been read, and the merge runs a failing project callback
+    auto registrar {mapper->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)};
+    REQUIRE(registrar);
+    auto mesh {registrar->FindProperty("MultihexMesh")};
+    REQUIRE(mesh);
+    mesh->AddPostSetter([&failures, &fail](nptr<Entity>, ptr<const Property>) {
+        if (fail) {
+            failures++;
+            throw GenericException("Mesh callback failed");
+        }
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    // A map that is released without being destroyed reports every entity it still holds
+    string worn {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20")};
+    string tiles {MakeItemBlock(22, TILE_A, 5, 5) + MakeItemBlock(23, TILE_A, 6, 5)};
+    CHECK_THROWS_AS(mapper->LoadMapFromText("FailedLoad", "FailedLoad.fomap", MakeMapText(worn + tiles)), GenericException);
+    CHECK(failures == 1);
+    CHECK(exception_reports == 0);
+    CHECK(mapper->LoadedMaps.empty());
+
+    fail = false;
+    CHECK(mapper->LoadMapFromText("FailedLoad", "FailedLoad.fomap", MakeMapText(worn + tiles)));
+    CHECK(exception_reports == 0);
 }
 
 TEST_CASE("MapperDynamicItemsNeverCoalesceIntoMesh")

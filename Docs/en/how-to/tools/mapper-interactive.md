@@ -193,8 +193,10 @@ Inventory, Messages, Maps, and ten custom slots.
 An item prototype whose picture has sprite geometry can be placed facing a chosen
 angle; see [placement direction](#placement-direction).
 
-The Inspector parses values through the same property system used by mapper
-automation. It supports scalar values, arrays, and registered structs. Invalid
+The Inspector shows the type, the id, the prototype and the properties that the
+project's `Game.OnInspectorProperties` handler returns for the selected entity. It
+parses values through the same property system used by mapper automation. It
+supports scalar values, arrays, and registered structs. Invalid
 text is not a partial edit. `PageUp` and `PageDown` move through property
 rows; `Escape` first cancels the active property edit, then clears selection or
 placement.
@@ -203,7 +205,7 @@ Use **Apply to all** only for a deliberately homogeneous selection. A property
 with the same display name can still carry prototype-specific meaning in the
 embedding project.
 
-For a dynamic item, Inspector also marks stored unsynchronized Common configuration as read-only. This includes constant project properties without Persistent. Use a prototype variant for permanent differences; the named text API rejects invalid overrides before changing any selected sibling or dirty/history state. Repeating a value equal to the prototype is accepted without making the map dirty. Loading, creating, copying and saving items enforce the same rule, and MapBaker checks source files independently. Automatic multihex coalescing is restricted to static items.
+For a dynamic item, Inspector also marks stored unsynchronized Common configuration as read-only. This includes constant project properties without Persistent. An `InventoryData` field stays editable, although the server resets it to zero when it creates the item. Use a prototype variant for permanent differences; the named text API rejects invalid overrides before changing any selected sibling or dirty/history state. Repeating a value equal to the prototype is accepted without making the map dirty. Loading, creating, copying and saving items enforce the same rule, and MapBaker checks source files independently. Automatic multihex coalescing is restricted to static items.
 
 ## Sprite geometry items
 

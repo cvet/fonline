@@ -1496,6 +1496,7 @@ auto MapperEngine::RestoreEntityBuf(const EntityBuf& entity_buf, nptr<Entity> ow
                 RestoreEntityBufChildren(*child_buf, inv_item);
             }
 
+            RefreshCritterView(cr, true);
             return cr;
         }
 
@@ -1508,9 +1509,10 @@ auto MapperEngine::RestoreEntityBuf(const EntityBuf& entity_buf, nptr<Entity> ow
         return nullptr;
     }
 
-    if (auto cr {owner.dyn_cast<CritterView>()}) {
+    if (auto cr {owner.dyn_cast<CritterHexView>()}) {
         auto item {cr->AddMapperInvItem(entity_buf.Id, entity_buf.Proto.dyn_cast<const ProtoItem>(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
         RestoreEntityBufChildren(entity_buf, item);
+        RefreshCritterView(cr);
         return item;
     }
 
@@ -1675,6 +1677,12 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
             if (prop == hex_item->GetPropertyPicMap() || prop == hex_item->GetPropertyDir()) {
                 hex_item->RefreshAnim();
                 hex_item->GetMap()->RefreshItem(hex_item);
+            }
+        }
+        else if (auto inv_item {target.dyn_cast<ItemView>()}; inv_item && prop->IsInventoryData() && map) {
+            // The project draws a critter with the items it wears
+            if (auto cr {map->GetCritter(inv_item->GetCritterId())}) {
+                RefreshCritterView(cr);
             }
         }
     }
@@ -2316,6 +2324,7 @@ void MapperEngine::DrawContentWindowImGui()
 
                         if (auto owner {cur_map->GetCritter(InContItem->GetCritterId())}) {
                             owner->DeleteInvItem(InContItem);
+                            RefreshCritterView(owner);
                         }
                     }
                 }
@@ -4198,6 +4207,7 @@ void MapperEngine::DeleteEntity(ptr<ClientEntity> entity)
         if (inner_item->GetOwnership() == ItemOwnership::CritterInventory) {
             if (auto owner {cur_map->GetCritter(inner_item->GetCritterId())}) {
                 owner->DeleteInvItem(inner_item);
+                RefreshCritterView(owner);
             }
         }
         else if (inner_item->GetOwnership() == ItemOwnership::ItemContainer) {
@@ -4244,6 +4254,18 @@ void MapperEngine::SetSelectionContour(ptr<ClientEntity> entity, ucolor color) c
 
     if (prop) {
         entity->GetPropertiesForEdit()->SetValue<ucolor>(prop, color);
+    }
+}
+
+void MapperEngine::RefreshCritterView(ptr<CritterHexView> cr, bool no_smooth)
+{
+    // The drawing only follows the edit, so its failure must neither lose the edit nor keep a map from opening
+    try {
+        cr->RefreshView(no_smooth);
+    }
+    catch (const std::exception& ex) {
+        AddMess(strex("Unable to draw critter {} ({}): {}", cr->GetProtoId(), cr->GetId(), ex.what()));
+        exceptions::report_and_continue(ex);
     }
 }
 
@@ -4993,6 +5015,7 @@ auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optiona
     if (owner) {
         if (auto cr {owner.dyn_cast<CritterHexView>()}) {
             created_item = cr->AddMapperInvItem(cr->GetMap()->GenTempEntityId(), proto, {});
+            RefreshCritterView(cr);
         }
         if (auto cont {owner.dyn_cast<ItemHexView>()}) {
             created_item = cont->AddMapperInnerItem(cont->GetMap()->GenTempEntityId(), proto, {}, nullptr);
@@ -5086,6 +5109,8 @@ auto MapperEngine::CloneEntity(ptr<Entity> entity) -> nptr<Entity>
             auto inv_item_clone {cr_clone->AddMapperInvItem(cur_map->GenTempEntityId(), inv_item_proto, inv_item->GetProperties())};
             CloneInnerItems(cur_map, inv_item_clone, inv_item);
         }
+
+        RefreshCritterView(cr_clone, true);
 
         SelectAdd(cr_clone);
         SetMapDirty(GetCurMap());
@@ -5846,6 +5871,7 @@ void MapperEngine::BufferPaste()
                     add_item_inner_items(*child_buf, inv_item);
                 }
 
+                RefreshCritterView(cr, true);
                 SelectAdd(cr);
 
                 pasted_entities.emplace_back();
@@ -6699,6 +6725,7 @@ auto MapperEngine::LoadMapFromText(string_view map_name, string_view file_name, 
     pmap->GetPropertiesForEdit()->ApplyFromText(proto_map_section);
 
     auto new_map {safe_alloc::make_refcounted<MapView>(this, ident_t {}, pmap, GetApp()->MainWindow.GetSize())};
+    auto destroy_on_fail {scope_fail([&]() noexcept { safe_call([&] { new_map->DestroySelf(); }); })};
     new_map->SetHeaderExtraFields(std::move(proto_map_header_extra_fields));
     new_map->EnableMapperMode();
     new_map->SetScrollCheck(false);
@@ -6707,9 +6734,17 @@ auto MapperEngine::LoadMapFromText(string_view map_name, string_view file_name, 
         new_map->LoadFromFile(map_name, file_name, map_text);
     }
     catch (const MapLoaderException& ex) {
+        destroy_on_fail.release();
         new_map->DestroySelf();
         AddMess(strex("Map truncated: {}", ex.what()));
         return nullptr;
+    }
+
+    // A critter is drawn before its items are read, and a project draws it with the items it wears
+    for (ptr<CritterHexView> cr : copy_hold_ref(new_map->GetCritters())) {
+        if (!cr->GetInvItems().empty()) {
+            RefreshCritterView(cr, true);
+        }
     }
 
     MergeItemsToMultihexMeshes(new_map);
@@ -6719,6 +6754,7 @@ auto MapperEngine::LoadMapFromText(string_view map_name, string_view file_name, 
     new_map->InstantScrollTo(new_map->GetWorkHex());
     OnEditMapLoad.Fire(new_map);
     LoadedMaps.emplace_back(std::move(new_map));
+    destroy_on_fail.release();
     auto loaded_map {LoadedMaps.back().as_nptr()};
 
     auto undo_context {GetUndoContext(loaded_map, true)};

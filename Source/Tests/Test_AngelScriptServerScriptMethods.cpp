@@ -242,6 +242,18 @@ namespace ScriptMethodsTest
         }
 
         Game.DestroyCritter(other);
+
+        // A resized array holds null cells, and one of them must not bring the server down
+        array<Item> sparse = {};
+        sparse.resize(1);
+
+        try {
+            cr.RefreshInventory(sparse);
+            return -32;
+        }
+        catch {
+        }
+
         item2.InventoryMark = 987;
         peer.InventoryMark = 123;
         cr.RefreshInventory({item2, peer});
@@ -969,7 +981,6 @@ namespace ScriptMethodsTest
         if (item.InventoryMark != 513 || item.CritterId != ident()) return;
 
         ReentryMoveCalls++;
-        item.InventoryMark = 0;
         Game.MoveItem(item, target);
     }
 
@@ -2946,7 +2957,7 @@ namespace ScriptMethodsTest
 
     static auto AngelScriptServerScriptMethodsMakeResources() -> FileSystem
     {
-        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"}}}})};
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ScriptMethodsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);

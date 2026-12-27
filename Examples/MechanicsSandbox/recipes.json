@@ -265,7 +265,7 @@
     {
       "slug": "equip-slot",
       "title": "Equip into a slot with one shared rule",
-      "kind": "primitive",
+      "kind": "pattern",
       "backends": {
         "angelscript": "runtime-verified",
         "managed": "shape"
@@ -307,8 +307,8 @@
         "///@ Enum EquipmentSlot Main = 1",
         "///@ Enum EquipmentSlot Armor = 2",
         "///@ Property Item Common EquipmentSlot EquipSlot",
-        "///@ Property Item Common EquipmentSlot EquippedAt Mutable NoSync Persistent InventoryData",
-        "///@ Event Server Game OnEquipmentChanged(Critter cr, Item item, EquipmentSlot previous)",
+        "///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData",
+        "///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)",
         "///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)",
         "///@ RemoteCall Client EquipResult(ident itemId, bool accepted)"
       ],

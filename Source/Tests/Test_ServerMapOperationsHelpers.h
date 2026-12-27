@@ -5206,17 +5206,15 @@ namespace MapOpsTest
         return "ServerEngine startup timed out";
     }
 
-    inline auto MakeServerEngine(GlobalSettings& settings, function<void(ServerHooks&)> configure_hooks = {}) -> refcount_ptr<ServerEngine>
+    inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(), std::nullopt, std::move(configure_hooks));
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources());
     }
 }
 
-#define MAKE_SERVER MAKE_SERVER_WITH_HOOKS({})
-
-#define MAKE_SERVER_WITH_HOOKS(configure_hooks) \
+#define MAKE_SERVER \
     auto settings {ServerMapOperationsTests::MakeSettings()}; \
-    refcount_ptr<ServerEngine> server {ServerMapOperationsTests::MakeServerEngine(settings, configure_hooks)}; \
+    refcount_ptr<ServerEngine> server {ServerMapOperationsTests::MakeServerEngine(settings)}; \
     auto shutdown {scope_exit([&server]() noexcept { \
         safe_call([&server] { \
             if (server->IsStarted()) { \

@@ -636,10 +636,10 @@ Relevant tests include:
 
 ## Change routing
 
-`NetMessage::CritterInventory` (93) starts with the critter id, an ownership flag and a `uint32` count. `Critter.RefreshInventory(changedItems)` validates every item before sending. List each affected inventory item exactly once. An empty list still refreshes observers.
+`NetMessage::CritterInventory` (93) starts with the critter id, an ownership flag and a `uint32` count. `Critter.RefreshInventory(changedItems)` validates every item before sending. List each affected inventory item exactly once. An empty list still refreshes observers, for example after a change of another value that the visibility rule reads.
 
-- The owner receives an id and the fixed-width `InventoryData` fields in registration order for each listed non-hidden item. A regular property write alone sends no such message.
-- Observers receive a complete replacement snapshot of the public inventory. Each entry supplies its id, prototype, the same inventory fields, public properties and visible inner entities. An empty replacement clears the last visible item. A server extension must opt items in via `ServerEngine::Hooks.SetInventoryItemVisibility`. The default admits none. Hidden items stay private.
+- The owner receives an id and the fixed-width `InventoryData` fields in registration order for each listed non-hidden item. The client applies the items in list order, so put the item that frees a place before the item that takes it. A regular property write alone sends no such message.
+- Observers receive a complete replacement snapshot of the public inventory. Each entry supplies its id, prototype, the same inventory fields, public properties and visible inner entities. An empty replacement clears the last visible item. The project opts items in with the [inventory visibility rule](../runtime/server.md#bounded-map-views). The default admits none. Hidden items stay private.
 - Inventory additions also carry the inventory fields. Changing the marked fields changes the wire layout. Build both ends from one metadata bake. Keep sensitive data out of these fields because every recipient of the item sees them.
 
 - Binary framing and hash serialization: `Source/Common/NetBuffer.*`.

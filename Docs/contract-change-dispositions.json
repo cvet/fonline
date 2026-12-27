@@ -22868,7 +22868,7 @@
       "current_contract_sha256": "8e8568cd2bf1f4d565c03a72f227d3f3a9a7b235d936c000be5036e574000207",
       "classification": "breaking",
       "rationale": "script.enum-value.ItemProperty.CritterSlot moves from the native property catalog to project metadata.",
-      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable NoSync Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
+      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.285-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. New server items start at zero. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
@@ -23396,7 +23396,7 @@
       "current_contract_sha256": "8e8568cd2bf1f4d565c03a72f227d3f3a9a7b235d936c000be5036e574000207",
       "classification": "breaking",
       "rationale": "script.property.Item.CritterSlot moves from the native property catalog to project metadata.",
-      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable NoSync Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
+      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.285-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. New server items start at zero. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
@@ -23432,7 +23432,7 @@
       "current_contract_sha256": "8e8568cd2bf1f4d565c03a72f227d3f3a9a7b235d936c000be5036e574000207",
       "classification": "breaking",
       "rationale": "bool[] Critter.CritterSlotSendData = false, true encoded project policy in a native setting.",
-      "migration": "Remove Critter.CritterSlotSendData from all configurations and rebuild generated examples. Register SetInventoryItemVisibility from ServerInitHook for items intended for observers. Without a rule no inventory item is public.",
+      "migration": "Remove Critter.CritterSlotSendData from all configurations and rebuild generated examples. Claim the inventory visibility rule from a native script library or from ServerInitHook for items intended for observers. Without a rule no inventory item is public.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.285-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
@@ -23444,7 +23444,7 @@
       "current_contract_sha256": "62123ea4f223029f74f0535c9ab0913fe16c47d0036ef2e10909c39ba5ae9f73",
       "classification": "breaking",
       "rationale": "prototype-format.property.Item.CritterSlot moves from the native property catalog to project metadata.",
-      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable NoSync Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
+      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.285-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. New server items start at zero. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
@@ -23456,7 +23456,7 @@
       "current_contract_sha256": "5b2319a8d9e80f825ed6df435933378f216e923d4f8eab1149ed992add41102f",
       "classification": "breaking",
       "rationale": "map-format.property.Item.CritterSlot moves from the native property catalog to project metadata.",
-      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable NoSync Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
+      "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable Persistent InventoryData with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.285-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. New server items start at zero. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"

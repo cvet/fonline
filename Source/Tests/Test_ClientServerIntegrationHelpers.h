@@ -1228,7 +1228,7 @@ namespace ClientServerIntegrationClient
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
-                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
@@ -1295,7 +1295,7 @@ namespace ClientServerIntegrationClient
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
-                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},

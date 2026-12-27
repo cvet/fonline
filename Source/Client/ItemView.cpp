@@ -23,9 +23,12 @@ ItemView::~ItemView()
 
 void ItemView::OnDestroySelf()
 {
-    SetOwnership(ItemOwnership::Nowhere);
-    SetCritterId(ident_t {});
-    GetPropertiesForEdit()->ResetInventoryData();
+    // A failed property callback must not leave the item half destroyed
+    safe_call([this] {
+        SetOwnership(ItemOwnership::Nowhere);
+        SetCritterId(ident_t {});
+        GetPropertiesForEdit()->ResetInventoryData();
+    });
 
     for (auto& inner_item : _innerItems) {
         safe_call([&] { inner_item->DestroySelf(); });

@@ -7511,8 +7511,8 @@
           "translation": "Если маршрут длиннее maxPathLength, запрос отклоняется с HexTooFar без поиска за пределами этой глубины; 0 использует Geometry.MaxPathFindLength."
         },
         "/symbols/@id=script.method.server.Critter.RefreshInventory/description": {
-          "source_sha256": "07dadbaab35813ceabe6dfc44c96faf856bda09057f060f77cd231c62edbfaab",
-          "translation": "Передаёт данные инвентаря для различных вещей владельца и заменяет видимый наблюдателям набор вещей"
+          "source_sha256": "f66e598d07802b60e3d15fb22f9dde951d4f323c130c8b2881115bbfba0b9d9d",
+          "translation": "Передаёт данные инвентаря для различных вещей владельца в порядке списка и заменяет видимый наблюдателям набор вещей"
         },
         "/symbols/@id=script.method.server.Critter.RefreshView/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",

@@ -11,7 +11,7 @@
 
 // Layout version of every structure, callback and value encoding declared here. The engine compatibility
 // version hashes this value, so a change here also changes FO_COMPATIBILITY_VERSION
-#define FO_NATIVE_SCRIPT_ABI_VERSION 12u
+#define FO_NATIVE_SCRIPT_ABI_VERSION 13u
 
 // Exported entry point of a shared script library; a statically linked library appends `_<Role>`
 #define FO_NATIVE_SCRIPT_ENTRY_NAME "FONativeScriptGetModuleInfo"
@@ -32,7 +32,9 @@
 #define FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY 2
 // Server: map, nullable view context, item on the map; view hex x, y -> bool
 #define FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY 3
-#define FO_NATIVE_HOOK_COUNT 4
+// Server: item in a critter inventory -> bool, the same answer for every observer
+#define FO_NATIVE_HOOK_SERVER_INVENTORY_ITEM_VISIBILITY 4
+#define FO_NATIVE_HOOK_COUNT 5
 
 #define FO_NATIVE_HOOK_MAX_ENTITIES 4
 #define FO_NATIVE_HOOK_MAX_VALUES 4

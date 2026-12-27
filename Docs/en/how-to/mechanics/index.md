@@ -39,7 +39,7 @@ Choose a [recipe](#recipes), read its [backend status](#status-badges) and [run 
 | [Validated action request](validated-action.md) | `primitive` | `runtime-verified` | `shape` | A client intent that the server re-derives and validates before acting |
 | [Timed effect that survives a restart](timed-effect.md) | `primitive` | `runtime-verified` | `shape` | A persisted deadline, a re-arm on load and a `CountTimeEvent` guard |
 | [Item behavior selected by data](data-driven-item.md) | `primitive` | `runtime-verified` | `shape` | A property component as the item kind, an `InitScript` and a proto-level setting |
-| [Equip into a slot with one shared rule](equip-slot.md) | `primitive` | `runtime-verified` | `shape` | The server validates a change, sends both affected items and fires one project event |
+| [Equip into a slot with one shared rule](equip-slot.md) | `pattern` | `runtime-verified` | `shape` | The server validates a change, sends both affected items and fires one project event |
 | [Derived stats with getters and setters](derived-stats.md) | `primitive` | `runtime-verified` | `shape` | Virtual getters, transforming and post setters, and what a client sees |
 | [Put and take between a critter and a container](container-transfer.md) | `primitive` | `runtime-verified` | `shape` | Cover over both holders, reach checks and a restart proof of both holders |
 | [A trigger that sends a critter to another map](map-transition.md) | `primitive` | `runtime-verified` | `shape` | A trigger item, a deferred `TransferToMap`, locks and persistence across maps |

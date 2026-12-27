@@ -4,7 +4,7 @@ title: Equip into a slot with one shared rule
 locale: en
 document_id: recipe-equip-slot
 permalink: /Docs/en/how-to/mechanics/equip-slot.html
-recipe_kind: primitive
+recipe_kind: pattern
 ---
 
 # Equip into a slot with one shared rule
@@ -48,7 +48,7 @@ The armor fits `Armor` and the sword fits `Main`. A rock fits neither. Every ite
 | `script.method.client.Game.Chosen` | client | The client's own critter for the shared rule |
 | `script.method.server.Critter.GetItem#20907df3571a66a9` | server | Looks up the current occupant by an integer property |
 | `script.method.server.Critter.RefreshInventory` | server | Sends the final inventory data for all changed items |
-| `script.event.server.Game.OnItemInvOut` | server | Clears project equipment state when an item leaves the inventory |
+| `script.event.server.Game.OnItemInvOut` | server | Reports equipment that leaves the inventory together with its item |
 
 The script declares `Game.OnEquipmentChanged`. Both backends provide the event and remote-call attributes, `Player.ServerCall` and `Player.ClientCall`. See [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar).
 
@@ -68,9 +68,9 @@ Under `Examples/MechanicsSandbox`, read `Scripts/Recipes/EquipSlot.fos` with `Co
 ///@ Enum EquipmentSlot Armor = 2
 
 ///@ Property Item Common EquipmentSlot EquipSlot
-///@ Property Item Common EquipmentSlot EquippedAt Mutable NoSync Persistent InventoryData
+///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData
 
-///@ Event Server Game OnEquipmentChanged(Critter cr, Item item, EquipmentSlot previous)
+///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 
 ///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)
 ///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
@@ -112,7 +112,7 @@ bool CanEquip(Critter cr, Item item, EquipmentSlot slot)
 
 ### 4. Enforce it in the request handler
 
-Resolve the item through the controlled critter. Even a direct server caller of `TryEquip` goes through the same check.
+Resolve the item through the controlled critter. Even a direct server caller of `TryEquip` goes through the same check. `Refuse` logs the reason and replies with `EquipResult(itemId, false)`.
 
 ```angelscript
 // The only request path: the engine supplies the player, the critter and its inventory are derived from it
@@ -140,17 +140,11 @@ void EquipItem(Player player, ident itemId, EquipmentSlot slot)
     Game.Log("equip_slot_accepted item=" + itemId.value + " slot=" + int(slot));
     player.ClientCall.EquipResult(itemId, true);
 }
-
-void Refuse(Player player, ident itemId, string reason)
-{
-    Game.Log("equip_slot_refused reason=" + reason + " player=" + player.Id.value + " item=" + itemId.value);
-    player.ClientCall.EquipResult(itemId, false);
-}
 ```
 
 ### 5. Publish the entire exchange
 
-The operation refuses invalid moves before writing anything. A repeated request for the current position succeeds without another update. The project fires one event after both values are final. On a transfer from a live critter, `OnItemInvOut` clears the old state. A transfer during `OnCritterFinish` skips this handler. The Engine resets `EquippedAt` to zero (`Inventory`) before the new owner receives the item.
+The operation refuses invalid moves before writing anything. A repeated request for the current position succeeds without another update. The client applies the listed items in order, so the occupant comes first. After both values are final the project fires one event with the item that left the slot and the item that took it.
 
 ```angelscript
 bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
@@ -164,30 +158,53 @@ bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
         return true;
     }
 
-    Item[] changed = {item};
-
-    // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
-    if (slot != EquipmentSlot::Inventory) {
-        Item? occupant = cr.GetItem(ItemProperty::EquippedAt, int(slot));
-        if (occupant != null) {
-            changed.insertLast(occupant);
-            occupant.EquippedAt = EquipmentSlot::Inventory;
-        }
+    if (slot == EquipmentSlot::Inventory) {
+        item.EquippedAt = slot;
+        cr.RefreshInventory({item});
+        Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+        return true;
     }
 
+    // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
+    Item? occupant = cr.GetItem(ItemProperty::EquippedAt, int(slot));
+    Item[] changed = {};
+    if (occupant != null) {
+        occupant.EquippedAt = EquipmentSlot::Inventory;
+        changed.insertLast(occupant);
+    }
+
+    // The client applies the list in order, so the slot is empty before the new item takes it
     item.EquippedAt = slot;
+    changed.insertLast(item);
     cr.RefreshInventory(changed);
 
-    Game.OnEquipmentChanged.Fire(cr, item, previous);
+    Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
     return true;
 }
+```
 
+Worn equipment also leaves the slot when its item leaves the inventory. `OnItemInvOut` still reads the last position there and fires the same event.
+
+```angelscript
+[[ModuleInit]]
+void InitEquipSlot()
+{
+    Game.OnItemInvOut.Subscribe(OnItemInvOut);
+}
+
+// Worn equipment can also leave with its item, for example in a transfer
 [[Event]]
 void OnItemInvOut(Critter cr, Item item)
 {
-    item.EquippedAt = EquipmentSlot::Inventory;
+    EquipmentSlot previous = item.EquippedAt;
+    if (previous != EquipmentSlot::Inventory) {
+        item.EquippedAt = EquipmentSlot::Inventory;
+        Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+    }
 }
 ```
+
+The Engine resets `EquippedAt` to zero (`Inventory`) after this handler and before any other critter receives the item. While the previous owner is being destroyed it skips `OnItemInvOut`, so the project event does not fire.
 
 ### 6. Predict on the client
 
@@ -216,7 +233,7 @@ void EquipResult(ident itemId, bool accepted)
 
 The server derives the actor with `Player.GetControlledCritter()` and resolves the id with `Critter.GetItem(itemId)`. The player, controlled critter and inventory are covered at handler entry. A rule that reads another entity may need [additional cover](cover-transactions.md).
 
-`RefreshInventory` sends the owner the final data for each changed id. This sandbox registers no `SetInventoryItemVisibility` hook, so observers receive an empty inventory snapshot. `OnEquipmentChanged` is a local server event. A client sees authoritative values through inventory delivery.
+`RefreshInventory` sends the owner the final data for each changed id. This sandbox leaves the [inventory visibility rule](../../explanation/runtime/server.md#bounded-map-views) without an owner, so observers receive an empty inventory snapshot. `OnEquipmentChanged` is a local server event. A client sees authoritative values through inventory delivery.
 
 ## Persistence and migration
 
@@ -226,7 +243,7 @@ Keep `EquipmentSlot` names and values stable. Use an `Enum` migration rule when 
 
 - Keep every equip path in `TryEquip`. Direct assignment skips the rule, the inventory refresh and `OnEquipmentChanged`.
 - Repeat the rule on the server. The server refuses the rock and the misplaced armor with `slot_rule` and another actor’s item with `not_owned`.
-- Include the displaced item in `changed`. Sending the new armor alone leaves the old one equipped on the client.
+- Put the displaced item in `changed` before the new one. Sending the new armor alone leaves the old one equipped on the client.
 - Use the project event for effects that need the final pair. Individual property callbacks run per write.
 
 ## Test route
@@ -245,48 +262,29 @@ equip_slot_accepted item=
 
 ## Managed C#
 
-The `shape` check compares the metadata declarations with AngelScript. It does not compile or run C#. In the managed implementation, a `List<Item>` collects both affected items under the caller’s cover.
+The `shape` check compares the metadata declarations with AngelScript. It does not compile or run C#. The managed file contains the same functions. Its exchange collects both affected items in a `List<Item>` under the caller’s cover.
 
 ```csharp
-    public static bool TryEquip([RequiresCover] Critter cr, [RequiresCover] Item item, EquipmentSlot slot)
-    {
-        if (!CanEquip(cr, item, slot)) {
-            return false;
-        }
-
-        EquipmentSlot previous = item.EquippedAt;
-        if (previous == slot) {
-            return true;
-        }
-
-        List<Item> changed = new() { item };
-
         // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
-        if (slot != EquipmentSlot.Inventory) {
-            Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
-            if (occupant != null) {
-                changed.Add(occupant);
-                occupant.EquippedAt = EquipmentSlot.Inventory;
-            }
+        Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
+        List<Item> changed = [];
+        if (occupant != null) {
+            occupant.EquippedAt = EquipmentSlot.Inventory;
+            changed.Add(occupant);
         }
 
+        // The client applies the list in order, so the slot is empty before the new item takes it
         item.EquippedAt = slot;
+        changed.Add(item);
         cr.RefreshInventory(changed);
 
-        Game.OnEquipmentChanged.Fire(cr, item, previous);
+        Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
         return true;
-    }
-
-    [Event]
-    internal static void OnItemInvOut([RequiresCover] Critter cr, [RequiresCover] Item item)
-    {
-        item.EquippedAt = EquipmentSlot.Inventory;
-    }
 ```
 
 ## How a larger project extends it
 
-When an item fits more than one position, validate where the displaced item goes before the first write. Keep bonuses as [derived values](derived-stats.md) computed from the resulting equipment.
+When an item fits more than one position, validate where the displaced item goes before the first write. A move between two equipment positions changes both, so fire the event for each one. Keep bonuses as [derived values](derived-stats.md) computed from the resulting equipment.
 
 ## See also
 

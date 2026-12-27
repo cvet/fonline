@@ -101,7 +101,7 @@ namespace ServerItemsTest
 
     inline auto MakeResources() -> FileSystem
     {
-        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "NoSync", "Persistent", "InventoryData"}}}})};
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ServerItemsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);

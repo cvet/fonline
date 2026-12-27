@@ -10,9 +10,9 @@ using FOnline;
 ///@ Enum EquipmentSlot Armor = 2
 
 ///@ Property Item Common EquipmentSlot EquipSlot
-///@ Property Item Common EquipmentSlot EquippedAt Mutable NoSync Persistent InventoryData
+///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData
 
-///@ Event Server Game OnEquipmentChanged(Critter cr, Item item, EquipmentSlot previous)
+///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 
 ///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)
 ///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
@@ -39,6 +39,17 @@ public static class EquipSlot
     internal static void InitEquipSlot()
     {
         Game.OnItemInvOut.Subscribe(OnItemInvOut);
+    }
+
+    // Worn equipment can also leave with its item, for example in a transfer
+    [Event]
+    internal static void OnItemInvOut([RequiresCover] Critter cr, [RequiresCover] Item item)
+    {
+        EquipmentSlot previous = item.EquippedAt;
+        if (previous != EquipmentSlot.Inventory) {
+            item.EquippedAt = EquipmentSlot.Inventory;
+            Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+        }
     }
 
     // The only request path: the engine supplies the player, the critter and its inventory are derived from it
@@ -84,28 +95,28 @@ public static class EquipSlot
             return true;
         }
 
-        List<Item> changed = new() { item };
-
-        // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
-        if (slot != EquipmentSlot.Inventory) {
-            Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
-            if (occupant != null) {
-                changed.Add(occupant);
-                occupant.EquippedAt = EquipmentSlot.Inventory;
-            }
+        if (slot == EquipmentSlot.Inventory) {
+            item.EquippedAt = slot;
+            cr.RefreshInventory([item]);
+            Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+            return true;
         }
 
+        // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
+        Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
+        List<Item> changed = [];
+        if (occupant != null) {
+            occupant.EquippedAt = EquipmentSlot.Inventory;
+            changed.Add(occupant);
+        }
+
+        // The client applies the list in order, so the slot is empty before the new item takes it
         item.EquippedAt = slot;
+        changed.Add(item);
         cr.RefreshInventory(changed);
 
-        Game.OnEquipmentChanged.Fire(cr, item, previous);
+        Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
         return true;
-    }
-
-    [Event]
-    internal static void OnItemInvOut([RequiresCover] Critter cr, [RequiresCover] Item item)
-    {
-        item.EquippedAt = EquipmentSlot.Inventory;
     }
 #endif
 

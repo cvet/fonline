@@ -670,6 +670,18 @@ namespace NativeDataCaller
     template<typename T>
     concept raw_array_value = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 
+    // Script collections can hold null handles. The declared element says whether the callee takes them: ptr<T>
+    // refuses a null here, because building the pointer from it would stop the process
+    template<typename ElemT>
+    void CheckCollectionElement(ptr<const void> slot)
+    {
+        if constexpr (specialization_of<ElemT, ptr>) {
+            if (!NativeDataProvider::ReadHandleSlot(slot)) {
+                throw ScriptException("Null passed as a non-nullable collection element");
+            }
+        }
+    }
+
     // A collection slot holds the script Entity handle whatever the declared element type says, so it is
     // promoted here rather than reinterpreted, which would let a prototype through and kill the callee
     template<typename ElemT>
@@ -713,6 +725,7 @@ namespace NativeDataCaller
 
             for (size_t i {0}; i < size; i++) {
                 ptr<void> element {accessor.GetArrayElement(data, i)};
+                CheckCollectionElement<value_t>(element);
 
                 // Destroyed elements stay: an array may outlive entities the caller checked, and its callees
                 // drop them themselves, so rejecting one here would break their recoverable contract
@@ -740,6 +753,7 @@ namespace NativeDataCaller
 
             for (size_t i {0}; i < size; i++) {
                 auto kv {accessor.GetDictElement(data, i)};
+                CheckCollectionElement<mapped_t>(kv.second);
 
                 if constexpr (entity_handle_arg<mapped_t>) {
                     m.emplace(*cast_from_void<const key_t*>(kv.first.get()), NarrowEntityCollectionSlot<mapped_t>(kv.second));

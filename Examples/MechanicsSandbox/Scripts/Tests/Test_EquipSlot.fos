@@ -4,8 +4,9 @@ namespace Test_EquipSlot
 {
 
 ///@ Property Critter Server int32 TestChangeCount Mutable
-///@ Property Critter Server ident TestDisplacedId Mutable
-///@ Property Critter Server bool TestSawExchange Mutable
+///@ Property Critter Server ident TestRemovedId Mutable
+///@ Property Critter Server ident TestEquippedId Mutable
+///@ Property Critter Server bool TestSawFinalValues Mutable
 
 ///@ RemoteCall Client RunEquipDrill(int32 testId, [MaxCount 8] ident[] itemIds)
 ///@ RemoteCall Server EquipDrillSent(int32 testId)
@@ -40,14 +41,20 @@ void OnTestingInit()
 }
 
 [[Event]]
-void ProbeEquipment(Critter cr, Item item, EquipmentSlot previous)
+void ProbeEquipment(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 {
     cr.TestChangeCount = cr.TestChangeCount + 1;
-    Item? displaced = cr.GetItem(cr.TestDisplacedId);
-    if (displaced != null) {
-        cr.TestSawExchange = previous == EquipmentSlot::Inventory && item.EquippedAt == EquipmentSlot::Armor &&
-            displaced.EquippedAt == EquipmentSlot::Inventory;
+    cr.TestRemovedId = removed != null ? removed.Id : ZERO_IDENT;
+    cr.TestEquippedId = equipped != null ? equipped.Id : ZERO_IDENT;
+
+    bool settled = true;
+    if (removed != null) {
+        settled = removed.EquippedAt == EquipmentSlot::Inventory;
     }
+    if (equipped != null) {
+        settled = settled && equipped.EquippedAt == slot;
+    }
+    cr.TestSawFinalValues = settled;
 }
 
 void SharedRuleDecidesEachSlot(Testing::TestContext ctx)
@@ -80,16 +87,19 @@ void ExchangePublishesTheCompleteResult(Testing::TestContext ctx)
 
     Testing::Expect(ctx, EquipSlot::TryEquip(cr, first, EquipmentSlot::Armor), "The first armor fits");
     Testing::Expect(ctx, first.EquippedAt == EquipmentSlot::Armor, "The first armor is equipped");
+    Testing::Expect(ctx, cr.TestRemovedId == ZERO_IDENT && cr.TestEquippedId == first.Id, "An empty slot releases no item");
 
-    cr.TestDisplacedId = first.Id;
     Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Armor), "The second armor fits");
     Testing::Expect(ctx, second.EquippedAt == EquipmentSlot::Armor, "The second armor took the slot");
     Testing::Expect(ctx, first.EquippedAt == EquipmentSlot::Inventory, "The first armor returned to inventory");
-    Testing::Expect(ctx, cr.TestSawExchange, "The project handler saw both final values");
+    Testing::Expect(ctx, cr.TestRemovedId == first.Id && cr.TestEquippedId == second.Id, "One event names both items");
+    Testing::Expect(ctx, cr.TestSawFinalValues, "The project handler saw both final values");
 
     Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Armor), "Repeating the move succeeds");
     Testing::ExpectEq(ctx, cr.TestChangeCount, 2, "One event per change and none for the repeated request");
+
     Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Inventory), "The armor can be removed");
+    Testing::Expect(ctx, cr.TestRemovedId == second.Id && cr.TestEquippedId == ZERO_IDENT, "The removal names the item that left the slot");
     Testing::ExpectEq(ctx, cr.GetItems(ItemProperty::EquippedAt, int(EquipmentSlot::Inventory)).length(), 2, "Both items can share the inventory");
 
     Game.DestroyLocation(map.GetLocation());
@@ -111,6 +121,8 @@ void RefusalAndTransferPreserveOwnershipRules(Testing::TestContext ctx)
     Item? moved = Game.MoveItem(armor, other);
     Testing::Expect(ctx, moved != null && moved.CritterId == other.Id, "The other critter received the item");
     Testing::Expect(ctx, armor.EquippedAt == EquipmentSlot::Inventory, "The former owner's equipment state was cleared");
+    Testing::ExpectEq(ctx, cr.TestChangeCount, 2, "The transfer publishes the removal");
+    Testing::Expect(ctx, cr.TestRemovedId == armor.Id && cr.TestEquippedId == ZERO_IDENT, "The former owner lost the armor from the slot");
 
     Game.DestroyLocation(map.GetLocation());
 }

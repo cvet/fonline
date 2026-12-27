@@ -3553,6 +3553,33 @@ TEST_CASE("ServerEngineDestroyedEntityArgumentReportsMissingCoverFirst")
 
         CHECK_THROWS_WITH(convert_collection(), Catch::Matchers::ContainsSubstring("Script entity is not usable as this entity type"));
     }
+
+    SECTION("TheDeclaredElementDecidesWhetherANullPasses")
+    {
+        struct TestRefType
+        {
+        };
+
+        vector<nptr<Entity>> entities {nullptr};
+        map<int32_t, nptr<Entity>> entity_entries {{1, nullptr}};
+        vector<nptr<TestRefType>> ref_types {nullptr};
+
+        auto convert_as {[]<typename T>(auto& collection, std::type_identity<T>) {
+            NativeDataProvider::StorageEntryType storage {};
+            ptr<void> data {NativeDataProvider::NormalizeArg(collection, storage)};
+            optional<T> converted {};
+            return NativeDataCaller::ConvertArg<T>(data, NativeDataProvider::NATIVE_DATA_ACCESSOR, converted);
+        }};
+
+        auto refuses_null {Catch::Matchers::ContainsSubstring("Null passed as a non-nullable collection element")};
+        CHECK_THROWS_WITH(convert_as(entities, std::type_identity<vector<ptr<Critter>>> {}), refuses_null);
+        CHECK_THROWS_WITH(convert_as(entity_entries, std::type_identity<map<int32_t, ptr<Critter>>> {}), refuses_null);
+        CHECK_THROWS_WITH(convert_as(ref_types, std::type_identity<vector<ptr<TestRefType>>> {}), refuses_null);
+
+        CHECK(convert_as(entities, std::type_identity<vector<nptr<Critter>>> {}) == vector<nptr<Critter>> {nullptr});
+        CHECK_FALSE(convert_as(entity_entries, std::type_identity<map<int32_t, nptr<Critter>>> {}).at(1));
+        CHECK(convert_as(ref_types, std::type_identity<vector<nptr<TestRefType>>> {}) == vector<nptr<TestRefType>> {nullptr});
+    }
 }
 
 TEST_CASE("ServerEngineDrawsDiagnosticGuiHeadlessly")

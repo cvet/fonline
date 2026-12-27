@@ -30,6 +30,9 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
     ValidateEntityAccess(cr);
     EnsureEntitySynced(item);
 
+    // The data describes a place in one inventory, while an exit handler or a script can bring an item
+    // with foreign values
+    item->GetPropertiesForEdit()->ResetInventoryData();
     item->SetOwnership(ItemOwnership::CritterInventory);
     item->SetCritterId(cr->GetId());
 
@@ -48,10 +51,11 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
 
     if (send && !item->GetHidden()) {
         cr->Send_ChosenAddItem(item);
+    }
 
-        if (item->CanSendItem(true)) {
-            cr->SendAndBroadcast_Inventory({});
-        }
+    // Map generation fills the inventory of a critter that observers may already see
+    if (item->CanSendItem(true)) {
+        cr->SendAndBroadcast_Inventory({});
     }
 
     _engine->OnItemInvIn.Fire(cr, item);
@@ -73,7 +77,8 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     ValidateEntityAccess(cr);
     EnsureEntitySynced(item);
 
-    bool was_public {item->CanSendItem(true)};
+    // Observers can still hold an item whose rule fails now, so they are told about its removal as well
+    bool was_public {!item->GetHidden() && _engine->Hooks.CheckInventoryItemVisibility(item, true)};
 
     cr->RemoveItem(item);
 
@@ -100,8 +105,10 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     if (!cr->IsDestroying()) {
         _engine->OnItemInvOut.Fire(cr, item);
     }
-    else {
-        // Finish handlers can transfer an item to another owner while the exit event is suppressed
+
+    // The exit handler reads the former place. If it gave the item to another critter, the data is already
+    // about the new one
+    if (!item->IsDestroyed() && item->GetOwnership() != ItemOwnership::CritterInventory) {
         item->GetPropertiesForEdit()->ResetInventoryData();
     }
 }

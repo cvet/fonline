@@ -261,7 +261,7 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     }
 }
 
-auto Item::CanSendItem(bool as_public) const -> bool
+auto Item::CanSendItem(bool as_public) const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
