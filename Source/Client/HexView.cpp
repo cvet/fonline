@@ -165,6 +165,18 @@ void HexView::RestoreAlpha()
     SetTargetAlpha(_defaultAlpha);
 }
 
+auto HexView::GetPictureRect(ipos32 hex_center) const noexcept -> irect32
+{
+    if (!_spr) {
+        return {};
+    }
+
+    isize32 size {_spr->GetSize()};
+    ipos32 offset {_sprOffsetOverride.value_or(_spr->GetOffset())};
+
+    return {ipos32 {hex_center.x + _sprOffset.x + offset.x - size.width / 2, hex_center.y + _sprOffset.y + offset.y - size.height}, size};
+}
+
 void HexView::RefreshSprite()
 {
     if (_mapSprValid) {

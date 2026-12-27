@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-28
 
+### Changed
+
+- A corpse or loot lying on the foot of a large static picture, such as a rock, is no longer cut by it. Its ground bands sort in front of the item whose foot is under the body. A picture whose foot is no longer than one row, such as a wall, still hides what lies behind it.
+- Static standing scenery wider than two hexes, without sprite geometry and not marked as a wall, takes light from every hex of its row. Wide pictures standing side by side no longer differ in brightness at their common edge.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.296-dev`. It affects client map rendering only.
+- **Steps.** Rebuild the client. Native code that calls `MapSprite::SetGroundBand` passes the new `sort_shift` argument, equal to `row_shift` for a band that is not raised. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `MapViewGroundBandsLieOnTheFootOfAStandingPicture`, `MapViewWideSceneryIsLitAlongItsRow` and the `WidePicturesOfOneRowShareTheLightOfTheirCommonEdge` section of `MapSpriteClipDrawsOnlyItsColumns` cover the change.
+
+## 2026.1.296-dev - 2026-12-28
+
 ### Fixed
 
 - The network unit tests skip a port that another process holds on the loopback address. Windows starts a wildcard listener on such a port without an error, and the other process receives the connections of the test. The `NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt` test now also prints the response it received.

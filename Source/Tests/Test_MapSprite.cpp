@@ -387,9 +387,9 @@ TEST_CASE("MapSpriteGroundBand")
         auto farther {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto origin {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto nearer {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        farther->SetGroundBand(-1, -1, 1);
-        origin->SetGroundBand(0, -1, 1);
-        nearer->SetGroundBand(1, -1, 1);
+        farther->SetGroundBand(-1, -1, 1, -1);
+        origin->SetGroundBand(0, -1, 1, 0);
+        nearer->SetGroundBand(1, -1, 1, 1);
 
         // The outer bands are open, the middle one is one row ending at the lower edge of its hexes
         REQUIRE(origin->GetClipY().has_value());
@@ -429,12 +429,29 @@ TEST_CASE("MapSpriteGroundBand")
         CHECK(nearer->GetSortValue() < near_critter->GetSortValue());
     }
 
+    SECTION("RaisedBandKeepsItsRowsAndSortsBeforeTheStandingSpritesOfTheGivenRow")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        auto far_critter {list.AddSprite(DrawOrderType::Critter, FARTHER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto wall {list.AddSprite(DrawOrderType::Item, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto raised {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        raised->SetGroundBand(-2, -2, 1, 0);
+        list.SortIfNeeded();
+
+        CHECK(far_critter->GetSortValue() < raised->GetSortValue());
+        CHECK(raised->GetSortValue() < wall->GetSortValue());
+        CHECK(raised->GetClipY()->second == HALF_HEX - LINE * 2);
+        CHECK_THROWS_AS(raised->SetGroundBand(-2, -2, 1, 1), VerificationException);
+        CHECK_THROWS_AS(raised->SetGroundBand(1, -2, 1, 0), VerificationException);
+    }
+
     SECTION("ElevationRaisesTheRange")
     {
         MapSpriteList list {};
         ipos32 field_offset {};
         auto band {list.AddSprite(DrawOrderType::GroundItem, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        band->SetGroundBand(0, -1, 1);
+        band->SetGroundBand(0, -1, 1, 0);
         int32_t ground_top {band->GetClipMapY()->first};
         band->SetElevation(20);
         int32_t raised {iround<int32_t>(std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT) * 20.0f)};
@@ -452,7 +469,7 @@ TEST_CASE("MapSpriteGroundBand")
         CHECK(shifts.first == 0);
         CHECK(shifts.second == 0);
 
-        origin->SetGroundBand(0, 0, 0);
+        origin->SetGroundBand(0, 0, 0, 0);
         CHECK(origin->GetClipY()->first == std::numeric_limits<int32_t>::min());
         CHECK(origin->GetClipY()->second == std::numeric_limits<int32_t>::max());
         CHECK(origin->IsClipYOrigin());
@@ -467,10 +484,10 @@ TEST_CASE("MapSpriteGroundBand")
         auto top {list.AddSprite(DrawOrderType::GroundCritter, mpos {0, 0}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
 
-        CHECK_THROWS_AS(item->SetGroundBand(0, -1, 1), VerificationException);
-        CHECK_THROWS_AS(flat->SetGroundBand(0, -1, 1), VerificationException);
-        CHECK_THROWS_AS(top->SetGroundBand(-1, -1, 0), VerificationException);
-        CHECK_THROWS_AS(band->SetGroundBand(2, -1, 1), VerificationException);
+        CHECK_THROWS_AS(item->SetGroundBand(0, -1, 1, 0), VerificationException);
+        CHECK_THROWS_AS(flat->SetGroundBand(0, -1, 1, 0), VerificationException);
+        CHECK_THROWS_AS(top->SetGroundBand(-1, -1, 0, -1), VerificationException);
+        CHECK_THROWS_AS(band->SetGroundBand(2, -1, 1, 2), VerificationException);
         CHECK_FALSE(item->GetClipY().has_value());
         CHECK_FALSE(band->GetClipY().has_value());
     }
@@ -480,7 +497,7 @@ TEST_CASE("MapSpriteGroundBand")
         MapSpriteList list {};
         ipos32 field_offset {};
         auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        band->SetGroundBand(1, -1, 1);
+        band->SetGroundBand(1, -1, 1, 1);
         band->Invalidate();
         auto replacement {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
 
