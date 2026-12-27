@@ -16,6 +16,28 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- AngelScript, SPARK and WebSocket++ are vendored from engine-maintained public forks: [cvet/fonline-angelscript](https://github.com/cvet/fonline-angelscript), [cvet/fonline-spark](https://github.com/cvet/fonline-spark) and [cvet/fonline-websocketpp](https://github.com/cvet/fonline-websocketpp). The engine's AngelScript changes are too extensive for the original project to accept, the original SPARK is no longer developed, and the original WebSocket++ is largely dormant. `ThirdParty/README.md` pins the fork tags, and [ThirdParty Maintenance](../contributing/third-party/index.md) describes the fork workflow.
+- Complete the Effekseer update to 1.80.8. The previous update recorded this version, but most vendored sources, including the simulation runtime, were still those of 1.80.6. The runtime now checks the bounds of every value it reads from a compiled effect, so a truncated or malformed `.efk` fails to load instead of reading past its data. The new external coordinate conversion of 1.80.8 stays off; the engine keeps the right-handed simulation it used before.
+- WebSocket++ (fork tag `0.8.2-fo.3`) reuses the per-connection handler memory again: current Asio ignores the old allocation hooks, so handlers used Asio's default allocation. The `listen(host, service)` error is named `invalid_host_service` again, as in the original library.
+- AngelScript (fork tag `2.39.0-wip-fo.2`) stops the CMake configuration when a target needs an assembler and none works. The original script misspelled `FATAL_ERROR` and continued with a message.
+- The engine sets the zlib, SPIRV-Cross and MongoDB C driver build options itself instead of patching the defaults of the vendored CMake files. The built targets are the same.
+
+### Fixed
+
+- Two SPARK headers keep their copyright notice and formulas in UTF-8. The vendored copy had replaced the non-ASCII characters, turning "Frédéric" into "Frederic" and "O(n²)" into "O(n)".
+- Effekseer's unaligned allocation fallback for Emscripten applies only before 1.38, the version it was written for. The condition also matched every 2.x and 3.x release. The pinned Emscripten 7.0.1 was not affected.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.291-dev`. It affects native code that uses the vendored libraries directly; scripts, content, settings and `.efkproj` sources are unchanged.
+- **Steps.** Native code that names `websocketpp::transport::asio::error::invalid_host_context` must use `invalid_host_service`. A build that configured AngelScript without a working assembler must install one. Rebuild the client, the server and the baker.
+- **Data, network and rollback.** The `.efk` format, network protocol, persisted data and compatibility markers do not change, so no rebake is required. Rolling back needs only the previous engine revision.
+- **Acceptance.** The Effekseer runtime, particle baker and network server tests cover the updated libraries.
+
+## 2026.1.291-dev - 2026-12-27
+
+### Changed
+
 - Server item tests check that clones retain live properties without inheriting their holder, rejected operations preserve nested contents, and an item moved between sections of the same container returns in its new section after reload.
 
 ### Migration

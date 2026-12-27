@@ -73,7 +73,8 @@ deliberately tracked at a branch).
    the build graph.
 6. Mark every engine-local edit inside a vendored file with `(FOnline Patch)`
    and a short reason. Prefer one-line comments beside the changed condition or
-   setting.
+   setting. When the library exposes the choice as a CMake cache option, set it
+   in `BuildTools/cmake/stages/ThirdParty.cmake` instead of editing its default.
 7. Update `ThirdParty/README.md` with the new version. If the update changes
    platform workspace pins, update the matching plain file under `ThirdParty/`.
 8. Run at least `git diff --check` on the touched dependency. Then validate the
@@ -134,15 +135,36 @@ A dependency whose vendored copy carries extensive semantic `(FOnline Patch)`
 edits (the current example is AngelScript, which embeds the engine's nullable
 `T?` type system, VM stack-alignment layout, native-call argument
 normalization, an added bytecode instruction, and a modern-threads mode on top
-of an upstream fork) is **not** covered by the
-mechanical copy-then-prune workflow above. Re-vendoring it means reconciling
-every patched region against the new upstream — treat that as a dedicated task
-with its own plan and full script/VM regression validation, and skip such
-dependencies during a routine refresh sweep.
+of the original library) is **not** covered by the
+mechanical copy-then-prune workflow above. Moving it to a new version of the
+original means reconciling every patched region — for AngelScript, by merging
+the original into its [engine-maintained fork](#engine-maintained-forks). Treat
+that as a dedicated task with its own plan and full script/VM regression
+validation, and skip such dependencies during a routine refresh sweep.
 
 For a branch-tracked or WIP fork, record the exact upstream commit alongside
 the snapshot date in `ThirdParty/README.md`; the upstream version string alone
 does not identify a reproducible source tree.
+
+## Engine-Maintained Forks
+
+A dependency whose upstream is no longer developed, or whose engine changes
+upstream cannot accept, is maintained as a public fork with its own history
+instead of as a patch set on the vendored copy. `ThirdParty/README.md` links
+each such dependency to its fork tag and commit and names the original project;
+the current forks are AngelScript, SPARK and WebSocket++.
+
+- The fork is the upstream of the vendored copy. Make code changes in the fork
+  first, tag them, then refresh the vendored copy from that tag and reapply its
+  pruning; `FONLINE_PRUNED_FILES.md` names the fork. Vendored files that match
+  the fork need no new `(FOnline Patch)` markers for fork changes.
+- The fork's `FONLINE_FORK.md` and readme banner state that it is not the
+  original project, its base commit, why it exists, its differences from the
+  original, and its known issues. Keep the original license files and notices
+  unchanged, and do not use the original project's name to promote the fork.
+- Untouched `upstream-*` branches mirror the original project. Merge upstream
+  changes into the fork rather than copying them, and still offer generic fixes
+  to an actively developed original as pull requests.
 
 ## Adding A New Engine Dependency
 
@@ -204,7 +226,7 @@ Use `(FOnline Patch)` only for edits made to third-party files. The marker must
 explain why the upstream line is different, for example:
 
 ```cmake
-option(ZLIB_BUILD_SHARED "Enable zlib shared library" OFF) # (FOnline Patch) engine links zlib statically.
+if(NOT MSVC AND ENABLE_LIBRESSL_INSTALL) # (FOnline Patch) man pages are pruned from the vendored engine copy.
 ```
 
 Avoid reformatting large upstream files just to add the marker. Keep the local

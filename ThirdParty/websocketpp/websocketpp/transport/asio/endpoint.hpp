@@ -97,8 +97,8 @@ public:
     explicit endpoint()
       : m_io_context(NULL)
       , m_external_io_context(false)
-      // (FOnline Patch) Asio has no socket_base::max_connections anymore
-      , m_listen_backlog(SOMAXCONN)
+      // (FOnline Patch) Asio renamed socket_base::max_connections
+      , m_listen_backlog(lib::asio::socket_base::max_listen_connections)
       , m_reuse_addr(false)
       , m_state(UNINITIALIZED)
     {
@@ -138,8 +138,8 @@ public:
       , m_io_context(src.m_io_context)
       , m_external_io_context(src.m_external_io_context)
       , m_acceptor(src.m_acceptor)
-      // (FOnline Patch) Asio has no socket_base::max_connections anymore
-      , m_listen_backlog(SOMAXCONN)
+      // (FOnline Patch) Asio renamed socket_base::max_connections
+      , m_listen_backlog(lib::asio::socket_base::max_listen_connections)
       , m_reuse_addr(src.m_reuse_addr)
       , m_elog(src.m_elog)
       , m_alog(src.m_alog)
@@ -163,7 +163,7 @@ public:
             rhs.m_io_context = NULL;
             rhs.m_external_io_context = false;
             rhs.m_acceptor = NULL;
-            rhs.m_listen_backlog = SOMAXCONN;
+            rhs.m_listen_backlog = lib::asio::socket_base::max_listen_connections;
             rhs.m_state = UNINITIALIZED;
             
             // TODO: this needs to be updated
@@ -541,10 +541,10 @@ public:
         listen(lib::asio::ip::tcp::v6(), port);
     }
 
-    /// Set up endpoint for listening on a host and context (exception free)
+    /// Set up endpoint for listening on a host and service (exception free)
     /**
-     * Bind the internal acceptor using the given host and context. More details
-     * about what host and context can be are available in the Asio
+     * Bind the internal acceptor using the given host and service. More details
+     * about what host and service can be are available in the Asio
      * documentation for ip::basic_resolver_query::basic_resolver_query's
      * constructors.
      *
@@ -553,36 +553,36 @@ public:
      *
      * @param host A string identifying a location. May be a descriptive name or
      * a numeric address string.
-     * @param context A string identifying the requested context. This may be a
+     * @param service A string identifying the requested service. This may be a
      * descriptive name or a numeric string corresponding to a port number.
      * @param ec Set to indicate what error occurred, if any.
      */
-    void listen(std::string const & host, std::string const & context,
+    void listen(std::string const & host, std::string const & service,
         lib::error_code & ec)
     {
         using lib::asio::ip::tcp;
         tcp::resolver r(*m_io_context);
         // (FOnline Patch) Asio has no resolver query and iterator anymore
-        tcp::resolver::results_type results = r.resolve(host, context, ec);
+        tcp::resolver::results_type results = r.resolve(host, service, ec);
         if (ec) {
             m_elog->write(log::elevel::library,
-                "asio::listen could not resolve the supplied host or context");
-            ec = make_error_code(error::invalid_host_context);
+                "asio::listen could not resolve the supplied host or service");
+            ec = make_error_code(error::invalid_host_service);
             return;
         }
         if (results.empty()) {
             m_elog->write(log::elevel::library,
-                "asio::listen no results for supplied host or context");
-            ec = make_error_code(error::invalid_host_context);
+                "asio::listen no results for supplied host or service");
+            ec = make_error_code(error::invalid_host_service);
             return;
         }
         listen(*results.begin(), ec);
     }
 
-    /// Set up endpoint for listening on a host and context
+    /// Set up endpoint for listening on a host and service
     /**
-     * Bind the internal acceptor using the given host and context. More details
-     * about what host and context can be are available in the Asio
+     * Bind the internal acceptor using the given host and service. More details
+     * about what host and service can be are available in the Asio
      * documentation for ip::basic_resolver_query::basic_resolver_query's
      * constructors.
      *
@@ -591,14 +591,14 @@ public:
      *
      * @param host A string identifying a location. May be a descriptive name or
      * a numeric address string.
-     * @param context A string identifying the requested context. This may be a
+     * @param service A string identifying the requested service. This may be a
      * descriptive name or a numeric string corresponding to a port number.
      * @param ec Set to indicate what error occurred, if any.
      */
-    void listen(std::string const & host, std::string const & context)
+    void listen(std::string const & host, std::string const & service)
     {
         lib::error_code ec;
-        listen(host,context,ec);
+        listen(host,service,ec);
         if (ec) { throw exception(ec); }
     }
 

@@ -202,7 +202,11 @@ DisableLibWarnings(TracyClient)
 # Zlib
 StatusMessage("+ Zlib")
 SetValue(FO_ZLIB_DIR "${FO_ENGINE_ROOT}/ThirdParty/zlib")
-SetCacheValues(ZLIB_BUILD_EXAMPLES OFF)
+# Tests and packaging files are pruned from the vendored copy
+SetCacheValues(
+    ZLIB_BUILD_TESTING OFF
+    ZLIB_BUILD_SHARED OFF
+    ZLIB_INSTALL OFF)
 AddSubdirectory("${FO_ZLIB_DIR}" FOLDER "ThirdParty" EXCLUDE_FROM_ALL)
 AddSystemIncludeDirectories("${FO_ZLIB_DIR}" "${FO_ZLIB_DIR}/contrib" "${CMAKE_CURRENT_BINARY_DIR}/${FO_ZLIB_DIR}")
 SetValue(FO_ZLIB_CONTRIB_SOURCE

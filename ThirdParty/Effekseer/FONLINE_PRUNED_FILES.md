@@ -88,10 +88,10 @@ areas above and their actual source/resource dependencies, remove generated
 - GIF recording is optional upstream and disabled by the FOnline bundle so the
   unused libgd build is omitted.
 - `Effekseer.CustomAllocator.cpp` and `SIMD/Utils.h` take Emscripten's
-  aligned-allocation fallback only before 3.38 (marked `(FOnline Patch)`):
-  upstream tests `__EMSCRIPTEN_minor__ < 38` alone, which also holds for 4.0 and
-  later, where the minor version is 0. The fallback then called an undeclared
-  `malloc` and returned memory without the requested alignment.
+  aligned-allocation fallback only before 1.38 (marked `(FOnline Patch)`):
+  upstream tests `__EMSCRIPTEN_minor__ < 38` alone, which also holds for 2.x, 3.x,
+  4.0 and later. The fallback then called an undeclared `malloc` and returned
+  memory without the requested alignment.
 - `Manager::SetExternalVelocity` (marked `(FOnline Patch)` in `Effekseer.Manager.h`,
   `Effekseer.ManagerImplemented.h`, `Effekseer.Manager.cpp`, `Effekseer.InstanceGlobal.h/.cpp`
   and `Effekseer.Instance.cpp`) stores a per-handle global-space velocity per frame. Each
