@@ -11,8 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import fo_formats as ff  # noqa: E402
 
 
-def bind_typed_proto_text(entry: ff.TextEntry, pack: ff.TextPack) -> ff.RawTextBinding:
-    del pack
+def bind_typed_proto_text(entry: ff.TextEntry) -> ff.RawTextBinding:
     if entry.key1 not in ff.DEFAULT_PROTO_TEXT_PACKS:
         return ff.PACK_TEXT
     return ff.RawTextBinding('proto', entry.key1, entry.key2, entry.key3, entry.key4)

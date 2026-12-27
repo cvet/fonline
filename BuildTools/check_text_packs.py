@@ -1,18 +1,19 @@
 """Lint raw ``.fotxt`` text packs before baking.
 
-The checks follow the Engine text-pack grammar (``ParseFotxt``, read through ``fo_formats``), file
-naming (``TextBaker``) and language normalization (``TextPack::FixPacks``) for an ordered
-``Baking.BakeLanguages`` declaration. A key is reported as its authored ``Key1 [Key2 [Key3 [Key4]]]``
-text; the fourth part is left for a project text binder that reads the entry as a prototype text:
+The checks follow the Engine text-pack grammar (``ParseFotxt``, read through ``fo_formats``), the
+assembly of packs from every file of a root (``TextBaker``) and language normalization
+(``TextPack::FixPacks``) for an ordered ``Baking.BakeLanguages`` declaration. Every ``.fotxt`` file is read
+whatever its name: an entry's collection and language are the first two parts of its complete key, which
+its section prefixes. A key is reported as its complete ``Collection Language Key1 [Key2 [Key3 [Key4]]]``
+text; the fourth pack key part is left for a project text binder that reads the entry as a prototype text:
 
-  invalid-file-name        the name is not ``<TextPack>.<Language>.fotxt``; baking fails
   invalid-utf8             the file is not UTF-8 text
   parse-error              an entry the Engine parser rejects; baking fails
-  unknown-language         the language is not declared; baking warns and skips the file
-  duplicate-pack-file      a second file of one pack and language in one root; baking ignores one
+  unknown-language         the language is not declared; baking warns and skips its entries
+  repeated-key             a key another file of the root already declares in its collection and language; baking fails
   duplicate-variant        the same text twice under one complete key; one copy is never told apart
   wrong-script             letters of a script the language does not allow (``--script``)
-  orphan-pack              a pack its fallback language does not have; baking drops it
+  orphan-pack              a pack its fallback language does not have; baking drops it, or fails for the base language
   extra-key                a key its fallback language does not have; baking drops it
   missing-pack             a pack the language lacks; baking copies the fallback pack (``--sparse`` allows it)
   missing-key              a key the language lacks; baking copies the fallback text (``--sparse`` allows it)
@@ -46,11 +47,10 @@ COLOR_TAG_PATTERN = r"@color(?::(?:0x)?(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}))?@"
 SCRIPT_NAME_QUALIFIERS = frozenset({"FULLWIDTH", "HALFWIDTH"})
 SCRIPT_NAME_ALIASES = {"CJK": "han"}
 RULES = (
-    "invalid-file-name",
     "invalid-utf8",
     "parse-error",
     "unknown-language",
-    "duplicate-pack-file",
+    "repeated-key",
     "duplicate-variant",
     "wrong-script",
     "orphan-pack",
@@ -68,6 +68,8 @@ class UsageError(Exception):
 
 @dataclass(frozen=True)
 class Entry:
+    collection: str
+    language: str
     key1: str
     key2: str
     key3: str
@@ -77,6 +79,10 @@ class Entry:
 
     @property
     def key(self) -> str:
+        return " ".join(part for part in (self.collection, self.language, self.key1, self.key2, self.key3, self.key4) if part)
+
+    @property
+    def pack_key(self) -> str:
         return " ".join(part for part in (self.key1, self.key2, self.key3, self.key4) if part)
 
 
@@ -139,17 +145,16 @@ class Exemption:
 class PackFile:
     path: Path
     display: str
-    pack: str
-    language: str
     parsed: ParsedPack
 
 
 def parse_text_pack(text: str) -> ParsedPack:
     """Read raw .fotxt text as ParseFotxt does; every malformed entry is recorded, while baking stops at the first."""
-    pack = fo_formats.parse_fotxt(text, "Lint")
+    text_file = fo_formats.parse_fotxt(text)
     result = ParsedPack()
-    result.entries = [Entry(entry.key1, entry.key2, entry.key3, entry.key4, entry.text, entry.line) for entry in pack.entries]
-    result.errors = [ParseError(issue.line, issue.message) for issue in pack.issues]
+    result.entries = [Entry(entry.collection, entry.language, entry.key1, entry.key2, entry.key3, entry.key4, entry.text, entry.line)
+                      for entry in text_file.entries]
+    result.errors = [ParseError(issue.line, issue.message) for issue in text_file.issues]
     return result
 
 
@@ -248,11 +253,6 @@ def collect_pack_files(root: Path, base_dir: Path) -> tuple[list[PackFile], list
 
     for path in sorted(item for item in root.rglob("*") if item.is_file() and item.suffix.lower() == TEXT_PACK_SUFFIX):
         display = display_path(path, base_dir)
-        segments = path.name[:-len(TEXT_PACK_SUFFIX)].split(".")
-
-        if len(segments) != 2 or not all(segments):
-            findings.append(Finding(display, 0, "invalid-file-name", "", "name must be <TextPack>.<Language>.fotxt"))
-            continue
 
         try:
             text = path.read_bytes().decode("utf-8")
@@ -260,17 +260,17 @@ def collect_pack_files(root: Path, base_dir: Path) -> tuple[list[PackFile], list
             findings.append(Finding(display, 0, "invalid-utf8", "", f"byte {exception.start} is not UTF-8"))
             continue
 
-        files.append(PackFile(path, display, segments[0], segments[1], parse_text_pack(text)))
+        files.append(PackFile(path, display, parse_text_pack(text)))
 
     return files, findings
 
 
 def check_file(pack_file: PackFile, scripts: dict[str, frozenset[str]], ignore: Sequence[re.Pattern[str]]) -> list[Finding]:
     findings = [Finding(pack_file.display, error.line, "parse-error", "", error.message) for error in pack_file.parsed.errors]
-    allowed = scripts.get(pack_file.language)
 
     for key, entries in pack_file.parsed.keys().items():
         seen: dict[str, int] = {}
+        allowed = scripts.get(entries[0].language)
 
         for entry in entries:
             if entry.text in seen:
@@ -284,34 +284,51 @@ def check_file(pack_file: PackFile, scripts: dict[str, frozenset[str]], ignore: 
             for script, letters in sorted(foreign_letters(entry.text, allowed, ignore).items()):
                 sample = "".join(letters[:8])
                 findings.append(Finding(pack_file.display, entry.line, "wrong-script", key,
-                                        f"{script} letters in a {pack_file.language} pack (allowed: {', '.join(sorted(allowed))}): {sample}"))
+                                        f"{script} letters in a {entry.language} pack (allowed: {', '.join(sorted(allowed))}): {sample}"))
 
     return findings
 
 
+@dataclass
+class PackSource:
+    """Entries of one collection and language gathered from every file of a root, by pack key, as TextBaker merges them."""
+
+    display: str
+    line: int
+    keys: dict[str, list[Entry]] = field(default_factory=dict)
+
+
 def check_root(files: list[PackFile], config: LanguageConfig, sparse: frozenset[str], strict_counts: bool) -> list[Finding]:
     findings: list[Finding] = []
-    by_language: dict[str, dict[str, PackFile]] = {language: {} for language in config.languages}
+    by_language: dict[str, dict[str, PackSource]] = {language: {} for language in config.languages}
+    key_files: dict[tuple[str, str, str], PackFile] = {}
 
     for pack_file in files:
-        if pack_file.language not in by_language:
-            findings.append(Finding(pack_file.display, 0, "unknown-language", "", f"language {pack_file.language} is not in Baking.BakeLanguages ({' '.join(config.languages)})"))
-            continue
+        unknown: set[str] = set()
 
-        packs = by_language[pack_file.language]
-        kept = packs.get(pack_file.pack)
+        for entry in pack_file.parsed.entries:
+            if entry.language not in by_language:
+                if entry.language not in unknown:
+                    unknown.add(entry.language)
+                    findings.append(Finding(pack_file.display, entry.line, "unknown-language", "",
+                                            f"language {entry.language} is not in Baking.BakeLanguages ({' '.join(config.languages)})"))
+                continue
 
-        if kept is not None:
-            findings.append(Finding(pack_file.display, 0, "duplicate-pack-file", "", f"pack {pack_file.pack} is already authored in {kept.display}"))
-            continue
+            identity = (entry.collection, entry.language, entry.pack_key)
+            owner = key_files.setdefault(identity, pack_file)
 
-        packs[pack_file.pack] = pack_file
+            if owner is not pack_file:
+                findings.append(Finding(pack_file.display, entry.line, "repeated-key", entry.key, f"already declared by {owner.display}; baking fails"))
+                continue
+
+            source = by_language[entry.language].setdefault(entry.collection, PackSource(pack_file.display, entry.line))
+            source.keys.setdefault(entry.pack_key, []).append(entry)
 
     # Normalized variant counts per language, pack and key, simulated in declaration order like FixPacks:
     # every language ends with exactly its fallback's packs and keys
     normalized: dict[str, dict[str, dict[str, int]]] = {}
     base_packs = by_language[config.base]
-    normalized[config.base] = {pack: {key: len(entries) for key, entries in pack_file.parsed.keys().items()} for pack, pack_file in base_packs.items()}
+    normalized[config.base] = {pack: {key: len(entries) for key, entries in source.keys.items()} for pack, source in base_packs.items()}
 
     for language in config.languages[1:]:
         fallback = config.fallback(language)
@@ -319,48 +336,38 @@ def check_root(files: list[PackFile], config: LanguageConfig, sparse: frozenset[
         own_packs = by_language[language]
         result: dict[str, dict[str, int]] = {}
 
-        for pack, pack_file in sorted(own_packs.items()):
+        for pack, source in sorted(own_packs.items()):
             if pack not in fallback_packs:
-                findings.append(Finding(pack_file.display, 0, "orphan-pack", "", f"pack {pack} is absent from fallback language {fallback}; baking drops it"))
+                outcome = "baking fails" if pack not in base_packs else "baking drops it"
+                findings.append(Finding(source.display, source.line, "orphan-pack", f"{pack} {language}", f"pack {pack} is absent from fallback language {fallback}; {outcome}"))
 
         for pack, fallback_keys in sorted(fallback_packs.items()):
-            pack_file = own_packs.get(pack)
+            source = own_packs.get(pack)
 
-            if pack_file is None:
+            if source is None:
                 if language not in sparse:
-                    expected = _sibling_display(by_language[fallback].get(pack), base_packs.get(pack), pack, language)
-                    findings.append(Finding(expected, 0, "missing-pack", "", f"no {language} file for pack {pack}; baking copies {fallback}"))
+                    authored = by_language[fallback].get(pack) or base_packs[pack]
+                    findings.append(Finding(authored.display, 0, "missing-pack", f"{pack} {language}", f"no {language} entries for pack {pack}; baking copies {fallback}"))
 
                 result[pack] = dict(fallback_keys)
                 continue
 
-            own_keys = pack_file.parsed.keys()
-
-            for key, entries in sorted(own_keys.items()):
+            for key, entries in sorted(source.keys.items()):
                 if key not in fallback_keys:
-                    findings.append(Finding(pack_file.display, entries[0].line, "extra-key", key, f"absent from fallback language {fallback}; baking drops it"))
+                    findings.append(Finding(source.display, entries[0].line, "extra-key", entries[0].key, f"absent from fallback language {fallback}; baking drops it"))
                 elif strict_counts and len(entries) != fallback_keys[key]:
-                    findings.append(Finding(pack_file.display, entries[0].line, "variant-count-mismatch", key, f"{len(entries)} variant(s), fallback language {fallback} has {fallback_keys[key]}"))
+                    findings.append(Finding(source.display, entries[0].line, "variant-count-mismatch", entries[0].key,
+                                            f"{len(entries)} variant(s), fallback language {fallback} has {fallback_keys[key]}"))
 
             if language not in sparse:
-                for key in sorted(key for key in fallback_keys if key not in own_keys):
-                    findings.append(Finding(pack_file.display, 0, "missing-key", key, f"absent; baking copies the {fallback} text"))
+                for key in sorted(key for key in fallback_keys if key not in source.keys):
+                    findings.append(Finding(source.display, 0, "missing-key", f"{pack} {language} {key}", f"absent; baking copies the {fallback} text"))
 
-            result[pack] = {key: len(own_keys[key]) if key in own_keys else count for key, count in fallback_keys.items()}
+            result[pack] = {key: len(source.keys[key]) if key in source.keys else count for key, count in fallback_keys.items()}
 
         normalized[language] = result
 
     return findings
-
-
-def _sibling_display(fallback_file: PackFile | None, base_file: PackFile | None, pack: str, language: str) -> str:
-    # A missing pack is reported at the path it would have beside its nearest authored fallback
-    source = fallback_file or base_file
-
-    if source is None:
-        return f"{pack}.{language}{TEXT_PACK_SUFFIX}"
-
-    return str(Path(source.display).with_name(f"{pack}.{language}{TEXT_PACK_SUFFIX}").as_posix())
 
 
 def load_baselines(paths: Iterable[Path], base_dir: Path) -> list[Exemption]:
@@ -498,7 +505,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="check_text_packs.py", description="Lint raw .fotxt text packs against the Engine grammar and language normalization.")
+    parser = argparse.ArgumentParser(prog="check_text_packs.py", description="Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.")
     parser.add_argument("roots", nargs="+", type=Path, help="text directories to scan recursively; each root is checked as one resource-pack input")
     languages = parser.add_mutually_exclusive_group(required=True)
     languages.add_argument("--languages", help="ordered Baking.BakeLanguages declarations, such as 'engl russ'")

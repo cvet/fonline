@@ -7,7 +7,7 @@
     "since": null,
     "support_note": "The contract is generated for a pinned Engine revision. Projects own language policy, pack catalogs, translation workflow, semantic key conventions, and any game-specific lexem or argument formatter.",
     "included": [
-      ".fotxt file naming, the section-less ConfigFile grammar of Key1 [Key2 [Key3]] = \"Text\" entries, ' \\' line continuation, escaped \\n line breaks, comments, structured keys, and duplicate variants",
+      ".fotxt ConfigFile grammar of Collection Language Key1 [Key2 [Key3]] = \"Text\" entries whose section headers prefix their keys, ' \\' line continuation, escaped \\n line breaks, comments, structured keys, and duplicate variants",
       "BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names",
       "$Text prototype fields, raw entries a project text binder binds to prototypes, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation",
       "the text baking rules a project registers: the raw text binder and the text filters every written text pack passes together with the excluded content of the bake",
@@ -64,15 +64,16 @@
     {
       "id": "text-format.syntax.entry",
       "name": "Raw entry shape",
-      "requirement": "A raw .fotxt file is an ordinary ConfigFile without sections. Each logical line is an entry Key1 [Key2 [Key3]] = Value: the key parts precede the first '=' and the value follows it; the collection is the text-pack filename segment.",
-      "rationale": "Text packs share the one config-style data format, so ParseFotxt reads the entries ConfigFile collects in file order and LoadFromFotxt supplies the collection when it constructs each TextPackKey.",
+      "requirement": "A raw .fotxt file is an ordinary ConfigFile. Each logical line is an entry whose key parts precede the first '=' and whose value follows it. A section header [Part1 Part2 ...] prefixes its space-separated parts to the key of every entry after it up to the next header, so the complete key is Collection Language Key1 [Key2 [Key3]]; an entry before the first header writes its complete key itself. Headers may repeat, a file may hold any collections and languages, and the file name is not read.",
+      "rationale": "Text packs share the one config-style data format, so ParseFotxt reads the entries ConfigFile collects in file order with the section of each, and the complete key carries the collection of the TextPackKey and the language of the pack.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
             "ConfigFile config {string(source), ConfigFileOption::CollectEntries};",
-            "TextPackKey::FromParts(*_hashResolver, collection, entry.Key1, entry.Key2, entry.Key3)"
+            "vector<string_view> key_parts {strvex(config_entry.Section).split(' ')};",
+            "TextPackKey::FromParts(*_hashResolver, entry.Collection, entry.Key1, entry.Key2, entry.Key3)"
           ]
         },
         {
@@ -92,7 +93,14 @@
           "path": "Source/Common/TextPack.h",
           "anchors": [
             "struct FotxtEntry",
+            "string Language {};",
             "auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntry>;"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_TextPack.cpp",
+          "anchors": [
+            "ParseFotxtPrefixesSectionPartsToEntryKeys"
           ]
         }
       ]
@@ -118,15 +126,15 @@
     {
       "id": "text-format.syntax.key-parts",
       "name": "Key parts",
-      "requirement": "One to three key parts are separated by spaces; Key1 is required, unused parts are empty, and a part must not contain a double quote or a tab. A '#' cannot occur in a key because it starts a comment. ParseFotxt also reads a fourth part, left for a project text binder that reads the entry as a prototype text; loading an entry that stays in its pack into a text pack rejects it.",
-      "rationale": "TextPackKey has three authored key fields, a project convention may name a prototype before them, and the excluded characters would be ambiguous with values and separators.",
+      "requirement": "A complete key names a collection, a language, and Key1; at most three key parts follow the language, unused parts are empty, and a part must not contain a double quote or a tab. A '#' cannot occur in a key because it starts a comment. ParseFotxt also reads a fourth part after the language, left for a project text binder that reads the entry as a prototype text; loading an entry that stays in its pack into a text pack rejects it.",
+      "rationale": "TextPackKey has three authored key fields after its collection, a pack holds one language, a project convention may name a prototype before the key fields, and the excluded characters would be ambiguous with values and separators.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "vector<string_view> key_parts {strvex(config_entry.Key).split(' ')};",
-            "Text entry key has more than four parts",
+            "Text entry key must name a collection, a language and a key",
+            "Text entry key has more than four parts after its collection and language",
             "Text entry key has more than three parts",
             "Text entry key part contains a quote or tab"
           ]
@@ -135,7 +143,8 @@
           "path": "Source/Tests/Test_TextPack.cpp",
           "anchors": [
             "LoadFromFotxtSupportsThreeKeyPartsAndVariants",
-            "ParseFotxtKeepsFourthKeyPartOfPrototypeText"
+            "ParseFotxtKeepsFourthKeyPartOfPrototypeText",
+            "ParseFotxtPrefixesSectionPartsToEntryKeys"
           ]
         }
       ]
@@ -318,17 +327,28 @@
   "language_rules": [
     {
       "id": "text-format.language.filename",
-      "name": "Source filename",
-      "requirement": "A .fotxt basename contains exactly two dot-separated segments: text-pack name and language identifier.",
-      "rationale": "TextBaker rejects every other basename shape.",
+      "name": "Source file name",
+      "requirement": "TextBaker and ProtoTextBaker read every .fotxt file of their resource pack whatever its name: the collection and language of an entry are the first two parts of its complete key, several files may add entries to one collection and language, and one file may hold several. A file layout such as <TextPack>.<Language>.fotxt is a project convention.",
+      "rationale": "The section and key name the text, so the bakers need no file naming rule and a project may lay its files out as it prefers.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "auto name_pair {strex(file_header.GetNameNoExt()).split('.')};",
-            "name_pair.size() == 2",
-            "Text filename must contain pack name and language suffix"
+            "vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};",
+            "auto& language_entries {lang_entries[entry.Language]};"
+          ]
+        },
+        {
+          "path": "Source/Tools/ProtoTextBaker.cpp",
+          "anchors": [
+            "raw_text_files.emplace_back(File::Load(file_header));"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_TextBaker.cpp",
+          "anchors": [
+            "MergesFilesByCollectionAndLanguageOfTheirKeys"
           ]
         }
       ]
@@ -336,14 +356,14 @@
     {
       "id": "text-format.language.identifier",
       "name": "Language identifier",
-      "requirement": "The Engine treats the filename suffix as an opaque configured string and imposes no fixed character count.",
+      "requirement": "The Engine treats the language part of a complete key as an opaque configured string and imposes no fixed character count.",
       "rationale": "Acceptance is equality against the language names parsed from Baking.BakeLanguages; no length or locale-shape validator exists.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "std::ranges::find(bake_languages.Languages, lang_name)"
+            "std::ranges::find(bake_languages.Languages, entry.Language)"
           ]
         }
       ]
@@ -397,29 +417,31 @@
     {
       "id": "text-format.language.default-source-required",
       "name": "Base source required",
-      "requirement": "Each raw text collection handled by TextBaker must have its own source file in the first language of Baking.BakeLanguages.",
-      "rationale": "The base file defines the keys of that collection. TextBaker reports the collection and missing language before writing any packs.",
+      "requirement": "Every collection that TextBaker bakes must have entries in the base language, whichever files hold them.",
+      "rationale": "TextBaker cannot normalize a collection without the base language and throws before writing output.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "if (languages.count(default_lang) == 0)",
-            "throw TextBakerException(\"Default language not found\", text_pack_name, default_lang);"
+            "if (!lang_entries.contains(default_lang)) {",
+            "Text collection has no entries in the default language"
           ]
         },
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "RequiresTheDefaultLanguageForEachCollection"
+            "ThrowsWhenDefaultLanguageMissing",
+            "RequiresTheDefaultLanguageForEachCollection",
+            "RejectsCollectionWithoutDefaultLanguage"
           ]
         }
       ]
     },
     {
       "id": "text-format.language.incremental-pack-set",
-      "name": "Incremental pack completion",
-      "requirement": "TextBaker checks every configured language output for each collection, including languages supplied entirely by fallback. The check uses the latest write time of the language source, its fallback chain and excluded content. A missing or stale output triggers a rebake of all languages of that collection.",
+      "name": "Incremental collection rebake",
+      "requirement": "TextBaker reads every raw file and checks every configured language output of each collection, including languages supplied entirely by fallback. The check uses the latest write time of the files that add entries to that language or its fallback chain and of the excluded content. A missing or stale output triggers a rebake of all languages of that collection.",
       "rationale": "Output discovery and the resource usage manifest need the complete set of language packs even when the baker writes no files.",
       "stability": "experimental",
       "source": [
@@ -427,7 +449,7 @@
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
             "string_view fallback {TextPack::GetFallbackLanguage(bake_languages, lang_name)};",
-            "changed |= _context->CheckOutput(_context->GetTextOutputName(text_pack_name, lang_name), write_time);"
+            "changed |= _context->CheckOutput(_context->GetTextOutputName(collection, lang_name), write_time);"
           ]
         },
         {
@@ -443,14 +465,14 @@
     {
       "id": "text-format.language.unsupported",
       "name": "Unsupported language",
-      "requirement": "A raw text file whose suffix is absent from Baking.BakeLanguages is warned and skipped.",
+      "requirement": "A raw entry whose language is absent from Baking.BakeLanguages is skipped, with one warning per file and language.",
       "rationale": "Unsupported raw languages do not create binary packs.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "logging::write(logging::type::warning, \"Unsupported language: {}. Skip\", lang_name);"
+            "logging::write(logging::type::warning, \"Unsupported language {} in text file {}\", entry.Language, file.GetPath());"
           ]
         }
       ]
@@ -658,7 +680,7 @@
     {
       "id": "text-format.proto.raw-text-binder",
       "name": "Raw text binder",
-      "requirement": "The Engine reads no key convention of raw entries: an entry belongs to the pack its file names unless the raw text binder a project set with TextBakingRules::SetRawTextBinder binds it to a prototype or drops it. Every bake context of a resource pack shares one TextBakingRules, so TextBaker and ProtoTextBaker ask the same binder with the entry and its pack, language, and file, together with the context of the baker reading the file, through which the binder reports a content finding at the entry with BakingContext::ReportDiagnostic. A dropped entry enters no pack.",
+      "requirement": "The Engine reads no key convention of raw entries: an entry belongs to the pack its complete key names unless the raw text binder a project set with TextBakingRules::SetRawTextBinder binds it to a prototype or drops it. Every bake context of a resource pack shares one TextBakingRules, so TextBaker and ProtoTextBaker ask the same binder with the entry, which carries its collection and language, and a RawTextSource with the path of its file and the context of the baker reading the file, through which the binder reports a content finding at the entry with BakingContext::ReportDiagnostic. A dropped entry enters no pack.",
       "rationale": "Which raw entries are prototype texts is a project convention; the bakers keep one answer for every entry by asking one binder.",
       "stability": "experimental",
       "source": [
@@ -705,17 +727,17 @@
     {
       "id": "text-format.proto.bound-entry",
       "name": "Bound prototype entries",
-      "requirement": "ProtoTextBaker reads every <Pack>.<Language>.fotxt of its resource pack. An entry the binder binds to a prototype type, name, Key2, and Key3 is the own text of the migration-resolved prototype of that type in the file's language, wherever the file is: Key2 and Key3 become the $Text sub keys, a repeated key adds a variant, and the baked key stays {Pack}{Proto}{Key2}{Key3}.",
+      "requirement": "ProtoTextBaker reads every .fotxt file of its resource pack. An entry the binder binds to a prototype type, name, Key2, and Key3 is the own text of the migration-resolved prototype of that type in the entry's language, whatever its file and collection: Key2 and Key3 become the $Text sub keys, a repeated key adds a variant, and the baked key stays {Pack}{Proto}{Key2}{Key3}.",
       "rationale": "Prototype text can live in translator-friendly text files instead of prototype sections, while keeping the runtime key, inheritance, and output of $Text.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
-            "if (strex(file_header.GetNameNoExt()).split('.').size() == 2) {",
-            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};",
+            "raw_text_files.emplace_back(File::Load(file_header));",
+            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Path = file.GetPath(), .Context = _context.as_nptr()})};",
             "pid = engine.CheckMigrationRule(proto_rule_name, type_name, pid).value_or(pid);",
-            "auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};"
+            "auto& own_text {(*bound_texts)[ProtoTextKey {entry.Language, binding.Key2, binding.Key3}]};"
           ]
         },
         {
@@ -777,20 +799,22 @@
     {
       "id": "text-format.proto.raw-unbound",
       "name": "Unbound raw entries",
-      "requirement": "An entry the binder leaves in its pack, in a raw file whose pack is one of the Baking.ProtoTextPacks packs, enters that pack unchanged, in the file's language; ProtoTextBaker ignores such entries of other files.",
+      "requirement": "An entry the binder leaves in its pack, whose collection is one of the Baking.ProtoTextPacks packs, enters that pack unchanged in its language; ProtoTextBaker ignores such entries of other collections.",
       "rationale": "Prototype text packs may also carry auxiliary keys, while every other pack stays with TextBaker.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
-            "unbound_pack.LoadFromFotxtEntries(std::move(unbound_entries), pack_name, file.GetPath());"
+            "if (output_packs.contains(entry.Collection)) {",
+            "unbound_pack.LoadFromFotxtEntries(std::move(unbound_entries.at(pack_language)), file.GetPath());"
           ]
         },
         {
           "path": "Source/Tests/Test_ProtoTextBaker.cpp",
           "anchors": [
-            "BakesRawTextFilesWithoutPrototypes"
+            "BakesRawTextFilesWithoutPrototypes",
+            "MergesRawTextFilesWithPrototypeText"
           ]
         }
       ]
@@ -798,7 +822,7 @@
     {
       "id": "text-format.proto.text-baker-delegation",
       "name": "TextBaker delegation",
-      "requirement": "When one resource pack requests both Text and ProtoText, TextBaker skips the raw files of the Baking.ProtoTextPacks packs, which ProtoTextBaker owns, and leaves out the entries of every other file that the binder binds to prototypes; without ProtoText, TextBaker bakes those packs as ordinary raw packs and an entry bound to a prototype that the bake does not exclude fails the bake.",
+      "requirement": "When one resource pack requests both Text and ProtoText, TextBaker skips the entries of the Baking.ProtoTextPacks collections, which ProtoTextBaker owns, and leaves out the entries of every other collection that the binder binds to prototypes; without ProtoText, TextBaker bakes those collections as ordinary raw packs and an entry bound to a prototype that the bake does not exclude fails the bake.",
       "rationale": "Each binary pack has exactly one writer, and the merge with prototype texts happens only where prototypes are baked.",
       "stability": "experimental",
       "source": [
@@ -806,7 +830,8 @@
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
             "bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};",
-            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = text_pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};"
+            "if (delegated_packs.contains(entry.Collection)) {",
+            "RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Path = file.GetPath(), .Context = _context.as_nptr()})};"
           ]
         },
         {
@@ -822,7 +847,7 @@
     {
       "id": "text-format.proto.raw-incremental",
       "name": "Raw prototype-pack rebakes",
-      "requirement": "The write time of every raw <Pack>.<Language>.fotxt file of the resource pack takes part in the ProtoText output check, together with the excluded content write time, and an unsupported raw-file language is warned and skipped.",
+      "requirement": "The write time of every raw .fotxt file of the resource pack takes part in the ProtoText output check, together with the excluded content write time, and a raw entry of an unsupported language is skipped with one warning per file and language.",
       "rationale": "Editing only a raw text file must rebake the prototype text packs, as editing a prototype does.",
       "stability": "experimental",
       "source": [
@@ -1212,7 +1237,7 @@
     {
       "id": "text-format.validation.malformed-raw",
       "name": "Malformed raw text",
-      "requirement": "A logical line that is not Key1 [Key2 [Key3]] = Value (no key or '=', or a '[' header without ']' or a name), more than four key parts, a fourth key part in an entry that stays in its pack, a quote or tab in a key part, an unclosed quoted value (including a literal line break inside quotes), text after the closing quote, or an unfinished unquoted escape fails the bake with the file and line; the file contributes no entries.",
+      "requirement": "A logical line that is not an entry (no key or '=', or a '[' header without ']' or a name), a complete key without a collection, a language, and Key1, more than four key parts after the language, a fourth key part in an entry that stays in its pack, a quote or tab in a key part, an unclosed quoted value (including a literal line break inside quotes), text after the closing quote, or an unfinished unquoted escape fails the bake with the file and line; the file contributes no entries.",
       "rationale": "ParseFotxt throws TextPackException at the first malformed entry, and LoadFromFotxtEntries rejects a fourth key part, before anything is added.",
       "stability": "experimental",
       "source": [
@@ -1226,7 +1251,7 @@
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "text_pack.LoadFromFotxtEntries(std::move(pack_entries), text_pack_name, file.GetPath());"
+            "throw TextPackException(\"Text entry key has more than three parts\", file.GetPath(), entry.Line, entry.Key1);"
           ]
         },
         {
@@ -1238,7 +1263,8 @@
         {
           "path": "Source/Tests/Test_TextBaker.cpp",
           "anchors": [
-            "RejectsInvalidTextPack"
+            "RejectsInvalidTextPack",
+            "RejectsEntryWithoutCollectionAndLanguage"
           ]
         }
       ]
@@ -1246,21 +1272,27 @@
     {
       "id": "text-format.validation.section",
       "name": "Section header",
-      "requirement": "A [Section] header fails the bake: a text file has no sections, and its whole content is one flat list of entries.",
-      "rationale": "Text keys have no section part, so a header would suggest a grouping that the baked keys do not carry.",
+      "requirement": "A section header names the key parts that prefix the entries after it; a header without ']' or with an empty name fails the bake as a malformed line, and an entry under a header that does not complete its key with a collection and a language fails as such.",
+      "rationale": "A section saves writing the collection and language on every entry, so it is valid syntax; only a header that names nothing is an error.",
       "stability": "experimental",
       "source": [
         {
+          "path": "Source/Common/ConfigFile.cpp",
+          "anchors": [
+            "if (raw_section_name.empty()) {"
+          ]
+        },
+        {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "config.GetOrderedSections().size() > 1",
-            "Text file declares a section, text files have no sections"
+            "vector<string_view> key_parts {strvex(config_entry.Section).split(' ')};"
           ]
         },
         {
           "path": "Source/Tests/Test_TextPack.cpp",
           "anchors": [
-            "MalformedLoadFromFotxtThrowsWithoutAddingEntries"
+            "MalformedLoadFromFotxtThrowsWithoutAddingEntries",
+            "ParseFotxtPrefixesSectionPartsToEntryKeys"
           ]
         }
       ]
@@ -1374,21 +1406,43 @@
     },
     {
       "id": "text-format.validation.raw-pack-intersection",
-      "name": "Pack entry repeating a prototype key",
-      "requirement": "An entry left in a prototype text pack whose complete key a prototype text of that pack and language already has fails the bake.",
+      "name": "Pack entry repeating another source",
+      "requirement": "An entry left in a prototype text pack whose complete key a prototype text or another raw file already put into that pack and language fails the bake.",
       "rationale": "One baked key must have one authored source; a prototype text is written as a bound entry instead.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/ProtoTextBaker.cpp",
           "anchors": [
-            "Raw text entries of pack {} language {} repeat prototype text keys"
+            "Raw text entries of pack {} language {} repeat keys of another text source"
           ]
         },
         {
           "path": "Source/Tests/Test_ProtoTextBaker.cpp",
           "anchors": [
-            "RejectsRawTextRepeatingPrototypeKey"
+            "RejectsRawTextRepeatingPrototypeKey",
+            "RejectsPackKeyOfTwoRawFiles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "text-format.validation.key-of-several-files",
+      "name": "Key declared by several files",
+      "requirement": "A complete key that one raw file gives a collection and language must not be given the same collection and language by another raw file that TextBaker reads; a key repeated inside one file stays a variant.",
+      "rationale": "Variant order across files would depend on the file order, and one baked key keeps one authored source.",
+      "stability": "experimental",
+      "source": [
+        {
+          "path": "Source/Tools/TextBaker.cpp",
+          "anchors": [
+            "Text key is declared by several text files"
+          ]
+        },
+        {
+          "path": "Source/Tests/Test_TextBaker.cpp",
+          "anchors": [
+            "RejectsKeyDeclaredBySeveralFiles"
           ]
         }
       ]
@@ -1520,14 +1574,14 @@
     {
       "id": "text-format.validation.raw-unsupported-warning",
       "name": "Unsupported raw language warning",
-      "requirement": "Unsupported raw language files produce a warning and no output for that language.",
+      "requirement": "Raw entries of an unsupported language produce a warning and no output for that language.",
       "rationale": "Projects can keep unrelated sources in a broader input tree without silently publishing them.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "Unsupported language: {}. Skip"
+            "Unsupported language {} in text file {}"
           ]
         }
       ]

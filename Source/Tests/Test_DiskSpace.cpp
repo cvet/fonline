@@ -206,7 +206,7 @@ TEST_CASE("ClientDiskSpaceMessageUsesEmbeddedLanguageBeforeResourcesAreReady")
 
     hash_storage hashes {};
     TextPack texts {&hashes};
-    texts.LoadFromFotxt("FreeDiskSpace = \"missing {mb} on {volume}\"\nRequiredDiskSpace = \"need {mb} on {volume}\"\n", "Updater", "Updater.test.fotxt");
+    texts.LoadFromFotxtEntries(ParseFotxt("[Updater test]\nFreeDiskSpace = \"missing {mb} on {volume}\"\nRequiredDiskSpace = \"need {mb} on {volume}\"\n", "Updater.test.fotxt"), "Updater.test.fotxt");
     auto data {texts.GetBinaryData()};
     REQUIRE(fs::write_file(strex(embedded).combine_path("Embedded.Updater.test.fotxt-bin").str(), data));
 

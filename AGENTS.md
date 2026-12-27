@@ -31,10 +31,13 @@ in versioned docs; sanitize evidence.
 
 ## History, compatibility and documentation
 
-- **Preserve the whole history of a branch with a remote tip.** Fetch `origin/master`
-  before an authorized update, then integrate incoming changes with an ordinary
-  merge. Never rebase, reset or amend that branch, including its unpublished
-  commits. No force-push or remote branch deletion. Before an authorized push, verify
+- **Update `master` by rebase only, never with a merge commit.** Fetch `origin/master`
+  before an authorized update, then rebase the unpublished local commits onto it; the
+  same rebase drops an update merge commit that is not pushed yet. Published commits
+  are immutable: never rebase, reset or amend them. A merge commit that is already
+  pushed stays in the history; never force-push to remove it. Another branch that is
+  already published takes incoming changes with an ordinary merge. No force-push or
+  remote branch deletion. Before an authorized push, verify
   `git merge-base --is-ancestor <destination-remote-tip> HEAD`.
 - Revision updates follow [reconciliation](Docs/en/contributing/documentation/index.md#revision-update-reconciliation):
   old/new SHAs, complete incoming range, owners/models and validation before dropping

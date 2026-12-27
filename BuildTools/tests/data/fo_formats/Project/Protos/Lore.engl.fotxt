@@ -1,3 +1,4 @@
 # A text the project binder binds to a prototype may live in any raw text file of a ProtoText resource pack
+[Lore engl]
 Item ChildItem Lore = "From another file"
 Untyped = "Ignored, Lore is not a prototype text pack"

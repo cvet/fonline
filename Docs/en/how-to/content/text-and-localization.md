@@ -26,8 +26,9 @@ Collection + Key1 + Key2 + Key3
 ```
 
 `Collection` is a `TextPackName`; the remaining fields are `hstring` values.
-Language is deliberately not part of the key. The same key may therefore exist
-in each baked language pack.
+Language is deliberately not part of the runtime key: a raw entry names its language
+after its collection, and the bakers write one pack per language. The same key may
+therefore exist in each baked language pack.
 
 A complete-key-sorted vector stores adjacent variants. Successful loads, merges
 and fallback repair restore order; reads verify it and binary-search without repairing shared
@@ -55,29 +56,30 @@ Trace `TutorialSupply` through [Minimal Multiplayer](../../../../Examples/Minima
 
 ## Raw `.fotxt` files
 
-Name every source:
-
-```text
-<TextPack>.<Language>.fotxt
-```
-
-Require exactly two basename segments. Language is opaque, with no four-character
-restriction; additional naming conventions are project-owned.
+The Engine reads every `.fotxt` file of a resource pack whatever its name: the
+collection and language of a text are the first two parts of its key, not parts of
+the file name. A file may hold any collections and languages, and several files may
+contribute to one collection and language. How a project lays its files out, for
+example one `<TextPack>.<Language>.fotxt` file per pack and language, is a project
+convention the Engine does not check. Language is opaque, with no four-character
+restriction.
 
 ### Raw `.fotxt` syntax
 
-A `.fotxt` file is an ordinary config file without sections: `ParseFotxt` in
+A `.fotxt` file is an ordinary config file: `ParseFotxt` in
 `Source/Common/TextPack.cpp` reads it with the Engine `ConfigFile`, the same parser
 as `.fomain` and prototype files, and keeps every entry in file order. Each entry
-is one logical line that assigns a value to one to three key parts:
+is one logical line that assigns a value to a complete key:
 
 ```text
-Key1 [Key2 [Key3]] = "Text"
+Collection Language Key1 [Key2 [Key3]] = "Text"
 ```
 
-For example:
+A section header names key parts that prefix the key of every entry after it, up to
+the next header, so a section usually names the collection and language once:
 
 ```text
+[Game engl]
 # Greetings shown on the first visit
 Welcome = "Welcome to the wasteland."
 QuestName Short = "A difficult choice"   # trailing comment
@@ -86,20 +88,34 @@ LongMessage = "First line\nSecond line"
 WrappedMessage = "A long text may be wrapped \
     over several source lines."
 Hint = Press \"Use\" to open the door
+
+[Game russ]
+Welcome = "Добро пожаловать в Пустошь."
 ```
 
-The Engine reads no key convention of its own: an entry belongs to the pack its file
+In the `[Game engl]` section the entry `QuestName Short` has the complete key
+`Game engl QuestName Short`. An entry before the first header writes its complete key
+itself (`Game engl Welcome = "..."`), and a header may also name more parts than the
+collection and language (`[Game engl QuestName]` followed by `Short = "..."`).
+
+The Engine reads no key convention of its own: an entry belongs to the pack its key
 names unless the project's raw text binder binds it to a prototype or drops it, and
-only such a bound entry may use a fourth key part; see
+only such a bound entry may use a fourth key part after its collection and language; see
 [Prototype texts in raw files](#prototype-texts-in-raw-files).
 
-The filename supplies `Collection`; an entry supplies `Key1`, the optional `Key2`
-and `Key3`, and the value. The rules:
+The complete key supplies `Collection`, the language, `Key1`, the optional `Key2`
+and `Key3`; the entry supplies the value. The rules:
 
-- **Keys.** Everything before the first `=` is the key. Its parts are separated by
-  spaces; extra spaces around them are ignored. `Key1` is required, at most three
-  parts are allowed (four for an entry the binder binds to a prototype), unused parts stay empty, and
-  a part must not contain `"` or a tab. A `#` cannot be part of a key because it starts a comment.
+- **Sections.** A header `[Part1 Part2 ...]` replaces the prefix of the previous
+  header; its parts are separated by spaces like key parts. Headers may repeat, and
+  a file may switch between collections and languages any number of times. A `/` in a
+  header has no special meaning. A header without `]` or with an empty name is an error.
+- **Keys.** Everything before the first `=` of an entry is its key. The complete key
+  is the section parts followed by the entry key parts; extra spaces around them are
+  ignored. `Collection`, the language and `Key1` are required, at most three parts may
+  follow the language (four for an entry the binder binds to a prototype), unused parts
+  stay empty, and a part must not contain `"` or a tab. A `#` cannot be part of a key
+  because it starts a comment.
 - **Quoted values.** A value that starts with `"` ends at the first unescaped `"`,
   which must be the last character of the line once a comment is removed. It keeps
   its leading and trailing spaces and any `#`. A quoted value never spans a physical
@@ -121,31 +137,28 @@ and `Key3`, and the value. The rules:
   too, so a comment may follow an entry; inside a quoted value `#` is ordinary text.
 - **Variants.** A repeated complete key adds a variant in file order; it does not
   replace the earlier value as a repeated key does in other config files.
-- **No sections, no appends.** A `[Section]` header and a `Key += Value` line are
-  errors: a text file is one flat list of entries, and a text is written whole in
-  one entry.
+- **No appends.** A `Key += Value` line is an error: a text is written whole in one
+  entry.
 - **Encoding.** Files are UTF-8. A leading byte-order mark is skipped and a carriage
   return that ends a physical line is dropped, so CRLF files read like LF files.
 
 Errors fail the bake with `TextPackException` naming the file and the 1-based line
-of the entry (a section error names the section instead); the file contributes no
-entries:
+of the entry; the file contributes no entries:
 
 | Input | Diagnostic |
 |---|---|
-| A `[Section]` header | `Text file declares a section, text files have no sections` |
 | A line starting with `{` | `Text entry uses the removed brace syntax, write it as 'Key1 Key2 Key3 = "Text"'` |
 | A line without a key and `=`, nothing before `=`, or a `[` header without `]` or a name | `Text entry is not a 'Key1 Key2 Key3 = "Text"' line` |
 | `Key += Value` | `Text entry appends with '+=', write the whole text in one entry` |
-| Five or more key parts | `Text entry key has more than four parts` |
-| Four key parts in an entry that stays in its pack | `Text entry key has more than three parts` |
+| A complete key without a collection, a language and `Key1` | `Text entry key must name a collection, a language and a key` |
+| Five or more key parts after the collection and language | `Text entry key has more than four parts after its collection and language` |
+| Four key parts after the collection and language in an entry that stays in its pack | `Text entry key has more than three parts` |
 | `"` or a tab inside a key part | `Text entry key part contains a quote or tab` |
 | A quoted value without its closing quote on its line, such as a literal line break inside quotes | `Quoted text value is not closed, a line break inside a text is written as \n` |
 | Text after the closing quote that is not a `#` comment | `Unexpected characters after the closing quote of a text value` |
 | An unquoted value ending with an odd number of backslashes | `Unquoted text value ends with an unfinished escape sequence` |
 
-A section header fails the file before any other entry is checked; otherwise the
-first failing entry in file order is reported.
+The first failing entry in file order is reported.
 
 ### Variants
 
@@ -187,9 +200,31 @@ so a literal `\n` in an old value becomes `\\n` and still bakes as backslash and
 backslash is removed and reported: such a comment would now swallow the next entry. See the
 [changelog migration record](../../reference/changelog.md) for the complete procedure.
 
+The same helper also gives a file without any section header the `[<TextPack> <Language>]`
+section from its `<TextPack>.<Language>.fotxt` name as its first line, which is what a raw file
+of the earlier file-named layout needs; see [Migrating from file-named packs](#migrating-from-file-named-packs).
+
 The converter, its tests and the dedicated brace-syntax diagnostic of the reader are temporary
 compatibility `FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31")` and are removed after that date
 under the [temporary-compatibility removal gate](../../reference/native/essentials.md#temporary-compatibility).
+
+### Migrating from file-named packs
+
+The Engine used to take the collection and language from a `<TextPack>.<Language>.fotxt`
+name, which had to have exactly two segments, and rejected section headers. Now an
+entry without a collection and language in its complete key fails the bake with
+`Text entry key must name a collection, a language and a key`, and the file name is
+not read. Give every such file its section with the converter; `--check` lists files
+without a section and exits with 1, and a file that already has a section is left
+as it is:
+
+```powershell
+python Engine\BuildTools\convert_fotxt_syntax.py --check Texts
+python Engine\BuildTools\convert_fotxt_syntax.py Texts
+```
+
+A file whose name is not `<TextPack>.<Language>.fotxt` cannot be converted and is
+reported; write its section by hand. Line numbers of the entries move down by one.
 
 ## Language normalization
 
@@ -201,19 +236,24 @@ bare later language falls back to the first language. For example,
 Engine default is `engl`; embedding projects normally override it in their
 `.fomain`.
 
-Each raw collection handled by `TextBaker` needs its own base-language file.
-For example, with `russ engl ru18:russ en18:engl`, both `Game` and `Notes`
-need a `.russ.fotxt` source. The baker warns and skips files with unsupported
-language suffixes.
+`TextBaker` reads every raw file and groups its entries by collection and language.
+Entries of one collection and language from several files merge in file order; a
+complete key that one file repeats is a variant, but a key that another file already
+declares for the same collection and language fails the bake with
+`Text key is declared by several text files`. Every collection needs entries in the
+base language, otherwise the bake fails with
+`Text collection has no entries in the default language`. For example, with
+`russ engl ru18:russ en18:engl`, both `Game` and `Notes` need `russ` entries.
+Entries of a language outside `Baking.BakeLanguages` are warned about and skipped.
 
 On every run, `TextBaker` registers one output per configured language for
-each collection. Even without `Game.en18.fotxt`, the `en18` pack remains in
+each collection. Even without `Game en18` entries, the `en18` pack remains in
 the resource usage manifest. Its freshness check uses the latest write time
-of `Game.engl.fotxt` (if present), `Game.russ.fotxt` and excluded content.
-An authored `Game.en18.fotxt` also contributes its own write time. If any
-output is missing or stale, the baker reads all configured sources of that
-collection and rebuilds all its languages. Other collections stay current
-unless their own checks require a rebake.
+of the files with `Game engl` entries (if any), of the files with `Game russ`
+entries and of excluded content. Files with `Game en18` entries also contribute
+their write time. If any output is missing or stale, the baker rebuilds all
+languages of that collection. Other collections stay current unless their own
+checks require a rebake.
 
 `TextPack::FixPacks` then normalizes every non-base language against its explicit
 parent, or against the first language when no parent is declared:
@@ -317,7 +357,7 @@ baking fails instead of depending on iteration order.
 
 ### Prototype texts in raw files
 
-The Engine has no convention for prototype texts in raw `<Pack>.<Language>.fotxt`
+The Engine has no convention for prototype texts in raw `.fotxt`
 files. A project that keeps them there registers a raw text binder in
 `TextBakingRules` (`Source/Tools/TextBakingRules.h`). Every baker of a resource pack
 shares these rules through `BakingContext::GetTextRules()`. The usual place to
@@ -339,11 +379,12 @@ void SetupBakersHook(const_span<string> request_bakers, vector<unique_ptr<BaseBa
 }
 ```
 
-The binder receives each parsed entry with its `RawTextSource` (`Pack`, `Language`,
-`Path`, and `Context`, the context of the baker reading the file) and answers with a
+The binder receives each parsed entry, which carries its `Collection` and `Language`
+with the key parts after them, and its `RawTextSource` (`Path` of the source file and
+`Context`, the context of the baker reading the file), and answers with a
 `RawTextBinding`:
 
-- `RawTextKind::PackText`: the entry belongs to the pack its file names, under its
+- `RawTextKind::PackText`: the entry belongs to the pack its key names, under its
   own key.
 - `RawTextKind::ProtoText`: the entry is an own text of the prototype `ProtoType` /
   `ProtoName`, and `Key2` and `Key3` are the `$Text` sub keys. A binding without a
@@ -358,17 +399,17 @@ A binder that finds a content error in an entry reports it at the entry with
 it throws. The log line, the agent `diagnostic` event and the bake report counters then
 name the file, the line and the code of the finding.
 
-The binder may decide by `RawTextSource.Pack` instead of the first key part. When
+The binder may decide by `entry.Collection` instead of the first key part. When
 `Baking.ProtoTextPacks` gives a pack to exactly one type, a binder can bind every entry
-of that pack's files to the type with `ProtoName = entry.Key1`, `Key2 = entry.Key2` and
+of that collection to the type with `ProtoName = entry.Key1`, `Key2 = entry.Key2` and
 `Key3 = entry.Key3`; the key written in the file is then the key baked into the pack.
-Such a binder must refuse a pack that two types share, because the file would no longer
-name the type.
+Such a binder must refuse a pack that two types share, because the collection would no
+longer name the type.
 
 With the binder above, a project writes:
 
 ```text
-# Game.engl.fotxt
+[Game engl]
 Item LaserRifle Name = "Laser rifle"
 Item LaserRifle Desc Short = "Compact description"
 Item Knife Desc = "A plain knife."
@@ -378,14 +419,14 @@ Location Camp Entrance Name = "Camp gate"
 `Item LaserRifle Name` is the same text as `$Text engl Name = Laser rifle` on
 `[ProtoItem] LaserRifle`, and the four-part `Location Camp Entrance Name` is
 `$Text engl Entrance Name` of `[ProtoLocation] Camp`. A bound entry is the only
-entry that may have four key parts. The runtime key does not change: both bake to
+entry that may have four key parts after its collection and language. The runtime key does not change: both bake to
 `{Items}{LaserRifle}{Name}` and `{Locations}{Camp}{Entrance}{Name}`. The pack is
-the one `Baking.ProtoTextPacks` names for the type, whichever file holds the entry.
+the one `Baking.ProtoTextPacks` names for the type, whichever file and collection hold the entry.
 The merge contract:
 
 - **Bound entries.** An entry bound to a prototype belongs to the prototype of
   `ProtoType` named `ProtoName`, after proto `MigrationRule` renames, wherever the
-  file is and whatever its pack. The file's language replaces the `$Text` language
+  file is and whatever its collection. The entry's language replaces the `$Text` language
   token, `Key2` and `Key3` are the `$Text` sub keys, and a repeated key adds a variant
   in file order. A binding to a type that `Baking.ProtoTextPacks` maps to no pack fails
   the bake with
@@ -402,21 +443,21 @@ The merge contract:
   both in `$Text` and in a bound entry fails the bake with
   `Text file <file> line <n> repeats text <language> <Key2> <Key3> already declared by prototype <name> as $Text`.
   Overriding an inherited parent value is not a collision.
-- **Pack entries.** A pack entry in a file whose pack is one of the
-  `Baking.ProtoTextPacks` packs (`Items.engl.fotxt` by default) is added to that pack
-  unchanged in the file's language. It must not repeat a complete key that a
-  prototype text already has in that pack and language:
-  `Raw text entries of pack <Pack> language <language> repeat prototype text keys`.
-  Pack entries of other files belong to `TextBaker`.
-- **Languages and rebakes.** A raw file of a language outside
-  `Baking.BakeLanguages` is warned and skipped. The write time of every raw file
+- **Pack entries.** A pack entry whose collection is one of the
+  `Baking.ProtoTextPacks` packs (`Items` by default) is added to that pack unchanged
+  in its language. It must not repeat a complete key that a prototype text or another
+  file already has in that pack and language:
+  `Raw text entries of pack <Pack> language <language> repeat keys of another text source`.
+  Pack entries of other collections belong to `TextBaker`.
+- **Languages and rebakes.** Raw entries of a language outside
+  `Baking.BakeLanguages` are warned about and skipped. The write time of every raw file
   of the resource pack takes part in the incremental output check. Editing only a
   raw file therefore rebakes the prototype text packs, and so does a change of an
   excluded file. A change of the binder's code alone does not: force the bake
   (`Baking.ForceBaking`) after changing the rules.
 - **Ownership.** When one resource pack requests both `Text` and `ProtoText`,
-  `TextBaker` skips the raw files of the `Baking.ProtoTextPacks` packs, which
-  `ProtoTextBaker` alone writes. In every other file `TextBaker` leaves the bound
+  `TextBaker` skips the entries of the `Baking.ProtoTextPacks` collections, which
+  `ProtoTextBaker` alone writes. In every other collection `TextBaker` leaves the bound
   entries to `ProtoTextBaker`. A resource pack that requests `Text` without
   `ProtoText` bakes those packs as ordinary raw packs. An entry bound to a prototype
   that the bake does not exclude then fails the bake with
@@ -599,13 +640,13 @@ refresh behavior require project tests rather than Engine fixtures.
 
 Before baking, an embedding project lints its raw `.fotxt` files with
 `BuildTools/check_text_packs.py`. It parses each file as `ParseFotxt` does,
-simulates the language normalization above for the ordered
-`Baking.BakeLanguages` list, and reports parse errors, unknown languages,
-duplicates, letters of a disallowed script, and keys or packs that the fallback
+assembles the packs of a root as `TextBaker` does, simulates the language
+normalization above for the ordered `Baking.BakeLanguages` list, and reports parse
+errors, unknown languages, keys repeated by another file, duplicates, letters of a disallowed script, and keys or packs that the fallback
 would drop or copy; see
 [Text Pack, Move Sync and Managed Project Tools](../project/content-and-diagnostics-tools.md#lint-text-packs-before-baking).
 Project tools that read raw packs or prototype texts use `BuildTools/fo_formats.py`
-(`parse_fotxt`, `parse_text_pack`, `collect_prototype_texts`,
+(`parse_fotxt`, `text_baker_entries`, `bake_text_packs`, `collect_prototype_texts`,
 `bake_prototype_text_packs`, `load_text_rules`), which ports the parser,
 `Baking.ProtoTextPacks`, the text baking rules and the merge of bound entries; see
 [Reading Engine Formats](../project/reading-engine-formats.md).
@@ -614,8 +655,8 @@ Project tools that read raw packs or prototype texts use `BuildTools/fo_formats.
 
 - raw syntax, key identity, variants, binary loading, or normalization:
   `Source/Common/TextPack.*`;
-- filename selection, incremental pack completion, or raw output:
-  `Source/Tools/TextBaker.cpp`;
+- grouping of raw entries by collection and language, merging of files, incremental
+  collection rebakes, or raw output: `Source/Tools/TextBaker.cpp`;
 - prototype `$Text`, bound raw entries, inheritance, `Baking.ProtoTextPacks`
   routing, collisions, or intersections: `Source/Tools/ProtoTextBaker.*`;
 - the raw text binder and text filters: `Source/Tools/TextBakingRules.*` and

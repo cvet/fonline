@@ -1556,8 +1556,8 @@ TEST_CASE("BakerMasterEffectiveConversionSettings")
     string variant {strex(output_dir).combine_path("Core/Core.Game.variant.fotxt-bin").str()};
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "Greeting = \"Hello\"\n"));
-    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.russ.fotxt"), "Greeting = \"Privet\"\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "[Game engl]\nGreeting = \"Hello\"\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.russ.fotxt"), "[Game russ]\nGreeting = \"Privet\"\n"));
 
     GlobalSettings settings {true};
     settings.SetupDefaultSettings();
@@ -1615,7 +1615,7 @@ TEST_CASE("BakerMasterRechecksAggregateInputs")
     string usage_path {strex(output_dir).combine_path("Resources.usage.json").str()};
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "Greeting = \"Hello\"\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "[Game engl]\nGreeting = \"Hello\"\n"));
     REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/Data.json"), "{}"));
     REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/dev/First.fopro"), "[ProtoItem]\n$Name = First\n"));
     REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/dev/Second.fopro"), "[ProtoItem]\n$Name = Second\n"));
@@ -1654,7 +1654,7 @@ Bakers = RawCopy
 
     SECTION("Old translations added and removed")
     {
-        REQUIRE(fs::write_file(extra_source, "Greeting = \"Privet\"\n"));
+        REQUIRE(fs::write_file(extra_source, "[Game russ]\nGreeting = \"Privet\"\n"));
         SetBakerSetupFileWriteTime(extra_source, std::filesystem::file_time_type::clock::now() - std::chrono::hours {1});
         nlohmann::json added {};
         added = bake();
@@ -1673,7 +1673,7 @@ Bakers = RawCopy
     {
         string source {strex(temp_dir).combine_path("input/Obsolete.engl.fotxt").str()};
         string output {strex(output_dir).combine_path("Core/Core.Obsolete.russ.fotxt-bin-server").str()};
-        REQUIRE(fs::write_file(source, "Greeting = \"Farewell\"\n"));
+        REQUIRE(fs::write_file(source, "[Obsolete engl]\nGreeting = \"Farewell\"\n"));
         REQUIRE(bake().at("mode").at("fullRebuild") == false);
         REQUIRE(fs::exists(output));
         REQUIRE(fs::remove_file(source));
@@ -1820,8 +1820,8 @@ TEST_CASE("BakerMasterClientTextCollections")
 
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"Speech 1 = \"Halt\"\n"}));
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"1 = \"Hello wasteland\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"[Dialogs engl]\nSpeech 1 = \"Halt\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"[Game engl]\n1 = \"Hello wasteland\"\n"}));
 
     auto bake {[&](string_view client_text_collections) -> nlohmann::json {
         GlobalSettings settings {true};

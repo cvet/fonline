@@ -102583,7 +102583,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 44
+        "line": 46
       },
       "contract": {
         "explicit": true,
@@ -102723,7 +102723,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 49
+        "line": 51
       },
       "contract": {
         "explicit": true,
@@ -102758,7 +102758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 50
+        "line": 52
       },
       "contract": {
         "explicit": true,
@@ -102793,7 +102793,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 51
+        "line": 53
       },
       "contract": {
         "explicit": true,
@@ -102828,7 +102828,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 52
+        "line": 54
       },
       "contract": {
         "explicit": true,
@@ -102863,7 +102863,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 39
+        "line": 41
       },
       "contract": {
         "explicit": true,
@@ -104175,7 +104175,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 45
+        "line": 47
       },
       "contract": {
         "explicit": true,
@@ -104273,7 +104273,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 53
+        "line": 55
       },
       "contract": {
         "explicit": true,
@@ -104312,7 +104312,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/TextPack.h",
-        "line": 40
+        "line": 42
       },
       "contract": {
         "explicit": true,
