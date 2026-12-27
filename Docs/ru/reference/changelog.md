@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"f7578666c19ac91d280b5f1940d3ba4ae3d12fb20b9ffe352bcafd2cea5218ca"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"bc4e4efbf05d85edd12ae9e98c2b4b7221e294da24153440185608136e0c54a4"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -19,6 +19,7 @@ permalink: /Docs/ru/reference/changelog.html
 - `DataBase::CompareExchangeStored` и `Game.DbCompareExchangeStoredString` заменяют одно строковое поле прямо в хранилище. Несколько серверных процессов с общей базой Mongo или SQLite получают одного победителя. Обмен ждёт записи всех предыдущих изменений своего процесса и не попадает в журнал операций. См. [хранение данных](../explanation/persistence/index.md#обмен-между-серверными-процессами).
 - `Server.GameRecordId`, `Server.EntityIdFloor` и `Server.EntityIdLimit` позволяют нескольким серверным процессам работать с одной базой: у каждого своя глобальная запись и свой диапазон id сущностей, и он восстанавливает только свои постоянные локации. При запуске сервер берёт самое позднее синхронизированное время всех глобальных записей. См. [серверы с общей базой](../explanation/persistence/index.md#серверы-с-общей-базой).
 - Событие `Game.OnPlayerBeforeReconnect` срабатывает после проверки допуска и до замены действующего соединения. `StopChain` отклоняет новый сеанс. См. [допуск на сервер](../explanation/runtime/server.md).
+- `ManagedScript.CompilerFeatures` передаёт флаги функций компилятора Roslyn одной цели скриптов записями `target,feature`. `Server,experimental-data-section-string-literals=200` удерживает серверную сборку с большим числом тестов в пределе 16 МБ на строковые литералы (`CS8103`). Добавьте в главный конфиг `ManagedScript.CompilerFeatures =`: config baker сообщает о настройке, которой в главном конфиге нет. См. [managed C#](../how-to/scripting/managed-csharp.md).
 
 ### Изменено
 

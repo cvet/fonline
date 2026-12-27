@@ -23283,39 +23283,51 @@
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.5377e90e05042845",
+      "change_id": "api-change.model-scope.5f5719134618c523",
       "baseline_contract_sha256": "7351da804b15fa1a28a71b027b374dbffb9cfa409939c620a7ab4eeeca5da03d",
-      "current_contract_sha256": "aab3763763932db108a1e72af6662faa8a5758df639781123f39fcf996e51ac4",
+      "current_contract_sha256": "ebf78eb7512abcb4c1c17deba8b2d29f4a016b43e48db6e96ab02e856cfe60ec",
       "classification": "breaking",
-      "rationale": "The strict native-codegen inventory grows from 2676 to 2677 symbols. Server.MoveBridgeCatchUpMaxMs bounds how much of a lagging movement plan the server walks at once.",
-      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000. A single server needs no other configuration change.",
+      "rationale": "The strict native-codegen inventory grows from 2676 to 2678 symbols. Server.MoveBridgeCatchUpMaxMs bounds how much of a lagging movement plan the server walks at once. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev and the Current entry, sections Added, Changed and Migration.",
       "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
       "owner": "server-runtime"
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.251b6a75c7987c4f",
+      "change_id": "api-change.model-scope.7abf12ffd7a63505",
       "baseline_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
-      "current_contract_sha256": "aab3763763932db108a1e72af6662faa8a5758df639781123f39fcf996e51ac4",
+      "current_contract_sha256": "ebf78eb7512abcb4c1c17deba8b2d29f4a016b43e48db6e96ab02e856cfe60ec",
       "classification": "breaking",
-      "rationale": "The strict native-codegen inventory grows from 2671 to 2677 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database.",
-      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000. A single server needs no other configuration change.",
+      "rationale": "The strict native-codegen inventory grows from 2671 to 2678 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev and the Current entry, sections Added, Changed and Migration.",
       "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
       "owner": "server-runtime"
     },
     {
       "domain": "api",
-      "change_id": "api-change.model-scope.36aa9c8bfdb0a742",
+      "change_id": "api-change.model-scope.887da8a31bac2764",
       "baseline_contract_sha256": "f01e86854e64c9d87776065338527e3b5c938b5a3c67f40c557b18b4fda2e2fa",
-      "current_contract_sha256": "aab3763763932db108a1e72af6662faa8a5758df639781123f39fcf996e51ac4",
+      "current_contract_sha256": "ebf78eb7512abcb4c1c17deba8b2d29f4a016b43e48db6e96ab02e856cfe60ec",
       "classification": "breaking",
-      "rationale": "The strict native-codegen inventory grows from 2670 to 2677 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database. Server.MoveBridgeCatchUpMaxMs bounds how much of a lagging movement plan the server walks at once.",
-      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000. A single server needs no other configuration change.",
+      "rationale": "The strict native-codegen inventory grows from 2670 to 2678 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database. Server.MoveBridgeCatchUpMaxMs bounds how much of a lagging movement plan the server walks at once. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev and the Current entry, sections Added, Changed and Migration.",
       "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
       "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.8abba85299394780",
+      "baseline_contract_sha256": "aab3763763932db108a1e72af6662faa8a5758df639781123f39fcf996e51ac4",
+      "current_contract_sha256": "ebf78eb7512abcb4c1c17deba8b2d29f4a016b43e48db6e96ab02e856cfe60ec",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2677 to 2678 symbols. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add an empty ManagedScript.CompilerFeatures.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, section Added.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The empty default generates the previous managed project. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
+      "owner": "build-content"
     }
   ]
 }
